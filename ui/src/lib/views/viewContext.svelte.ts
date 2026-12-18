@@ -6,15 +6,20 @@
 // hear of changes through `subscribe`, which watches the sources in an
 // effect only while someone listens. The frame hands on the race events it
 // hears (`announce`), and a built-in view gets what is never published
-// (`BuiltinViewApi`). See docs/development/views.md.
+// (`BuiltinViewApi`): the texts and race control's commands, chaos for
+// everyone among them. See docs/development/views.md.
 
-import { untrack } from 'svelte';
+import { untrack, type Snippet } from 'svelte';
+import type { Role } from '../api';
 import { designValue } from '../designValues';
 import type { FormDescription, FormValues } from '../form/described';
 import type { Language, Translate } from '../i18n';
-import type { Snapshot, Status } from '../protocol';
+import type { ClientMessage, ErrorCode, Snapshot, Status } from '../protocol';
+import { isCountingDown } from '../startLights';
 import type { GhostSetup } from './ghost';
 import { viewOptions } from './options';
+import { phoneButtons, toggleHeldBy } from './phone';
+import { mayPressChaos } from './preview';
 import type { SpeedMode } from './speed';
 import {
   VIEW_API,
@@ -32,6 +37,48 @@ import {
 export interface BuiltinViewApi extends ViewApi {
   /** The texts of SlotPilot in the view's language. */
   readonly t: Translate;
+  readonly commands: BuiltinCommands;
+}
+
+/** Race control's command buttons as the frame renders them; `locked`:
+ * none can be pressed yet. */
+export type RaceControl = Snippet<[locked?: boolean]>;
+
+/** The commands a built-in view may give, which the view interface never
+ * has: chaos for everyone, race control's only with its login. */
+export interface BuiltinCommands {
+  /** Race control's buttons, while they show on this view: in place of the
+   * chaos button, at the bracket's bottom; `null`: not now, and never in a
+   * preview. */
+  readonly raceControl: RaceControl | null;
+  /** The phone's own buttons: chaos while a run is under way, pause and
+   * resume only for race control; none in a preview or a replay. */
+  readonly buttons: { chaos: boolean; toggle: 'pause' | 'resume' | null };
+  /** Why the phone's pause or resume is held back now; `null`: it is not. */
+  readonly toggleHeld: string | null;
+  /** Why the service refused the last command. */
+  readonly error: ErrorCode | null;
+  /** Whether a run broken off waits to be recovered. */
+  readonly recovery: boolean;
+  /** Whether the frame warns that the connection is lost. */
+  readonly lost: boolean;
+  /** Calls chaos: anyone may, without a login, but not in a preview nor
+   * while a replay shows. */
+  chaos(): void;
+  /** Pauses or resumes, as the phone's button says, unless held back. */
+  toggle(): void;
+}
+
+/** Where a `ViewContext` reads the commands of a built-in view. */
+export interface CommandSources {
+  /** The login the view acts as; none in a preview. */
+  role: () => Role | null;
+  /** Race control's buttons while the frame shows them on this view. */
+  raceControl: () => RaceControl | null;
+  error: () => ErrorCode | null;
+  lost: () => boolean;
+  /** Sends a message over the frame's connection. */
+  send: (message: ClientMessage) => void;
 }
 
 /** Where a `ViewContext` reads what it gives: functions of the frame,
@@ -63,6 +110,7 @@ export interface ViewSources {
   /** Its own settings as the link or preset gives them, unchecked. */
   options: () => Readonly<Record<string, string>>;
   t: Translate;
+  commands: CommandSources;
   /** The value of a custom property (`--<name>`) as computed now; by
    * default on the page's `<html>`. */
   computed?: (property: string) => string;
@@ -107,6 +155,7 @@ export class ViewContext implements BuiltinViewApi {
   readonly api = VIEW_API;
   readonly lanes: ViewLanes;
   readonly look: ViewLook;
+  readonly commands: BuiltinCommands;
 
   #sources: ViewSources;
   #watch: Watch;
@@ -151,6 +200,7 @@ export class ViewContext implements BuiltinViewApi {
         return sources.trackLogo();
       },
     };
+    this.commands = builtinCommands(sources);
   }
 
   get id(): ViewId {
@@ -257,4 +307,49 @@ export class ViewContext implements BuiltinViewApi {
       callEach(this.#heard, (listener) => listener(announcement));
     }
   }
+}
+
+/** The commands of a built-in view over `sources`, each read anew. */
+function builtinCommands(sources: ViewSources): BuiltinCommands {
+  const given = sources.commands;
+  const replay = () => sources.source() !== 'live';
+  const buttons = () => {
+    const snapshot = sources.snapshot();
+    return phoneButtons(
+      snapshot.state,
+      given.role(),
+      isCountingDown(snapshot.start_lights ?? null),
+      // A preview has no buttons of its own, as a replay.
+      replay() || sources.preview(),
+    );
+  };
+  const held = (toggle: 'pause' | 'resume' | null) =>
+    toggleHeldBy(toggle, sources.snapshot(), sources.status()?.devices ?? [], sources.t);
+  return {
+    get raceControl() {
+      return sources.preview() ? null : given.raceControl();
+    },
+    get buttons() {
+      return buttons();
+    },
+    get toggleHeld() {
+      return held(buttons().toggle);
+    },
+    get error() {
+      return given.error();
+    },
+    get recovery() {
+      return sources.status()?.recovery != null;
+    },
+    get lost() {
+      return given.lost();
+    },
+    chaos() {
+      if (mayPressChaos(sources.preview(), replay())) given.send({ type: 'chaos' });
+    },
+    toggle() {
+      const toggle = buttons().toggle;
+      if (toggle !== null && held(toggle) === null) given.send({ type: toggle });
+    },
+  };
 }

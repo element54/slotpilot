@@ -2,9 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { designValues, extensionApi } from '../designValues';
 import type { FormDescription } from '../form/described';
 import { translate, type MessageKey } from '../i18n';
-import type { Snapshot, Status } from '../protocol';
+import type { Role } from '../api';
+import type { ClientMessage, DeviceStatus, ErrorCode, Snapshot, Status } from '../protocol';
 import { VIEW_API, type ViewAnnouncement, type ViewLogEntry } from './viewApi';
-import { ViewContext, type ViewSources, type Watch } from './viewContext.svelte';
+import { ViewContext, type RaceControl, type ViewSources, type Watch } from './viewContext.svelte';
 
 /** A snapshot told apart by its clock; the view hands it on as it is. */
 const snapshot = (elapsed_ms: number) => ({ elapsed_ms }) as Snapshot;
@@ -30,6 +31,10 @@ function frame() {
     speed: 'scale' as 'off' | 'real' | 'scale',
     settings: [] as FormDescription,
     options: {} as Record<string, string>,
+    role: null as Role | null,
+    raceControl: null as RaceControl | null,
+    error: null as ErrorCode | null,
+    lost: false,
   };
 }
 
@@ -44,6 +49,7 @@ function sourcesOf(shown: ReturnType<typeof frame>, more: Partial<ViewSources> =
       return shown[key];
     };
   const chosen = vi.fn();
+  const sent: ClientMessage[] = [];
   const sources: ViewSources = {
     id: read('id'),
     snapshot: read('snapshot'),
@@ -67,9 +73,16 @@ function sourcesOf(shown: ReturnType<typeof frame>, more: Partial<ViewSources> =
     options: read('options'),
     t: (key: MessageKey) => translate(shown.language, key),
     computed: () => '',
+    commands: {
+      role: () => shown.role,
+      raceControl: () => shown.raceControl,
+      error: () => shown.error,
+      lost: () => shown.lost,
+      send: (message) => sent.push(message),
+    },
     ...more,
   };
-  return { sources, reads, chosen };
+  return { sources, reads, chosen, sent };
 }
 
 /** A watch that runs nothing by itself: the test calls `changed` for a
@@ -185,7 +198,11 @@ describe('ViewContext', () => {
       view.subscribe(() => {});
       view.subscribe(() => {});
       expect(watches).toHaveLength(1);
-      for (const key of Object.keys(shown)) expect(reads, key).toContain(key);
+      // What only built-in views get is no part of the interface.
+      const commands = ['role', 'raceControl', 'error', 'lost'];
+      for (const key of Object.keys(shown).filter((key) => !commands.includes(key))) {
+        expect(reads, key).toContain(key);
+      }
     });
 
     it('calls every listener on a change, until it unsubscribes', () => {
@@ -271,6 +288,129 @@ describe('ViewContext', () => {
       view.announce([fastest]);
       expect(after).toHaveBeenCalledWith(fastest);
       expect(error).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe('commands', () => {
+    /** A race in `state`, with a chaos switch on if `chaosOn`. */
+    const race = (state: Snapshot['state'], chaosOn = false) =>
+      ({
+        elapsed_ms: 0,
+        state,
+        start_lights: null,
+        chaos_switches: chaosOn ? [{ lane: 0 }] : [],
+        track: { lanes: [{ name: 'Inside' }] },
+      }) as unknown as Snapshot;
+    /** A status whose one device is `state`. */
+    const devices = (state: string) =>
+      ({
+        devices: [
+          {
+            id: 'box',
+            name: 'Box',
+            main: true,
+            on_failure: 'pause',
+            state,
+            clock: 'main',
+            timing_inputs: true,
+          },
+        ],
+        recovery: null,
+      }) as unknown as Status;
+    const buttons = (() => {}) as unknown as RaceControl;
+
+    it("gives race control's buttons while they show, never in a preview", () => {
+      const shown = frame();
+      const view = new ViewContext(sourcesOf(shown).sources);
+      expect(view.commands.raceControl).toBeNull();
+      shown.raceControl = buttons;
+      expect(view.commands.raceControl).toBe(buttons);
+      shown.preview = true;
+      expect(view.commands.raceControl).toBeNull();
+    });
+
+    it('calls chaos for everyone, without a login', () => {
+      const shown = frame();
+      shown.snapshot = race('running');
+      const { sources, sent } = sourcesOf(shown);
+      const view = new ViewContext(sources);
+      view.commands.chaos();
+      expect(sent).toEqual([{ type: 'chaos' }]);
+    });
+
+    it('calls no chaos in a preview or a replay', () => {
+      const shown = frame();
+      shown.snapshot = race('running');
+      const { sources, sent } = sourcesOf(shown);
+      const view = new ViewContext(sources);
+      shown.preview = true;
+      view.commands.chaos();
+      shown.preview = false;
+      for (const source of ['replay', 'sample'] as const) {
+        shown.source = source;
+        view.commands.chaos();
+      }
+      expect(sent).toEqual([]);
+    });
+
+    it("gives the phone pause and resume only with race control's login", () => {
+      const shown = frame();
+      shown.snapshot = race('running');
+      const { sources, sent } = sourcesOf(shown);
+      const view = new ViewContext(sources);
+      expect(view.commands.buttons).toEqual({ chaos: true, toggle: null });
+      view.commands.toggle();
+      expect(sent).toEqual([]);
+
+      shown.role = 'race_control';
+      expect(view.commands.buttons).toEqual({ chaos: true, toggle: 'pause' });
+      view.commands.toggle();
+      shown.snapshot = race('paused');
+      expect(view.commands.buttons).toEqual({ chaos: false, toggle: 'resume' });
+      view.commands.toggle();
+      expect(sent).toEqual([{ type: 'pause' }, { type: 'resume' }]);
+    });
+
+    it('gives the phone no buttons in a preview or a replay', () => {
+      const shown = frame();
+      shown.snapshot = race('running');
+      shown.role = 'admin';
+      const { sources, sent } = sourcesOf(shown);
+      const view = new ViewContext(sources);
+      shown.source = 'replay';
+      expect(view.commands.buttons).toEqual({ chaos: false, toggle: null });
+      shown.source = 'live';
+      shown.preview = true;
+      expect(view.commands.buttons).toEqual({ chaos: false, toggle: null });
+      view.commands.toggle();
+      expect(sent).toEqual([]);
+    });
+
+    it('holds a resume back as race control does, and sends none then', () => {
+      const shown = frame();
+      shown.snapshot = race('paused');
+      shown.role = 'race_control';
+      shown.status = devices('failed');
+      const { sources, sent } = sourcesOf(shown);
+      const view = new ViewContext(sources);
+      expect(view.commands.toggleHeld).toBe(translate('en', 'race.devices.blocking'));
+      view.commands.toggle();
+      expect(sent).toEqual([]);
+
+      shown.status = devices('connected');
+      expect(view.commands.toggleHeld).toBeNull();
+      view.commands.toggle();
+      expect(sent).toEqual([{ type: 'resume' }]);
+    });
+
+    it('says why the service refused, whether a run waits to be recovered and the connection is lost', () => {
+      const shown = frame();
+      const view = new ViewContext(sourcesOf(shown).sources);
+      expect(view.commands).toMatchObject({ error: null, recovery: false, lost: false });
+      shown.error = 'not_allowed' as ErrorCode;
+      shown.status = { devices: [] as DeviceStatus[], recovery: { at_ms: 0 } } as unknown as Status;
+      shown.lost = true;
+      expect(view.commands).toMatchObject({ error: 'not_allowed', recovery: true, lost: true });
     });
   });
 });

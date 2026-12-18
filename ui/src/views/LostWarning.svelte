@@ -7,17 +7,18 @@
 
   let {
     t,
-    chaos,
+    lanes,
   }: {
     t: (key: MessageKey, params?: Params) => string;
-    /** Whether it covers the chaos button, else the phone view. */
-    chaos: boolean;
+    /** Whether it covers a view with lanes, whose times stand still (the
+     * phone view), else one without (the chaos button). */
+    lanes: boolean;
   } = $props();
 </script>
 
 <div class="lost-warning" role="alert">
   <p class="title">{t('connection_alarm.title')}</p>
-  <p class="what">{t(chaos ? 'connection_alarm.chaos' : 'connection_alarm.phone')}</p>
+  <p class="what">{t(lanes ? 'connection_alarm.phone' : 'connection_alarm.chaos')}</p>
   <p class="retrying">{t('connection_alarm.retrying')}</p>
 </div>
 

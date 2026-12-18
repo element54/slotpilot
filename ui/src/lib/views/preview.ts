@@ -14,7 +14,8 @@ import type { Role } from '../api';
 import type { DeviceStatus, RaceCommand, Replay, Snapshot } from '../protocol';
 import { replaySounds, type ReplayPosition } from '../replay';
 import { keyCommand, showsRaceCommands } from './raceCommands';
-import { viewUrl, type Design, type ViewSettings } from './route';
+import type { ViewId } from './directory';
+import { viewUrl, type ViewSettings } from './route';
 import { hasSlideshow, isIdle } from './slideshow';
 import { arrowStep, swipeStep, type Step } from './switch';
 
@@ -34,7 +35,7 @@ export function viewKeyAction(
   key: string,
   view: {
     preview: boolean;
-    design: Design;
+    design: ViewId;
     snapshot: Snapshot | null;
     devices: readonly DeviceStatus[];
     role: Role | null;
@@ -76,7 +77,7 @@ export function mayPressChaos(preview: boolean, replay: boolean): boolean {
  * about its sound. */
 export function viewShowsCommands(view: {
   preview: boolean;
-  design: Design;
+  design: ViewId;
   snapshot: Snapshot | null;
   role: Role | null;
   replay: boolean;
@@ -118,7 +119,7 @@ export function speaks(soundOn: boolean | null, preview: boolean, replay: Replay
 export function viewShowsSlideshow(view: {
   preview: boolean;
   slideshow: boolean;
-  design: Design;
+  design: ViewId;
   choosing: boolean;
   replay: boolean;
   snapshot: Snapshot | null;

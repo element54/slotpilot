@@ -358,7 +358,7 @@ A view's link with `replay=<result id>` replays that result on this display alon
 
 `mode=dark|light` is the colour scheme; without it a view takes this browser's. `theme=<id>` is the display's own theme ([extensions.md](extensions.md#a-views-own-theme)): `standard` for the standard, any other id a theme's; without it the view shows the theme the installation set for the display, and so does a link whose theme is missing, has a problem or is no id at all. An old link's `theme=dark|light` is not recognised: it names a theme `dark` that cannot exist (`light` and `dark` are reserved ids), so the view shows the installation's theme in this browser's colour scheme. Before mounting, `main.ts` names the page's area (a view and a preset are the display, every other page the interface) and its colour scheme on `<html>` ([extensions.md](extensions.md#naming-the-area)).
 
-Views live in `ui/src/views/`, their logic in `ui/src/lib/views/`. The frame of every view, `ViewPage.svelte`, picks the screen it shows by `shownScreen` (`ui/src/lib/views/host.ts`: the view, or the lane choice, a result screen, the slide show or a message) and mounts the view through its interface in `ViewHost.svelte`, the designs built in by the adapter in `ui/src/views/builtinViews.ts`; a view that fails to mount leaves the message "This view cannot be shown." ([views.md](views.md#what-the-frame-keeps), [Mounting](views.md#mounting)).
+Views live in `ui/src/views/`, their logic in `ui/src/lib/views/`. The frame of every view, `ViewPage.svelte`, picks the screen it shows by `shownScreen` (`ui/src/lib/views/host.ts`: the view, or the lane choice, a result screen, the slide show or a message) and mounts the view through its interface in `ViewHost.svelte`, the designs built in by the adapter in `ui/src/views/builtinViews.ts`, the phone, the chaos button and the bracket with their commands from what only built-in views get (`BuiltinViewApi.commands`, [views.md](views.md#the-view-interface)); a view that fails to mount leaves the message "This view cannot be shown." ([views.md](views.md#what-the-frame-keeps), [Mounting](views.md#mounting)).
 
 ### Data for the views
 
@@ -413,13 +413,14 @@ Every design reads the theme's fonts, the leader's colour and the page backgroun
   - A lap that began in a gap of the snapshots, as after a lost connection, is worked out from the known laps or not timed.
   - They rest on the last lap once none is under way (finished, disqualified, not in the qualifying run, run over).
 - The `vintage` board compares the last lap with the average of the recent laps (`vintage.ts`) and has its own internal design values (`--vintage-*`).
-- The `phone` view lets anyone call chaos, which pauses the race; pause and resume need race control.
+- The `phone` view lets anyone call chaos, which pauses the race; pause and resume need race control (both through `commands` of `BuiltinViewApi`, [views.md](views.md#the-view-interface)).
+  - Its lanes come from the link, else from the choice on this phone (`laneChoiceOf` in `ui/src/lib/views/host.ts`, kept under `phone.lanes` in `localStorage`); without either it asks, and a link's lanes cannot be changed there.
   - A resume that is held back is disabled with race control's reason (`toggleHeldBy` in `ui/src/lib/views/phone.ts`).
   - A command the service refused is shown on the phone too.
   - It warns of a lost connection as the chaos button does (see [The warning of a lost connection](#the-warning-of-a-lost-connection)), but sounds only while a run is under way, and has no arming screen.
 - `chaos` (`ui/src/views/ChaosView.svelte`, logic in `ui/src/lib/views/chaos.ts`) turns a phone into a chaos button:
   - the race's state in a bar;
-  - the rest one button that calls chaos without a lane at the first touch while something runs or the start lights count down, flashing and vibrating where the phone can;
+  - the rest one button that calls chaos without a lane at the first touch while something runs or the start lights count down, flashing and vibrating where the phone can; anyone may press it, also without a login, but it calls nothing in a preview or while a replay shows (`commands.chaos()`);
   - for race control its command buttons take the button's place while nothing runs (see [Race control's command buttons](#race-controls-command-buttons));
   - it opens with a screen to arm it and warns of a lost connection with tone and vibration (see [The warning of a lost connection](#the-warning-of-a-lost-connection));
   - it has no lanes, race sounds (announcements, signal tones, start light tones), start lights or winner screen, so the chooser hides those settings for it (`showsLanes` in `route.ts`);

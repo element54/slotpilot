@@ -1,9 +1,12 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ViewApi, ViewHandle, ViewModule } from './viewApi';
 import { viewEntry } from './directory';
 import { builtinViewId, builtinViewNames, type BuiltinViewName } from './viewIds';
+import { lanesChangeable, phoneLanes } from './phone';
 import {
   heardLog,
+  laneChoiceOf,
   LOG_LENGTH,
   shownScreen,
   viewSource,
@@ -316,5 +319,131 @@ describe('heardLog', () => {
     expect(heardLog(log, { anew: false, entries: [] })).toBe(log);
     const empty: ReturnType<typeof entry>[] = [];
     expect(heardLog(empty, { anew: true, entries: [] })).toBe(empty);
+  });
+});
+
+describe('laneChoiceOf', () => {
+  /** The frame's lane choice as ViewPage.svelte made it by the view's name
+   * before it asked the directory. */
+  function before(
+    name: BuiltinViewName,
+    link: number[] | null,
+    remembered: string | null,
+    preview: boolean,
+    picking: boolean,
+  ) {
+    const phone = name === 'phone';
+    const phoneChoice = phoneLanes(link, preview ? 'all' : remembered);
+    const changeLanes = !preview && lanesChangeable(phoneChoice);
+    return {
+      choosing: phone && (picking || phoneChoice === null),
+      lanes: phone ? (phoneChoice?.lanes ?? null) : link,
+      canChoose: phone && changeLanes,
+    };
+  }
+
+  it('chooses the lanes as the frame did by the names of the views', () => {
+    for (const name of builtinViewNames) {
+      for (const link of [null, [0, 2]])
+        for (const remembered of [null, 'all', '2', 'nonsense'])
+          for (const preview of flags)
+            for (const picking of flags) {
+              const choice = laneChoiceOf(entryOf(name), link, remembered, preview, picking);
+              expect(
+                { choosing: choice.choosing, lanes: choice.lanes, canChoose: choice.canChoose },
+                `${name} ${JSON.stringify({ link, remembered, preview, picking })}`,
+              ).toEqual(before(name, link, remembered, preview, picking));
+            }
+    }
+  });
+
+  const phone = entryOf('phone');
+
+  it('lets the driver choose only on a view that picks its lanes', () => {
+    expect(laneChoiceOf(phone, null, '1', false, false).canChoose).toBe(true);
+    for (const name of builtinViewNames.filter((each) => each !== 'phone')) {
+      expect(laneChoiceOf(entryOf(name), null, '1', false, false).canChoose, name).toBe(false);
+    }
+  });
+
+  it('lets no one choose in a preview, which shows all lanes and asks for none', () => {
+    expect(laneChoiceOf(phone, null, null, true, false)).toMatchObject({
+      choosing: false,
+      lanes: null,
+      canChoose: false,
+    });
+  });
+
+  it('lets no one choose other lanes than those of the link', () => {
+    expect(laneChoiceOf(phone, [1], '0', false, false)).toMatchObject({
+      choosing: false,
+      lanes: [1],
+      canChoose: false,
+    });
+  });
+
+  it('asks for the lanes without a choice, and while the driver picks', () => {
+    expect(laneChoiceOf(phone, null, null, false, false).choosing).toBe(true);
+    expect(laneChoiceOf(phone, null, '1,2', false, true).choosing).toBe(true);
+    expect(laneChoiceOf(phone, null, '1,2', false, false)).toMatchObject({
+      choosing: false,
+      lanes: [0, 1],
+      canChoose: true,
+      choice: { lanes: [0, 1], fixed: false },
+    });
+  });
+
+  it('shows the lanes of the link as they are on other views', () => {
+    const link = [0, 3];
+    expect(laneChoiceOf(entryOf('tv'), link, null, false, true)).toEqual({
+      choosing: false,
+      lanes: link,
+      canChoose: false,
+      choice: null,
+    });
+    expect(laneChoiceOf(entryOf('tv'), link, null, false, true).lanes).toBe(link);
+  });
+});
+
+/** The names and ids of the views built in, as a pattern. */
+const builtinNames = [...new Set(builtinViewNames.flatMap((name) => [name, builtinViewId(name)]))]
+  .sort((a, b) => b.length - a.length)
+  .join('|');
+/** A comparison of a view's id (`design`, `view`, `id`, as a property too)
+ * with a built-in name or id, either way round, and a fixed address of a
+ * view. Other comparisons with such a word, as of a result screen
+ * (`result === 'bracket'`) or an event (`kind === 'chaos'`), are not one. */
+const byName = new RegExp(
+  [
+    `\\b(?:design|view|id)\\s*[!=]==?\\s*['"\`](?:${builtinNames})['"\`]`,
+    `['"\`](?:${builtinNames})['"\`]\\s*[!=]==?\\s*(?:[\\w$]+\\.)*(?:design|view|id)\\b`,
+    `/view/(?:${builtinNames})\\b`,
+  ].join('|'),
+  'g',
+);
+const comparedByName = (source: string) => source.match(byName) ?? [];
+
+describe('the frame', () => {
+  it('finds a view compared with a built-in name, and nothing else', () => {
+    expect(comparedByName("const chaos = $derived(settings.design === 'chaos');")).toEqual([
+      "design === 'chaos'",
+    ]);
+    expect(comparedByName("if ('phone' !== entry.view) return;")).toEqual([
+      "'phone' !== entry.view",
+    ]);
+    expect(comparedByName('vintage={target.id === "vintage"}')).toEqual(['id === "vintage"']);
+    expect(comparedByName('href="/view/phone"')).toEqual(['/view/phone']);
+    expect(
+      comparedByName(
+        "result === 'bracket' || event.kind === 'chaos' || meeting.format === 'bracket' || trackTab === 'chaos' || design === other",
+      ),
+    ).toEqual([]);
+  });
+
+  it('asks the directory and never compares a view with a built-in name', () => {
+    for (const file of ['../../views/ViewPage.svelte', './host.ts']) {
+      const source = readFileSync(new URL(file, import.meta.url), 'utf8');
+      expect(comparedByName(source), file).toEqual([]);
+    }
   });
 });

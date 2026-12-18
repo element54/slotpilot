@@ -1,13 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Component } from 'svelte';
 import { translate, type MessageKey } from '../lib/i18n';
-import type { Announcement, Snapshot } from '../lib/protocol';
+import type { Role } from '../lib/api';
+import type { Announcement, ClientMessage, Snapshot } from '../lib/protocol';
 import { heardEvents } from '../lib/views/announce';
 import type { LogEntry } from '../lib/views/events';
 import type { GhostSetup } from '../lib/views/ghost';
 import { heardLog } from '../lib/views/host';
 import type { ViewArea } from '../lib/views/viewApi';
-import { ViewContext, type ViewSources } from '../lib/views/viewContext.svelte';
+import { ViewContext, type RaceControl, type ViewSources } from '../lib/views/viewContext.svelte';
 import { builtinViewId, builtinViewNames, type BuiltinViewName } from '../lib/views/viewIds';
 import {
   builtinModules,
@@ -16,10 +17,21 @@ import {
   svelteView,
   type SvelteMounting,
 } from './builtinViews';
+import BracketScreen from './BracketScreen.svelte';
+import ChaosView from './ChaosView.svelte';
+import PhoneView from './PhoneView.svelte';
 import TvView from './TvView.svelte';
 
-/** A snapshot told apart by its clock; it is handed on as it is. */
-const snapshot = (elapsed_ms: number) => ({ elapsed_ms }) as Snapshot;
+/** A snapshot told apart by its clock, of a race that runs; it is handed
+ * on as it is. */
+const snapshot = (elapsed_ms: number) =>
+  ({
+    elapsed_ms,
+    state: 'running',
+    start_lights: null,
+    chaos_switches: [],
+    track: { lanes: [] },
+  }) as unknown as Snapshot;
 
 /** What the frame holds, changeable by the test. */
 function frame() {
@@ -31,6 +43,14 @@ function frame() {
     trackLogo: '/api/track/logo' as string | null,
     speed: 'scale' as 'off' | 'real' | 'scale',
     ghost: null as GhostSetup | null,
+    source: 'live' as 'live' | 'replay' | 'sample',
+    preview: false,
+    canChoose: false,
+    role: null as Role | null,
+    raceControl: null as RaceControl | null,
+    lost: false,
+    sent: [] as ClientMessage[],
+    chosen: 0,
   };
 }
 
@@ -40,13 +60,13 @@ function contextOf(shown: ReturnType<typeof frame>) {
     id: () => 'tv',
     snapshot: () => shown.snapshot,
     status: () => null,
-    source: () => 'live',
-    preview: () => false,
+    source: () => shown.source,
+    preview: () => shown.preview,
     connected: () => true,
     area: () => ({ width: 1280, height: 720 }) as ViewArea,
     lanes: () => shown.lanes,
-    canChoose: () => false,
-    chooseLanes: () => {},
+    canChoose: () => shown.canChoose,
+    chooseLanes: () => void shown.chosen++,
     log: () => shown.log,
     scheme: () => 'dark',
     language: () => shown.language,
@@ -59,6 +79,13 @@ function contextOf(shown: ReturnType<typeof frame>) {
     options: () => ({}),
     t: (key: MessageKey) => translate(shown.language, key),
     computed: () => '',
+    commands: {
+      role: () => shown.role,
+      raceControl: () => shown.raceControl,
+      error: () => null,
+      lost: () => shown.lost,
+      send: (message) => shown.sent.push(message),
+    },
   };
   return new ViewContext(sources);
 }
@@ -90,7 +117,7 @@ function fakeSvelte() {
 const target = {} as HTMLElement;
 
 /** The props each design read as a child of the frame. */
-const propsOf: Partial<Record<BuiltinViewName, string[]>> = {
+const propsOf: Record<BuiltinViewName, string[]> = {
   tv: ['snapshot', 'lanes', 'speed', 't', 'trackLogo', 'log'],
   tower: ['snapshot', 'lanes', 'speed', 't', 'trackLogo', 'log'],
   cockpit: ['snapshot', 'lanes', 'speed', 't', 'ghost'],
@@ -98,6 +125,21 @@ const propsOf: Partial<Record<BuiltinViewName, string[]>> = {
   sport: ['snapshot', 'lanes', 'speed', 't', 'trackLogo'],
   chrono: ['snapshot', 'lanes', 'speed', 't', 'trackLogo'],
   vintage: ['snapshot', 'lanes', 'speed', 't', 'trackLogo'],
+  phone: [
+    'snapshot',
+    'lanes',
+    'speed',
+    't',
+    'ghost',
+    'buttons',
+    'toggleHeld',
+    'error',
+    'onchaos',
+    'ontoggle',
+    'onchangelanes',
+  ],
+  chaos: ['snapshot', 't', 'replay', 'onchaos', 'commands', 'recovery', 'lost'],
+  bracket: ['snapshot', 'vintage', 'trackLogo', 'footer', 't'],
 };
 
 describe('getters', () => {
@@ -129,13 +171,12 @@ describe('svelteView', () => {
 });
 
 describe('the built-in views', () => {
-  it('mounts the seven designs that show lanes on a big screen, by their ids', () => {
+  it('mounts every view built in, by its id', () => {
     const { svelte } = fakeSvelte();
     const modules = builtinModules(svelte);
-    const hosted = builtinViewNames.filter((name) => modules.has(builtinViewId(name)));
-    expect(hosted).toEqual(['tv', 'tower', 'cockpit', 'columns', 'sport', 'chrono', 'vintage']);
+    expect([...modules.keys()].sort()).toEqual(builtinViewNames.map(builtinViewId).sort());
     for (const name of builtinViewNames) {
-      expect(builtinView(builtinViewId(name)) !== null, name).toBe(hosted.includes(name));
+      expect(builtinView(builtinViewId(name)), name).not.toBeNull();
     }
     expect(builtinView('no-such-view')).toBeNull();
   });
@@ -147,7 +188,9 @@ describe('the built-in views', () => {
       modules.get(builtinViewId(name as BuiltinViewName))!.mount(target, contextOf(frame()));
       expect(Object.keys(mounted.at(-1)!.props).sort(), name).toEqual([...props].sort());
     }
-    expect(mounted[0].component).toBe(TvView);
+    expect(mounted.map((each) => each.component)).toEqual(
+      expect.arrayContaining([TvView, PhoneView, ChaosView, BracketScreen]),
+    );
   });
 
   it('hands on what the interface reads now, without copies', () => {
@@ -234,5 +277,80 @@ describe('the built-in views', () => {
 
     hear([{ kind: 'race_started' }], 0);
     expect(tv.log).toEqual([]);
+  });
+});
+
+describe('the phone, the chaos button and the bracket', () => {
+  /** `name` mounted over a frame, with the props it was given. */
+  function mounted(name: BuiltinViewName, shown = frame()) {
+    const { svelte, mounted } = fakeSvelte();
+    builtinModules(svelte).get(builtinViewId(name))!.mount(target, contextOf(shown));
+    return { props: mounted[0].props, shown };
+  }
+  const buttons = (() => {}) as unknown as RaceControl;
+
+  it('lets the chaos button call chaos without a login, never in a replay or a preview', () => {
+    const { props, shown } = mounted('chaos');
+    expect(props.replay).toBe(false);
+    (props.onchaos as () => void)();
+    expect(shown.sent).toEqual([{ type: 'chaos' }]);
+
+    shown.source = 'replay';
+    expect(props.replay).toBe(true);
+    (props.onchaos as () => void)();
+    shown.source = 'live';
+    shown.preview = true;
+    (props.onchaos as () => void)();
+    expect(shown.sent).toEqual([{ type: 'chaos' }]);
+  });
+
+  it("puts race control's buttons in place of the chaos button and at the bracket's bottom while they show", () => {
+    const chaos = mounted('chaos');
+    const bracket = mounted('bracket');
+    expect(chaos.props.commands).toBeUndefined();
+    expect(bracket.props.footer).toBeUndefined();
+    expect(bracket.props.vintage).toBe(false);
+    expect(bracket.props.trackLogo).toBe('/api/track/logo');
+
+    chaos.shown.raceControl = buttons;
+    bracket.shown.raceControl = buttons;
+    expect(chaos.props.commands).toBe(buttons);
+    expect(bracket.props.footer).toBe(buttons);
+
+    chaos.shown.preview = true;
+    expect(chaos.props.commands).toBeUndefined();
+  });
+
+  it('tells the chaos button whether a run waits to be recovered and the connection is lost', () => {
+    const { props, shown } = mounted('chaos');
+    expect(props.recovery).toBe(false);
+    expect(props.lost).toBe(false);
+    shown.lost = true;
+    expect(props.lost).toBe(true);
+  });
+
+  it('gives the phone chaos for everyone and pause and resume for race control', () => {
+    const { props, shown } = mounted('phone');
+    expect(props.buttons).toEqual({ chaos: true, toggle: null });
+    (props.onchaos as () => void)();
+    (props.ontoggle as () => void)();
+    expect(shown.sent).toEqual([{ type: 'chaos' }]);
+
+    shown.role = 'race_control';
+    expect(props.buttons).toEqual({ chaos: true, toggle: 'pause' });
+    expect(props.toggleHeld).toBeNull();
+    (props.ontoggle as () => void)();
+    expect(shown.sent).toEqual([{ type: 'chaos' }, { type: 'pause' }]);
+  });
+
+  it('lets the phone open the lane choice only when the frame lets it', () => {
+    const { props, shown } = mounted('phone');
+    expect(props.onchangelanes).toBeNull();
+    shown.canChoose = true;
+    const choose = props.onchangelanes as () => void;
+    expect(choose).toBeTypeOf('function');
+    expect(props.onchangelanes).toBe(choose);
+    choose();
+    expect(shown.chosen).toBe(1);
   });
 });

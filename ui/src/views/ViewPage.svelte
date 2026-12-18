@@ -39,7 +39,6 @@
   import { listenForThemes } from '../lib/preview';
   import {
     mayArm,
-    mayPressChaos,
     soundAtStart,
     speaks,
     viewKeyAction,
@@ -63,7 +62,6 @@
     unlockBrowserSpeech,
   } from '../lib/speech';
   import {
-    isCountingDown,
     lampsShown,
     laneCountdownTones,
     lightsSize,
@@ -88,22 +86,8 @@
     type QueuedEvent,
     type ViewSoundMakers,
   } from '../lib/views/announce';
-  import {
-    PHONE_LANES_KEY,
-    lanesChangeable,
-    lanesToPick,
-    phoneButtons,
-    phoneLanes,
-    rememberedLanes,
-    toggleHeldBy,
-  } from '../lib/views/phone';
-  import {
-    showsLanes,
-    toggleLane,
-    viewUrl,
-    type Design,
-    type ViewSettings,
-  } from '../lib/views/route';
+  import { PHONE_LANES_KEY, lanesToPick, rememberedLanes } from '../lib/views/phone';
+  import { toggleLane, viewUrl, type Design, type ViewSettings } from '../lib/views/route';
   import { giveCommand } from '../lib/raceControl';
   import { resultScreen } from '../lib/views/heatScreen';
   import { runSlideshow, sleep, type Slide } from '../lib/views/slideshow';
@@ -115,16 +99,14 @@
   import { shownLanes } from '../lib/views/standings';
   import { stepDesign, swipesFrom } from '../lib/views/switch';
   import { defaultView, viewEntry } from '../lib/views/directory';
-  import { heardLog, shownScreen, viewSource } from '../lib/views/host';
+  import { heardLog, laneChoiceOf, shownScreen, viewSource } from '../lib/views/host';
   import { ViewContext } from '../lib/views/viewContext.svelte';
   import { usesKey } from '../lib/shortcuts';
   import BracketScreen from './BracketScreen.svelte';
   import EveningScreen from './EveningScreen.svelte';
   import ArmScreen from './ArmScreen.svelte';
-  import ChaosView from './ChaosView.svelte';
   import LostWarning from './LostWarning.svelte';
   import HeatScreen from './HeatScreen.svelte';
-  import PhoneView from './PhoneView.svelte';
   import RainOverlay from './RainOverlay.svelte';
   import SlideshowScreen from './SlideshowScreen.svelte';
   import ViewCommands from './ViewCommands.svelte';
@@ -210,22 +192,18 @@
 
   /** What the view shown is and can do. */
   const entry = $derived(viewEntry(settings.design) ?? defaultView());
-  const phone = $derived(settings.design === 'phone');
-  const chaos = $derived(settings.design === 'chaos');
-  const bracket = $derived(settings.design === 'bracket');
   /** Whether the design shows lanes and plays sounds. */
-  const withLanes = $derived(showsLanes(settings.design));
+  const withLanes = $derived(entry.lanes);
 
-  // The phone shows the lanes of the link, else those the driver chose on
-  // this phone before; with neither, it asks.
+  // A view that picks its lanes (the phone) shows those of the link, else
+  // those the driver chose on this display before; with neither, it asks.
   let remembered = $state(localStorage.getItem(PHONE_LANES_KEY));
   let picking = $state(false);
-  // A preview shows all lanes, or those of its link, and asks for none.
-  const phoneChoice = $derived(phoneLanes(settings.lanes, preview ? 'all' : remembered));
-  /** Whether the phone offers to choose other lanes. */
-  const changeLanes = $derived(!preview && lanesChangeable(phoneChoice));
-  const choosing = $derived(phone && (picking || phoneChoice === null));
-  const chosenLanes = $derived(phone ? (phoneChoice?.lanes ?? null) : settings.lanes);
+  const laneChoice = $derived(laneChoiceOf(entry, settings.lanes, remembered, preview, picking));
+  /** Whether the lanes may be chosen on the display. */
+  const canChoose = $derived(laneChoice.canChoose);
+  const choosing = $derived(laneChoice.choosing);
+  const chosenLanes = $derived(laneChoice.lanes);
 
   const connection = new Connection(
     serviceUrl(window.location),
@@ -266,7 +244,7 @@
   let picked = $state<number[] | null>([]);
 
   function pickLanes() {
-    picked = lanesToPick(phoneChoice, snapshot?.track.lanes.length ?? 0);
+    picked = lanesToPick(laneChoice.choice, snapshot?.track.lanes.length ?? 0);
     picking = true;
   }
 
@@ -316,9 +294,10 @@
   }
 
   /** Whether the page may sound and vibrate, for the warning of a lost
-   * connection: since the tap that armed the chaos button, or on other
-   * designs since the first touch or key anywhere (browsers allow it only
-   * after one). It lasts for the page's life. */
+   * connection: since the tap that armed a view armed first (`arming`, the
+   * chaos button), or on other designs since the first touch or key
+   * anywhere (browsers allow it only after one). It lasts for the page's
+   * life. */
   let armed = $state(false);
   function arm(confirm: boolean) {
     if (!mayArm(preview)) return;
@@ -329,10 +308,10 @@
       navigator.vibrate?.(ARMED_VIBRATION);
     }
   }
-  /** Arms on the first touch or key, but on the chaos button, which has
+  /** Arms on the first touch or key, but on a view armed first, which has
    * its own screen for it. */
   function armByTouch() {
-    if (!armed && !chaos) arm(false);
+    if (!armed && !entry.arming) arm(false);
   }
 
   /** Whether the page warns that its connection is lost. */
@@ -521,18 +500,6 @@
     const step = viewSwipe(touch.clientX - start.x, touch.clientY - start.y, preview);
     if (step !== null) showDesign(stepDesign(settings.design, step));
   }
-  const buttons = $derived(
-    phoneButtons(
-      snapshot?.state ?? 'setup',
-      role,
-      isCountingDown(snapshot?.start_lights ?? null),
-      // A preview has no buttons of its own, as a replay.
-      replay !== null || preview,
-    ),
-  );
-  /** Why the phone's pause or resume is held back now. */
-  const toggleHeld = $derived(snapshot ? toggleHeldBy(buttons.toggle, snapshot, devices, t) : null);
-
   // Displays fill the screen; the phone scrolls when its lanes do not fit.
   $effect(() => {
     document.body.style.overflow = entry.shape === 'phone' ? 'auto' : 'hidden';
@@ -729,8 +696,6 @@
   let areaWidth = $state(window.innerWidth);
   let areaHeight = $state(window.innerHeight);
   const area = $derived({ width: areaWidth, height: areaHeight });
-  /** Whether the lanes may be chosen on the display, as on the phone. */
-  const canChoose = $derived(entry.laneChoice === 'pick' && changeLanes);
   /** What the view shown is given: the frame's state, read when the view
    * reads it. */
   const view = new ViewContext({
@@ -758,11 +723,17 @@
     settings: () => entry.settings,
     options: () => settings.options,
     t,
+    // Chaos for everyone, race control's commands only with its login.
+    commands: {
+      role: () => role,
+      raceControl: () => (commands ? raceCommands : null),
+      error: () => connection.error,
+      lost: () => lostShown,
+      send,
+    },
   });
-  /** The module of the view shown, if the frame mounts it through its
-   * interface; the phone, the chaos button and the bracket it still shows
-   * itself. */
-  const hosted = $derived(builtinView(settings.design));
+  /** The module of the view shown. */
+  const hosted = $derived(builtinView(entry.id));
 </script>
 
 <svelte:window
@@ -834,46 +805,7 @@
     </button>
   </form>
 {:else if shown.screen === 'view'}
-  {#if chaos}
-    <ChaosView
-      {snapshot}
-      {t}
-      replay={replay !== null}
-      onchaos={() => {
-        // What shows is a replay, not the race, or a preview.
-        if (mayPressChaos(preview, replay !== null)) connection.send({ type: 'chaos' });
-      }}
-      commands={commands ? raceCommands : undefined}
-      {recovery}
-      lost={lostShown}
-    />
-  {:else if bracket}
-    <BracketScreen
-      {snapshot}
-      vintage={false}
-      {trackLogo}
-      footer={commands ? raceCommands : undefined}
-      {t}
-    />
-  {:else if phone}
-    <PhoneView
-      {snapshot}
-      {lanes}
-      speed={settings.speed}
-      {ghost}
-      {t}
-      {buttons}
-      onchaos={() => {
-        if (mayPressChaos(preview, replay !== null)) connection.send({ type: 'chaos' });
-      }}
-      {toggleHeld}
-      error={connection.error}
-      ontoggle={() => {
-        if (buttons.toggle && toggleHeld === null) connection.send({ type: buttons.toggle });
-      }}
-      onchangelanes={changeLanes ? pickLanes : null}
-    />
-  {:else if hosted}
+  {#if hosted}
     <ViewHost module={hosted} {view} {t} />
   {/if}
 {:else if shown.screen === 'bracket'}
@@ -906,8 +838,8 @@
 {:else if shown.screen === 'no_lanes'}
   <div class="view-message">
     <p>{t('view.no_lanes')}</p>
-    {#if phone && changeLanes}
-      <!-- The phone's own button to change lanes is not shown then. -->
+    {#if canChoose}
+      <!-- The view's own button to change lanes is not shown then. -->
       <button class="primary" onclick={pickLanes}>{t('phone.choose_lanes')}</button>
     {/if}
   </div>
@@ -929,7 +861,7 @@
 
 {#if shown.overlay}
   <!-- The phone scrolls: its last lines must come out from below. -->
-  {#if phone}<div style:height="{overlayHeight}px"></div>{/if}
+  {#if entry.shape === 'phone'}<div style:height="{overlayHeight}px"></div>{/if}
   <div class="commands-overlay" bind:offsetHeight={overlayHeight}>{@render raceCommands()}</div>
 {/if}
 
@@ -1013,10 +945,10 @@
 {/if}
 
 {#if lostShown}
-  <LostWarning {t} {chaos} />
+  <LostWarning {t} lanes={entry.lanes} />
 {/if}
 
-{#if chaos && !armed && !preview}
+{#if entry.arming && !armed && !preview}
   <ArmScreen {t} onarm={() => arm(true)} />
 {/if}
 

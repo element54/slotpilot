@@ -1,6 +1,8 @@
 // How the frame around a race view (ViewPage.svelte) hosts it: which
-// screen shows, the view or one of the frame's own (`shownScreen`), where
-// the data comes from (`viewSource`), and the mounting of a view in its
+// screen shows, the view or one of the frame's own (`shownScreen`), which
+// lanes it shows and whether they are chosen on the display
+// (`laneChoiceOf`), where the data comes from (`viewSource`), and the
+// mounting of a view in its
 // element by the contract of viewApi.ts, catching what a view throws
 // (`ViewHosting`, which ViewHost.svelte drives). Pure TypeScript, tested
 // without a DOM. See docs/development/views.md, "What the frame keeps" and
@@ -10,6 +12,7 @@ import { SAMPLE_RESULT } from '../preview';
 import type { HeardEvents } from './announce';
 import type { ViewEntry } from './directory';
 import { appendLog, type LogEntry } from './events';
+import { lanesChangeable, phoneLanes } from './phone';
 import type { ViewApi, ViewHandle, ViewSource } from './viewApi';
 
 /** The screen the frame shows after a run or a heat, as `resultScreen`
@@ -73,6 +76,45 @@ function screenOf(input: ScreenInput): FrameScreen {
   if (input.lanes === 0) return 'no_lanes';
   if (input.result === 'winner' || input.result === 'heat') return 'result';
   return 'view';
+}
+
+/** The lanes a view shows and the frame's choice of them. */
+export interface LaneChoice {
+  /** The lanes shown, counted from 0; `null`: all. */
+  lanes: number[] | null;
+  /** Whether the frame asks for the lanes now (its screen `pick`). */
+  choosing: boolean;
+  /** Whether the driver may choose other lanes (`ViewApi.lanes.canChoose`). */
+  canChoose: boolean;
+  /** The choice the lane choice starts from; `null`: none, or a view whose
+   * lanes only the link gives. */
+  choice: { lanes: number[] | null; fixed: boolean } | null;
+}
+
+/** The lanes a view shows, by its entry (`laneChoice`), the lanes of the
+ * link (`link`; `null`: none given), those chosen on this display before
+ * (`remembered`, as `rememberedLanes` keeps them) and whether the driver is
+ * picking them now. A view that picks shows the lanes of its link, else
+ * those chosen before; with neither it asks. A preview shows all lanes, or
+ * those of its link, and asks for none; lanes of the link are not to be
+ * changed. Every other view shows the lanes of its link as they are. */
+export function laneChoiceOf(
+  entry: Pick<ViewEntry, 'laneChoice'>,
+  link: number[] | null,
+  remembered: string | null,
+  preview: boolean,
+  picking: boolean,
+): LaneChoice {
+  if (entry.laneChoice !== 'pick') {
+    return { lanes: link, choosing: false, canChoose: false, choice: null };
+  }
+  const choice = phoneLanes(link, preview ? 'all' : remembered);
+  return {
+    lanes: choice?.lanes ?? null,
+    choosing: picking || choice === null,
+    canChoose: !preview && lanesChangeable(choice),
+    choice,
+  };
 }
 
 /** Where what a view shows comes from: the race, a replay of a saved run,
