@@ -11,6 +11,7 @@ English terms as the handbook and the English UI use them, with the German UI te
 | **Analysis** | Analyse | A saved run as charts and figures: lap times per lap, the most consistent driver, a card per driver and the race events. See [Lap time analysis](../race-control/results-and-analysis.md#lap-time-analysis). |
 | **Announcements** | Ansagen | Race events spoken on a display with sound, by the service's voices (Piper or eSpeak NG) or the browser. See [Announcements and tones](../race-control/announcements.md). |
 | **API token** | API-Token | A key with a role that other programs log in with instead of a user name and password. See [API tokens](../operations/users-and-tokens.md#api-tokens). |
+| **Area** | Bereich | The part of SlotPilot a theme applies to, each with a theme of its own: the **Display** (the race views and what covers them, such as the slide show and the winner screen) or the **Interface** (every other page). See [What a theme changes](../operations/themes-and-extensions.md#what-a-theme-changes). |
 | **Arming** | Scharfschalten | The first tap on the chaos button design, after which the phone may warn with a tone and vibration when it loses the connection; it calls no chaos. See [When the connection is lost](../race-control/race-views.md#when-the-connection-is-lost). |
 | **Automatic backup** | Automatisch sichern | A backup the service writes by itself, by default every day at 03:00 and after each race, into the folder `backups` of the data folder. See [Automatic backups](../operations/backup-and-restore.md#automatic-backups). |
 | **Automatic penalty** | Automatische Strafen | A penalty SlotPilot gives by itself, e.g. for a false start or for pressing the lane's own chaos button, if the race profile says so. See [Automatic penalties](../race-control/penalties-and-corrections.md#automatic-penalties). |
@@ -35,6 +36,7 @@ English terms as the handbook and the English UI use them, with the German UI te
 | **Chaos button** | Chaos-Taster | An input at the track that calls chaos, for a lane or for no lane. Also the race view design that turns a phone into one big chaos button. See [Wiring](../race-control/track-profiles.md#wiring), the track profile's [Chaos](../race-control/track-profiles.md#chaos) tab and [The chaos button](../race-control/race-views.md#the-chaos-button). |
 | **Chaos switch** | Chaos-Schalter | A chaos input of the kind **Switch**: the race stays paused while it is on and goes on once every switch is off again. See [Chaos](../race-control/practice-qualifying-race.md#chaos). |
 | **Clock matching** | Uhr abgeglichen | SlotPilot matches every other device's clock to the main device's, so times from several devices fit together. See [Clock matching](../operations/hardware/several-devices.md#clock-matching). |
+| **Colour scheme** | Farbschema | Light or dark. Each screen chooses its own: the switch in the side menu, a race view's link (`mode=light`, `mode=dark`) or the system's setting. Not the same as a theme, which has colours for both colour schemes. See [Display settings](../race-control/race-views.md#display-settings). |
 | **Command bar** | — | The bar below the header of the **Race** page with the state of the run, the race clock and race control's buttons. See [Race control's buttons](../race-control/practice-qualifying-race.md#race-controls-buttons). |
 | **Connector** | Connector | The part of SlotPilot that talks to one kind of device. You choose one on **Test connector**. See [Test connector](../operations/hardware.md#test-connector). |
 | **Connector log** | Connector-Log (tray menu) | A recording of everything said with the track's devices, started with `--controller-log` or the tray's **Connector log**. See [Connector log](../operations/logs.md#connector-log). |
@@ -48,8 +50,9 @@ English terms as the handbook and the English UI use them, with the German UI te
 |---|---|---|
 | **Data folder** | Datenordner | The one folder that holds everything SlotPilot keeps: database, profiles, photos, voices and automatic backups. See [Where the data is](../operations/installation.md#where-the-data-is). |
 | **Design** | Design | The look and layout of a race view, e.g. **TV big screen**, **Timing tower** or **Driver cockpit**. See [The designs](../race-control/race-views.md#the-designs). |
+| **Design value** | — | A named colour, font or image the pages are drawn with, such as the page background, the accent or the font of the numbers. A theme sets design values; those it leaves out keep the standard's. See [Colours](theme-format.md#colours). |
 | **Device** | Gerät | A piece of hardware the track is wired to, listed in the track profile: 1 to 16 per track profile. See [Supported devices](../operations/hardware.md#supported-devices). |
-| **Display** | Anzeige | A screen that shows a race view with its own lanes, colour scheme, language and sound. Set one up under **Displays** → **Set up a display**. See [Setting up a display](../race-control/race-views.md#setting-up-a-display). |
+| **Display** | Anzeige | A screen that shows a race view with its own lanes, colour scheme, theme, language and sound. Set one up under **Displays** → **Set up a display**. See [Setting up a display](../race-control/race-views.md#setting-up-a-display). As an area of the themes, the race views on every screen together; see **Area**. |
 | **Display address** | Adresse für Anzeigen und Handys | The address that links and QR codes carry, so phones and displays reach the service; automatic or fixed. See [The address for displays](../operations/network.md#the-address-for-displays). |
 | **Disqualification** | Disqualifikation | A penalty after which the driver's passes no longer count; the driver is placed last and marked **DSQ**. See [Kinds of penalty](../race-control/penalties-and-corrections.md#kinds-of-penalty). |
 | **Drag tree** | Drag-Baum | A type of start light, and the light of the two drag start modes: one tree for all lanes with three ambers from the top, green and red. Its red shows a false start. See [Start modes](../race-control/start-lights.md#start-modes). |
@@ -67,6 +70,7 @@ English terms as the handbook and the English UI use them, with the German UI te
 |---|---|---|
 | **Event log** | Ereignisprotokoll | Everything that happened in a run, with the race clock: passes, commands, start lights, chaos, penalties, race events. Public like the result. See [Event log of a run](../race-control/results-and-analysis.md#event-log-of-a-run). |
 | **Everyone on every lane** | Jeder auf jeder Spur | A format for more drivers than lanes: every driver drives once on every lane, and the result adds up all heats. See [Formats](../race-control/heats.md#formats). |
+| **Extension** | Erweiterung | A package that changes or adds to SlotPilot: a folder in the data folder's `extensions`, or a ZIP file of it, with an `extension.json`. This version loads one kind, themes. Managed under **Admin** → **Extensions**. See [Themes and extensions](../operations/themes-and-extensions.md). |
 
 ## F
 
@@ -100,6 +104,7 @@ English terms as the handbook and the English UI use them, with the German UI te
 | Term | German UI term | Meaning |
 |---|---|---|
 | **Ideal lap** | Idealrunde | The sum of a driver's best sector times, once every sector was timed. See [Sector times and top speeds](../race-control/results-and-analysis.md#sector-times-and-top-speeds). |
+| **Interface** | Oberfläche | The area of every page but the race views: race control, the admin pages, the results and the guests' sign-up. See **Area**. |
 | **Interrupted race** | Unterbrochenes Rennen | A run cut off by a crash or stop of the service. Race control continues it, paused, or discards it. See [After a crash](../race-control/practice-qualifying-race.md#after-a-crash). |
 
 ## K
@@ -224,6 +229,7 @@ English terms as the handbook and the English UI use them, with the German UI te
 | **Template** | Vorlage | The plan of a race evening: 1 to 40 sections in order, each with a kind and a race profile. See [Making a template](../race-control/race-evenings.md#making-a-template). |
 | **Test connector** | Connector testen | The administrators' page that connects one device by hand and logs every change at its pins. See [Test connector](../operations/hardware.md#test-connector). |
 | **Test track profile** | Bahnprofil testen | The administrators' page that shows the wiring of the chosen track profile live, device by device and lane by lane. See [Test track profile](../operations/hardware.md#test-track-profile). |
+| **Theme** | Theme | A look for an area: colours for the light and the dark colour scheme, fonts, a logo and, on the race views, a background image. **Standard** and three themes come with SlotPilot (Neon, Scanner, Masters of the Circuit); others are extensions you make, upload or copy in. A race view's link or a preset may choose a theme of its own. See [Themes and extensions](../operations/themes-and-extensions.md). |
 | **Time penalty** | Zeitstrafe | A penalty that adds seconds to the driver's total time. See [Kinds of penalty](../race-control/penalties-and-corrections.md#kinds-of-penalty). |
 | **Time race** | Zeitrennen | A race whose goal is the first pass after the time has run out. See [Races](../race-control/practice-qualifying-race.md#races). |
 | **Timing point** | Messpunkt | A sensor along a lane that splits the lap into sectors, up to 8 per lane. See [Timing points and speed trap](../race-control/track-profiles.md#timing-points-and-speed-trap). |

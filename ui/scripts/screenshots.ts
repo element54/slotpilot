@@ -796,7 +796,7 @@ async function settle(page: Page) {
   await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
 }
 
-async function tour(browser: Browser, base: string, camera: Camera) {
+async function tour(browser: Browser, base: string, camera: Camera, dataDir: string) {
   const { context, api, page } = await openContext(browser, base);
 
   // A fresh installation: the page that creates the first administrator.
@@ -844,7 +844,7 @@ async function tour(browser: Browser, base: string, camera: Camera) {
   } finally {
     watch.close();
   }
-  await adminPages(camera, api, page);
+  await adminPages(camera, api, page, dataDir);
   await context.close();
 }
 
@@ -1258,6 +1258,17 @@ async function fourDrivers(seeded: Seeded, race: string) {
   }
 }
 
+/** The themes built into SlotPilot, by their id without `slotpilot-`. */
+const builtinThemes = ['neon', 'scanner', 'masters-of-the-circuit'] as const;
+
+/** The theme of the introduction's feature card on themes. */
+const introTheme: (typeof builtinThemes)[number] = 'neon';
+
+/** The picture of `design` in the built-in theme `theme` for the gallery of
+ * the themes page. */
+const themeFile = (theme: string, design: string, mode: 'light' | 'dark') =>
+  `operations/themes/${theme}-${design}-${mode}.png`;
+
 /** The README's big picture and GitHub's social preview, the sports
  * gauges of four lanes with the phone view in front: a race in which the
  * cars burn fuel fast and lane 2 has stopped to refuel, so the needles,
@@ -1320,6 +1331,25 @@ async function endurance(
       designs.push({ file: `race-control/design-${design}-${mode}.png`, display });
     }
   }
+  // The TV big screen and the sports gauges in each built-in theme, light
+  // and dark, chosen by the link as for one display; opened only if wanted.
+  for (const theme of builtinThemes) {
+    for (const design of ['tv', 'sport'] as const) {
+      for (const mode of ['light', 'dark'] as const) {
+        const file = themeFile(theme, design, mode);
+        const card = theme === introTheme && design === 'tv' && mode === 'dark';
+        if (!file.includes(filter) && !(card && 'intro/themes.png'.includes(filter))) continue;
+        const display = await openDisplay(
+          browser,
+          base,
+          `/view/${design}?mode=${mode}&theme=slotpilot-${theme}`,
+          designSize,
+          { colorScheme: mode },
+        );
+        designs.push({ file, display });
+      }
+    }
+  }
   await command(api, { type: 'start' });
   await watch.until('three red lights', (s) => (s.start_lights?.red ?? 0) >= 3);
   await camera.picture(designs[0].display.page, 'race-control/start-lights.png');
@@ -1339,6 +1369,13 @@ async function endurance(
       }
       if (lane === 0 && laps === 8) {
         await camera.pictures(designs.map(({ file, display }) => ({ file, page: display.page })));
+        const card = designs.find(({ file }) => file === themeFile(introTheme, 'tv', 'dark'));
+        if (card !== undefined) {
+          await camera.intro(card.display.page, 'themes', {
+            window: designSize,
+            around: ['.view-head .title', '.cards > :nth-child(1)'],
+          });
+        }
       }
     },
   });
@@ -1675,7 +1712,7 @@ async function series(camera: Camera, seeded: Seeded, races: number[], qualifyin
 }
 
 /** Pages of administrators and race control that need no run. */
-async function adminPages(camera: Camera, api: APIRequestContext, page: Page) {
+async function adminPages(camera: Camera, api: APIRequestContext, page: Page, dataDir: string) {
   await open(page, '/view');
   await page.getByRole('tab', { name: 'Set up a view' }).click();
   await camera.shot(
@@ -1718,7 +1755,7 @@ async function adminPages(camera: Camera, api: APIRequestContext, page: Page) {
     { retouch: true },
   );
 
-  await extensionsPage(camera, api, page);
+  await extensionsPage(camera, api, page, dataDir);
 
   await open(page, '/browser-settings');
   await camera.shot(page, 'operations/browser-settings.png', 'Browser settings page');
@@ -2178,23 +2215,65 @@ const poster = (from: string, to: string, title: string, line: string) =>
 </svg>`;
 
 /** Race control's slide show page with two own images. */
-/** The extensions page with a theme of the club's own besides the built-in
- * ones; the theme is chosen for no area, so later shots keep their look,
- * and deleted after the shot. */
-async function extensionsPage(camera: Camera, api: APIRequestContext, page: Page) {
+/** The Extensions page as a club might see it after a while: a copy of a
+ * built-in theme chosen for the display, a theme copied in by hand with a
+ * problem, and two other packages copied in by hand, a layout this version
+ * does not load and a folder without a manifest. All are gone afterwards
+ * and both areas show the standard look again. */
+async function extensionsPage(camera: Camera, api: APIRequestContext, page: Page, dataDir: string) {
   const theme = await call<{ id: string }>(api, 'POST', '/api/themes', {
     name: 'Club colours',
     copy_of: 'slotpilot-neon',
   });
+  await call(api, 'PUT', '/api/settings/appearance', { display: theme.id, interface: null });
+  const byHand = {
+    'big-screen-layout/extension.json': JSON.stringify({
+      format: 'slotpilot.extension',
+      api: 1,
+      kind: 'layout',
+      id: 'big-screen-layout',
+      name: 'Big screen layout',
+      version: '0.3.0',
+    }),
+    'old-stuff/notes.txt': 'notes\n',
+    'club-broken/extension.json': JSON.stringify({
+      format: 'slotpilot.extension',
+      api: 1,
+      kind: 'theme',
+      id: 'club-broken',
+      name: 'Club (broken)',
+      version: '1.0.0',
+      theme: { dark: { accent: 'red' } },
+    }),
+  };
+  const folder = join(dataDir, 'extensions');
+  for (const [path, text] of Object.entries(byHand)) {
+    mkdirSync(dirname(join(folder, path)), { recursive: true });
+    writeFileSync(join(folder, path), text);
+  }
   await open(page, '/extensions');
+  // Wide enough for the head in one line, and tall enough for the list of
+  // themes below the previews.
+  const wide = { width: 1600, height: viewport.height };
+  await page.setViewportSize(wide);
+  await page.frameLocator('iframe').first().locator('body').waitFor();
+  await sleep(2000);
+  const list = await page.locator('table').last().boundingBox();
+  if (list === null) fail('No list of themes on the Extensions page.');
+  const height = Math.ceil(list.y + list.height + 32);
+  await page.setViewportSize(viewport);
   await camera.shot(
     page,
     'operations/extensions.png',
     'Admin → Extensions, the Themes tab with the theme per area and the list of themes',
+    { ...wide, height },
   );
   await themeEditor(camera, api, page, theme.id);
-  const deleted = await api.delete(`/api/extensions/${theme.id}`);
-  if (!deleted.ok()) fail(`DELETE /api/extensions/${theme.id}: ${deleted.status()}`);
+  for (const id of [theme.id, 'big-screen-layout', 'old-stuff', 'club-broken']) {
+    const deleted = await api.delete(`/api/extensions/${id}`);
+    if (!deleted.ok()) fail(`DELETE /api/extensions/${id}: ${deleted.status()}`);
+  }
+  await call(api, 'PUT', '/api/settings/appearance', { display: null, interface: null });
 }
 
 /** The theme editor on the copy `id` of a built-in theme, with a logo of
@@ -2327,7 +2406,7 @@ async function main() {
     server = startServer(binary, port, dataDir);
     await waitForServer(base, server);
     browser = await chromium.launch({ executablePath });
-    await tour(browser, base, camera);
+    await tour(browser, base, camera, dataDir);
     await networkSettings(browser, binary, camera);
   } finally {
     await browser?.close();

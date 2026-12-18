@@ -55,6 +55,8 @@ Each design in the light colour scheme (left) and the dark colour scheme (right)
 <figure><div class="pair"><a href="../images/race-control/design-bracket-light.png"><img src="../images/race-control/design-bracket-light.png" alt="Tournament bracket, light colour scheme: the quarter-finals with byes and two duels running, the semi-finals, the final and the match for third place." width="160"></a><a href="../images/race-control/design-bracket-dark.png"><img src="../images/race-control/design-bracket-dark.png" alt="Tournament bracket, dark colour scheme: the quarter-finals with byes and two duels running, the semi-finals, the final and the match for third place." width="160"></a></div><figcaption><strong>Tournament bracket</strong>: The duels of a race with a bracket, up to the final.</figcaption></figure>
 </div>
 
+A theme gives the designs another look: [Themes and extensions](../operations/themes-and-extensions.md#themes-that-come-with-slotpilot) shows the TV big screen and the sports gauges in each theme that comes with SlotPilot.
+
 ## Opening a view
 
 The menu's **Displays** section lists **Set up a display** and every design.

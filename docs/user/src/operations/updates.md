@@ -89,3 +89,10 @@ Since themes came, a race view's link names its colour scheme with `mode=light` 
 - **Links and QR codes** made before, with `theme=light` or `theme=dark`, lose their colour scheme: the display shows the theme set for all displays in the device's colour scheme. Make them again on **Set up a display** (printed QR codes too) to get the colour scheme back.
 - **Presets** keep their colour scheme: SlotPilot reads the old form as it is, and saving a preset again writes the new one. Nothing is changed in the database.
 - **Going back** to an older version: a preset saved by the new version opens there without its colour scheme (in the device's) and without its theme.
+
+## Themes and backups
+
+Since themes came, a backup holds the `extensions` folder of the data folder with your own themes (see [What a backup holds](backup-and-restore.md#what-a-backup-holds)).
+
+- **A backup made by an older version** holds no extensions: restoring it removes the extensions there are.
+- **Going back** to an older version: it does not know themes and ignores them. The folder `extensions` stays in the data folder unused, and every page shows that version's look; the themes are there again when you update once more. That version cannot restore a backup that holds extensions either: it refuses the file as no valid backup ([`invalid_backup`](../reference/errors.md#invalid_backup)). To go back with your data, restore the backup you made before the update.
