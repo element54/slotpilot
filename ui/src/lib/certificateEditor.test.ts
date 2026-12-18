@@ -16,6 +16,11 @@ import {
   designChange,
   dragFrame,
   draftDetail,
+  fieldAt,
+  frameLabel,
+  handleAt,
+  handleCursor,
+  handlePoint,
   draftProblems,
   draftFrom,
   draftUrls,
@@ -27,6 +32,7 @@ import {
   namedPaths,
   newField,
   nudgeFrame,
+  pickAt,
   pxToMm,
   refusalPlace,
   removeField,
@@ -516,6 +522,92 @@ describe('the geometry of a field', () => {
       y: 195,
       height: 15,
     });
+  });
+});
+
+describe('hits and handles on the page', () => {
+  const frame: Frame = { x: 20, y: 30, width: 50, height: 20 };
+
+  it('puts the handles at the corners and the middles of the edges', () => {
+    expect(HANDLES.map((handle) => handlePoint(frame, handle))).toEqual([
+      { x: 20, y: 30 },
+      { x: 45, y: 30 },
+      { x: 70, y: 30 },
+      { x: 70, y: 40 },
+      { x: 70, y: 50 },
+      { x: 45, y: 50 },
+      { x: 20, y: 50 },
+      { x: 20, y: 40 },
+    ]);
+  });
+
+  it('finds the handle within reach, the nearest, also outside the field', () => {
+    expect(handleAt(frame, { x: 21, y: 31 }, 2)).toBe('nw');
+    expect(handleAt(frame, { x: 18.5, y: 51.5 }, 2)).toBe('sw');
+    expect(handleAt(frame, { x: 46, y: 29 }, 2)).toBe('n');
+    expect(handleAt(frame, { x: 71.9, y: 40 }, 2)).toBe('e');
+    expect(handleAt(frame, { x: 70, y: 52.1 }, 2)).toBeNull();
+    expect(handleAt(frame, { x: 40, y: 40 }, 2)).toBeNull();
+    // A wider reach, as for a finger.
+    expect(handleAt(frame, { x: 70, y: 54 }, 5)).toBe('se');
+  });
+
+  it('leaves the inside of a small field to moving it', () => {
+    const small: Frame = { x: 10, y: 10, width: 2, height: 2 };
+    expect(handleAt(small, { x: 11, y: 11 }, 3)).toBeNull();
+    expect(handleAt(small, { x: 10.2, y: 10.1 }, 3)).toBe('nw');
+    expect(handleAt(small, { x: 13, y: 11 }, 3)).toBe('e');
+  });
+
+  it('finds the field drawn last at a point, edges included', () => {
+    const fields: Frame[] = [
+      { x: 0, y: 0, width: 210, height: 297 },
+      frame,
+      { x: 60, y: 45, width: 20, height: 10 },
+    ];
+    expect(fieldAt(fields, { x: 30, y: 35 })).toBe(1);
+    expect(fieldAt(fields, { x: 65, y: 48 })).toBe(2);
+    expect(fieldAt(fields, { x: 70, y: 50 })).toBe(2);
+    expect(fieldAt(fields, { x: 5, y: 5 })).toBe(0);
+    expect(fieldAt(fields.slice(1), { x: 5, y: 5 })).toBeNull();
+    expect(fieldAt([], { x: 5, y: 5 })).toBeNull();
+  });
+
+  it('picks a handle of the selected field first, else the field to move', () => {
+    const fields: Frame[] = [frame, { x: 60, y: 45, width: 20, height: 10 }];
+    // The selected field's corner, though another field lies on it.
+    expect(pickAt(fields, 0, { x: 70, y: 50 }, 2)).toEqual({ index: 0, handle: 'se' });
+    expect(pickAt(fields, 1, { x: 70, y: 50 }, 2)).toEqual({ index: 1, handle: 'move' });
+    expect(pickAt(fields, null, { x: 70, y: 50 }, 2)).toEqual({ index: 1, handle: 'move' });
+    expect(pickAt(fields, 0, { x: 30, y: 40 }, 2)).toEqual({ index: 0, handle: 'move' });
+    expect(pickAt(fields, 0, { x: 150, y: 150 }, 2)).toBeNull();
+    // A selection that is gone counts as none.
+    expect(pickAt(fields, 5, { x: 30, y: 40 }, 2)).toEqual({ index: 0, handle: 'move' });
+  });
+
+  it('shows the way a handle resizes as the cursor', () => {
+    expect(HANDLES.map(handleCursor)).toEqual([
+      'nwse-resize',
+      'ns-resize',
+      'nesw-resize',
+      'ew-resize',
+      'nwse-resize',
+      'ns-resize',
+      'nesw-resize',
+      'ew-resize',
+    ]);
+  });
+
+  it('names a field and where it is, in the language', () => {
+    const name = { ...frame, x: 20.5, kind: 'name' } as CertificateField;
+    expect(frameLabel(name, t, 'en')).toBe('Name: left 20.5 mm, top 30 mm, 50 × 20 mm');
+    expect(frameLabel(name, tIn('de'), 'de')).toBe('Name: links 20,5 mm, oben 30 mm, 50 × 20 mm');
+    const text = { ...frame, kind: 'text', text: '  Certificate\nof merit ' } as CertificateField;
+    expect(frameLabel(text, t, 'en')).toBe(
+      'Text “Certificate of merit”: left 20 mm, top 30 mm, 50 × 20 mm',
+    );
+    const long = { ...text, text: 'x'.repeat(60) } as CertificateField;
+    expect(frameLabel(long, t, 'en')).toContain(`“${'x'.repeat(40)}…”`);
   });
 });
 

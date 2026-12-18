@@ -29,7 +29,7 @@ import {
 import { statsOf, seriesCertificatesOf, type Certificate } from './certificates';
 import { eveningCertificatesOf, sectionTitle } from './evening';
 import { reasonOnlyText } from './extensions';
-import { formatDate } from './format';
+import { formatDate, formatNumber } from './format';
 import type { Reason } from './appearance/validate';
 import {
   MAX_FIELDS,
@@ -39,7 +39,7 @@ import {
   isTextKind,
   pageSize,
 } from './certificateDesign/validate';
-import type { Language, Translate } from './i18n';
+import type { Language, MessageKey, Translate } from './i18n';
 import { resultTitle } from './results';
 
 /** The longest name of a design. */
@@ -617,6 +617,109 @@ export function nudgeFrame(
   if (arrow === undefined) return null;
   const step = shift ? 10 : 1;
   return moveFrame(frame, arrow[0] * step, arrow[1] * step, page, true);
+}
+
+// ---- hits and handles ----
+
+/** A point on the page, in mm from its top left corner. */
+export interface Point {
+  x: number;
+  y: number;
+}
+
+/** Where `handle` of `frame` is: a corner or the middle of an edge. */
+export function handlePoint(frame: Frame, handle: Handle): Point {
+  const x = handle.includes('w')
+    ? frame.x
+    : handle.includes('e')
+      ? frame.x + frame.width
+      : frame.x + frame.width / 2;
+  const y = handle.includes('n')
+    ? frame.y
+    : handle.includes('s')
+      ? frame.y + frame.height
+      : frame.y + frame.height / 2;
+  return { x, y };
+}
+
+const holds = (frame: Frame, { x, y }: Point) =>
+  x >= frame.x && x <= frame.x + frame.width && y >= frame.y && y <= frame.y + frame.height;
+
+/** The handle of `frame` nearest to `point`, if it is within `reach` mm
+ * of it across and down (outside the field too); `null` when none is.
+ * Inside the field the reach is at most a quarter of its shorter side,
+ * so a small field can still be grabbed to move it. */
+export function handleAt(frame: Frame, point: Point, reach: number): Handle | null {
+  const near = holds(frame, point)
+    ? Math.min(reach, Math.min(frame.width, frame.height) / 4)
+    : reach;
+  let found: Handle | null = null;
+  let nearest = Infinity;
+  for (const handle of HANDLES) {
+    const at = handlePoint(frame, handle);
+    const [dx, dy] = [Math.abs(point.x - at.x), Math.abs(point.y - at.y)];
+    if (dx > near || dy > near) continue;
+    const distance = Math.hypot(dx, dy);
+    if (distance < nearest) [found, nearest] = [handle, distance];
+  }
+  return found;
+}
+
+/** The index of the field drawn last whose frame holds `point` (its
+ * edges too), `null` when none does. */
+export function fieldAt(fields: readonly Frame[], point: Point): number | null {
+  for (let index = fields.length - 1; index >= 0; index--) {
+    if (holds(fields[index], point)) return index;
+  }
+  return null;
+}
+
+/** What a pointer at `point` takes hold of: a handle of the `selected`
+ * field within `reach` mm, else the field drawn last there, to move it;
+ * `null` on the bare page. */
+export function pickAt(
+  fields: readonly Frame[],
+  selected: number | null,
+  point: Point,
+  reach: number,
+): { index: number; handle: Handle | 'move' } | null {
+  const frame = selected === null ? undefined : fields[selected];
+  if (selected !== null && frame !== undefined) {
+    const handle = handleAt(frame, point, reach);
+    if (handle !== null) return { index: selected, handle };
+  }
+  const index = fieldAt(fields, point);
+  return index === null ? null : { index, handle: 'move' };
+}
+
+/** The CSS cursor of a handle: the way it resizes. */
+export function handleCursor(handle: Handle): string {
+  if (handle === 'n' || handle === 's') return 'ns-resize';
+  if (handle === 'e' || handle === 'w') return 'ew-resize';
+  return handle === 'nw' || handle === 'se' ? 'nwse-resize' : 'nesw-resize';
+}
+
+/** The longest part of a text field's text its name shows. */
+const LABEL_TEXT = 40;
+
+/** A field's accessible name: its kind (a text field with the start of
+ * its text), where it is and how large, in mm in `language`. */
+export function frameLabel(field: CertificateField, t: Translate, language: Language): string {
+  let name = t(`certificate.field.${field.kind}` as MessageKey);
+  if (field.kind === 'text') {
+    const text = field.text.replace(/\s+/g, ' ').trim();
+    const shown =
+      [...text].length > LABEL_TEXT ? `${[...text].slice(0, LABEL_TEXT).join('')}…` : text;
+    name = t('certificate.canvas.text_field', { text: shown });
+  }
+  const mm = (value: number) => formatNumber(value, language, 1, { upTo: true, grouping: false });
+  return t('certificate.canvas.field', {
+    name,
+    x: mm(field.x),
+    y: mm(field.y),
+    width: mm(field.width),
+    height: mm(field.height),
+  });
 }
 
 /** `frame` kept on a `page` page: no wider or higher than it, pushed back
