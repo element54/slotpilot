@@ -190,7 +190,7 @@ How to run each:
 
 `espeak_ng_speaks_a_wav_file` is not ignored: it runs eSpeak NG when it is installed and skips itself otherwise.
 
-`cargo test -p slotpilot-store --release` checks the built-in themes as a release build embeds them (a debug build reads them from `examples/extensions/`); CI does not run it, so run it after changing a built-in theme.
+`cargo test -p slotpilot-store --release` checks the built-in themes as a release build embeds them (a debug build reads them from `builtin/extensions/`); CI does not run it, so run it after changing a built-in theme.
 
 ## Running the tests
 

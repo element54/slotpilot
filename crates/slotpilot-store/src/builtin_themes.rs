@@ -2,7 +2,7 @@
 //! package but the base in the UI's stylesheet).
 //!
 //! Each is a package as one in the data folder would be, kept in the
-//! repository under `examples/extensions/<id>/` and carried inside the
+//! repository under `builtin/extensions/<id>/` and carried inside the
 //! program: a release build embeds the files, a debug build reads them
 //! from there. They are checked by the same rules as every package
 //! ([`check_package`]), except that their ids are reserved: each must
@@ -22,9 +22,10 @@ use crate::extensions::{
     BUILTIN_PREFIX, CheckedPackage, Invalid, MemorySource, Reason, check_package,
 };
 
-/// The packages under `examples/extensions/`, one folder each.
+/// The packages under `builtin/extensions/`, one folder each (a file at
+/// the top, such as its README, is none).
 #[derive(RustEmbed)]
-#[folder = "../../examples/extensions/"]
+#[folder = "../../builtin/extensions/"]
 struct Embedded;
 
 /// A theme built into the program.
@@ -105,7 +106,7 @@ mod tests {
     use crate::extensions::{Kind, MANIFEST_FILE, is_reserved_id};
 
     #[test]
-    fn every_package_under_the_examples_is_a_theme_without_a_problem() {
+    fn every_package_in_the_folder_is_a_theme_without_a_problem() {
         let themes = builtin_themes();
         assert_eq!(
             themes.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(),
@@ -131,6 +132,15 @@ mod tests {
         }
         assert!(!is_builtin("standard"));
         assert!(!is_builtin("slotpilot-x"));
+    }
+
+    #[test]
+    fn a_file_at_the_top_of_the_folder_belongs_to_no_theme() {
+        // The folder's README is carried along but is no package.
+        assert!(Embedded::get("README.md").is_some());
+        assert_eq!(builtin_themes().len(), 3);
+        assert!(builtin_themes().iter().all(|theme| theme.checked.is_ok()));
+        assert!(!is_builtin("README.md"));
     }
 
     #[test]

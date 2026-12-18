@@ -19,7 +19,7 @@ Where it lives:
 - `schemas/slotpilot.extension.v1.schema.json`: the manifest of an extension package, with valid and invalid examples in `schemas/examples/extension.v1.*.json`;
 - `crates/slotpilot-store/src/extensions.rs`: the packages in the data folder (checking, listing, import, export, delete, serving their files) and the list of themes; beside it `theme.rs` (what a theme sets and the rules of its values) and `extensions/edit.rs` (making and changing themes);
 - `crates/slotpilot-store/src/settings.rs`: the theme chosen per area (`Appearance`);
-- `examples/extensions/<id>/`: the themes built into the program, which `crates/slotpilot-store/src/builtin_themes.rs` carries inside it;
+- `builtin/extensions/<id>/`: the themes built into the program, which `crates/slotpilot-store/src/builtin_themes.rs` carries inside it;
 - `crates/slotpilot-server/src/extension_api.rs`, `theme_api.rs` and `preview_api.rs`: the HTTP APIs of packages, themes and previews; `sample.rs`: the sample race; `app.rs`: the choice per area and the revision of the look;
 - `ui/src/lib/look.ts`: the area of each page;
 - `ui/src/lib/appearance/`: applying a theme in the browser: the CSS generator, the mirror of the service's rules, the look each page shows;
@@ -288,7 +288,7 @@ Besides the standard, three themes come with the program, each a package like on
 
 Each sets every public colour in both colour schemes (the gauges and flip digits too), takes only bundled fonts, and has a logo (SVG) and a background (WebP, 1920 × 1080) per colour scheme, with the licence of the repository.
 
-- **Where they live.** In the repository under `examples/extensions/<id>/`. `crates/slotpilot-store/src/builtin_themes.rs` carries that folder inside the program with `rust-embed`: a release build embeds the files (the store's `build.rs` rebuilds it when the folder changes), a debug build reads them from the folder. They are read once, when first needed, and never written to the data folder, so they are not in a backup either.
+- **Where they live.** In the repository under `builtin/extensions/<id>/`; a file at the top of `builtin/extensions/`, such as its `README.md`, belongs to no theme and is skipped. `crates/slotpilot-store/src/builtin_themes.rs` carries that folder inside the program with `rust-embed`: a release build embeds the files (the store's `build.rs` rebuilds it when the folder changes), a debug build reads them from the folder. They are read once, when first needed, and never written to the data folder, so they are not in a backup either.
 - **Checked like every package.** Each folder is a package checked by `check_package` with its reserved id allowed, and its id must start with `slotpilot-` (`bad_id` otherwise). A built-in theme with a problem would be listed with it and not loaded; the tests make sure none has one.
 - **The list of themes.** `Extensions::themes()` gives the standard first (`standard`, no package, `checked` empty), then the built-in themes, then the themes in the data folder with their problems, each marked `builtin` or not. Packages of other kinds, those whose manifest cannot be read and one copied in by hand under the id of a built-in theme are no themes there; `Extensions::list()` (the data folder) still has them.
 - **Chosen, copied and exported, never changed or deleted.** `Extensions::check_changeable(id)` refuses the standard and the built-in themes (`ExtensionError::Builtin`); `delete` calls it, and everything that changes a theme must too. An import under a built-in theme's id is refused with `reserved_id`, also to replace one. The export of a built-in theme is its package under the id without `slotpilot-` (`neon`, in its manifest and as the folder in the ZIP), so it imports as a theme of the user's own beside the built-in one.
@@ -296,7 +296,7 @@ Each sets every public colour in both colour schemes (the gauges and flip digits
 
 To add one:
 
-1. Make the folder `examples/extensions/slotpilot-<name>/` with `extension.json` (id `slotpilot-<name>`, `version`, `author` "The SlotPilot contributors", `license` `MIT`, a description of the look without the names of other works or brands), the images it names and a copy of `LICENSE`.
+1. Make the folder `builtin/extensions/slotpilot-<name>/` with `extension.json` (id `slotpilot-<name>`, `version`, `author` "The SlotPilot contributors", `license` `MIT`, a description of the look without the names of other works or brands), the images it names and a copy of `LICENSE`.
 2. Use bundled fonts only. Ship backgrounds as WebP or JPEG at 1920 × 1080, well under 300 KB each, not as SVG with blur filters, which are slow on a small display (a Raspberry Pi); render such an SVG to WebP in a browser. Logos may stay SVG: check that what `svg::sanitize` leaves still looks right.
 3. Add its id to the lists in the tests of `builtin_themes.rs` and `extensions/tests.rs`, and run `cargo test -p slotpilot-store` (also with `--release`, which reads the embedded copy; CI does not run it).
 4. Give it a name in every UI language (`themes.builtin.<id>` in `de.ts` and `en.ts`, the map in `ui/src/lib/extensions.ts` and the list in its test). Add it to `builtinThemes` in `ui/scripts/screenshots.ts`, take `pnpm screenshots themes/` and add its pictures to the handbook's themes page (`docs/user/src/operations/themes-and-extensions.md`).
