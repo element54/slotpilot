@@ -47,18 +47,16 @@ A light has 1 to 1024 LEDs. A new one is a strip of 50 LEDs.
 
 ## Lamps
 
-A start light has the lamps **Red 1** to **Red 5**, **Green** and **Yellow**. Each lamp lights the LEDs you give it:
+An LED start light has the lamps of its **Type**, chosen above its LEDs as for every start light (see [Start lights](../../race-control/track-profiles.md#start-lights)): Formula 1 lights **Red 1** to **Red 5**, **Green** and **Yellow**; a traffic light **Red**, **Yellow** and **Green**; a drag tree **Amber 1** to **Amber 3**, **Green** and **Red**. Each lamp lights the LEDs you give it:
 
 1. Choose a lamp under **Lamp to give LEDs to**.
 2. Click or drag over the LEDs it should light. Starting on one of its LEDs takes them away again.
 
-At first the five reds share the LEDs in five equal areas, and green and yellow light them all. **Distribute again** spreads the lamps over the LEDs anew.
+At first the lamps share the LEDs in equal areas along the longer side, in the order above: the five reds of Formula 1 lights (green and yellow light them all), three areas for a traffic light, five for a drag tree. **Distribute again** spreads the lamps over the LEDs anew. Changing the type spreads the lamps of the new type if they were still as spread; otherwise the lamps the new type has keep their LEDs and the others lose them.
 
-- An LED may belong to several lamps; the dots show their colours.
-- With fewer than five reds, the last stays on until the start.
-- Untick **Yellow flashes (otherwise steady)** for a steady yellow during a pause.
-
-In the profile file, an LED start light may also be a traffic light or a drag tree, with the LEDs of a drag tree's ambers in `"ambers"`: see the note in [Start lights](../../race-control/track-profiles.md#start-lights).
+- An LED may belong to several lamps; the dots show their colours. A drag tree's ambers are the same amber as the yellow.
+- With fewer than five reds on Formula 1 lights, the last stays on until the start.
+- Untick **Yellow flashes (otherwise steady)** for a steady yellow during a pause (**The ambers flash (otherwise steady)** for a drag tree).
 
 ![The Start lights tab with an LED matrix of 8 rows and 40 columns: five round red lamps, Red 1 chosen and its LEDs marked, the dots of the other lamps on their LEDs.](../../images/operations/led-start-light.png)
 

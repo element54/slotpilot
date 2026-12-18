@@ -13,7 +13,15 @@ import {
   type ConnectionForm,
   type ConnectionKind,
 } from './controllerConnection';
-import { RED_LIGHTS } from './lamps';
+import {
+  AMBER_LIGHTS,
+  RED_LIGHTS,
+  hasSlot,
+  lampOf as slotOf,
+  lampSlots,
+  type LampSlot,
+  type LightType,
+} from './lamps';
 import {
   LED_BAUDS,
   MAX_LEDS,
@@ -344,16 +352,19 @@ export interface DeviceForm extends ConnectionForm {
   ledLight: LedLightForm;
 }
 
-/** A start light on its device's outputs as the form edits it: five red
- * slots whose empty ones are left out, green and yellow. */
+/** A start light on its device's outputs as the form edits it: its type,
+ * five red and three amber slots whose empty ones are left out, green and
+ * yellow. Only the lamps of its type count (`lampSlots`); the others stay
+ * empty. */
 export interface StartLightForm {
+  type: LightType;
   red: LampForm[];
+  /** A drag tree's ambers, from the top. */
+  ambers: LampForm[];
   green: LampForm;
   yellow: LampForm;
+  /** Whether yellow (a drag tree's ambers) flashes during a pause. */
   yellowBlinks: boolean;
-  /** The light's type and a drag tree's ambers as the file has them,
-   * written back unchanged: the editor sets up F1 lights only. */
-  kept?: Pick<StartLightFile, 'type' | 'ambers'>;
 }
 
 /** A race profile as the form edits it. Fields of choices not taken keep
@@ -610,21 +621,36 @@ export function newStartLight(): StartLightForm {
   return startLightForm();
 }
 
+/** A light's form from the file; one without a type is Formula 1 lights. */
 function startLightForm(file?: StartLightFile): StartLightForm {
   const red = file?.red ?? [];
+  const ambers = file?.ambers ?? [];
   return {
+    type: file?.type ?? 'f1',
     red: Array.from({ length: RED_LIGHTS }, (_, index) => lampForm(red[index])),
+    ambers: Array.from({ length: AMBER_LIGHTS }, (_, index) => lampForm(ambers[index])),
     green: lampForm(file?.green),
     yellow: lampForm(file?.yellow),
     yellowBlinks: file?.yellow_blinks ?? true,
-    ...(file?.type !== undefined || file?.ambers !== undefined
-      ? {
-          kept: {
-            ...(file.type !== undefined ? { type: file.type } : {}),
-            ...(file.ambers !== undefined ? { ambers: file.ambers } : {}),
-          },
-        }
-      : {}),
+  };
+}
+
+/** The lamp `slot` of a light. */
+export function lampOf(light: StartLightForm, slot: LampSlot): LampForm {
+  return slotOf(light, slot) ?? noLamp();
+}
+
+/** The light as one of `type`: the lamps the new type has keep their
+ * outputs, the others are emptied. */
+export function withLightType(light: StartLightForm, type: LightType): StartLightForm {
+  const keep = (lamp: LampForm, slot: LampSlot) => (hasSlot(type, slot) ? lamp : noLamp());
+  return {
+    ...light,
+    type,
+    red: light.red.map((lamp, index) => keep(lamp, { color: 'red', index })),
+    ambers: light.ambers.map((lamp, index) => keep(lamp, { color: 'amber', index })),
+    green: keep(light.green, { color: 'green' }),
+    yellow: keep(light.yellow, { color: 'yellow' }),
   };
 }
 
@@ -868,28 +894,34 @@ function deviceFile(device: DeviceForm): DeviceFile {
   };
 }
 
-/** A start light's file: the reds in order, empty ones left out, and
- * whether yellow blinks only when it does not. */
+/** A start light's file: only the lamps its type has, the reds and
+ * ambers in order with empty ones left out, the type only if it is not
+ * Formula 1 lights, and whether yellow blinks only when it does not. */
 function startLightFile(form: StartLightForm): StartLightFile {
-  const red = form.red.map(lampFile).filter((pin) => pin !== undefined);
-  const green = lampFile(form.green);
-  const yellow = lampFile(form.yellow);
+  const wired = (slot: LampSlot) =>
+    hasSlot(form.type, slot) ? lampFile(lampOf(form, slot)) : undefined;
+  const red = form.red
+    .map((_, index) => wired({ color: 'red', index }))
+    .filter((pin) => pin !== undefined);
+  const ambers = form.ambers
+    .map((_, index) => wired({ color: 'amber', index }))
+    .filter((pin) => pin !== undefined);
+  const green = wired({ color: 'green' });
+  const yellow = wired({ color: 'yellow' });
   return {
     kind: 'outputs',
+    ...(form.type === 'f1' ? {} : { type: form.type }),
     ...(red.length > 0 ? { red } : {}),
+    ...(ambers.length > 0 ? { ambers } : {}),
     ...(green ? { green } : {}),
     ...(yellow ? { yellow } : {}),
     ...(form.yellowBlinks ? {} : { yellow_blinks: false }),
-    ...form.kept,
   } as StartLightFile;
 }
 
-/** Whether a start light has at least one lamp wired. */
+/** Whether a start light has at least one lamp of its type wired. */
 export function hasLamp(light: StartLightForm): boolean {
-  return (
-    [...light.red, light.green, light.yellow].some((pin) => pin.number !== null) ||
-    (light.kept?.ambers?.length ?? 0) > 0
-  );
+  return lampSlots(light.type).some((slot) => lampOf(light, slot).number !== null);
 }
 
 /** The fields of an OSRP device on the network or over Bluetooth LE. */
@@ -1595,6 +1627,7 @@ function gpioProblems(form: TrackForm): Problem[] {
 function rangeProblem(purpose: PinPurpose, device: string, max: number): Problem {
   switch (purpose.kind) {
     case 'light_red':
+    case 'light_amber':
     case 'light_green':
     case 'light_yellow':
       return {

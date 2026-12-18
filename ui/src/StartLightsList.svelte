@@ -1,10 +1,11 @@
 <script lang="ts">
   // The start lights tab of the track profile editor: every start light of
-  // the track, gathered from its devices, each with its lamps (outputs of
-  // the light's device and the level that lights them) or, for an LED light,
-  // its LEDs (LedLightFields.svelte), whether yellow
-  // flashes and a button to remove it; below them adding one to a device
-  // chosen. An LED light is a device of its own with this one light.
+  // the track, gathered from its devices, each with its type, the lamps of
+  // that type (outputs of the light's device and the level that lights
+  // them) or, for an LED light, its LEDs (LedLightFields.svelte), whether
+  // yellow (a drag tree's ambers) flashes and a button to remove it; below
+  // them adding one to a device chosen. An LED light is a device of its
+  // own with this one light.
   import HelpTip from './HelpTip.svelte';
   import Plus from '@lucide/svelte/icons/plus';
   import Trash from '@lucide/svelte/icons/trash';
@@ -24,16 +25,20 @@
     type TrackForm,
   } from './lib/profiles';
   import {
-    LAMP_SLOTS,
+    LIGHT_TYPES,
     canAddStartLight,
     lampDevices,
     lampOf,
+    lampSlots,
+    lampText,
     lightProblems,
     proposedLightDevice,
     setLamp,
+    setLightType,
     setYellowBlinks,
     updateLedLight,
     type LampSlot,
+    type LightType,
   } from './lib/startLightList';
   import { pinHint } from './lib/wiring';
 
@@ -67,10 +72,13 @@
       : proposedLightDevice(form),
   );
 
-  function lampLabel(slot: LampSlot): string {
-    return slot.color === 'red'
-      ? t('profiles.light_red', { number: slot.index + 1 })
-      : t(slot.color === 'green' ? 'profiles.light_green' : 'profiles.light_yellow');
+  function lampLabel(slot: LampSlot, type: LightType): string {
+    const { key, params } = lampText(slot, type);
+    return t(key, params);
+  }
+
+  function lightType(value: string): LightType {
+    return LIGHT_TYPES.find((type) => type === value) ?? 'f1';
   }
 
   function add() {
@@ -98,12 +106,14 @@
 {/snippet}
 
 {#snippet lampRow(device: DeviceForm, index: number, number: number, slot: LampSlot)}
-  {@const lamp = lampOf(device.startLights[index], slot)}
-  {@const label = `${t('profiles.lights.title', { number, device: deviceName(form, device.id) })}, ${lampLabel(slot)}`}
+  {@const light = device.startLights[index]}
+  {@const lamp = lampOf(light, slot)}
+  {@const name = lampLabel(slot, light.type)}
+  {@const label = `${t('profiles.lights.title', { number, device: deviceName(form, device.id) })}, ${name}`}
   {@const pins = seen[device.id]?.pins ?? []}
   {@const hint = pinHint(pins, lamp.number, 'output')}
   <tr>
-    <th scope="row">{lampLabel(slot)}</th>
+    <th scope="row">{name}</th>
     <td>
       <PinInput
         {t}
@@ -143,11 +153,33 @@
   {/if}
   {#each lights as { device, index, number, light } (`${device.id}/${index}`)}
     {@const title = t('profiles.lights.title', { number, device: deviceName(form, device.id) })}
+    {@const type = light === null ? device.ledLight.type : light.type}
+    {@const typeId = `light-type-${device.id}-${index}`}
     <fieldset>
       <legend>{title}</legend>
       <p class="muted kind">
         {t(light === null ? 'profiles.lights.kind.leds' : 'profiles.lights.kind.outputs')}
       </p>
+      <div class="labelled light-type">
+        <span class="with-help">
+          <label for={typeId}>{t('profiles.light_type.label')}</label>
+          <HelpTip
+            {t}
+            topic={t('profiles.light_type.label')}
+            text={t('profiles.light_type.hint')}
+          />
+        </span>
+        <select
+          id={typeId}
+          value={type}
+          onchange={(e) =>
+            onchange(setLightType(form, device.id, index, lightType(e.currentTarget.value)))}
+        >
+          {#each LIGHT_TYPES as each (each)}
+            <option value={each}>{t(`profiles.light_type.${each}`)}</option>
+          {/each}
+        </select>
+      </div>
       {#if light === null}
         <LedLightFields
           {t}
@@ -167,7 +199,7 @@
               </tr>
             </thead>
             <tbody>
-              {#each LAMP_SLOTS as slot, slotIndex (slotIndex)}
+              {#each lampSlots(light.type) as slot, slotIndex (`${light.type}/${slotIndex}`)}
                 {@render lampRow(device, index, number, slot)}
               {/each}
             </tbody>
@@ -181,7 +213,13 @@
           onchange={(e) =>
             onchange(setYellowBlinks(form, device.id, index, e.currentTarget.checked))}
         />
-        <span>{t('profiles.light_yellow_blinks')}</span>
+        <span>
+          {t(
+            type === 'drag_tree'
+              ? 'profiles.light_type.ambers_blink'
+              : 'profiles.light_yellow_blinks',
+          )}
+        </span>
       </label>
       {@render problemList(lightProblems(problems, number))}
       {#if light === null}
@@ -233,6 +271,10 @@
   .kind {
     margin: 0;
     font-size: var(--text-xs);
+  }
+
+  .light-type {
+    align-self: flex-start;
   }
 
   .add {

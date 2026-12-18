@@ -6,7 +6,15 @@
 // left, however they are wired (the service follows the wire).
 
 import type { components } from './api-types';
-import { RED_LIGHTS, type LampSlot } from './lamps';
+import {
+  AMBER_LIGHTS,
+  RED_LIGHTS,
+  hasSlot,
+  lampOf,
+  lampSlots,
+  type LampSlot,
+  type LightType,
+} from './lamps';
 
 type Schemas = components['schemas'];
 
@@ -33,10 +41,13 @@ export function wledBaud(baud: LedBaud): boolean {
 export type Corner = Extract<Schemas['TrackProfileLedShape'], { kind: 'matrix' }>['start'];
 export const CORNERS: readonly Corner[] = ['top_left', 'top_right', 'bottom_left', 'bottom_right'];
 
-/** The LEDs of each lamp, by number. */
+/** The LEDs of each lamp, by number; those of lamps the light's type does
+ * not have are empty. */
 export interface LedLamps {
-  /** Red 1 to 5. */
+  /** Red 1 to 5; a traffic light and a drag tree have only red 1. */
   red: number[][];
+  /** A drag tree's amber 1 to 3, from the top. */
+  ambers: number[][];
   green: number[];
   yellow: number[];
 }
@@ -50,13 +61,13 @@ export interface LedLightForm {
   columns: number | null;
   start: Corner;
   zigzag: boolean;
+  /** Which lamps it has. */
+  type: LightType;
   lamps: LedLamps;
+  /** Whether yellow (a drag tree's ambers) flashes during a pause. */
   yellowBlinks: boolean;
   /** In percent. */
   brightness: number | null;
-  /** The light's type and a drag tree's ambers as the file has them,
-   * written back unchanged: the editor sets up F1 lights only. */
-  kept?: Pick<LedLightFile, 'type' | 'ambers'>;
 }
 
 /** How many rows and columns of LEDs there are; a strip is one row. */
@@ -80,31 +91,73 @@ export function ledSize(form: Shape): LedSize | null {
     : null;
 }
 
-/** The lamps spread over the LEDs: red 1 to 5 on five equal areas along
- * the longer side (what is left over stays dark, half of it at each end),
- * green and yellow on all of them. With fewer than five LEDs there, some
- * reds share one. */
-export function distributedLamps({ rows, columns }: LedSize): LedLamps {
+/** Lamps without LEDs. */
+function noLamps(): LedLamps {
+  return {
+    red: Array.from({ length: RED_LIGHTS }, () => []),
+    ambers: Array.from({ length: AMBER_LIGHTS }, () => []),
+    green: [],
+    yellow: [],
+  };
+}
+
+/** The lamps that take an area each when spread, in order along the
+ * longer side; Formula 1 lights' green and yellow light all of them. */
+const AREAS: Record<LightType, readonly LampSlot[]> = {
+  f1: lampSlots('f1').filter((slot) => slot.color === 'red'),
+  traffic_light: lampSlots('traffic_light'),
+  drag_tree: lampSlots('drag_tree'),
+};
+
+/** The lamps of a light of `type` spread over the LEDs: Formula 1 lights'
+ * red 1 to 5 on five equal areas along the longer side (what is left over
+ * stays dark, half of it at each end), green and yellow on all of them; a
+ * traffic light's red, yellow and green on three areas, a drag tree's
+ * ambers 1 to 3, green and red on five. With fewer LEDs there than areas,
+ * some lamps share one. */
+export function distributedLamps({ rows, columns }: LedSize, type: LightType = 'f1'): LedLamps {
+  const areas = AREAS[type];
   const along = Math.max(rows, columns);
-  const width = Math.floor(along / RED_LIGHTS);
-  const before = Math.floor((along % RED_LIGHTS) / 2);
+  const width = Math.floor(along / areas.length);
+  const before = Math.floor((along % areas.length) / 2);
   const inArea = (place: number, area: number) =>
     width === 0
-      ? place === Math.floor((area * along) / RED_LIGHTS)
+      ? place === Math.floor((area * along) / areas.length)
       : Math.floor((place - before) / width) === area && place >= before;
-  const red = Array.from({ length: RED_LIGHTS }, (_, area) =>
-    Array.from({ length: rows * columns }, (_, index) => index + 1).filter((led) => {
+  let lamps = noLamps();
+  areas.forEach((slot, area) => {
+    const leds = Array.from({ length: rows * columns }, (_, index) => index + 1).filter((led) => {
       const row = Math.floor((led - 1) / columns);
       const column = (led - 1) % columns;
       return inArea(columns >= rows ? column : row, area);
-    }),
-  );
-  const all = [...new Set(red.flat())].sort((a, b) => a - b);
-  return { red, green: all, yellow: [...all] };
+    });
+    lamps = withLeds(lamps, slot, leds);
+  });
+  if (type === 'f1') {
+    const all = [...new Set(lamps.red.flat())].sort((a, b) => a - b);
+    lamps = { ...lamps, green: all, yellow: [...all] };
+  }
+  return lamps;
 }
 
-/** A new LED light: a strip of 50 LEDs with the lamps spread over it. */
-export function newLedLight(): LedLightForm {
+/** The lamps with `leds` for the lamp `slot`. */
+function withLeds(lamps: LedLamps, slot: LampSlot, leds: number[]): LedLamps {
+  switch (slot.color) {
+    case 'red':
+      return { ...lamps, red: lamps.red.map((each, i) => (i === slot.index ? leds : each)) };
+    case 'amber':
+      return {
+        ...lamps,
+        ambers: lamps.ambers.map((each, i) => (i === slot.index ? leds : each)),
+      };
+    default:
+      return { ...lamps, [slot.color]: leds };
+  }
+}
+
+/** A new LED light of `type`: a strip of 50 LEDs with the lamps spread
+ * over it. */
+export function newLedLight(type: LightType = 'f1'): LedLightForm {
   return {
     shape: 'strip',
     leds: 50,
@@ -112,12 +165,15 @@ export function newLedLight(): LedLightForm {
     columns: 32,
     start: 'top_left',
     zigzag: true,
-    lamps: distributedLamps({ rows: 1, columns: 50 }),
+    type,
+    lamps: distributedLamps({ rows: 1, columns: 50 }, type),
     yellowBlinks: true,
     brightness: LED_BRIGHTNESS,
   };
 }
 
+/** The form of a light from the file; one without a type is Formula 1
+ * lights. */
 export function ledLightForm(file: LedLightFile): LedLightForm {
   const usual = newLedLight();
   const shape = file.shape;
@@ -132,31 +188,36 @@ export function ledLightForm(file: LedLightFile): LedLightForm {
           start: shape.start,
           zigzag: shape.zigzag,
         }),
+    type: file.type ?? 'f1',
     lamps: {
       red: Array.from({ length: RED_LIGHTS }, (_, index) => [...(file.red?.[index] ?? [])]),
+      ambers: Array.from({ length: AMBER_LIGHTS }, (_, index) => [...(file.ambers?.[index] ?? [])]),
       green: [...(file.green ?? [])],
       yellow: [...(file.yellow ?? [])],
     },
     yellowBlinks: file.yellow_blinks ?? true,
     brightness: file.brightness ?? LED_BRIGHTNESS,
-    ...(file.type !== undefined || file.ambers !== undefined
-      ? {
-          kept: {
-            ...(file.type !== undefined ? { type: file.type } : {}),
-            ...(file.ambers !== undefined ? { ambers: file.ambers } : {}),
-          },
-        }
-      : {}),
   };
 }
 
-/** The file for a light without problems; red lights without LEDs after
- * the last with any are left out. */
+/** The lamps of a list without those that have no LEDs after the last
+ * with any. */
+const trimmed = (lamps: number[][]) =>
+  lamps.slice(0, lamps.findLastIndex((leds) => leds.length > 0) + 1);
+
+/** The file for a light without problems: only the lamps its type has,
+ * red and amber lights without LEDs after the last with any left out, the
+ * type only if it is not Formula 1 lights. */
 export function ledLightFile(form: LedLightForm): LedLightFile {
-  const { red, green, yellow } = form.lamps;
-  const reds = red.slice(0, red.findLastIndex((leds) => leds.length > 0) + 1);
+  const has = (slot: LampSlot) => hasSlot(form.type, slot);
+  const { lamps } = form;
+  const reds = trimmed(lamps.red.filter((_, index) => has({ color: 'red', index })));
+  const ambers = trimmed(lamps.ambers.filter((_, index) => has({ color: 'amber', index })));
+  const green = has({ color: 'green' }) ? lamps.green : [];
+  const yellow = has({ color: 'yellow' }) ? lamps.yellow : [];
   return {
     kind: 'leds',
+    ...(form.type === 'f1' ? {} : { type: form.type }),
     shape:
       form.shape === 'strip'
         ? { kind: 'strip', leds: form.leds ?? 0 }
@@ -168,23 +229,22 @@ export function ledLightFile(form: LedLightForm): LedLightFile {
             zigzag: form.zigzag,
           },
     ...(reds.length > 0 ? { red: reds } : {}),
+    ...(ambers.length > 0 ? { ambers } : {}),
     ...(green.length > 0 ? { green } : {}),
     ...(yellow.length > 0 ? { yellow } : {}),
     ...(form.yellowBlinks ? {} : { yellow_blinks: false }),
     brightness: form.brightness ?? LED_BRIGHTNESS,
-    ...form.kept,
   };
 }
 
-/** Whether any lamp has an LED. */
+/** Whether any lamp of the light's type has an LED. */
 export function hasLed(light: LedLightForm): boolean {
-  const { red, green, yellow } = light.lamps;
-  return [...red, green, yellow, ...(light.kept?.ambers ?? [])].some((leds) => leds.length > 0);
+  return lampSlots(light.type).some((slot) => ledsOf(light.lamps, slot).length > 0);
 }
 
 /** The LEDs of lamp `slot`. */
 export function ledsOf(lamps: LedLamps, slot: LampSlot): number[] {
-  return slot.color === 'red' ? lamps.red[slot.index] : lamps[slot.color];
+  return lampOf(lamps, slot) ?? [];
 }
 
 const sameLamps = (a: LedLamps, b: LedLamps) => JSON.stringify(a) === JSON.stringify(b);
@@ -197,8 +257,8 @@ export function reshaped(form: LedLightForm, change: Partial<LedLightForm>): Led
   const [before, after] = [ledSize(form), ledSize(next)];
   if (before === null || after === null) return next;
   if (before.rows === after.rows && before.columns === after.columns) return next;
-  if (sameLamps(form.lamps, distributedLamps(before)) || !hasLed(form)) {
-    return { ...next, lamps: distributedLamps(after) };
+  if (sameLamps(form.lamps, distributedLamps(before, form.type)) || !hasLed(form)) {
+    return { ...next, lamps: distributedLamps(after, form.type) };
   }
   const moved = (leds: number[]) =>
     leds
@@ -212,6 +272,7 @@ export function reshaped(form: LedLightForm, change: Partial<LedLightForm>): Led
     ...next,
     lamps: {
       red: form.lamps.red.map(moved),
+      ambers: form.lamps.ambers.map(moved),
       green: moved(form.lamps.green),
       yellow: moved(form.lamps.yellow),
     },
@@ -221,7 +282,26 @@ export function reshaped(form: LedLightForm, change: Partial<LedLightForm>): Led
 /** Spreads the lamps over the LEDs again. */
 export function redistributed(form: LedLightForm): LedLightForm {
   const size = ledSize(form);
-  return size === null ? form : { ...form, lamps: distributedLamps(size) };
+  return size === null ? form : { ...form, lamps: distributedLamps(size, form.type) };
+}
+
+/** Changes the light's type. Lamps as they were spread (or without any
+ * LED) are spread anew as the new type's; else the lamps the new type has
+ * keep their LEDs and the others lose them. */
+export function withLedType(form: LedLightForm, type: LightType): LedLightForm {
+  if (type === form.type) return form;
+  const size = ledSize(form);
+  if (
+    size !== null &&
+    (!hasLed(form) || sameLamps(form.lamps, distributedLamps(size, form.type)))
+  ) {
+    return { ...form, type, lamps: distributedLamps(size, type) };
+  }
+  const lamps = lampSlots(type).reduce(
+    (kept, slot) => withLeds(kept, slot, [...ledsOf(form.lamps, slot)]),
+    noLamps(),
+  );
+  return { ...form, type, lamps };
 }
 
 /** Gives LED `led` to the lamp `slot` (`on`) or takes it away; the other
@@ -235,31 +315,27 @@ export function assigned(
   const now = ledsOf(form.lamps, slot);
   if (now.includes(led) === on) return form;
   const leds = on ? [...now, led].sort((a, b) => a - b) : now.filter((each) => each !== led);
-  return {
-    ...form,
-    lamps:
-      slot.color === 'red'
-        ? {
-            ...form.lamps,
-            red: form.lamps.red.map((each, index) => (index === slot.index ? leds : each)),
-          }
-        : { ...form.lamps, [slot.color]: leds },
-  };
+  return { ...form, lamps: withLeds(form.lamps, slot, leds) };
 }
 
-/** The lamps of each LED, the first LED first. */
+/** The lamps of each LED, the first LED first: the numbers of its reds
+ * and ambers (from 1), whether green and yellow. */
 export function lampsByLed(
   form: LedLightForm,
-): { reds: number[]; green: boolean; yellow: boolean }[] {
+): { reds: number[]; ambers: number[]; green: boolean; yellow: boolean }[] {
   const size = ledSize(form);
   if (size === null) return [];
   const cells = Array.from({ length: size.rows * size.columns }, () => ({
     reds: [] as number[],
+    ambers: [] as number[],
     green: false,
     yellow: false,
   }));
   form.lamps.red.forEach((leds, index) => {
     for (const led of leds) cells[led - 1]?.reds.push(index + 1);
+  });
+  form.lamps.ambers.forEach((leds, index) => {
+    for (const led of leds) cells[led - 1]?.ambers.push(index + 1);
   });
   for (const color of ['green', 'yellow'] as const) {
     for (const led of form.lamps[color]) {

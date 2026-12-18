@@ -4,11 +4,13 @@
 // used more than once.
 
 import type { MessageKey, Params } from './i18n';
+import { lampOf, lampSlots } from './lamps';
 import { gpioLabel } from './rpiGpio';
 import type { DeviceForm, LaneForm, PinForm, SeenDevicePins, TrackForm } from './profiles';
 
 /** What a pin is for. Lanes, chaos buttons without a lane, start lights
- * and their red lamps count from 1. */
+ * and their red and amber lamps count from 1; the one red of a traffic
+ * light or a drag tree has no number (`null`). */
 export type PinPurpose =
   | {
       kind:
@@ -24,7 +26,8 @@ export type PinPurpose =
     }
   | { kind: 'timing_point'; lane: number; point: number }
   | { kind: 'chaos_button'; button: number }
-  | { kind: 'light_red'; light: number; lamp: number }
+  | { kind: 'light_red'; light: number; lamp: number | null }
+  | { kind: 'light_amber'; light: number; lamp: number }
   | { kind: 'light_green' | 'light_yellow'; light: number };
 
 /** A pin field of the form: the device it is on, input or output, its
@@ -55,8 +58,9 @@ function refuelPins(lane: LaneForm): [PinForm, PinPurpose['kind']][] {
 /** Every pin field the form uses, wired or not, in the order of the form:
  * the lanes (sensor, chaos, refuel inputs of the chosen kind, timing
  * points, speed trap sensors if the trap has them, power), the chaos
- * buttons without a lane, then the start lights device by device (reds,
- * green, yellow), each lamp on its light's device. */
+ * buttons without a lane, then the start lights device by device (the
+ * lamps of each light's type in their order, `lampSlots`), each lamp on
+ * its light's device. */
 export function trackPins(form: Pick<TrackForm, 'lanes' | 'chaosButtons' | 'devices'>): TrackPin[] {
   const pins: TrackPin[] = [];
   const input = (pin: PinForm, purpose: PinPurpose) =>
@@ -94,13 +98,20 @@ export function trackPins(form: Pick<TrackForm, 'lanes' | 'chaosButtons' | 'devi
     }
     for (const lights of device.startLights) {
       light += 1;
-      const lamp = (number: number | null, purpose: PinPurpose) =>
-        pins.push({ device: device.id, use: 'output', number, purpose });
-      lights.red.forEach((pin, index) =>
-        lamp(pin.number, { kind: 'light_red', light, lamp: index + 1 }),
-      );
-      lamp(lights.green.number, { kind: 'light_green', light });
-      lamp(lights.yellow.number, { kind: 'light_yellow', light });
+      for (const slot of lampSlots(lights.type)) {
+        const purpose: PinPurpose =
+          slot.color === 'red'
+            ? { kind: 'light_red', light, lamp: lights.type === 'f1' ? slot.index + 1 : null }
+            : slot.color === 'amber'
+              ? { kind: 'light_amber', light, lamp: slot.index + 1 }
+              : { kind: slot.color === 'green' ? 'light_green' : 'light_yellow', light };
+        pins.push({
+          device: device.id,
+          use: 'output',
+          number: lampOf(lights, slot)?.number ?? null,
+          purpose,
+        });
+      }
     }
   }
   return pins;
@@ -183,8 +194,15 @@ export function purposeText(purpose: PinPurpose): { key: MessageKey; params: Par
     case 'chaos_button':
       return { key: 'profiles.occupancy.chaos_button', params: { button: purpose.button } };
     case 'light_red':
+      return purpose.lamp === null
+        ? { key: 'profiles.occupancy.light_red_only', params: { light: purpose.light } }
+        : {
+            key: 'profiles.occupancy.light_red',
+            params: { light: purpose.light, lamp: purpose.lamp },
+          };
+    case 'light_amber':
       return {
-        key: 'profiles.occupancy.light_red',
+        key: 'profiles.occupancy.light_amber',
         params: { light: purpose.light, lamp: purpose.lamp },
       };
     case 'light_green':

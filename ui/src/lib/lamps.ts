@@ -1,14 +1,103 @@
-// The lamps of a start light, whatever shows them: outputs or LEDs.
+// The lamps of a start light, whatever shows them: outputs or LEDs. Which
+// lamps a light has depends on its type.
 
-/** The most red lights start lights have. */
+import type { components } from './api-types';
+import type { MessageKey, Params } from './i18n';
+
+/** What kind of start light it is: Formula 1 lights, a traffic light or a
+ * drag tree. */
+export type LightType = components['schemas']['TrackProfileStartLightType'];
+
+/** The types in the order the editor offers them. */
+export const LIGHT_TYPES: readonly LightType[] = ['f1', 'traffic_light', 'drag_tree'];
+
+/** The most red lights start lights have (Formula 1 lights). */
 export const RED_LIGHTS = 5;
 
-/** A lamp of a start light: red 1 to 5 (`index` from 0), green or yellow. */
-export type LampSlot = { color: 'red'; index: number } | { color: 'green' } | { color: 'yellow' };
+/** The most amber lights a drag tree has. */
+export const AMBER_LIGHTS = 3;
 
-/** The lamps of a start light in the order the pages list them. */
-export const LAMP_SLOTS: readonly LampSlot[] = [
-  ...Array.from({ length: RED_LIGHTS }, (_, index) => ({ color: 'red' as const, index })),
+/** A lamp of a start light: red 1 to 5 or amber 1 to 3 (`index` from 0),
+ * green or yellow. */
+export type LampSlot =
+  | { color: 'red'; index: number }
+  | { color: 'amber'; index: number }
+  | { color: 'green' }
+  | { color: 'yellow' };
+
+/** A lamp of Formula 1 lights, which have no ambers. */
+export type F1Slot = Exclude<LampSlot, { color: 'amber' }>;
+
+const red = (index: number) => ({ color: 'red' as const, index });
+const amber = (index: number) => ({ color: 'amber' as const, index });
+
+const F1_SLOTS: readonly F1Slot[] = [
+  ...Array.from({ length: RED_LIGHTS }, (_, index) => red(index)),
   { color: 'green' },
   { color: 'yellow' },
 ];
+
+/** The lamps of a light of each type, in the order the pages list them:
+ * Formula 1 lights reds 1 to 5, green, yellow; a traffic light red,
+ * yellow, green; a drag tree ambers 1 to 3, green, red. */
+const SLOTS: Record<LightType, readonly LampSlot[]> = {
+  f1: F1_SLOTS,
+  traffic_light: [red(0), { color: 'yellow' }, { color: 'green' }],
+  drag_tree: [
+    ...Array.from({ length: AMBER_LIGHTS }, (_, index) => amber(index)),
+    { color: 'green' },
+    red(0),
+  ],
+};
+
+/** The lamps of Formula 1 lights in the order the pages list them. */
+export const LAMP_SLOTS: readonly F1Slot[] = F1_SLOTS;
+
+/** The lamps a light of `type` has, in the order the pages list them. */
+export function lampSlots(type: LightType): readonly LampSlot[] {
+  return SLOTS[type];
+}
+
+/** Whether two slots are the same lamp. */
+export function sameSlot(a: LampSlot, b: LampSlot): boolean {
+  return a.color === b.color && ('index' in a ? a.index : 0) === ('index' in b ? b.index : 0);
+}
+
+/** Whether a light of `type` has the lamp `slot`. */
+export function hasSlot(type: LightType, slot: LampSlot): boolean {
+  return SLOTS[type].some((each) => sameSlot(each, slot));
+}
+
+/** The lamp `slot` of a light whose lamps are of any kind (outputs or
+ * LEDs); `undefined` for a red or amber the light has no place for. */
+export function lampOf<T>(
+  lamps: { red: readonly T[]; ambers: readonly T[]; green: T; yellow: T },
+  slot: LampSlot,
+): T | undefined {
+  switch (slot.color) {
+    case 'red':
+      return lamps.red[slot.index];
+    case 'amber':
+      return lamps.ambers[slot.index];
+    default:
+      return lamps[slot.color];
+  }
+}
+
+/** How the pages name the lamp `slot` of a light of `type`, as a text of
+ * the catalogue: "Red 2" of Formula 1 lights, just "Red" of a light with
+ * one, "Amber 3", "Green", "Yellow". */
+export function lampText(slot: LampSlot, type: LightType): { key: MessageKey; params: Params } {
+  switch (slot.color) {
+    case 'red':
+      return type === 'f1'
+        ? { key: 'profiles.light_red', params: { number: slot.index + 1 } }
+        : { key: 'profiles.light_type.red', params: {} };
+    case 'amber':
+      return { key: 'profiles.light_type.amber', params: { number: slot.index + 1 } };
+    case 'green':
+      return { key: 'profiles.light_green', params: {} };
+    case 'yellow':
+      return { key: 'profiles.light_yellow', params: {} };
+  }
+}

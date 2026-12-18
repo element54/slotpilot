@@ -13,6 +13,7 @@ import {
   ledLightForm,
   ledSize,
   newLedLight,
+  withLedType,
   pictureMs,
   redistributed,
   reshaped,
@@ -77,6 +78,88 @@ describe('distributedLamps', () => {
   });
 });
 
+describe('distributedLamps of a type', () => {
+  it('lays out a traffic light in three areas: red, yellow, green', () => {
+    expect(distributedLamps({ rows: 1, columns: 7 }, 'traffic_light')).toEqual({
+      red: [[1, 2], [], [], [], []],
+      ambers: [[], [], []],
+      yellow: [3, 4],
+      green: [5, 6],
+    });
+  });
+
+  it('lays out a drag tree in five areas: ambers 1 to 3, green, red', () => {
+    expect(distributedLamps({ rows: 5, columns: 2 }, 'drag_tree')).toEqual({
+      red: [[9, 10], [], [], [], []],
+      ambers: [
+        [1, 2],
+        [3, 4],
+        [5, 6],
+      ],
+      green: [7, 8],
+      yellow: [],
+    });
+  });
+
+  it('is the layout of a new light of the type', () => {
+    for (const type of ['f1', 'traffic_light', 'drag_tree'] as const) {
+      expect(newLedLight(type)).toMatchObject({
+        type,
+        lamps: distributedLamps({ rows: 1, columns: 50 }, type),
+      });
+    }
+    expect(newLedLight()).toEqual(newLedLight('f1'));
+  });
+});
+
+describe('withLedType', () => {
+  it('lays out the new type when the lamps were as spread or had no LED', () => {
+    const matrix = reshaped(newLedLight(), { shape: 'matrix', rows: 3, columns: 5 });
+    const drag = withLedType(matrix, 'drag_tree');
+    expect(drag.lamps).toEqual(distributedLamps({ rows: 3, columns: 5 }, 'drag_tree'));
+    const empty = {
+      ...drag,
+      lamps: { red: [[], [], [], [], []], ambers: [[], [], []], green: [], yellow: [] },
+    };
+    expect(withLedType(empty, 'traffic_light').lamps).toEqual(
+      distributedLamps({ rows: 3, columns: 5 }, 'traffic_light'),
+    );
+  });
+
+  it('keeps the LEDs of the lamps the new type has, else drops them', () => {
+    const light = {
+      ...newLedLight(),
+      lamps: { red: [[1], [2], [], [], []], ambers: [[], [], []], green: [3], yellow: [4] },
+    };
+    expect(withLedType(light, 'traffic_light')).toMatchObject({
+      type: 'traffic_light',
+      lamps: { red: [[1], [], [], [], []], ambers: [[], [], []], green: [3], yellow: [4] },
+    });
+    expect(withLedType(light, 'drag_tree').lamps).toEqual({
+      red: [[1], [], [], [], []],
+      ambers: [[], [], []],
+      green: [3],
+      yellow: [],
+    });
+    expect(withLedType(light, 'f1')).toBe(light);
+  });
+});
+
+describe('the lamps of each LED', () => {
+  it('include the ambers', () => {
+    const light = newLedLight('drag_tree');
+    const cells = lampsByLed(light);
+    expect(cells[0]).toEqual({ reds: [], ambers: [1], green: false, yellow: false });
+    expect(cells[49]).toEqual({ reds: [1], ambers: [], green: false, yellow: false });
+  });
+
+  it('are given and taken away for an amber too', () => {
+    const light = assigned(newLedLight('drag_tree'), { color: 'amber', index: 2 }, 1, true);
+    expect(lampsByLed(light)[0].ambers).toEqual([1, 3]);
+    expect(lampsByLed(reshaped(light, { leds: 10 }))[0].ambers).toEqual([1, 3]);
+  });
+});
+
 describe('ledSize', () => {
   it('is null for a size the service refuses', () => {
     const light = newLedLight();
@@ -93,9 +176,9 @@ describe('assigned', () => {
     const before = newLedLight();
     const given = assigned(before, { color: 'red', index: 4 }, 1, true);
     expect(given.lamps.red[4].slice(0, 2)).toEqual([1, 41]);
-    expect(lampsByLed(given)[0]).toEqual({ reds: [1, 5], green: true, yellow: true });
+    expect(lampsByLed(given)[0]).toEqual({ reds: [1, 5], ambers: [], green: true, yellow: true });
     const taken = assigned(given, { color: 'green' }, 1, false);
-    expect(lampsByLed(taken)[0]).toEqual({ reds: [1, 5], green: false, yellow: true });
+    expect(lampsByLed(taken)[0]).toEqual({ reds: [1, 5], ambers: [], green: false, yellow: true });
     expect(assigned(taken, { color: 'green' }, 1, false)).toBe(taken);
     expect(before).toEqual(newLedLight());
   });
@@ -113,12 +196,22 @@ describe('reshaped', () => {
     let light = reshaped(newLedLight(), { shape: 'matrix', rows: 2, columns: 5 });
     light = {
       ...light,
-      lamps: { red: [[6], [5], [], [], []], green: [10], yellow: [] },
+      lamps: { red: [[6], [5], [], [], []], ambers: [[], [], []], green: [10], yellow: [] },
     };
     const wider = reshaped(light, { columns: 6 });
-    expect(wider.lamps).toEqual({ red: [[7], [5], [], [], []], green: [11], yellow: [] });
+    expect(wider.lamps).toEqual({
+      red: [[7], [5], [], [], []],
+      ambers: [[], [], []],
+      green: [11],
+      yellow: [],
+    });
     const lower = reshaped(light, { rows: 1 });
-    expect(lower.lamps).toEqual({ red: [[], [5], [], [], []], green: [], yellow: [] });
+    expect(lower.lamps).toEqual({
+      red: [[], [5], [], [], []],
+      ambers: [[], [], []],
+      green: [],
+      yellow: [],
+    });
   });
 
   it('keeps the lamps while the size is none, and when only the wiring changes', () => {
@@ -155,24 +248,58 @@ describe('the file', () => {
     expect(ledLightForm(file)).toEqual({ ...matrix, leds: 50 });
   });
 
-  it('keeps the type and the ambers it does not edit', () => {
-    const file = {
-      ...ledLightFile(newLedLight()),
-      type: 'drag_tree' as const,
-      red: [[1]],
-      yellow: [],
-      ambers: [[2], [], [3]],
-    };
+  it('reads a light without a type as F1 and writes it so', () => {
+    const file = ledLightFile(newLedLight());
+    expect(file).not.toHaveProperty('type');
+    expect(file).not.toHaveProperty('ambers');
     const form = ledLightForm(file);
-    expect(ledLightFile(form)).toEqual({ ...file, yellow: undefined });
-    expect(hasLed({ ...form, lamps: { red: [], green: [], yellow: [] } })).toBe(true);
-    expect(ledLightForm(ledLightFile(newLedLight()))).not.toHaveProperty('kept');
+    expect(form.type).toBe('f1');
+    expect(form.lamps.ambers).toEqual([[], [], []]);
+  });
+
+  it('reads back each type, writing only the lamps it has', () => {
+    const drag: ReturnType<typeof ledLightFile> = {
+      kind: 'leds',
+      shape: { kind: 'strip', leds: 50 },
+      type: 'drag_tree',
+      red: [[1]],
+      ambers: [[2], [], [3]],
+      green: [4],
+      brightness: 50,
+    };
+    const form = ledLightForm(drag);
+    expect(form.type).toBe('drag_tree');
+    expect(ledLightFile(form)).toEqual(drag);
+    // An empty yellow as the store may write it reads the same.
+    expect(ledLightFile(ledLightForm({ ...drag, yellow: [] }))).toEqual(drag);
+    expect(hasLed({ ...form, lamps: { ...form.lamps, red: [[]], green: [] } })).toBe(true);
+    // Lamps the type does not have are not written.
+    const extra = { ...form, lamps: { ...form.lamps, yellow: [5], red: [[1], [6], [], [], []] } };
+    expect(ledLightFile(extra)).toEqual(drag);
+    expect(
+      hasLed({ ...form, lamps: { ...extra.lamps, red: [[], [6]], ambers: [], green: [] } }),
+    ).toBe(false);
+    const traffic = {
+      ...ledLightFile(newLedLight('traffic_light')),
+      yellow_blinks: false,
+    };
+    expect(traffic).toMatchObject({ type: 'traffic_light', red: [expect.any(Array)] });
+    expect(ledLightFile(ledLightForm(traffic))).toEqual(traffic);
+  });
+
+  it('leaves out ambers without LEDs after the last with any', () => {
+    const light = {
+      ...newLedLight('drag_tree'),
+      lamps: { red: [[], [], [], [], []], ambers: [[], [4], []], green: [], yellow: [] },
+    };
+    expect(ledLightFile(light).ambers).toEqual([[], [4]]);
+    expect(ledLightFile(light)).not.toHaveProperty('red');
   });
 
   it('leaves out lamps without LEDs, but keeps the places of the reds', () => {
     const light = {
       ...newLedLight(),
-      lamps: { red: [[1], [], [2], [], []], green: [], yellow: [] },
+      lamps: { red: [[1], [], [2], [], []], ambers: [[], [], []], green: [], yellow: [] },
     };
     const file = ledLightFile(light);
     expect(file.red).toEqual([[1], [], [2]]);

@@ -163,12 +163,20 @@ On screen, the start lights work without any setup. The **Start lights** tab add
 
 1. Choose the **Device of the new start light**, where several devices can carry lamps.
 2. Click **Add start light**.
-3. Give its lamps (**Red 1** to **Red 5**, **Green**, **Yellow**) an output each and choose **on when** **Low** or **High**. Leave a lamp empty if you don't have it. With fewer than five reds, the last stays on until the start.
-4. Tick **Yellow flashes (otherwise steady)** if the yellow lamp should flash during a pause.
+3. Choose its **Type**:
+   - **Formula 1 lights**: **Red 1** to **Red 5**, **Green** and **Yellow**. With fewer than five reds, the last stays on until the start.
+   - **Traffic light**: **Red**, **Yellow** and **Green**.
+   - **Drag tree**: **Amber 1** to **Amber 3** (from the top), **Green** and **Red**. During a pause all three ambers light up.
+4. Give its lamps an output each and choose **on when** **Low** or **High**. Leave a lamp empty if you don't have it.
+5. Tick **Yellow flashes (otherwise steady)** if the yellow lamp should flash during a pause; for a drag tree it is **The ambers flash (otherwise steady)**.
+
+Changing the type keeps the lamps the new type has too, e.g. red 1, green and yellow from Formula 1 lights to a traffic light, and empties the others.
 
 When the start lights are used is set in the race profile.
 
-> **Note:** In the [profile file](#what-a-track-profile-is), a start light may name its type: `"type": "traffic_light"` (one red, yellow and green) or `"type": "drag_tree"` (one red, up to three ambers in `"ambers"` and green, but no yellow). Without a type it is a Formula 1 light. The editor sets up Formula 1 lights only and keeps a type it does not show. So far only Formula 1 lights show the countdown; a traffic light shows only its yellow during a pause and a drag tree its three ambers, and otherwise they stay dark.
+> **Note:** So far only Formula 1 lights show the countdown. A traffic light shows only its yellow during a pause and a drag tree its three ambers; otherwise they stay dark.
+
+> **Note:** In the [profile file](#what-a-track-profile-is), the type is `"type"`: `"traffic_light"` or `"drag_tree"`, with a drag tree's ambers in `"ambers"`. Without a type a start light is Formula 1 lights, as all of them were before there were types.
 
 > **Note:** An LED start light is added on the **Devices** tab as a device of its own; its LEDs are given to the lamps on this tab. See [Adalight start lights](../operations/hardware/adalight.md#lamps).
 

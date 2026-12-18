@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { occupancy, purposeText, trackPins } from './occupancy';
-import { addStartLight, newDeviceForm, newTrackForm, type TrackForm } from './profiles';
+import {
+  addStartLight,
+  newDeviceForm,
+  newTrackForm,
+  trackProblems,
+  type TrackForm,
+} from './profiles';
 
 /** The simulator and a relay board, the lanes' sensors on the simulator
  * and their power on the board, plus a start light on the board. */
@@ -95,6 +101,46 @@ describe('occupancy', () => {
     expect(relays.twice).toBe(false);
   });
 
+  it('counts the ambers of a drag tree, flagging one used twice', () => {
+    const form = wired();
+    const light = form.devices[1].startLights[0];
+    light.type = 'drag_tree';
+    light.ambers[0].number = 6;
+    light.ambers[2].number = 2;
+    // Red 2 is not a drag tree's: its output 4 is free.
+    const relays = occupancy(form)[1];
+    expect(relays.pins.map((pin) => [pin.number, pin.purposes.map((p) => p.kind)])).toEqual([
+      [3, ['chaos_button']],
+      [1, ['power']],
+      [2, ['power', 'light_amber']],
+      [5, ['light_green']],
+      [6, ['light_amber']],
+    ]);
+    expect(relays.pins.find((pin) => pin.number === 6)?.purposes).toEqual([
+      { kind: 'light_amber', light: 1, lamp: 1 },
+    ]);
+    expect(relays.twice).toBe(true);
+    expect(trackProblems(form)).toContainEqual({
+      key: 'profiles.occupancy.problem.output_twice',
+      params: { device: 'Relays', output: 2 },
+    });
+  });
+
+  it('names the one red of a traffic light without a number', () => {
+    const form = wired();
+    const light = form.devices[1].startLights[0];
+    light.type = 'traffic_light';
+    light.red[0].number = 7;
+    expect(trackPins(form).filter((pin) => pin.purpose.kind === 'light_red')).toEqual([
+      {
+        device: 'relays',
+        use: 'output',
+        number: 7,
+        purpose: { kind: 'light_red', light: 1, lamp: null },
+      },
+    ]);
+  });
+
   it('leaves out pins not wired, text naming no pin and unknown devices', () => {
     const form = wired();
     form.lanes[0].sensor.number = NaN;
@@ -143,6 +189,14 @@ describe('purposeText', () => {
     expect(purposeText({ kind: 'light_red', light: 1, lamp: 4 })).toEqual({
       key: 'profiles.occupancy.light_red',
       params: { light: 1, lamp: 4 },
+    });
+    expect(purposeText({ kind: 'light_red', light: 1, lamp: null })).toEqual({
+      key: 'profiles.occupancy.light_red_only',
+      params: { light: 1 },
+    });
+    expect(purposeText({ kind: 'light_amber', light: 3, lamp: 2 })).toEqual({
+      key: 'profiles.occupancy.light_amber',
+      params: { light: 3, lamp: 2 },
     });
     expect(purposeText({ kind: 'light_yellow', light: 2 })).toEqual({
       key: 'profiles.occupancy.light_yellow',

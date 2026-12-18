@@ -268,7 +268,7 @@ A lamp is lit alone with `POST /api/diagnostics/track/lights` (`App::test_lamp`,
 
 ### UI and log
 
-- `ui/src/LedLightFields.svelte` in the start lights tab, logic in `ui/src/lib/ledLight.ts` (its limits held to the track schema by its test).
+- `ui/src/LedLightFields.svelte` in the start lights tab, logic in `ui/src/lib/ledLight.ts` (its limits held to the track schema by its test). The lamps offered are those of the light's type; `distributedLamps(size, type)` spreads them along the longer side: Formula 1 lights' five reds on five areas with green and yellow on all LEDs, a traffic light's red, yellow and green on three areas, a drag tree's ambers 1 to 3, green and red on five.
 - Port, speed and `switch_wled` in `DevicesPanel.svelte`; a device added proposes `warn` on failure.
 - The controller log leaves out pictures sent again unchanged (`without_repeats`).
 

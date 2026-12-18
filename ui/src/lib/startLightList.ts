@@ -1,16 +1,19 @@
 // The start lights tab of the track profile editor: every start light of
 // the track in one list, though each sits in its device in the file. A
-// light's lamps are outputs of its device, or LEDs (`ledLight.ts`); which devices can carry lamps,
-// which one a new light goes to, changing one lamp, and the problems of
-// one light.
+// light's lamps are outputs of its device, or LEDs (`ledLight.ts`), and
+// which it has depends on its type (`lamps.ts`); which devices can carry
+// lamps, which one a new light goes to, changing one lamp or the type, and
+// the problems of one light.
 
 import type { TestLamp } from './api';
 import { deviceChoices, type DeviceChoice } from './devices';
-import type { LampSlot } from './lamps';
-import type { LedLightForm } from './ledLight';
+import type { F1Slot, LampSlot, LightType } from './lamps';
+import { withLedType, type LedLightForm } from './ledLight';
 import {
   MAX_START_LIGHTS,
+  lampOf,
   trackLights,
+  withLightType,
   type DeviceForm,
   type LampForm,
   type Problem,
@@ -18,12 +21,17 @@ import {
   type TrackForm,
 } from './profiles';
 
-export { LAMP_SLOTS, type LampSlot } from './lamps';
-
-/** The lamp `slot` of a light. */
-export function lampOf(light: StartLightForm, slot: LampSlot): LampForm {
-  return slot.color === 'red' ? light.red[slot.index] : light[slot.color];
-}
+export {
+  AMBER_LIGHTS,
+  LAMP_SLOTS,
+  LIGHT_TYPES,
+  lampSlots,
+  lampText,
+  type F1Slot,
+  type LampSlot,
+  type LightType,
+} from './lamps';
+export { lampOf };
 
 /** Whether a device can carry a start light's lamps: every kind with
  * outputs, so not the simulator, nor an LED light, which is one itself. */
@@ -96,13 +104,37 @@ export function setLamp(
 ): TrackForm {
   return updateStartLight(form, device, index, (light) => {
     const changed = { ...lampOf(light, slot), ...lamp };
-    return slot.color === 'red'
-      ? { ...light, red: light.red.map((red, i) => (i === slot.index ? changed : red)) }
-      : { ...light, [slot.color]: changed };
+    switch (slot.color) {
+      case 'red':
+        return { ...light, red: light.red.map((red, i) => (i === slot.index ? changed : red)) };
+      case 'amber':
+        return {
+          ...light,
+          ambers: light.ambers.map((amber, i) => (i === slot.index ? changed : amber)),
+        };
+      default:
+        return { ...light, [slot.color]: changed };
+    }
   });
 }
 
-/** Sets whether yellow flashes (else stays steady) for start light
+/** Changes the type of start light `index` of the device with the id
+ * `device` (an LED light has one): the lamps the new type has keep their
+ * outputs or LEDs, the others lose them; LEDs as they were spread are
+ * spread as the new type's (`withLightType`, `withLedType`). */
+export function setLightType(
+  form: TrackForm,
+  device: string,
+  index: number,
+  type: LightType,
+): TrackForm {
+  const leds = form.devices.some((d) => d.id === device && d.kind === 'adalight');
+  return leds
+    ? updateLedLight(form, device, (light) => withLedType(light, type))
+    : updateStartLight(form, device, index, (light) => withLightType(light, type));
+}
+
+/** Sets whether yellow (a drag tree's ambers) flashes (else stays steady) for start light
  * `index` of the device with the id `device` (an LED light has one). */
 export function setYellowBlinks(
   form: TrackForm,
@@ -116,8 +148,9 @@ export function setYellowBlinks(
     : updateStartLight(form, device, index, (light) => ({ ...light, yellowBlinks }));
 }
 
-/** The lamp `slot` as the service names it in a test. */
-export function testLamp(slot: LampSlot): TestLamp {
+/** The lamp `slot` of Formula 1 lights as the service names it in a
+ * test. */
+export function testLamp(slot: F1Slot): TestLamp {
   return slot.color === 'red' ? (`red_${slot.index + 1}` as TestLamp) : slot.color;
 }
 

@@ -1,13 +1,14 @@
 <script lang="ts">
   // An LED start light in the track profile editor: how its LEDs are laid
-  // out and wired, how bright they are, and which LEDs each lamp has,
+  // out and wired, how bright they are, and which LEDs each lamp of its
+  // type has (its type is chosen in StartLightsList.svelte),
   // painted on a picture of the strip or matrix: choose a lamp, then click
   // or drag over the LEDs (or move with the arrow keys and press the space
   // bar). Logic in lib/ledLight.ts.
   import HelpTip from './HelpTip.svelte';
   import Shuffle from '@lucide/svelte/icons/rotate-ccw';
   import type { MessageKey, Params } from './lib/i18n';
-  import { LAMP_SLOTS, type LampSlot } from './lib/lamps';
+  import { lampSlots, lampText, type LampSlot } from './lib/lamps';
   import {
     CORNERS,
     MAX_LEDS,
@@ -35,7 +36,10 @@
   const id = $props.id();
 
   let slotIndex = $state(0);
-  const slot = $derived<LampSlot>(LAMP_SLOTS[slotIndex]);
+  const slots = $derived(lampSlots(light.type));
+  /** The lamp chosen; the first when the type has fewer lamps. */
+  const chosenIndex = $derived(slotIndex < slots.length ? slotIndex : 0);
+  const slot = $derived<LampSlot>(slots[chosenIndex]);
   const size = $derived(ledSize(light));
   const cells = $derived(lampsByLed(light));
   const chosen = $derived(new Set(ledsOf(light.lamps, slot)));
@@ -50,15 +54,15 @@
   let grid = $state<HTMLElement>();
 
   function lampLabel(each: LampSlot): string {
-    return each.color === 'red'
-      ? t('profiles.light_red', { number: each.index + 1 })
-      : t(each.color === 'green' ? 'profiles.light_green' : 'profiles.light_yellow');
+    const { key, params } = lampText(each, light.type);
+    return t(key, params);
   }
 
   function ledLabel(index: number): string {
     const cell = cells[index];
     const lamps = [
-      ...cell.reds.map((number) => t('profiles.light_red', { number })),
+      ...cell.reds.map((number) => lampLabel({ color: 'red', index: number - 1 })),
+      ...cell.ambers.map((number) => lampLabel({ color: 'amber', index: number - 1 })),
       ...(cell.green ? [t('profiles.light_green')] : []),
       ...(cell.yellow ? [t('profiles.light_yellow')] : []),
     ];
@@ -212,9 +216,15 @@
   {#if size !== null}
     <p class="hint" id="{id}-hint">{t('profiles.leds.hint')}</p>
     <div class="buttons" role="radiogroup" aria-label={t('profiles.leds.lamp')}>
-      {#each LAMP_SLOTS as each, index (index)}
-        <label class="lamp check" class:chosen={index === slotIndex}>
-          <input type="radio" name="{id}-lamp" value={index} bind:group={slotIndex} />
+      {#each slots as each, index (`${light.type}/${index}`)}
+        <label class="lamp check" class:chosen={index === chosenIndex}>
+          <input
+            type="radio"
+            name="{id}-lamp"
+            value={index}
+            checked={index === chosenIndex}
+            onchange={() => (slotIndex = index)}
+          />
           <span class="dot" data-color={each.color} aria-hidden="true"></span>
           <span>{lampLabel(each)}</span>
           <span class="muted">{ledsOf(light.lamps, each).length}</span>
@@ -250,6 +260,7 @@
         >
           <span class="marks" aria-hidden="true">
             {#if cell.reds.length > 0}<i data-color="red"></i>{/if}
+            {#if cell.ambers.length > 0}<i data-color="amber"></i>{/if}
             {#if cell.green}<i data-color="green"></i>{/if}
             {#if cell.yellow}<i data-color="yellow"></i>{/if}
           </span>
@@ -300,7 +311,9 @@
     --lamp: var(--lamp-green);
   }
 
-  [data-color='yellow'] {
+  /* A drag tree's ambers are the same amber as the yellow. */
+  [data-color='yellow'],
+  [data-color='amber'] {
     --lamp: var(--lamp-yellow);
   }
 

@@ -1056,6 +1056,60 @@ describe('start lights on devices', () => {
     ]);
   });
 
+  it('are F1 lights without a type, and so written back', () => {
+    const form = trackFormFrom(lit);
+    expect(form.devices[0].startLights[0].type).toBe('f1');
+    expect(trackFileFrom(form).devices[0].start_lights?.[0]).not.toHaveProperty('type');
+  });
+
+  it('survive the form with each type, writing only the lamps it has', () => {
+    const typed = (light: Record<string, unknown>): TrackFile => ({
+      ...wiredFile,
+      devices: [{ ...due, start_lights: [{ kind: 'outputs', ...light }] as never }],
+    });
+    const traffic = typed({
+      type: 'traffic_light',
+      red: [{ output: 3, on: 'high' }],
+      yellow: { output: 4, on: 'high' },
+      green: { output: 5, on: 'low' },
+      yellow_blinks: false,
+    });
+    const drag = typed({
+      type: 'drag_tree',
+      red: [{ output: 6, on: 'high' }],
+      ambers: [
+        { output: 7, on: 'high' },
+        { output: 8, on: 'high' },
+        { output: 9, on: 'low' },
+      ],
+      green: { output: 10, on: 'high' },
+    });
+    for (const file of [traffic, drag]) expect(trackFileFrom(trackFormFrom(file))).toEqual(file);
+    const form = trackFormFrom(drag);
+    expect(form.devices[0].startLights[0]).toMatchObject({ type: 'drag_tree' });
+    expect(form.devices[0].startLights[0].ambers.map((lamp) => lamp.number)).toEqual([7, 8, 9]);
+    // Lamps a type does not have are not written, even if the form held them.
+    const light = form.devices[0].startLights[0];
+    light.yellow.number = 11;
+    light.red[1].number = 12;
+    expect(trackFileFrom(form)).toEqual(drag);
+  });
+
+  it('leave out ambers without an output', () => {
+    const form = trackFormFrom(lit);
+    const light = form.devices[0].startLights[0];
+    light.type = 'drag_tree';
+    light.ambers[1].number = 20;
+    expect(trackFileFrom(form).devices[0].start_lights?.[0]).toEqual({
+      kind: 'outputs',
+      type: 'drag_tree',
+      red: [{ output: 3, on: 'high' }],
+      ambers: [{ output: 20, on: 'low' }],
+      green: { output: 5, on: 'low' },
+      yellow_blinks: false,
+    });
+  });
+
   it('need at least one lamp each', () => {
     let form = { ...trackFormFrom(lit), name: 'Lit' };
     form = addStartLight(form, 'due');
@@ -2459,7 +2513,9 @@ describe('an LED light', () => {
       'profiles.lights.problem.leds',
     ]);
     expect(
-      keys((device) => (device.ledLight.lamps = { red: [[], []], green: [], yellow: [] })),
+      keys(
+        (device) => (device.ledLight.lamps = { red: [[], []], ambers: [], green: [], yellow: [] }),
+      ),
     ).toEqual(['profiles.lights.problem.no_led']);
     expect(keys((device) => (device.ledLight.brightness = 0))).toEqual([
       'profiles.lights.problem.brightness',
