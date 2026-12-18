@@ -1,0 +1,291 @@
+/// <reference types="node" />
+import { readdirSync, readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import type { Reason } from '../appearance/validate';
+import {
+  MAX_FIELDS,
+  MAX_FONTS,
+  MAX_TEXT_CHARS,
+  certificateProblems,
+  defaultMinSize,
+  extensionProblems,
+  fieldKeys,
+  fieldKinds,
+  isTextKind,
+  pageSize,
+} from './validate';
+
+// The examples of certificate designs in schemas/examples/, which the
+// service's parser is tested against as well
+// (crates/slotpilot-store/tests/schema.rs).
+const folder = new URL('../../../../schemas/examples/', import.meta.url);
+const examples = readdirSync(folder)
+  .filter((name) => /^extension\.v1\.(invalid-)?certificate.*\.json$/.test(name))
+  .map((name) => ({
+    name: name.replace(/^extension\.v1\.|\.json$/g, ''),
+    manifest: JSON.parse(readFileSync(new URL(name, folder), 'utf8')) as Record<string, unknown>,
+  }));
+
+const at = 'certificate.fields';
+
+/** What the service answers for each invalid example: its first problem. */
+const refused: Record<string, [Reason, string]> = {
+  'invalid-certificate-color': ['bad_color', `${at}[0].color`],
+  'invalid-certificate-family': ['bad_family', `${at}[0].font.family`],
+  'invalid-certificate-field-kind': ['bad_value', `${at}[0].kind`],
+  'invalid-certificate-min-size': ['bad_value', `${at}[0].min_size`],
+  'invalid-certificate-no-text': ['bad_value', `${at}[0].text`],
+  'invalid-certificate-outside': ['bad_value', `${at}[0].x`],
+  'invalid-certificate-too-many-fields': ['bad_value', at],
+  'invalid-certificate-unknown-family': ['unknown_family', `${at}[0].font.family`],
+  'invalid-certificate-unknown-value': ['unknown_value', `${at}[0].rotate`],
+};
+
+const first = (problems: { reason: Reason; field: string }[]) =>
+  problems.length === 0 ? null : [problems[0].reason, problems[0].field];
+
+const example = (name: string) => examples.find((entry) => entry.name === name)!.manifest;
+const full = example('certificate').certificate as Record<string, unknown>;
+
+/** `base` with the value at the JSON pointer `path` set, or removed for
+ * `undefined`. */
+function withValue(base: unknown, path: string, value: unknown): unknown {
+  const copy = structuredClone(base) as Record<string, unknown>;
+  const keys = path.split('/').slice(1);
+  const last = keys.pop()!;
+  let parent: Record<string, unknown> | unknown[] = copy;
+  for (const key of keys) {
+    parent = (parent as Record<string, unknown>)[key] as Record<string, unknown>;
+  }
+  if (Array.isArray(parent)) {
+    if (value === undefined) parent.splice(Number(last), 1);
+    else parent[Number(last)] = value;
+  } else if (value === undefined) {
+    delete parent[last];
+  } else {
+    parent[last] = value;
+  }
+  return copy;
+}
+
+describe('the examples of certificate designs', () => {
+  it('are all there', () => {
+    const names = examples.map((entry) => entry.name);
+    expect(names).toContain('certificate');
+    expect(names).toContain('certificate-minimal');
+    expect(names.filter((name) => name.startsWith('invalid-')).sort()).toEqual(
+      Object.keys(refused).sort(),
+    );
+  });
+
+  it('pass where they are valid', () => {
+    for (const { name, manifest } of examples) {
+      if (!name.startsWith('invalid-')) expect(extensionProblems(manifest), name).toEqual([]);
+    }
+  });
+
+  it('are refused first for the reason and at the field the service gives', () => {
+    for (const { name, manifest } of examples) {
+      if (name.startsWith('invalid-'))
+        expect(first(extensionProblems(manifest)), name).toEqual(refused[name]);
+    }
+  });
+});
+
+describe('a manifest of either kind', () => {
+  it('needs its design or its theme', () => {
+    const { certificate: _, ...rest } = example('certificate-minimal');
+    expect(first(extensionProblems(rest))).toEqual(['bad_manifest', 'certificate']);
+    expect(first(extensionProblems({ ...rest, kind: 'layout' }))).toEqual([
+      'kind_unsupported',
+      'kind',
+    ]);
+    expect(extensionProblems({ ...rest, kind: 'theme', theme: {} })).toEqual([]);
+  });
+});
+
+describe('a certificate design', () => {
+  const set = (path: string, value: unknown) => withValue(full, path, value);
+  const without = (path: string) => withValue(full, path, undefined);
+  const tooMany = Array.from({ length: MAX_FIELDS + 1 }, () => ({
+    kind: 'logo',
+    x: 0,
+    y: 0,
+    width: 10,
+    height: 10,
+  }));
+  const font = { family: 'F', files: [{ file: 'f.woff2' }] };
+
+  // The same table as the service's test of each rule
+  // (crates/slotpilot-store/src/certificate_file.rs).
+  const table: [unknown, Reason, string][] = [
+    [[], 'bad_manifest', 'certificate'],
+    [set('/rotate', 90), 'unknown_value', 'certificate.rotate'],
+    [without('/page'), 'bad_value', 'certificate.page'],
+    [set('/page', 'a5'), 'bad_value', 'certificate.page'],
+    [set('/paper', 'white'), 'bad_color', 'certificate.paper'],
+    [set('/background/fit', 'cover'), 'unknown_value', 'certificate.background.fit'],
+    [without('/background/file'), 'bad_path', 'certificate.background.file'],
+    [set('/background/file', '../frame.svg'), 'unsafe_path', 'certificate.background.file'],
+    [set('/logo', 'fonts/club.woff2'), 'wrong_file_kind', 'certificate.logo'],
+    [set('/fonts', Array(MAX_FONTS + 1).fill(font)), 'bad_value', 'certificate.fonts'],
+    [set('/fonts/0/files', []), 'bad_value', 'certificate.fonts[0].files'],
+    [without('/fonts/0/files'), 'bad_value', 'certificate.fonts[0].files'],
+    [set('/fonts/0/family', 'Club; serif'), 'bad_family', 'certificate.fonts[0].family'],
+    [
+      set('/fonts/0/files/0/file', 'images/frame.svg'),
+      'wrong_file_kind',
+      'certificate.fonts[0].files[0].file',
+    ],
+    [set('/fonts/0/files/0/weight', 0), 'bad_value', 'certificate.fonts[0].files[0].weight'],
+    [set('/fonts', [font, font]), 'bad_value', 'certificate.fonts[1].family'],
+    [without('/fields'), 'bad_value', at],
+    [set('/fields', tooMany), 'bad_value', at],
+    [set('/fields/1', 'run'), 'bad_value', `${at}[1]`],
+    [set('/fields/1/kind', 'ribbon'), 'bad_value', `${at}[1].kind`],
+    [without('/fields/1/kind'), 'bad_value', `${at}[1].kind`],
+    [set('/fields/1/rotate', 90), 'unknown_value', `${at}[1].rotate`],
+    [set('/fields/1/fit', 'cover'), 'unknown_value', `${at}[1].fit`],
+    [set('/fields/1/text', 'Hi'), 'unknown_value', `${at}[1].text`],
+    [set('/fields/2/size', 10), 'unknown_value', `${at}[2].size`],
+    [set('/fields/5/layout', 'row'), 'unknown_value', `${at}[5].layout`],
+    [set('/fields/5/line_color', '#000'), 'unknown_value', `${at}[5].line_color`],
+    [without('/fields/1/x'), 'bad_value', `${at}[1].x`],
+    [set('/fields/1/x', -1), 'bad_value', `${at}[1].x`],
+    [set('/fields/1/x', '20'), 'bad_value', `${at}[1].x`],
+    [set('/fields/1/x', 20.25), 'bad_value', `${at}[1].x`],
+    [set('/fields/1/x', 296.1), 'bad_value', `${at}[1].x`],
+    [set('/fields/1/x', 41), 'bad_value', `${at}[1].x`],
+    [set('/fields/1/y', 203), 'bad_value', `${at}[1].y`],
+    [set('/fields/1/width', 0.9), 'bad_value', `${at}[1].width`],
+    [set('/fields/1/width', 298), 'bad_value', `${at}[1].width`],
+    [set('/fields/1/height', 211), 'bad_value', `${at}[1].height`],
+    [set('/page', 'portrait'), 'bad_value', `${at}[0].width`],
+    [without('/fields/1/size'), 'bad_value', `${at}[1].size`],
+    [set('/fields/1/size', 3.9), 'bad_value', `${at}[1].size`],
+    [set('/fields/1/size', 200.1), 'bad_value', `${at}[1].size`],
+    [set('/fields/1/min_size', 12.1), 'bad_value', `${at}[1].min_size`],
+    [set('/fields/1/min_size', 3), 'bad_value', `${at}[1].min_size`],
+    [set('/fields/1/color', '#12345'), 'bad_color', `${at}[1].color`],
+    [set('/fields/1/align', 'justify'), 'bad_value', `${at}[1].align`],
+    [set('/fields/1/font', 'Inter'), 'bad_value', `${at}[1].font`],
+    [set('/fields/1/font', {}), 'bad_family', `${at}[1].font.family`],
+    [set('/fields/1/font', { family: 'Club, serif' }), 'bad_family', `${at}[1].font.family`],
+    [set('/fields/1/font', { family: 'Arial' }), 'unknown_family', `${at}[1].font.family`],
+    [set('/fields/1/font', { family: 'Inter', weight: 1001 }), 'bad_value', `${at}[1].font.weight`],
+    [
+      set('/fields/1/font', { family: 'Inter', weight: '700' }),
+      'bad_value',
+      `${at}[1].font.weight`,
+    ],
+    [
+      set('/fields/1/font', { family: 'Inter', style: 'oblique' }),
+      'bad_value',
+      `${at}[1].font.style`,
+    ],
+    [set('/fields/1/font', { family: 'Inter', size: 3 }), 'unknown_value', `${at}[1].font.size`],
+    [without('/fields/0/text'), 'bad_value', `${at}[0].text`],
+    [set('/fields/0/text', ''), 'bad_value', `${at}[0].text`],
+    [set('/fields/0/text', 'x'.repeat(MAX_TEXT_CHARS + 1)), 'bad_value', `${at}[0].text`],
+    [set('/fields/2/fit', 'tile'), 'bad_value', `${at}[2].fit`],
+    [without('/fields/13/file'), 'bad_path', `${at}[13].file`],
+    [set('/fields/13/file', 'fonts/club-serif.woff2'), 'wrong_file_kind', `${at}[13].file`],
+    [set('/fields/8/layout', 'grid'), 'bad_value', `${at}[8].layout`],
+    [set('/fields/8/label_size', 2), 'bad_value', `${at}[8].label_size`],
+    [set('/fields/8/label_color', 'grey'), 'bad_color', `${at}[8].label_color`],
+    [set('/fields/14/line_color', 'black'), 'bad_color', `${at}[14].line_color`],
+  ];
+
+  it('is refused first for each rule with the reason and field the service gives', () => {
+    for (const [sample, reason, field] of table) {
+      expect(first(certificateProblems(sample)), field).toEqual([reason, field]);
+    }
+  });
+
+  it('is taken up to the limits', () => {
+    const club = (full.fonts as unknown[])[0];
+    const maxFields = Array.from({ length: MAX_FIELDS }, () => ({
+      kind: 'logo',
+      x: 0,
+      y: 0,
+      width: 297,
+      height: 210,
+    }));
+    const fonts = [
+      club,
+      ...Array.from({ length: MAX_FONTS - 1 }, (_, n) => ({
+        family: `F${n + 1}`,
+        files: [{ file: 'f.woff2' }],
+      })),
+    ];
+    for (const sample of [
+      set('/fields', maxFields),
+      set('/fields', []),
+      set('/fonts', fonts),
+      set('/fields/1/x', 40),
+      set('/fields/1/x', 0),
+      set('/fields/1/y', 202),
+      set('/fields/1/size', 4),
+      set('/fields/1/size', 200),
+      set('/fields/1/size', 12.5),
+      set('/fields/1/min_size', 12),
+      set('/fields/1/x', 20.1),
+      set('/fields/0/text', `${'x'.repeat(MAX_TEXT_CHARS - 2)}\nä`),
+      set('/fields/1/font', { family: 'monospace', weight: 1000, style: 'italic' }),
+      set('/fields/1/font', { family: 'Inter', weight: 1 }),
+      set('/fonts', [club, { family: 'Inter', files: [{ file: 'inter.woff2' }] }]),
+      set('/paper', '#00000080'),
+    ]) {
+      expect(certificateProblems(sample)).toEqual([]);
+    }
+  });
+
+  it('names every problem, not only the first', () => {
+    const sample = withValue(set('/paper', 'white'), '/fields/1/color', 'red');
+    expect(certificateProblems(sample).map((problem) => problem.field)).toEqual([
+      'certificate.paper',
+      `${at}[1].color`,
+    ]);
+  });
+
+  it('names its fields from where the design is', () => {
+    expect(first(certificateProblems(set('/paper', 'white'), 'design'))).toEqual([
+      'bad_color',
+      'design.paper',
+    ]);
+  });
+});
+
+describe('the rules of a design', () => {
+  it('know A4 upright and on its side', () => {
+    expect(pageSize('portrait')).toEqual({ width: 210, height: 297 });
+    expect(pageSize('landscape')).toEqual({ width: 297, height: 210 });
+  });
+
+  it('know the kinds of fields and the keys of each', () => {
+    expect(fieldKinds).toHaveLength(15);
+    expect(fieldKinds.filter(isTextKind)).toHaveLength(11);
+    expect(fieldKeys('text')).toEqual([
+      'kind',
+      'x',
+      'y',
+      'width',
+      'height',
+      'text',
+      'font',
+      'size',
+      'min_size',
+      'color',
+      'align',
+    ]);
+    expect(fieldKeys('image')).toEqual(['kind', 'x', 'y', 'width', 'height', 'file', 'fit']);
+    expect(fieldKeys('values').slice(-3)).toEqual(['layout', 'label_size', 'label_color']);
+    expect(fieldKeys('signature').at(-1)).toBe('line_color');
+  });
+
+  it('take half the size, to a tenth below and at least 4 pt, as the smallest size', () => {
+    expect(defaultMinSize(32)).toBe(16);
+    expect(defaultMinSize(12.3)).toBe(6.1);
+    expect(defaultMinSize(6)).toBe(4);
+  });
+});

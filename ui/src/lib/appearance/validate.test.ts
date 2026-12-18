@@ -18,7 +18,8 @@ import {
 
 // The examples of the manifest's schema, which the service's parser is
 // tested against as well (crates/slotpilot-store/tests/schema.rs). Those
-// of certificate designs are left to the designs' own validator.
+// of certificate designs are checked with the designs' own validator, in
+// certificateDesign/validate.test.ts.
 const folder = new URL('../../../../schemas/examples/', import.meta.url);
 const examples = readdirSync(folder)
   .filter((name) => /^extension\.v1\..+\.json$/.test(name))
@@ -112,10 +113,19 @@ describe('a manifest', () => {
     expect(reasonsOf({ ...manifest, api: 2 })).toEqual(['api_too_new']);
   });
 
-  it('is of a kind this version loads', () => {
+  it('is of a kind it is told to take, themes unless told otherwise', () => {
     for (const kind of ['layout', 'plugin', 'certificate', 'other', undefined]) {
       expect(reasonsOf({ ...manifest, kind })).toEqual(['kind_unsupported']);
     }
+    const { theme: _, ...common } = manifest;
+    const parts = { badge: () => [] };
+    expect(manifestProblems({ ...common, kind: 'badge', badge: {} }, parts)).toEqual([]);
+    expect(manifestProblems({ ...common, kind: 'badge' }, parts)).toEqual([
+      expect.objectContaining({ reason: 'bad_manifest', field: 'badge' }),
+    ]);
+    expect(manifestProblems({ ...manifest, kind: 'badge', badge: {} }, parts)).toEqual([
+      expect.objectContaining({ reason: 'unknown_value', field: 'theme' }),
+    ]);
   });
 
   it('has an id, a name and a version', () => {

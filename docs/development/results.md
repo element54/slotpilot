@@ -75,10 +75,11 @@ Certificates print one A4 page per entry of a result. They live at `/results/<id
 - **Files.**
   - `ui/src/CertificatesPage.svelte` on the print view `ui/src/CertificatePrint.svelte` (which a series' certificates share);
   - the designs in `ui/src/certificates/` with `Certificate.svelte` choosing one;
+  - a design of one's own drawn by `ui/src/certificates/OwnDesign.svelte` with `ui/src/lib/certificateDesign/render.ts` ([extensions.md](extensions.md#drawing-a-certificate-design));
   - the mapping from a result in `ui/src/lib/certificates.ts`;
-  - shrink-to-fit in `ui/src/lib/fit.ts`.
+  - shrink-to-fit in `ui/src/lib/fit.ts`: a line keeps its size if it fits, else gets smaller down to a share of it (`min`), then wraps (at `wrap`, a little larger again in the built-in designs, at the smallest size in a design of one's own); nothing is cut off (`fitPlan` is the arithmetic).
 - **Printing.** One A4 page per entry, `@page` A4 without margins set only while the view is shown, nothing else printed.
-- **Content.** What a certificate shows depends on the kind of run (`statsOf`). Places 1–3 not disqualified are ticked at first (`preselected`).
+- **Content.** What a certificate shows depends on the kind of run (`statsOf`). A design of one's own shows the same values in its field `values`, and its texts at the size it gives, made smaller down to its `min_size` and then wrapped when they do not fit. Places 1–3 not disqualified are ticked at first (`preselected`).
 - **Texts.** The texts (event, place, date, signature) are filled in from the result (`defaultTexts`) or come from the store's `certificates.rs`.
   - `CertificateTexts` are kept as JSON in the `certificate` column of `results`, next to the document so that replacing it keeps them.
   - They are given as `certificate` in `GET /api/results/{id}`.

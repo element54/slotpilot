@@ -156,8 +156,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 const join = (field: string, key: string) => (field === '' ? key : `${field}.${key}`);
 
-/** Collects the problems of one manifest or theme. */
-class Problems {
+/** Collects the problems of one manifest, theme or certificate design. */
+export class Problems {
   list: ThemeProblem[] = [];
 
   add(reason: Reason, field: string, detail: string): void {
@@ -307,6 +307,7 @@ export function themeProblems(theme: unknown): ThemeProblem[] {
   return problems.list;
 }
 
+/** The keys every manifest may have, besides the one of its kind. */
 const MANIFEST_KEYS = [
   'format',
   'api',
@@ -317,14 +318,23 @@ const MANIFEST_KEYS = [
   'author',
   'description',
   'license',
-  'theme',
 ];
+
+/** What is wrong with the part of a manifest a package of one kind
+ * carries under the kind's name (`theme`, `certificate`). */
+export type PartProblems = (part: unknown) => ThemeProblem[];
 
 /** What is wrong with a package's manifest (`extension.json`); none for
  * a valid one. As the service, it stops at a wrong format, interface or
- * kind; past those it names every problem. Whether the files named are
- * in the package only the service can tell. */
-export function manifestProblems(manifest: unknown): ThemeProblem[] {
+ * kind; past those it names every problem. `parts` are the kinds it
+ * takes, each with the check of its part: themes unless told otherwise
+ * (a certificate design's is in `certificateDesign/validate.ts`, which
+ * checks both kinds). Whether the files named are in the package only the
+ * service can tell. */
+export function manifestProblems(
+  manifest: unknown,
+  parts: Readonly<Record<string, PartProblems>> = { theme: themeProblems },
+): ThemeProblem[] {
   const problems = new Problems();
   const map = problems.object(manifest, '', 'bad_manifest');
   if (map === null) return problems.list;
@@ -341,15 +351,16 @@ export function manifestProblems(manifest: unknown): ThemeProblem[] {
     problems.add('api_too_new', 'api', 'made for a newer SlotPilot');
     return problems.list;
   }
-  if (map.kind !== 'theme') {
+  const kind = map.kind;
+  if (typeof kind !== 'string' || !Object.hasOwn(parts, kind)) {
     problems.add(
       'kind_unsupported',
       'kind',
-      `packages of the kind ${String(map.kind)} are not supported`,
+      `packages of the kind ${String(kind)} are not supported`,
     );
     return problems.list;
   }
-  problems.onlyKeys(map, '', MANIFEST_KEYS);
+  problems.onlyKeys(map, '', [...MANIFEST_KEYS, kind]);
   if (!isValidId(map.id)) {
     problems.add('bad_id', 'id', 'the id is not 1 to 40 of a-z, 0-9 and -');
   }
@@ -361,10 +372,10 @@ export function manifestProblems(manifest: unknown): ThemeProblem[] {
   problems.text(map, 'author', 100, false);
   problems.text(map, 'description', 500, false);
   problems.text(map, 'license', 100, false);
-  if (!('theme' in map)) {
-    problems.add('bad_manifest', 'theme', 'a package of the kind theme needs its theme');
+  if (!(kind in map)) {
+    problems.add('bad_manifest', kind, `a package of the kind ${kind} needs its ${kind}`);
   } else {
-    problems.theme(map.theme);
+    problems.list.push(...parts[kind](map[kind]));
   }
   return problems.list;
 }

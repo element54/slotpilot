@@ -72,7 +72,8 @@ const FORMATS: Record<string, string> = {
   otf: 'opentype',
 };
 
-interface FontFace {
+/** An `@font-face` rule; `family` as CSS writes it (in quotes). */
+export interface FontFaceRule {
   family: string;
   src: string;
   weight: string | null;
@@ -80,13 +81,15 @@ interface FontFace {
   unicodeRange?: string;
 }
 
-function source(url: string): string {
+/** The `src` of a font at `url`, with its format if its name tells it. */
+export function fontSource(url: string): string {
   const extension = /\.([a-z0-9]+)$/.exec(url.split('?')[0])?.[1] ?? '';
   const format = url.startsWith('blob:') ? undefined : FORMATS[extension];
   return format ? `url("${url}") format("${format}")` : `url("${url}")`;
 }
 
-function fontFaceCss(face: FontFace): string {
+/** The CSS of one `@font-face` rule. */
+export function fontFaceCss(face: FontFaceRule): string {
   const lines = [`font-family: ${face.family};`, `src: ${face.src};`];
   if (face.weight !== null) lines.push(`font-weight: ${face.weight};`);
   if (face.style !== null) lines.push(`font-style: ${face.style};`);
@@ -98,7 +101,7 @@ function fontFaceCss(face: FontFace): string {
 /** The faces a font of the theme needs declared, or `null` if the font
  * may not be written: a family against the rules, one without files that
  * is neither bundled nor generic, or own files none of which may load. */
-function facesOf(font: Theme['fonts'][string], origin: string): FontFace[] | null {
+function facesOf(font: Theme['fonts'][string], origin: string): FontFaceRule[] | null {
   const family = familyCss(font.family);
   if (family === null) return null;
   if (font.files.length === 0) {
@@ -107,7 +110,7 @@ function facesOf(font: Theme['fonts'][string], origin: string): FontFace[] | nul
     if (bundled === undefined || loadedOnEveryPage(bundled)) return [];
     return bundled.files.map((file) => ({
       family,
-      src: source(file.file),
+      src: fontSource(file.file),
       weight: file.weight,
       style: file.style,
       unicodeRange: file.unicode_range,
@@ -120,7 +123,7 @@ function facesOf(font: Theme['fonts'][string], origin: string): FontFace[] | nul
         (file.weight === null || isWeight(file.weight)) &&
         (file.style === null || file.style === 'normal' || file.style === 'italic'),
     )
-    .map((file) => ({ family, src: source(file.url), weight: file.weight, style: file.style }));
+    .map((file) => ({ family, src: fontSource(file.url), weight: file.weight, style: file.style }));
   return faces.length > 0 ? faces : null;
 }
 
