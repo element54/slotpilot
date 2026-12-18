@@ -1718,6 +1718,8 @@ async function adminPages(camera: Camera, api: APIRequestContext, page: Page) {
     { retouch: true },
   );
 
+  await extensionsPage(camera, api, page);
+
   await open(page, '/browser-settings');
   await camera.shot(page, 'operations/browser-settings.png', 'Browser settings page');
   await open(page, '/service');
@@ -2176,6 +2178,24 @@ const poster = (from: string, to: string, title: string, line: string) =>
 </svg>`;
 
 /** Race control's slide show page with two own images. */
+/** The extensions page with a theme of the club's own besides the built-in
+ * ones; the theme is chosen for no area, so later shots keep their look,
+ * and deleted after the shot. */
+async function extensionsPage(camera: Camera, api: APIRequestContext, page: Page) {
+  const theme = await call<{ id: string }>(api, 'POST', '/api/themes', {
+    name: 'Club colours',
+    copy_of: 'slotpilot-neon',
+  });
+  await open(page, '/extensions');
+  await camera.shot(
+    page,
+    'operations/extensions.png',
+    'Admin → Extensions, the Themes tab with the theme per area and the list of themes',
+  );
+  const deleted = await api.delete(`/api/extensions/${theme.id}`);
+  if (!deleted.ok()) fail(`DELETE /api/extensions/${theme.id}: ${deleted.status()}`);
+}
+
 async function slideShow(camera: Camera, api: APIRequestContext, page: Page) {
   for (const image of [
     poster('#0f172a', '#1e3a8a', 'Club night', 'Every Thursday from 7 pm'),

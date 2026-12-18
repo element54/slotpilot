@@ -1,6 +1,6 @@
 # Themes and extensions
 
-This page shows what a theme changes, which themes come with SlotPilot, and how to add a theme of your own and choose it.
+This page shows what a theme changes, which themes come with SlotPilot, how to choose one per area on the Extensions page, how to import, export and delete themes, and how to add one by hand.
 
 ## What a theme changes
 
@@ -33,19 +33,55 @@ Each colour scheme can have its own colours, logo and background. Which colour s
 
 They come with the program and are updated with it. You can choose them, but not change or delete them; they are not in a backup either, since every installation has them.
 
+## The extensions page
+
+Administrators manage themes and other extensions under **Admin** → **Extensions** (`/extensions`). The page has, from the top:
+
+- the version of the extension interface this SlotPilot loads packages for;
+- **Upload package …**, to add a package as a ZIP file (see [Importing and exporting](#importing-and-exporting));
+- **Other packages**, only when there are some (see [Other packages](#other-packages));
+- a tab per kind of extension this version loads; for now **Themes** (`/extensions/themes`).
+
+![The Extensions page: the Upload package button, the other packages (a layout this version does not load and a folder without a manifest), and the Themes tab with the theme per area and the list of themes, one of them with a problem.](../images/operations/extensions.png)
+
 ## Choosing a theme
 
-Administrators choose the theme of each area with the API: `PUT /api/settings/appearance` with the id of a theme per area, e.g.
-
-```json
-{ "display": "slotpilot-neon", "interface": null }
-```
-
-`null` or `standard` is the standard look. The ids of the themes are listed by `GET /api/themes`: `slotpilot-neon`, `slotpilot-scanner` and `slotpilot-masters-of-the-circuit` for those that come with SlotPilot. See [API](../reference/api.md) for how to send a request with an API token.
+On the **Themes** tab, **Theme per area** has a choice for the **Display** and one for the **Interface**: **Standard**, the themes that come with SlotPilot, and your own themes that have no problem. **Save** applies it.
 
 Every open page takes the new look at once: race control, the race views on the screens and the phones, without reloading.
 
-If the chosen theme is deleted, or has a problem, the area shows the standard look until the theme is back and works.
+A race view's link or a preset can still choose a display theme of its own, for one screen (see [Display settings](../race-control/race-views.md#display-settings)).
+
+If the chosen theme is deleted by hand, or has a problem, the area shows the standard look until the theme is back and works. The tab then warns, naming the theme, and the choice shows **Standard**, which is what applies.
+
+Below the choice, the list shows every theme:
+
+- **Standard** marked as the default, the themes that come with SlotPilot as built in;
+- **Used by**: the areas that have it chosen;
+- **State**: for a theme with a problem, what is wrong and in which file or value; such a theme cannot be chosen until you fix it;
+- the buttons: open a race view with the theme in a new tab (the TV big screen), export it, and delete it.
+
+Deleting asks first and names the areas that use the theme; those areas show the standard look afterwards. The standard and the themes that come with SlotPilot cannot be deleted.
+
+## Importing and exporting
+
+A theme travels as a ZIP file of its folder (see [Theme format](../reference/theme-format.md)).
+
+- **Export** gives that ZIP file of any theme, also of those that come with SlotPilot (named without `slotpilot-`, e.g. `neon.zip`). **Standard** exports as a full template with every value of the standard look, under the id `my-theme`: a start for a theme of your own.
+- **Upload package …** takes such a ZIP file. If a package with the same id is there already, the page asks before it replaces it; areas that have it chosen keep it and show the new one at once.
+
+If SlotPilot refuses a package, the page says why: what rule it breaks (for example a file that no package may hold, such as a script, or a colour that is not in hex), and the file and value where it found the problem. The reasons are listed under [extension_invalid](../reference/errors.md#extension_invalid). A ZIP file must stay below 20 MiB, and 50 MiB unpacked.
+
+The themes that come with SlotPilot cannot be replaced by an upload: their ids belong to SlotPilot. To change one, export it, change its id and name, and upload it as your own.
+
+## Other packages
+
+**Other packages** lists the packages in the data folder that are no theme SlotPilot can offer:
+
+- packages of a kind this version does not load yet (layouts, plugins, certificates); uploading one is refused, but a package copied in by hand shows here;
+- folders SlotPilot cannot read as a package, for example without an `extension.json`.
+
+Each shows its kind, version, interface version, size and why it is not loaded, with buttons to export and delete it. They do nothing while they are there.
 
 ## Adding a theme by hand
 
@@ -53,7 +89,7 @@ A theme is a folder (see [Theme format](../reference/theme-format.md)). To add o
 
 1. Open the [data folder](installation.md#where-the-data-is). If it has no folder `extensions` yet, make one.
 2. Copy the theme's folder into `extensions`. Its name must be the theme's id, as in its `extension.json`: `extensions/club-colours/extension.json`.
-3. Choose the theme as above. `GET /api/themes` lists it; if it has a problem, the list says which (`problem`), and the theme cannot be chosen until you fix it.
+3. Reload the **Extensions** page and choose the theme as above. If it has a problem, the list of themes says which, and the theme cannot be chosen until you fix it.
 
 To change a theme by hand, edit its files in the folder. A page shows the change when it loads again (reload it in the browser): changes by hand do not reach the open pages by themselves, unlike a new choice.
 

@@ -39,6 +39,7 @@ import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 import Route from '@lucide/svelte/icons/route';
 import ScrollText from '@lucide/svelte/icons/scroll-text';
 import Presentation from '@lucide/svelte/icons/presentation';
+import Puzzle from '@lucide/svelte/icons/puzzle';
 import QrCode from '@lucide/svelte/icons/qr-code';
 import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
 import Smartphone from '@lucide/svelte/icons/smartphone';
@@ -81,6 +82,7 @@ export const pageIcons: Record<Page, LucideIcon> = {
   osrp_devices: CircuitBoard,
   users: Users,
   api_tokens: Key,
+  extensions: Puzzle,
   track_test: Cable,
   connector_test: Plug,
   backup: DatabaseBackup,

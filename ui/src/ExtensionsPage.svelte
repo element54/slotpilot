@@ -1,0 +1,253 @@
+<script lang="ts">
+  // The extensions, for administrators: uploading a package (asking before
+  // one with the same id is replaced), the packages this version does not
+  // load ("Other packages", with export and delete), and a tab per kind of
+  // extension it loads, named in the path: for now the themes
+  // (ThemesTab.svelte). The logic is in lib/extensions.ts.
+  import DeleteButton from './DeleteButton.svelte';
+  import FilePicker from './FilePicker.svelte';
+  import IconButton from './IconButton.svelte';
+  import Notice from './Notice.svelte';
+  import Tabs from './Tabs.svelte';
+  import ThemesTab from './ThemesTab.svelte';
+  import {
+    ApiError,
+    extensionExportUrl,
+    type Api,
+    type Appearance,
+    type Extension,
+    type ThemeSummary,
+  } from './lib/api';
+  import { confirmDelete, confirmDialog } from './lib/confirm';
+  import {
+    extensionErrorText,
+    otherPackages,
+    problemText,
+    uploadPackage,
+    type UploadOutcome,
+  } from './lib/extensions';
+  import { formatSize } from './lib/format';
+  import type { Language, MessageKey, Params } from './lib/i18n';
+  import { ListPage } from './lib/listPage.svelte';
+  import { extensionTabs, type Editor, type Tab } from './lib/menu';
+  import { downloadUrl } from './lib/transfer';
+  import Download from '@lucide/svelte/icons/download';
+  import Upload from '@lucide/svelte/icons/upload';
+
+  interface Props {
+    api: Api;
+    t: (key: MessageKey, params?: Params) => string;
+    language: Language;
+    /** The tab shown, as the address names it. */
+    tab: Tab;
+    /** Shows another tab, as a new address. */
+    ontab: (tab: Tab) => void;
+    /** The form of the tab the address names (`null`: its list). */
+    editor: Editor | null;
+    /** Goes back to the tab's list. */
+    onclose: () => void;
+    /** Called when the login may have changed, e.g. it expired. */
+    onloginchange: () => void;
+  }
+
+  let { api, t, language, tab, ontab, editor, onclose, onloginchange }: Props = $props();
+
+  /** The extension interface this SlotPilot loads packages for. */
+  let interfaceVersion = $state<number | null>(null);
+  let extensions = $state<Extension[]>([]);
+  let themes = $state<ThemeSummary[]>([]);
+  let appearance = $state<Appearance | null>(null);
+  let uploading = $state(false);
+
+  const others = $derived(otherPackages(extensions, themes));
+
+  /** The text of a refusal, with the reason, file and value it names. */
+  function failed(problem: unknown): string {
+    if (problem instanceof ApiError && problem.code === 'unauthorized') onloginchange();
+    return extensionErrorText(problem, t);
+  }
+
+  const lists = new ListPage(async () => {
+    const [list, all, look] = await Promise.all([api.extensions(), api.themes(), api.appearance()]);
+    interfaceVersion = list.api;
+    extensions = list.extensions;
+    themes = all;
+    appearance = look;
+  }, failed);
+
+  void lists.change();
+
+  $effect(() => {
+    // The forms of a tab (a new theme, editing or copying one) come with
+    // the theme editor; until then their paths show the list.
+    if (editor !== null) onclose();
+  });
+
+  function outcomeText(outcome: UploadOutcome): string {
+    if (outcome.kind === 'kept') return t('extensions.kept');
+    const name = outcome.extension.name ?? outcome.extension.id;
+    return t(outcome.kind === 'added' ? 'extensions.added' : 'extensions.replaced', { name });
+  }
+
+  async function upload(file: File) {
+    uploading = true;
+    const answer: { outcome?: UploadOutcome } = {};
+    const done = await lists.change(async () => {
+      answer.outcome = await uploadPackage(api, file, () =>
+        confirmDialog(t, t('extensions.confirm_replace', { file: file.name }), {
+          confirm: t('extensions.replace'),
+          detail: t('extensions.replace_detail'),
+          danger: true,
+        }),
+      );
+    });
+    uploading = false;
+    if (done && answer.outcome !== undefined) lists.notice = outcomeText(answer.outcome);
+  }
+
+  async function remove(extension: Extension) {
+    const name = extension.name ?? extension.id;
+    if (!(await confirmDelete(t, name))) return;
+    if (await lists.change(() => api.deleteExtension(extension.id))) {
+      lists.notice = t('extensions.deleted', { name });
+    }
+  }
+
+  function exportPackage(id: string) {
+    // The service names the file.
+    downloadUrl(extensionExportUrl(id), '');
+  }
+
+  /** Runs a change of a tab, then loads the lists again. */
+  function change(work: () => Promise<unknown>): Promise<boolean> {
+    return lists.change(work);
+  }
+</script>
+
+<Notice notice={lists.message} />
+
+<section class="list-page extensions">
+  <h2>{t('extensions.title')}</h2>
+  {#if interfaceVersion !== null}
+    <p class="hint">{t('extensions.hint', { api: interfaceVersion })}</p>
+  {/if}
+  <div>
+    <FilePicker
+      label={uploading ? t('extensions.uploading') : t('extensions.upload')}
+      icon={Upload}
+      accept="application/zip,.zip"
+      disabled={uploading}
+      onpick={(files) => void upload(files[0])}
+    />
+  </div>
+
+  {#if others.length > 0}
+    <section class="others">
+      <h3 class="subhead">{t('extensions.other')}</h3>
+      <p class="hint">{t('extensions.other_hint')}</p>
+      <div class="table-frame compact">
+        <table>
+          <thead>
+            <tr>
+              <th>{t('extensions.package')}</th>
+              <th>{t('extensions.kind')}</th>
+              <th>{t('extensions.version')}</th>
+              <th class="num">{t('extensions.api')}</th>
+              <th class="num">{t('extensions.size')}</th>
+              <th>{t('extensions.why')}</th>
+              <th><span class="visually-hidden">{t('extensions.export')}</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each others as extension (extension.id)}
+              <tr>
+                <td>
+                  <strong>{extension.name ?? extension.id}</strong>
+                  {#if extension.name !== null}
+                    <span class="cell-detail"><code>{extension.id}</code></span>
+                  {/if}
+                </td>
+                <td>
+                  {extension.kind === null
+                    ? t('extensions.kind_unknown')
+                    : t(`extensions.kind.${extension.kind}`)}
+                </td>
+                <td>{extension.version ?? ''}</td>
+                <td class="num">{extension.api ?? ''}</td>
+                <td class="num">{formatSize(extension.size_bytes, language)}</td>
+                <td>
+                  {extension.problem
+                    ? problemText(extension.problem, t)
+                    : t('extensions.unsupported')}
+                </td>
+                <td>
+                  <div class="row-actions nowrap">
+                    <IconButton
+                      icon={Download}
+                      label={t('extensions.export')}
+                      onclick={() => exportPackage(extension.id)}
+                    />
+                    <DeleteButton
+                      label={t('extensions.delete')}
+                      onclick={() => void remove(extension)}
+                    />
+                  </div>
+                </td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  {/if}
+
+  <Tabs
+    tabs={extensionTabs.map((id) => ({ id, label: t(`extensions.tab.${id}`) }))}
+    bind:selected={() => tab, (next) => ontab(next)}
+    label={t('extensions.tabs')}
+    id="extensions"
+  >
+    <div class="tab-body">
+      {#if tab === 'themes'}
+        <ThemesTab
+          {api}
+          {t}
+          {themes}
+          {appearance}
+          loading={!lists.loaded && lists.error === null}
+          {change}
+          {failed}
+          notify={(text) => (lists.notice = text)}
+          onappearance={(next) => (appearance = next)}
+          onexport={exportPackage}
+        />
+      {/if}
+    </div>
+  </Tabs>
+</section>
+
+<style>
+  .others {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .others .subhead,
+  .others .hint {
+    margin: 0;
+  }
+
+  .tab-body {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding-top: 16px;
+  }
+
+  /* The choice per area at the start of the tab, as the list below it,
+     not centred. */
+  .tab-body > :global(.panel.settings) {
+    margin-inline: 0;
+  }
+</style>

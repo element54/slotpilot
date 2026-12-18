@@ -109,6 +109,7 @@ describe('menuFor', () => {
           'track_profiles',
           'users',
           'api_tokens',
+          'extensions',
           [
             'settings',
             [
@@ -198,6 +199,9 @@ describe('pageAllowed', () => {
     expect(pageAllowed('slideshow', 'race_control')).toBe(true);
     expect(pageAllowed('api_tokens', 'race_control')).toBe(false);
     expect(pageAllowed('api_tokens', 'admin')).toBe(true);
+    expect(pageAllowed('extensions', 'race_control')).toBe(false);
+    expect(pageAllowed('extensions', null)).toBe(false);
+    expect(pageAllowed('extensions', 'admin')).toBe(true);
     expect(pageAllowed('track_test', 'race_control')).toBe(false);
     expect(pageAllowed('track_test', 'admin')).toBe(true);
     expect(pageAllowed('connector_test', 'race_control')).toBe(false);
@@ -262,6 +266,7 @@ describe('entriesOf', () => {
       'track_profiles',
       'users',
       'api_tokens',
+      'extensions',
       'login_settings',
       'browser_settings',
       'network_settings',
@@ -352,6 +357,67 @@ describe('placeFromPath of a page', () => {
     for (const page of pages) {
       expect(placeFromPath(pageUrl(page)).page).toBe(page);
     }
+  });
+});
+
+describe('tab paths', () => {
+  it('opens the first tab of the extensions at /extensions', () => {
+    expect(pageUrl('extensions')).toBe('/extensions');
+    expect(placeFromPath('/extensions')).toEqual({
+      page: 'extensions',
+      editor: null,
+      tab: 'themes',
+    });
+  });
+
+  it('puts the tab into the path, before its forms', () => {
+    expect(pageUrl('extensions', null, 'themes')).toBe('/extensions/themes');
+    expect(pageUrl('extensions', { kind: 'new' }, 'themes')).toBe('/extensions/themes/new');
+    expect(pageUrl('extensions', { kind: 'edit', id: 'club.v2' }, 'themes')).toBe(
+      '/extensions/themes/club.v2/edit',
+    );
+    expect(pageUrl('extensions', { kind: 'copy', id: 'slotpilot-neon' })).toBe(
+      '/extensions/themes/slotpilot-neon/copy',
+    );
+    expect(placeFromPath('/extensions/themes/')).toEqual({
+      page: 'extensions',
+      editor: null,
+      tab: 'themes',
+    });
+    expect(placeFromPath('/extensions/themes/club%20colours/copy')).toEqual({
+      page: 'extensions',
+      editor: { kind: 'copy', id: 'club colours' },
+      tab: 'themes',
+    });
+  });
+
+  it('reads back every tab and form it writes', () => {
+    const places = [
+      { page: 'extensions', editor: null, tab: 'themes' },
+      { page: 'extensions', editor: { kind: 'new' }, tab: 'themes' },
+      { page: 'extensions', editor: { kind: 'edit', id: 'club' }, tab: 'themes' },
+      { page: 'extensions', editor: { kind: 'copy', id: 'standard' }, tab: 'themes' },
+    ] as const;
+    for (const place of places) {
+      expect(placeFromPath(pageUrl(place.page, place.editor, place.tab))).toEqual(place);
+    }
+  });
+
+  it('shows the first tab for a tab or form it does not know', () => {
+    for (const path of [
+      '/extensions/layouts',
+      '/extensions/themes/club',
+      '/extensions/themes/club/password',
+      '/extensions/themes/%E0/edit',
+      '/extensions/themes/a/b/edit',
+    ]) {
+      expect(placeFromPath(path)).toEqual({ page: 'extensions', editor: null, tab: 'themes' });
+    }
+  });
+
+  it('gives pages without tabs none', () => {
+    expect(pageUrl('users', null, 'themes')).toBe('/users');
+    expect(placeFromPath('/users')).toEqual({ page: 'users', editor: null });
   });
 });
 
@@ -477,6 +543,7 @@ describe('isWidePage', () => {
       'track_profiles',
       'users',
       'api_tokens',
+      'extensions',
     ] as const) {
       expect(isWidePage(page)).toBe(true);
     }

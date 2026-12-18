@@ -85,6 +85,7 @@
     osrp_devices: 'osrp_devices.title',
     users: 'users.title',
     api_tokens: 'tokens.title',
+    extensions: 'extensions.title',
     track_test: 'wiring.page',
     connector_test: 'connector_test.page',
     backup: 'backup.title',

@@ -17,7 +17,7 @@ Sections:
 
 - Sound and idle screens: [Speech](#speech), [Slide show](#slide-show), [Winner screen](#winner-screen).
 - Displays: [Presets](#presets) with the view chooser, [Race views](#race-views), [Race control's command buttons](#race-controls-command-buttons) with the keys.
-- The app's pages: [List pages](#list-pages) (tables, building blocks, notices, dialogs, settings pages, editors), [Help](#help), [Icons](#icons), [About page](#about-page).
+- The app's pages: [List pages](#list-pages) (tables, building blocks, notices, dialogs, settings pages, editors), [Help](#help), [Icons](#icons), [About page](#about-page), [Extensions page](#extensions-page).
 - Everywhere: [Shared UI pieces](#shared-ui-pieces) with formatting, [Forms from a description](#forms-from-a-description), [UI texts](#ui-texts).
 
 ## Speech
@@ -687,7 +687,9 @@ Editors open under a path of their own: `/<page>/new` and `/<page>/<id>/<action>
 - `view` for a saved result, whose page has no `new`;
 - `manage` for an OSRP device, also without `new`.
 
-The action comes last, since ids may have a dot. Paths are read by `placeFromPath` and built by `pageUrl(page, editor)` in `menu.ts`.
+The action comes last, since ids may have a dot. Paths are read by `placeFromPath` and built by `pageUrl(page, editor, tab)` in `menu.ts`.
+
+A page may have its tabs in the path too (`pageTabs` in `menu.ts`, so far only the extensions page): `/<page>/<tab>`, with the tab's forms below it, `/<page>/<tab>/new` and `/<page>/<tab>/<id>/<action>` (`tabActions`). The page's own path opens its first tab; a tab or form not known shows the first tab or the tab's list. `Place.tab` is set only for such a page; `App.svelte` keeps it beside the `Editor`, and choosing another tab is a new entry of the history.
 
 `App.svelte` holds the `Editor` and hands it to the page with `onopen` and `onclose`.
 
@@ -807,6 +809,23 @@ The handbook's files from mdBook (its theme, highlight.js, elasticlunr, mark.js,
 The UI's build writes `licenses.json` next to it in the same format (`ui/build/licenses.ts`, a Vite plugin: every node_modules package in the bundle, plus the fonts named in `vite.config.ts`).
 
 Without a build (as with `pnpm dev`) that part shows no list.
+
+## Extensions page
+
+The extensions page (`/extensions`, `ui/src/ExtensionsPage.svelte`) is for administrators (`manage_settings`), in the Admin section after API tokens. Its logic is in `ui/src/lib/extensions.ts`; the service's side is in [extensions.md](extensions.md#the-http-api).
+
+- **Upload** of a package as a ZIP (`FilePicker`): `uploadPackage` sends it without `replace`, and on `extension_exists` asks (`confirmDialog`) before sending it again with `replace`.
+- **Refusals** are readable: `extensionErrorText` adds to the code's text the reason (`extensions.reason.<reason>`, one text per reason the service names, `PROBLEM_REASONS`, which fails to compile when the API's list has one more), the file and the value, and for a refused choice the area. A reason this UI does not know shows the code's text alone, a problem in a list the service's English `detail`. The same texts (`problemText`) say why a listed package or theme is not loaded.
+- **Other packages** (`otherPackages`): the packages of `GET /api/extensions` that are not an own theme of `GET /api/themes`, i.e. kinds this version does not load, unreadable folders and folders under a reserved id; with export and delete. Shown only when there are some, above the tabs.
+- **Tabs** (`Tabs.svelte`) in the path, one per kind of extension this version loads: so far `themes` (`ui/src/ThemesTab.svelte`).
+
+The themes tab:
+
+- **Theme per area** is a `SettingsForm` with a select per area: the standard, the built-in themes and own ones without a problem (`themeChoices`). It shows what applies (`choiceOf`), so a chosen theme that is gone or broken shows as the standard with a warning (`unappliedAreas`: `chosen` differs from the theme that applies); saving sends `null` for the standard (`chosenOf`). When the page's lists load again after a change, the choice follows unless it holds changes of its own.
+- **The list** is a `DataTable` of `GET /api/themes`: the standard marked as the default, built-in themes as built in, an own theme's problem in words; the areas that have it chosen; a link that opens the TV big screen with the theme (`themeDisplayUrl`, `theme=<id>`), export, and delete for own themes only (`mayDelete`), whose question names the areas that use it (`areasUsing`, `deleteConsequence`).
+- The forms for a new theme and for editing and copying one have their paths already (`/extensions/themes/new`, `/extensions/themes/<id>/edit|copy`) but come with the theme editor; until then those paths show the list.
+
+The names of the built-in themes are UI texts (`themes.builtin.<id>`, the manifest's English name the fallback): `themeName` gives them in the list, the view chooser and the logo's `alt` (with the page's `lang`, `languageOf`).
 
 ## Shared UI pieces
 

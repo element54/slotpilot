@@ -29,6 +29,7 @@
     type ChooserTab,
   } from '../lib/views/chooser';
   import { appearance, STANDARD_THEME } from '../lib/appearance/state.svelte';
+  import { themeName as nameOfTheme } from '../lib/extensions';
   import { linkBase } from '../lib/displayAddress';
   import { noticeOf } from '../lib/notice';
   import { pageUrl, type Page } from '../lib/menu';
@@ -181,13 +182,17 @@
   });
   const choices = $derived(themeChoices(themes, theme));
   /** The name of the theme set for the display. */
-  const installedTheme = $derived(appearance.name('display') ?? t('view.display_theme.standard'));
-  /** The name of the view's own theme, if it has one and it is known. */
-  const themeName = $derived(
-    theme === STANDARD_THEME
+  const installedTheme = $derived(
+    appearance.themes.display === null
       ? t('view.display_theme.standard')
-      : (themes?.find((item) => item.id === theme)?.name ?? null),
+      : nameOfTheme(appearance.themes.display, t),
   );
+  /** The name of the view's own theme, if it has one and it is known. */
+  const themeName = $derived.by(() => {
+    if (theme === STANDARD_THEME) return t('view.display_theme.standard');
+    const known = themes?.find((item) => item.id === theme);
+    return known === undefined ? null : nameOfTheme(known, t);
+  });
 
   /** The voices of the service; `null` while loading. */
   let voices = $state<Voice[] | null>(null);
@@ -442,14 +447,14 @@
                         {#if choices.builtin.length > 0}
                           <optgroup label={t('view.display_theme.builtin')}>
                             {#each choices.builtin as item (item.id)}
-                              <option value={item.id}>{item.name}</option>
+                              <option value={item.id}>{nameOfTheme(item, t)}</option>
                             {/each}
                           </optgroup>
                         {/if}
                         {#if choices.own.length > 0}
                           <optgroup label={t('view.display_theme.own')}>
                             {#each choices.own as item (item.id)}
-                              <option value={item.id}>{item.name}</option>
+                              <option value={item.id}>{nameOfTheme(item, t)}</option>
                             {/each}
                           </optgroup>
                         {/if}

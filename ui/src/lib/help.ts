@@ -36,6 +36,7 @@ export const handbookPages: Record<HelpPlace, string> = {
   osrp_devices: 'operations/hardware/osrp-devices-page.html',
   users: 'operations/users-and-tokens.html',
   api_tokens: 'operations/users-and-tokens.html#api-tokens',
+  extensions: 'operations/themes-and-extensions.html',
   track_test: 'operations/hardware.html#test-track-profile',
   connector_test: 'operations/hardware.html#test-connector',
   backup: 'operations/backup-and-restore.html',

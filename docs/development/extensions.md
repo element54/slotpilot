@@ -235,7 +235,7 @@ Reading takes no lock, so a reader may meet a package while it is written: a rep
 | `GET /api/extensions/{id}/files/{*path}` | none | a font or an image (`Extensions::package_file`) |
 
 - The writing endpoints come only from the service's own pages or with a token (`same_origin_only`). An upload checks the login before it reads the body, then refuses one whose `Content-Length` is over `MAX_ARCHIVE_BYTES` (20 MiB) unread, and counts the rest while it comes (`too_large` either way), as restoring a backup does.
-- `ExtensionError` maps to the codes as above; `Invalid` gives `extension_invalid` with `reason` (`Reason::code`), `detail`, `file` and `field` (the UI's texts per reason come with the extensions page). `UnknownFile` is `not_found`.
+- `ExtensionError` maps to the codes as above; `Invalid` gives `extension_invalid` with `reason` (`Reason::code`), `detail`, `file` and `field` (the UI's texts per reason: `problemText` and `extensionErrorText`, [ui.md](ui.md#extensions-page)). `UnknownFile` is `not_found`.
 - The files are public and in `PUBLIC_READS` (`cors.rs`), so pages of other sites may read them: its `matches()` takes a last `{*…}` for the rest of the path, one or more parts, none empty, and the pattern is the path exactly as utoipa writes it into the specification, `/api/extensions/{id}/files/{*path}`. Each answer has the type of the file's content (checked against its extension), `X-Content-Type-Options: nosniff` and `Cache-Control: public, max-age=86400`; the addresses a theme gives carry `?v=<version>`, which the endpoint ignores. An SVG image is sanitised on the way out and gets the policy of photos (`SVG_POLICY`). A package with a problem serves nothing; a path against the rules (`..`, also percent-encoded, which axum decodes before the store sees it), a link on the way or a file outside the package after `canonicalize` is `not_found`.
 - The service calls `Extensions::remove_left_behind()` at the start (`main.rs`), logging what it put back or removed.
 - There is one `Extensions` for the whole service: `App` makes it on the data folder and lends it out (`App::extensions`), so the extension API, the theme API and the status share what was checked. `ExtensionState` holds the `App`. An upload calls `App::themes_changed` and a delete `App::theme_deleted(id)` (below).
@@ -399,7 +399,7 @@ A race view may show a theme of its own in the display, in place of the installa
 
 ### The logo
 
-`Logo.svelte` shows the logo of its page's area (`pageArea()`, from `data-area`) from `appearance.logo(area, scheme)`, one image per colour scheme as before, else SlotPilot's; its `alt` is the theme's name. `<Logo slotpilot />` always shows SlotPilot's: the about page and the setup of the first administrator. The track logo (`TrackLogo.svelte`) and the certificates' logos are not touched. For CSS that wants the logo, it is also in `--logo-image`.
+`Logo.svelte` shows the logo of its page's area (`pageArea()`, from `data-area`) from `appearance.logo(area, scheme)`, one image per colour scheme as before, else SlotPilot's; its `alt` is the theme's name, a built-in theme's in the page's language (`themeName` in `ui/src/lib/extensions.ts`). `<Logo slotpilot />` always shows SlotPilot's: the about page and the setup of the first administrator. The track logo (`TrackLogo.svelte`) and the certificates' logos are not touched. For CSS that wants the logo, it is also in `--logo-image`.
 
 ## Previews
 

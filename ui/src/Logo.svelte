@@ -3,7 +3,10 @@
   // in the version that suits the colour scheme (light lettering on dark
   // pages, dark lettering on light ones). A theme with one logo shows it in
   // both. `slotpilot` always shows SlotPilot's (the about page, the setup).
+  // Its text is the theme's name, a built-in theme's in the page's language.
   import { appearance, pageArea } from './lib/appearance/state.svelte';
+  import { languageOf, themeName } from './lib/extensions';
+  import { translate, type MessageKey } from './lib/i18n';
 
   interface Props {
     /** The logo's height, as a CSS length. */
@@ -17,7 +20,14 @@
   const area = pageArea();
   const light = $derived(slotpilot ? null : appearance.logo(area, 'light'));
   const dark = $derived(slotpilot ? null : appearance.logo(area, 'dark'));
-  const name = $derived((slotpilot ? null : appearance.name(area)) ?? 'SlotPilot');
+  const theme = $derived(slotpilot ? null : appearance.themes[area]);
+  const name = $derived(
+    theme === null
+      ? 'SlotPilot'
+      : themeName(theme, (key: MessageKey) =>
+          translate(languageOf(document.documentElement.lang), key),
+        ),
+  );
 </script>
 
 <span class="logo" style:--logo-height={height}>

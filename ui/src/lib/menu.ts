@@ -26,6 +26,7 @@ export const pages = [
   'osrp_devices',
   'users',
   'api_tokens',
+  'extensions',
   'track_test',
   'connector_test',
   'backup',
@@ -82,6 +83,7 @@ const pageNeeds: Record<Exclude<Page, 'account' | 'login'>, Action | null> = {
   osrp_devices: 'manage_controller',
   users: 'manage_users',
   api_tokens: 'manage_tokens',
+  extensions: 'manage_settings',
   track_test: 'test_wiring',
   connector_test: 'test_wiring',
   backup: 'manage_backups',
@@ -130,6 +132,7 @@ const layout: MenuSection[] = [
       { page: 'track_profiles' },
       { page: 'users' },
       { page: 'api_tokens' },
+      { page: 'extensions' },
       {
         group: 'settings',
         entries: [
@@ -254,6 +257,7 @@ const paths: Record<Page, string> = {
   osrp_devices: '/osrp-devices',
   users: '/users',
   api_tokens: '/api-tokens',
+  extensions: '/extensions',
   track_test: '/track-test',
   connector_test: '/connector-test',
   backup: '/backup',
@@ -287,6 +291,7 @@ const widePages: readonly Page[] = [
   'command_log',
   'users',
   'api_tokens',
+  'extensions',
   'speech_settings',
   'osrp_devices',
 ];
@@ -302,10 +307,55 @@ export type Editor = { kind: 'new' } | { kind: EditorAction; id: string };
 type EditorAction =
   'edit' | 'copy' | 'password' | 'view' | 'certificates' | 'manage' | 'driver' | 'car' | 'team';
 
-/** Where the app is: a page, and on a list page the form it shows, if any. */
+/** The tabs of a page that has tabs in its path, by page: the first
+ * opens when the path names none. */
+const pageTabs = {
+  extensions: ['themes'],
+} as const satisfies Partial<Record<Page, readonly string[]>>;
+
+/** A tab of a page with tabs in its path. */
+export type Tab = (typeof pageTabs)[keyof typeof pageTabs][number];
+
+/** The tabs of the extensions page, in order. */
+export const extensionTabs: readonly Tab[] = pageTabs.extensions;
+
+/** The forms of each tab besides `new`, as `editorActions` for pages. */
+const tabActions: Record<Tab, readonly EditorAction[]> = {
+  themes: ['edit', 'copy'],
+};
+
+function tabsOf(page: Page): readonly Tab[] | undefined {
+  return (pageTabs as Partial<Record<Page, readonly Tab[]>>)[page];
+}
+
+/** Where the app is: a page, and on a list page the form it shows, if
+ * any; on a page with tabs in its path also the tab. */
 export interface Place {
   page: Page;
   editor: Editor | null;
+  tab?: Tab;
+}
+
+/** The form named by the parts of a path after its list (`new`,
+ * `<id>/<action>`); `null` for none or one not known. */
+function editorFrom(rest: string[], actions: readonly EditorAction[], withNew: boolean) {
+  if (rest.length === 1 && rest[0] === 'new' && withNew) return { kind: 'new' } as const;
+  const action = rest[1] as EditorAction;
+  if (rest.length === 2 && rest[0] !== '' && actions.includes(action)) {
+    try {
+      return { kind: action, id: decodeURIComponent(rest[0]) };
+    } catch {
+      // A broken escape: no form.
+    }
+  }
+  return null;
+}
+
+/** The path of `editor` below `base`. */
+function editorPath(base: string, editor: Editor): string {
+  return editor.kind === 'new'
+    ? `${base}/new`
+    : `${base}/${encodeURIComponent(editor.id)}/${editor.kind}`;
 }
 
 /** The forms each list page has besides `new`: `/<page>/new`,
@@ -329,11 +379,30 @@ const editorActions: Partial<Record<Page, readonly EditorAction[]>> = {
 /** List pages without a form for a new entry. */
 const withoutNew: readonly Page[] = ['results', 'osrp_devices', 'statistics'];
 
-/** The address of a page of race control, with the form it shows, if any. */
-export function pageUrl(page: Page, editor: Editor | null = null): string {
+/** The address of a page of race control, with the form it shows, if
+ * any; on a page with tabs in its path, with its tab (the first for a
+ * form without one; none: the page's own path, which opens the first). */
+export function pageUrl(page: Page, editor: Editor | null = null, tab?: Tab): string {
+  const tabs = tabsOf(page);
+  if (tabs !== undefined) {
+    if (editor === null && tab === undefined) return paths[page];
+    const shown = tab !== undefined && tabs.includes(tab) ? tab : tabs[0];
+    const base = `${paths[page]}/${shown}`;
+    return editor === null ? base : editorPath(base, editor);
+  }
   if (editor === null || editorActions[page] === undefined) return paths[page];
   if (editor.kind === 'new') return withoutNew.includes(page) ? paths[page] : `${paths[page]}/new`;
-  return `${paths[page]}/${encodeURIComponent(editor.id)}/${editor.kind}`;
+  return editorPath(paths[page], editor);
+}
+
+/** The place of a page with tabs at `rest`, the parts of the path after
+ * the page's own: the tab, then its form; the first tab for a tab not
+ * known, the tab's table for a form not known. */
+function tabPlace(page: Page, tabs: readonly Tab[], rest: string[]): Place {
+  const tab = tabs.find((tab) => tab === rest[0]);
+  if (tab === undefined) return { page, editor: null, tab: tabs[0] };
+  const editor = rest.length > 1 ? editorFrom(rest.slice(1), tabActions[tab], true) : null;
+  return { page, editor, tab };
 }
 
 /** The page of race control at `pathname` and the form it shows; a list
@@ -342,7 +411,16 @@ export function pageUrl(page: Page, editor: Editor | null = null): string {
 export function placeFromPath(pathname: string): Place {
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
   const page = pages.find((page) => paths[page] === path);
-  if (page !== undefined) return { page, editor: null };
+  if (page !== undefined) {
+    const tabs = tabsOf(page);
+    return tabs === undefined ? { page, editor: null } : { page, editor: null, tab: tabs[0] };
+  }
+  for (const tabbed of Object.keys(pageTabs) as (keyof typeof pageTabs)[]) {
+    const prefix = `${paths[tabbed]}/`;
+    if (path.startsWith(prefix)) {
+      return tabPlace(tabbed, pageTabs[tabbed], path.slice(prefix.length).split('/'));
+    }
+  }
   // A view with a design not known opens the chooser.
   if (path.startsWith(`${CHOOSER_URL}/`)) return { page: 'view_chooser', editor: null };
   for (const [listPage, actions] of Object.entries(editorActions) as [
@@ -352,18 +430,7 @@ export function placeFromPath(pathname: string): Place {
     const prefix = `${paths[listPage]}/`;
     if (!path.startsWith(prefix)) continue;
     const rest = path.slice(prefix.length).split('/');
-    if (rest.length === 1 && rest[0] === 'new' && !withoutNew.includes(listPage)) {
-      return { page: listPage, editor: { kind: 'new' } };
-    }
-    const action = rest[1] as EditorAction;
-    if (rest.length === 2 && rest[0] !== '' && actions.includes(action)) {
-      try {
-        return { page: listPage, editor: { kind: action, id: decodeURIComponent(rest[0]) } };
-      } catch {
-        // A broken escape: show the table.
-      }
-    }
-    return { page: listPage, editor: null };
+    return { page: listPage, editor: editorFrom(rest, actions, !withoutNew.includes(listPage)) };
   }
   return { page: 'race', editor: null };
 }

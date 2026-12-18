@@ -62,6 +62,7 @@
   import LoginSettingsPage from './LoginSettingsPage.svelte';
   import UsersPage from './UsersPage.svelte';
   import TokensPage from './TokensPage.svelte';
+  import ExtensionsPage from './ExtensionsPage.svelte';
   import SpeechSettingsPage from './SpeechSettingsPage.svelte';
   import ViewChooser from './views/ViewChooser.svelte';
   import { Api, failureText, type Car, type Driver, type Me, type Team } from './lib/api';
@@ -96,8 +97,10 @@
     pageUrl,
     placeFromPath,
     sameEditor,
+    extensionTabs,
     type Editor,
     type Page,
+    type Tab,
   } from './lib/menu';
   import { can, roleOf } from './lib/permissions';
   import { backupNoticeKey } from './lib/backup';
@@ -151,6 +154,9 @@
   /** The form a list page shows instead of its table (`null`: the table);
    * it has a path of its own too. */
   let editor = $state<Editor | null>(startPlace.editor);
+  /** The tab of a page with tabs in its path, as the path names it
+   * (`undefined`: the page's own path, which shows its first tab). */
+  let tab = $state<Tab | undefined>(startPlace.tab);
   /** The saved result the log page shows (`null`: the run under way), or
    * the analysis (`null`: none, so the results open instead). */
   let shownResult = $state<number | null>(resultFromSearch(window.location.search));
@@ -181,7 +187,7 @@
       ? logUrl(shownResult)
       : page === 'analysis' && shownResult !== null
         ? analysisUrl(shownResult)
-        : pageUrl(page, editor);
+        : pageUrl(page, editor, tab);
   }
 
   $effect(() => {
@@ -198,10 +204,11 @@
    * its back button returns. `fromList`: the form opens from the table of
    * its page, which closing it then goes back to. Asks first if a form
    * shown has changes not saved (lib/leaveGuard.ts). */
-  async function go(next: Page, nextEditor: Editor | null, fromList = false) {
+  async function go(next: Page, nextEditor: Editor | null, fromList = false, nextTab?: Tab) {
     if (!(await confirmLeaving(t))) return;
     page = next;
     editor = nextEditor;
+    tab = nextTab;
     entryState = fromList ? { fromList: true } : null;
     history.pushState(entryState, '', address());
   }
@@ -218,11 +225,12 @@
     const place = placeFromPath(window.location.pathname);
     page = place.page;
     editor = place.editor;
+    tab = place.tab;
     shownResult = resultFromSearch(window.location.search);
   }
 
   function openEditor(next: Editor) {
-    if (!sameEditor(editor, next)) void go(page, next, true);
+    if (!sameEditor(editor, next)) void go(page, next, true, tab);
   }
 
   /** Back to the table: the way it came if the form opened from it, so the
@@ -801,6 +809,19 @@
         {language}
         {editor}
         onopen={openEditor}
+        onclose={closeEditor}
+        onloginchange={recheckLogin}
+      />
+    {:else if page === 'extensions' && me?.state === 'logged_in'}
+      <ExtensionsPage
+        {api}
+        {t}
+        {language}
+        tab={tab ?? extensionTabs[0]}
+        ontab={(next) => {
+          if (next !== (tab ?? extensionTabs[0])) void go(page, null, false, next);
+        }}
+        {editor}
         onclose={closeEditor}
         onloginchange={recheckLogin}
       />
