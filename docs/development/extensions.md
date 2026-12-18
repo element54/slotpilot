@@ -237,3 +237,11 @@ To add one:
 1. Make the folder `examples/extensions/slotpilot-<name>/` with `extension.json` (id `slotpilot-<name>`, `version`, `author` "The SlotPilot contributors", `license` `MIT`, a description of the look without the names of other works or brands), the images it names and a copy of `LICENSE`.
 2. Use bundled fonts only. Ship backgrounds as WebP or JPEG at 1920 × 1080, well under 300 KB each, not as SVG with blur filters, which are slow on a small display (a Raspberry Pi); render such an SVG to WebP in a browser. Logos may stay SVG: check that what `svg::sanitize` leaves still looks right.
 3. Add its id to the lists in the tests of `builtin_themes.rs` and `extensions/tests.rs`, and run `cargo test -p slotpilot-store` (also with `--release`, which reads the embedded copy).
+
+## The theme of each area
+
+Which theme each area shows is the `appearance` setting in the store's `settings.rs` (`Database::appearance`, `Database::set_appearance`), the type `Appearance`: `{"display": <id or null>, "interface": <id or null>}`, kept as JSON. `null` is the standard, the look the UI has without a theme.
+
+- **Default.** The standard in both areas until a theme is chosen. A database from before themes has no such setting, so an update changes nothing on screen; nothing is migrated or written for it.
+- **Fallback when reading.** What cannot be read (not JSON, not an object, a field that is not a string or `null`) is the standard in both areas. An area left out, or given an id no package can have (see `is_valid_id`), is the standard in that area alone; so is `standard`, which names the standard itself. Fields the store does not know are ignored.
+- **Not checked here.** The store keeps the ids as given and does not look for the themes. Whoever saves a choice checks the ids first; whoever applies it shows the standard in an area whose theme is missing or has a problem, and keeps the choice, so that it holds again once the theme is back.

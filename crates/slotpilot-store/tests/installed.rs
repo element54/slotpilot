@@ -16,8 +16,8 @@ use std::path::Path;
 
 use serde_json::Value;
 use slotpilot_store::{
-    CommandAction, Database, FalseStart, LightType, ProfileDir, RaceProfile, RaceResult, Role,
-    StartLight, StartMode, TrackProfile,
+    Appearance, CommandAction, Database, FalseStart, LightType, ProfileDir, RaceProfile,
+    RaceResult, Role, StartLight, StartMode, TrackProfile,
 };
 
 const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/a9736f8");
@@ -218,6 +218,8 @@ fn the_database_of_the_installed_version_migrates_and_reads() {
     assert_eq!(db.open_evening().unwrap(), None);
     assert!(db.series_list().unwrap().is_empty());
     assert_eq!(db.pending_signups().unwrap(), 0);
+    // No theme was chosen: both areas look as they did.
+    assert_eq!(db.appearance().unwrap(), Appearance::default());
     drop(db);
     // And opens again as it is now.
     let db = Database::open(&path).unwrap();

@@ -10,6 +10,7 @@ use slotpilot_core::DEFAULT_OUTLIER_PERCENT;
 
 use crate::certificates::CertificateDesign;
 use crate::db::{Database, DbError};
+use crate::extensions::{STANDARD_THEME, is_valid_id};
 
 /// How long a login lasts unless set otherwise: 12 hours.
 pub const DEFAULT_SESSION_LIFETIME: Duration = Duration::from_secs(12 * 60 * 60);
@@ -25,6 +26,7 @@ const CERTIFICATE_DESIGN_KEY: &str = "certificate_design";
 const COMMAND_LOG_DAYS_KEY: &str = "command_log_days";
 const FIRMWARE_UPDATE_KEY: &str = "firmware_update";
 const OUTLIER_PERCENT_KEY: &str = "consistency_outlier_percent";
+const APPEARANCE_KEY: &str = "appearance";
 
 /// The thresholds an administrator may set for the consistency rating's
 /// outliers: laps this many percent slower than the median are left out.
@@ -114,6 +116,36 @@ fn over_defaults(stored: serde_json::Value) -> Option<SpeechSettings> {
     let mut settings = serde_json::to_value(SpeechSettings::default()).ok()?;
     settings.as_object_mut()?.extend(stored);
     serde_json::from_value(settings).ok()
+}
+
+/// The theme chosen for each area of the UI, by its id; `None` is the
+/// standard, the look the UI has without a theme.
+///
+/// Kept as JSON (`{"display": "slotpilot-neon", "interface": null}`).
+/// Whether a theme of that id exists, and has no problem, is not checked
+/// here: an area whose theme is missing or broken looks standard too.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(default)]
+pub struct Appearance {
+    /// The theme of the race views and what covers them.
+    pub display: Option<String>,
+    /// The theme of every other page.
+    pub interface: Option<String>,
+}
+
+impl Appearance {
+    /// `stored` as kept in the database; the standard in both areas if it
+    /// cannot be read, and in an area left out or given an id no theme can
+    /// have (`standard` included, which names the standard itself).
+    fn from_setting(stored: &str) -> Self {
+        let theme = |id: Option<String>| id.filter(|id| is_valid_id(id) && id != STANDARD_THEME);
+        let stored: Appearance = serde_json::from_str(stored).unwrap_or_default();
+        Appearance {
+            display: theme(stored.display),
+            interface: theme(stored.interface),
+        }
+    }
 }
 
 /// What the service opens in a browser on the machine it runs on, once it
@@ -269,6 +301,23 @@ impl Database {
         self.set_setting(CERTIFICATE_DESIGN_KEY, design.as_str())
     }
 
+    /// The theme chosen for each area; the standard in both until one is
+    /// chosen, also for a database from before themes, or if what is
+    /// stored cannot be read.
+    pub fn appearance(&self) -> Result<Appearance, DbError> {
+        Ok(self
+            .setting(APPEARANCE_KEY)?
+            .map(|json| Appearance::from_setting(&json))
+            .unwrap_or_default())
+    }
+
+    /// Keeps the theme chosen for each area as given; the server checks
+    /// the ids first.
+    pub fn set_appearance(&mut self, appearance: &Appearance) -> Result<(), DbError> {
+        let json = serde_json::to_string(appearance).expect("the appearance serializes");
+        self.set_setting(APPEARANCE_KEY, &json)
+    }
+
     /// How many days the entries of the command log are kept; `None`:
     /// forever, unless set or if what is stored cannot be read.
     pub fn command_log_days(&self) -> Result<Option<u32>, DbError> {
@@ -364,6 +413,59 @@ mod tests {
         assert_eq!(db.certificate_design().unwrap(), CertificateDesign::Retro);
         db.set_setting(CERTIFICATE_DESIGN_KEY, "baroque").unwrap();
         assert_eq!(db.certificate_design().unwrap(), CertificateDesign::Classic);
+    }
+
+    #[test]
+    fn the_appearance_is_the_standard_in_both_areas_until_chosen() {
+        let mut db = Database::open_in_memory().unwrap();
+        assert_eq!(db.appearance().unwrap(), Appearance::default());
+        assert_eq!(Appearance::default().display, None);
+        assert_eq!(Appearance::default().interface, None);
+        let chosen = Appearance {
+            display: Some("slotpilot-neon".to_owned()),
+            interface: None,
+        };
+        db.set_appearance(&chosen).unwrap();
+        assert_eq!(db.appearance().unwrap(), chosen);
+        let both = Appearance {
+            display: Some("club".to_owned()),
+            interface: Some("slotpilot-scanner".to_owned()),
+        };
+        db.set_appearance(&both).unwrap();
+        assert_eq!(db.appearance().unwrap(), both);
+        assert_eq!(
+            db.setting(APPEARANCE_KEY).unwrap().unwrap(),
+            r#"{"display":"club","interface":"slotpilot-scanner"}"#
+        );
+    }
+
+    #[test]
+    fn an_unreadable_appearance_is_the_standard() {
+        let mut db = Database::open_in_memory().unwrap();
+        for broken in [
+            "not json",
+            "[]",
+            "null",
+            r#"{"display": 5, "interface": "club"}"#,
+        ] {
+            db.set_setting(APPEARANCE_KEY, broken).unwrap();
+            assert_eq!(db.appearance().unwrap(), Appearance::default(), "{broken}");
+        }
+        // An area left out, or given an id no theme can have, is the
+        // standard; the other area keeps its theme, and what is unknown
+        // is ignored.
+        db.set_setting(APPEARANCE_KEY, r#"{"interface": "club", "layout": "x"}"#)
+            .unwrap();
+        let only_interface = Appearance {
+            display: None,
+            interface: Some("club".to_owned()),
+        };
+        assert_eq!(db.appearance().unwrap(), only_interface);
+        for no_theme in ["../club", "", "Club", "standard"] {
+            let stored = serde_json::json!({"display": no_theme, "interface": "club"});
+            db.set_setting(APPEARANCE_KEY, &stored.to_string()).unwrap();
+            assert_eq!(db.appearance().unwrap(), only_interface, "{no_theme}");
+        }
     }
 
     #[test]

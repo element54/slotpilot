@@ -182,7 +182,7 @@ pub use series_table::{
     Cell as SeriesCell, Competitor, Row as SeriesRow, Table as SeriesTable, competitor_of,
     series_table,
 };
-pub use settings::{BrowserStart, OUTLIER_PERCENTS, SpeechOutput, SpeechSettings};
+pub use settings::{Appearance, BrowserStart, OUTLIER_PERCENTS, SpeechOutput, SpeechSettings};
 pub use signups::{
     DEFAULT_SIGNUP_HOURS, Decision, KEEP_DECIDED_S, MAX_SIGNUP_HOURS, MAX_SIGNUP_NAME_CHARS,
     MAX_SIGNUP_SPOKEN_CHARS, SIGNUP_PHOTOS_FOLDER, Signup, SignupCar, SignupDesk, SignupError,
