@@ -14,46 +14,41 @@ import { defaultTones, formatTones, parseTones, tonesFrom, type ToneKind } from 
 import { defaultSpeed, speedFrom, type SpeedMode } from './speed';
 import { replayLink, replayLinkQuery, type ReplayPosition } from '../replay';
 import { ghostFrom, type GhostMode } from './ghost';
+import {
+  isViewId,
+  replayEntries,
+  rotationOf,
+  viewEntries,
+  viewEntry,
+  type ViewId,
+} from './directory';
+import type { BuiltinViewId } from './viewIds';
 
 /** The designs of the run under way, offered in the chooser and in
- * presets, in the order the arrow keys step through them; `chaos`, a
- * chaos button over the whole screen with the race's state above it, and
- * `bracket`, the tournament bracket of a race with one, are not stepped to
- * or from (`rotation`). */
-export const designs = [
-  'tv',
-  'tower',
-  'cockpit',
-  'columns',
-  'phone',
-  'sport',
-  'chrono',
-  'vintage',
-  'bracket',
-  'chaos',
-] as const;
-export type Design = (typeof designs)[number];
+ * presets, in the order the arrow keys step through them: the views of the
+ * directory (`directory.ts`). `chaos`, a chaos button over the whole screen
+ * with the race's state above it, and `bracket`, the tournament bracket of
+ * a race with one, are not stepped to or from (`rotation`). */
+export type Design = BuiltinViewId;
+// The directory holds only the views built in.
+export const designs: readonly Design[] = viewEntries().map((entry) => entry.id as Design);
 
 /** The designs the arrow keys and swipes step through, in a circle. */
-export const rotation: readonly Design[] = designs.filter(
-  (design) => design !== 'chaos' && design !== 'bracket',
-);
+export const rotation: readonly Design[] = rotationOf() as readonly Design[];
 
-/** Whether a design shows lanes, and so has lanes, speeds, sound, the
- * start lights and the winner screen to choose; the chaos button shows
- * only the race's state, the bracket only the bracket. */
-export function showsLanes(design: Design): boolean {
-  return design !== 'chaos' && design !== 'bracket';
+/** Whether a view shows lanes, and so has lanes, speeds, sound, the start
+ * lights and the winner screen to choose; the chaos button shows only the
+ * race's state, the bracket only the bracket. */
+export function showsLanes(view: ViewId): boolean {
+  return viewEntry(view)?.lanes ?? false;
 }
 
-/** The designs whose header shows the track's logo, if it has one. The
- * winner screen shows it over every design. */
-const withTrackLogo: readonly Design[] = ['tv', 'tower', 'sport', 'chrono', 'vintage', 'bracket'];
-
-/** Whether a display shows the track's logo anywhere, in the design's header
- * or on its winner screen, so it can be switched off. */
-export function showsTrackLogo(design: Design, winner: boolean): boolean {
-  return withTrackLogo.includes(design) || (winner && showsLanes(design));
+/** Whether a display shows the track's logo anywhere, in the view's header
+ * (`trackLogo` in the directory) or on its winner screen, so it can be
+ * switched off. The winner screen shows it over every view it covers. */
+export function showsTrackLogo(view: ViewId, winner: boolean): boolean {
+  const entry = viewEntry(view);
+  return entry !== null && (entry.trackLogo || (winner && entry.covered));
 }
 
 /** The most lanes a track can have. */
@@ -140,8 +135,8 @@ export function formatLanes(lanes: number[]): string {
     .join(',');
 }
 
-const isDesign = (value: string | null): value is Design =>
-  (designs as readonly (string | null)[]).includes(value);
+/** Whether `value` is the id of a view of the directory, all built in. */
+const isDesign = (value: string | null): value is Design => isViewId(value);
 const isLanguage = (value: string | null): value is Language =>
   (languages as readonly (string | null)[]).includes(value);
 const isScheme = (value: string | null): value is ColorScheme =>
@@ -273,8 +268,8 @@ export function viewUrl(
 }
 
 /** The designs a saved run is replayed in on a display alone: those with
- * lanes. */
-export const replayDesigns: readonly Design[] = designs.filter(showsLanes);
+ * lanes (`replayEntries`). */
+export const replayDesigns: readonly Design[] = replayEntries().map((entry) => entry.id as Design);
 
 /** The link that replays saved result `result` in `design` on the display
  * that opens it, with the view's settings at their defaults. */

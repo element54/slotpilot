@@ -1,0 +1,264 @@
+// The directory of the race views: one entry per view, with its id, the
+// older names still understood, its names in the UI, its group in the
+// chooser, its icon, its shape and what it can do. Everything that asks
+// about a view (the chooser, the menu, links and presets, the arrow keys
+// and swipes, the slide show, rain, ghost, the warning of a lost
+// connection, race control's commands, previews and replays) asks here,
+// never by comparing a view's id with a name. For now every entry is one
+// of the views built into SlotPilot; the lookups are synchronous. See
+// docs/development/views.md.
+
+import type { LucideIcon } from '@lucide/svelte';
+import Clock3 from '@lucide/svelte/icons/clock-3';
+import CircleGauge from '@lucide/svelte/icons/circle-gauge';
+import Columns3 from '@lucide/svelte/icons/columns-3';
+import Gauge from '@lucide/svelte/icons/gauge';
+import ListOrdered from '@lucide/svelte/icons/list-ordered';
+import Network from '@lucide/svelte/icons/network';
+import Siren from '@lucide/svelte/icons/siren';
+import Smartphone from '@lucide/svelte/icons/smartphone';
+import Timer from '@lucide/svelte/icons/timer';
+import Tv from '@lucide/svelte/icons/tv';
+import type { FormDescription } from '../form/described';
+import type { MessageKey } from '../i18n';
+import { builtinViewId, builtinViewNames, type BuiltinViewName } from './viewIds';
+
+/** The id of a view: a built-in's, later a package's. */
+export type ViewId = string;
+
+/** The groups the chooser offers the views in, in its order: big screens,
+ * the drivers' own, the analog ones and the others. */
+export const viewGroupIds = ['big', 'driver', 'analog', 'other'] as const;
+export type ViewGroup = (typeof viewGroupIds)[number];
+
+/** The kinds of field a view's own settings may have. */
+export const viewSettingKinds = ['text', 'number', 'choice', 'color'] as const;
+
+/** The form of the key of a view's own setting. */
+const SETTING_KEY = /^[a-z][a-z0-9_]{0,31}$/;
+
+export interface ViewEntry {
+  /** The id links, presets and the menu name the view by. */
+  id: ViewId;
+  /** Older names still understood in links and presets, never written;
+   * they are never to be dropped. */
+  aliases: readonly string[];
+  /** Built into SlotPilot; later also layouts and views of packages. */
+  kind: 'builtin';
+  /** Its names in the UI: in the menu and titles, on its tile in the
+   * chooser (without what its group already says), and the tile's note. */
+  names: { title: MessageKey; tile: MessageKey; note: MessageKey };
+  /** Its group in the chooser. */
+  group: ViewGroup;
+  icon: LucideIcon;
+  /** The shape of screen it is made for: a big screen across, one upright,
+   * a phone. */
+  shape: 'wide' | 'tall' | 'phone';
+  /** Whether it shows lanes, and so has lanes, speeds, sound, the start
+   * lights and the winner screen to choose. */
+  lanes: boolean;
+  /** Whether the arrow keys and swipes step to it and from it. */
+  rotation: boolean;
+  /** Whether it may show the ghost in practice and qualifying. */
+  ghost: boolean;
+  /** Whether the rain falls over it while it rains. */
+  rain: boolean;
+  /** Whether the slide show covers it while nothing is under way. */
+  slideshow: boolean;
+  /** Whether its header shows the track's logo. */
+  trackLogo: boolean;
+  /** How the frame's result screens look over it. */
+  resultLook: 'standard' | 'vintage';
+  /** Whether the frame's screens (bracket and evening results, slide show,
+   * no lanes, winner and heat) cover it; if not, it comes before them. */
+  covered: boolean;
+  /** When it warns of a lost connection with a sound: never, always (a
+   * device of its own), or only while a run is under way. */
+  lostConnection: 'none' | 'always' | 'during_run';
+  /** How its lanes are chosen: by the link, or picked on the display. */
+  laneChoice: 'link' | 'pick';
+  /** Where race control's commands show on it: the frame's overlay, the
+   * phone's own buttons beside it, the frame's footer, or in place of the
+   * chaos button (without keys). */
+  controls: 'overlay' | 'phone' | 'footer' | 'chaos';
+  /** Whether the display is armed first, before it acts on a press. */
+  arming: boolean;
+  /** A line the chooser shows under the tiles while it is chosen. */
+  hint: MessageKey | null;
+  /** Its own settings; none for those built in. */
+  settings: FormDescription;
+}
+
+/** The groups' views in the order of their tiles in the chooser; each
+ * built-in view is in exactly one (checked when compiled and by a test). */
+const groupTiles = {
+  big: ['tv', 'tower'],
+  driver: ['cockpit', 'columns', 'phone'],
+  analog: ['sport', 'chrono', 'vintage'],
+  other: ['chaos', 'bracket'],
+} as const satisfies Record<ViewGroup, readonly BuiltinViewName[]>;
+
+// Fails to compile when a built-in view is in no group.
+type Ungrouped = Exclude<BuiltinViewName, (typeof groupTiles)[ViewGroup][number]>;
+const allGrouped: [Ungrouped] extends [never] ? true : Ungrouped = true;
+void allGrouped;
+
+type Capabilities = Omit<ViewEntry, 'id' | 'aliases' | 'kind' | 'names' | 'group' | 'settings'>;
+
+/** A view with lanes and none of the extras. */
+const withLanes = {
+  shape: 'wide',
+  lanes: true,
+  rotation: true,
+  ghost: false,
+  rain: false,
+  slideshow: false,
+  trackLogo: false,
+  resultLook: 'standard',
+  covered: true,
+  lostConnection: 'none',
+  laneChoice: 'link',
+  controls: 'overlay',
+  arming: false,
+  hint: null,
+} as const satisfies Omit<Capabilities, 'icon'>;
+
+/** What the views built in can do. */
+const builtins: Record<BuiltinViewName, Capabilities> = {
+  tv: { ...withLanes, icon: Tv, rain: true, slideshow: true, trackLogo: true },
+  tower: { ...withLanes, icon: ListOrdered, shape: 'tall', slideshow: true, trackLogo: true },
+  cockpit: { ...withLanes, icon: Gauge, ghost: true, rain: true, slideshow: true },
+  columns: { ...withLanes, icon: Columns3, ghost: true, rain: true, slideshow: true },
+  phone: {
+    ...withLanes,
+    icon: Smartphone,
+    shape: 'phone',
+    ghost: true,
+    lostConnection: 'during_run',
+    laneChoice: 'pick',
+    controls: 'phone',
+  },
+  sport: { ...withLanes, icon: CircleGauge, rain: true, slideshow: true, trackLogo: true },
+  chrono: { ...withLanes, icon: Timer, rain: true, slideshow: true, trackLogo: true },
+  vintage: {
+    ...withLanes,
+    icon: Clock3,
+    rain: true,
+    slideshow: true,
+    trackLogo: true,
+    resultLook: 'vintage',
+  },
+  // The bracket of a race with one, never covered by the frame's screens;
+  // race control's commands are in its footer.
+  bracket: {
+    ...withLanes,
+    icon: Network,
+    lanes: false,
+    rotation: false,
+    covered: false,
+    trackLogo: true,
+    controls: 'footer',
+    hint: 'view.bracket_hint',
+  },
+  // A chaos button over the whole screen with the race's state above it:
+  // a device of its own, armed first, never covered.
+  chaos: {
+    ...withLanes,
+    icon: Siren,
+    lanes: false,
+    rotation: false,
+    covered: false,
+    lostConnection: 'always',
+    controls: 'chaos',
+    arming: true,
+    hint: 'view.chaos_hint',
+  },
+};
+
+const groupOf = (name: BuiltinViewName): ViewGroup =>
+  viewGroupIds.find((group) => (groupTiles[group] as readonly string[]).includes(name))!;
+
+const entries: readonly ViewEntry[] = builtinViewNames.map((name) => ({
+  id: builtinViewId(name),
+  aliases: [],
+  kind: 'builtin',
+  names: {
+    title: `view.design.${name}`,
+    tile: `view.design_tile.${name}`,
+    note: `view.design_note.${name}`,
+  },
+  group: groupOf(name),
+  ...builtins[name],
+  settings: [],
+}));
+
+const byId = new Map(entries.map((entry) => [entry.id, entry]));
+const byAlias = new Map(entries.flatMap((entry) => entry.aliases.map((alias) => [alias, entry])));
+const rotation: readonly ViewId[] = entries
+  .filter((entry) => entry.rotation)
+  .map((entry) => entry.id);
+const withLaneEntries: readonly ViewEntry[] = entries.filter((entry) => entry.lanes);
+const groups = viewGroupIds.map((id) => ({
+  id,
+  entries: groupTiles[id].map((name) => byId.get(builtinViewId(name))!),
+}));
+
+/** Every view, in the order of the arrow keys and the menu. */
+export function viewEntries(): readonly ViewEntry[] {
+  return entries;
+}
+
+/** The view with id `id`, `null` if there is none; an alias is no id
+ * here (`resolveViewId`). */
+export function viewEntry(id: ViewId): ViewEntry | null {
+  return byId.get(id) ?? null;
+}
+
+/** Whether `value` is the id of a view. */
+export function isViewId(value: string | null | undefined): value is ViewId {
+  return value !== null && value !== undefined && byId.has(value);
+}
+
+/** The id of the view a link or preset names by its id or by an older
+ * name; `null` if it names none. */
+export function resolveViewId(idOrAlias: string | null | undefined): ViewId | null {
+  if (idOrAlias === null || idOrAlias === undefined) return null;
+  return (byId.get(idOrAlias) ?? byAlias.get(idOrAlias))?.id ?? null;
+}
+
+/** The views the arrow keys and swipes step through, in a circle. */
+export function rotationOf(): readonly ViewId[] {
+  return rotation;
+}
+
+/** The views a saved run can be replayed in on a display alone: those with
+ * lanes. */
+export function replayEntries(): readonly ViewEntry[] {
+  return withLaneEntries;
+}
+
+/** The view a preset without a known view shows, and the chooser offers
+ * first: the first one, the TV big screen. */
+export function defaultView(): ViewEntry {
+  return entries[0];
+}
+
+/** The chooser's groups in its order, each with its views in the order of
+ * their tiles. */
+export function viewGroups(): readonly { id: ViewGroup; entries: readonly ViewEntry[] }[] {
+  return groups;
+}
+
+/** Whether a view's own settings keep the rules: fields of the kinds of
+ * `viewSettingKinds` only, with keys of `a-z 0-9 _` (starting with a
+ * letter, at most 32), each key once. */
+export function settingsFit(settings: FormDescription): boolean {
+  const fields = settings.flatMap((entry) => (entry.type === 'group' ? entry.fields : [entry]));
+  const keys = fields.map((field) => field.key);
+  return (
+    fields.every(
+      (field) =>
+        (viewSettingKinds as readonly string[]).includes(field.type) && SETTING_KEY.test(field.key),
+    ) && new Set(keys).size === keys.length
+  );
+}

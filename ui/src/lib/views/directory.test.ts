@@ -1,0 +1,294 @@
+import { describe, expect, it } from 'vitest';
+import type { FormDescription } from '../form/described';
+import de from '../i18n/de';
+import en from '../i18n/en';
+import { isReservedId, isValidId, RESERVED_IDS } from '../appearance/validate';
+import type { Snapshot } from '../protocol';
+import { previewSize } from '../preview';
+import { alarmAudible, warnsOfLostConnection } from './connectionAlarm';
+import { hasGhost } from './ghost';
+import { keyCommand, showsRaceCommands } from './raceCommands';
+import { hasRainEffect } from './rain';
+import { designs, showsLanes, showsTrackLogo } from './route';
+import { hasSlideshow } from './slideshow';
+import { stepDesign } from './switch';
+import {
+  defaultView,
+  isViewId,
+  replayEntries,
+  resolveViewId,
+  rotationOf,
+  settingsFit,
+  viewEntries,
+  viewEntry,
+  viewGroupIds,
+  viewGroups,
+} from './directory';
+import { builtinViewId, builtinViewNames, shortName } from './viewIds';
+
+/** What each built-in view can do, as the views behaved before there was a
+ * directory: its group in the chooser, its shape, and its capabilities. */
+const table = {
+  tv: row('big', 'wide', { rain: true, slideshow: true, trackLogo: true }),
+  tower: row('big', 'tall', { slideshow: true, trackLogo: true }),
+  cockpit: row('driver', 'wide', { ghost: true, rain: true, slideshow: true }),
+  columns: row('driver', 'wide', { ghost: true, rain: true, slideshow: true }),
+  phone: row('driver', 'phone', {
+    ghost: true,
+    lostConnection: 'during_run',
+    laneChoice: 'pick',
+    controls: 'phone',
+  }),
+  sport: row('analog', 'wide', { rain: true, slideshow: true, trackLogo: true }),
+  chrono: row('analog', 'wide', { rain: true, slideshow: true, trackLogo: true }),
+  vintage: row('analog', 'wide', {
+    rain: true,
+    slideshow: true,
+    trackLogo: true,
+    resultLook: 'vintage',
+  }),
+  bracket: row('other', 'wide', {
+    lanes: false,
+    rotation: false,
+    covered: false,
+    trackLogo: true,
+    controls: 'footer',
+  }),
+  chaos: row('other', 'wide', {
+    lanes: false,
+    rotation: false,
+    covered: false,
+    lostConnection: 'always',
+    controls: 'chaos',
+    arming: true,
+  }),
+};
+
+interface Row {
+  group: 'big' | 'driver' | 'analog' | 'other';
+  shape: 'wide' | 'tall' | 'phone';
+  lanes: boolean;
+  rotation: boolean;
+  ghost: boolean;
+  rain: boolean;
+  slideshow: boolean;
+  trackLogo: boolean;
+  resultLook: 'standard' | 'vintage';
+  covered: boolean;
+  lostConnection: 'none' | 'always' | 'during_run';
+  laneChoice: 'link' | 'pick';
+  controls: 'overlay' | 'phone' | 'footer' | 'chaos';
+  arming: boolean;
+}
+
+/** A row of the table: a view with lanes that has none of the extras,
+ * changed by `extras`. */
+function row(group: Row['group'], shape: Row['shape'], extras: Partial<Row>): Row {
+  return {
+    group,
+    shape,
+    lanes: true,
+    rotation: true,
+    ghost: false,
+    rain: false,
+    slideshow: false,
+    trackLogo: false,
+    resultLook: 'standard',
+    covered: true,
+    lostConnection: 'none',
+    laneChoice: 'link',
+    controls: 'overlay',
+    arming: false,
+    ...extras,
+  };
+}
+
+const rows = Object.entries(table) as [keyof typeof table, Row][];
+
+const race = (state: string, chaos_switches: unknown[] = []) =>
+  ({
+    kind: 'race',
+    state,
+    meeting: null,
+    start_lights: null,
+    chaos_switches,
+    sensor_bounce: [],
+    track: { lanes: [] },
+  }) as unknown as Snapshot;
+
+const sizes = {
+  wide: { width: 1920, height: 1080 },
+  tall: { width: 1080, height: 1920 },
+  phone: { width: 390, height: 844 },
+};
+
+describe('the built-in views as they behave', () => {
+  it('are the ten of the table, in the order of the arrow keys and the menu', () => {
+    expect([...designs]).toEqual(rows.map(([name]) => name));
+  });
+
+  it.each(rows)('%s answers every question by its capabilities', (name, view) => {
+    expect(showsLanes(name)).toBe(view.lanes);
+    expect(stepDesign(name, 1) !== name).toBe(view.rotation);
+    expect(hasGhost(name)).toBe(view.ghost);
+    expect(hasRainEffect(name)).toBe(view.rain);
+    expect(hasSlideshow(name)).toBe(view.slideshow);
+    expect(showsTrackLogo(name, false)).toBe(view.trackLogo);
+    expect(showsTrackLogo(name, true)).toBe(view.trackLogo || view.covered);
+    expect(warnsOfLostConnection(name)).toBe(view.lostConnection !== 'none');
+    const running = { state: 'running', start_lights: null } as const;
+    const setup = { state: 'setup', start_lights: null } as const;
+    expect(alarmAudible(name, null)).toBe(view.lostConnection === 'always');
+    expect(alarmAudible(name, setup)).toBe(view.lostConnection === 'always');
+    expect(alarmAudible(name, running)).toBe(view.lostConnection !== 'none');
+    const none = { asking: false, recovery: false };
+    expect(keyCommand('Enter', name, race('setup'), [], 'admin', none)).toBe(
+      view.controls === 'chaos' ? null : 'start',
+    );
+    expect(showsRaceCommands(name, race('paused'), 'admin')).toBe(view.controls !== 'phone');
+    expect(showsRaceCommands(name, race('paused', [0]), 'admin')).toBe(
+      view.controls !== 'phone' && view.controls !== 'chaos',
+    );
+    expect(previewSize({ area: 'display', design: name, scene: null })).toEqual(sizes[view.shape]);
+    const groups = viewGroups().filter((group) => group.entries.some((entry) => entry.id === name));
+    expect(groups.map((group) => group.id)).toEqual([view.group]);
+  });
+});
+
+describe('the directory', () => {
+  it('has an entry per built-in view, in the order of their names', () => {
+    expect(viewEntries().map((entry) => entry.id)).toEqual(builtinViewNames.map(builtinViewId));
+    expect(builtinViewNames.map(builtinViewId)).toEqual(rows.map(([name]) => name));
+  });
+
+  it.each(rows)('gives %s the capabilities of the table', (name, view) => {
+    const entry = viewEntry(builtinViewId(name))!;
+    const { group, shape, ...capabilities } = view;
+    expect(entry).toMatchObject({ kind: 'builtin', group, shape, ...capabilities });
+    expect(entry.covered).toBe(entry.lanes);
+  });
+
+  it('names each view by keys of both languages', () => {
+    for (const entry of viewEntries()) {
+      const name = shortName(entry.id);
+      expect(entry.names).toEqual({
+        title: `view.design.${name}`,
+        tile: `view.design_tile.${name}`,
+        note: `view.design_note.${name}`,
+      });
+      const keys = [...Object.values(entry.names), ...(entry.hint ? [entry.hint] : [])];
+      for (const key of keys) {
+        expect(de).toHaveProperty([key]);
+        expect(en).toHaveProperty([key]);
+      }
+    }
+  });
+
+  it('gives the chooser a hint for the views without lanes only', () => {
+    const hints = viewEntries().map((entry) => [entry.id, entry.hint]);
+    expect(hints.filter(([, hint]) => hint !== null)).toEqual([
+      ['bracket', 'view.bracket_hint'],
+      ['chaos', 'view.chaos_hint'],
+    ]);
+  });
+
+  it('gives every view an icon of its own', () => {
+    const icons = viewEntries().map((entry) => entry.icon);
+    expect(icons.every((icon) => typeof icon === 'function')).toBe(true);
+    expect(new Set(icons).size).toBe(icons.length);
+  });
+
+  it('gives the built-in views no settings of their own', () => {
+    for (const entry of viewEntries()) {
+      expect(entry.settings).toEqual([]);
+      expect(settingsFit(entry.settings)).toBe(true);
+    }
+  });
+
+  it('takes own settings of text, numbers, choices and colours under plain keys', () => {
+    const field = (type: string, key = 'size') => ({ type, key, label: 'Size' });
+    const fits = (...fields: unknown[]) => settingsFit(fields as unknown as FormDescription);
+    for (const type of ['text', 'number', 'choice', 'color']) expect(fits(field(type))).toBe(true);
+    for (const type of ['font', 'image', 'secret']) expect(fits(field(type))).toBe(false);
+    expect(fits({ type: 'group', key: 'look', label: 'Look', fields: [field('color')] })).toBe(
+      true,
+    );
+    expect(fits({ type: 'group', key: 'look', label: 'Look', fields: [field('image')] })).toBe(
+      false,
+    );
+    for (const key of ['Size', '1st', 'the-size', 'x'.repeat(33), '']) {
+      expect(fits(field('text', key))).toBe(false);
+    }
+    expect(fits(field('text', 'x'.repeat(32)), field('number', 'big_2'))).toBe(true);
+    expect(fits(field('text'), field('number'))).toBe(false);
+  });
+
+  it('keeps every id from packages', () => {
+    for (const entry of viewEntries()) {
+      expect(isValidId(entry.id)).toBe(true);
+      expect(isReservedId(entry.id)).toBe(true);
+    }
+  });
+
+  it('keeps every older name from packages and apart from the ids', () => {
+    const ids = viewEntries().map((entry) => entry.id);
+    const aliases = viewEntries().flatMap((entry) => entry.aliases);
+    expect(new Set(aliases).size).toBe(aliases.length);
+    for (const alias of aliases) {
+      expect(RESERVED_IDS).toContain(alias);
+      expect(ids).not.toContain(alias);
+    }
+  });
+
+  it('looks views up by their ids, older names only where asked', () => {
+    for (const entry of viewEntries()) {
+      expect(viewEntry(entry.id)).toBe(entry);
+      expect(isViewId(entry.id)).toBe(true);
+      expect(resolveViewId(entry.id)).toBe(entry.id);
+      for (const alias of entry.aliases) {
+        expect(viewEntry(alias)).toBeNull();
+        expect(resolveViewId(alias)).toBe(entry.id);
+      }
+    }
+    for (const unknown of ['', 'TV', 'slotpilot-neon', 'standard', '%74v']) {
+      expect(viewEntry(unknown)).toBeNull();
+      expect(isViewId(unknown)).toBe(false);
+      expect(resolveViewId(unknown)).toBeNull();
+    }
+    expect(isViewId(null)).toBe(false);
+    expect(resolveViewId(null)).toBeNull();
+  });
+
+  it('steps through the views with lanes, replays in them and starts with the TV', () => {
+    const withLanes = rows.filter(([, view]) => view.lanes).map(([name]) => name);
+    expect(rotationOf()).toEqual(withLanes);
+    expect(replayEntries().map((entry) => entry.id)).toEqual(withLanes);
+    expect(defaultView().id).toBe('tv');
+  });
+
+  it('offers the views in the groups and tiles of the chooser', () => {
+    expect(viewGroups().map((group) => group.id)).toEqual([...viewGroupIds]);
+    expect(viewGroups().map((group) => [group.id, group.entries.map((entry) => entry.id)])).toEqual(
+      [
+        ['big', ['tv', 'tower']],
+        ['driver', ['cockpit', 'columns', 'phone']],
+        ['analog', ['sport', 'chrono', 'vintage']],
+        ['other', ['chaos', 'bracket']],
+      ],
+    );
+    const grouped = viewGroups().flatMap((group) => group.entries.map((entry) => entry.id));
+    expect([...grouped].sort()).toEqual(
+      viewEntries()
+        .map((entry) => entry.id)
+        .sort(),
+    );
+  });
+});
+
+describe('viewIds', () => {
+  it('gives the short name of a built-in id', () => {
+    for (const name of builtinViewNames) expect(shortName(builtinViewId(name))).toBe(name);
+    expect(shortName('slotpilot-tv')).toBe('tv');
+    expect(shortName('club-board')).toBe('club-board');
+  });
+});

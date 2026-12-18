@@ -7,12 +7,12 @@
 // the same on every display. The overlay (`views/RainOverlay.svelte`) only
 // draws what these say.
 
-import { showsLanes, type Design } from './route';
+import { viewEntry, type ViewId } from './directory';
 
-/** Whether `design` shows the rain: every design with lanes but the phone
- * and the tower, which keep only their banner. */
-export function hasRainEffect(design: Design): boolean {
-  return showsLanes(design) && design !== 'phone' && design !== 'tower';
+/** Whether `view` shows the rain (`rain` in the directory): every design
+ * with lanes but the phone and the tower, which keep only their banner. */
+export function hasRainEffect(view: ViewId): boolean {
+  return viewEntry(view)?.rain ?? false;
 }
 
 /** The draft the sizes are measured on. */

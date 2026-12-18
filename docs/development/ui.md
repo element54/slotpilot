@@ -6,7 +6,7 @@ How the browser UI works: race views and presets, the slide show and the winner 
 
 The UI is one Svelte app in `ui/`: `ui/src/main.ts` picks by path a race view, a preset, the guests' sign-up page, the interface's sample page or the app of race control with its side menu and pages. Where its parts live:
 
-- **Race views** live in `ui/src/views/` with their logic in `ui/src/lib/views/`; they follow the snapshot the service sends and need no login.
+- **Race views** live in `ui/src/views/` with their logic in `ui/src/lib/views/`; they follow the snapshot the service sends and need no login. What each view is and can do is in the directory of the views ([views.md](views.md)).
 - **Sound:** the service speaks announcements (`speech.rs`, Piper or eSpeak NG) or leaves them to the browser, and the browser adds signal tones.
 - **Slide show and winner screen** cover a race view while it is idle or a run is over.
 - **Shared pieces:** list pages, editors, settings pages, dialogs and notices share one component and one look each, with global classes in `app.css`.
@@ -305,7 +305,7 @@ The presets tab is shown first unless there are none or they cannot be loaded. E
 
 Setting up a view goes in numbered sections:
 
-1. The design from tiles in groups (`designGroups`; every design in exactly one group, checked at compile time and by a test):
+1. The design from tiles in groups (`viewGroups()` of the directory, [views.md](views.md#the-directory); every view in exactly one group, checked at compile time and by a test):
    - big screens tv and tower;
    - drivers cockpit, columns and phone;
    - analog sport, chrono and vintage;
@@ -442,7 +442,7 @@ Speeds (`ui/src/lib/views/speed.ts`: off, the model's own or scaled up; link par
 
 ### Ghost lap
 
-The ghost lap of the driver views (`cockpit`, `columns`, `phone`: `ghostDesigns`) lets a driver drive against a reference lap. Logic is in `ui/src/lib/views/ghost.ts`; `ui/src/views/GhostBar.svelte` shows it under the last lap, on the phone under the times.
+The ghost lap of the driver views (`cockpit`, `columns`, `phone`: those with `ghost` in the directory, `hasGhost`) lets a driver drive against a reference lap. Logic is in `ui/src/lib/views/ghost.ts`; `ui/src/views/GhostBar.svelte` shows it under the last lap, on the phone under the times.
 
 It is off by default and switched on per display with what it drives against:
 
@@ -489,7 +489,7 @@ The views need no login and are read-only without one (race control's buttons be
 
 Every view has the side menu, closed at first, its button shown only for a few seconds after the mouse moves or the screen is touched.
 
-The arrow keys left/right and swipes step through the designs in a circle (`ui/src/lib/views/switch.ts`, `rotation`: all but `chaos`, which is never stepped to or from).
+The arrow keys left/right and swipes step through the designs in a circle (`stepDesign` in `ui/src/lib/views/switch.ts`, over `rotationOf()` of the directory: the views with `rotation`, all but `chaos` and `bracket`, which are never stepped to or from).
 
 - A swipe begun on a slider, a choice or the replay bar, or in the phone's lane choice, is left to them (`swipesFrom`).
 - Stepping keeps lanes, colour scheme, language and sound.
@@ -764,7 +764,7 @@ The race views, presets and the guests' sign-up page have none; race control's s
 
 Icons are Lucide (`@lucide/svelte`, ISC; imported one by one from `@lucide/svelte/icons/<name>`, inline SVG, offline; its licence goes into every package's `third-party/`).
 
-- `ui/src/lib/icons.ts` maps every page, race view design and race command to one (`pageIcons`, `designIcons`, `commandIcon`).
+- `ui/src/lib/icons.ts` maps every page and race command to one (`pageIcons`, `commandIcon`); a race view's icon is `icon` of its entry in the directory ([views.md](views.md#the-directory)).
 - `app.css` sizes `svg.lucide` to the text and has `.icon-only` and `.visually-hidden`.
 - Icons go beside a text, never instead of it, except in table rows and similar small controls: `ui/src/IconButton.svelte` (icon only, the label as tooltip and accessible name).
 - The race view designs themselves have no icons.

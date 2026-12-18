@@ -12,7 +12,7 @@
 
 import type { Snapshot } from '../protocol';
 import { isCountingDown } from '../startLights';
-import type { Design } from './route';
+import { viewEntry, type ViewId } from './directory';
 
 /** How long the page must be without a connection before it warns. */
 export const WARN_AFTER_MS = 2_000;
@@ -123,22 +123,24 @@ export class ConnectionAlarm {
   }
 }
 
-/** Whether `design` warns of a lost connection: the chaos button and the
- * phone view, whose buttons call chaos. */
-export function warnsOfLostConnection(design: Design): boolean {
-  return design === 'chaos' || design === 'phone';
+/** Whether `view` warns of a lost connection (`lostConnection` in the
+ * directory): the chaos button and the phone view, whose buttons call
+ * chaos. */
+export function warnsOfLostConnection(view: ViewId): boolean {
+  return (viewEntry(view)?.lostConnection ?? 'none') !== 'none';
 }
 
-/** Whether a lost connection is to be heard on `design`, as the race stood
+/** Whether a lost connection is to be heard on `view`, as the race stood
  * when last heard of (`race`; `null`: never). The chaos button is a device
- * of its own and always sounds; the phone view only while a run is under
- * way (running, paused, or the start lights counting down), so that it does
- * not nag between runs. */
+ * of its own and always sounds (`always`); the phone view only while a run
+ * is under way (`during_run`: running, paused, or the start lights counting
+ * down), so that it does not nag between runs. */
 export function alarmAudible(
-  design: Design,
+  view: ViewId,
   race: Pick<Snapshot, 'state' | 'start_lights'> | null,
 ): boolean {
-  if (design === 'chaos') return true;
-  if (design !== 'phone' || race === null) return false;
+  const when = viewEntry(view)?.lostConnection ?? 'none';
+  if (when === 'always') return true;
+  if (when === 'none' || race === null) return false;
   return race.state === 'running' || race.state === 'paused' || isCountingDown(race.start_lights);
 }

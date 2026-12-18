@@ -12,6 +12,8 @@ import {
   isValidId,
   isWeight,
   manifestProblems,
+  BUILTIN_PREFIX,
+  RESERVED_IDS,
   themeProblems,
   type Reason,
 } from './validate';
@@ -275,6 +277,44 @@ describe('the rules of the values', () => {
 
 // The handbook's page on the format lists every colour a theme may set,
 // with the standard's values; this keeps it true to the list.
+describe('the reserved ids', () => {
+  // The service's rules (crates/slotpilot-store/src/extensions.rs), which
+  // these mirror, read as text.
+  const store = new URL('../../../../crates/slotpilot-store/src/', import.meta.url);
+  const rust = readFileSync(new URL('extensions.rs', store), 'utf8');
+  const strings = (list: string) => [...list.matchAll(/"([^"]*)"/g)].map((match) => match[1]);
+
+  it('are those of the service', () => {
+    const list = /pub const RESERVED_IDS: \[&str; (\d+)\] = \[([^\]]*)\];/.exec(rust);
+    expect(list).not.toBeNull();
+    expect(strings(list![2])).toEqual([...RESERVED_IDS]);
+    expect(Number(list![1])).toBe(RESERVED_IDS.length);
+  });
+
+  it('start with the prefix of the service', () => {
+    const prefix = /pub const BUILTIN_PREFIX: &str = "([^"]*)";/.exec(rust);
+    expect(prefix?.[1]).toBe(BUILTIN_PREFIX);
+  });
+
+  it('are kept from packages of every kind as the service keeps them', () => {
+    const body = /pub fn is_reserved_id\(id: &str\) -> bool \{([^}]*)\}/.exec(rust);
+    expect(body?.[1].trim()).toBe('RESERVED_IDS.contains(&id) || id.starts_with(BUILTIN_PREFIX)');
+  });
+
+  it('leave themes the names of the certificate designs built in', () => {
+    // Only a certificate design may not take them (`is_reserved_for` in
+    // the service); the mirror is for themes.
+    const certificates = readFileSync(new URL('certificates.rs', store), 'utf8');
+    const names = /pub const NAMES: \[&'static str; \d+\] = \[([^\]]*)\];/.exec(certificates);
+    expect(names).not.toBeNull();
+    expect(strings(names![1])).toHaveLength(5);
+    for (const name of strings(names![1])) {
+      expect(RESERVED_IDS).not.toContain(name);
+      expect(isReservedId(name)).toBe(false);
+    }
+  });
+});
+
 describe("the handbook's theme format", () => {
   const page = readFileSync(
     new URL('../../../../docs/user/src/reference/theme-format.md', import.meta.url),

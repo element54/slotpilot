@@ -5,7 +5,7 @@
   // buttons, so the arrow keys move the choice; the chosen tile has the
   // accent's border.
   import type { Translate } from '../lib/i18n';
-  import { designGroups } from '../lib/views/chooser';
+  import { viewGroups } from '../lib/views/directory';
   import type { Design } from '../lib/views/route';
   import DesignPreview from './DesignPreview.svelte';
 
@@ -25,11 +25,12 @@
 
 <fieldset class="designs">
   <legend>{legend}</legend>
-  {#each designGroups as group (group.id)}
+  {#each viewGroups() as group (group.id)}
     <div class="group" role="group" aria-labelledby={`${id}-${group.id}`}>
       <span class="group-name" id={`${id}-${group.id}`}>{t(`view.design_group.${group.id}`)}</span>
       <div class="tiles">
-        {#each group.designs as option (option)}
+        {#each group.entries as entry (entry.id)}
+          {@const option = entry.id as Design}
           <label class="tile">
             <input
               class="visually-hidden"

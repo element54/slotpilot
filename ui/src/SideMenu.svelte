@@ -21,7 +21,8 @@
   } from './lib/menu';
   import type { ColorScheme } from './lib/theme';
   import type { Design } from './lib/views/route';
-  import { designIcons, pageIcons } from './lib/icons';
+  import { pageIcons } from './lib/icons';
+  import { viewEntry } from './lib/views/directory';
   import { HANDBOOK_URL } from './lib/help';
   import BookOpen from '@lucide/svelte/icons/book-open';
   import LogOut from '@lucide/svelte/icons/log-out';
@@ -166,7 +167,7 @@
     </a>
   {:else}
     {@const view = entry.view}
-    {@const Icon = designIcons[view]}
+    {@const Icon = viewEntry(view)!.icon}
     <a
       class="entry"
       href={viewHref(view)}

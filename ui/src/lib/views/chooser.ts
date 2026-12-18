@@ -1,12 +1,13 @@
 // The view chooser's two tabs: the presets, which anyone may
-// open or show as a QR code, and setting up a view; and the groups its
-// designs are offered in as tiles.
+// open or show as a QR code, and setting up a view. The groups its designs
+// are offered in as tiles are the directory's (`viewGroups` in
+// `directory.ts`).
 
 import type { ThemeSummary } from '../api';
 import type { MessageKey, Params } from '../i18n';
 import { hasGhost } from './ghost';
 import { STANDARD_THEME } from '../appearance/state.svelte';
-import { showsLanes, type Design, type ViewSettings } from './route';
+import { showsLanes, type ViewSettings } from './route';
 
 export type ChooserTab = 'saved' | 'setup';
 
@@ -17,21 +18,6 @@ export const chooserTabs: readonly ChooserTab[] = ['saved', 'setup'];
 export function initialTab(presets: readonly unknown[] | null): ChooserTab {
   return presets !== null && presets.length > 0 ? 'saved' : 'setup';
 }
-
-/** The groups of designs, in the order the chooser shows them: big
- * screens, the drivers' own, the analog ones and the others. */
-export const designGroups = [
-  { id: 'big', designs: ['tv', 'tower'] },
-  { id: 'driver', designs: ['cockpit', 'columns', 'phone'] },
-  { id: 'analog', designs: ['sport', 'chrono', 'vintage'] },
-  { id: 'other', designs: ['chaos', 'bracket'] },
-] as const satisfies readonly { id: string; designs: readonly Design[] }[];
-
-// Fails to compile when a design is in no group; the tests check that none
-// is in two.
-type Ungrouped = Exclude<Design, (typeof designGroups)[number]['designs'][number]>;
-const allGrouped: [Ungrouped] extends [never] ? true : Ungrouped = true;
-void allGrouped;
 
 /** A part of the short line that sums up a view, as a text to translate. */
 export interface SummaryPart {

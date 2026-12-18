@@ -10,17 +10,19 @@ import { isHeldBack, offeredCommands } from '../raceControl';
 import { shortcutFor } from '../shortcuts';
 import { isCountingDown } from '../startLights';
 import { phoneButtons } from './phone';
-import type { Design } from './route';
+import { viewEntry, type ViewId } from './directory';
 
 /** Whether race control's buttons show over a view: not while the race
- * runs, nor over the phone's own buttons to pause and resume. They take the
- * place of the chaos button, so it stays also during a countdown, and while
- * a chaos switch is on. */
-export function showsRaceCommands(design: Design, snapshot: Snapshot, role: Role | null): boolean {
+ * runs, nor over the phone's own buttons to pause and resume (`controls`
+ * `phone` in the directory). On the chaos button (`chaos`) they take the
+ * place of the button, so it stays also during a countdown, and while a
+ * chaos switch is on. */
+export function showsRaceCommands(view: ViewId, snapshot: Snapshot, role: Role | null): boolean {
   if (!can(role, 'control_race')) return false;
+  const controls = viewEntry(view)?.controls;
   const countingDown = isCountingDown(snapshot.start_lights ?? null);
-  if (design === 'chaos' && (countingDown || snapshot.chaos_switches.length > 0)) return false;
-  if (design === 'phone' && phoneButtons(snapshot.state, role, countingDown).toggle !== null) {
+  if (controls === 'chaos' && (countingDown || snapshot.chaos_switches.length > 0)) return false;
+  if (controls === 'phone' && phoneButtons(snapshot.state, role, countingDown).toggle !== null) {
     return false;
   }
   return snapshot.state !== 'running' || countingDown;
@@ -32,13 +34,13 @@ export function showsRaceCommands(design: Design, snapshot: Snapshot, role: Role
  * The chaos button has no shortcuts: its buttons are locked at first. */
 export function keyCommand(
   key: string,
-  design: Design,
+  view: ViewId,
   snapshot: Snapshot,
   devices: readonly DeviceStatus[],
   role: Role | null,
   waiting: { asking: boolean; recovery: boolean },
 ): RaceCommand | null {
-  if (design === 'chaos' || !can(role, 'control_race')) return null;
+  if (viewEntry(view)?.controls === 'chaos' || !can(role, 'control_race')) return null;
   const offered = offeredCommands(snapshot).filter(
     (command) =>
       command === 'pause' ||

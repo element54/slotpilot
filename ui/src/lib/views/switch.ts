@@ -1,8 +1,9 @@
 // Moving from one race view to the next: arrow keys on a display, a swipe
-// on a phone. The designs follow one another in a circle, all but the
-// chaos button.
+// on a phone. The views follow one another in a circle, those of the
+// directory's `rotationOf` (all but the chaos button and the bracket).
 
-import { rotation, type Design } from './route';
+import { rotationOf } from './directory';
+import type { Design } from './route';
 
 /** A step through the designs: forward or back. */
 export type Step = 1 | -1;
@@ -11,11 +12,13 @@ export type Step = 1 | -1;
 const SWIPE_MIN_PX = 60;
 
 /** The design `step` away from `design`, round in a circle; a design
- * outside the circle (the chaos button) stays. */
+ * outside the circle (the chaos button, the bracket) stays. */
 export function stepDesign(design: Design, step: Step): Design {
+  const rotation = rotationOf();
   const index = rotation.indexOf(design);
   if (index < 0) return design;
-  return rotation[(index + step + rotation.length) % rotation.length];
+  // The directory holds only the views built in.
+  return rotation[(index + step + rotation.length) % rotation.length] as Design;
 }
 
 /** The step of an arrow key: right forward, left back. */

@@ -8,7 +8,7 @@
 
 import type { GhostLaps } from '../api';
 import type { SessionKind, Snapshot, Standing } from '../protocol';
-import type { Design } from './route';
+import { viewEntry, type ViewId } from './directory';
 
 /** What a display drives its ghost against: off, or the own best lap of
  * the run, the own best on the track (saved runs and this one), or the
@@ -26,11 +26,10 @@ export function ghostFrom(value: unknown): GhostMode {
   return (ghostModes as readonly unknown[]).includes(value) ? (value as GhostMode) : 'off';
 }
 
-/** The designs that may show the ghost: those for the drivers. */
-export const ghostDesigns: readonly Design[] = ['cockpit', 'columns', 'phone'];
-
-export function hasGhost(design: Design): boolean {
-  return ghostDesigns.includes(design);
+/** Whether a view may show the ghost (`ghost` in the directory): those
+ * for the drivers. */
+export function hasGhost(view: ViewId): boolean {
+  return viewEntry(view)?.ghost ?? false;
 }
 
 /** Whether a run has the ghost: practice and qualifying. */

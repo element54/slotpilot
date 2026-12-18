@@ -24,6 +24,7 @@ import type { Area } from './designValues';
 import type { ColorScheme } from './theme';
 import { isAllowedUrl } from './appearance/css';
 import { fontSlots, isWeight, themeProblems } from './appearance/validate';
+import { viewEntry } from './views/directory';
 import { CHOOSER_URL, type Design } from './views/route';
 
 /** What a preview shows: a race view of the display at a scene of the
@@ -70,14 +71,19 @@ export function previewUrl(target: PreviewTarget, mode: ColorScheme | null): str
   return parts.length === 0 ? path : `${path}?${parts.join('&')}`;
 }
 
-/** The size a page is made for: the big screens 1920×1080, the timing
- * tower upright 1080×1920, the phone 390×844, the interface 1280×800. */
+/** The size a page is made for: a race view by its shape in the directory
+ * (the big screens across 1920×1080, the timing tower upright 1080×1920,
+ * the phone 390×844), the interface 1280×800. */
 export function previewSize(target: PreviewTarget): PreviewSize {
   if (target.area === 'interface') return { width: 1280, height: 800 };
-  if (target.design === 'phone') return { width: 390, height: 844 };
-  if (target.design === 'tower') return { width: 1080, height: 1920 };
-  return { width: 1920, height: 1080 };
+  return shapeSizes[viewEntry(target.design)?.shape ?? 'wide'];
 }
+
+const shapeSizes = {
+  wide: { width: 1920, height: 1080 },
+  tall: { width: 1080, height: 1920 },
+  phone: { width: 390, height: 844 },
+} as const;
 
 /** How much a page of `size` is scaled to fit into `box`, keeping its
  * shape; never above 1. */

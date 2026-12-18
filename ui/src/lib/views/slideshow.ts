@@ -18,7 +18,7 @@ import type {
 } from '../api';
 import { formatMonth } from '../format';
 import type { Snapshot } from '../protocol';
-import { showsLanes, type Design } from './route';
+import { viewEntry, type ViewId } from './directory';
 
 /** One slide, with what it shows. */
 export type Slide =
@@ -36,10 +36,11 @@ export const RETRY_MS = 60_000;
 /** The rows of a series' table a slide shows at most. */
 export const SERIES_ROWS = 10;
 
-/** Whether `design` has the slide show: every design with lanes but the
- * phone (not the chaos button or the bracket either). */
-export function hasSlideshow(design: Design): boolean {
-  return showsLanes(design) && design !== 'phone';
+/** Whether `view` has the slide show (`slideshow` in the directory):
+ * every design with lanes but the phone (not the chaos button or the
+ * bracket either). */
+export function hasSlideshow(view: ViewId): boolean {
+  return viewEntry(view)?.slideshow ?? false;
 }
 
 /** Whether a display is idle: race control in setup, no start lights, no

@@ -3,9 +3,9 @@ import ChevronsRight from '@lucide/svelte/icons/chevrons-right';
 import Pause from '@lucide/svelte/icons/pause';
 import Play from '@lucide/svelte/icons/play';
 import X from '@lucide/svelte/icons/x';
-import { commandIcon, designIcons, pageIcons } from './icons';
+import { commandIcon, pageIcons } from './icons';
 import { pages } from './menu';
-import { designs } from './views/route';
+import { viewEntries } from './views/directory';
 
 describe('icons', () => {
   it('gives the start of the next run its own icon', () => {
@@ -24,7 +24,7 @@ describe('icons', () => {
   });
 
   it('tells every race view apart', () => {
-    const icons = designs.map((design) => designIcons[design]);
+    const icons = viewEntries().map((entry) => entry.icon);
     expect(new Set(icons).size).toBe(icons.length);
   });
 });

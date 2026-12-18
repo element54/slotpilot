@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ThemeSummary } from '../api';
-import { designGroups, initialTab, themeChoices, viewSummary } from './chooser';
-import { designs, viewFromPreset } from './route';
+import { initialTab, themeChoices, viewSummary } from './chooser';
+import { viewFromPreset } from './route';
 
 describe('initialTab', () => {
   it('shows the presets when there are some', () => {
@@ -11,23 +11,6 @@ describe('initialTab', () => {
   it('sets up a view when none are saved or the list cannot be loaded', () => {
     expect(initialTab([])).toBe('setup');
     expect(initialTab(null)).toBe('setup');
-  });
-});
-
-describe('designGroups', () => {
-  it('offers every design in exactly one group', () => {
-    const groupedDesigns = designGroups.flatMap((group) => group.designs);
-    expect(new Set(groupedDesigns).size).toBe(groupedDesigns.length);
-    expect([...groupedDesigns].sort()).toEqual([...designs].sort());
-  });
-
-  it('groups big screens, drivers, analog and others', () => {
-    expect(designGroups.map((group) => [group.id, [...group.designs]])).toEqual([
-      ['big', ['tv', 'tower']],
-      ['driver', ['cockpit', 'columns', 'phone']],
-      ['analog', ['sport', 'chrono', 'vintage']],
-      ['other', ['chaos', 'bracket']],
-    ]);
   });
 });
 
