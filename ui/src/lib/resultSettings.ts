@@ -1,6 +1,8 @@
-// Logic of the result settings page: how saved results are worked out.
+// Logic of the result settings page: how saved results are worked out, and
+// the logo for printouts.
 
-import { MAX_OUTLIER_PERCENT, MIN_OUTLIER_PERCENT } from './api';
+import { type Api, MAX_OUTLIER_PERCENT, MIN_OUTLIER_PERCENT, type PrintSettings } from './api';
+import { applyImageChange, shownImage, type ImageChange } from './imageChange';
 
 /** Whether `percent` may be the threshold for outliers of the consistency
  * rating: a whole number from 1 to 1000. */
@@ -17,4 +19,56 @@ export function outlierPercentValid(percent: number | null): percent is number {
  * lap is `medianMs`, with laps over `percent` % slower left out. */
 export function slowestCounted(medianMs: number, percent: number): number {
   return Math.round(medianMs * (1 + percent / 100));
+}
+
+/** What the page's form holds, compared for unsaved changes
+ * (`EditorForm`): the threshold and the logo for printouts as the form
+ * shows it (`savedLogo`, its address as saved, changed by `logo`). */
+export function resultSettingsForm(
+  percent: number | null,
+  savedLogo: string | null,
+  logo: ImageChange,
+): { percent: number | null; logo: string | null } {
+  return { percent, logo: shownImage(savedLogo, logo) };
+}
+
+export type ResultSettingsApi = Pick<Api, 'setResultSettings' | 'putPrintLogo' | 'deletePrintLogo'>;
+
+export interface SavedResultSettings {
+  /** The threshold as saved. */
+  outlierPercent: number;
+  /** What the service answered about the logo for printouts once it was
+   * replaced or deleted; `null` when it was left as it is. */
+  print: PrintSettings | null;
+}
+
+/** Saves the threshold `percent` and then the logo for printouts as
+ * `logo` changes it (`savedLogo`: the address of the one saved, if any). A
+ * threshold refused sends no logo. */
+export async function saveResultSettings(
+  api: ResultSettingsApi,
+  percent: number,
+  savedLogo: string | null,
+  logo: ImageChange,
+): Promise<SavedResultSettings> {
+  const settings = await api.setResultSettings({ outlier_percent: percent });
+  let print: PrintSettings | null = null;
+  await applyImageChange(logo, savedLogo !== null, {
+    upload: async (image) => (print = await api.putPrintLogo(image)),
+    remove: async () => (print = await api.deletePrintLogo()),
+  });
+  return { outlierPercent: settings.outlier_percent, print };
+}
+
+/** The logo printouts show: the logo for printouts, else the logo of the
+ * chosen track profile, else none. */
+export type PrintedLogo = { kind: 'own' } | { kind: 'track'; url: string } | { kind: 'none' };
+
+/** The logo printed while the form shows `shown` as the logo for printouts
+ * and the chosen track profile's logo is `trackLogo` (addresses, `null`:
+ * none). */
+export function printedLogo(shown: string | null, trackLogo: string | null): PrintedLogo {
+  if (shown !== null) return { kind: 'own' };
+  if (trackLogo !== null) return { kind: 'track', url: trackLogo };
+  return { kind: 'none' };
 }

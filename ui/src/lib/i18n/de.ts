@@ -1239,6 +1239,15 @@ const de = {
     'Die Wertung der Gleichmäßigkeit (Standardabweichung der Rundenzeiten) lässt Runden aus, die um mehr als diesen Anteil langsamer sind als die mittlere Runde (Median) des Fahrers. Gilt für alle Ergebnisse, auch die schon gespeicherten, und wird beim Anzeigen berechnet. Das Gleichmäßigkeitsrennen selbst lässt keine Ausreißer aus.',
   'result_settings.outlier_example':
     'Beispiel: Bei einem Median von {median} s zählen Runden bis {slowest} s.',
+  'result_settings.print_logo': 'Logo für Ausdrucke',
+  'result_settings.print_logo_none': 'Kein eigenes Logo',
+  'result_settings.print_logo_choose': 'Logo wählen',
+  'result_settings.print_logo_remove': 'Logo entfernen',
+  'result_settings.print_logo_hint':
+    'Steht oben auf gedruckten Ergebnissen, Rennabenden, Serien und dem Anmelde-Aushang sowie auf den Urkunden. Ohne dieses Logo zeigen sie das Logo des Bahnprofils (ein Ergebnis das seiner eigenen Bahn), ohne jenes keins. Sicherungen enthalten es.',
+  'result_settings.print_logo_track': 'Gedruckt wird jetzt: das Logo des gewählten Bahnprofils.',
+  'result_settings.print_logo_nothing':
+    'Gedruckt wird jetzt: kein Logo, das gewählte Bahnprofil hat keins.',
   'browser_settings.title': 'Browsereinstellungen',
   'browser_settings.on_start': 'Nach dem Start des Dienstes auf diesem Rechner öffnen',
   'browser_settings.open_off': 'Nichts',

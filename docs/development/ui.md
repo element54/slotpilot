@@ -888,6 +888,15 @@ Paper is white: every page prints in the light colour scheme and in the standard
 
 Playwright's `page.emulateMedia({ media: 'print' })` applies the print styles but sends no `beforeprint`: a script that wants the light scheme dispatches the event itself (`window.dispatchEvent(new Event('beforeprint'))`).
 
+### The logo for printouts
+
+Administrators set the logo for printouts on the result settings page, `ui/src/ResultSettingsPage.svelte`, below the outlier threshold (the service's side: [results.md](results.md#printouts)):
+
+- **Picking.** `ImageUpload` prepares the image as for a track profile's logo and the form keeps it as an `ImageChange` (`ui/src/lib/imageChange.ts`) with its `blob:` address, released when replaced or when the page goes; nothing is sent before Save, which waits while an image is prepared.
+- **Saving.** `saveResultSettings` in `ui/src/lib/resultSettings.ts` sends the threshold first and then the logo (`putPrintLogo` for a new one, `deletePrintLogo` for one removed, nothing for one kept), so a threshold refused sends no logo. The answer, `PrintSettings`, is the new saved address.
+- **Unsaved changes.** The form compares the threshold and the logo as shown (`resultSettingsForm`), so choosing, replacing and removing count and removing none does not.
+- **What prints now.** Without a logo of its own, `printedLogo` says what printouts show instead: the chosen track profile's logo (`PrintSettings.track_logo`, shown small beside the words) or none.
+
 ## Forms from a description
 
 A form can be made from a description instead of by hand: a list of fields as plain JSON, so that a package's manifest can later carry one unchanged for its settings. The theme editor's forms are made from the design values this way. The logic is in `ui/src/lib/form/described.ts` (with its tests), the form is `ui/src/DescribedForm.svelte` with one component per kind in `ui/src/form/`, the texts are the group `form.*`.

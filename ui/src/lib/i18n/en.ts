@@ -1222,6 +1222,14 @@ const en: Record<keyof typeof de, Message> = {
     "The consistency rating (standard deviation of the lap times) leaves out laps more than this much slower than the driver's middle lap (median). Applies to every result, also those saved before, and is worked out when shown. The consistency race itself leaves no outliers out.",
   'result_settings.outlier_example':
     'Example: with a median of {median} s, laps up to {slowest} s count.',
+  'result_settings.print_logo': 'Logo for printouts',
+  'result_settings.print_logo_none': 'No logo of its own',
+  'result_settings.print_logo_choose': 'Choose logo',
+  'result_settings.print_logo_remove': 'Remove logo',
+  'result_settings.print_logo_hint':
+    'Printed at the top of results, race evenings, series and the sign-up notice, and on the certificates. Without it they show the logo of the track profile (a result that of its own track), and without that none. Backups hold it.',
+  'result_settings.print_logo_track': 'Printed now: the logo of the chosen track profile.',
+  'result_settings.print_logo_nothing': 'Printed now: no logo, the chosen track profile has none.',
   'browser_settings.title': 'Browser settings',
   'browser_settings.on_start': 'Open on this machine after the service starts',
   'browser_settings.open_off': 'Nothing',

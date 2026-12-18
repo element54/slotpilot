@@ -1781,6 +1781,7 @@ async function adminPages(camera: Camera, api: APIRequestContext, page: Page, da
 
   await open(page, '/browser-settings');
   await camera.shot(page, 'operations/browser-settings.png', 'Browser settings page');
+  await resultSettings(camera, api, page);
   await open(page, '/service');
   await camera.shot(
     page,
@@ -2322,6 +2323,31 @@ async function themeEditor(camera: Camera, api: APIRequestContext, page: Page, i
     'Admin → Extensions → a theme of one’s own edited, the colours in light beside the preview',
     { width: 1600, height: 1000 },
   );
+}
+
+/** The result settings with a logo for printouts, set over the API first
+ * and deleted again after, so the printouts of other shots stay as they
+ * were. */
+async function resultSettings(camera: Camera, api: APIRequestContext, page: Page) {
+  const logo =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="80" viewBox="0 0 320 80">' +
+    '<rect width="320" height="80" rx="14" fill="#7c2d12"/><circle cx="40" cy="40" r="24" fill="#fbbf24"/>' +
+    '<text x="76" y="52" font-family="sans-serif" font-size="34" font-weight="700" fill="#fff7ed">' +
+    'Club Racing</text></svg>';
+  const response = await api.put('/api/print-logo', {
+    data: Buffer.from(logo),
+    headers: { 'content-type': 'image/svg+xml' },
+  });
+  if (!response.ok()) fail(`PUT /api/print-logo: ${response.status()}`);
+  await open(page, '/result-settings');
+  await page.getByRole('button', { name: 'Remove logo' }).waitFor();
+  await camera.shot(
+    page,
+    'race-control/result-settings.png',
+    'Admin → Settings → Results, the outlier threshold and the logo for printouts',
+  );
+  const deleted = await api.delete('/api/print-logo');
+  if (!deleted.ok()) fail(`DELETE /api/print-logo: ${deleted.status()}`);
 }
 
 async function slideShow(camera: Camera, api: APIRequestContext, page: Page) {

@@ -1,12 +1,24 @@
 <script lang="ts">
   // How saved results are worked out when shown: the threshold above which
   // the consistency rating leaves a lap out as an outlier. It applies to
-  // every result, also those saved before. Administrators only.
+  // every result, also those saved before. And the logo for printouts,
+  // printed at the top of results, evenings, series and the sign-up notice
+  // and on certificates; without it the track profile's logo is printed.
+  // The logo is sent once the page is saved. Administrators only.
+  import { untrack } from 'svelte';
   import { MAX_OUTLIER_PERCENT, MIN_OUTLIER_PERCENT, type Api, failureText } from './lib/api';
   import { EditorForm } from './lib/editorForm.svelte';
   import { formatLapTime } from './lib/format';
   import type { MessageKey, Params } from './lib/i18n';
-  import { outlierPercentValid, slowestCounted } from './lib/resultSettings';
+  import { keepImage, shownImage, type ImageChange } from './lib/imageChange';
+  import {
+    outlierPercentValid,
+    printedLogo,
+    resultSettingsForm,
+    saveResultSettings,
+    slowestCounted,
+  } from './lib/resultSettings';
+  import ImageUpload from './ImageUpload.svelte';
   import SettingsForm from './SettingsForm.svelte';
 
   interface Props {
@@ -20,18 +32,47 @@
 
   /** The threshold in percent; `null` until read or while emptied. */
   let percent = $state<number | null>(null);
-  const form = new EditorForm(() => percent);
+  /** The logo for printouts as saved and the chosen track profile's logo
+   * (addresses, `null`: none), and what the form changes about the first. */
+  let savedLogo = $state<string | null>(null);
+  let trackLogo = $state<string | null>(null);
+  let logo = $state<ImageChange>(keepImage);
+  /** Whether a logo chosen is being prepared, so saving waits for it. */
+  let preparingLogo = $state(false);
+  let logoError = $state<string | null>(null);
+  const form = new EditorForm(() => resultSettingsForm(percent, savedLogo, logo));
 
   const failed = (problem: unknown) => failureText(problem, t, onloginchange);
   const valid = $derived(outlierPercentValid(percent));
+  const shownLogo = $derived(shownImage(savedLogo, logo));
+  const printed = $derived(printedLogo(shownLogo, trackLogo));
+
+  /** Changes the form's logo, letting go of a chosen one's address. */
+  function changeLogo(next: ImageChange) {
+    const before = untrack(() => logo);
+    if (before.kind === 'new') URL.revokeObjectURL(before.url);
+    logo = next;
+  }
+
+  $effect(() => () => changeLogo(keepImage));
 
   async function load() {
-    percent = (await api.resultSettings()).outlier_percent;
+    const [results, print] = await Promise.all([api.resultSettings(), api.printSettings()]);
+    percent = results.outlier_percent;
+    savedLogo = print.logo;
+    trackLogo = print.track_logo;
+    changeLogo(keepImage);
   }
 
   async function save() {
-    if (!outlierPercentValid(percent)) return null;
-    percent = (await api.setResultSettings({ outlier_percent: percent })).outlier_percent;
+    if (!outlierPercentValid(percent) || preparingLogo) return null;
+    const saved = await saveResultSettings(api, percent, savedLogo, logo);
+    percent = saved.outlierPercent;
+    if (saved.print !== null) {
+      savedLogo = saved.print.logo;
+      trackLogo = saved.print.track_logo;
+      changeLogo(keepImage);
+    }
   }
 </script>
 
@@ -42,7 +83,7 @@
   onsave={save}
   {failed}
   {form}
-  saveDisabled={!valid}
+  saveDisabled={!valid || preparingLogo}
 >
   <label>
     <span>{t('result_settings.outlier_percent')}</span>
@@ -64,4 +105,38 @@
       })}
     {/if}
   </p>
+  <fieldset class="plain">
+    <legend>{t('result_settings.print_logo')}</legend>
+    <ImageUpload
+      {t}
+      image={shownLogo}
+      fallback={t('result_settings.print_logo_none')}
+      chooseLabel={t('result_settings.print_logo_choose')}
+      removeLabel={t('result_settings.print_logo_remove')}
+      onbusy={(busy) => (preparingLogo = busy)}
+      onerror={(text) => (logoError = text)}
+      onpick={(image) => changeLogo({ kind: 'new', image, url: URL.createObjectURL(image) })}
+      onremove={() => changeLogo({ kind: 'remove' })}
+    />
+    {#if logoError}
+      <p class="error" role="alert">{logoError}</p>
+    {/if}
+    {#if printed.kind === 'track'}
+      <p class="hint printed">
+        <img class="thumb" src={printed.url} alt="" />{t('result_settings.print_logo_track')}
+      </p>
+    {:else if printed.kind === 'none'}
+      <p class="hint">{t('result_settings.print_logo_nothing')}</p>
+    {/if}
+    <p class="hint">{t('result_settings.print_logo_hint')}</p>
+  </fieldset>
 </SettingsForm>
+
+<style>
+  /* The track profile's logo, small, before the words that say it prints. */
+  .printed {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+</style>

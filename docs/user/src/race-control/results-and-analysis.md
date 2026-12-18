@@ -109,13 +109,33 @@ In a consistency race the drivers are placed by a spread of their own, shown in 
 
 ### Result settings
 
-Administrators set the outlier threshold under **Admin** → **Settings** → **Results**:
+Administrators set the outlier threshold and the logo for printouts under **Admin** → **Settings** → **Results**:
+
+![The result settings with the outlier threshold and its example, and below it the logo for printouts with its preview and the buttons to choose and remove it.](../images/race-control/result-settings.png)
 
 | Setting | What it does | Default |
 |---|---|---|
 | **Outliers in the consistency rating from (% slower than the median)** | Laps more than this much slower than the driver's median are left out of the consistency rating, 1 to 1000. The page shows an example. | 50 |
+| **Logo for printouts** | The logo at the top of printed results, race evenings, series and the guests' sign-up notice, and on the certificates. | none |
 
-Click **Save** to keep it. It applies to every result at once, also to results saved before. The consistency race itself leaves no outliers out.
+Click **Save** to keep them. The threshold applies to every result at once, also to results saved before. The consistency race itself leaves no outliers out.
+
+#### Logo for printouts
+
+Printouts show one logo, the first of these that there is:
+
+1. the logo for printouts;
+2. the track profile's logo (see [Track logo](track-profiles.md#track-logo)): for a saved result the logo of the track it was driven on, for race evenings, series and the sign-up notice that of the chosen track profile;
+3. none.
+
+To set it:
+
+1. Under **Logo for printouts**, click **Choose logo** and choose an image file (JPEG, PNG, WebP, HEIC or SVG). The preview shows it.
+2. Click **Save**.
+
+**Remove logo** and **Save** take it off again; printouts then show the track profile's logo. Without a logo for printouts, the page says what is printed now: the logo of the chosen track profile, with a small preview, or no logo.
+
+The logo for printouts is part of backups. Restoring a backup made before it existed removes it, and an older SlotPilot ignores it.
 
 ## Exports
 
