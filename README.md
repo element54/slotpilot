@@ -50,6 +50,10 @@ SlotPilot runs the races on your track, whether it is a home layout, a club trac
     <td width="50%"><img src="assets/screenshots/readme-tv.png" alt="The TV big screen during a four-lane race"><br><em>The TV big screen for the audience</em></td>
     <td width="50%"><img src="assets/screenshots/readme-analysis.png" alt="The lap time chart of a saved race"><br><em>Lap time analysis of a saved race</em></td>
   </tr>
+  <tr>
+    <td width="50%"><img src="assets/screenshots/readme-theme-neon-tv.png" alt="The TV big screen during a race in the theme Neon, dark"><br><em>Theme Neon on the TV big screen</em></td>
+    <td width="50%"><img src="assets/screenshots/readme-theme-masters-of-the-circuit-sport.png" alt="The sports gauges during a race in the theme Masters of the Circuit, dark"><br><em>Theme Masters of the Circuit on the sports gauges</em></td>
+  </tr>
 </table>
 
 ## Get it
@@ -70,6 +74,7 @@ No track at hand? The built-in simulator stands in for it: [your first race with
 
 - **Handbook**: online at https://element54.github.io/slotpilot/, at `/docs` in every running service, and as source in [`docs/user/`](https://github.com/element54/slotpilot/tree/main/docs/user).
 - **API for other programs**: [the handbook's API page](https://element54.github.io/slotpilot/latest/reference/api.html) (source `docs/API.md`); every running service serves its OpenAPI description at `/api/openapi.json` and Swagger UI at `/api/docs`.
+- **Theme authors**: the handbook's page [Theme format](https://element54.github.io/slotpilot/dev/reference/theme-format.html) and the JSON schema [`schemas/slotpilot.extension.v1.schema.json`](https://github.com/element54/slotpilot/blob/main/schemas/slotpilot.extension.v1.schema.json).
 - **Developers**: [developer documentation](https://github.com/element54/slotpilot/blob/main/docs/development/README.md), [getting started](https://github.com/element54/slotpilot/blob/main/docs/development/getting-started.md), [building](https://github.com/element54/slotpilot/blob/main/docs/development/building.md) and [contributing](https://github.com/element54/slotpilot/blob/main/CONTRIBUTING.md).
 - **OSRP**, the Open Slot Racing Protocol: the submodule [`osrp/`](osrp), from [element54/osrp](https://github.com/element54/osrp).
 - **Firmware** for OSRP devices, OSC (Open Slot Central): [element54/firmware-osc](https://github.com/element54/firmware-osc).

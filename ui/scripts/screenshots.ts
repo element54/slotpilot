@@ -1269,8 +1269,16 @@ const introTheme: (typeof builtinThemes)[number] = 'neon';
 const themeFile = (theme: string, design: string, mode: 'light' | 'dark') =>
   `operations/themes/${theme}-${design}-${mode}.png`;
 
+/** The README's pictures of two built-in themes, each a design in the
+ * dark colour scheme: `readme-theme-<theme>-<design>.png`. */
+const readmeThemes = [
+  { theme: 'neon', design: 'tv' },
+  { theme: 'masters-of-the-circuit', design: 'sport' },
+] as const satisfies readonly { theme: (typeof builtinThemes)[number]; design: string }[];
+
 /** The README's big picture and GitHub's social preview, the sports
- * gauges of four lanes with the phone view in front: a race in which the
+ * gauges of four lanes with the phone view in front, and the README's
+ * pictures of themes (`readmeThemes`): a race in which the
  * cars burn fuel fast and lane 2 has stopped to refuel, so the needles,
  * the fuel gauges and the lap counts all differ. Returns the race's
  * result. */
@@ -1350,6 +1358,15 @@ async function endurance(
       }
     }
   }
+  // The README's pictures of themes, in its wide window, chosen by the
+  // link too; taken at the same moment as the gallery.
+  const themed: { name: string; display: Awaited<ReturnType<typeof openDisplay>> }[] = [];
+  for (const { theme, design } of readmeThemes) {
+    const name = `theme-${theme}-${design}`;
+    if (!camera.wantsReadme(`readme-${name}.png`)) continue;
+    const path = `/view/${design}?mode=dark&theme=slotpilot-${theme}`;
+    themed.push({ name, display: await openDisplay(browser, base, path, wide) });
+  }
   await command(api, { type: 'start' });
   await watch.until('three red lights', (s) => (s.start_lights?.red ?? 0) >= 3);
   await camera.picture(designs[0].display.page, 'race-control/start-lights.png');
@@ -1369,6 +1386,7 @@ async function endurance(
       }
       if (lane === 0 && laps === 8) {
         await camera.pictures(designs.map(({ file, display }) => ({ file, page: display.page })));
+        for (const { name, display } of themed) await camera.readme(display.page, name);
         const card = designs.find(({ file }) => file === themeFile(introTheme, 'tv', 'dark'));
         if (card !== undefined) {
           await camera.intro(card.display.page, 'themes', {
@@ -1379,7 +1397,11 @@ async function endurance(
       }
     },
   });
-  for (const display of [...displays, ...designs.map((d) => d.display)]) {
+  for (const display of [
+    ...displays,
+    ...designs.map((d) => d.display),
+    ...themed.map((t) => t.display),
+  ]) {
     await display.context.close();
   }
   await backToSetup(api, watch);
