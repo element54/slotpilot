@@ -636,7 +636,7 @@ mod tests {
             self.told
                 .lock()
                 .unwrap()
-                .push(format!("red {}", lights.red));
+                .push(format!("red {:#b}", lights.f1.red));
         }
         fn info(&self) -> ControllerInfo {
             ControllerInfo {
@@ -685,11 +685,8 @@ mod tests {
         group.attach(other(), lights.clone());
         group.set_power(&[true, false]);
         group.set_drive(Drive::Halted);
-        group.set_lights(Lights {
-            red: 3,
-            ..Default::default()
-        });
-        let told = ["power [true, false]", "drive Halted", "red 3"];
+        group.set_lights(Lights::f1(3, false, false));
+        let told = ["power [true, false]", "drive Halted", "red 0b111"];
         assert_eq!(main.told(), told);
         assert_eq!(lights.told(), told);
     }

@@ -438,6 +438,7 @@ mod tests {
         leds[0].green = true;
         leds[1].red[1] = true;
         LedLight {
+            light_type: slotpilot_cc::LightType::F1,
             leds,
             brightness: 100,
             baud: 115_200,
@@ -446,11 +447,7 @@ mod tests {
     }
 
     fn lights(red: u8, green: bool) -> Lights {
-        Lights {
-            red,
-            green,
-            yellow: false,
-        }
+        Lights::f1(red, green, false)
     }
 
     fn started() -> (Adalight, Arc<Mutex<FakeState>>) {

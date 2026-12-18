@@ -168,7 +168,7 @@ On screen, the start lights work without any setup. The **Start lights** tab add
 
 When the start lights are used is set in the race profile.
 
-> **Note:** In the [profile file](#what-a-track-profile-is), a start light may name its type: `"type": "traffic_light"` (one red, yellow and green) or `"type": "drag_tree"` (one red, up to three ambers in `"ambers"` and green, but no yellow). Without a type it is a Formula 1 light. The editor sets up Formula 1 lights only and keeps a type it does not show. So far every start light shows the Formula 1 countdown with its reds, green and yellow, and a drag tree's ambers stay dark.
+> **Note:** In the [profile file](#what-a-track-profile-is), a start light may name its type: `"type": "traffic_light"` (one red, yellow and green) or `"type": "drag_tree"` (one red, up to three ambers in `"ambers"` and green, but no yellow). Without a type it is a Formula 1 light. The editor sets up Formula 1 lights only and keeps a type it does not show. So far only Formula 1 lights show the countdown; a traffic light shows only its yellow during a pause and a drag tree its three ambers, and otherwise they stay dark.
 
 > **Note:** An LED start light is added on the **Devices** tab as a device of its own; its LEDs are given to the lamps on this tab. See [Adalight start lights](../operations/hardware/adalight.md#lamps).
 

@@ -1030,11 +1030,7 @@ mod tests {
         let usb_box = start(fake, config, timing()).unwrap();
         let controller = &usb_box.connection.controller;
         controller.set_power(&[false, false]);
-        controller.set_lights(Lights {
-            red: 0,
-            green: false,
-            yellow: true,
-        });
+        controller.set_lights(Lights::f1(0, false, true));
         wait_for(&state, |s| s.outputs.last() == Some(&0x80));
         controller.set_lights(Lights::default());
         wait_for(&state, |s| s.outputs.last() == Some(&0));

@@ -20,6 +20,7 @@ use slotpilot_cc_legacy::{due, usbbox};
 use slotpilot_cc_osrp as osrp;
 use slotpilot_cc_rpigpio as rpigpio;
 use slotpilot_core::LockExt;
+use slotpilot_core::start_lights::DRAG_AMBERS;
 use slotpilot_store::{ControllerKind, OsrpTarget};
 
 pub use crate::osrp_ble::OsrpBluetooth;
@@ -348,11 +349,18 @@ fn wanted_device(track: &TrackProfile, profile: &DeviceProfile) -> Wanted {
         .iter()
         .filter_map(|light| match light {
             StartLight::Outputs {
-                red, green, yellow, ..
+                light_type,
+                red,
+                green,
+                yellow,
+                ambers,
+                ..
             } => Some(StartLightOutputs {
+                light_type: *light_type,
                 red: red.iter().copied().map(pins::lamp).collect(),
-                green: green.map(pins::lamp),
                 yellow: yellow.map(pins::lamp),
+                ambers: ambers.iter().copied().map(pins::lamp).collect(),
+                green: green.map(pins::lamp),
             }),
             // Only an LED light has one.
             StartLight::Leds(_) => None,
@@ -395,7 +403,11 @@ fn led_light(profile: &DeviceProfile) -> Option<LedLight> {
     }
     mark(&light.green, &|cell| cell.green = true);
     mark(&light.yellow, &|cell| cell.yellow = true);
+    for (index, lamp) in light.ambers.iter().enumerate().take(DRAG_AMBERS.into()) {
+        mark(lamp, &|cell| cell.ambers[index] = true);
+    }
     Some(LedLight {
+        light_type: light.light_type,
         leds: light
             .shape
             .wired_cells()
@@ -1764,6 +1776,7 @@ pub(crate) mod tests {
     };
 
     use super::*;
+    use slotpilot_core::LightType;
 
     const WAIT: Duration = Duration::from_secs(3);
 
@@ -1835,6 +1848,49 @@ pub(crate) mod tests {
         assert_eq!(lamps(3), (vec![1], true, false));
         assert_eq!(lamps(4), (vec![2], false, false));
         assert_eq!(lamps(5), (vec![], false, false));
+    }
+
+    #[test]
+    fn an_led_drag_tree_hands_over_its_type_and_ambers() {
+        let track = TrackProfile::from_json(
+            "tree",
+            r##"{
+                "format": "slotpilot.track", "version": 2, "name": "Tree",
+                "grid": "past_line",
+                "devices": [
+                    {"id": "sim", "name": "Simulator", "main": true,
+                     "connection": {"kind": "simulator"}},
+                    {"id": "leds", "name": "LED tree", "on_failure": "warn",
+                     "connection": {"kind": "adalight", "port": "COM7"},
+                     "start_lights": [{
+                        "kind": "leds", "type": "drag_tree", "brightness": 100,
+                        "shape": {"kind": "strip", "leds": 6},
+                        "red": [[1]], "ambers": [[2], [3, 4], [5]], "green": [6]}]}
+                ],
+                "lanes": [{"color": "#3b82f6", "min_lap_s": 1}]
+            }"##,
+        )
+        .unwrap();
+        let wanted = wanted_devices(&track);
+        let (_, config) = hardware(&wanted[1].1);
+        let light = config.led_light.as_ref().unwrap();
+        assert_eq!(light.light_type, LightType::DragTree);
+        let ambers: Vec<_> = light.leds.iter().map(|lamps| lamps.ambers).collect();
+        assert_eq!(
+            ambers,
+            [
+                [false; 3],
+                [true, false, false],
+                [false, true, false],
+                [false, true, false],
+                [false, false, true],
+                [false; 3],
+            ]
+        );
+        assert!(light.leds[0].red[0] && light.leds[5].green);
+        let led_track = wanted_devices(&led_track());
+        let (_, config) = hardware(&led_track[1].1);
+        assert_eq!(config.led_light.as_ref().unwrap().light_type, LightType::F1);
     }
 
     /// Opens LED lights on fake boards, handing each board's state to
@@ -2003,8 +2059,57 @@ pub(crate) mod tests {
             vec![StartLightOutputs {
                 red: vec![low(5), low(6)],
                 green: Some(low(7)),
-                yellow: None,
+                ..StartLightOutputs::default()
             }]
+        );
+    }
+
+    #[test]
+    fn start_lights_keep_their_type_and_ambers() {
+        let mut track = legacy_due_track("/dev/ttyACM0");
+        track.main_device_mut().start_lights = vec![
+            StartLight::Outputs {
+                light_type: LightType::TrafficLight,
+                red: vec![lamp(5)],
+                green: Some(lamp(7)),
+                yellow: Some(lamp(6)),
+                ambers: Vec::new(),
+                yellow_blinks: true,
+            },
+            StartLight::Outputs {
+                light_type: LightType::DragTree,
+                red: vec![lamp(8)],
+                green: Some(lamp(12)),
+                yellow: None,
+                ambers: vec![lamp(9), lamp(10), lamp(11)],
+                yellow_blinks: true,
+            },
+        ];
+        let Wanted::Hardware { config, .. } = wanted(&track) else {
+            panic!("hardware expected");
+        };
+        let high = |number| Output {
+            number,
+            on: Level::High,
+        };
+        assert_eq!(
+            config.start_lights,
+            vec![
+                StartLightOutputs {
+                    light_type: LightType::TrafficLight,
+                    red: vec![high(5)],
+                    yellow: Some(high(6)),
+                    ambers: Vec::new(),
+                    green: Some(high(7)),
+                },
+                StartLightOutputs {
+                    light_type: LightType::DragTree,
+                    red: vec![high(8)],
+                    yellow: None,
+                    ambers: vec![high(9), high(10), high(11)],
+                    green: Some(high(12)),
+                },
+            ]
         );
     }
 

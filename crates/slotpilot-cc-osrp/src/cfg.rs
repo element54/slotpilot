@@ -290,6 +290,7 @@ mod tests {
             }],
             green: None,
             yellow: None,
+            ..StartLightOutputs::default()
         }];
         config
     }

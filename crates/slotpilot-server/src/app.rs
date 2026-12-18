@@ -4688,7 +4688,7 @@ pub(crate) mod tests {
         let (app, _events) = app_on(&folder, db);
         assert_eq!(app.sim.lights(), Lights::default());
         app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
-        assert_eq!(app.sim.lights().red, 1);
+        assert_eq!(app.sim.lights(), Lights::f1(1, false, false));
         // Chaos calls the countdown off: the lamps go out.
         app.handle(r#"{"type":"chaos"}"#, None).unwrap();
         assert_eq!(app.sim.lights(), Lights::default());

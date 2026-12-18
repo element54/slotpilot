@@ -825,28 +825,22 @@ mod tests {
                 red: vec![high(1), high(2)],
                 green: Some(high(5)),
                 yellow: None,
+                ..StartLightOutputs::default()
             },
             StartLightOutputs {
                 red: vec![high(6), high(7)],
                 green: Some(high(8)),
                 yellow: None,
+                ..StartLightOutputs::default()
             },
         ];
         let legacy = start(board, config, timing()).unwrap();
         let controller = &legacy.connection.controller;
         controller.set_power(&[false, false]);
-        controller.set_lights(Lights {
-            red: 2,
-            green: false,
-            yellow: false,
-        });
+        controller.set_lights(Lights::f1(2, false, false));
         wait_for(&state, |s| s.outputs.last() == Some(&0b0110_0011));
         controller.set_power(&[true, true]);
-        controller.set_lights(Lights {
-            red: 0,
-            green: true,
-            yellow: false,
-        });
+        controller.set_lights(Lights::f1(0, true, false));
         wait_for(&state, |s| s.outputs.last() == Some(&0b1001_1100));
     }
 

@@ -5115,10 +5115,22 @@ impl Session {
             return Lights::default();
         };
         let flash_on = (now.since_origin().as_millis() / FLASH_MS).is_multiple_of(2);
+        let yellow = shown.yellow && (!yellow_blinks || flash_on);
+        // Only F1 lights count down for now; the others show the pause:
+        // a traffic light its yellow, a drag tree its ambers.
+        let pause = |light_type| {
+            slotpilot_core::start_lights::lamps(
+                light_type,
+                slotpilot_core::StartMode::F1,
+                None,
+                yellow,
+                false,
+            )
+        };
         Lights {
-            red: shown.red,
-            green: shown.green,
-            yellow: shown.yellow && (!yellow_blinks || flash_on),
+            traffic_light: pause(slotpilot_core::LightType::TrafficLight),
+            drag_tree: pause(slotpilot_core::LightType::DragTree),
+            ..Lights::f1(shown.red, shown.green, yellow)
         }
     }
 
@@ -11164,7 +11176,7 @@ mod tests {
     }
 
     fn lamps(red: u8, green: bool, yellow: bool) -> Lights {
-        Lights { red, green, yellow }
+        Lights::f1(red, green, yellow)
     }
 
     /// `with_lights` with start lights on the controller; yellow flashes
@@ -11212,11 +11224,16 @@ mod tests {
         setup.command_at(10_000, Command::Pause).unwrap();
         let yellow = |setup: &mut Setup, millis| {
             setup.at(millis);
-            setup.session.lamps().yellow
+            setup.session.lamps().f1.yellow
         };
         assert!(yellow(&mut setup, 10_000));
+        // A traffic light shows its yellow too, a drag tree its ambers.
+        let paused = setup.session.lamps();
+        assert!(paused.traffic_light.yellow);
+        assert_eq!(paused.drag_tree.ambers, 0b111);
         assert!(yellow(&mut setup, 10_499));
         assert!(!yellow(&mut setup, 10_500));
+        assert_eq!(setup.session.lamps(), Lights::default());
         assert!(!yellow(&mut setup, 10_999));
         assert!(yellow(&mut setup, 11_000));
 

@@ -314,6 +314,7 @@ fn power_and_lights_switch_the_outputs_at_once() {
         red: vec![output(23, Level::High), output(24, Level::High)],
         green: Some(output(25, Level::High)),
         yellow: None,
+        ..StartLightOutputs::default()
     }];
     let bench = Bench::new(config);
     let controller = &bench.gpio.controller;
@@ -325,11 +326,7 @@ fn power_and_lights_switch_the_outputs_at_once() {
     assert_eq!((level(22), level(5)), (true, false));
     controller.set_power(&[false, true]);
     assert_eq!((level(22), level(5)), (false, false));
-    controller.set_lights(Lights {
-        red: 1,
-        green: false,
-        yellow: true,
-    });
+    controller.set_lights(Lights::f1(1, false, true));
     assert_eq!((level(23), level(24), level(25)), (true, false, false));
     controller.set_drive(Drive::Halted);
     let io = controller.io().unwrap();

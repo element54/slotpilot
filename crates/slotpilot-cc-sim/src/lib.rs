@@ -612,11 +612,7 @@ mod tests {
     fn the_shown_start_lights_are_kept() {
         let (sim, connection) = Simulator::new(2);
         assert_eq!(sim.lights(), Lights::default());
-        let lights = Lights {
-            red: 3,
-            green: false,
-            yellow: false,
-        };
+        let lights = Lights::f1(3, false, false);
         connection.controller.set_lights(lights);
         assert_eq!(sim.lights(), lights);
     }

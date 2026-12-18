@@ -260,11 +260,11 @@ It has no pins and no clock, so:
 
 ### LED order
 
-The profile numbers LEDs as they are seen from the front, row by row from the top left. `LedShape::wired_cells` gives the order they are wired in, which `led_light` in the server's `connector.rs` puts into the wiring (`WiringConfig::led_light`) with the reds, green and yellow of each LED; a drag tree's ambers are not passed on yet.
+The profile numbers LEDs as they are seen from the front, row by row from the top left. `LedShape::wired_cells` gives the order they are wired in, which `led_light` in the server's `connector.rs` puts into the wiring (`WiringConfig::led_light`) with the reds, green, yellow and ambers of each LED (`LedLamps`) and the light's type (`LedLight::light_type`). The picture (`picture.rs` in `slotpilot-cc-adalight`) lights each LED by the `Lamps` of that type, red before yellow or amber before green; the ambers are the same amber as the yellow. `Lamp` (`Red(n)`, `Green`, `Yellow`, `Amber(n)`) lights one lamp alone.
 
 ### Testing a lamp
 
-A lamp is lit alone with `POST /api/diagnostics/track/lights` (`App::test_lamp`, only in setup, `can_test_lamps`; a start ends it), offered by the track test page.
+A lamp is lit alone with `POST /api/diagnostics/track/lights` (`App::test_lamp`, only in setup, `can_test_lamps`; a start ends it), offered by the track test page. It offers the reds, green and yellow; a drag tree's ambers (`Lamp::Amber`) not yet.
 
 ### UI and log
 

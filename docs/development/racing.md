@@ -809,17 +809,23 @@ The snapshot's `start_lights` (red count, green, yellow for a pause) drives `ui/
 
 A device's `start_lights` in the track profile (`StartLight::Outputs` in the store, at most 16 over all devices) wire lamps:
 
-- `red`: up to five outputs of that device in the order they come on, the last staying on until the start if fewer;
+- `type`: F1 light, traffic light or drag tree (see [Start lights](profiles.md#start-lights) for the lamps each may have);
+- `red`: outputs of that device, an F1 light's up to five in the order they come on, the last staying on until the start if fewer;
 - `green`;
 - `yellow`;
+- `ambers`: a drag tree's, from the top;
 - `yellow_blinks`, default true.
 
-They become the connector's `StartLightOutputs` in `WiringConfig.start_lights` of their device (several per device, all showing the same). `Controller::set_lights` takes `Lights` (red count, green, yellow lit right now; a no-op by default).
+They become the connector's `StartLightOutputs` (`light_type`, `red`, `yellow`, `ambers`, `green`) in `WiringConfig.start_lights` of their device, several per device.
 
-`Session::lamps` gives what they show: as the snapshot, but:
+`Controller::set_lights` takes `Lights` (`slotpilot-cc`; a no-op by default), the core's `Lamps` lit right now for each type: `f1`, `traffic_light`, `drag_tree`. `Lights::of(light_type)` picks a type's, and `Lights::f1(red, green, yellow)` lights the first `red` reds of the F1 lights with the other types dark. It goes to every device at once; each start light shows the `Lamps` of its type, red output `n` lit by bit `n` of `red` and amber output `n` by bit `n` of `ambers` (`StartLightOutputs::switched`). The type logic stays in the core and the session; the connectors only switch.
+
+`Session::lamps` gives what they show: on F1 lights as the snapshot, but:
 
 - green from the moment the lights go out;
 - yellow flashing 500 ms on, 500 ms off on the race clock unless steady.
+
+So far only F1 lights count down. A traffic light and a drag tree show only the pause, as the core's `lamps` gives it (the traffic light's yellow, the drag tree's three ambers), flashing with the F1 yellow; otherwise they stay dark.
 
 `App::switch_lights` sends it when it changes, after every publish and every 10 ms from a task in `main.rs`, so the start shows at once (the USB box shows output changes with a short delay).
 

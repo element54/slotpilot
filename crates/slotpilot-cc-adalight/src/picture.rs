@@ -2,7 +2,7 @@
 //! says so: `Ada`, the number of LEDs less one as high and low byte, a
 //! check byte (high ^ low ^ 0x55), then red, green and blue of every LED.
 
-use slotpilot_cc::Lights;
+use slotpilot_cc::{Lamps, Lights};
 use slotpilot_cc_wiring::{LedLamps, LedLight};
 
 /// The bytes of a frame before its LEDs' colours.
@@ -16,7 +16,8 @@ type Color = [u8; 3];
 const DARK: Color = [0, 0, 0];
 const RED: Color = [255, 0, 0];
 const GREEN: Color = [0, 255, 0];
-/// With less green than a screen's yellow, which looks green on LEDs.
+/// With less green than a screen's yellow, which looks green on LEDs;
+/// also the colour of a drag tree's ambers.
 const YELLOW: Color = [255, 160, 0];
 
 /// A lamp of the start light, to light it alone.
@@ -26,6 +27,8 @@ pub enum Lamp {
     Red(u8),
     Green,
     Yellow,
+    /// A drag tree's amber, counting from 1 top down.
+    Amber(u8),
 }
 
 /// What the LEDs show. `Default` is dark.
@@ -37,25 +40,22 @@ pub(crate) struct Picture {
 }
 
 impl Picture {
-    /// The colour at full brightness of an LED that belongs to `lamps`: of
-    /// the first of its lamps that is lit, red before yellow before green
-    /// (the race never lights two colours at once).
-    fn color(self, lamps: &LedLamps) -> Color {
-        let red = |index: usize| match self.lamp {
-            Some(lamp) => lamp == Lamp::Red(index as u8 + 1),
-            None => index < usize::from(self.lights.red),
-        };
-        let alone = |lamp: Lamp, lit: bool| self.lamp.map_or(lit, |shown| shown == lamp);
-        if lamps
-            .red
-            .iter()
-            .enumerate()
-            .any(|(index, member)| *member && red(index))
-        {
+    /// The colour at full brightness of an LED that belongs to `lamps`,
+    /// lit by `lit`, the lamps of its light's type: of the first of its
+    /// lamps that is lit, red before yellow or amber before green.
+    fn color(self, lamps: &LedLamps, lit: Lamps) -> Color {
+        let alone = |lamp: Lamp, on: bool| self.lamp.map_or(on, |shown| shown == lamp);
+        let red = (0u8..)
+            .zip(lamps.red)
+            .any(|(index, member)| member && alone(Lamp::Red(index + 1), lit.red_on(index)));
+        let amber = (0u8..).zip(lamps.ambers).any(|(index, member)| {
+            member && alone(Lamp::Amber(index + 1), lit.ambers & (1 << index) != 0)
+        });
+        if red {
             RED
-        } else if lamps.yellow && alone(Lamp::Yellow, self.lights.yellow) {
+        } else if (lamps.yellow && alone(Lamp::Yellow, lit.yellow)) || amber {
             YELLOW
-        } else if lamps.green && alone(Lamp::Green, self.lights.green) {
+        } else if lamps.green && alone(Lamp::Green, lit.green) {
             GREEN
         } else {
             DARK
@@ -69,9 +69,10 @@ impl Picture {
             .unwrap_or(u16::MAX)
             .to_be_bytes();
         frame.extend([b'A', b'd', b'a', hi, lo, hi ^ lo ^ 0x55]);
+        let lit = self.lights.of(light.light_type);
         for lamps in light.leds.iter().take(MAX_FRAME_LEDS) {
             frame.extend(
-                self.color(lamps)
+                self.color(lamps, lit)
                     .map(|value| dimmed(value, light.brightness)),
             );
         }
@@ -91,6 +92,7 @@ fn dimmed(value: u8, percent: u8) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use slotpilot_cc::LightType;
 
     fn red(numbers: &[usize]) -> LedLamps {
         let mut lamps = LedLamps::default();
@@ -102,6 +104,7 @@ mod tests {
 
     fn light(leds: Vec<LedLamps>) -> LedLight {
         LedLight {
+            light_type: LightType::F1,
             leds,
             brightness: 100,
             baud: 115_200,
@@ -118,7 +121,7 @@ mod tests {
 
     fn lights(red: u8, green: bool, yellow: bool) -> Picture {
         Picture {
-            lights: Lights { red, green, yellow },
+            lights: Lights::f1(red, green, yellow),
             lamp: None,
         }
     }
@@ -166,6 +169,7 @@ mod tests {
             red: [true, false, false, false, false],
             green: true,
             yellow: true,
+            ..LedLamps::default()
         };
         let light = light(vec![every, red(&[2])]);
         assert_eq!(colors(lights(1, false, false), &light), [RED, DARK]);
@@ -177,15 +181,95 @@ mod tests {
     fn a_lamp_may_be_lit_alone() {
         let light = light(vec![red(&[1]), red(&[2]), red(&[3])]);
         let alone = |lamp| Picture {
-            lights: Lights {
-                red: 5,
-                green: true,
-                yellow: false,
-            },
+            lights: Lights::f1(5, true, false),
             lamp: Some(lamp),
         };
         assert_eq!(colors(alone(Lamp::Red(2)), &light), [DARK, RED, DARK]);
         assert_eq!(colors(alone(Lamp::Green), &light), [DARK; 3]);
+        let tree = drag_tree();
+        assert_eq!(
+            colors(alone(Lamp::Amber(2)), &tree),
+            [DARK, DARK, YELLOW, DARK, DARK]
+        );
+    }
+
+    fn amber(number: usize) -> LedLamps {
+        let mut lamps = LedLamps::default();
+        lamps.ambers[number - 1] = true;
+        lamps
+    }
+
+    /// A drag tree: red, the three ambers top down, green.
+    fn drag_tree() -> LedLight {
+        let mut tree = light(vec![
+            red(&[1]),
+            amber(1),
+            amber(2),
+            amber(3),
+            LedLamps {
+                green: true,
+                ..LedLamps::default()
+            },
+        ]);
+        tree.light_type = LightType::DragTree;
+        tree
+    }
+
+    #[test]
+    fn a_drag_tree_shows_its_own_lamps_with_amber_ambers() {
+        let tree = drag_tree();
+        let shown = |lamps| Picture {
+            lights: Lights {
+                drag_tree: lamps,
+                ..Lights::default()
+            },
+            lamp: None,
+        };
+        // The F1 lights leave it dark.
+        assert_eq!(colors(lights(5, true, true), &tree), [DARK; 5]);
+        let ambers = |ambers| Lamps {
+            ambers,
+            ..Lamps::default()
+        };
+        assert_eq!(
+            colors(shown(ambers(0b010)), &tree),
+            [DARK, DARK, YELLOW, DARK, DARK]
+        );
+        assert_eq!(
+            colors(shown(ambers(0b111)), &tree),
+            [DARK, YELLOW, YELLOW, YELLOW, DARK]
+        );
+        let red_and_green = Lamps {
+            red: 1,
+            green: true,
+            ..Lamps::default()
+        };
+        assert_eq!(
+            colors(shown(red_and_green), &tree),
+            [RED, DARK, DARK, DARK, GREEN]
+        );
+    }
+
+    #[test]
+    fn a_traffic_light_shows_its_own_lamps() {
+        let mut light = light(vec![
+            red(&[1]),
+            LedLamps {
+                yellow: true,
+                ..LedLamps::default()
+            },
+        ]);
+        light.light_type = LightType::TrafficLight;
+        let lights = Lights {
+            traffic_light: Lamps {
+                red: 1,
+                yellow: true,
+                ..Lamps::default()
+            },
+            ..Lights::default()
+        };
+        let picture = Picture { lights, lamp: None };
+        assert_eq!(colors(picture, &light), [RED, YELLOW]);
     }
 
     #[test]

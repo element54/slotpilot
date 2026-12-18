@@ -3,10 +3,10 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use slotpilot_cc::{Features, Lights};
+use slotpilot_cc::{Features, LightType, Lights};
 
 pub use slotpilot_core::MAX_LANES;
-use slotpilot_core::start_lights::RED_LIGHTS;
+use slotpilot_core::start_lights::{DRAG_AMBERS, RED_LIGHTS};
 
 /// An electrical level on an input or output pin.
 ///
@@ -136,26 +136,64 @@ pub struct ChaosButton {
 }
 
 /// The outputs of one start light wired to the controller; each lamp is
-/// optional. `Default` has none.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+/// optional. It shows the [`Lamps`](slotpilot_cc::Lamps) of its type. `Default` is an F1 light
+/// without lamps.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StartLightOutputs {
-    /// The red lights in the order they come on. With fewer than five,
-    /// red light `n` comes on with the `n`-th red of the countdown and
-    /// the last stays on until the start.
+    pub light_type: LightType,
+    /// The reds, red `n` lit by bit `n` of the lamps' reds. An F1 light's
+    /// come on in this order: with fewer than five, red `n` comes on with
+    /// the `n`-th red of the countdown and the last stays on until the
+    /// start.
     pub red: Vec<Output>,
-    pub green: Option<Output>,
     pub yellow: Option<Output>,
+    /// A drag tree's ambers, amber `n` lit by bit `n` of the lamps' ambers.
+    pub ambers: Vec<Output>,
+    pub green: Option<Output>,
+}
+
+impl Default for StartLightOutputs {
+    fn default() -> Self {
+        StartLightOutputs {
+            light_type: LightType::F1,
+            red: Vec::new(),
+            yellow: None,
+            ambers: Vec::new(),
+            green: None,
+        }
+    }
+}
+
+/// Whether bit `index` of `mask` is set; none past the eighth.
+fn bit(mask: u8, index: usize) -> bool {
+    index < 8 && mask & (1 << index) != 0
 }
 
 impl StartLightOutputs {
     /// Each output with whether it is on for `lights`.
     fn switched(&self, lights: Lights) -> impl Iterator<Item = (Output, bool)> + '_ {
-        self.red
+        let lamps = lights.of(self.light_type);
+        let red = self
+            .red
             .iter()
             .enumerate()
-            .map(move |(index, output)| (*output, index < usize::from(lights.red)))
-            .chain(self.green.map(|output| (output, lights.green)))
-            .chain(self.yellow.map(|output| (output, lights.yellow)))
+            .map(move |(index, output)| (*output, bit(lamps.red, index)));
+        let ambers = self
+            .ambers
+            .iter()
+            .enumerate()
+            .map(move |(index, output)| (*output, bit(lamps.ambers, index)));
+        red.chain(self.green.map(|output| (output, lamps.green)))
+            .chain(self.yellow.map(|output| (output, lamps.yellow)))
+            .chain(ambers)
+    }
+
+    /// Whether it has any lamp.
+    fn has_lamps(&self) -> bool {
+        !self.red.is_empty()
+            || self.green.is_some()
+            || self.yellow.is_some()
+            || !self.ambers.is_empty()
     }
 }
 
@@ -164,6 +202,8 @@ impl StartLightOutputs {
 /// they shine and how fast the device is told.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LedLight {
+    /// It shows the lamps of this type.
+    pub light_type: LightType,
     /// The lamps of every LED, in the order the LEDs are wired.
     pub leds: Vec<LedLamps>,
     /// In percent of full brightness, 1 to 100.
@@ -178,10 +218,12 @@ pub struct LedLight {
 /// `Default` is none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct LedLamps {
-    /// The red lights in the order they come on.
+    /// The reds, an F1 light's in the order they come on.
     pub red: [bool; RED_LIGHTS as usize],
     pub green: bool,
     pub yellow: bool,
+    /// A drag tree's ambers, top down.
+    pub ambers: [bool; DRAG_AMBERS as usize],
 }
 
 /// How the track is wired to the controller.
@@ -191,8 +233,8 @@ pub struct WiringConfig {
     pub lanes: Vec<LaneConfig>,
     /// The chaos buttons, numbered by their position in this list.
     pub chaos_buttons: Vec<ChaosButton>,
-    /// The start lights wired to the controller, each showing the same
-    /// lights; empty without any.
+    /// The start lights wired to the controller, each showing the lamps
+    /// of its type; empty without any.
     pub start_lights: Vec<StartLightOutputs>,
     /// Length of one controller clock tick. Only the Arduino Due's clock is
     /// set by it; the USB box's clock runs at a rate of its own.
@@ -250,9 +292,7 @@ impl WiringConfig {
             lane_power: self.lanes.iter().any(|lane| lane.power.is_some()),
             halts: false,
             start_lights: self.led_light.is_some()
-                || self.start_lights.iter().any(|light| {
-                    !light.red.is_empty() || light.green.is_some() || light.yellow.is_some()
-                }),
+                || self.start_lights.iter().any(StartLightOutputs::has_lamps),
             own_start_lights: false,
             sectors: self
                 .lanes
@@ -394,6 +434,7 @@ impl std::error::Error for ConfigError {}
 #[cfg(test)]
 mod tests {
     use super::*;
+    use slotpilot_cc::Lamps;
 
     fn low(number: u8) -> Input {
         Input {
@@ -517,7 +558,7 @@ mod tests {
     }
 
     fn lights(red: u8, green: bool, yellow: bool) -> Lights {
-        Lights { red, green, yellow }
+        Lights::f1(red, green, yellow)
     }
 
     #[test]
@@ -530,6 +571,7 @@ mod tests {
                 number: 8,
                 on: Level::Low,
             }),
+            ..StartLightOutputs::default()
         }];
         // Yellow is on when its output is low.
         let off = 0b1000_0000;
@@ -602,8 +644,96 @@ mod tests {
         StartLightOutputs {
             red: vec![high(number)],
             green: Some(high(number + 1)),
-            yellow: None,
+            ..StartLightOutputs::default()
         }
+    }
+
+    #[test]
+    fn each_type_switches_its_lamps_from_its_own() {
+        let mut config = WiringConfig::new(vec![]);
+        config.start_lights = vec![
+            StartLightOutputs {
+                red: vec![high(1)],
+                ..StartLightOutputs::default()
+            },
+            StartLightOutputs {
+                light_type: LightType::TrafficLight,
+                red: vec![high(2)],
+                yellow: Some(high(3)),
+                green: Some(high(4)),
+                ..StartLightOutputs::default()
+            },
+            StartLightOutputs {
+                light_type: LightType::DragTree,
+                red: vec![high(5)],
+                ambers: vec![high(6), high(7), high(8)],
+                green: Some(high(9)),
+                ..StartLightOutputs::default()
+            },
+        ];
+        assert_eq!(config.validate(0, 9), Ok(()));
+        let shown = |lights| config.output_mask(&[], lights);
+        assert_eq!(shown(Lights::f1(5, true, true)), 0b1);
+        let traffic_light = Lights {
+            traffic_light: Lamps {
+                red: 1,
+                yellow: true,
+                ..Lamps::default()
+            },
+            ..Lights::default()
+        };
+        assert_eq!(shown(traffic_light), 0b110);
+        let drag_tree = |lamps| Lights {
+            drag_tree: lamps,
+            ..Lights::default()
+        };
+        // Amber bit n is amber output n.
+        let amber = |ambers| Lamps {
+            ambers,
+            ..Lamps::default()
+        };
+        assert_eq!(shown(drag_tree(amber(0b001))), 0b0_0010_0000);
+        assert_eq!(shown(drag_tree(amber(0b010))), 0b0_0100_0000);
+        assert_eq!(shown(drag_tree(amber(0b111))), 0b0_1110_0000);
+        let red_and_green = Lamps {
+            red: 1,
+            green: true,
+            ..Lamps::default()
+        };
+        assert_eq!(shown(drag_tree(red_and_green)), 0b1_0001_0000);
+    }
+
+    #[test]
+    fn red_bit_n_is_red_output_n() {
+        let mut config = WiringConfig::new(vec![]);
+        config.start_lights = vec![StartLightOutputs {
+            red: vec![high(1), high(2), high(3)],
+            ..StartLightOutputs::default()
+        }];
+        let red = |red| Lights {
+            f1: Lamps {
+                red,
+                ..Lamps::default()
+            },
+            ..Lights::default()
+        };
+        assert_eq!(config.output_mask(&[], red(0b101)), 0b101);
+        assert_eq!(config.output_mask(&[], red(0b1000)), 0);
+    }
+
+    #[test]
+    fn ambers_are_lamps() {
+        let mut config = WiringConfig::new(vec![lane(1, Some((1, Level::High)))]);
+        config.start_lights = vec![StartLightOutputs {
+            light_type: LightType::DragTree,
+            ambers: vec![high(2)],
+            ..StartLightOutputs::default()
+        }];
+        assert!(config.features().start_lights);
+        assert_eq!(config.validate(1, 2), Ok(()));
+        assert_eq!(config.validate(1, 1), Err(ConfigError::NoSuchOutput(2)));
+        config.start_lights[0].ambers.push(high(1));
+        assert_eq!(config.validate(1, 2), Err(ConfigError::OutputTwice(1)));
     }
 
     #[test]

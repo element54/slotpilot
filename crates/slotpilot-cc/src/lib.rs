@@ -182,15 +182,18 @@
 //!
 //! # Start lights
 //!
-//! [`Controller::set_lights`] gets the [`Lights`] to show, as on screen:
-//! how many of the five red lights are on during the countdown, green
-//! for a few seconds after the start, yellow during a pause. The service
-//! does the timing, including a flashing yellow, and calls it whenever a
-//! light changes (up to a hundred times a second while lights change, so
-//! the start shows within milliseconds) and once for each new connection.
-//! A connector switches the outputs its wiring gives the lamps (a device
-//! may carry several start lights, all showing the same); one without
-//! start lights ignores it, which is the default.
+//! [`Controller::set_lights`] gets the [`Lights`] to show: the [`Lamps`]
+//! lit on each [`LightType`] of start light (an F1 light, a traffic
+//! light, a drag tree), e.g. how many of an F1 light's five reds are on
+//! during the countdown, green for a few seconds after the start, yellow
+//! during a pause. The service does the timing and decides what each
+//! type shows, including a flashing yellow, and calls it whenever a light
+//! changes (up to a hundred times a second while lights change, so the
+//! start shows within milliseconds) and once for each new connection. A
+//! connector switches the outputs its wiring gives the lamps, each start
+//! light the lamps of its type (a device may carry several start lights,
+//! those of one type all showing the same); one without start lights
+//! ignores it, which is the default.
 //!
 //! A controller may instead run start lights of its own, timed by
 //! itself, and hold the cars until they go out (e.g. a digital system):
@@ -230,6 +233,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use slotpilot_core::Timestamp;
+pub use slotpilot_core::start_lights::{Lamps, LightType};
 
 /// Something that happened on the track, as reported by the controller,
 /// stamped with the time it happened on the controller's clock.
@@ -515,18 +519,41 @@ pub enum Drive {
     Halted,
 }
 
-/// The start lights to show, as in Formula 1: the red lights come on one
-/// per second during the countdown and all go out at the start; green
-/// shows for a few seconds after it, yellow during a pause. `Default` is
-/// all off.
+/// The start lights to show: the lamps lit on each type of start light.
+/// The service decides what each type shows for the start mode; a
+/// connector switches every start light by the [`Lamps`] of its type.
+/// `Default` is all off.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Lights {
-    /// Red lights on, from 0 to 5.
-    pub red: u8,
-    pub green: bool,
-    /// Whether the yellow light is lit right now; the service makes it
-    /// flash by switching it on and off.
-    pub yellow: bool,
+    pub f1: Lamps,
+    pub traffic_light: Lamps,
+    pub drag_tree: Lamps,
+}
+
+impl Lights {
+    /// F1 lights with the first `red` of their reds on (0 to 5), `green`
+    /// and `yellow` as given; the other types dark. The yellow is lit or
+    /// not right now: the service makes it flash by switching it.
+    pub fn f1(red: u8, green: bool, yellow: bool) -> Self {
+        Lights {
+            f1: Lamps {
+                red: ((1u16 << red.min(8)) - 1) as u8,
+                yellow,
+                ambers: 0,
+                green,
+            },
+            ..Lights::default()
+        }
+    }
+
+    /// The lamps a start light of `light_type` shows.
+    pub fn of(&self, light_type: LightType) -> Lamps {
+        match light_type {
+            LightType::F1 => self.f1,
+            LightType::TrafficLight => self.traffic_light,
+            LightType::DragTree => self.drag_tree,
+        }
+    }
 }
 
 /// The levels of a controller's inputs and outputs: `true` is high.
@@ -552,6 +579,42 @@ pub struct Connection {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn f1_lights_light_their_first_reds_and_leave_the_other_types_dark() {
+        let lights = Lights::f1(3, true, true);
+        assert_eq!(
+            lights.of(LightType::F1),
+            Lamps {
+                red: 0b111,
+                yellow: true,
+                ambers: 0,
+                green: true,
+            }
+        );
+        assert_eq!(lights.of(LightType::TrafficLight), Lamps::default());
+        assert_eq!(lights.of(LightType::DragTree), Lamps::default());
+        assert_eq!(Lights::f1(0, false, false), Lights::default());
+        assert_eq!(Lights::f1(5, false, false).f1.red, 0b1_1111);
+    }
+
+    #[test]
+    fn each_type_shows_its_own_lamps() {
+        let lights = Lights {
+            traffic_light: Lamps {
+                red: 1,
+                ..Lamps::default()
+            },
+            drag_tree: Lamps {
+                ambers: 0b100,
+                ..Lamps::default()
+            },
+            ..Lights::default()
+        };
+        assert_eq!(lights.of(LightType::F1), Lamps::default());
+        assert_eq!(lights.of(LightType::TrafficLight).red, 1);
+        assert_eq!(lights.of(LightType::DragTree).ambers, 0b100);
+    }
 
     fn sample(sent: Instant, device_ms: u64, round_trip_ms: u64) -> ClockSample {
         ClockSample {
