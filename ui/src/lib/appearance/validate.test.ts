@@ -17,10 +17,12 @@ import {
 } from './validate';
 
 // The examples of the manifest's schema, which the service's parser is
-// tested against as well (crates/slotpilot-store/tests/schema.rs).
+// tested against as well (crates/slotpilot-store/tests/schema.rs). Those
+// of certificate designs are left to the designs' own validator.
 const folder = new URL('../../../../schemas/examples/', import.meta.url);
 const examples = readdirSync(folder)
   .filter((name) => /^extension\.v1\..+\.json$/.test(name))
+  .filter((name) => !/^extension\.v1\.(invalid-)?certificate/.test(name))
   .map((name) => ({
     name: name.replace(/^extension\.v1\.|\.json$/g, ''),
     manifest: JSON.parse(readFileSync(new URL(name, folder), 'utf8')) as unknown,

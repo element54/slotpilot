@@ -1,0 +1,12 @@
+{
+  "format": "slotpilot.extension",
+  "api": 1,
+  "kind": "certificate",
+  "id": "plain-certificate",
+  "name": "Plain certificate",
+  "version": "1",
+  "certificate": {
+    "page": "portrait",
+    "fields": [{ "kind": "name", "x": 20, "y": 130, "width": 170, "height": 20, "size": 32 }]
+  }
+}

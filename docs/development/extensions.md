@@ -17,7 +17,7 @@ Where it lives:
 - `ui/src/app.css`: the base values themselves, the stylesheet every page loads;
 - `ui/src/lib/designValues.ts` and `ui/src/lib/bundledFonts.ts`: both lists for the UI, typed, with a check of each file; their tests hold the lists, `app.css`, the font stylesheets and the font files in step;
 - `schemas/slotpilot.extension.v1.schema.json`: the manifest of an extension package, with valid and invalid examples in `schemas/examples/extension.v1.*.json`;
-- `crates/slotpilot-store/src/extensions.rs`: the packages in the data folder (checking, listing, import, export, delete, serving their files) and the list of themes; beside it `theme.rs` (what a theme sets and the rules of its values) and `extensions/edit.rs` (making and changing themes);
+- `crates/slotpilot-store/src/extensions.rs`: the packages in the data folder (checking, listing, import, export, delete, serving their files) and the list of themes; beside it `theme.rs` (what a theme sets and the rules of its values), `certificate_file.rs` (the format of certificate designs and its rules) and `extensions/edit.rs` (making and changing themes);
 - `crates/slotpilot-store/src/settings.rs`: the theme chosen per area (`Appearance`);
 - `builtin/extensions/<id>/`: the themes built into the program, which `crates/slotpilot-store/src/builtin_themes.rs` carries inside it;
 - `crates/slotpilot-server/src/extension_api.rs`, `theme_api.rs` and `preview_api.rs`: the HTTP APIs of packages, themes and previews; `sample.rs`: the sample race; `app.rs`: the choice per area and the revision of the look;
@@ -35,6 +35,7 @@ Sections:
 - [Extension packages](#extension-packages): the manifest, the extensions folder, rules and limits, import and export, the write lock, the HTTP API.
 - [Built-in themes](#built-in-themes) and how to add one.
 - [Themes in the service](#themes-in-the-service): the theme of each area, the status and the revision, the theme API, making and changing themes.
+- [Certificate designs](#certificate-designs): the format of a package of the kind `certificate`, its fields, limits and checks.
 - [Applying a theme](#applying-a-theme) in the browser: the CSS, no flicker, the live switch, a view's own theme, the logo.
 - [Previews](#previews): the preview frame, race views as previews, the sample page, the messages.
 
@@ -193,7 +194,7 @@ The manifest, as `slotpilot.extension.v1.schema.json` describes it:
   - `logo` and `background`: an image of the package per colour scheme; if only one is given it holds for both, so a theme with one logo never shows the SlotPilot logo in the other scheme. `background.fit` is `cover` (the default), `contain` or `tile`; the background shows only in the display area.
 - Any other key, in the manifest or the theme, is refused (`unknown_value` with the field, e.g. `dark.lamp-red`).
 
-The schema and the parser are kept in step by `crates/slotpilot-store/tests/schema.rs`: every example under `schemas/examples/extension.v1.*.json` (`invalid-*` ones are refused) and a list of variations are judged alike by both, and the schema's list of colours, font slots, bundled families and limits is compared with the code's. The schema describes every kind; only the parser knows that this version loads themes alone.
+The schema and the parser are kept in step by `crates/slotpilot-store/tests/schema.rs`: every example under `schemas/examples/extension.v1.*.json` (`invalid-*` ones are refused) and a list of variations are judged alike by both, and the schema's list of colours, font slots, bundled families and limits is compared with the code's. The schema describes every kind; only the parser knows which kinds this version loads. What the schema cannot say of a certificate design is listed under its [limits and checks](#limits-and-checks).
 
 ### The extensions folder
 
@@ -382,6 +383,78 @@ Administrators make and change themes of their own through the service; the stor
 - Two changes at once run one after the other: none loses what the other wrote, and values are never mixed from two bodies.
 
 The theme editor ([ui.md](ui.md#the-theme-editor)) puts the files first and then the values: a font of its own goes in with `PUT …/files/font-text-0?family=…` and is then described by the values. `ui/src/lib/api.ts` has `createTheme(name, copyOf?)`, `updateTheme(id, change)`, `putThemeFile(id, slot, file, {family?, weight?, style?})` and `deleteThemeFile(id, slot)`, each answering the `Theme`, with the types `NewTheme`, `ThemeChange`, `ThemeFontChange`, `ThemeFontStyle`, `ThemeSlot`, `ThemeFontSlot` and `ThemeFontUpload`.
+
+## Certificate designs
+
+A certificate design is a package of the kind `certificate`: one A4 page with fields placed on it, printed beside the five designs built into the UI. Its manifest has the common part and the key `certificate`, read by `CertificateFile::from_value` in `crates/slotpilot-store/src/certificate_file.rs`, the counterpart of `ThemeFile` (it reuses the rules of `theme.rs` for colours, families, font files and paths). The schema describes it in `$defs/certificate`; the examples are `extension.v1.certificate.json` (every kind of field), `extension.v1.certificate-minimal.json` and `extension.v1.invalid-certificate-*.json` (one per rule).
+
+```json
+{
+  "format": "slotpilot.extension", "api": 1, "kind": "certificate",
+  "id": "club-frame", "name": "Club frame", "version": "1.0.0",
+  "certificate": {
+    "page": "landscape",
+    "paper": "#fffdf5",
+    "background": { "file": "images/frame.svg" },
+    "logo": "images/club.svg",
+    "fonts": [{ "family": "Club Serif", "files": [{ "file": "fonts/club-serif.woff2", "weight": "400 700", "style": "normal" }] }],
+    "fields": [
+      { "kind": "text", "text": "Certificate", "x": 20, "y": 18, "width": 257, "height": 24,
+        "font": { "family": "Club Serif", "weight": 700 }, "size": 44, "min_size": 28, "color": "#1f2937", "align": "center" },
+      { "kind": "place", "x": 118.5, "y": 52, "width": 60, "height": 28, "size": 60 },
+      { "kind": "values", "x": 40, "y": 122, "width": 217, "height": 22, "size": 16, "layout": "row", "label_size": 9, "label_color": "#6b7280" },
+      { "kind": "logo", "x": 20, "y": 172, "width": 40, "height": 30, "fit": "contain" },
+      { "kind": "image", "file": "images/sponsor.png", "x": 120, "y": 172, "width": 50, "height": 25 }
+    ]
+  }
+}
+```
+
+### The page
+
+- `page` (required): `portrait`, 210 × 297 mm, or `landscape`, 297 × 210 mm (`Page`, with `width()` and `height()`).
+- `paper`: the colour under the background, in hex; `#ffffff` if left out (`DEFAULT_PAPER`).
+- `background`: `{file}`, an image of the package (PNG, JPEG, WebP or SVG, which is sanitised as a theme's) that covers the whole page.
+- `logo`: the design's own logo, an image of the package. The field `logo` shows it, else the logo for printouts, else the track's.
+- `fonts`: up to 8 families of the design's own (`MAX_FONTS`), each a `family` named once with its `files` (1 to 16, as a theme's font files: `file`, `weight`, `style`). A family of its own may have the name of a bundled one; the design's own is meant then.
+- `fields` (required): up to 60 fields (`MAX_FIELDS`), drawn in their order, so a later one lies over an earlier one.
+
+### Fields
+
+Every field has `kind` and its place in mm from the page's top left corner: `x`, `y`, `width`, `height`, each a number with at most one decimal (`Tenths`, which keeps them exact and written as given), width and height at least 1, and the field wholly on the page.
+
+Texts (`TextSource`), each with how it looks (`TextStyle`):
+
+| `kind` | Shows |
+| --- | --- |
+| `text` | `text`, a text of the design's own, 1 to 500 characters (`MAX_TEXT_CHARS`), line breaks kept; one text, as the club writes it, in no particular language |
+| `place` | the place as an ordinal |
+| `name` | the driver's or the team's name |
+| `drivers` | a team's drivers, joined by " · "; empty for a driver alone |
+| `car` | the car |
+| `run` | what the run was (the built-in designs' subtitle) |
+| `event`, `location`, `date` | the event, where and when |
+| `signature` | a line at the top of the field (`line_color`, the text's colour if left out), the signature's caption under it |
+| `values` | the values of the run the built-in designs show, each with its label: `layout` `row` (side by side, the value over its label, the default) or `column` (a line each, "label: value"); `label_size` (half the size if left out) and `label_color` (the text's colour if left out) |
+
+- `size` (required): in pt, 4 to 200, at most one decimal (`MIN_TEXT_SIZE`, `MAX_TEXT_SIZE`).
+- `min_size`: in pt, from 4 up to `size`; half of `size` if left out (to a tenth below, not under 4). A text that does not fit its field is made smaller down to it, then wrapped; what is still too long runs out of the field at the bottom and is never cut off.
+- `font`: `{family, weight?, style?}`, a bundled family (`slotpilot.bundled-fonts.json`, all loaded by the certificates' print view), a generic one or one of `fonts`; `weight` a whole number from 1 to 1000, `style` `normal` or `italic`. `Inter`, 400, `normal` if left out.
+- `color`: in hex, `#000000` if left out. `align`: `left`, `center` (the default) or `right`; down, a text is always in the middle of its field.
+
+Images (`ImageSource`), each with `fit`, `contain` (the default: all of it, as large as fits) or `cover` (the whole field, cut where it sticks out): `logo` (as above), `driver_photo`, `car_image` and `image` (`file`, an image of the package).
+
+A field takes only the keys of its kind (`FieldKind::keys`). Everything left out gets its default as the design is read, so a `CertificateFile` holds every value and is written back with all of them (`Serialize`, in the manifest's form, which reads back the same).
+
+### Limits and checks
+
+- Any key the format does not know, in the design or in a field (also one of another kind, such as `fit` on a text), is refused as `unknown_value`. The first rule broken is told with its field, named as in the manifest: `certificate.fields[3].x`, `certificate.fields[0].font.family`, `certificate.fonts[1].files[0].weight`.
+- `bad_value`: a page, kind, alignment, fit or layout not of the list; a number not of its range or with more decimals; a field past the page's edge (told at `x` or `y`); `min_size` over `size`; a free text empty or too long; more fields or fonts than allowed, a font without files or named twice. `bad_color`: a colour not in hex. `bad_family`: a family's name with other characters. `unknown_family`: a field's family that is neither bundled, generic nor one of `fonts`. `bad_path`, `unsafe_path`, `wrong_file_kind`: a file's path against the rules or of the wrong kind for its place.
+- The files it names, with their place and whether a font or an image is wanted, come from `CertificateFile::files()` (`FileUse`, as for themes): the background, the logo, the fonts' files and the images of `image` fields. Whether they are in the package is checked with the package.
+- The schema says all of this but what compares values with each other: that a field lies wholly on the page (it knows each value's own bound per page), that `min_size` is not over `size`, that a field's family is one the design has, and that `fonts` names each family once. `tests/schema.rs` lists the examples relying on it (`PARSER_ONLY`) and holds the schema's limits, kinds, pages and keys per kind in step with the code's.
+- `certificate_file::migrate(api, value)` brings a design of an older `api` up to date; at version 1 there is nothing to do.
+
+`starter_design()` is the layout a new design starts with: portrait, bundled fonts only, no files, with the logo, a title (the free text "Certificate", for the club to change), the event, the place, the name, the drivers, the car, the values, the location, the date and the signature.
 
 ## Applying a theme
 

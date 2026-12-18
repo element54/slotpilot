@@ -34,7 +34,8 @@
 //!   ([`Database::write_journal`]);
 //! - extension packages in `extensions/`, such as themes, imported from
 //!   and exported to ZIP archives ([`extensions`], [`theme`]), beside the
-//!   themes built into the program ([`builtin_themes`]);
+//!   themes built into the program ([`builtin_themes`]), and the format of
+//!   certificate designs ([`certificate_file`]);
 //! - a backup of all of it in one ZIP file, and restoring one ([`backup`]),
 //!   also made by the service itself on a schedule ([`auto_backup`]).
 
@@ -44,6 +45,7 @@ pub mod auto_backup;
 pub mod backup;
 pub mod builtin_themes;
 pub mod cars;
+pub mod certificate_file;
 pub mod certificates;
 pub mod command_log;
 pub mod consistency;

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "SlotPilot extension package manifest, extension interface 1",
-  "description": "extension.json at the top of an extension package: what the package is and, for a theme, what it sets. api is the version of the extension interface (package format and public design values) the package was made for; a SlotPilot loads packages up to its own and brings older ones up to date. This version loads the kind theme; layout, plugin and certificate are recognised but not loaded, so for them only the common part is described. Paths name files in the package: parts of A-Z, a-z, 0-9, ., _ and -, none starting with a dot, at most 4 parts and 120 characters, extensions in lower case. Which files a package may hold, and how large, is described on the handbook's page Theme format (https://element54.github.io/slotpilot/dev/reference/theme-format.html) and in docs/development/extensions.md.",
+  "description": "extension.json at the top of an extension package: what the package is and, for a theme or a certificate design, what it sets. api is the version of the extension interface (package format and public design values) the package was made for; a SlotPilot loads packages up to its own and brings older ones up to date. This version loads the kinds theme and certificate; layout and plugin are recognised but not loaded, so for them only the common part is described. Paths name files in the package: parts of A-Z, a-z, 0-9, ., _ and -, none starting with a dot, at most 4 parts and 120 characters, extensions in lower case. Which files a package may hold, and how large, is described on the handbook's page Theme format (https://element54.github.io/slotpilot/dev/reference/theme-format.html) and in docs/development/extensions.md.",
   "type": "object",
   "required": [
     "format",
@@ -59,34 +59,69 @@
     },
     "theme": {
       "$ref": "#/$defs/theme"
+    },
+    "certificate": {
+      "$ref": "#/$defs/certificate"
     }
   },
-  "if": {
-    "properties": {
-      "kind": {
-        "const": "theme"
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "theme"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "theme"
+        ],
+        "propertyNames": {
+          "enum": [
+            "format",
+            "api",
+            "kind",
+            "id",
+            "name",
+            "version",
+            "author",
+            "description",
+            "license",
+            "theme"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "certificate"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "certificate"
+        ],
+        "propertyNames": {
+          "enum": [
+            "format",
+            "api",
+            "kind",
+            "id",
+            "name",
+            "version",
+            "author",
+            "description",
+            "license",
+            "certificate"
+          ]
+        }
       }
     }
-  },
-  "then": {
-    "required": [
-      "theme"
-    ],
-    "propertyNames": {
-      "enum": [
-        "format",
-        "api",
-        "kind",
-        "id",
-        "name",
-        "version",
-        "author",
-        "description",
-        "license",
-        "theme"
-      ]
-    }
-  },
+  ],
   "$defs": {
     "theme": {
       "description": "What a theme sets; everything left out comes from the standard (the base values of schemas/slotpilot.design-values.json). Each value is a public design value of schemas/slotpilot.design-values.json.",
@@ -386,6 +421,478 @@
           "pattern": "\\.(png|jpg|jpeg|webp|svg)$"
         }
       ]
+    },
+    "certificate": {
+      "description": "A certificate design: one A4 page with a paper colour, a background image that covers it, a logo and fonts of its own, and fields placed on the page in mm from its top left corner, drawn in their order. Lengths and sizes have at most one decimal. A field must lie wholly on the page (x + width, y + height), its min_size must not be more than its size, and a family of a field's font must be bundled, generic or one of fonts, each named once there; only the parser checks those.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "page",
+        "fields"
+      ],
+      "properties": {
+        "page": {
+          "description": "portrait: 210 × 297 mm; landscape: 297 × 210 mm.",
+          "enum": [
+            "portrait",
+            "landscape"
+          ]
+        },
+        "paper": {
+          "description": "The colour under the background; #ffffff if not given.",
+          "$ref": "#/$defs/color"
+        },
+        "background": {
+          "description": "An image of the package that covers the whole page.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "file"
+          ],
+          "properties": {
+            "file": {
+              "$ref": "#/$defs/image_path"
+            }
+          }
+        },
+        "logo": {
+          "description": "The design's own logo, shown by the field logo; without it, the logo for printouts or the track's.",
+          "$ref": "#/$defs/image_path"
+        },
+        "fonts": {
+          "description": "Font families of the design's own, each with its files.",
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/certificate_font"
+          }
+        },
+        "fields": {
+          "type": "array",
+          "maxItems": 60,
+          "items": {
+            "$ref": "#/$defs/certificate_field"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "page": {
+                "const": "portrait"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "fields": {
+                "items": {
+                  "properties": {
+                    "x": {
+                      "maximum": 209
+                    },
+                    "y": {
+                      "maximum": 296
+                    },
+                    "width": {
+                      "maximum": 210
+                    },
+                    "height": {
+                      "maximum": 297
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "page": {
+                "const": "landscape"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "fields": {
+                "items": {
+                  "properties": {
+                    "x": {
+                      "maximum": 296
+                    },
+                    "y": {
+                      "maximum": 209
+                    },
+                    "width": {
+                      "maximum": 297
+                    },
+                    "height": {
+                      "maximum": 210
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "certificate_font": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "family",
+        "files"
+      ],
+      "properties": {
+        "family": {
+          "type": "string",
+          "pattern": "^[\\p{L}\\p{N} _-]{1,60}$"
+        },
+        "files": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/font_file"
+          }
+        }
+      }
+    },
+    "certificate_field": {
+      "description": "A field: where it is and what it shows. Texts: text (a free text), place, name, drivers, car, run, event, location, date, signature (a line at the top, the caption under it) and values (the values of the run with their labels). Images: logo, driver_photo, car_image and image (a file of the package).",
+      "type": "object",
+      "required": [
+        "kind",
+        "x",
+        "y",
+        "width",
+        "height"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "text",
+            "place",
+            "name",
+            "drivers",
+            "car",
+            "run",
+            "event",
+            "location",
+            "date",
+            "signature",
+            "values",
+            "logo",
+            "driver_photo",
+            "car_image",
+            "image"
+          ]
+        },
+        "x": {
+          "$ref": "#/$defs/certificate_mm"
+        },
+        "y": {
+          "$ref": "#/$defs/certificate_mm"
+        },
+        "width": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/certificate_mm"
+            },
+            {
+              "minimum": 1
+            }
+          ]
+        },
+        "height": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/certificate_mm"
+            },
+            {
+              "minimum": 1
+            }
+          ]
+        },
+        "text": {
+          "description": "Line breaks are kept.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "font": {
+          "$ref": "#/$defs/certificate_field_font"
+        },
+        "size": {
+          "$ref": "#/$defs/certificate_pt"
+        },
+        "min_size": {
+          "description": "How small the text may get before it is wrapped; half the size if not given, but not less than 4.",
+          "$ref": "#/$defs/certificate_pt"
+        },
+        "color": {
+          "description": "#000000 if not given.",
+          "$ref": "#/$defs/color"
+        },
+        "align": {
+          "description": "center if not given.",
+          "enum": [
+            "left",
+            "center",
+            "right"
+          ]
+        },
+        "line_color": {
+          "description": "The signature's line; the text's colour if not given.",
+          "$ref": "#/$defs/color"
+        },
+        "layout": {
+          "description": "row (each value over its label, side by side) if not given, or column (label: value, a line each).",
+          "enum": [
+            "row",
+            "column"
+          ]
+        },
+        "label_size": {
+          "description": "Half the size if not given, but not less than 4.",
+          "$ref": "#/$defs/certificate_pt"
+        },
+        "label_color": {
+          "description": "The text's colour if not given.",
+          "$ref": "#/$defs/color"
+        },
+        "fit": {
+          "description": "contain if not given.",
+          "enum": [
+            "contain",
+            "cover"
+          ]
+        },
+        "file": {
+          "$ref": "#/$defs/image_path"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "text"
+              }
+            }
+          },
+          "then": {
+            "propertyNames": {
+              "enum": [
+                "kind",
+                "x",
+                "y",
+                "width",
+                "height",
+                "text",
+                "font",
+                "size",
+                "min_size",
+                "color",
+                "align"
+              ]
+            },
+            "required": [
+              "text",
+              "size"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "place",
+                  "name",
+                  "drivers",
+                  "car",
+                  "run",
+                  "event",
+                  "location",
+                  "date"
+                ]
+              }
+            }
+          },
+          "then": {
+            "propertyNames": {
+              "enum": [
+                "kind",
+                "x",
+                "y",
+                "width",
+                "height",
+                "font",
+                "size",
+                "min_size",
+                "color",
+                "align"
+              ]
+            },
+            "required": [
+              "size"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "signature"
+              }
+            }
+          },
+          "then": {
+            "propertyNames": {
+              "enum": [
+                "kind",
+                "x",
+                "y",
+                "width",
+                "height",
+                "font",
+                "size",
+                "min_size",
+                "color",
+                "align",
+                "line_color"
+              ]
+            },
+            "required": [
+              "size"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "values"
+              }
+            }
+          },
+          "then": {
+            "propertyNames": {
+              "enum": [
+                "kind",
+                "x",
+                "y",
+                "width",
+                "height",
+                "font",
+                "size",
+                "min_size",
+                "color",
+                "align",
+                "layout",
+                "label_size",
+                "label_color"
+              ]
+            },
+            "required": [
+              "size"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "logo",
+                  "driver_photo",
+                  "car_image"
+                ]
+              }
+            }
+          },
+          "then": {
+            "propertyNames": {
+              "enum": [
+                "kind",
+                "x",
+                "y",
+                "width",
+                "height",
+                "fit"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "image"
+              }
+            }
+          },
+          "then": {
+            "propertyNames": {
+              "enum": [
+                "kind",
+                "x",
+                "y",
+                "width",
+                "height",
+                "file",
+                "fit"
+              ]
+            },
+            "required": [
+              "file"
+            ]
+          }
+        }
+      ]
+    },
+    "certificate_field_font": {
+      "description": "Inter, 400, normal if not given.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "family"
+      ],
+      "properties": {
+        "family": {
+          "type": "string",
+          "pattern": "^[\\p{L}\\p{N} _-]{1,60}$"
+        },
+        "weight": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "style": {
+          "enum": [
+            "normal",
+            "italic"
+          ]
+        }
+      }
+    },
+    "certificate_mm": {
+      "description": "mm, at most one decimal.",
+      "type": "number",
+      "minimum": 0,
+      "multipleOf": 0.1
+    },
+    "certificate_pt": {
+      "description": "pt, at most one decimal.",
+      "type": "number",
+      "minimum": 4,
+      "maximum": 200,
+      "multipleOf": 0.1
     }
   }
 }

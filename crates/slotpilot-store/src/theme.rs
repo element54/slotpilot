@@ -380,31 +380,35 @@ pub fn migrate(_api: u32, theme: Value) -> Value {
     theme
 }
 
-fn invalid(reason: Reason, field: &str, detail: impl Into<String>) -> Invalid {
+pub(crate) fn invalid(reason: Reason, field: &str, detail: impl Into<String>) -> Invalid {
     Invalid::new(reason, detail).with_field(field)
 }
 
-fn object<'a>(value: &'a Value, field: &str) -> Result<&'a Map<String, Value>, Invalid> {
+pub(crate) fn object<'a>(value: &'a Value, field: &str) -> Result<&'a Map<String, Value>, Invalid> {
     value
         .as_object()
         .ok_or_else(|| invalid(Reason::BadValue, field, format!("{field} is not an object")))
 }
 
-fn only_keys(map: &Map<String, Value>, field: &str, keys: &[&str]) -> Result<(), Invalid> {
+pub(crate) fn only_keys(
+    map: &Map<String, Value>,
+    field: &str,
+    keys: &[&str],
+) -> Result<(), Invalid> {
     match map.keys().find(|key| !keys.contains(&key.as_str())) {
         Some(key) => {
             let at = join(field, key);
             Err(invalid(
                 Reason::UnknownValue,
                 &at,
-                format!("{at} is no value a theme may set"),
+                format!("{at} is no value it may set"),
             ))
         }
         None => Ok(()),
     }
 }
 
-fn join(field: &str, key: &str) -> String {
+pub(crate) fn join(field: &str, key: &str) -> String {
     if field.is_empty() {
         key.to_owned()
     } else {
@@ -413,7 +417,7 @@ fn join(field: &str, key: &str) -> String {
 }
 
 /// A path in the package for a font or an image at `field`.
-fn file_path(value: &Value, field: &str, font: bool) -> Result<String, Invalid> {
+pub(crate) fn file_path(value: &Value, field: &str, font: bool) -> Result<String, Invalid> {
     let path = value
         .as_str()
         .ok_or_else(|| invalid(Reason::BadPath, field, format!("{field} is not a path")))?;
@@ -487,7 +491,26 @@ fn weight(value: &Value, field: &str) -> Result<Weight, Invalid> {
     }
 }
 
-fn font(value: &Value, field: &str) -> Result<FontChoice, Invalid> {
+/// A font's style at `field`: `normal` or `italic`.
+pub(crate) fn font_style(value: &Value, field: &str) -> Result<FontStyle, Invalid> {
+    match value.as_str() {
+        Some("normal") => Ok(FontStyle::Normal),
+        Some("italic") => Ok(FontStyle::Italic),
+        _ => Err(invalid(
+            Reason::BadValue,
+            field,
+            format!("{field} is neither normal nor italic"),
+        )),
+    }
+}
+
+/// Whether a family may be named without files of its own: a bundled or
+/// a generic one.
+pub fn is_known_family(family: &str) -> bool {
+    bundled_families().iter().any(|known| known == family) || GENERIC_FAMILIES.contains(&family)
+}
+
+pub(crate) fn font(value: &Value, field: &str) -> Result<FontChoice, Invalid> {
     let map = object(value, field)?;
     only_keys(map, field, &["family", "files"])?;
     let family_field = join(field, "family");
@@ -529,18 +552,7 @@ fn font(value: &Value, field: &str) -> Result<FontChoice, Invalid> {
                 .transpose()?;
             let style = entry
                 .get("style")
-                .map(|style| match style.as_str() {
-                    Some("normal") => Ok(FontStyle::Normal),
-                    Some("italic") => Ok(FontStyle::Italic),
-                    _ => {
-                        let style_field = join(&at, "style");
-                        Err(invalid(
-                            Reason::BadValue,
-                            &style_field,
-                            format!("{style_field} is neither normal nor italic"),
-                        ))
-                    }
-                })
+                .map(|style| font_style(style, &join(&at, "style")))
                 .transpose()?;
             files.push(FontFile {
                 file,
@@ -548,9 +560,7 @@ fn font(value: &Value, field: &str) -> Result<FontChoice, Invalid> {
                 style,
             });
         }
-    } else if !bundled_families().iter().any(|known| known == family)
-        && !GENERIC_FAMILIES.contains(&family)
-    {
+    } else if !is_known_family(family) {
         return Err(invalid(
             Reason::UnknownFamily,
             &family_field,

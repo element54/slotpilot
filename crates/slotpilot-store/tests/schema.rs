@@ -18,24 +18,34 @@
 //! characters when uppercased.
 //!
 //! For extension manifests, the schema describes every kind, but the
-//! parser loads only themes (a layout, plugin or certificate is refused
-//! as not supported); whether the files a theme names are in the package
-//! and fit their type, only the package's check knows. A font family's
-//! name is checked by the Unicode categories of letters and digits in the
-//! schema, by alphabetic and numeric characters in the parser, which also
-//! take a few combining marks; no sample here relies on that.
+//! parser loads only themes and certificate designs (a layout or plugin is
+//! refused as not supported); whether the files a theme or a design names
+//! are in the package and fit their type, only the package's check knows.
+//! A font family's name is checked by the Unicode categories of letters
+//! and digits in the schema, by alphabetic and numeric characters in the
+//! parser, which also take a few combining marks; no sample here relies on
+//! that. Of a certificate design, only the parser compares values with
+//! each other: that a field lies wholly on the page (x + width, y +
+//! height; the schema knows only each value's own bounds per page), that
+//! its `min_size` is not more than its `size`, that its font's family is
+//! bundled, generic or one of the design's `fonts`, and that those name
+//! each family once (`PARSER_ONLY` lists the examples that rely on it).
 
 use std::fs;
 
 use serde_json::{Value, json};
+use slotpilot_store::certificate_file::{
+    self, CertificateFile, FieldKind, MAX_FIELDS, MAX_FONTS, MAX_TEXT_CHARS, MAX_TEXT_SIZE,
+    MIN_TEXT_SIZE, Page,
+};
 use slotpilot_store::extensions::{
     MAX_AUTHOR_CHARS, MAX_DESCRIPTION_CHARS, MAX_NAME_CHARS, MAX_PATH_CHARS,
 };
 use slotpilot_store::{
-    EXTENSION_API, ExtensionKind, ExtensionManifest, LED_BAUDS, LED_BRIGHTNESS, MAX_AMBERS,
-    MAX_DEVICES, MAX_INPUT, MAX_LANES, MAX_LEDS, MAX_OUTPUT, MAX_RED_LIGHTS, MAX_START_LIGHTS,
-    MAX_TIMING_POINTS, OSRP_TCP_PORT, ProfileDir, RaceProfile, SIMULATOR_LANES, TrackProfile,
-    WLED_BAUDS, theme,
+    EXTENSION_API, ExtensionKind, ExtensionManifest, ExtensionReason, LED_BAUDS, LED_BRIGHTNESS,
+    MAX_AMBERS, MAX_DEVICES, MAX_INPUT, MAX_LANES, MAX_LEDS, MAX_OUTPUT, MAX_RED_LIGHTS,
+    MAX_START_LIGHTS, MAX_TIMING_POINTS, OSRP_TCP_PORT, ProfileDir, RaceProfile, SIMULATOR_LANES,
+    TrackProfile, WLED_BAUDS, theme,
 };
 
 const TRACK_SCHEMA: &str = include_str!("../../../schemas/slotpilot.track.v2.schema.json");
@@ -3022,11 +3032,37 @@ fn evening_files_match_the_schema() {
 
 const EXTENSION_SCHEMA: &str = include_str!("../../../schemas/slotpilot.extension.v1.schema.json");
 const EXTENSION_EXAMPLE: &str = include_str!("../../../schemas/examples/extension.v1.full.json");
+const CERTIFICATE_EXAMPLE: &str =
+    include_str!("../../../schemas/examples/extension.v1.certificate.json");
+
+/// The examples the schema takes and only the parser refuses, because
+/// they compare values with each other.
+const PARSER_ONLY: [&str; 2] = [
+    "extension.v1.invalid-certificate-min-size.json",
+    "extension.v1.invalid-certificate-unknown-family.json",
+];
+
+/// Reads a manifest as the service does. Until packages of the kind
+/// `certificate` are loaded, theirs is judged by its common part (read as
+/// that of a theme) and its `certificate` by the design's parser.
+fn parse_manifest(json: &str) -> Result<(), slotpilot_store::ExtensionInvalid> {
+    let Ok(Value::Object(mut map)) = serde_json::from_str::<Value>(json) else {
+        return ExtensionManifest::from_json(json).map(drop);
+    };
+    if map.get("kind") != Some(&json!("certificate")) || map.contains_key("theme") {
+        return ExtensionManifest::from_json(json).map(drop);
+    }
+    let certificate = map.remove("certificate").unwrap_or(Value::Null);
+    map.insert("kind".into(), json!("theme"));
+    map.insert("theme".into(), json!({}));
+    ExtensionManifest::from_value(Value::Object(map))?;
+    CertificateFile::from_value(&certificate).map(drop)
+}
 
 fn extension() -> Kind {
     Kind {
         validator: validator(EXTENSION_SCHEMA),
-        parse: |json| ExtensionManifest::from_json(json).is_ok(),
+        parse: |json| parse_manifest(json).is_ok(),
     }
 }
 
@@ -3059,11 +3095,74 @@ fn the_extension_examples_match_the_schema_and_the_parser() {
     for (name, example, valid) in examples {
         let by_schema = kind.validator.is_valid(&example);
         let by_parser = (kind.parse)(&example.to_string());
+        let schema_takes = valid || PARSER_ONLY.contains(&name.as_str());
         assert_eq!(
             (by_schema, by_parser),
-            (valid, valid),
+            (schema_takes, valid),
             "(schema, parser) for {name}"
         );
+    }
+}
+
+#[test]
+fn each_invalid_certificate_example_is_refused_for_its_rule() {
+    let examples = extension_examples();
+    let at = "certificate.fields";
+    let expected = [
+        ("color", ExtensionReason::BadColor, format!("{at}[0].color")),
+        (
+            "family",
+            ExtensionReason::BadFamily,
+            format!("{at}[0].font.family"),
+        ),
+        (
+            "field-kind",
+            ExtensionReason::BadValue,
+            format!("{at}[0].kind"),
+        ),
+        (
+            "min-size",
+            ExtensionReason::BadValue,
+            format!("{at}[0].min_size"),
+        ),
+        (
+            "no-text",
+            ExtensionReason::BadValue,
+            format!("{at}[0].text"),
+        ),
+        ("outside", ExtensionReason::BadValue, format!("{at}[0].x")),
+        ("too-many-fields", ExtensionReason::BadValue, at.to_owned()),
+        (
+            "unknown-family",
+            ExtensionReason::UnknownFamily,
+            format!("{at}[0].font.family"),
+        ),
+        (
+            "unknown-value",
+            ExtensionReason::UnknownValue,
+            format!("{at}[0].rotate"),
+        ),
+    ];
+    let mut names: Vec<&str> = examples
+        .iter()
+        .filter_map(|(name, _, _)| {
+            name.strip_prefix("extension.v1.invalid-certificate-")?
+                .strip_suffix(".json")
+        })
+        .collect();
+    names.sort_unstable();
+    assert_eq!(
+        names,
+        expected
+            .iter()
+            .map(|(name, _, _)| *name)
+            .collect::<Vec<_>>()
+    );
+    for (name, reason, field) in expected {
+        let file = format!("extension.v1.invalid-certificate-{name}.json");
+        let (_, example, _) = examples.iter().find(|(n, _, _)| *n == file).unwrap();
+        let error = parse_manifest(&example.to_string()).unwrap_err();
+        assert_eq!((error.reason, error.field), (reason, Some(field)), "{name}");
     }
 }
 
@@ -3263,9 +3362,435 @@ fn schema_and_parser_agree_on_extension_manifests() {
         (without(&full, "theme/background/fit"), true),
         (without(&full, "theme"), false),
         (set(&full, "homepage", json!("https://example.org")), false),
+        (
+            set(
+                &full,
+                "certificate",
+                json!({"page": "portrait", "fields": []}),
+            ),
+            false,
+        ),
     ] {
         kind.agree(&sample, expected);
     }
+}
+
+#[test]
+fn schema_and_parser_agree_on_certificate_designs() {
+    let full: Value = serde_json::from_str(CERTIFICATE_EXAMPLE).unwrap();
+    let kind = extension();
+    let c = "certificate";
+    let fields = "certificate/fields";
+    let logo = json!({"kind": "logo", "x": 0, "y": 0, "width": 10, "height": 10});
+    let font = json!({"family": "Extra", "files": [{"file": "fonts/extra.woff2"}]});
+    for (sample, expected) in [
+        (without(&full, c), false),
+        (set(&full, c, json!([])), false),
+        (set(&full, "theme", json!({})), false),
+        (set(&full, &format!("{c}/rotate"), json!(90)), false),
+        (without(&full, &format!("{c}/page")), false),
+        (set(&full, &format!("{c}/page"), json!("a5")), false),
+        (without(&full, &format!("{c}/paper")), true),
+        (set(&full, &format!("{c}/paper"), json!("#FFF")), true),
+        (set(&full, &format!("{c}/paper"), json!("white")), false),
+        (without(&full, &format!("{c}/background")), true),
+        (without(&full, &format!("{c}/background/file")), false),
+        (
+            set(&full, &format!("{c}/background/fit"), json!("cover")),
+            false,
+        ),
+        (
+            set(&full, &format!("{c}/background/file"), json!("frame.gif")),
+            false,
+        ),
+        (
+            set(
+                &full,
+                &format!("{c}/background/file"),
+                json!("../frame.svg"),
+            ),
+            false,
+        ),
+        (
+            set(&full, &format!("{c}/background"), json!("images/frame.svg")),
+            false,
+        ),
+        (without(&full, &format!("{c}/logo")), true),
+        (
+            set(&full, &format!("{c}/logo"), json!("fonts/club-serif.woff2")),
+            false,
+        ),
+        (
+            set(
+                &full,
+                &format!("{c}/fonts"),
+                json!([full[c]["fonts"][0], font]),
+            ),
+            true,
+        ),
+        (
+            set(
+                &full,
+                &format!("{c}/fonts"),
+                json!(vec![full[c]["fonts"][0].clone(); MAX_FONTS + 1]),
+            ),
+            false,
+        ),
+        (without(&full, &format!("{c}/fonts/0/files")), false),
+        (set(&full, &format!("{c}/fonts/0/files"), json!([])), false),
+        (
+            set(&full, &format!("{c}/fonts/0/family"), json!("Club, Serif")),
+            false,
+        ),
+        (
+            set(&full, &format!("{c}/fonts/0/files/0/weight"), json!(0)),
+            false,
+        ),
+        (
+            set(&full, &format!("{c}/fonts/0/files/0/file"), json!("a.svg")),
+            false,
+        ),
+        (set(&full, &format!("{c}/fonts/0/size"), json!(3)), false),
+        (without(&full, fields), false),
+        (set(&full, fields, json!([])), true),
+        (
+            set(&full, fields, json!(vec![logo.clone(); MAX_FIELDS])),
+            true,
+        ),
+        (
+            set(&full, fields, json!(vec![logo.clone(); MAX_FIELDS + 1])),
+            false,
+        ),
+        (set(&full, &format!("{fields}/1"), json!("run")), false),
+        (
+            set(&full, &format!("{fields}/1/kind"), json!("ribbon")),
+            false,
+        ),
+        (without(&full, &format!("{fields}/1/kind")), false),
+        (set(&full, &format!("{fields}/1/rotate"), json!(90)), false),
+        (
+            set(&full, &format!("{fields}/1/fit"), json!("cover")),
+            false,
+        ),
+        (set(&full, &format!("{fields}/1/text"), json!("Hi")), false),
+        (set(&full, &format!("{fields}/2/size"), json!(10)), false),
+        (
+            set(&full, &format!("{fields}/2/file"), json!("images/a.png")),
+            false,
+        ),
+        (
+            set(&full, &format!("{fields}/5/layout"), json!("row")),
+            false,
+        ),
+        (
+            set(&full, &format!("{fields}/5/line_color"), json!("#000")),
+            false,
+        ),
+        (
+            set(&full, &format!("{fields}/14/layout"), json!("row")),
+            false,
+        ),
+        (
+            set(&full, &format!("{fields}/8/line_color"), json!("#000")),
+            false,
+        ),
+        (without(&full, &format!("{fields}/1/x")), false),
+        (without(&full, &format!("{fields}/1/height")), false),
+        (set(&full, &format!("{fields}/1/x"), json!(0)), true),
+        (set(&full, &format!("{fields}/1/x"), json!(20.1)), true),
+        (set(&full, &format!("{fields}/1/x"), json!(20.7)), true),
+        (set(&full, &format!("{fields}/1/x"), json!(0.3)), true),
+        (set(&full, &format!("{fields}/1/x"), json!(20.25)), false),
+        (set(&full, &format!("{fields}/1/x"), json!(-1)), false),
+        (set(&full, &format!("{fields}/1/x"), json!("20")), false),
+        (set(&full, &format!("{fields}/1/x"), json!(296.1)), false),
+        (set(&full, &format!("{fields}/1/y"), json!(209.1)), false),
+        (set(&full, &format!("{fields}/1/width"), json!(1)), true),
+        (set(&full, &format!("{fields}/1/width"), json!(0.9)), false),
+        (
+            set(&full, &format!("{fields}/1/width"), json!(297.1)),
+            false,
+        ),
+        (
+            set(&full, &format!("{fields}/1/height"), json!(210.1)),
+            false,
+        ),
+        (set(&full, &format!("{c}/page"), json!("portrait")), false),
+        (without(&full, &format!("{fields}/1/size")), false),
+        (set(&full, &format!("{fields}/1/size"), json!(4)), true),
+        (set(&full, &format!("{fields}/1/size"), json!(200)), true),
+        (set(&full, &format!("{fields}/1/size"), json!(12.5)), true),
+        (set(&full, &format!("{fields}/1/size"), json!(3.9)), false),
+        (set(&full, &format!("{fields}/1/size"), json!(200.1)), false),
+        (set(&full, &format!("{fields}/1/size"), json!(12.25)), false),
+        (set(&full, &format!("{fields}/1/min_size"), json!(12)), true),
+        (set(&full, &format!("{fields}/1/min_size"), json!(3)), false),
+        (
+            set(&full, &format!("{fields}/1/color"), json!("#12345")),
+            false,
+        ),
+        (
+            set(&full, &format!("{fields}/1/align"), json!("left")),
+            true,
+        ),
+        (
+            set(&full, &format!("{fields}/1/align"), json!("justify")),
+            false,
+        ),
+        (
+            set(&full, &format!("{fields}/1/font"), json!("Inter")),
+            false,
+        ),
+        (set(&full, &format!("{fields}/1/font"), json!({})), false),
+        (
+            set(
+                &full,
+                &format!("{fields}/1/font"),
+                json!({"family": "serif"}),
+            ),
+            true,
+        ),
+        (
+            set(
+                &full,
+                &format!("{fields}/1/font"),
+                json!({"family": "Fraunces"}),
+            ),
+            true,
+        ),
+        (
+            set(
+                &full,
+                &format!("{fields}/1/font"),
+                json!({"family": "Club Serif"}),
+            ),
+            true,
+        ),
+        (
+            set(
+                &full,
+                &format!("{fields}/1/font"),
+                json!({"family": "A, B"}),
+            ),
+            false,
+        ),
+        (
+            set(
+                &full,
+                &format!("{fields}/1/font"),
+                json!({"family": "Inter", "weight": 1000, "style": "italic"}),
+            ),
+            true,
+        ),
+        (
+            set(
+                &full,
+                &format!("{fields}/1/font"),
+                json!({"family": "Inter", "weight": 0}),
+            ),
+            false,
+        ),
+        (
+            set(
+                &full,
+                &format!("{fields}/1/font"),
+                json!({"family": "Inter", "weight": "700"}),
+            ),
+            false,
+        ),
+        (
+            set(
+                &full,
+                &format!("{fields}/1/font"),
+                json!({"family": "Inter", "style": "oblique"}),
+            ),
+            false,
+        ),
+        (
+            set(
+                &full,
+                &format!("{fields}/1/font"),
+                json!({"family": "Inter", "size": 3}),
+            ),
+            false,
+        ),
+        (without(&full, &format!("{fields}/0/text")), false),
+        (set(&full, &format!("{fields}/0/text"), json!("")), false),
+        (
+            set(&full, &format!("{fields}/0/text"), json!("Line\nbreak")),
+            true,
+        ),
+        (
+            set(
+                &full,
+                &format!("{fields}/0/text"),
+                json!("ä".repeat(MAX_TEXT_CHARS)),
+            ),
+            true,
+        ),
+        (
+            set(
+                &full,
+                &format!("{fields}/0/text"),
+                json!("x".repeat(MAX_TEXT_CHARS + 1)),
+            ),
+            false,
+        ),
+        (set(&full, &format!("{fields}/0/text"), json!(3)), false),
+        (set(&full, &format!("{fields}/2/fit"), json!("tile")), false),
+        (without(&full, &format!("{fields}/2/fit")), true),
+        (without(&full, &format!("{fields}/13/file")), false),
+        (
+            set(
+                &full,
+                &format!("{fields}/13/file"),
+                json!("fonts/club-serif.woff2"),
+            ),
+            false,
+        ),
+        (
+            set(
+                &full,
+                &format!("{fields}/13/file"),
+                json!("images/sponsor.webp"),
+            ),
+            true,
+        ),
+        (
+            set(&full, &format!("{fields}/8/layout"), json!("column")),
+            true,
+        ),
+        (
+            set(&full, &format!("{fields}/8/layout"), json!("grid")),
+            false,
+        ),
+        (
+            set(&full, &format!("{fields}/8/label_size"), json!(2)),
+            false,
+        ),
+        (
+            set(&full, &format!("{fields}/8/label_color"), json!("grey")),
+            false,
+        ),
+        (
+            set(&full, &format!("{fields}/14/line_color"), json!("black")),
+            false,
+        ),
+    ] {
+        kind.agree(&sample, expected);
+    }
+}
+
+#[test]
+fn only_the_parser_compares_a_certificate_designs_values() {
+    let full: Value = serde_json::from_str(CERTIFICATE_EXAMPLE).unwrap();
+    let kind = extension();
+    let fields = "certificate/fields";
+    let club = full["certificate"]["fonts"][0].clone();
+    for sample in [
+        // On the page by each value, past its edge together.
+        set(&full, &format!("{fields}/1/x"), json!(41)),
+        set(&full, &format!("{fields}/1/y"), json!(203)),
+        set(&full, &format!("{fields}/1/min_size"), json!(12.1)),
+        set(
+            &full,
+            &format!("{fields}/1/font"),
+            json!({"family": "Arial"}),
+        ),
+        set(&full, "certificate/fonts", json!([club.clone(), club])),
+        // A family the fields use, without the design's fonts.
+        without(&full, "certificate/fonts"),
+    ] {
+        assert!(kind.validator.is_valid(&sample), "{sample:#}");
+        assert!(!(kind.parse)(&sample.to_string()), "{sample:#}");
+    }
+}
+
+#[test]
+fn a_written_certificate_design_matches_the_schema() {
+    let full: Value = serde_json::from_str(CERTIFICATE_EXAMPLE).unwrap();
+    let kind = extension();
+    for design in [
+        CertificateFile::from_value(&full["certificate"]).unwrap(),
+        certificate_file::starter_design(),
+    ] {
+        let written = set(&full, "certificate", serde_json::to_value(&design).unwrap());
+        kind.agree(&written, true);
+    }
+}
+
+#[test]
+fn the_extension_schema_states_the_certificate_rules() {
+    let schema: Value = serde_json::from_str(EXTENSION_SCHEMA).unwrap();
+    let defs = &schema["$defs"];
+    let certificate = &defs["certificate"];
+    let field = &defs["certificate_field"];
+    let strings = |value: &Value| -> Vec<String> {
+        value
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| item.as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(certificate["properties"]["fields"]["maxItems"], MAX_FIELDS);
+    assert_eq!(certificate["properties"]["fonts"]["maxItems"], MAX_FONTS);
+    assert_eq!(
+        defs["certificate_font"]["properties"]["files"]["maxItems"],
+        theme::MAX_FONT_FILES
+    );
+    assert_eq!(field["properties"]["text"]["maxLength"], MAX_TEXT_CHARS);
+    assert_eq!(defs["certificate_pt"]["minimum"], MIN_TEXT_SIZE.get());
+    assert_eq!(defs["certificate_pt"]["maximum"], MAX_TEXT_SIZE.get());
+    assert_eq!(
+        strings(&certificate["properties"]["page"]["enum"]),
+        Page::ALL.map(|page| page.as_str().to_owned())
+    );
+    for rule in certificate["allOf"].as_array().unwrap() {
+        let page =
+            Page::parse(rule["if"]["properties"]["page"]["const"].as_str().unwrap()).unwrap();
+        let bounds = &rule["then"]["properties"]["fields"]["items"]["properties"];
+        assert_eq!(bounds["width"]["maximum"], page.width().get());
+        assert_eq!(bounds["height"]["maximum"], page.height().get());
+        assert_eq!(bounds["x"]["maximum"], page.width().get() - 1.0);
+        assert_eq!(bounds["y"]["maximum"], page.height().get() - 1.0);
+    }
+    assert_eq!(
+        strings(&field["properties"]["kind"]["enum"]),
+        FieldKind::ALL.map(|kind| kind.as_str().to_owned())
+    );
+    let mut stated = Vec::new();
+    for rule in field["allOf"].as_array().unwrap() {
+        let kinds = &rule["if"]["properties"]["kind"];
+        let kinds = match kinds.get("const") {
+            Some(kind) => vec![kind.as_str().unwrap().to_owned()],
+            None => strings(&kinds["enum"]),
+        };
+        for name in kinds {
+            let kind = FieldKind::parse(&name).unwrap();
+            let mut keys = strings(&rule["then"]["propertyNames"]["enum"]);
+            let mut known: Vec<String> = kind.keys().into_iter().map(str::to_owned).collect();
+            keys.sort();
+            known.sort();
+            assert_eq!(keys, known, "{name}");
+            let required = rule["then"]
+                .get("required")
+                .map(strings)
+                .unwrap_or_default();
+            let wanted: Vec<&str> = match kind {
+                FieldKind::Text => vec!["text", "size"],
+                FieldKind::Image => vec!["file"],
+                kind if kind.is_text() => vec!["size"],
+                _ => vec![],
+            };
+            assert_eq!(required, wanted, "{name}");
+            stated.push(kind);
+        }
+    }
+    stated.sort_by_key(|kind| kind.as_str());
+    let mut all = FieldKind::ALL.to_vec();
+    all.sort_by_key(|kind| kind.as_str());
+    assert_eq!(stated, all);
 }
 
 #[test]
