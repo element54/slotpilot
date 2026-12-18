@@ -54,6 +54,7 @@ mod display_address;
 mod docs;
 mod evening;
 mod evening_api;
+mod extension_api;
 mod firmware;
 mod journal;
 mod json_errors;
@@ -113,7 +114,7 @@ use std::time::Duration;
 
 use axum::Router;
 use slotpilot_cc_sim::{SIMULATOR_LANES, Simulator};
-use slotpilot_store::{Database, Melodies, Photos, ProfileDir, db};
+use slotpilot_store::{Database, Extensions, Melodies, Photos, ProfileDir, db};
 use utoipa_axum::router::OpenApiRouter;
 
 use crate::app::{App, report_problems};
@@ -129,6 +130,7 @@ use crate::devices::DeviceGroup;
 use crate::diag_api::DiagState;
 use crate::display_address::DisplayAddressState;
 use crate::evening_api::EveningState;
+use crate::extension_api::ExtensionState;
 use crate::logs::Logs;
 use crate::preset_api::PresetState;
 use crate::profile_api::ProfileState;
@@ -395,6 +397,15 @@ async fn serve(
     let auth = Auth::shared(db.clone());
     let roster = Roster::new(db.clone(), Photos::new(&data_dir), Melodies::new(&data_dir));
     let speech = Speech::detect(&data_dir);
+    let extensions = Extensions::new(&data_dir);
+    let left = extensions.remove_left_behind();
+    if !left.restored.is_empty() || !left.removed.is_empty() {
+        tracing::info!(
+            "extensions: put back {:?}, removed what was left behind: {:?}",
+            left.restored,
+            left.removed
+        );
+    }
     tracing::info!("speech: {}", speech.describe());
     let profile_dir = ProfileDir::new(data_dir);
     let removed = profile_dir.remove_left_behind();
@@ -660,6 +671,10 @@ async fn serve(
         .merge(backup_api::router(BackupState::new(
             auth.clone(),
             app.clone(),
+        )))
+        .merge(extension_api::router(ExtensionState::new(
+            auth.clone(),
+            extensions,
         )))
         .merge(controller_api::router(
             controller_api::ControllerState::new(

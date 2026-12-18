@@ -4,6 +4,8 @@ import {
   ApiError,
   apiErrorText,
   ERRORS_URL,
+  extensionExportUrl,
+  extensionFileUrl,
   failureText,
   problemCode,
   qrUrl,
@@ -551,6 +553,38 @@ describe('Api', () => {
     expect((error as ApiError).retryAfterS).toBe(4);
   });
 
+  it('uploads, lists and deletes extension packages', async () => {
+    const { api, calls } = fakeApi(() => json(200, {}));
+    const zip = new Blob(['PK'], { type: 'application/zip' });
+    await api.extensions();
+    await api.uploadExtension(zip);
+    await api.uploadExtension(zip, true);
+    await api.deleteExtension('club colours');
+    expect(calls.map((call) => `${call.init.method} ${call.url}`)).toEqual([
+      'GET /api/extensions',
+      'POST /api/extensions',
+      'POST /api/extensions?replace=true',
+      'DELETE /api/extensions/club%20colours',
+    ]);
+    expect(calls[1].init.body).toBe(zip);
+    expect(calls[1].init.headers).toEqual({ 'Content-Type': 'application/zip' });
+  });
+
+  it('keeps the reason, file and field of a refusal', async () => {
+    const { api } = fakeApi(() =>
+      refusal(400, 'extension_invalid', { reason: 'forbidden_file', file: 'app.js' }),
+    );
+    const error = (await api.uploadExtension(new Blob()).catch((e: unknown) => e)) as ApiError;
+    expect(error.code).toBe('extension_invalid');
+    expect(error.details).toEqual({ reason: 'forbidden_file', file: 'app.js' });
+    const plain = fakeApi(() => refusal(409, 'builtin_theme', { reason: 7 }));
+    const other = (await plain.api
+      .deleteExtension('standard')
+      .catch((e: unknown) => e)) as ApiError;
+    expect(other.code).toBe('builtin_theme');
+    expect(other.details).toEqual({});
+  });
+
   it('knows the codes of requests the service cannot take at all', async () => {
     for (const code of ['too_large', 'not_found', 'method_not_allowed', 'bad_request']) {
       const { api } = fakeApi(() => refusal(400, code));
@@ -674,5 +708,17 @@ describe('failureText', () => {
     let asked = 0;
     failureText(new ApiError('unauthorized'), t, () => asked++);
     expect(asked).toBe(1);
+  });
+});
+
+describe('extension addresses', () => {
+  it('names the export and the files of a package', () => {
+    expect(extensionExportUrl('slotpilot-neon')).toBe('/api/extensions/slotpilot-neon/export.zip');
+    expect(extensionFileUrl('club', 'images/logo.svg')).toBe(
+      '/api/extensions/club/files/images/logo.svg',
+    );
+    expect(extensionFileUrl('club', 'fonts/a b.woff2', '3f2a')).toBe(
+      '/api/extensions/club/files/fonts/a%20b.woff2?v=3f2a',
+    );
   });
 });

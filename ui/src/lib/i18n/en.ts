@@ -2405,6 +2405,14 @@ const en: Record<keyof typeof de, Message> = {
     'The Wi-Fi name needs 1 to 32 bytes, the password 8 to 63 characters (or none for an open network).',
   'api_error.invalid_signup_hours': 'Sign-up opens for 1 to 72 hours.',
   'api_error.no_wifi': 'No Wi-Fi is set for the sign-up.',
+  'api_error.extension_exists':
+    'A package with this id is there already. Replace it, or delete it first.',
+  'api_error.extension_invalid': 'The package breaks a rule of the package format.',
+  'api_error.extension_kind_unsupported':
+    'This version of SlotPilot cannot load packages of this kind; only themes.',
+  'api_error.unknown_extension': 'This package does not exist (any more).',
+  'api_error.builtin_theme':
+    'Built-in themes can be neither changed nor deleted. Copy one to change it.',
   'api_error.run_under_way':
     'The run is still in race control; give penalties and correct laps there.',
   'service.title': 'Service',

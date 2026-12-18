@@ -563,6 +563,21 @@ error_codes! {
     InvalidSignupHours = (BAD_REQUEST, "Invalid sign-up hours"),
     /// No Wi-Fi is set for the sign-up.
     NoWifi = (NOT_FOUND, "No Wi-Fi"),
+    /// An extension package with this id is in the data folder already;
+    /// upload it with `replace` to replace it.
+    ExtensionExists = (CONFLICT, "Extension exists"),
+    /// The extension package breaks a rule of the package format: `reason`
+    /// says which, `file` the file of the package and `field` the value of
+    /// the manifest, where known.
+    ExtensionInvalid = (BAD_REQUEST, "Invalid extension"),
+    /// An extension package of a kind this version of SlotPilot does not
+    /// load (`layout`, `plugin`, `certificate`).
+    ExtensionKindUnsupported = (BAD_REQUEST, "Extension kind unsupported"),
+    /// No extension package with that id in the data folder.
+    UnknownExtension = (NOT_FOUND, "Unknown extension"),
+    /// The standard theme and the themes built into SlotPilot can be
+    /// neither changed nor deleted; copy one to change it.
+    BuiltinTheme = (CONFLICT, "Built-in theme"),
     /// The request body is larger than the service accepts.
     TooLarge = (PAYLOAD_TOO_LARGE, "Request too large"),
     /// No such endpoint.
@@ -710,13 +725,6 @@ pub(crate) enum ApiError {
     Refused(Box<Refusal>),
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "for refusals that name a file, a reason or a field"
-    )
-)]
 impl ApiError {
     /// The refusal with `detail`, an English sentence on this case, in
     /// place of what the code means.

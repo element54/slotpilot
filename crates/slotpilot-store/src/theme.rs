@@ -138,6 +138,116 @@ pub fn is_family(family: &str) -> bool {
             .all(|c| c.is_alphabetic() || c.is_numeric() || matches!(c, ' ' | '_' | '-'))
 }
 
+/// A CSS colour as a theme may give it: hex as it is, `rgb(r g b)` and
+/// `rgb(r g b / alpha)` (channels 0 to 255, alpha a fraction or a
+/// percentage; commas taken too) as `#rrggbb` or `#rrggbbaa`. `None` for
+/// anything else.
+pub fn hex_color(value: &str) -> Option<String> {
+    let value = value.trim();
+    if is_color(value) {
+        return Some(value.to_owned());
+    }
+    let inner = value.strip_prefix("rgb(")?.strip_suffix(')')?;
+    let (channels, alpha) = match inner.split_once('/') {
+        Some((channels, alpha)) => (channels, Some(alpha.trim())),
+        None => (inner, None),
+    };
+    let channels: Vec<u8> = channels
+        .split([' ', ','])
+        .filter(|part| !part.is_empty())
+        .map(|part| part.parse().ok())
+        .collect::<Option<_>>()?;
+    let [red, green, blue] = channels[..] else {
+        return None;
+    };
+    let mut hex = format!("#{red:02x}{green:02x}{blue:02x}");
+    if let Some(alpha) = alpha {
+        let fraction = match alpha.strip_suffix('%') {
+            Some(percent) => percent.parse::<f64>().ok()? / 100.0,
+            None => alpha.parse::<f64>().ok()?,
+        };
+        if !(0.0..=1.0).contains(&fraction) {
+            return None;
+        }
+        hex.push_str(&format!("{:02x}", (fraction * 255.0).round() as u8));
+    }
+    Some(hex)
+}
+
+/// The base value of the design value `name` in the colour scheme, as a
+/// colour in hex: `var(--other)` followed (a few steps at most), `None`
+/// for a value without a base or one that is no colour.
+fn base_color(name: &str, dark: bool, steps: u8) -> Option<String> {
+    let base = design_values()
+        .iter()
+        .find(|value| value.name == name)?
+        .base
+        .as_ref()?;
+    let value = if dark { &base.dark } else { &base.light };
+    match value
+        .trim()
+        .strip_prefix("var(--")
+        .and_then(|rest| rest.strip_suffix(')'))
+    {
+        Some(other) if steps > 0 => base_color(other, dark, steps - 1),
+        Some(_) => None,
+        None => hex_color(value),
+    }
+}
+
+/// The first family of a CSS font list (`'Inter', system-ui` gives
+/// `Inter`), if a theme may name it without files: bundled or generic.
+fn first_family(list: &str) -> Option<String> {
+    let first = list.split(',').next()?.trim().trim_matches(['\'', '"']);
+    let known = GENERIC_FAMILIES.contains(&first) || bundled_families().iter().any(|f| f == first);
+    (known && is_family(first)).then(|| first.to_owned())
+}
+
+/// The standard theme, the base itself, as a theme that sets everything
+/// it can: every public colour with a base, in both colour schemes and in
+/// hex (`rgb()` written as hex, `var()` followed); every font whose base
+/// names the same bundled or generic family first in both areas and both
+/// colour schemes. What a theme cannot say as the base does is left out:
+/// a colour without a base (the views decide), a font that differs per
+/// area or follows another, the images (none).
+pub fn standard_theme() -> ThemeFile {
+    let mut theme = ThemeFile::default();
+    for name in public_colors() {
+        for (dark, set) in [(false, &mut theme.light), (true, &mut theme.dark)] {
+            if let Some(color) = base_color(name, dark, 4) {
+                set.insert(name.to_owned(), color);
+            }
+        }
+    }
+    for value in design_values()
+        .iter()
+        .filter(|value| value.public && value.kind == "font")
+    {
+        let Some(slot) = value.name.strip_prefix("font-") else {
+            continue;
+        };
+        let bases = [value.base.as_ref(), value.base_display.as_ref()];
+        let families: Vec<Option<String>> = bases
+            .into_iter()
+            .flatten()
+            .flat_map(|base| [&base.light, &base.dark])
+            .map(|list| first_family(list))
+            .collect();
+        if let Some(Some(family)) = families.first()
+            && families.iter().all(|other| other.as_ref() == Some(family))
+        {
+            theme.fonts.insert(
+                slot.to_owned(),
+                FontChoice {
+                    family: family.clone(),
+                    files: Vec::new(),
+                },
+            );
+        }
+    }
+    theme
+}
+
 /// A theme, as the manifest's `theme` holds it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct ThemeFile {
@@ -560,6 +670,76 @@ mod tests {
     fn reason_and_field(theme: Value) -> (Reason, Option<String>) {
         let error = ThemeFile::from_value(&theme).unwrap_err();
         (error.reason, error.field)
+    }
+
+    #[test]
+    fn css_colours_are_written_in_hex() {
+        assert_eq!(hex_color("#0ea5e9").as_deref(), Some("#0ea5e9"));
+        assert_eq!(hex_color("#FFF").as_deref(), Some("#FFF"));
+        assert_eq!(
+            hex_color("rgb(15 23 42 / 45%)").as_deref(),
+            Some("#0f172a73")
+        );
+        assert_eq!(hex_color("rgb(0 0 0 / 0.3)").as_deref(), Some("#0000004d"));
+        assert_eq!(hex_color("rgb(0 0 0 / 8%)").as_deref(), Some("#00000014"));
+        assert_eq!(hex_color("rgb(226 236 255)").as_deref(), Some("#e2ecff"));
+        assert_eq!(hex_color("rgb(255, 0, 16)").as_deref(), Some("#ff0010"));
+        assert_eq!(hex_color("rgb(0 0 0 / 100%)").as_deref(), Some("#000000ff"));
+        for other in [
+            "none",
+            "var(--bg)",
+            "rgb(256 0 0)",
+            "rgb(1 2)",
+            "rgb(1 2 3 4)",
+            "rgb(1 2 3 / 2)",
+            "rgb(1 2 3 / 120%)",
+            "rgb(10% 0 0)",
+            "hsl(0 0% 0%)",
+            "#12",
+        ] {
+            assert_eq!(hex_color(other), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn the_standard_as_a_theme_sets_every_public_colour_with_a_base() {
+        let theme = standard_theme();
+        let mut colors = 0;
+        for value in design_values()
+            .iter()
+            .filter(|value| value.public && value.kind == "color")
+        {
+            for (scheme, set) in [("light", &theme.light), ("dark", &theme.dark)] {
+                match &value.base {
+                    Some(_) => {
+                        let color = set.get(&value.name);
+                        assert!(
+                            color.is_some_and(|color| is_color(color)),
+                            "{scheme}.{}: {color:?}",
+                            value.name
+                        );
+                        colors += 1;
+                    }
+                    None => assert!(!set.contains_key(&value.name), "{}", value.name),
+                }
+            }
+        }
+        assert!(colors > 60, "{colors}");
+        // Values that are no hex in the base, worked out.
+        assert_eq!(theme.light["backdrop"], "#0f172a73");
+        assert_eq!(theme.dark["backdrop"], "#00000099");
+        assert_eq!(theme.light["flip-shade"], "#00000014");
+        assert_eq!(theme.dark["false-start"], theme.dark["button-danger"]);
+        assert_eq!(theme.light["accent"], "#2563eb");
+        assert!(!theme.light.contains_key("leader"));
+        // Only fonts the same in both areas: the text font differs, the
+        // headings follow it.
+        assert_eq!(theme.fonts.keys().collect::<Vec<_>>(), ["numbers"]);
+        assert_eq!(theme.fonts["numbers"].family, "JetBrains Mono");
+        assert!(theme.logo.is_empty() && theme.background.is_empty());
+        // It reads back as a theme.
+        let json = serde_json::to_value(&theme).unwrap();
+        assert_eq!(ThemeFile::from_value(&json).unwrap(), theme);
     }
 
     #[test]

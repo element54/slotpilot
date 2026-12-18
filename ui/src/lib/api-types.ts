@@ -1410,6 +1410,117 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/extensions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List the extension packages
+     * @description The packages in the data folder (`extensions/`), each with its
+     *     problem if it is not loaded: a package that breaks a rule, one copied
+     *     in by hand with a file it may not hold, one of a kind this version does
+     *     not load. The themes built into SlotPilot are not listed here.
+     *
+     *     Role: administrator.
+     */
+    get: operations['listExtensions'];
+    put?: never;
+    /**
+     * Upload an extension package
+     * @description The request body is the package as a ZIP archive, at most 20 MiB: its
+     *     files, maybe in one folder at the top. It is checked completely before
+     *     it goes in; SVG images are stored with only their harmless parts. A
+     *     package with the same id is replaced only with `replace=true`.
+     *
+     *     Role: administrator.
+     */
+    post: operations['uploadExtension'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/extensions/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Delete an extension package
+     * @description Also one with a problem. The standard theme and the themes built into
+     *     SlotPilot cannot be deleted.
+     *
+     *     Role: administrator.
+     */
+    delete: operations['deleteExtension'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/extensions/{id}/export.zip': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Export an extension package
+     * @description The package as a ZIP archive, its files in one folder named after it,
+     *     always in the same order, so the same package gives the same archive;
+     *     also of a package with a problem. A theme built into SlotPilot is
+     *     exported under its id without `slotpilot-` (`neon`), and the standard
+     *     theme (`standard`) as a template with every value of the base a theme
+     *     can set, as `my-theme`: both upload as themes of one's own.
+     *
+     *     Role: administrator.
+     */
+    get: operations['exportExtension'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/extensions/{id}/files/{*path}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * A file of an extension package
+     * @description A font or an image of a package without a problem, or of a theme built
+     *     into SlotPilot; the manifest and texts are not served. The type is that
+     *     of the file's content, checked against its extension. An SVG image is
+     *     served with only its harmless parts and a `Content-Security-Policy`
+     *     that keeps it from running or loading anything. Cacheable for a day:
+     *     the addresses a theme gives carry its version (`v`).
+     *
+     *     Role: none.
+     */
+    get: operations['getExtensionFile'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/login': {
     parameters: {
       query?: never;
@@ -5655,6 +5766,11 @@ export interface components {
      *     - `invalid_wifi` (400): The Wi-Fi's name must have 1 to 32 bytes, its password 8 to 63 characters (or none for an open network), without control characters.
      *     - `invalid_signup_hours` (400): The sign-up opens for 1 to 72 hours.
      *     - `no_wifi` (404): No Wi-Fi is set for the sign-up.
+     *     - `extension_exists` (409): An extension package with this id is in the data folder already; upload it with `replace` to replace it.
+     *     - `extension_invalid` (400): The extension package breaks a rule of the package format: `reason` says which, `file` the file of the package and `field` the value of the manifest, where known.
+     *     - `extension_kind_unsupported` (400): An extension package of a kind this version of SlotPilot does not load (`layout`, `plugin`, `certificate`).
+     *     - `unknown_extension` (404): No extension package with that id in the data folder.
+     *     - `builtin_theme` (409): The standard theme and the themes built into SlotPilot can be neither changed nor deleted; copy one to change it.
      *     - `too_large` (413): The request body is larger than the service accepts.
      *     - `not_found` (404): No such endpoint.
      *     - `method_not_allowed` (405): The endpoint does not take this method; `Allow` lists those it takes.
@@ -5785,6 +5901,11 @@ export interface components {
       | 'invalid_wifi'
       | 'invalid_signup_hours'
       | 'no_wifi'
+      | 'extension_exists'
+      | 'extension_invalid'
+      | 'extension_kind_unsupported'
+      | 'unknown_extension'
+      | 'builtin_theme'
       | 'too_large'
       | 'not_found'
       | 'method_not_allowed'
@@ -5956,6 +6077,84 @@ export interface components {
       kind: components['schemas']['SectionKind'];
       /** @description The race profile's id. */
       race_profile: string;
+    };
+    /**
+     * @description An extension package in the data folder. What its manifest says is
+     *     `null` where a package with a problem does not say it readably.
+     */
+    Extension: {
+      /**
+       * Format: int32
+       * @description The version of the extension interface it was made for.
+       */
+      api: number | null;
+      /** @description The name of its folder, which is its id if it has no problem. */
+      id: string;
+      /**
+       * @description What the package holds; only `theme` is loaded by this version
+       * @enum {string|null}
+       */
+      kind: 'theme' | 'layout' | 'plugin' | 'certificate' | null;
+      name: string | null;
+      /** @description Why it is not loaded; missing for a package that is. */
+      problem?: components['schemas']['ExtensionProblem'];
+      /**
+       * Format: int64
+       * @description All its files together.
+       */
+      size_bytes: number;
+      version: string | null;
+    };
+    /** @description The packages in the data folder. */
+    ExtensionList: {
+      /**
+       * Format: int32
+       * @description The version of the extension interface this SlotPilot loads
+       *     packages for (`api` of a package's manifest).
+       */
+      api: number;
+      /** @description Sorted by id; without the themes built into SlotPilot. */
+      extensions: components['schemas']['Extension'][];
+    };
+    /** @description Why a package is not loaded. */
+    ExtensionProblem: {
+      /**
+       * @description Why, as a word for programs (as `reason` of `extension_invalid`)
+       * @enum {string}
+       */
+      code:
+        | 'not_a_zip'
+        | 'too_many_entries'
+        | 'unpacked_too_large'
+        | 'file_too_large'
+        | 'image_too_large'
+        | 'unsafe_path'
+        | 'bad_path'
+        | 'duplicate_path'
+        | 'forbidden_file'
+        | 'type_mismatch'
+        | 'no_manifest'
+        | 'bad_manifest'
+        | 'wrong_format'
+        | 'api_too_new'
+        | 'kind_unsupported'
+        | 'bad_id'
+        | 'id_mismatch'
+        | 'reserved_id'
+        | 'unknown_value'
+        | 'bad_color'
+        | 'bad_family'
+        | 'unknown_family'
+        | 'bad_value'
+        | 'missing_file'
+        | 'wrong_file_kind'
+        | 'unreadable';
+      /** @description An English sentence on the case. */
+      detail: string;
+      /** @description The value of the manifest that is not taken, e.g. `dark.accent`. */
+      field?: string;
+      /** @description The file of the package the problem is in. */
+      file?: string;
     };
     /** @description What a controller can switch and report; see `slotpilot_cc::Features`. */
     FeaturesDto: {
@@ -7395,6 +7594,11 @@ export interface components {
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_wifi'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_signup_hours'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#no_wifi'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#extension_exists'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#extension_invalid'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#extension_kind_unsupported'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_extension'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#builtin_theme'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#too_large'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_found'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#method_not_allowed'
@@ -15310,6 +15514,332 @@ export interface operations {
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#evening_finished'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#evening_run_under_way'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_allowed';
+          };
+        };
+      };
+    };
+  };
+  listExtensions: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The packages */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ExtensionList'];
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+    };
+  };
+  uploadExtension: {
+    parameters: {
+      query?: {
+        /** @description Whether a package with the same id is replaced */
+        replace?: boolean;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description The package */
+    requestBody?: {
+      content: {
+        'application/zip': unknown;
+      };
+    };
+    responses: {
+      /** @description Taken */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Extension'];
+        };
+      };
+      /** @description The upload broke off (`bad_request`), the package breaks a rule (`extension_invalid`, with `reason` and maybe `file` and `field`), or it is of a kind this version does not load (`extension_kind_unsupported`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#extension_invalid'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#extension_kind_unsupported';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description A package with this id is there, and `replace` is not set (`extension_exists`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#extension_exists';
+          };
+        };
+      };
+      /** @description Larger than 20 MiB (`too_large`) */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#too_large';
+          };
+        };
+      };
+    };
+  };
+  deleteExtension: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The package's id */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Deleted */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description No such package (`unknown_extension`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_extension';
+          };
+        };
+      };
+      /** @description The standard theme or one built into SlotPilot (`builtin_theme`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#builtin_theme';
+          };
+        };
+      };
+    };
+  };
+  exportExtension: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The package's id */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The package */
+      200: {
+        headers: {
+          /** @description The file name, `<id>.zip` */
+          'Content-Disposition'?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/zip': unknown;
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description No such package (`unknown_extension`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_extension';
+          };
+        };
+      };
+    };
+  };
+  getExtensionFile: {
+    parameters: {
+      query?: {
+        /** @description The version of the file, as the theme gives it; ignored */
+        v?: string;
+      };
+      header?: never;
+      path: {
+        /** @description The package's id */
+        id: string;
+        /** @description The file's path in the package, e.g. `images/logo.svg` */
+        path: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The file */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'font/otf': unknown;
+          'font/ttf': unknown;
+          'font/woff': unknown;
+          'font/woff2': unknown;
+          'image/jpeg': unknown;
+          'image/png': unknown;
+          'image/svg+xml': unknown;
+          'image/webp': unknown;
+        };
+      };
+      /** @description No such package (`unknown_extension`), or no such file to serve: not a font or an image, a path against the rules, a link, or a package with a problem (`not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_extension'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_found';
           };
         };
       };

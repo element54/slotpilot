@@ -40,13 +40,13 @@
 //! the files of a theme take a built-in one from the program; one can be
 //! neither changed nor deleted ([`Extensions::check_changeable`]).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::fs::{self, File};
 use std::io::{self, BufReader, Cursor, Read, Seek};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard};
-use std::time::Duration;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, SystemTime};
 
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -1255,9 +1255,14 @@ fn export_id(id: &str) -> String {
     if is_valid_id(free) && !is_reserved_id(free) {
         free.to_owned()
     } else {
-        "my-theme".to_owned()
+        TEMPLATE_ID.to_owned()
     }
 }
+
+/// The id and name of the standard theme's export, a template for a
+/// theme of one's own: free to import.
+const TEMPLATE_ID: &str = "my-theme";
+const TEMPLATE_NAME: &str = "My theme";
 
 /// The files of a package as a ZIP archive under the folder `folder`: in
 /// the order given, with no times of their own, fonts and raster images
@@ -1330,9 +1335,86 @@ pub struct LeftBehind {
 }
 
 /// The extension packages in a data folder.
+///
+/// Checking a package reads all its files, so the result is kept with the
+/// package's [`Stamp`] and used again while the stamp is the same: a
+/// package copied in or changed by hand is still seen at the next look.
+/// Copies of an `Extensions` share what was checked.
 #[derive(Debug, Clone)]
 pub struct Extensions {
     folder: PathBuf,
+    checked: Arc<Mutex<HashMap<String, (Stamp, Package)>>>,
+}
+
+/// What a package's folder holds, read without opening a file: every
+/// entry below it (links not followed) with its kind, size and the time
+/// it was last changed, the folder's own time first. Any file added,
+/// removed, renamed or written changes it (a file written again with the
+/// same size within the same instant of the file system's clock aside).
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Stamp(Vec<(String, EntryKind, u64, Option<SystemTime>)>);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum EntryKind {
+    Folder,
+    File,
+    Other,
+}
+
+impl Stamp {
+    /// The stamp of the package folder `root`; `None` if it is no folder,
+    /// cannot be read, or holds more or deeper entries than a package may
+    /// (such a package is checked every time, and has a problem).
+    fn of(root: &Path) -> Option<Stamp> {
+        let metadata = root.symlink_metadata().ok()?;
+        if !metadata.is_dir() {
+            return None;
+        }
+        let mut entries = vec![(
+            String::new(),
+            EntryKind::Folder,
+            0,
+            metadata.modified().ok(),
+        )];
+        Stamp::walk(root, "", 0, &mut entries)?;
+        Some(Stamp(entries))
+    }
+
+    fn walk(
+        folder: &Path,
+        prefix: &str,
+        depth: usize,
+        out: &mut Vec<(String, EntryKind, u64, Option<SystemTime>)>,
+    ) -> Option<()> {
+        if depth > MAX_PATH_DEPTH {
+            return None;
+        }
+        let mut entries = fs::read_dir(folder)
+            .ok()?
+            .collect::<Result<Vec<_>, _>>()
+            .ok()?;
+        entries.sort_by_key(|entry| entry.file_name());
+        for entry in entries {
+            if out.len() > MAX_ARCHIVE_ENTRIES {
+                return None;
+            }
+            let path = format!("{prefix}{}", entry.file_name().to_string_lossy());
+            // Not following a link.
+            let metadata = entry.metadata().ok()?;
+            let kind = if metadata.is_dir() {
+                EntryKind::Folder
+            } else if metadata.is_file() {
+                EntryKind::File
+            } else {
+                EntryKind::Other
+            };
+            out.push((path.clone(), kind, metadata.len(), metadata.modified().ok()));
+            if kind == EntryKind::Folder {
+                Stamp::walk(&entry.path(), &format!("{path}/"), depth + 1, out)?;
+            }
+        }
+        Some(())
+    }
 }
 
 /// Whether `name` may name a package's folder: a plain path part.
@@ -1376,6 +1458,7 @@ impl Extensions {
     pub fn new(data_dir: &Path) -> Extensions {
         Extensions {
             folder: data_dir.join(EXTENSIONS_FOLDER),
+            checked: Arc::default(),
         }
     }
 
@@ -1406,6 +1489,10 @@ impl Extensions {
             }
         }
         packages.sort_by(|a, b| a.id.cmp(&b.id));
+        // Forget the packages gone.
+        self.checked
+            .lock_or_recover()
+            .retain(|name, _| packages.iter().any(|package| package.id == *name));
         Ok(packages)
     }
 
@@ -1479,10 +1566,17 @@ impl Extensions {
         let path = self.package_folder(id)?;
         match path.symlink_metadata() {
             Ok(metadata) if metadata.is_dir() => {
-                check_package(&FolderSource::new(&path), Some(id), false).map_err(|invalid| {
-                    let text = fs::read_to_string(path.join(MANIFEST_FILE)).ok();
-                    refused(invalid, text.as_deref())
-                })
+                let package = self.inspect(id);
+                match (package.checked, package.problem) {
+                    (Some(checked), _) => Ok(checked),
+                    (None, problem) => {
+                        let invalid = problem.unwrap_or_else(|| {
+                            Invalid::new(Reason::Unreadable, "the package cannot be read")
+                        });
+                        let text = fs::read_to_string(path.join(MANIFEST_FILE)).ok();
+                        Err(refused(invalid, text.as_deref()))
+                    }
+                }
             }
             Ok(_) => Err(Invalid::new(Reason::UnsafePath, "the package's folder is a link").into()),
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
@@ -1500,7 +1594,35 @@ impl Extensions {
         }
     }
 
+    /// The package in the folder `name` as listed: as checked last if its
+    /// [`Stamp`] is the same, else checked anew.
     fn inspect(&self, name: &str) -> Package {
+        let stamp = Stamp::of(&self.folder.join(name));
+        if let Some(stamp) = &stamp
+            && let Some((was, package)) = self.checked.lock_or_recover().get(name)
+            && was == stamp
+        {
+            return package.clone();
+        }
+        let package = self.inspect_anew(name);
+        let mut checked = self.checked.lock_or_recover();
+        match stamp {
+            Some(stamp) => {
+                checked.insert(name.to_owned(), (stamp, package.clone()));
+            }
+            None => {
+                checked.remove(name);
+            }
+        }
+        package
+    }
+
+    /// Forgets what was checked of the package `id`.
+    fn forget(&self, id: &str) {
+        self.checked.lock_or_recover().remove(id);
+    }
+
+    fn inspect_anew(&self, name: &str) -> Package {
         let path = self.folder.join(name);
         let mut package = Package {
             id: name.to_owned(),
@@ -1663,6 +1785,7 @@ impl Extensions {
             return Err(ExtensionError::Exists(id));
         }
         let staged = staging.keep();
+        self.forget(&id);
         if let Err(error) = self.put_in(&staged, &target, &id, there, &rename) {
             remove_folder(&staged);
             return Err(error.into());
@@ -1705,10 +1828,14 @@ impl Extensions {
     ///
     /// A theme built into the program comes from there, under its id
     /// without [`BUILTIN_PREFIX`] (in its manifest and as the folder), so
-    /// that it imports as a theme of the user's own.
+    /// that it imports as a theme of the user's own. The standard gives a
+    /// template with every value of the base a theme can set, as `my-theme`.
     pub fn export(&self, id: &str) -> Result<Vec<u8>, ExtensionError> {
         if let Some(theme) = builtin_themes::builtin_theme(id) {
             return Ok(export_builtin(theme)?);
+        }
+        if id == STANDARD_THEME {
+            return Ok(export_standard()?);
         }
         let path = self.package_folder(id)?;
         if !path.symlink_metadata().is_ok_and(|m| m.is_dir()) {
@@ -1721,6 +1848,19 @@ impl Extensions {
             opened.push((name, Box::new(File::open(file)?) as Box<dyn Read>));
         }
         Ok(zip_files(id, opened)?)
+    }
+
+    /// The id the package `id` is exported under ([`export`](Self::export)):
+    /// its own, without [`BUILTIN_PREFIX`] for a built-in theme, `my-theme`
+    /// for the standard.
+    pub fn export_name(id: &str) -> String {
+        if id == STANDARD_THEME {
+            TEMPLATE_ID.to_owned()
+        } else if builtin_themes::is_builtin(id) {
+            export_id(id)
+        } else {
+            id.to_owned()
+        }
     }
 
     /// Deletes the package `id`, with or without a problem: moved aside
@@ -1739,6 +1879,7 @@ impl Extensions {
             }
             Err(error) => return Err(error.into()),
         };
+        self.forget(id);
         if metadata.is_symlink() {
             fs::remove_file(&path)?;
             return Ok(());
@@ -1774,8 +1915,10 @@ impl Extensions {
             return Err(ExtensionError::Unknown(id.to_owned()));
         }
         let kind = servable(path)?;
-        let checked = check_package(&FolderSource::new(&root), Some(id), false)
-            .map_err(|_| ExtensionError::UnknownFile)?;
+        let checked = self
+            .inspect(id)
+            .checked
+            .ok_or(ExtensionError::UnknownFile)?;
         if !checked.files.contains_key(path) {
             return Err(ExtensionError::UnknownFile);
         }
@@ -1868,6 +2011,35 @@ fn export_builtin(theme: &BuiltinTheme) -> io::Result<Vec<u8>> {
         (name.clone(), Box::new(content) as Box<dyn Read + '_>)
     });
     zip_files(&id, files)
+}
+
+/// The standard theme as a ZIP archive for export: a template with every
+/// value of the base a theme can set ([`theme::standard_theme`]), under a
+/// free id, without files.
+fn export_standard() -> io::Result<Vec<u8>> {
+    let manifest = Manifest {
+        api: EXTENSION_API,
+        kind: Kind::Theme,
+        id: TEMPLATE_ID.to_owned(),
+        name: TEMPLATE_NAME.to_owned(),
+        version: "1.0.0".to_owned(),
+        author: None,
+        description: Some(
+            "The standard look of SlotPilot with every value written out: a template for a \
+             theme of one's own."
+                .to_owned(),
+        ),
+        license: None,
+        theme: Some(theme::standard_theme()),
+    };
+    let json = manifest.to_json().into_bytes();
+    zip_files(
+        TEMPLATE_ID,
+        [(
+            MANIFEST_FILE.to_owned(),
+            Box::new(json.as_slice()) as Box<dyn Read>,
+        )],
+    )
 }
 
 fn too_much_unpacked() -> Invalid {

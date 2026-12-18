@@ -2436,6 +2436,14 @@ const de = {
     'Der WLAN-Name braucht 1 bis 32 Bytes, das Passwort 8 bis 63 Zeichen (oder keines für ein offenes Netz).',
   'api_error.invalid_signup_hours': 'Die Anmeldung öffnet für 1 bis 72 Stunden.',
   'api_error.no_wifi': 'Für die Anmeldung ist kein WLAN eingetragen.',
+  'api_error.extension_exists':
+    'Ein Paket mit dieser Kennung ist schon da. Ersetze es oder lösche es zuerst.',
+  'api_error.extension_invalid': 'Das Paket hält eine Regel des Paketformats nicht ein.',
+  'api_error.extension_kind_unsupported':
+    'Pakete dieser Art kann diese SlotPilot-Version nicht laden; nur Themes.',
+  'api_error.unknown_extension': 'Dieses Paket gibt es nicht (mehr).',
+  'api_error.builtin_theme':
+    'Eingebaute Themes lassen sich weder ändern noch löschen. Kopiere eines, um es zu ändern.',
   'api_error.run_under_way': 'Der Lauf ist noch in der Rennleitung; Strafen und Korrekturen dort.',
   'service.title': 'Dienst',
   'service.status': 'Status',

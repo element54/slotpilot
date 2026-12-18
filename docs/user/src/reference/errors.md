@@ -39,6 +39,10 @@ Each code with its HTTP status and what it means, in alphabetical order. Each op
 
 **400 Bad Request.** The request is not as expected: its body (e.g. not the expected JSON), a path or a query parameter.
 
+### builtin_theme
+
+**409 Conflict.** The standard theme and the themes built into SlotPilot can be neither changed nor deleted; copy one to change it.
+
 ### catalog_unavailable
 
 **502 Bad Gateway.** The Piper voice catalogue on the internet cannot be read.
@@ -78,6 +82,25 @@ Each code with its HTTP status and what it means, in alphabetical order. Each op
 ### evening_run_under_way
 
 **409 Conflict.** A run of the race evening is under way.
+
+### extension_exists
+
+**409 Conflict.** An extension package with this id is in the data folder already; upload it with `replace` to replace it.
+
+### extension_invalid
+
+**400 Bad Request.** The extension package breaks a rule of the package format. `reason` says which, as a word for programs, and `file` names the file of the package and `field` the value of the manifest, where known:
+
+- the archive: `not_a_zip`, `too_many_entries`, `unpacked_too_large`;
+- a file: `file_too_large`, `image_too_large`, `unsafe_path` (a path that leaves the package, or a link), `bad_path`, `duplicate_path` (two paths that differ only in case), `forbidden_file` (a type no package may hold, such as `.js`), `type_mismatch` (content that does not fit the extension), `unreadable`;
+- the manifest: `no_manifest`, `bad_manifest`, `wrong_format`, `api_too_new` (made for a newer SlotPilot), `kind_unsupported`, `bad_id`, `id_mismatch`, `reserved_id` (an id that belongs to SlotPilot, such as `standard` or one starting with `slotpilot-`);
+- the theme: `unknown_value`, `bad_color` (colours only in hex), `bad_family`, `unknown_family`, `bad_value`, `missing_file`, `wrong_file_kind`.
+
+The same reasons are the `code` of a package's `problem` in the list of packages.
+
+### extension_kind_unsupported
+
+**400 Bad Request.** An extension package of a kind this version of SlotPilot does not load (`layout`, `plugin`, `certificate`).
 
 ### firmware_on_trial
 
@@ -430,6 +453,10 @@ Each code with its HTTP status and what it means, in alphabetical order. Each op
 ### unknown_evening_template
 
 **404 Not Found.** No evening template with that id.
+
+### unknown_extension
+
+**404 Not Found.** No extension package with that id in the data folder.
 
 ### unknown_lane
 

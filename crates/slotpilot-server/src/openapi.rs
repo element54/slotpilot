@@ -164,6 +164,8 @@ pub const DOCS_PATH: &str = "/api/docs";
         (name = "controller", description = "The OSRP device of the chosen track profile: what \
                                              it is, its settings, restarting it"),
         (name = "backup", description = "Backing up and restoring everything in one ZIP file"),
+        (name = "extensions", description = "Extension packages such as themes: uploaded, \
+                                             listed, exported and deleted, and their files"),
         (name = "service", description = "How the service runs, its last log lines, stopping \
                                           and restarting it"),
         (name = "settings", description = "Settings of the service: logins, the browser \
@@ -505,6 +507,7 @@ pub fn specification() -> serde_json::Value {
         crate::diag_api::routes().into_openapi(),
         crate::controller_api::routes().into_openapi(),
         crate::backup_api::routes().into_openapi(),
+        crate::extension_api::routes().into_openapi(),
         crate::service_api::routes().into_openapi(),
     ] {
         spec.merge(module);

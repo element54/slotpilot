@@ -32,7 +32,8 @@ use crate::api::{ApiError, ApiResult, ErrorCode, credential, same_origin, same_o
 use crate::auth::Auth;
 
 /// The endpoints anyone may read without a login, as route paths
-/// (`{…}` stands for one part of the path).
+/// (`{…}` stands for one part of the path, `{*…}` at the end for the
+/// rest of it, one part or more).
 const PUBLIC_READS: &[&str] = &[
     "/api/openapi.json",
     "/api/about",
@@ -80,6 +81,7 @@ const PUBLIC_READS: &[&str] = &[
     "/api/presets",
     "/api/presets/{slug}",
     "/api/preview/sample",
+    "/api/extensions/{id}/files/{*path}",
 ];
 
 /// How many web addresses may be allowed.
@@ -95,6 +97,10 @@ fn matches(pattern: &str, path: &str) -> bool {
     loop {
         match (wanted.next(), parts.next()) {
             (None, None) => return true,
+            // The rest of the path: one part or more, none of them empty.
+            (Some(want), Some(part)) if want.starts_with("{*") => {
+                return !part.is_empty() && parts.all(|part| !part.is_empty());
+            }
             (Some(want), Some(part)) if want.starts_with('{') && !part.is_empty() => {}
             (Some(want), Some(part)) if want == part => {}
             _ => return false,
@@ -423,6 +429,44 @@ mod tests {
         assert!(!matches("/api/results/{id}", "/api/results/abc/penalties"));
         assert!(!matches("/api/drivers/{id}/photo", "/api/drivers/7"));
         assert!(!matches("/api/run", "/api/runs"));
+    }
+
+    #[test]
+    fn matches_the_rest_of_a_path() {
+        let files = "/api/extensions/{id}/files/{*path}";
+        assert!(matches(files, "/api/extensions/club/files/logo.svg"));
+        assert!(matches(files, "/api/extensions/club/files/images/logo.svg"));
+        assert!(matches(files, "/api/extensions/club/files/a/b/c/d.woff2"));
+        assert!(!matches(files, "/api/extensions/club/files"));
+        assert!(!matches(files, "/api/extensions/club/files/"));
+        assert!(!matches(files, "/api/extensions/club/files/images/"));
+        assert!(!matches(files, "/api/extensions/club/files//logo.svg"));
+        assert!(!matches(files, "/api/extensions//files/logo.svg"));
+        assert!(!matches(files, "/api/extensions/club/export.zip"));
+    }
+
+    #[test]
+    fn the_files_of_extensions_are_public_but_not_the_packages() {
+        let read = |method: Method, path: &str| {
+            let request = Request::builder()
+                .method(method)
+                .uri(path)
+                .body(Body::empty())
+                .unwrap();
+            is_public_read(&request)
+        };
+        assert!(read(
+            Method::GET,
+            "/api/extensions/club/files/images/logo.svg"
+        ));
+        assert!(read(
+            Method::HEAD,
+            "/api/extensions/club/files/logo.svg?v=1"
+        ));
+        assert!(read(Method::OPTIONS, "/api/extensions/club/files/logo.svg"));
+        assert!(!read(Method::DELETE, "/api/extensions/club/files/logo.svg"));
+        assert!(!read(Method::GET, "/api/extensions"));
+        assert!(!read(Method::GET, "/api/extensions/club/export.zip"));
     }
 
     #[test]

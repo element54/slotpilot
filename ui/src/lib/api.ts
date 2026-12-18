@@ -213,6 +213,11 @@ const knownCodes: Record<ApiErrorCode, true> = {
   invalid_wifi: true,
   invalid_signup_hours: true,
   no_wifi: true,
+  extension_exists: true,
+  extension_invalid: true,
+  extension_kind_unsupported: true,
+  unknown_extension: true,
+  builtin_theme: true,
   too_large: true,
   not_found: true,
   method_not_allowed: true,
@@ -574,6 +579,27 @@ export type BackupFile = Schemas['BackupFile'];
 export type BackupNotice = Schemas['BackupNotice'];
 export type BackupFailureKind = Schemas['BackupFailureKind'];
 
+/** The extension packages in the data folder, with the version of the
+ * extension interface this SlotPilot loads. */
+export type ExtensionList = Schemas['ExtensionList'];
+/** An extension package; `problem` says why it is not loaded. */
+export type Extension = Schemas['Extension'];
+export type ExtensionProblem = Schemas['ExtensionProblem'];
+
+/** Where administrators download the package `id` as a ZIP archive (also
+ * a built-in theme, and `standard` as a template). */
+export function extensionExportUrl(id: string): string {
+  return `/api/extensions/${encodeURIComponent(id)}/export.zip`;
+}
+
+/** Where anyone reads the file `path` (e.g. `images/logo.svg`) of the
+ * package `id`; `version` makes the address change with the file. */
+export function extensionFileUrl(id: string, path: string, version?: string): string {
+  const parts = path.split('/').map(encodeURIComponent).join('/');
+  const url = `/api/extensions/${encodeURIComponent(id)}/files/${parts}`;
+  return version === undefined ? url : `${url}?v=${encodeURIComponent(version)}`;
+}
+
 /** How the service runs, for the service page. */
 export type ServiceStatus = Schemas['ServiceStatus'];
 
@@ -604,15 +630,26 @@ export function withDevice(
 }
 
 /** A refused request; `network` if the service could not be reached. */
+/** What a refusal says beyond its code, where it has it: the reason for
+ * programs (e.g. `forbidden_file` of `extension_invalid`), the file it is
+ * in and the field whose value is not taken. */
+export interface ProblemDetails {
+  reason?: string;
+  file?: string;
+  field?: string;
+}
+
 export class ApiError extends Error {
   readonly code: ApiErrorCode | 'network';
   /** With `too_many_attempts`: seconds until the next try. */
   readonly retryAfterS: number | undefined;
+  readonly details: ProblemDetails;
 
-  constructor(code: ApiErrorCode | 'network', retryAfterS?: number) {
+  constructor(code: ApiErrorCode | 'network', retryAfterS?: number, details: ProblemDetails = {}) {
     super(code);
     this.code = code;
     this.retryAfterS = retryAfterS;
+    this.details = details;
   }
 }
 
@@ -849,6 +886,28 @@ export class Api {
       headers: { 'Content-Type': 'application/zip' },
       body: file,
     });
+  }
+
+  /** The extension packages in the data folder (administrators). */
+  extensions(): Promise<ExtensionList> {
+    return this.#request('GET', '/api/extensions');
+  }
+
+  /** Uploads the package in the ZIP archive `file` (administrators); a
+   * package with the same id is refused with `extension_exists` unless
+   * `replace`. */
+  uploadExtension(file: Blob, replace = false): Promise<Extension> {
+    const query = replace ? '?replace=true' : '';
+    return this.#send('POST', `/api/extensions${query}`, {
+      headers: { 'Content-Type': 'application/zip' },
+      body: file,
+    });
+  }
+
+  /** Deletes the package `id` (administrators); a built-in theme is
+   * refused with `builtin_theme`. */
+  deleteExtension(id: string): Promise<void> {
+    return this.#request('DELETE', `/api/extensions/${encodeURIComponent(id)}`);
   }
 
   /** Automatic backups with the service's backup files (administrators). */
@@ -1702,9 +1761,21 @@ export class Api {
     }
     const refusal = (await response.json().catch(() => null)) as {
       retry_after_s?: unknown;
+      reason?: unknown;
+      file?: unknown;
+      field?: unknown;
     } | null;
     const retry = refusal?.retry_after_s;
-    throw new ApiError(problemCode(refusal), typeof retry === 'number' ? retry : undefined);
+    const details: ProblemDetails = {};
+    for (const key of ['reason', 'file', 'field'] as const) {
+      const value = refusal?.[key];
+      if (typeof value === 'string') details[key] = value;
+    }
+    throw new ApiError(
+      problemCode(refusal),
+      typeof retry === 'number' ? retry : undefined,
+      details,
+    );
   }
 }
 

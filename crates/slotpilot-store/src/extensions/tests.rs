@@ -1209,3 +1209,123 @@ fn every_reason_has_its_own_code() {
     codes.dedup();
     assert_eq!(codes.len(), Reason::ALL.len());
 }
+
+#[test]
+fn the_standard_exports_as_a_template_that_imports_under_a_free_id() {
+    let (_dir, extensions) = data_folder();
+    let exported = extensions.export(STANDARD_THEME).unwrap();
+    assert_eq!(
+        extensions.export(STANDARD_THEME).unwrap(),
+        exported,
+        "always the same"
+    );
+    let mut zip = ZipArchive::new(Cursor::new(&exported)).unwrap();
+    let names: Vec<String> = zip
+        .file_names()
+        .map(|name| name.unwrap().into_owned())
+        .collect();
+    assert_eq!(names, ["my-theme/extension.json"]);
+    assert_eq!(Extensions::export_name(STANDARD_THEME), "my-theme");
+    assert_eq!(Extensions::export_name("slotpilot-neon"), "neon");
+    assert_eq!(Extensions::export_name("club"), "club");
+    let mut text = String::new();
+    zip.by_name("my-theme/extension.json")
+        .unwrap()
+        .read_to_string(&mut text)
+        .unwrap();
+    let manifest = Manifest::from_json(&text).unwrap();
+    assert_eq!(manifest.id, "my-theme");
+    assert_eq!(manifest.name, "My theme");
+    assert_eq!(manifest.theme, Some(crate::theme::standard_theme()));
+
+    let imported = extensions.import(&exported, false).unwrap();
+    assert_eq!(imported.id, "my-theme");
+    assert!(imported.problem.is_none(), "{:?}", imported.problem);
+}
+
+/// Sets the time `path` was last changed to `when`.
+fn set_modified(path: &Path, when: std::time::SystemTime) {
+    File::options()
+        .write(true)
+        .open(path)
+        .unwrap()
+        .set_modified(when)
+        .unwrap();
+}
+
+#[test]
+fn a_package_unchanged_on_disk_is_not_checked_again() {
+    let (_dir, extensions) = data_folder();
+    copy_in(&extensions, "club", &theme_files("club"));
+    assert!(extensions.list().unwrap()[0].problem.is_none());
+    // The image broken with its size and time kept: only a check of its
+    // content would see it, and the package is not checked again.
+    let image = extensions.folder().join("club/images/track.png");
+    let modified = fs::metadata(&image).unwrap().modified().unwrap();
+    let size = fs::metadata(&image).unwrap().len() as usize;
+    fs::write(&image, vec![b'x'; size]).unwrap();
+    set_modified(&image, modified);
+    assert!(extensions.list().unwrap()[0].problem.is_none());
+    assert!(extensions.read("club").is_ok());
+    assert!(extensions.package_file("club", "images/logo.svg").is_ok());
+    // A copy shares what was checked.
+    assert!(extensions.clone().get("club").unwrap().problem.is_none());
+
+    // Changed at another time: checked again everywhere.
+    set_modified(&image, modified + Duration::from_secs(1));
+    let problem = extensions.list().unwrap()[0].problem.clone().unwrap();
+    assert_eq!(problem.reason, Reason::TypeMismatch);
+    assert!(extensions.read("club").is_err());
+    assert!(matches!(
+        extensions.package_file("club", "images/logo.svg"),
+        Err(ExtensionError::UnknownFile)
+    ));
+}
+
+#[test]
+fn every_change_to_a_package_is_seen_at_once() {
+    let (_dir, extensions) = data_folder();
+    copy_in(&extensions, "club", &theme_files("club"));
+    let ok = |extensions: &Extensions| extensions.get("club").unwrap().problem.is_none();
+    assert!(ok(&extensions));
+    // A file added deep inside.
+    copy_in(
+        &extensions,
+        "club",
+        &[("images/more/app.js".into(), b"x".to_vec())],
+    );
+    assert!(!ok(&extensions));
+    fs::remove_dir_all(extensions.folder().join("club/images/more")).unwrap();
+    assert!(ok(&extensions));
+    // A file the theme names taken away.
+    let logo = extensions.folder().join("club/images/logo.svg");
+    fs::remove_file(&logo).unwrap();
+    assert_eq!(
+        extensions.get("club").unwrap().problem.unwrap().reason,
+        Reason::MissingFile
+    );
+    fs::write(&logo, SVG_LOGO).unwrap();
+    assert!(ok(&extensions));
+    // The manifest changed with the same size.
+    let manifest = extensions.folder().join("club").join(MANIFEST_FILE);
+    let text = fs::read_to_string(&manifest).unwrap();
+    fs::write(&manifest, text.replace("Club colours", "Club colourz")).unwrap();
+    assert_eq!(
+        extensions.list().unwrap()[0].name.as_deref(),
+        Some("Club colourz")
+    );
+    // A package replaced and deleted.
+    extensions
+        .import(
+            &zip_of(&with_manifest("club", |m| m["name"] = json!("New"))),
+            true,
+        )
+        .unwrap();
+    assert_eq!(extensions.list().unwrap()[0].name.as_deref(), Some("New"));
+    extensions.delete("club").unwrap();
+    assert!(extensions.list().unwrap().is_empty());
+    assert!(matches!(
+        extensions.get("club"),
+        Err(ExtensionError::Unknown(_))
+    ));
+}

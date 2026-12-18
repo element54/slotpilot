@@ -462,7 +462,8 @@ async fn photo(State(state): State<RosterState>, Path(id): Path<i64>) -> Respons
 
 /// The policy an SVG photo is served with: it may draw and style itself,
 /// nothing else (no scripts, nothing loaded), also when opened on its own.
-const SVG_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox";
+pub(crate) const SVG_POLICY: &str =
+    "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox";
 
 /// A photo read (on a blocking thread) as the answer: the image with its
 /// type, cacheable since its address carries a version; an SVG image

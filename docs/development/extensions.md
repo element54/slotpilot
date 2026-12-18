@@ -174,6 +174,8 @@ The schema and the parser are kept in step by `crates/slotpilot-store/tests/sche
 
 Packages live in `extensions/<id>/` in the data folder, made at the first import. Each listing reads the folder again, so a package copied in by hand appears at once; packages are checked by the same rules wherever they come from (`check_package`, over a `PackageSource`: a folder or files held in memory).
 
+Checking a package reads all its files (the manifest parsed, every file's first bytes, the size of every image), so `Extensions` keeps the result of each with the package's stamp and uses it again while the stamp is the same: every entry below the folder, links not followed, with its kind, size and the time it was last changed, read without opening a file. Any file added, removed, renamed or written changes the stamp, so a package changed by hand is checked again at the next look; only a file written again with the same size within the same instant of the file system's clock would go unseen. `list`, `get`, `read` (so `themes`) and `package_file` go through it; a package deeper or larger than any package may be is checked every time (it has a problem anyway). Clones of an `Extensions` share what was checked, so the service holds one (`ExtensionState`) and every handler uses it; import and delete forget the package they change, and `list` forgets packages gone.
+
 - A package that breaks a rule is listed with its problem, `{reason, detail, file?, field?}` (`Invalid`), and not loaded; it can still be exported and deleted. That covers packages copied in by hand with forbidden files, links or paths against the rules, and those of kinds not supported.
 - Folders whose names start with a dot belong to the service and are never listed or backed up: an import unpacks into `.incoming-<random>/`, a replaced package waits in `.old-<id>-<random>/`, a deleted one in `.deleted-<id>-<random>/` until it is removed. `Extensions::remove_left_behind`, meant for the start, removes those older than ten minutes (as for profiles and backups), and first puts a package back whose replacement a crash cut off after the old one was moved aside.
 - Plain files at the top of `extensions/` are ignored.
@@ -202,7 +204,8 @@ The reasons, as `Reason::code` gives them: `not_a_zip`, `too_many_entries`, `unp
 ### Import, export, delete
 
 - `Extensions::import(archive, replace)` unpacks into `.incoming-<random>/`, reading the manifest first (so a package of an unsupported kind is told so, `ExtensionError::KindUnsupported`, whatever it holds), checks everything, then renames the folder into place. A package with the same id is replaced only with `replace` (`ExtensionError::Exists` otherwise): moved aside to `.old-<id>-<random>/`, the new one moved in, the old one removed; if moving in fails, the old one goes back. A refused import changes nothing.
-- `Extensions::export(id)` writes the package's files into a ZIP under one folder named after it, in the order of their paths, without times of their own, so the same package always gives the same archive and imports as it was.
+- `Extensions::export(id)` writes the package's files into a ZIP under one folder named after it, in the order of their paths, without times of their own, so the same package always gives the same archive and imports as it was. `Extensions::export_name(id)` is the id it is exported under.
+- The standard is no package, but `export("standard")` gives a template as `my-theme` ("My theme"): its manifest only, made afresh from `slotpilot.design-values.json` (`theme::standard_theme`), so it is never out of date. It sets every public colour with a base in both colour schemes, written in hex (`rgb(0 0 0 / 60%)` becomes `#00000099` by `theme::hex_color`, `var(--button-danger)` is followed to its value); `leader`, which has no base (the views decide), is left out. Of the fonts it sets only those whose base names the same bundled or generic family first in both areas: `numbers` (JetBrains Mono); `text` differs per area (system-ui in the interface, Inter in the display) and `headings` follows it, so both are left out. It imports without a problem.
 - `Extensions::delete(id)` moves the package aside at once and then removes it. The standard and the built-in themes are refused (`ExtensionError::Builtin`).
 - `Extensions::package_file(id, path)` gives a font or an image to serve: only of a package without a problem, only for a path by the rules above, only if no part of the way is a link and the file lies inside the package after `canonicalize`; SVG images sanitised. The manifest and texts are never served.
 
@@ -213,6 +216,25 @@ The errors (`ExtensionError`) map to the API's: `Invalid` (with its reason, file
 ### The write lock
 
 Everything that writes to `extensions/` (import, replace, delete, and later creating and changing themes) holds one lock for the whole folder (`extensions::write_lock`), so two writes run one after the other and never mix. Writes are rare, so a lock per package would only add work. The lock is not reentrant: code that holds it must not call another function that takes it. Reading takes no lock: a write moves whole folders by renaming, so a reader sees a package before or after it.
+
+### The HTTP API
+
+`extension_api.rs` serves the packages under `/api/extensions` (all `experimental`):
+
+| Endpoint | Role | What it does |
+| --- | --- | --- |
+| `GET /api/extensions` | administrator | `{api, extensions: [{id, kind, name, version, api, size_bytes, problem?: {code, detail, file?, field?}}]}`: the data folder only, sorted by id, without hidden folders and built-in themes; what a package with a problem does not say readably is `null`, its `problem.code` is the `Reason` |
+| `POST /api/extensions[?replace=true]` | administrator | the body is the ZIP archive (`application/zip`); 201 with the package as listed |
+| `GET /api/extensions/{id}/export.zip` | administrator | `Extensions::export`, named `<export_name>.zip`; also a built-in theme and `standard` |
+| `DELETE /api/extensions/{id}` | administrator | 204; a built-in theme or `standard` is `builtin_theme` |
+| `GET /api/extensions/{id}/files/{*path}` | none | a font or an image (`Extensions::package_file`) |
+
+- The writing endpoints come only from the service's own pages or with a token (`same_origin_only`). An upload checks the login before it reads the body, then refuses one whose `Content-Length` is over `MAX_ARCHIVE_BYTES` (20 MiB) unread, and counts the rest while it comes (`too_large` either way), as restoring a backup does.
+- `ExtensionError` maps to the codes as above; `Invalid` gives `extension_invalid` with `reason` (`Reason::code`), `detail`, `file` and `field` (the UI's texts per reason come with the extensions page). `UnknownFile` is `not_found`.
+- The files are public and in `PUBLIC_READS` (`cors.rs`), so pages of other sites may read them: its `matches()` takes a last `{*…}` for the rest of the path, one or more parts, none empty, and the pattern is the path exactly as utoipa writes it into the specification, `/api/extensions/{id}/files/{*path}`. Each answer has the type of the file's content (checked against its extension), `X-Content-Type-Options: nosniff` and `Cache-Control: public, max-age=86400`; the addresses a theme gives carry `?v=<version>`, which the endpoint ignores. An SVG image is sanitised on the way out and gets the policy of photos (`SVG_POLICY`). A package with a problem serves nothing; a path against the rules (`..`, also percent-encoded, which axum decodes before the store sees it), a link on the way or a file outside the package after `canonicalize` is `not_found`.
+- The service calls `Extensions::remove_left_behind()` at the start (`main.rs`), logging what it put back or removed.
+
+`ui/src/lib/api.ts` has `extensions()`, `uploadExtension(file, replace)`, `deleteExtension(id)`, `extensionExportUrl(id)` and `extensionFileUrl(id, path, version?)`; an `ApiError` keeps the problem's `reason`, `file` and `field` in `details`.
 
 ## Built-in themes
 
