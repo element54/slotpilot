@@ -15,9 +15,10 @@ use std::fs;
 use std::path::Path;
 
 use serde_json::Value;
+use slotpilot_store::certificates::CertificateChoice;
 use slotpilot_store::{
-    Appearance, CommandAction, Database, FalseStart, LightType, ProfileDir, RaceProfile,
-    RaceResult, Role, StartLight, StartMode, TrackProfile,
+    Appearance, CertificateDesign, CommandAction, Database, FalseStart, LightType, ProfileDir,
+    RaceProfile, RaceResult, Role, StartLight, StartMode, TrackProfile,
 };
 
 const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/a9736f8");
@@ -220,8 +221,54 @@ fn the_database_of_the_installed_version_migrates_and_reads() {
     assert_eq!(db.pending_signups().unwrap(), 0);
     // No theme was chosen: both areas look as they did.
     assert_eq!(db.appearance().unwrap(), Appearance::default());
+    // No certificate was printed: the classic design is offered first.
+    assert_eq!(
+        db.certificate_choice().unwrap(),
+        CertificateChoice::Builtin(CertificateDesign::Classic)
+    );
     drop(db);
     // And opens again as it is now.
     let db = Database::open(&path).unwrap();
     assert_eq!(db.drivers().unwrap().len(), 2);
+}
+
+/// The design of the certificates printed last, as the installed version
+/// keeps it: the design's name in the `certificate_design` setting. Each
+/// stays the design chosen, and the value stays as it was.
+#[test]
+fn the_certificate_design_the_installed_version_kept_stays_chosen() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("slotpilot.db");
+    fs::copy(Path::new(DATA).join("slotpilot.db"), &path).unwrap();
+    let keep = |name: &str| {
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        conn.execute(
+            "INSERT INTO settings (key, value) VALUES ('certificate_design', ?1)
+             ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+            [name],
+        )
+        .unwrap();
+    };
+    let kept = || -> String {
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        conn.query_row(
+            "SELECT value FROM settings WHERE key = 'certificate_design'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap()
+    };
+    for (name, design) in CertificateDesign::NAMES
+        .into_iter()
+        .zip(CertificateDesign::ALL)
+    {
+        keep(name);
+        let db = Database::open(&path).unwrap();
+        assert_eq!(
+            db.certificate_choice().unwrap(),
+            CertificateChoice::Builtin(design)
+        );
+        drop(db);
+        assert_eq!(kept(), name);
+    }
 }

@@ -12,6 +12,7 @@ use rusqlite::params;
 use serde::{Deserialize, Serialize};
 
 use crate::db::{Database, DbError};
+use crate::extensions::is_valid_id;
 use crate::results::ResultId;
 
 /// The longest text a certificate takes, in characters.
@@ -85,7 +86,7 @@ impl CertificateDesign {
     pub const NAMES: [&'static str; 5] = ["classic", "motorsport", "minimal", "retro", "kids"];
 
     /// As kept in the settings.
-    pub(crate) fn as_str(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         match self {
             CertificateDesign::Classic => "classic",
             CertificateDesign::Motorsport => "motorsport",
@@ -101,6 +102,65 @@ impl CertificateDesign {
         CertificateDesign::ALL
             .into_iter()
             .find(|design| design.as_str() == value)
+    }
+}
+
+/// The design certificates are printed in, as the `certificate_design`
+/// setting keeps it: one of those built into the UI, or a certificate
+/// design package of one's own, named by its id. A package of that kind
+/// never has the name of a design built in as its id, so the text kept is
+/// never ambiguous.
+///
+/// Reading it is the migration: a name kept by an older version is the
+/// design built in it names; nothing on disk is rewritten.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CertificateChoice {
+    /// A design built into the UI.
+    Builtin(CertificateDesign),
+    /// The id of a certificate design package of one's own. Whether it
+    /// still exists, or has a problem, is for the caller to find out.
+    Own(String),
+}
+
+impl Default for CertificateChoice {
+    /// The classic design, chosen until another one is.
+    fn default() -> Self {
+        CertificateChoice::Builtin(CertificateDesign::Classic)
+    }
+}
+
+impl From<CertificateDesign> for CertificateChoice {
+    fn from(design: CertificateDesign) -> Self {
+        CertificateChoice::Builtin(design)
+    }
+}
+
+impl CertificateChoice {
+    /// The choice `value` names: a design built in for one of
+    /// [`CertificateDesign::NAMES`], one's own for anything else of the
+    /// form of a package's id ([`is_valid_id`]); `None` for anything else.
+    pub fn parse(value: &str) -> Option<Self> {
+        if let Some(design) = CertificateDesign::from_str(value) {
+            Some(CertificateChoice::Builtin(design))
+        } else if is_valid_id(value) {
+            Some(CertificateChoice::Own(value.to_owned()))
+        } else {
+            None
+        }
+    }
+
+    /// The choice kept as `value` in the settings, as [`parse`](Self::parse)
+    /// reads it; the classic design for a value that names none.
+    pub fn from_setting(value: &str) -> Self {
+        CertificateChoice::parse(value).unwrap_or_default()
+    }
+
+    /// As kept in the settings: the design's name or the package's id.
+    pub fn as_setting(&self) -> &str {
+        match self {
+            CertificateChoice::Builtin(design) => design.as_str(),
+            CertificateChoice::Own(id) => id,
+        }
     }
 }
 
@@ -275,6 +335,73 @@ mod tests {
         assert!(long.fits());
         long.signature = "x".repeat(MAX_CERTIFICATE_TEXT_CHARS + 1);
         assert!(!long.fits());
+    }
+
+    #[test]
+    fn the_names_kept_by_older_versions_are_the_designs_built_in() {
+        for (name, design) in CertificateDesign::NAMES
+            .into_iter()
+            .zip(CertificateDesign::ALL)
+        {
+            let choice = CertificateChoice::from_setting(name);
+            assert_eq!(choice, CertificateChoice::Builtin(design));
+            assert_eq!(CertificateChoice::parse(name), Some(choice));
+        }
+    }
+
+    #[test]
+    fn an_id_names_a_design_of_ones_own() {
+        for id in ["club-frame", "2026", "a", &"x".repeat(40)] {
+            let own = CertificateChoice::Own(id.to_owned());
+            assert_eq!(CertificateChoice::from_setting(id), own);
+            assert_eq!(CertificateChoice::parse(id), Some(own));
+        }
+    }
+
+    #[test]
+    fn anything_else_is_the_classic_design() {
+        for value in [
+            "",
+            " ",
+            "Classic",
+            "classic ",
+            "Club frame",
+            "club_frame",
+            "-frame",
+            "ünicode",
+            &"x".repeat(41),
+        ] {
+            assert_eq!(CertificateChoice::parse(value), None, "{value:?}");
+            assert_eq!(
+                CertificateChoice::from_setting(value),
+                CertificateChoice::Builtin(CertificateDesign::Classic),
+                "{value:?}"
+            );
+        }
+        assert_eq!(
+            CertificateChoice::default(),
+            CertificateChoice::Builtin(CertificateDesign::Classic)
+        );
+    }
+
+    #[test]
+    fn a_choice_is_kept_as_it_reads() {
+        let mut choices: Vec<CertificateChoice> = CertificateDesign::ALL
+            .into_iter()
+            .map(CertificateChoice::from)
+            .collect();
+        choices.push(CertificateChoice::Own("club-frame".to_owned()));
+        for choice in choices {
+            assert_eq!(CertificateChoice::from_setting(choice.as_setting()), choice);
+        }
+        assert_eq!(
+            CertificateChoice::Own("club-frame".to_owned()).as_setting(),
+            "club-frame"
+        );
+        assert_eq!(
+            CertificateChoice::Builtin(CertificateDesign::Kids).as_setting(),
+            "kids"
+        );
     }
 
     #[test]

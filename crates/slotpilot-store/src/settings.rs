@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use slotpilot_core::DEFAULT_OUTLIER_PERCENT;
 
-use crate::certificates::CertificateDesign;
+use crate::certificates::{CertificateChoice, CertificateDesign};
 use crate::db::{Database, DbError};
 use crate::extensions::{STANDARD_THEME, is_valid_id};
 
@@ -301,6 +301,23 @@ impl Database {
         self.set_setting(CERTIFICATE_DESIGN_KEY, design.as_str())
     }
 
+    /// The design of certificates chosen last, offered first: one built
+    /// in or one of one's own. The classic design until one is chosen,
+    /// also for a database from before designs of one's own, or if what is
+    /// kept names none. Whether a design of one's own still exists is for
+    /// the caller to find out.
+    pub fn certificate_choice(&self) -> Result<CertificateChoice, DbError> {
+        Ok(self
+            .setting(CERTIFICATE_DESIGN_KEY)?
+            .map(|value| CertificateChoice::from_setting(&value))
+            .unwrap_or_default())
+    }
+
+    /// Keeps `choice` as the design of certificates chosen last.
+    pub fn set_certificate_choice(&mut self, choice: &CertificateChoice) -> Result<(), DbError> {
+        self.set_setting(CERTIFICATE_DESIGN_KEY, choice.as_setting())
+    }
+
     /// The theme chosen for each area; the standard in both until one is
     /// chosen, also for a database from before themes, or if what is
     /// stored cannot be read.
@@ -413,6 +430,59 @@ mod tests {
         assert_eq!(db.certificate_design().unwrap(), CertificateDesign::Retro);
         db.set_setting(CERTIFICATE_DESIGN_KEY, "baroque").unwrap();
         assert_eq!(db.certificate_design().unwrap(), CertificateDesign::Classic);
+    }
+
+    #[test]
+    fn the_certificate_choice_is_classic_until_one_is_chosen() {
+        let mut db = Database::open_in_memory().unwrap();
+        let classic = CertificateChoice::Builtin(CertificateDesign::Classic);
+        assert_eq!(db.certificate_choice().unwrap(), classic);
+        db.set_setting(CERTIFICATE_DESIGN_KEY, "").unwrap();
+        assert_eq!(db.certificate_choice().unwrap(), classic);
+        db.set_setting(CERTIFICATE_DESIGN_KEY, "Baroque!").unwrap();
+        assert_eq!(db.certificate_choice().unwrap(), classic);
+    }
+
+    #[test]
+    fn a_certificate_choice_reads_as_it_was_kept() {
+        let mut db = Database::open_in_memory().unwrap();
+        for choice in [
+            CertificateChoice::Builtin(CertificateDesign::Retro),
+            CertificateChoice::Own("club-frame".to_owned()),
+            CertificateChoice::Builtin(CertificateDesign::Kids),
+        ] {
+            db.set_certificate_choice(&choice).unwrap();
+            assert_eq!(db.certificate_choice().unwrap(), choice);
+        }
+    }
+
+    #[test]
+    fn a_design_kept_the_old_way_is_the_choice_built_in() {
+        let mut db = Database::open_in_memory().unwrap();
+        db.set_certificate_design(CertificateDesign::Minimal)
+            .unwrap();
+        assert_eq!(
+            db.certificate_choice().unwrap(),
+            CertificateChoice::Builtin(CertificateDesign::Minimal)
+        );
+        db.set_certificate_choice(&CertificateDesign::Motorsport.into())
+            .unwrap();
+        assert_eq!(
+            db.certificate_design().unwrap(),
+            CertificateDesign::Motorsport
+        );
+    }
+
+    /// What older versions do, whose code reads the setting as
+    /// `certificate_design` does: a design of one's own is one they do not
+    /// know, so they offer the classic one; the value kept stays.
+    #[test]
+    fn a_design_of_ones_own_is_classic_to_older_versions() {
+        let mut db = Database::open_in_memory().unwrap();
+        let own = CertificateChoice::Own("club-frame".to_owned());
+        db.set_certificate_choice(&own).unwrap();
+        assert_eq!(db.certificate_design().unwrap(), CertificateDesign::Classic);
+        assert_eq!(db.certificate_choice().unwrap(), own);
     }
 
     #[test]
