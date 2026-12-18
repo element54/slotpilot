@@ -1,8 +1,8 @@
 # Certificate designs
 
-In short: certificate designs of your own are managed under **Admin** → **Extensions**, on the **Certificates** tab. Upload one as a ZIP file there, export it to share it, and choose it when you print certificates, beside the five designs that come with SlotPilot.
+In short: certificate designs of your own are managed under **Admin** → **Extensions**, on the **Certificates** tab. Make one there in the editor, by dragging fields on the page, or upload one as a ZIP file; export it to share it, and choose it when you print certificates, beside the five designs that come with SlotPilot.
 
-This page shows the tab, how designs come and go, and how a design is chosen for printing. What a design may hold, so that you can write one by hand, is in [Certificate format](../reference/certificate-format.md).
+This page shows the tab, the editor, how designs come and go, and how a design is chosen for printing. What a design may hold, so that you can write one by hand, is in [Certificate format](../reference/certificate-format.md).
 
 ## What a certificate design is
 
@@ -25,9 +25,78 @@ The list shows every design of your own:
 - **Version**;
 - **Used**: **Chosen** for the design certificates are printed with;
 - **State**: for a design with a problem, what is wrong and in which file or value (the same texts as for any package; see [extension_invalid](../reference/errors.md#extension_invalid)). Such a design cannot be chosen or printed until you fix it;
-- the buttons: export the design and delete it.
+- the buttons: edit the design and copy it (both not for a design with a problem), export it and delete it.
+
+**New design** above the list opens the editor on a new design (see [Making a design](#making-a-design)).
 
 **Preview** beside the list shows one design as it is printed, made small, with sample data: the winner of a race with a driver's photo and a car's image as neutral pictures, and the logo a certificate would show (see [Designs](../race-control/records-statistics-certificates.md#designs)). Pick the design to show under **Design**; at first it is the chosen one. Designs with a problem cannot be shown.
+
+## Making a design
+
+**New design** opens the editor on a starter layout: an upright page with the logo, the title "Certificate", the event, the place, the name, the drivers, the car, the values, the location and date, and the signature, each where it fits. The five designs that come with SlotPilot are part of the program and cannot be copied; a design of your own can (the copy button in its row, named "… (copy)"), and changed (the edit button).
+
+![The certificate design editor: on the left the page across with its frame, title, photos, place, name, values and sponsor, the name field selected with its handles; below it the sample data; on the right the name, the tabs Fields, Page and Fonts, the list of fields and the form of the name field.](../images/operations/certificate-editor.png)
+
+On the left is the page as it will be printed, with sample data; on the right the form: the design's **Name** and three tabs, **Fields**, **Page** and **Fonts**. Nothing is kept until you click **Save**; leaving with changes not saved asks first.
+
+### Fields on the page
+
+Each field has a dashed frame on the page. Click a field to select it: its frame turns solid and gets eight handles.
+
+- **Drag** a field to move it, or a handle to change its size. Fields snap to a 1 mm grid; hold **Alt** while dragging to place them freely, to a tenth of a mm. A field always stays on the page and at least 1 mm wide and high.
+- With the keyboard, **Tab** goes from field to field, the **arrow keys** move the selected field by 1 mm (by 10 mm with **Shift**), **Delete** removes it and **Escape** lets go of it (and puts a field back while it is being dragged).
+- A large field on top can hide smaller ones below it on the page. Select those in the list of fields, or reach them with Tab.
+- Some systems use Alt-dragging to move windows. Type the exact values in the field's form instead.
+
+### The list of fields and their form
+
+The tab **Fields** lists the fields in the order they are drawn: a field further down lies on top of the ones above it. Each row selects its field and has buttons to move it up or down and to remove it. Below the list, choose a **Kind of field** and click **Add field**; it appears in the middle of the page. For an image, **Add image** asks for the picture first. A design has at most 60 fields.
+
+The form below shows the field selected:
+
+- **Kind**: what the field shows (a free text, the place, the name, the drivers of a team, the car, the run, the event, the location, the date, the signature, the values of the run; or a picture: the logo, the driver's photo, the car's image or an image of the design). Changing the kind keeps the field's place and the look of its text.
+- **Place and size** in mm from the page's top left corner.
+- For a text: the text of a free text field (line breaks are kept), the **Font** with its **Weight** (400 regular, 700 bold) and **Style**, the **Size** and the **Smallest size** in pt, the **Colour** and the **Alignment**. A text too long for its field gets smaller down to the smallest size, then wraps; what still does not fit runs out of the field at the bottom and is never cut off. The values also have their **Layout** (side by side, or one below the other) and the size and colour of their labels, the signature the colour of its line.
+- For a picture: **How the image fills the field**: whole, with margins where its shape differs, or filling the field with the edges cut off. An image of the design also has its file.
+
+Some fields can be empty on a certificate, such as the drivers for a single driver or a missing photo; the field keeps its place anyway, so plan the page with that in mind.
+
+### Page, paper, background and logo
+
+The tab **Page** has:
+
+- **Upright or across**. Fields that would no longer fit are pulled back onto the page.
+- **Paper colour**, under the background image; white by default.
+- **Background image**, which covers the whole page.
+- **Logo of the design**: the **Logo** field shows it instead of the logo for printouts or the track logo (see [Designs](../race-control/records-statistics-certificates.md#designs)).
+
+### Fonts and licences
+
+The texts can use the fonts that come with SlotPilot (Inter, Noto Serif Display, Tangerine, Roboto, Roboto Condensed, Fraunces, Jost, JetBrains Mono) and the generic families. For a font of your own, click **Font from a file** in a text field's form, or **Add font file** on the tab **Fonts**: the font is named after its file (WOFF2, WOFF, TTF or OTF, at most 5 MB each) and can then be chosen for every text. On the tab **Fonts** each file can say which **Weights** it covers (one, as `400`, or a range, as `100 900`) and its **Style**, and further files can be added to a font, say its bold. A design has at most 8 fonts of its own.
+
+The font files travel with the design when it is exported. Use only fonts whose licence lets you print with them and pass them on, such as fonts under the SIL Open Font License; a font installed on your computer may not allow that.
+
+### Sample data and warnings
+
+Below the page, **Sample data** chooses what the page shows: the certificate of a race, of a series or of a race evening, for a single driver or a team (**A team**), and with **A long name**, to see how a long name gets smaller and wraps. The values are those a certificate of that kind lists; the driver's photo and the car's image are grey placeholders.
+
+Below the page the editor warns of:
+
+- a text that runs out of its field with the sample data; the field is also marked red on the page and in the list. Make the field larger or its smallest size smaller.
+- a text with little contrast to the paper colour, while the design has no background image.
+
+The warnings do not keep you from saving.
+
+### Saving
+
+**Save** checks the design first: a value out of range, a colour that is no colour or an empty name is marked at its field, and the tab and field with the first problem open. Then the design is made (for a new design or a copy), its new images and fonts are uploaded, and the design is saved. If SlotPilot still refuses something, the reason shows at the field it concerns, and above the page.
+
+### Tips for images
+
+- A background covers the whole A4 page. An SVG drawing stays sharp at any size and is small; it is cleaned of anything but drawing when uploaded. For a photo, a JPEG or WebP of about 3508 × 2480 pixels (A4 across at 300 dpi; 2480 × 3508 upright) is plenty. Images may be at most 10 MB.
+- Keep images no larger than needed: a large background makes printing slow on some printers.
+- For logos and sponsors, an SVG or a PNG with a transparent background fits any paper colour.
+- Leave the edge of the page free of important content; many printers cannot print right to the edge.
 
 ## Importing and exporting
 

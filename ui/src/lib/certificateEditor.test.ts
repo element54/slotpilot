@@ -11,6 +11,16 @@ import { translate, type Language, type MessageKey, type Params } from './i18n';
 import {
   HANDLES,
   addField,
+  addImageField,
+  copyName,
+  editorField,
+  fieldForm,
+  fieldName,
+  fieldValue,
+  formKeyOf,
+  lowContrastFields,
+  setFontFile,
+  withFieldValue,
   addFontFile,
   canAddField,
   designChange,
@@ -841,5 +851,172 @@ describe('where a refusal is', () => {
     expect(refusalPlace(new ApiError('unknown_certificate_design'), draft(), t)).toBeNull();
     expect(refusalPlace(new Error('x'), draft(), t)).toBeNull();
     expect(refusalPlace(invalid({ reason: 'bad_value' }), draft(), t)).toBeNull();
+  });
+});
+
+describe('the editor’s form', () => {
+  const draft = () => draftFrom(clubFrame(), 'Club');
+  const keysOf = (field: CertificateField, page: 'portrait' | 'landscape' = 'landscape') =>
+    fieldForm(field, page, ['Club Serif'], t).map((group) => [
+      group.key,
+      group.fields.map((each) => each.key),
+    ]);
+
+  it('names a copy and a field', () => {
+    expect(copyName(t, 'Club frame')).toBe('Club frame (copy)');
+    expect(copyName(tIn('de'), 'Club frame')).toBe('Club frame (Kopie)');
+    const [text, name] = clubFrame().design.fields;
+    expect(fieldName(name, t)).toBe('Name');
+    expect(fieldName(text, t)).toBe('Text “Certificate”');
+    expect(fieldName({ ...text, text: 'y'.repeat(50) } as CertificateField, t)).toContain(
+      `“${'y'.repeat(40)}…”`,
+    );
+  });
+
+  it('adds a text field with a text in the UI’s language', () => {
+    expect(editorField('text', 'portrait', t)).toMatchObject({ kind: 'text', text: 'Your text' });
+    expect(editorField('text', 'portrait', tIn('de'))).toMatchObject({ text: 'Ihr Text' });
+    expect(editorField('car', 'portrait', t)).toEqual(newField('car', 'portrait'));
+  });
+
+  it('adds an image field with the image chosen, on top', () => {
+    const urls = objectUrls();
+    const image = new File(['png'], 'Sponsor Logo.png', { type: 'image/png' });
+    const next = addImageField(draft(), image, urls);
+    expect(next.design.fields).toHaveLength(4);
+    expect(next.design.fields[3]).toMatchObject({ kind: 'image', file: 'images/sponsor-logo.png' });
+    expect(next.added['images/sponsor-logo.png']).toEqual({
+      file: image,
+      url: 'blob:http://localhost/1',
+    });
+    const text = new File(['x'], 'notes.txt', { type: 'text/plain' });
+    const same = draft();
+    expect(addImageField(same, text, urls)).toBe(same);
+    let full = draft();
+    while (canAddField(full.design)) {
+      full = { ...full, design: addField(full.design, newField('car', 'landscape')) };
+    }
+    expect(addImageField(full, image, urls)).toBe(full);
+  });
+
+  it('describes the values of each kind of field', () => {
+    const [text, name, image] = clubFrame().design.fields;
+    expect(keysOf(text)).toEqual([
+      ['frame', ['x', 'y', 'width', 'height']],
+      ['text', ['text', 'family', 'weight', 'style', 'size', 'min_size', 'color', 'align']],
+    ]);
+    expect(keysOf(name)[1]).toEqual([
+      'text',
+      ['family', 'weight', 'style', 'size', 'min_size', 'color', 'align'],
+    ]);
+    expect(keysOf(newField('values', 'landscape'))[2]).toEqual([
+      'values',
+      ['layout', 'label_size', 'label_color'],
+    ]);
+    expect(keysOf(newField('signature', 'landscape'))[2]).toEqual(['line', ['line_color']]);
+    expect(keysOf(image)).toEqual([
+      ['frame', ['x', 'y', 'width', 'height']],
+      ['image', ['file', 'fit']],
+    ]);
+    expect(keysOf(newField('logo', 'landscape'))[1]).toEqual(['image', ['fit']]);
+  });
+
+  it('keeps the frame on the page and the sizes within the rules', () => {
+    const [text] = clubFrame().design.fields;
+    const fields = (page: 'portrait' | 'landscape') =>
+      Object.fromEntries(
+        fieldForm(text, page, [], t)
+          .flatMap((group) => group.fields)
+          .map((each) => [each.key, each]),
+      );
+    expect(fields('landscape').x).toMatchObject({ type: 'number', min: 0, max: 296, step: 0.1 });
+    expect(fields('portrait').x).toMatchObject({ max: 209 });
+    expect(fields('portrait').height).toMatchObject({ min: 1, max: 297, step: 0.1 });
+    expect(fields('portrait').size).toMatchObject({ min: 4, max: 200, step: 0.1, required: true });
+    expect(fields('portrait').weight).toMatchObject({ min: 1, max: 1000, step: 1 });
+    expect(fields('portrait').text).toMatchObject({
+      type: 'text',
+      max_length: 500,
+      required: true,
+    });
+    expect(fields('portrait').x.label).toBe('From the left');
+  });
+
+  it('offers the design’s own fonts, the bundled and the generic ones', () => {
+    const [text] = clubFrame().design.fields;
+    const family = (families: string[], field = text) =>
+      fieldForm(field, 'landscape', families, t)[1].fields.find((each) => each.key === 'family');
+    const options = (family(['Club Serif']) as { options: { value: string; label: string }[] })
+      .options;
+    expect(options[0]).toEqual({ value: 'Club Serif', label: 'Club Serif (own font)' });
+    expect(options.map((option) => option.value)).toEqual(
+      expect.arrayContaining(['Inter', 'Noto Serif Display', 'serif', 'sans-serif']),
+    );
+    // A family no longer there still shows, so the problem can be seen.
+    const gone = { ...text, font: { ...textStyle.font, family: 'Gone' } } as CertificateField;
+    const kept = (family([], gone) as { options: { value: string }[] }).options;
+    expect(kept.map((option) => option.value)).toContain('Gone');
+  });
+
+  it('reads and changes a field’s values by the form’s keys', () => {
+    const [text, , image] = clubFrame().design.fields;
+    expect(fieldValue(text, 'x')).toBe(20);
+    expect(fieldValue(text, 'family')).toBe('Inter');
+    expect(fieldValue(text, 'weight')).toBe(400);
+    expect(fieldValue(text, 'style')).toBe('normal');
+    expect(fieldValue(text, 'text')).toBe('Certificate');
+    expect(fieldValue(image, 'file')).toBe('images/sponsor.png');
+    expect(fieldValue(image, 'size')).toBeNull();
+
+    expect(withFieldValue(text, 'width', 100)).toMatchObject({ width: 100, x: 20 });
+    expect(withFieldValue(text, 'family', 'Club Serif')).toMatchObject({
+      font: { family: 'Club Serif', weight: 400, style: 'normal' },
+    });
+    expect(withFieldValue(text, 'weight', 700)).toMatchObject({ font: { weight: 700 } });
+    expect(withFieldValue(text, 'style', 'italic')).toMatchObject({ font: { style: 'italic' } });
+    expect(withFieldValue(text, 'align', 'left')).toMatchObject({ align: 'left' });
+    // Values the kind has not are left alone.
+    expect(withFieldValue(image, 'size', 12)).toBe(image);
+    const name = clubFrame().design.fields[1];
+    expect(withFieldValue(name, 'text', 'x')).toBe(name);
+    expect(text.x).toBe(20);
+  });
+
+  it('shows a problem of a field’s font at its family', () => {
+    expect(formKeyOf('font')).toBe('family');
+    expect(formKeyOf('x')).toBe('x');
+    expect(formKeyOf(null)).toBeNull();
+  });
+
+  it('changes the weight and style of a font file of its own', () => {
+    const changed = setFontFile(draft(), 'Club Serif', 0, { weight: '700', style: 'italic' });
+    expect(changed.design.fonts[0].files[0]).toEqual({
+      file: 'fonts/club-serif.woff2',
+      weight: '700',
+      style: 'italic',
+    });
+    const cleared = setFontFile(draft(), 'Club Serif', 0, { weight: '' });
+    expect(cleared.design.fonts[0].files[0]).toEqual({
+      file: 'fonts/club-serif.woff2',
+      style: 'normal',
+    });
+    expect(draft().design.fonts[0].files[0].weight).toBe('400 700');
+  });
+
+  it('finds texts with little contrast to the paper, without a background', () => {
+    const design = clubFrame().design;
+    const pale = replaceField(design, 1, {
+      ...design.fields[1],
+      color: '#eeeeee',
+    } as CertificateField);
+    expect(lowContrastFields(pale)).toEqual([]);
+    const { background: _, ...plain } = pale;
+    expect(lowContrastFields(plain)).toEqual([1]);
+    const values = {
+      ...newField('values', 'landscape'),
+      label_color: '#f0f0f0',
+    } as CertificateField;
+    expect(lowContrastFields({ ...plain, fields: [values] })).toEqual([0]);
+    expect(lowContrastFields({ ...plain, paper: '#000000', fields: [values] })).toEqual([0]);
   });
 });

@@ -125,6 +125,8 @@ At first places 1 to 3 are ticked (1 to 4 in a tournament bracket), without disq
 
 Five designs are built in: **Classic**, **Motorsport**, **Minimal**, **Retro** and **Kids**. After them come your club's own certificate designs, sorted by name: extension packages uploaded on **Admin** → **Extensions**, tab **Certificates** (see [Certificate designs](../operations/certificate-designs.md) and the [Certificate format](../reference/certificate-format.md)). Each design shows a small preview: upright, or on its side for a design of your own in landscape. Pointing at the preview of a design of your own tells which it is. A design of your own with a problem is not offered.
 
+![The certificates of a race printed in a design of the club's own, across, with the design chosen among the previews of the five built-in designs.](../images/race-control/certificates-own.png)
+
 SlotPilot remembers the design race control chose last and offers it first next time. If that was a design of your own that has since been deleted or has a problem, **Classic** is offered instead; once the design is back and fine, it is offered first again.
 
 Pictures on a certificate:

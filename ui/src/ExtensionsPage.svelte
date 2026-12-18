@@ -4,9 +4,10 @@
   // load ("Other packages", with export and delete), and a tab per kind of
   // extension it loads, named in the path: the themes (ThemesTab.svelte),
   // whose editor (ThemeEditor.svelte) the path opens in the page's place,
-  // and the certificate designs (CertificatesTab.svelte), which have no
-  // editor yet: a path to one shows their list. The logic is in
+  // and the certificate designs (CertificatesTab.svelte), whose editor
+  // (CertificateEditor.svelte) the path opens the same way. The logic is in
   // lib/extensions.ts.
+  import CertificateEditor from './CertificateEditor.svelte';
   import CertificatesTab from './CertificatesTab.svelte';
   import DeleteButton from './DeleteButton.svelte';
   import FilePicker from './FilePicker.svelte';
@@ -97,12 +98,6 @@
     chosenCertificateDesign = printed.design;
   }, failed);
 
-  $effect(() => {
-    // The certificate designs have no forms yet: a path to one shows
-    // their list.
-    if (editor !== null && tab === 'certificates') onclose();
-  });
-
   void lists.change();
 
   function outcomeText(outcome: UploadOutcome): string {
@@ -155,6 +150,18 @@
     {language}
     {editor}
     {track}
+    {change}
+    {failed}
+    onerror={(text) => (lists.error = text)}
+    notify={(text) => (lists.notice = text)}
+    onback={onclose}
+  />
+{:else if editor !== null && tab === 'certificates'}
+  <CertificateEditor
+    {api}
+    {t}
+    {language}
+    {editor}
     {change}
     {failed}
     onerror={(text) => (lists.error = text)}
@@ -269,6 +276,7 @@
             {change}
             notify={(text) => (lists.notice = text)}
             onexport={exportPackage}
+            {onopen}
           />
         {/if}
       </div>

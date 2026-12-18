@@ -28,13 +28,26 @@ import {
 } from './api';
 import { statsOf, seriesCertificatesOf, type Certificate } from './certificates';
 import { eveningCertificatesOf, sectionTitle } from './evening';
+import { bundledFonts } from './bundledFonts';
+import { contrastRatio, MIN_CONTRAST } from './contrast';
 import { reasonOnlyText } from './extensions';
+import {
+  GENERIC_FONT_FAMILIES,
+  IMAGE_ACCEPT,
+  THEME_IMAGE_BYTES,
+  type DescribedField,
+  type DescribedGroup,
+} from './form/described';
 import { formatDate, formatNumber } from './format';
 import type { Reason } from './appearance/validate';
 import {
   MAX_FIELDS,
+  MAX_TEXT_CHARS,
+  MAX_TEXT_SIZE,
   MIN_FIELD_EDGE,
+  MIN_TEXT_SIZE,
   certificateProblems,
+  fieldKeys,
   defaultMinSize,
   isTextKind,
   pageSize,
@@ -705,13 +718,7 @@ const LABEL_TEXT = 40;
 /** A field's accessible name: its kind (a text field with the start of
  * its text), where it is and how large, in mm in `language`. */
 export function frameLabel(field: CertificateField, t: Translate, language: Language): string {
-  let name = t(`certificate.field.${field.kind}` as MessageKey);
-  if (field.kind === 'text') {
-    const text = field.text.replace(/\s+/g, ' ').trim();
-    const shown =
-      [...text].length > LABEL_TEXT ? `${[...text].slice(0, LABEL_TEXT).join('')}…` : text;
-    name = t('certificate.canvas.text_field', { text: shown });
-  }
+  const name = fieldName(field, t);
   const mm = (value: number) => formatNumber(value, language, 1, { upTo: true, grouping: false });
   return t('certificate.canvas.field', {
     name,
@@ -720,6 +727,18 @@ export function frameLabel(field: CertificateField, t: Translate, language: Lang
     width: mm(field.width),
     height: mm(field.height),
   });
+}
+
+/** A field's short name: its kind (`certificate.field.<kind>`), a text
+ * field with the start of its text. */
+export function fieldName(field: CertificateField, t: Translate): string {
+  if (field.kind !== 'text') return t(`certificate.field.${field.kind}` as MessageKey);
+  const text = String(field.text ?? '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const shown =
+    [...text].length > LABEL_TEXT ? `${[...text].slice(0, LABEL_TEXT).join('')}…` : text;
+  return t('certificate.canvas.text_field', { text: shown });
 }
 
 /** `frame` kept on a `page` page: no wider or higher than it, pushed back
@@ -1047,4 +1066,264 @@ export function draftProblems(draft: CertificateDraft): DraftProblem[] {
     if (place !== null) problems.push({ place, reason: problem.reason });
   }
   return problems;
+}
+
+// ---- the editor's form ----
+
+/** The name of a copy of the design `name`. */
+export function copyName(t: Translate, name: string): string {
+  return t('certificate_designs.editor.copy_name', { name });
+}
+
+/** A new field of `kind` as the editor adds it: `newField`, a text field
+ * with a text in the UI language. */
+export function editorField(
+  kind: CertificateFieldKind,
+  page: CertificatePage,
+  t: Translate,
+): CertificateField {
+  return kind === 'text'
+    ? newField(kind, page, { text: t('certificate_designs.editor.new_text') })
+    : newField(kind, page);
+}
+
+/** The draft with a new field of the kind `image` on top that shows
+ * `image` (`setFieldImage`); unchanged for a file that is no image or a
+ * design with as many fields as it may have. */
+export function addImageField(
+  draft: CertificateDraft,
+  image: Blob,
+  objectUrl: ObjectUrl = objectUrlOf,
+): CertificateDraft {
+  if (!canAddField(draft.design) || extensionOf(image, 'image') === null) return draft;
+  const field = newField('image', draft.design.page, { file: '' });
+  const added = { ...draft, design: addField(draft.design, field) };
+  return setFieldImage(added, added.design.fields.length - 1, image, objectUrl);
+}
+
+/** The draft with the file `index` of its own font `family` covering
+ * `weight` (empty: not given) and in `style`. */
+export function setFontFile(
+  draft: CertificateDraft,
+  family: string,
+  index: number,
+  change: { weight?: string; style?: 'normal' | 'italic' },
+): CertificateDraft {
+  const fonts = draft.design.fonts.map((font) => {
+    if (font.family !== family) return font;
+    const files = font.files.map((file, at) => {
+      if (at !== index) return file;
+      const next = { ...file, ...change };
+      if (next.weight !== undefined && next.weight.trim() === '') delete next.weight;
+      return next;
+    });
+    return { ...font, files };
+  });
+  return { ...draft, design: { ...draft.design, fonts } };
+}
+
+/** A value of a field as the editor's form names it: its frame, text and
+ * image, the parts of its font (`family`, `weight`, `style`) and the
+ * rest of its look. */
+export type FieldFormKey =
+  | 'x'
+  | 'y'
+  | 'width'
+  | 'height'
+  | 'text'
+  | 'file'
+  | 'family'
+  | 'weight'
+  | 'style'
+  | 'size'
+  | 'min_size'
+  | 'color'
+  | 'align'
+  | 'layout'
+  | 'label_size'
+  | 'label_color'
+  | 'line_color'
+  | 'fit';
+
+const FONT_KEYS: readonly string[] = ['family', 'weight', 'style'];
+
+/**
+ * The form of a field on a `page` page, in groups (`frame`; `text`, with
+ * `values` or `line` for those kinds; or `image`), as descriptions for
+ * the form's components: the frame in mm on the page, the sizes in pt as
+ * the rules allow them, the font among the design's own `families`, the
+ * bundled and the generic ones (a family not among them stays offered,
+ * so its problem shows). Labels in the UI language.
+ */
+export function fieldForm(
+  field: CertificateField,
+  page: CertificatePage,
+  families: readonly string[],
+  t: Translate,
+): DescribedGroup[] {
+  const size = pageSize(page);
+  const label = (key: FieldFormKey) => t(`certificate_designs.editor.value.${key}` as MessageKey);
+  const help = (key: string) => t(`certificate_designs.editor.help.${key}` as MessageKey);
+  const option = (key: FieldFormKey, value: string) => ({
+    value,
+    label: t(`certificate_designs.editor.${key}.${value}` as MessageKey),
+  });
+  const number = (key: FieldFormKey, min: number, max: number, unit: string): DescribedField => ({
+    type: 'number',
+    key,
+    label: label(key),
+    min,
+    max,
+    step: 0.1,
+    unit,
+    required: true,
+  });
+  const color = (key: FieldFormKey): DescribedField => ({
+    type: 'color',
+    key,
+    label: label(key),
+    required: true,
+    default: '#000000',
+  });
+  const choice = (key: FieldFormKey, values: string[]): DescribedField => ({
+    type: 'choice',
+    key,
+    label: label(key),
+    required: true,
+    options: values.map((value) => option(key, value)),
+  });
+  const group = (key: string, fields: DescribedField[]): DescribedGroup => ({
+    type: 'group',
+    key,
+    label: t(`certificate_designs.editor.group.${key}` as MessageKey),
+    fields,
+  });
+  const groups = [
+    group('frame', [
+      number('x', 0, size.width - MIN_FIELD_EDGE, 'mm'),
+      number('y', 0, size.height - MIN_FIELD_EDGE, 'mm'),
+      number('width', MIN_FIELD_EDGE, size.width, 'mm'),
+      number('height', MIN_FIELD_EDGE, size.height, 'mm'),
+    ]),
+  ];
+  if (!isTextKind(field.kind)) {
+    const image: DescribedField[] =
+      field.kind === 'image'
+        ? [
+            {
+              type: 'image',
+              key: 'file',
+              label: label('file'),
+              required: true,
+              accept: IMAGE_ACCEPT,
+              max_bytes: THEME_IMAGE_BYTES,
+            },
+          ]
+        : [];
+    groups.push(group('image', [...image, choice('fit', ['contain', 'cover'])]));
+    return groups;
+  }
+  const own = families.map((family) => ({
+    value: family,
+    label: t('certificate_designs.editor.own_font', { family }),
+  }));
+  const offered = [
+    ...own,
+    ...bundledFonts.map((font) => ({ value: font.family, label: font.family })),
+    ...GENERIC_FONT_FAMILIES.map((family) => ({ value: family, label: family })),
+  ];
+  const current = fieldValue(field, 'family');
+  if (typeof current === 'string' && !offered.some((each) => each.value === current)) {
+    offered.unshift({ value: current, label: current });
+  }
+  const text: DescribedField[] = [];
+  if (field.kind === 'text') {
+    text.push({
+      type: 'text',
+      key: 'text',
+      label: label('text'),
+      required: true,
+      max_length: MAX_TEXT_CHARS,
+    });
+  }
+  text.push(
+    { type: 'choice', key: 'family', label: label('family'), required: true, options: offered },
+    {
+      type: 'number',
+      key: 'weight',
+      label: label('weight'),
+      help: help('weight'),
+      min: 1,
+      max: 1000,
+      step: 1,
+      required: true,
+    },
+    choice('style', ['normal', 'italic']),
+    number('size', MIN_TEXT_SIZE, MAX_TEXT_SIZE, 'pt'),
+    { ...number('min_size', MIN_TEXT_SIZE, MAX_TEXT_SIZE, 'pt'), help: help('min_size') },
+    color('color'),
+    choice('align', ['left', 'center', 'right']),
+  );
+  groups.push(group('text', text));
+  if (field.kind === 'values') {
+    groups.push(
+      group('values', [
+        choice('layout', ['row', 'column']),
+        number('label_size', MIN_TEXT_SIZE, MAX_TEXT_SIZE, 'pt'),
+        color('label_color'),
+      ]),
+    );
+  }
+  if (field.kind === 'signature') groups.push(group('line', [color('line_color')]));
+  return groups;
+}
+
+/** The value of `field` the form names `key`; `null` where it has none. */
+export function fieldValue(field: CertificateField, key: FieldFormKey): string | number | null {
+  const record = field as unknown as Record<string, unknown>;
+  const value = FONT_KEYS.includes(key)
+    ? (record.font as Record<string, unknown> | undefined)?.[key]
+    : record[key];
+  return typeof value === 'string' || typeof value === 'number' ? value : null;
+}
+
+/** `field` with the value the form names `key` set to `value` (as it is,
+ * so that the checks name what is wrong); the same field for a value its
+ * kind has not. */
+export function withFieldValue(
+  field: CertificateField,
+  key: FieldFormKey,
+  value: string | number | null,
+): CertificateField {
+  const keys = fieldKeys(field.kind);
+  if (FONT_KEYS.includes(key)) {
+    if (!keys.includes('font') || !('font' in field)) return field;
+    return { ...field, font: { ...field.font, [key]: value } } as CertificateField;
+  }
+  if (!keys.includes(key)) return field;
+  return { ...field, [key]: value } as CertificateField;
+}
+
+/** Where the form shows a problem at the field's value `key` (as
+ * `DesignPlace` names it): the font's at its family. */
+export function formKeyOf(key: string | null): string | null {
+  return key === 'font' ? 'family' : key;
+}
+
+/** The text fields whose text (or the labels of values) has less contrast
+ * to the paper than text should (`MIN_CONTRAST`); none with a background
+ * image, whose colours are not known here. */
+export function lowContrastFields(design: CertificateLayout): number[] {
+  if (design.background !== undefined) return [];
+  const low = (color: unknown) => {
+    if (typeof color !== 'string') return false;
+    const ratio = contrastRatio(color, design.paper);
+    return ratio !== null && ratio < MIN_CONTRAST;
+  };
+  return design.fields.flatMap((field, index) => {
+    if (!isTextKind(field.kind) || !('color' in field)) return [];
+    const colors: unknown[] = [field.color];
+    if (field.kind === 'values') colors.push(field.label_color);
+    return colors.some(low) ? [index] : [];
+  });
 }

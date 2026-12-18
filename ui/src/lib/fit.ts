@@ -42,9 +42,12 @@ export function fitPlan(natural: number, available: number, min: number, wrap: n
 }
 
 /** A Svelte action: shrinks the element's text to fit its width on one
- * line, or wraps it, measured again when fonts have loaded and when
- * `key` changes. The element's font size must come from its parent or a
- * stylesheet, since the action sets its own. */
+ * line, or wraps it, measured again when fonts have loaded, when `key`
+ * changes (once the page shows the new text: an action's update runs
+ * before the text inside it is updated) and when the element's width
+ * changes (a field resized in the certificate design editor). The
+ * element's font size must come from its parent or a stylesheet, since
+ * the action sets its own. */
 export function fit(node: HTMLElement, options: FitOptions = {}) {
   let current = options;
 
@@ -69,14 +72,27 @@ export function fit(node: HTMLElement, options: FitOptions = {}) {
   void fonts?.ready.then(measure);
   // A font of a design's own loads only once something uses it.
   fonts?.addEventListener?.('loadingdone', measure);
+  // Only a new width asks again: measuring changes the height itself.
+  let width = node.clientWidth;
+  const resized =
+    typeof ResizeObserver === 'undefined'
+      ? undefined
+      : new ResizeObserver(() => {
+          if (node.clientWidth === width) return;
+          width = node.clientWidth;
+          measure();
+        });
+  resized?.observe(node);
 
   return {
     update(next: FitOptions = {}) {
       current = next;
       measure();
+      void Promise.resolve().then(measure);
     },
     destroy() {
       fonts?.removeEventListener?.('loadingdone', measure);
+      resized?.disconnect();
     },
   };
 }

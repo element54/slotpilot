@@ -2405,7 +2405,8 @@ async function sampleCertificateDesign(api: APIRequestContext): Promise<string> 
 
 /** The certificates tab of the Extensions page: the sample design chosen
  * for certificates, beside a package of a kind this version does not load
- * and a design with a problem, with the preview of the sample design. */
+ * and a design with a problem, with the preview of the sample design; then
+ * the editor on the sample design and the certificates of a race in it. */
 async function certificateDesigns(
   camera: Camera,
   api: APIRequestContext,
@@ -2447,6 +2448,29 @@ async function certificateDesigns(
     'operations/extensions-certificates.png',
     'Admin → Extensions, the Certificates tab with the list of designs and the preview of one',
     { width: 1600, height: 1040 },
+  );
+  // The editor on the sample design, its name field selected.
+  await open(page, `/extensions/certificates/${id}/edit`);
+  await page.locator('.certificate-canvas .frame').first().waitFor();
+  await page.locator('.field-list .field-pick', { hasText: 'Name' }).click();
+  await sleep(1500);
+  await camera.shot(
+    page,
+    'operations/certificate-editor.png',
+    'Admin → Extensions → a certificate design edited, the page beside the field list and the form of the field selected',
+    { width: 1600, height: 1040 },
+  );
+  // The certificates of a race in the sample design, which is across.
+  const results = await call<{ id: number; kind: string }[]>(api, 'GET', '/api/results');
+  const race = results.find((result) => result.kind === 'race');
+  if (race === undefined) fail('No race was saved.');
+  await open(page, `/results/${race.id}/certificates`);
+  await page.locator('.sheet').first().waitFor();
+  await sleep(1500);
+  await camera.shot(
+    page,
+    'race-control/certificates-own.png',
+    'the certificates of a race in a design of the club’s own, across, chosen beside the built-in ones',
   );
   for (const each of [id, 'big-screen-layout', 'winter-cup']) {
     const deleted = await api.delete(`/api/extensions/${each}`);

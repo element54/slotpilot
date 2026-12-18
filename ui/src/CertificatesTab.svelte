@@ -2,10 +2,12 @@
   // The certificates tab of the extensions page: the certificate designs
   // of one's own (packages of the kind `certificate`) with their page,
   // version and problem, which one certificates are printed with, export
-  // and delete (asking first, and saying so for the design chosen), and
-  // beside the list a small preview of one design without a problem,
-  // drawn as printed (certificates/OwnDesign.svelte) with sample data and
-  // the logo a certificate would show. The logic is in lib/extensions.ts.
+  // and delete (asking first, and saying so for the design chosen), with
+  // buttons to make a design, and to copy and edit one without a problem
+  // (CertificateEditor.svelte, opened by the address); beside the list a
+  // small preview of one design without a problem, drawn as printed
+  // (certificates/OwnDesign.svelte) with sample data and the logo a
+  // certificate would show. The logic is in lib/extensions.ts.
   import DataTable from './DataTable.svelte';
   import DeleteButton from './DeleteButton.svelte';
   import IconButton from './IconButton.svelte';
@@ -28,8 +30,12 @@
   import type { Language, MessageKey, Params } from './lib/i18n';
   import { sampleCertificate } from './lib/certificateEditor';
   import { certificateLogo, loadPrintSettings } from './lib/printLogo';
+  import type { Editor } from './lib/menu';
   import type { Column } from './lib/table';
+  import Award from '@lucide/svelte/icons/award';
+  import Copy from '@lucide/svelte/icons/copy';
   import Download from '@lucide/svelte/icons/download';
+  import Pencil from '@lucide/svelte/icons/pencil';
 
   interface Props {
     api: Api;
@@ -48,9 +54,12 @@
     notify: (text: string) => void;
     /** Downloads a design as a package. */
     onexport: (id: string) => void;
+    /** Opens the editor: a new design, or one to edit or copy. */
+    onopen: (editor: Editor) => void;
   }
 
-  let { api, t, language, designs, chosen, loading, change, notify, onexport }: Props = $props();
+  let { api, t, language, designs, chosen, loading, change, notify, onexport, onopen }: Props =
+    $props();
 
   // The preview: the design picked, else the one chosen, else the first.
   let picked = $state<string | null>(null);
@@ -129,6 +138,17 @@
   {/if}
 </div>
 
+{#snippet tools()}
+  <button class="primary" onclick={() => onopen({ kind: 'new' })}>
+    <Award />{t('certificate_designs.new')}
+  </button>
+{/snippet}
+
+<svelte:head>
+  <!-- The bundled fonts certificates may use, as in the print view. -->
+  <link rel="stylesheet" href="/fonts/certificates.css" />
+</svelte:head>
+
 <div class="certificate-designs">
   <DataTable
     rows={designs}
@@ -138,6 +158,7 @@
     label={t('certificate_designs.list')}
     empty={t('certificate_designs.none')}
     {loading}
+    toolbar={tools}
   >
     {#snippet cell(design, column)}
       {#if column.id === 'name'}
@@ -158,6 +179,18 @@
         {/if}
       {:else}
         <div class="row-actions nowrap">
+          {#if !design.problem}
+            <IconButton
+              icon={Pencil}
+              label={t('certificate_designs.edit')}
+              onclick={() => onopen({ kind: 'edit', id: design.id })}
+            />
+            <IconButton
+              icon={Copy}
+              label={t('certificate_designs.copy')}
+              onclick={() => onopen({ kind: 'copy', id: design.id })}
+            />
+          {/if}
           <IconButton
             icon={Download}
             label={t('certificate_designs.export')}
