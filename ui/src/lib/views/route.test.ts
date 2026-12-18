@@ -16,6 +16,7 @@ import {
   type ViewSettings,
 } from './route';
 import { replayEntries, viewEntries } from './directory';
+import { builtinViewNames } from './viewIds';
 import { defaultSay } from './say';
 import { defaultTones } from './signals';
 import { stepDesign } from './switch';
@@ -33,6 +34,7 @@ const quiet = {
   slideshow: true,
   rain: true,
   ghost: 'off' as const,
+  options: {},
 };
 
 describe('parseLanes', () => {
@@ -203,6 +205,7 @@ describe('parseRoute', () => {
         slideshow: true,
         rain: true,
         ghost: 'off' as const,
+        options: {},
       },
     });
   });
@@ -424,6 +427,7 @@ describe('viewUrl', () => {
       slideshow: false,
       rain: false,
       ghost: 'record',
+      options: {},
     };
     const url = new URL(viewUrl(settings), 'http://track');
     expect(parseRoute(url.pathname, url.search)).toEqual({ page: 'view', settings });
@@ -495,6 +499,7 @@ describe('viewUrl', () => {
       slideshow: true,
       rain: true,
       ghost: 'off' as const,
+      options: {},
     };
     expect(viewUrl(sound)).toBe('/view/tv?sound=on');
     expect(viewUrl({ ...sound, say: [] })).toBe('/view/tv?sound=on&say=');
@@ -529,6 +534,7 @@ describe('presets', () => {
     slideshow: false,
     rain: false,
     ghost: 'run',
+    options: {},
   };
 
   it('links to a preset by its slug', () => {
@@ -588,6 +594,7 @@ describe('presets', () => {
       slideshow: true,
       rain: true,
       ghost: 'off' as const,
+      options: {},
     });
     expect(viewFromPreset(null).design).toBe('tv');
   });
@@ -648,6 +655,67 @@ describe('presets', () => {
     expect(viewFromPreset({ design: 'phone' }).ghost).toBe('off');
     expect(viewFromPreset({ design: 'phone', ghost: 'record' }).ghost).toBe('record');
     expect(presetSettings({ ...settings, rain: true }).rain).toBe(true);
+  });
+});
+
+describe('views without own settings', () => {
+  /** Every setting changed, and own settings none of these views has. */
+  const changed = (design: ViewSettings['design']): ViewSettings => ({
+    design,
+    lanes: [0, 2],
+    mode: 'dark',
+    theme: 'slotpilot-neon',
+    language: 'de',
+    sound: true,
+    say: ['race_started'],
+    tones: ['final_lap'],
+    speed: 'off',
+    winner: false,
+    startLights: false,
+    trackLogo: false,
+    ownSounds: false,
+    slideshow: false,
+    rain: false,
+    ghost: 'run',
+    options: { title: 'Final', laps: '3' },
+  });
+
+  it('have the links they had before', () => {
+    for (const name of builtinViewNames) {
+      expect(viewUrl(changed(name))).toBe(
+        `/view/${name}?lanes=1,3&mode=dark&theme=slotpilot-neon&lang=de&sound=on&` +
+          'say=race_started&tones=final_lap&speed=off&winner=off&start_lights=off&' +
+          'track_logo=off&own_sounds=off&slideshow=off&rain=off&ghost=run',
+      );
+      expect(viewUrl({ ...changed(name), lanes: null, sound: false, options: {} })).toBe(
+        `/view/${name}?mode=dark&theme=slotpilot-neon&lang=de&` +
+          'say=race_started&tones=final_lap&speed=off&winner=off&start_lights=off&' +
+          'track_logo=off&own_sounds=off&slideshow=off&rain=off&ghost=run',
+      );
+    }
+  });
+
+  it('are stored in presets as before, without options', () => {
+    for (const name of builtinViewNames) {
+      expect(presetSettings(changed(name))).toStrictEqual({
+        design: name,
+        lanes: [0, 2],
+        mode: 'dark',
+        theme: 'slotpilot-neon',
+        language: 'de',
+        sound: true,
+        say: ['race_started'],
+        tones: ['final_lap'],
+        speed: 'off',
+        winner: false,
+        start_lights: false,
+        track_logo: false,
+        own_sounds: false,
+        slideshow: false,
+        rain: false,
+        ghost: 'run',
+      });
+    }
   });
 });
 

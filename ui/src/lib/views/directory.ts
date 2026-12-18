@@ -36,7 +36,7 @@ export type ViewGroup = (typeof viewGroupIds)[number];
 export const viewSettingKinds = ['text', 'number', 'choice', 'color'] as const;
 
 /** The form of the key of a view's own setting. */
-const SETTING_KEY = /^[a-z][a-z0-9_]{0,31}$/;
+export const SETTING_KEY = /^[a-z][a-z0-9_]{0,31}$/;
 
 export interface ViewEntry {
   /** The id links, presets and the menu name the view by. */

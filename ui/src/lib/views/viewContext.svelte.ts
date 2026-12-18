@@ -10,17 +10,11 @@
 
 import { untrack } from 'svelte';
 import { designValue } from '../designValues';
-import {
-  allFields,
-  defaultValues,
-  fieldProblem,
-  type FieldValue,
-  type FormDescription,
-  type FormValues,
-} from '../form/described';
+import type { FormDescription, FormValues } from '../form/described';
 import type { Language, Translate } from '../i18n';
 import type { Snapshot, Status } from '../protocol';
 import type { GhostSetup } from './ghost';
+import { viewOptions } from './options';
 import type { SpeedMode } from './speed';
 import {
   VIEW_API,
@@ -106,35 +100,6 @@ function callEach<L>(listeners: Iterable<L>, call: (listener: L) => void): void 
       console.error('A race view failed to take a change:', error);
     }
   }
-}
-
-/** A raw option (as a link gives it) as a value of `type`; `undefined` for
- * none. */
-function rawValue(type: string, raw: string | undefined): FieldValue | undefined {
-  if (raw === undefined || raw === '') return undefined;
-  if (type !== 'number') return raw;
-  const number = Number(raw);
-  return Number.isFinite(number) ? number : undefined;
-}
-
-/**
- * The own settings of a view: for each field its value as given in `raw`
- * where that is valid for the field, else its default; what the
- * description does not name is left out. Only texts, numbers, choices and
- * colours can be given.
- */
-export function viewOptions(
-  description: FormDescription,
-  raw: Readonly<Record<string, string>>,
-): FormValues {
-  const values = defaultValues(description);
-  for (const field of allFields(description)) {
-    if (!['text', 'number', 'choice', 'color'].includes(field.type)) continue;
-    if (!Object.hasOwn(raw, field.key)) continue;
-    const value = rawValue(field.type, raw[field.key]);
-    if (value !== undefined && fieldProblem(field, value) === null) values[field.key] = value;
-  }
-  return values;
 }
 
 /** What the frame gives a race view, read from its sources. */

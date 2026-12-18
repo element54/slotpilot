@@ -1529,6 +1529,7 @@ const en: Record<keyof typeof de, Message> = {
   'view.all_lanes': 'All lanes',
   'view.design': 'Design',
   'view.display': 'Display',
+  'view.own_settings': 'Settings of the design',
   'view.design.tv': 'TV big screen',
   'view.design.tower': 'Timing tower',
   'view.design.cockpit': 'Driver cockpit',

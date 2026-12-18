@@ -3,17 +3,19 @@
   // tabs: the presets, listed for everyone to open or show
   // as a QR code (race control also edits, renames and deletes them), and
   // setting up a view in numbered sections: the view from tiles, the
-  // lanes, the display options and the sound (DesignTiles.svelte,
-  // SoundSettings.svelte), each section and option only as far as the
-  // view's entry in the directory has it. Beside them, in view while they
-  // scroll, the actions (ChooserActions.svelte): open the view, its link
-  // and QR code, save it as a preset. The link, or a preset saved in the
+  // lanes, the display options, the view's own settings and the sound
+  // (DesignTiles.svelte, DescribedForm.svelte, SoundSettings.svelte), each
+  // section and option only as far as the view's entry in the directory
+  // has it. Beside them, in view while they scroll, the actions
+  // (ChooserActions.svelte): open the view, its link and QR code, save it
+  // as a preset. The link, or a preset saved in the
   // service, opens the view on any display without a login; QR codes show
   // large in an overlay when clicked. Besides its colour scheme a view may have a theme
   // of its own: the one set for the display (none of its own), the
   // standard, a built-in or an own one; one that is missing or has a
   // problem is kept, with a warning. Links and QR codes carry the address displays
   // reach the service at where the page's own would not do (`linkBase`).
+  import DescribedForm from '../DescribedForm.svelte';
   import HelpTip from '../HelpTip.svelte';
   import { confirmDelete } from '../lib/confirm';
   import QrDialog from '../QrDialog.svelte';
@@ -65,6 +67,8 @@
   } from '../lib/views/route';
   import type { SayKind } from '../lib/views/say';
   import { defaultView, viewEntry } from '../lib/views/directory';
+  import { formOptions, hasOwnSettings, viewOptions } from '../lib/views/options';
+  import type { FormValues } from '../lib/form/described';
   import { defaultGhostSource, ghostModes, type GhostSource } from '../lib/views/ghost';
   import type { ToneKind } from '../lib/views/signals';
   import { speedModes, type SpeedMode } from '../lib/views/speed';
@@ -120,6 +124,22 @@
   let ghostOn = $state(start.ghost !== 'off');
   let ghostSource = $state<GhostSource>(start.ghost === 'off' ? defaultGhostSource : start.ghost);
   const ghostSources = ghostModes.filter((mode): mode is GhostSource => mode !== 'off');
+  /** The entry of the view chosen, which says what it has. */
+  const entry = $derived(viewEntry(design) ?? defaultView());
+  /** The view's own settings as the link or preset gave them, with what
+   * the form held for the views chosen before; kept for any view. */
+  let options = $state<Record<string, string>>(start.options);
+  /** The form of the chosen view's own settings, made anew for each view
+   * and each preset loaded. */
+  let optionForm = $state<FormValues>(untrack(() => viewOptions(entry.settings, options)));
+  const ownSettings = $derived(hasOwnSettings(entry.settings));
+
+  /** Chooses view `next`, keeping what the form held for the one before. */
+  function chooseDesign(next: Design) {
+    options = formOptions(entry.settings, optionForm, options);
+    design = next;
+    optionForm = viewOptions(entry.settings, options);
+  }
 
   const settings: ViewSettings = $derived({
     design,
@@ -138,24 +158,27 @@
     slideshow,
     rain,
     ghost: ghostOn ? ghostSource : 'off',
+    options: formOptions(entry.settings, optionForm, options),
   });
-  /** The entry of the view chosen, which says what it has. */
-  const entry = $derived(viewEntry(design) ?? defaultView());
-  /** The sections of the setup, numbered as shown: lanes and sound only
-   * for views with lanes. */
-  const sections = $derived(
-    entry.lanes
-      ? (['design', 'lanes', 'display', 'sound'] as const)
-      : (['design', 'display'] as const),
-  );
   const sectionLabels = {
     design: 'view.design',
     lanes: 'view.lanes',
     display: 'view.display',
+    options: 'view.own_settings',
     sound: 'view.sound',
   } as const;
-  const legendOf = (section: keyof typeof sectionLabels) =>
-    `${(sections as readonly string[]).indexOf(section) + 1} · ${t(sectionLabels[section])}`;
+  type Section = keyof typeof sectionLabels;
+  /** The sections of the setup, numbered as shown: lanes and sound only
+   * for views with lanes, the view's own settings only where it has any. */
+  const sections: readonly Section[] = $derived([
+    'design',
+    ...(entry.lanes ? (['lanes'] as const) : []),
+    'display',
+    ...(ownSettings ? (['options'] as const) : []),
+    ...(entry.lanes ? (['sound'] as const) : []),
+  ]);
+  const legendOf = (section: Section) =>
+    `${sections.indexOf(section) + 1} · ${t(sectionLabels[section])}`;
   const chosen = (lane: number) => lanes === null || lanes.includes(lane);
   const address = $derived(viewUrl(settings));
 
@@ -265,6 +288,8 @@
     rain = loaded.rain;
     ghostOn = loaded.ghost !== 'off';
     if (loaded.ghost !== 'off') ghostSource = loaded.ghost;
+    options = loaded.options;
+    optionForm = viewOptions(entry.settings, options);
     current = preset;
     presetError = null;
     presetSaved = null;
@@ -391,7 +416,11 @@
           <div class="setup-frame">
             <div class="setup">
               <div class="sections">
-                <DesignTiles {t} legend={legendOf('design')} bind:design />
+                <DesignTiles
+                  {t}
+                  legend={legendOf('design')}
+                  bind:design={() => design, chooseDesign}
+                />
                 {#if entry.hint !== null}
                   <p class="hint">{t(entry.hint)}</p>
                 {/if}
@@ -542,6 +571,20 @@
                     {/if}
                   </div>
                 </fieldset>
+
+                {#if ownSettings}
+                  <fieldset>
+                    <legend>{legendOf('options')}</legend>
+                    {#key entry.id}
+                      <DescribedForm
+                        {t}
+                        language={uiLanguage}
+                        description={entry.settings}
+                        bind:values={optionForm}
+                      />
+                    {/key}
+                  </fieldset>
+                {/if}
 
                 {#if entry.lanes}
                   <SoundSettings

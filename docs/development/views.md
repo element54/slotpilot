@@ -109,7 +109,7 @@ What `ViewApi` holds, each field read from the frame at the moment it is read:
 - `log`: the race events of the shown lanes and of the race that have a text, newest first, at most 12. It is the single source of truth of what a log shows: it empties when a race starts anew, a replay begins or ends, or a replay jumps, and `subscribe` reports that like any other change. There is no reset of its own. An entry keeps `at_ms` (the race clock) as the API writes it, so that the frame hands on its log without mapping it on every change;
 - `onAnnouncement(listener)`: every race event of the shown lanes and of the race as it comes, with its text or `null`. The frame gets them from `heardEvents` (`ui/src/lib/views/announce.ts`), whose `heard` holds every event of the lanes beside `entries`, which hold only those with a text. `log` and `onAnnouncement` are only for views that show lanes; for others the log stays empty and nothing is announced;
 - `look`: the colour scheme, the language, a `revision` that changes with the scheme, the theme and a preview's theme, `value(name)` for a public design value as computed now (`null` for an internal or unknown one), the theme's logo and the track's logo;
-- `speed`, `ghost` (only for views with a ghost) and `options`, the view's own settings by the description of its entry, each valid value given or else its default (`viewOptions`);
+- `speed`, `ghost` (only for views with a ghost) and `options`, the view's own settings by the description of its entry, each valid value given or else its default (`viewOptions`, see [Own settings in links and presets](#own-settings-in-links-and-presets));
 - `subscribe(listener)`, which calls the listener after any change of the above, for views without Svelte.
 
 The frame's side is `ViewContext` in `ui/src/lib/views/viewContext.svelte.ts`:
@@ -118,6 +118,17 @@ The frame's side is `ViewContext` in `ui/src/lib/views/viewContext.svelte.ts`:
 - `subscribe` watches the sources in a Svelte effect of its own (`$effect.root`), made with the first listener and ended with the last. Without listeners nothing is watched. The watch is a parameter (`Watch`), so the tests drive it by hand: under Vitest the runes are compiled for the server, where effects never run.
 - `onAnnouncement` is a plain list of listeners, which the frame calls through `announce()` with what `heardEvents` heard. A listener that fails is written to the console and does not keep the others from their call.
 - `BuiltinViewApi` adds what only the built-in views get and what is never published: `t`, the texts of SlotPilot. Commands are no part of the interface.
+
+### Own settings in links and presets
+
+A view's own settings are those its entry describes (`settings`, a form description). Those built in have none, so nothing of this shows for them today; a Vitest gives a test entry settings of every kind and takes them through links, presets and back (`options.test.ts`). The code is in `ui/src/lib/views/options.ts`:
+
+- `ViewSettings.options` holds them as texts by key, unchecked, as the link or preset gave them. They are kept whatever view is shown, so the arrow keys and swipes step on with them, and come back with the view that describes them.
+- A link carries them last, as `o.<key>=<value>` (`linkOptions` reads them, `optionsQuery` writes them, the value encoded). A key of another form is dropped on reading; of a key given twice the first counts.
+- A preset holds them in the field `options`, an object of texts (`presetOptions` reads it, taking numbers as texts too). A preset without it, as all saved before, has none.
+- Written, to a link and to a preset alike, are only the keys the view shown describes, of the kinds a view may have, whose value is valid and not the default (`writtenOptions`). So a view without own settings gets the link and the preset it had before, character for character, and a preset has `options` only when there is something in it. An older SlotPilot ignores the field and the parameters.
+- The view gets the values by its description (`viewOptions`): a number as a number, an invalid or missing value as the default, fonts, images and secrets never from a link.
+- The chooser shows a section for them only for a view that has a field (`hasOwnSettings`), with `DescribedForm.svelte`, numbered after the display options. Its form is made anew for each view chosen and each preset loaded; what it held goes into the options (`formOptions`), an empty, invalid or default value dropping its key.
 
 ### Open for plugins
 

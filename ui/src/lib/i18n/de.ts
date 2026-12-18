@@ -1550,6 +1550,7 @@ const de = {
   'view.all_lanes': 'Alle Spuren',
   'view.design': 'Design',
   'view.display': 'Anzeige',
+  'view.own_settings': 'Einstellungen des Designs',
   'view.design.tv': 'TV-Großbild',
   'view.design.tower': 'Timing-Tower',
   'view.design.cockpit': 'Fahrer-Cockpit',

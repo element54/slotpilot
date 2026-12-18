@@ -289,7 +289,7 @@ A preset stores the settings of a race view in the service so a display opens it
 
 ### The stored form
 
-`presetSettings` writes the settings with snake-case fields (`design`, `lanes` from 0, `mode`, `theme`, `language`, `sound`, `say`, `tones`, `speed`, `winner`, `start_lights`, `track_logo`, `own_sounds`, `slideshow`, `rain`, `ghost`); `viewFromPreset` reads them back, giving a missing or broken value its default and ignoring unknown fields. `mode` is the colour scheme (`light`, `dark` or `null`), `theme` the display's own theme (an id, `standard`, or `null` for the installation's).
+`presetSettings` writes the settings with snake-case fields (`design`, `lanes` from 0, `mode`, `theme`, `language`, `sound`, `say`, `tones`, `speed`, `winner`, `start_lights`, `track_logo`, `own_sounds`, `slideshow`, `rain`, `ghost`), and `options`, the view's own settings, only when there are any to write ([views.md](views.md#own-settings-in-links-and-presets)): a preset of a view without them is stored as before. `viewFromPreset` reads them back, giving a missing or broken value its default and ignoring unknown fields; a preset without `options` has none. `mode` is the colour scheme (`light`, `dark` or `null`), `theme` the display's own theme (an id, `standard`, or `null` for the installation's).
 
 Presets saved before themes held the colour scheme in `theme`. Reading is the migration: without a valid `mode`, a `theme` of `light` or `dark` becomes the `mode` and the preset has no theme of its own (`route.test.ts` holds it). Nothing is rewritten in the database; the next save from the chooser writes the new form. An older SlotPilot reads a preset saved in the new form without its colour scheme and ignores its theme.
 
@@ -319,7 +319,7 @@ Setting up a view goes in numbered sections:
    - each group opens and closes, with how many announcements and tones are on and switches for the group;
    - above them all announcements and all tones on, off or to their defaults.
 
-Lanes and sound are only for views with lanes, the switches for the slide show, rain and the ghost only for those whose entry has them, all read from the view's entry ([views.md](views.md#who-reads-the-directory)).
+Lanes and sound are only for views with lanes, the switches for the slide show, rain and the ghost only for those whose entry has them, all read from the view's entry ([views.md](views.md#who-reads-the-directory)). A view with own settings gets a section for them after the display options, a form from its entry's description (`DescribedForm.svelte`, [views.md](views.md#own-settings-in-links-and-presets)); those built in have none, so it never shows for them.
 
 ### Actions and QR codes
 
@@ -345,6 +345,7 @@ The race views show a race on displays and phones in ten designs, without a logi
 
 - a view: `/view/tv|tower|cockpit|columns|phone|sport|chrono|vintage|bracket|chaos?lanes=1,3&mode=dark|light&theme=<id>&lang=de|en`, these ten being `designs`, built by `viewUrl`;
   - lanes are 1-based, all lanes if left out;
+  - the view's own settings, if its entry has any, come last as `o.<key>=<value>` ([views.md](views.md#own-settings-in-links-and-presets));
   - the phone view instead asks and keeps the choice in `localStorage`;
 - a preset (`/preset/<slug>`);
 - the guests' sign-up page (`/signup?key=…`, `SignupGuestPage.svelte`);

@@ -1,5 +1,6 @@
 // Which page a link opens. A race view is its design as a path and plain
-// URL parameters, e.g. `/view/tv?lanes=1,3&mode=dark&theme=club&lang=de&sound=on`;
+// URL parameters, e.g. `/view/tv?lanes=1,3&mode=dark&theme=club&lang=de&sound=on`,
+// last the view's own settings, if it has any, as `o.<key>=<value>`;
 // `/view` alone is the page that builds such links. A preset saved in the
 // service holds the same settings as a JSON object and opens with
 // `/preset/<slug>`. `/design-sample` is the sample page of the interface
@@ -15,6 +16,7 @@ import { defaultSpeed, speedFrom, type SpeedMode } from './speed';
 import { replayLink, replayLinkQuery, type ReplayPosition } from '../replay';
 import { ghostFrom, type GhostMode } from './ghost';
 import { isViewId, rotationOf, viewEntries, viewEntry, type ViewId } from './directory';
+import { linkOptions, optionsQuery, presetOptions, writtenOptions } from './options';
 import type { BuiltinViewId } from './viewIds';
 
 /** The designs of the run under way, offered in the chooser and in
@@ -88,6 +90,10 @@ export interface ViewSettings {
   /** What the ghost drives against in practice and qualifying, or off (on
    * designs that have it, `hasGhost`). */
   ghost: GhostMode;
+  /** The view's own settings as the link or preset gives them (`o.<key>`,
+   * `options`), unchecked; kept when another view is shown, written only
+   * as far as the view shown describes them (lib/views/options.ts). */
+  options: Record<string, string>;
 }
 
 /** View settings while they are being chosen: the design may be missing. */
@@ -164,6 +170,7 @@ function linkSettings(params: URLSearchParams): Omit<ViewSettings, 'design'> {
     slideshow: params.get('slideshow') !== 'off',
     rain: params.get('rain') !== 'off',
     ghost: ghostFrom(params.get('ghost')),
+    options: linkOptions(params),
   };
 }
 
@@ -231,6 +238,10 @@ export function viewPath(view: ViewId): string {
   return `${CHOOSER_URL}/${view}`;
 }
 
+/** The description of the own settings of view `view`; none for one the
+ * directory does not know. */
+const ownSettings = (view: ViewId) => viewEntry(view)?.settings ?? [];
+
 /** The address of the link that opens a view; with `replay`, one that
  * replays that saved result for itself, from `position` if given. */
 export function viewUrl(
@@ -262,6 +273,7 @@ export function viewUrl(
   if (!settings.slideshow) parts.push('slideshow=off');
   if (!settings.rain) parts.push('rain=off');
   if (settings.ghost !== 'off') parts.push(`ghost=${settings.ghost}`);
+  parts.push(...optionsQuery(ownSettings(settings.design), settings.options));
   const path = viewPath(settings.design);
   return parts.length === 0 ? path : `${path}?${parts.join('&')}`;
 }
@@ -280,8 +292,11 @@ export function presetUrl(slug: string): string {
 }
 
 /** View settings as a preset stores them: a JSON object, lanes counted
- * from 0. */
+ * from 0. The view's own settings go into `options` only where there are
+ * any to write, so that a preset of a view without them is stored as
+ * before. */
 export function presetSettings(settings: ViewSettings): Record<string, unknown> {
+  const options = writtenOptions(ownSettings(settings.design), settings.options);
   return {
     design: settings.design,
     lanes: settings.lanes,
@@ -299,6 +314,7 @@ export function presetSettings(settings: ViewSettings): Record<string, unknown> 
     slideshow: settings.slideshow,
     rain: settings.rain,
     ghost: settings.ghost,
+    ...(Object.keys(options).length > 0 ? { options } : {}),
   };
 }
 
@@ -344,5 +360,7 @@ export function viewFromPreset(stored: unknown): ViewSettings {
     slideshow: value.slideshow !== false,
     rain: value.rain !== false,
     ghost: ghostFrom(value.ghost),
+    // A preset saved before views had own settings has no `options`.
+    options: presetOptions(value.options),
   };
 }

@@ -4,7 +4,7 @@ import type { FormDescription } from '../form/described';
 import { translate, type MessageKey } from '../i18n';
 import type { Snapshot, Status } from '../protocol';
 import { VIEW_API, type ViewAnnouncement, type ViewLogEntry } from './viewApi';
-import { ViewContext, viewOptions, type ViewSources, type Watch } from './viewContext.svelte';
+import { ViewContext, type ViewSources, type Watch } from './viewContext.svelte';
 
 /** A snapshot told apart by its clock; the view hands it on as it is. */
 const snapshot = (elapsed_ms: number) => ({ elapsed_ms }) as Snapshot;
@@ -272,65 +272,5 @@ describe('ViewContext', () => {
       expect(after).toHaveBeenCalledWith(fastest);
       expect(error).toHaveBeenCalledOnce();
     });
-  });
-});
-
-describe('viewOptions', () => {
-  const description: FormDescription = [
-    { type: 'text', key: 'title', label: 'Title', default: 'Club', max_length: 8 },
-    { type: 'number', key: 'laps', label: 'Laps', default: 5, min: 1, max: 20, step: 1 },
-    {
-      type: 'group',
-      key: 'look',
-      label: 'Look',
-      fields: [
-        {
-          type: 'choice',
-          key: 'size',
-          label: 'Size',
-          default: 'big',
-          options: [
-            { value: 'big', label: 'Big' },
-            { value: 'small', label: 'Small' },
-          ],
-        },
-        { type: 'color', key: 'tint', label: 'Tint', default: '#ff0000' },
-      ],
-    },
-  ];
-
-  it('gives the defaults where nothing is given', () => {
-    expect(viewOptions(description, {})).toEqual({
-      title: 'Club',
-      laps: 5,
-      size: 'big',
-      tint: '#ff0000',
-    });
-    expect(viewOptions([], {})).toEqual({});
-  });
-
-  it('takes valid values, a number as a number', () => {
-    expect(
-      viewOptions(description, { title: 'Final', laps: '12', size: 'small', tint: '#00ff00' }),
-    ).toEqual({ title: 'Final', laps: 12, size: 'small', tint: '#00ff00' });
-  });
-
-  it('gives the default for an invalid value', () => {
-    expect(
-      viewOptions(description, { title: 'Far too long', laps: '30', size: 'huge', tint: 'red' }),
-    ).toEqual({ title: 'Club', laps: 5, size: 'big', tint: '#ff0000' });
-    expect(viewOptions(description, { laps: 'many' }).laps).toBe(5);
-    expect(viewOptions(description, { laps: '2.5' }).laps).toBe(5);
-    expect(viewOptions(description, { laps: '' }).laps).toBe(5);
-  });
-
-  it('leaves out what the description does not name', () => {
-    expect(viewOptions(description, { other: 'x' })).not.toHaveProperty('other');
-    expect(Object.keys(viewOptions(description, { other: 'x' }))).toEqual([
-      'title',
-      'laps',
-      'size',
-      'tint',
-    ]);
   });
 });
