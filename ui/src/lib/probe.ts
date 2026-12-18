@@ -5,10 +5,11 @@ import type { ClientMessage } from './protocol';
 import { formatLanes } from './views/route';
 
 /** How a display names itself to the service: `control` for race
- * control, else the design and its lanes counted from 1, if not all. */
-export function displayName(design: string | null, lanes: number[] | null): string {
-  if (design === null) return 'control';
-  return lanes === null ? design : `${design} ${formatLanes(lanes)}`;
+ * control, else the view's id and its lanes counted from 1, if not all
+ * (`slotpilot-tv 1,3`), as its link names them. */
+export function displayName(view: string | null, lanes: number[] | null): string {
+  if (view === null) return 'control';
+  return lanes === null ? view : `${view} ${formatLanes(lanes)}`;
 }
 
 /** Runs `then` once the browser has drawn what changed: after the next

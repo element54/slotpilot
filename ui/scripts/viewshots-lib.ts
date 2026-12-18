@@ -9,22 +9,16 @@
 // hands their source to the page (`pictureFunctions`). So they use nothing
 // but each other and the language itself.
 
+import { builtinViewId, builtinViewNames, type BuiltinViewName } from '../src/lib/views/viewIds.ts';
+
 /** The race views, by the short name their pictures are named after, in
- * the order of the arrow keys; the chaos button and the bracket last. A
- * list of its own, as the script reads nothing from `src/`. */
-export const viewNames = [
-  'tv',
-  'tower',
-  'cockpit',
-  'columns',
-  'phone',
-  'sport',
-  'chrono',
-  'vintage',
-  'bracket',
-  'chaos',
-] as const;
-export type ViewName = (typeof viewNames)[number];
+ * the order of the arrow keys; the bracket and the chaos button last. The
+ * app's own list (`viewIds.ts`, which runs under plain Node). */
+export const viewNames = builtinViewNames;
+export type ViewName = BuiltinViewName;
+
+/** The path of view `view`, by its id (slotpilot-<name>). */
+const viewPath = (view: ViewName) => `/view/${builtinViewId(view)}`;
 
 /** The scenes of the sample race, in the order of the replay. */
 export const sceneNames = ['start_lights', 'racing', 'paused', 'finished'] as const;
@@ -92,7 +86,7 @@ function shot(fields: Pick<Shot, 'file' | 'set' | 'view' | 'path' | 'size'> & Pa
 /** The link of a preview of `view` at the sample race's moment `at`, as
  * the previews open it (`lib/preview.ts`), with `extra` at the end. */
 const previewPath = (view: ViewName, at: number, scheme: Scheme, extra = '') =>
-  `/view/${view}?preview=1&replay=0&replay_at=${at}&replay_paused=on&mode=${scheme}${extra}`;
+  `${viewPath(view)}?preview=1&replay=0&replay_at=${at}&replay_paused=on&mode=${scheme}${extra}`;
 
 /** Set A, the previews of the sample race: each view at each scene, light
  * and dark, at its own size and at `wideSize`; each at each scene in the
@@ -155,7 +149,7 @@ export function replayShots(at: SceneTimes): Shot[] {
       set: 'replay',
       view,
       path:
-        `/view/${view}?replay=0&replay_at=${at.racing}&replay_paused=on&mode=dark` +
+        `${viewPath(view)}?replay=0&replay_at=${at.racing}&replay_paused=on&mode=dark` +
         (view === 'phone' ? '&lanes=1,2' : ''),
       size: viewSize(view),
       arm: view === 'chaos',
@@ -178,7 +172,7 @@ export function liveShots(): Shot[] {
       file: `live-${view}${name === '' ? '' : `-${name}`}-dark.png`,
       set: 'live',
       view,
-      path: `/view/${view}?mode=dark${extra}`,
+      path: `${viewPath(view)}?mode=dark${extra}`,
       size: small ? phoneSize : viewSize(view),
       ...more,
     });

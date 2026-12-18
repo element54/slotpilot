@@ -30,10 +30,22 @@ function follow(...seen: [boolean | null, number][]): Rain {
 
 describe('hasRainEffect', () => {
   it('rains over every design with lanes but the phone and the tower', () => {
-    for (const design of ['tv', 'cockpit', 'columns', 'sport', 'chrono', 'vintage'] as const) {
+    for (const design of [
+      'slotpilot-tv',
+      'slotpilot-cockpit',
+      'slotpilot-columns',
+      'slotpilot-sport',
+      'slotpilot-chrono',
+      'slotpilot-vintage',
+    ] as const) {
       expect(hasRainEffect(design)).toBe(true);
     }
-    for (const design of ['tower', 'phone', 'chaos', 'bracket'] as const) {
+    for (const design of [
+      'slotpilot-tower',
+      'slotpilot-phone',
+      'slotpilot-chaos',
+      'slotpilot-bracket',
+    ] as const) {
       expect(hasRainEffect(design)).toBe(false);
     }
   });

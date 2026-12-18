@@ -15,7 +15,7 @@ describe('openPreset', () => {
     expect(settings).toBeNull();
     shown();
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(settings).toMatchObject({ design: 'tower', mode: 'dark', theme: 'club' });
+    expect(settings).toMatchObject({ design: 'slotpilot-tower', mode: 'dark', theme: 'club' });
   });
 
   it("shows the installation's theme for an old preset, its colour scheme read from its theme", async () => {

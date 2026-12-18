@@ -81,9 +81,15 @@ describe('the setting', () => {
   });
 
   it('shows in the driver views in practice and qualifying only', () => {
-    expect(['cockpit', 'columns', 'phone', 'tv', 'tower'].map((d) => hasGhost(d as never))).toEqual(
-      [true, true, true, false, false],
-    );
+    expect(
+      [
+        'slotpilot-cockpit',
+        'slotpilot-columns',
+        'slotpilot-phone',
+        'slotpilot-tv',
+        'slotpilot-tower',
+      ].map((d) => hasGhost(d as never)),
+    ).toEqual([true, true, true, false, false]);
     expect(['practice', 'qualifying', 'race'].map((k) => ghostRuns(k as never))).toEqual([
       true,
       true,

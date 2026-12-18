@@ -140,18 +140,19 @@ pub const MAX_AUTHOR_CHARS: usize = 100;
 pub const MAX_DESCRIPTION_CHARS: usize = 500;
 
 /// Ids no package in the data folder may have: the built-in standard
-/// theme, words of the UI's paths and the colour schemes, and the names of
-/// the built-in race views (layouts will be views beside them). A
-/// certificate design may also not take the name of a design built into
-/// the UI ([`is_reserved_for`]).
+/// theme, words of the UI's paths and the colour schemes, and the old names
+/// of the built-in race views, which links and presets still take as
+/// aliases (layouts will be views beside them). A certificate design may
+/// also not take the name of a design built into the UI
+/// ([`is_reserved_for`]).
 pub const RESERVED_IDS: [&str; 15] = [
     "standard", "new", "copy", "light", "dark", "tv", "tower", "cockpit", "columns", "phone",
     "sport", "chrono", "vintage", "bracket", "chaos",
 ];
 
-/// The start of the ids of the packages built into the program, which no
-/// package in the data folder may have, so that a later version can bring
-/// a new one without meeting a club's package.
+/// The start of the ids of the themes and race views built into the
+/// program, which no package in the data folder may have, so that a later
+/// version can bring a new one without meeting a club's package.
 pub const BUILTIN_PREFIX: &str = "slotpilot-";
 
 /// The id of the standard theme: no package, but the base every theme

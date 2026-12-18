@@ -39,6 +39,7 @@
   import { listenForThemes } from '../lib/preview';
   import {
     mayArm,
+    openedLink,
     soundAtStart,
     speaks,
     viewKeyAction,
@@ -165,6 +166,11 @@
     const link = viewLink(preview, $state.snapshot(settings), ownResult, position);
     if (link !== null) history.replaceState(null, '', link);
   }
+
+  // A link by an older name of the view shows the view's id in the address
+  // bar from the start, for bookmarks and copies of the address.
+  const opened = openedLink(preview, window.location.pathname, window.location.search);
+  if (opened !== null) history.replaceState(null, '', opened);
 
   function showDesign(design: Design) {
     menuOpen = false;

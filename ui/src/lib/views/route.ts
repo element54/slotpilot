@@ -1,10 +1,13 @@
-// Which page a link opens. A race view is its design as a path and plain
-// URL parameters, e.g. `/view/tv?lanes=1,3&mode=dark&theme=club&lang=de&sound=on`,
+// Which page a link opens. A race view is its id as a path and plain
+// URL parameters, e.g.
+// `/view/slotpilot-tv?lanes=1,3&mode=dark&theme=club&lang=de&sound=on`,
 // last the view's own settings, if it has any, as `o.<key>=<value>`;
 // `/view` alone is the page that builds such links. A preset saved in the
 // service holds the same settings as a JSON object and opens with
-// `/preset/<slug>`. `/design-sample` is the sample page of the interface
-// that previews show. Everything else is race control.
+// `/preset/<slug>`. Links and presets saved before the built-in views'
+// ids had `slotpilot-` name them by their older names (`/view/tv`), which
+// are still read and never written. `/design-sample` is the sample page of
+// the interface that previews show. Everything else is race control.
 
 import { languages, type Language } from '../i18n';
 import { MAX_LANES } from '../profiles';
@@ -15,7 +18,14 @@ import { defaultTones, formatTones, parseTones, tonesFrom, type ToneKind } from 
 import { defaultSpeed, speedFrom, type SpeedMode } from './speed';
 import { replayLink, replayLinkQuery, type ReplayPosition } from '../replay';
 import { ghostFrom, type GhostMode } from './ghost';
-import { isViewId, rotationOf, viewEntries, viewEntry, type ViewId } from './directory';
+import {
+  defaultView,
+  resolveViewId,
+  rotationOf,
+  viewEntries,
+  viewEntry,
+  type ViewId,
+} from './directory';
 import { linkOptions, optionsQuery, presetOptions, writtenOptions } from './options';
 import type { BuiltinViewId } from './viewIds';
 
@@ -134,8 +144,9 @@ export function formatLanes(lanes: number[]): string {
     .join(',');
 }
 
-/** Whether `value` is the id of a view of the directory, all built in. */
-const isDesign = (value: string | null): value is Design => isViewId(value);
+/** The view a link or preset names by its id or an older name, `null` if
+ * none; the directory holds only views built in. */
+const designOf = (value: string | null): Design | null => resolveViewId(value) as Design | null;
 const isLanguage = (value: string | null): value is Language =>
   (languages as readonly (string | null)[]).includes(value);
 const isScheme = (value: string | null): value is ColorScheme =>
@@ -145,7 +156,8 @@ const isScheme = (value: string | null): value is ColorScheme =>
 const themeId = (value: string | null): string | null =>
   value !== null && isValidId(value) ? value : null;
 
-/** The parts of `pathname` without empty ones (`/view/tv/` → `view`, `tv`). */
+/** The parts of `pathname` without empty ones (`/view/slotpilot-tv/` →
+ * `view`, `slotpilot-tv`). */
 const pathParts = (pathname: string) => pathname.split('/').filter((part) => part !== '');
 
 /** The view settings of a link but the design, from its parameters. */
@@ -195,10 +207,10 @@ export function parseRoute(pathname: string, search: string): Route {
     return { page: 'design-sample', mode: isScheme(mode) ? mode : null };
   }
   if (first !== 'view' || more.length > 0) return { page: 'control' };
-  const design = second ?? null;
+  const design = designOf(second ?? null);
   const params = new URLSearchParams(search);
   const rest = linkSettings(params);
-  if (!isDesign(design)) return { page: 'chooser', settings: { design: null, ...rest } };
+  if (design === null) return { page: 'chooser', settings: { design: null, ...rest } };
   const replay = replayLink(params);
   return {
     page: 'view',
@@ -236,6 +248,20 @@ export const CHOOSER_URL = '/view';
  * replay, preview and menu entry of a view starts with it. */
 export function viewPath(view: ViewId): string {
   return `${CHOOSER_URL}/${view}`;
+}
+
+/** The address a view opened at `pathname` with query string `search`
+ * puts into the address bar instead: for a link by an older name of the
+ * view, or with a slash at the end, the path by its id (`/view/tv/` →
+ * `/view/slotpilot-tv`) with the query as it is, letter by letter; `null`
+ * for every other address, which stays as it is. So bookmarks and copies
+ * of the address name views by their ids. */
+export function canonicalViewAddress(pathname: string, search: string): string | null {
+  const [first, second, ...more] = pathParts(pathname);
+  if (first !== 'view' || second === undefined || more.length > 0) return null;
+  const id = resolveViewId(second);
+  if (id === null || pathname === viewPath(id)) return null;
+  return `${viewPath(id)}${search}`;
 }
 
 /** The description of the own settings of view `view`; none for one the
@@ -319,17 +345,20 @@ export function presetSettings(settings: ViewSettings): Record<string, unknown> 
 }
 
 /** The view settings of a stored preset: missing or unknown values get their
- * defaults, unknown fields are ignored. A preset saved before themes held
- * its colour scheme in `theme` (`light` or `dark`); without a `mode`, that
- * is read as the colour scheme and the preset has no theme of its own. The
- * service keeps presets as they are; the next save writes the new form. */
+ * defaults (the first view for an unknown one), unknown fields are ignored.
+ * A preset saved before the built-in views' ids had `slotpilot-` names its
+ * view by an older name (`tv`), read as the view's id. A preset saved
+ * before themes held its colour scheme in `theme` (`light` or `dark`);
+ * without a `mode`, that is read as the colour scheme and the preset has
+ * no theme of its own. The service keeps presets as they are; the next
+ * save writes the new form. */
 export function viewFromPreset(stored: unknown): ViewSettings {
   const value = (typeof stored === 'object' && stored !== null ? stored : {}) as Record<
     string,
     unknown
   >;
   const text = (key: string) => (typeof value[key] === 'string' ? (value[key] as string) : null);
-  const design = text('design');
+  const design = designOf(text('design'));
   const mode = text('mode');
   const theme = text('theme');
   const oldScheme = !isScheme(mode) && isScheme(theme);
@@ -344,7 +373,7 @@ export function viewFromPreset(stored: unknown): ViewSettings {
       ].sort((a, b) => a - b)
     : null;
   return {
-    design: isDesign(design) ? design : designs[0],
+    design: design ?? (defaultView().id as Design),
     lanes,
     mode: isScheme(mode) ? mode : oldScheme ? theme : null,
     theme: oldScheme ? null : themeId(theme),

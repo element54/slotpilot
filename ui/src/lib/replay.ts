@@ -1,7 +1,7 @@
 // Replays of saved runs on the race views. Race control plays one on every
 // display (`replay_start`, steered with `replay_control`, ended with
 // `replay_stop`, all race control's); a display plays one for itself when
-// its link says `replay=<result id>` (`/view/<design>?replay=…`), over a
+// its link says `replay=<result id>` (`/view/<view>?replay=…`), over a
 // WebSocket of its own that the service serves only that replay on, steered
 // without a login. Either way the service sends the message `replay`, whose
 // `snapshot` the views show in place of the race. Displays speak and play

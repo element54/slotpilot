@@ -289,7 +289,7 @@ A preset stores the settings of a race view in the service so a display opens it
 
 ### The stored form
 
-`presetSettings` writes the settings with snake-case fields (`design`, `lanes` from 0, `mode`, `theme`, `language`, `sound`, `say`, `tones`, `speed`, `winner`, `start_lights`, `track_logo`, `own_sounds`, `slideshow`, `rain`, `ghost`), and `options`, the view's own settings, only when there are any to write ([views.md](views.md#own-settings-in-links-and-presets)): a preset of a view without them is stored as before. `viewFromPreset` reads them back, giving a missing or broken value its default and ignoring unknown fields; a preset without `options` has none. `mode` is the colour scheme (`light`, `dark` or `null`), `theme` the display's own theme (an id, `standard`, or `null` for the installation's).
+`presetSettings` writes the settings with snake-case fields (`design`, `lanes` from 0, `mode`, `theme`, `language`, `sound`, `say`, `tones`, `speed`, `winner`, `start_lights`, `track_logo`, `own_sounds`, `slideshow`, `rain`, `ghost`), and `options`, the view's own settings, only when there are any to write ([views.md](views.md#own-settings-in-links-and-presets)): a preset of a view without them is stored as before. `viewFromPreset` reads them back, giving a missing or broken value its default and ignoring unknown fields; a preset without `options` has none. `design` is the view's id (`slotpilot-tv`); a preset saved before the ids had the prefix names it by its older name (`tv`), which is read as the id (`resolveViewId`) and written as the id on the next save; an unknown one gives the first view. `mode` is the colour scheme (`light`, `dark` or `null`), `theme` the display's own theme (an id, `standard`, or `null` for the installation's).
 
 Presets saved before themes held the colour scheme in `theme`. Reading is the migration: without a valid `mode`, a `theme` of `light` or `dark` becomes the `mode` and the preset has no theme of its own (`route.test.ts` holds it). Nothing is rewritten in the database; the next save from the chooser writes the new form. An older SlotPilot reads a preset saved in the new form without its colour scheme and ignores its theme.
 
@@ -343,7 +343,8 @@ The race views show a race on displays and phones in ten designs, without a logi
 
 `ui/src/main.ts` picks by path (`parseRoute` in `ui/src/lib/views/route.ts`):
 
-- a view: `/view/tv|tower|cockpit|columns|phone|sport|chrono|vintage|bracket|chaos?lanes=1,3&mode=dark|light&theme=<id>&lang=de|en`, these ten being `designs`, built by `viewUrl`;
+- a view: `/view/slotpilot-tv|slotpilot-tower|…|slotpilot-chaos?lanes=1,3&mode=dark|light&theme=<id>&lang=de|en`, the path the view's id, these ten being `designs`, built by `viewUrl`;
+  - a link by a view's older name, its id before the prefix (`/view/tv`, also `/view/tv/`), opens the same view; the view then puts the address by its id into the address bar, the query as it was (`canonicalViewAddress`, not in a preview, [views.md](views.md#ids-and-aliases));
   - lanes are 1-based, all lanes if left out;
   - the view's own settings, if its entry has any, come last as `o.<key>=<value>` ([views.md](views.md#own-settings-in-links-and-presets));
   - the phone view instead asks and keeps the choice in `localStorage`;
@@ -495,7 +496,7 @@ The arrow keys left/right and swipes step through the designs in a circle (`step
 
 - A swipe begun on a slider, a choice or the replay bar, or in the phone's lane choice, is left to them (`swipesFrom`).
 - Stepping keeps lanes, colour scheme, language and sound.
-- It replaces the address with the new view's link (a preset is left for a plain `/view/<design>` link).
+- It replaces the address with the new view's link (a preset is left for a plain `/view/<id>` link).
 
 ## Race control's command buttons
 

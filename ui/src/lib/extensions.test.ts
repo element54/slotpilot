@@ -415,7 +415,7 @@ describe('certificate designs', () => {
 
 describe('themeDisplayUrl', () => {
   it('opens a race view with the theme', () => {
-    expect(themeDisplayUrl('club colours')).toBe('/view/tv?theme=club%20colours');
-    expect(themeDisplayUrl('standard')).toBe('/view/tv?theme=standard');
+    expect(themeDisplayUrl('club colours')).toBe('/view/slotpilot-tv?theme=club%20colours');
+    expect(themeDisplayUrl('standard')).toBe('/view/slotpilot-tv?theme=standard');
   });
 });

@@ -188,7 +188,7 @@ The manifest, as `slotpilot.extension.v1.schema.json` describes it:
 ```
 
 - `api` is the version of the extension interface (`EXTENSION_API`, also the `api` of `slotpilot.design-values.json`): the package format, the public design values and the view interface (`VIEW_API`, which a race view reads as `view.api`; [views.md](views.md#the-version)). A package for a newer one is not loaded (`api_too_new`). One for an older one is brought up to date as it is read (`theme::migrate`, `certificate_file::migrate`; at version 1 there is nothing to do). Once a version with themes is released, each new public design value raises it.
-- `id`: 1 to 40 of `a-z 0-9 -`, not starting with `-`, and equal to the folder's name (`id_mismatch` otherwise). Packages in the data folder may not take the ids `standard`, `new`, `copy`, `light`, `dark`, the names of the built-in race views (`tv`, `tower`, `cockpit`, `columns`, `phone`, `sport`, `chrono`, `vintage`, `bracket`, `chaos`), or any starting with `slotpilot-`, which belongs to the themes built into the program (`RESERVED_IDS`, `BUILTIN_PREFIX`, `is_reserved_id`; refused as `reserved_id`; see "Built-in themes"). A certificate design may also not take the name of a design built into the UI (`classic`, `motorsport`, `minimal`, `retro`, `kids`: `CertificateDesign::NAMES`), so that the chosen design is never ambiguous; a theme may (`is_reserved_for(kind, id)`).
+- `id`: 1 to 40 of `a-z 0-9 -`, not starting with `-`, and equal to the folder's name (`id_mismatch` otherwise). Packages in the data folder may not take the ids `standard`, `new`, `copy`, `light`, `dark`, the old names of the built-in race views (`tv`, `tower`, `cockpit`, `columns`, `phone`, `sport`, `chrono`, `vintage`, `bracket`, `chaos`), which links and presets still take as aliases of their ids ([views.md](views.md#ids-and-aliases)), or any starting with `slotpilot-`, which belongs to the themes and race views built into the program (`RESERVED_IDS`, `BUILTIN_PREFIX`, `is_reserved_id`; refused as `reserved_id`; see "Built-in themes"). A certificate design may also not take the name of a design built into the UI (`classic`, `motorsport`, `minimal`, `retro`, `kids`: `CertificateDesign::NAMES`), so that the chosen design is never ambiguous; a theme may (`is_reserved_for(kind, id)`).
 - `format` must be `slotpilot.extension` (`wrong_format`).
 - `name` (1 to 60 characters, not blank) and `version` (`A-Z a-z 0-9 . + -`, up to 40, starting with a letter or digit) are required. `author` and `license` (up to 100 characters, `MAX_AUTHOR_CHARS`) and `description` (up to 500, `MAX_DESCRIPTION_CHARS`) are optional texts.
 - `theme`, for the kind `theme`, holds what it sets; what it leaves out comes from the base:
@@ -583,7 +583,7 @@ The first frame of a page already has its theme:
 
 A race view may show a theme of its own in the display, in place of the installation's: its link's `theme=<id>` or its preset's field `theme` (`ViewSettings.theme`; the colour scheme is `mode`). `appearance.showOwnTheme(id)` in `state.svelte.ts` shows it:
 
-- **Before mounting.** For `/view/<design>?…theme=<id>`, `main.ts` asks `GET /api/themes/<id>` at the same time as the appearance and `GET /api/me`; `PresetView.svelte` loads the preset, then its theme (`openPreset`). Both wait at most `DEADLINE_MS` and open the view anyway; a late answer is shown when it comes. `ViewPage.svelte` calls it again with the same id, which changes nothing.
+- **Before mounting.** For `/view/<view>?…theme=<id>`, `main.ts` asks `GET /api/themes/<id>` at the same time as the appearance and `GET /api/me`; `PresetView.svelte` loads the preset, then its theme (`openPreset`). Both wait at most `DEADLINE_MS` and open the view anyway; a late answer is shown when it comes. `ViewPage.svelte` calls it again with the same id, which changes nothing.
 - **Only the display.** The theme's CSS (`appearanceCss(theme, 'display', origin)`) replaces `appearance-display` alone; `apply()` keeps writing the interface's and, while the view shows its own theme, leaves the display's style and `themes.display` (so the logo) to it. A change of the installation's choice does not touch the view.
 - **The live switch.** `follow` loads the view's own theme again with every new revision, so an edited theme shows at once.
 - **Fallback.** `standard` is the standard, without asking the service. A theme the service answers for with `unknown_theme` (404) or `theme_unusable` (409) gives the installation's display theme, with a note in the console; this is also what an old link's `theme=dark` does. Without an answer (network) the view keeps what it shows and tries again at the next revision.
@@ -599,7 +599,7 @@ A race view may show a theme of its own in the display, in place of the installa
 A theme (and later a layout or a certificate) is shown on the race views without a race of one's own by the sample race built into the service ([results.md](results.md#the-sample-race)): a short race on four lanes with fuel, F1 start lights, a pause and a penalty, replayed as result 0.
 
 - `GET /api/preview/sample` (public, experimental) names its scenes with where its replay shows them: `start_lights`, `paused`, `racing` and `finished` (the winner screen), each with its `at_ms`.
-- A view shows a scene with `/view/<design>?replay=0&replay_at=<at_ms>&replay_paused=on`: the display replays the sample for itself over `/ws?replay=0`, paused at that moment.
+- A view shows a scene with `/view/<view>?replay=0&replay_at=<at_ms>&replay_paused=on`: the display replays the sample for itself over `/ws?replay=0`, paused at that moment.
 - The sample names nobody of the database and shows no track logo; its lanes have the replay's own colours (`LANE_COLORS` in `replay.rs`), so a preview looks the same on every installation.
 
 ### The preview frame
@@ -621,7 +621,7 @@ The frame has the cookie of whoever is logged in, on the extensions page an admi
 - no chaos (`mayPressChaos`), on the chaos button and the phone, and no arm screen;
 - no sound (`soundAtStart`, `speaks`, `mayArm`): no question about it, no tones, no announcements, no alarm of a lost connection;
 - no slide show (`viewShowsSlideshow`);
-- the link stays as it is (`viewLink`), also while its own replay moves;
+- the link stays as it is (`viewLink`), also while its own replay moves, and also when it names its view by an older name (`openedLink`);
 - no menu, no replay notice and no replay bar; the phone shows all lanes (or those of its link) and offers no choice of lanes; it answers no latency probes (`connection.display` is `null`).
 
 ### The sample page

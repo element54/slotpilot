@@ -21,7 +21,8 @@ import { STANDARD_THEME } from './appearance/state.svelte';
 import { isBuiltinDesign } from './certificates';
 import { areas, type Area } from './designValues';
 import { languages, type Language, type MessageKey, type Translate } from './i18n';
-import { CHOOSER_URL } from './views/route';
+import { defaultView } from './views/directory';
+import { viewPath } from './views/route';
 
 /** Every reason a package or theme is refused or not loaded, as the
  * service names it (`reason` of a refusal, `code` of a problem). */
@@ -261,7 +262,8 @@ export function previewDesign(
   return usable[0]?.id ?? null;
 }
 
-/** A race view that shows the theme `id` (the TV big screen). */
+/** A race view that shows the theme `id`: the first view, the TV big
+ * screen. */
 export function themeDisplayUrl(id: string): string {
-  return `${CHOOSER_URL}/tv?theme=${encodeURIComponent(id)}`;
+  return `${viewPath(defaultView().id)}?theme=${encodeURIComponent(id)}`;
 }

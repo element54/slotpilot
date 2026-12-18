@@ -17,15 +17,15 @@ const snapshot = (state: string, red = 0) =>
 describe('showsRaceCommands', () => {
   it('shows them to race control while the race does not run', () => {
     for (const state of ['setup', 'paused', 'between_runs', 'over']) {
-      expect(showsRaceCommands('tv', snapshot(state), 'race_control')).toBe(true);
-      expect(showsRaceCommands('tv', snapshot(state), 'admin')).toBe(true);
-      expect(showsRaceCommands('tv', snapshot(state), null)).toBe(false);
+      expect(showsRaceCommands('slotpilot-tv', snapshot(state), 'race_control')).toBe(true);
+      expect(showsRaceCommands('slotpilot-tv', snapshot(state), 'admin')).toBe(true);
+      expect(showsRaceCommands('slotpilot-tv', snapshot(state), null)).toBe(false);
     }
-    expect(showsRaceCommands('tv', snapshot('running'), 'race_control')).toBe(false);
+    expect(showsRaceCommands('slotpilot-tv', snapshot('running'), 'race_control')).toBe(false);
   });
 
   it('shows them during the countdown, to call it off', () => {
-    expect(showsRaceCommands('tv', snapshot('setup', 2), 'race_control')).toBe(true);
+    expect(showsRaceCommands('slotpilot-tv', snapshot('setup', 2), 'race_control')).toBe(true);
   });
 
   it('shows them on every design before the start', () => {
@@ -35,39 +35,39 @@ describe('showsRaceCommands', () => {
 
   it('shows them in place of the chaos button while nothing runs', () => {
     for (const state of ['setup', 'paused', 'between_runs', 'over']) {
-      expect(showsRaceCommands('chaos', snapshot(state), 'race_control')).toBe(true);
-      expect(showsRaceCommands('chaos', snapshot(state), 'admin')).toBe(true);
-      expect(showsRaceCommands('chaos', snapshot(state), null)).toBe(false);
+      expect(showsRaceCommands('slotpilot-chaos', snapshot(state), 'race_control')).toBe(true);
+      expect(showsRaceCommands('slotpilot-chaos', snapshot(state), 'admin')).toBe(true);
+      expect(showsRaceCommands('slotpilot-chaos', snapshot(state), null)).toBe(false);
     }
   });
 
   it('leaves the chaos button during a run and every countdown', () => {
-    expect(showsRaceCommands('chaos', snapshot('running'), 'admin')).toBe(false);
+    expect(showsRaceCommands('slotpilot-chaos', snapshot('running'), 'admin')).toBe(false);
     for (const state of ['setup', 'paused', 'between_runs']) {
-      expect(showsRaceCommands('chaos', snapshot(state, 2), 'admin')).toBe(false);
+      expect(showsRaceCommands('slotpilot-chaos', snapshot(state, 2), 'admin')).toBe(false);
     }
   });
 
   it('waits on the chaos button for the chaos switches, on other designs not', () => {
     for (const chaos_switches of [[null], [0]]) {
       const held = { ...snapshot('paused'), chaos_switches } as Snapshot;
-      expect(showsRaceCommands('chaos', held, 'admin')).toBe(false);
-      expect(showsRaceCommands('tv', held, 'admin')).toBe(true);
+      expect(showsRaceCommands('slotpilot-chaos', held, 'admin')).toBe(false);
+      expect(showsRaceCommands('slotpilot-tv', held, 'admin')).toBe(true);
     }
   });
 
   it('leaves the phone its own buttons', () => {
-    expect(showsRaceCommands('phone', snapshot('setup'), 'admin')).toBe(true);
-    expect(showsRaceCommands('phone', snapshot('setup', 1), 'admin')).toBe(false);
-    expect(showsRaceCommands('phone', snapshot('paused'), 'admin')).toBe(false);
-    expect(showsRaceCommands('phone', snapshot('over'), 'admin')).toBe(true);
+    expect(showsRaceCommands('slotpilot-phone', snapshot('setup'), 'admin')).toBe(true);
+    expect(showsRaceCommands('slotpilot-phone', snapshot('setup', 1), 'admin')).toBe(false);
+    expect(showsRaceCommands('slotpilot-phone', snapshot('paused'), 'admin')).toBe(false);
+    expect(showsRaceCommands('slotpilot-phone', snapshot('over'), 'admin')).toBe(true);
   });
 });
 
 describe('keyCommand', () => {
   const none = { asking: false, recovery: false };
   const press = (key: string, state: string, waiting = none, role: 'admin' | null = 'admin') =>
-    keyCommand(key, 'tv', snapshot(state), [], role, waiting);
+    keyCommand(key, 'slotpilot-tv', snapshot(state), [], role, waiting);
 
   it('starts, pauses and resumes as on the race page, also during a run', () => {
     expect(press('Enter', 'setup')).toBe('start');
@@ -78,15 +78,15 @@ describe('keyCommand', () => {
 
   it('does nothing without race control, on the chaos button or for other keys', () => {
     expect(press('Enter', 'setup', none, null)).toBeNull();
-    expect(keyCommand(' ', 'chaos', snapshot('running'), [], 'admin', none)).toBeNull();
-    expect(keyCommand('Enter', 'chaos', snapshot('setup'), [], 'admin', none)).toBeNull();
+    expect(keyCommand(' ', 'slotpilot-chaos', snapshot('running'), [], 'admin', none)).toBeNull();
+    expect(keyCommand('Enter', 'slotpilot-chaos', snapshot('setup'), [], 'admin', none)).toBeNull();
     expect(press('?', 'setup')).toBeNull();
     expect(press('a', 'running')).toBeNull();
   });
 
   it('is held back by chaos switches', () => {
     const held = { ...snapshot('setup'), chaos_switches: [null] } as Snapshot;
-    expect(keyCommand('Enter', 'tv', held, [], 'admin', none)).toBeNull();
+    expect(keyCommand('Enter', 'slotpilot-tv', held, [], 'admin', none)).toBeNull();
   });
 
   it('only pauses while the display asks about sound or a run waits to be recovered', () => {

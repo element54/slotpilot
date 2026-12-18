@@ -183,10 +183,10 @@ describe('ConnectionAlarm', () => {
 
 describe('warnsOfLostConnection', () => {
   it('watches the connection on the chaos button and the phone view only', () => {
-    expect(warnsOfLostConnection('chaos')).toBe(true);
-    expect(warnsOfLostConnection('phone')).toBe(true);
-    expect(warnsOfLostConnection('tv')).toBe(false);
-    expect(warnsOfLostConnection('bracket')).toBe(false);
+    expect(warnsOfLostConnection('slotpilot-chaos')).toBe(true);
+    expect(warnsOfLostConnection('slotpilot-phone')).toBe(true);
+    expect(warnsOfLostConnection('slotpilot-tv')).toBe(false);
+    expect(warnsOfLostConnection('slotpilot-bracket')).toBe(false);
   });
 });
 
@@ -198,24 +198,24 @@ describe('alarmAudible', () => {
 
   it('sounds on the chaos button whatever the race does', () => {
     for (const state of ['setup', 'running', 'paused', 'between_runs', 'over'] as const) {
-      expect(alarmAudible('chaos', race(state))).toBe(true);
+      expect(alarmAudible('slotpilot-chaos', race(state))).toBe(true);
     }
-    expect(alarmAudible('chaos', null)).toBe(true);
+    expect(alarmAudible('slotpilot-chaos', null)).toBe(true);
   });
 
   it('sounds on the phone view only while a run is under way', () => {
-    expect(alarmAudible('phone', race('running'))).toBe(true);
-    expect(alarmAudible('phone', race('paused'))).toBe(true);
-    expect(alarmAudible('phone', race('setup', 3))).toBe(true);
-    expect(alarmAudible('phone', race('between_runs', 2))).toBe(true);
+    expect(alarmAudible('slotpilot-phone', race('running'))).toBe(true);
+    expect(alarmAudible('slotpilot-phone', race('paused'))).toBe(true);
+    expect(alarmAudible('slotpilot-phone', race('setup', 3))).toBe(true);
+    expect(alarmAudible('slotpilot-phone', race('between_runs', 2))).toBe(true);
 
-    expect(alarmAudible('phone', race('setup'))).toBe(false);
-    expect(alarmAudible('phone', race('between_runs'))).toBe(false);
-    expect(alarmAudible('phone', race('over'))).toBe(false);
-    expect(alarmAudible('phone', null)).toBe(false);
+    expect(alarmAudible('slotpilot-phone', race('setup'))).toBe(false);
+    expect(alarmAudible('slotpilot-phone', race('between_runs'))).toBe(false);
+    expect(alarmAudible('slotpilot-phone', race('over'))).toBe(false);
+    expect(alarmAudible('slotpilot-phone', null)).toBe(false);
   });
 
   it('never sounds on the other designs', () => {
-    expect(alarmAudible('tv', race('running'))).toBe(false);
+    expect(alarmAudible('slotpilot-tv', race('running'))).toBe(false);
   });
 });

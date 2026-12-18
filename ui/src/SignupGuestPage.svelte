@@ -27,6 +27,7 @@
     KEPT_KEY,
     MAX_NAME_CHARS,
     MAX_SPOKEN_CHARS,
+    phoneViewLink,
     readKept,
     signupInput,
     stillWaiting,
@@ -177,7 +178,7 @@
         </div>
       </div>
       {#if state === 'accepted'}
-        <a class="button primary" href="/view/phone">
+        <a class="button primary" href={phoneViewLink()}>
           <Smartphone />{t('signup.guest.phone_view')}
         </a>
       {/if}

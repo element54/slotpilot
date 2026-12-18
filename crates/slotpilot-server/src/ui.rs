@@ -201,7 +201,11 @@ mod tests {
             "/track-test",
             "/log?result=3",
             "/view",
+            "/view/slotpilot-tv?lanes=1,3",
+            // An old link, by the view's name before its id; the page
+            // shows the id in the address bar.
             "/view/tv?lanes=1,3",
+            "/view/tv/",
             "/preset/tv-wohnzimmer",
         ] {
             let reply = get(router.clone(), path, &[]).await;

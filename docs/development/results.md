@@ -187,7 +187,7 @@ Result 0, which no saved result has (SQLite gives ids from 1), is a sample race 
   - `paused`: the middle of the pause;
   - `racing`: the last moment of the running race at least 1.5 s before the first driver finishes, so every lane races with its fuel and the penalty;
   - `finished`: 2 s after the winner screen begins.
-- `GET /api/preview/sample` (`preview_api.rs`, public, experimental) gives `{result: 0, length_ms, scenes: [{scene, at_ms}]}` in the order the replay shows them; a view shows a scene with `/view/<design>?replay=0&replay_at=<at_ms>&replay_paused=on`.
+- `GET /api/preview/sample` (`preview_api.rs`, public, experimental) gives `{result: 0, length_ms, scenes: [{scene, at_ms}]}` in the order the replay shows them; a view shows a scene with `/view/<view>?replay=0&replay_at=<at_ms>&replay_paused=on` (the path by the view's id, `viewPath`).
 
 ### UI
 

@@ -1,8 +1,10 @@
+/// <reference types="node" />
+import { readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { FormDescription } from '../form/described';
 import de from '../i18n/de';
 import en from '../i18n/en';
-import { isReservedId, isValidId, RESERVED_IDS } from '../appearance/validate';
+import { BUILTIN_PREFIX, isReservedId, isValidId, RESERVED_IDS } from '../appearance/validate';
 import type { Snapshot } from '../protocol';
 import { previewSize } from '../preview';
 import { alarmAudible, warnsOfLostConnection } from './connectionAlarm';
@@ -104,6 +106,8 @@ function row(group: Row['group'], shape: Row['shape'], extras: Partial<Row>): Ro
 }
 
 const rows = Object.entries(table) as [keyof typeof table, Row][];
+/** The ids of the views of the table, in its order. */
+const ids = (names: readonly (keyof typeof table)[]) => names.map((name) => builtinViewId(name));
 
 const race = (state: string, chaos_switches: unknown[] = []) =>
   ({
@@ -124,10 +128,11 @@ const sizes = {
 
 describe('the built-in views as they behave', () => {
   it('are the ten of the table, in the order of the arrow keys and the menu', () => {
-    expect([...designs]).toEqual(rows.map(([name]) => name));
+    expect([...designs]).toEqual(ids(rows.map(([name]) => name)));
   });
 
-  it.each(rows)('%s answers every question by its capabilities', (name, view) => {
+  it.each(rows)('%s answers every question by its capabilities', (short, view) => {
+    const name = builtinViewId(short);
     expect(showsLanes(name)).toBe(view.lanes);
     expect(stepDesign(name, 1) !== name).toBe(view.rotation);
     expect(hasGhost(name)).toBe(view.ghost);
@@ -158,7 +163,7 @@ describe('the built-in views as they behave', () => {
 describe('the directory', () => {
   it('has an entry per built-in view, in the order of their names', () => {
     expect(viewEntries().map((entry) => entry.id)).toEqual(builtinViewNames.map(builtinViewId));
-    expect(builtinViewNames.map(builtinViewId)).toEqual(rows.map(([name]) => name));
+    expect(builtinViewNames.map(builtinViewId)).toEqual(ids(rows.map(([name]) => name)));
   });
 
   it.each(rows)('gives %s the capabilities of the table', (name, view) => {
@@ -187,8 +192,8 @@ describe('the directory', () => {
   it('gives the chooser a hint for the views without lanes only', () => {
     const hints = viewEntries().map((entry) => [entry.id, entry.hint]);
     expect(hints.filter(([, hint]) => hint !== null)).toEqual([
-      ['bracket', 'view.bracket_hint'],
-      ['chaos', 'view.chaos_hint'],
+      ['slotpilot-bracket', 'view.bracket_hint'],
+      ['slotpilot-chaos', 'view.chaos_hint'],
     ]);
   });
 
@@ -223,11 +228,31 @@ describe('the directory', () => {
     expect(fits(field('text'), field('number'))).toBe(false);
   });
 
-  it('keeps every id from packages', () => {
+  it('keeps every id from packages, as one of the things built into the program', () => {
     for (const entry of viewEntries()) {
+      expect(entry.id.startsWith(BUILTIN_PREFIX)).toBe(true);
       expect(isValidId(entry.id)).toBe(true);
       expect(isReservedId(entry.id)).toBe(true);
     }
+  });
+
+  it('names no view like a theme built into the program', () => {
+    const themes = readdirSync(new URL('../../../../builtin/extensions/', import.meta.url), {
+      withFileTypes: true,
+    })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name);
+    expect(themes.length).toBeGreaterThan(0);
+    for (const theme of themes) expect(isViewId(theme)).toBe(false);
+  });
+
+  it('understands the older name of each view for good: links and presets hold them', () => {
+    // Printed QR codes, bookmarks and saved presets still name the views
+    // by their names of before their ids had `slotpilot-`; never drop one.
+    expect(viewEntries().map((entry) => [entry.id, entry.aliases])).toEqual(
+      rows.map(([name]) => [`slotpilot-${name}`, [name]]),
+    );
+    for (const entry of viewEntries()) expect(entry.aliases).toEqual([shortName(entry.id)]);
   });
 
   it('keeps every older name from packages and apart from the ids', () => {
@@ -261,19 +286,19 @@ describe('the directory', () => {
 
   it('steps through the views with lanes, replays in them and starts with the TV', () => {
     const withLanes = rows.filter(([, view]) => view.lanes).map(([name]) => name);
-    expect(rotationOf()).toEqual(withLanes);
-    expect(replayEntries().map((entry) => entry.id)).toEqual(withLanes);
-    expect(defaultView().id).toBe('tv');
+    expect(rotationOf()).toEqual(ids(withLanes));
+    expect(replayEntries().map((entry) => entry.id)).toEqual(ids(withLanes));
+    expect(defaultView().id).toBe('slotpilot-tv');
   });
 
   it('offers the views in the groups and tiles of the chooser', () => {
     expect(viewGroups().map((group) => group.id)).toEqual([...viewGroupIds]);
     expect(viewGroups().map((group) => [group.id, group.entries.map((entry) => entry.id)])).toEqual(
       [
-        ['big', ['tv', 'tower']],
-        ['driver', ['cockpit', 'columns', 'phone']],
-        ['analog', ['sport', 'chrono', 'vintage']],
-        ['other', ['chaos', 'bracket']],
+        ['big', ids(['tv', 'tower'])],
+        ['driver', ids(['cockpit', 'columns', 'phone'])],
+        ['analog', ids(['sport', 'chrono', 'vintage'])],
+        ['other', ids(['chaos', 'bracket'])],
       ],
     );
     const grouped = viewGroups().flatMap((group) => group.entries.map((entry) => entry.id));
@@ -286,6 +311,11 @@ describe('the directory', () => {
 });
 
 describe('viewIds', () => {
+  it('gives each built-in view an id of its name with slotpilot- before it', () => {
+    expect(builtinViewId('tv')).toBe('slotpilot-tv');
+    for (const name of builtinViewNames) expect(builtinViewId(name)).toBe(`slotpilot-${name}`);
+  });
+
   it('gives the short name of a built-in id', () => {
     for (const name of builtinViewNames) expect(shortName(builtinViewId(name))).toBe(name);
     expect(shortName('slotpilot-tv')).toBe('tv');

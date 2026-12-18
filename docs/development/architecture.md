@@ -389,7 +389,7 @@ A WiFi stall tells neither side, and TCP waits long before it tries again once t
   A timer that fires late means the page itself slept: then, and when the page is shown again or the network is back (`visibilitychange`, `pageshow`, `online`), an overdue connection gets 1 s to prove itself before it is given up.
 - **Commands.** Commands without a connection are dropped, never queued, and show the lost message.
   - One that TCP held up in a stall and delivers later is refused with `too_late` (a ping unanswered for over 3 s).
-  - That holds for every command but `chaos`, and only from clients that name themselves, as the UI's pages do with `/ws?display=` (`control`, or design and lanes, as for the probes).
+  - That holds for every command but `chaos`, and only from clients that name themselves, as the UI's pages do with `/ws?display=` (`control`, or the view's id and lanes, as for the probes).
 - **Log.** The same name goes into the log: one line at info when a client connects and one when it ends, with:
   - its address (of the TCP connection; no forwarded headers are read);
   - how long it was connected;
@@ -505,8 +505,8 @@ The wall clock is such an outside thing: a command reads it once (`Session::utc`
 Latency is how long a pass takes to show. `latency.rs` keeps it as an upper bound per display.
 
 - **On and off.** Measuring is off until an administrator switches it on on the track test page (`PUT /api/diagnostics/latency` with `{on}`, `App::set_latency`, `Diagnostics::latency_on`). It is not stored, so it is off again after a restart; switching off forgets the probes sent, not the measurements.
-- **Probes.** While it is on, after the snapshot of a pass `App::track_event` sends `probe` (`id`). Every browser answers `probe_ack` with its `display` once it has drawn the snapshot (`ui/src/lib/probe.ts`: `control` for race control, else the design and its lanes; the chooser does not answer).
-- **Names.** The service keeps up to 128 characters of a display's name (`latency::MAX_DISPLAY_NAME`; the name in the log from `/ws?display=` has the same limit), and cuts longer ones. That leaves room for a long view id with most of its lanes, so that two displays whose names differ only near the end stay two. Older pages send shorter names, which stay as they are.
+- **Probes.** While it is on, after the snapshot of a pass `App::track_event` sends `probe` (`id`). Every browser answers `probe_ack` with its `display` once it has drawn the snapshot (`ui/src/lib/probe.ts`: `control` for race control, else the id of its view and its lanes, such as `slotpilot-tv 1,3`; the chooser does not answer).
+- **Names.** The service keeps up to 128 characters of a display's name (`latency::MAX_DISPLAY_NAME`; the name in the log from `/ws?display=` has the same limit), and cuts longer ones. That leaves room for a long view id with most of its lanes (the longest of a view built in, `slotpilot-columns` with 15 of 16 lanes, has 54; `probe.test.ts` checks it), so that two displays whose names differ only near the end stay two. Older pages send shorter names, which stay as they are.
 - **Measurement.** The pass's age on the controller clock when it arrived (`controller.now()` minus its time), the service until the broadcast, and the round trip.
 - **Results.** Over 200 ms is logged as a warning, else at debug. `Diagnostics::latency` shows them on the track test page; `DELETE /api/diagnostics/latency` clears them.
 

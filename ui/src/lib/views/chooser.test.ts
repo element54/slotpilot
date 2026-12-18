@@ -28,7 +28,7 @@ describe('viewSummary', () => {
 
   it('names the ghost on designs that have it', () => {
     const ghost = { ...settings, ghost: 'track' as const };
-    expect(viewSummary({ ...ghost, design: 'cockpit' })).toContainEqual({
+    expect(viewSummary({ ...ghost, design: 'slotpilot-cockpit' })).toContainEqual({
       key: 'view.summary.ghost',
     });
     expect(viewSummary(ghost)).not.toContainEqual({ key: 'view.summary.ghost' });
@@ -55,8 +55,8 @@ describe('viewSummary', () => {
   });
 
   it('says nothing more for designs without lanes', () => {
-    expect(viewSummary({ ...settings, design: 'chaos' })).toEqual([]);
-    expect(viewSummary({ ...settings, design: 'bracket' })).toEqual([]);
+    expect(viewSummary({ ...settings, design: 'slotpilot-chaos' })).toEqual([]);
+    expect(viewSummary({ ...settings, design: 'slotpilot-bracket' })).toEqual([]);
   });
 
   it('names the theme of its own last, by its name, else its id', () => {
@@ -65,7 +65,7 @@ describe('viewSummary', () => {
       key: 'view.display_theme.summary',
       params: { name: 'Scanner' },
     });
-    expect(viewSummary({ ...own, design: 'chaos' })).toEqual([
+    expect(viewSummary({ ...own, design: 'slotpilot-chaos' })).toEqual([
       { key: 'view.display_theme.summary', params: { name: 'slotpilot-scanner' } },
     ]);
     expect(viewSummary(settings, 'Scanner')).not.toContainEqual(

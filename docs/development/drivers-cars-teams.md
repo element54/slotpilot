@@ -313,7 +313,7 @@ The status carries `signups` (`SignupNotice`: `open`, `pending`), refreshed afte
 - The guest page `ui/src/SignupGuestPage.svelte` (`/signup?key=`, mounted by `main.ts` without the app; logic in `ui/src/lib/signup.ts`):
   - the form's problems;
   - the tokens kept in `localStorage` (`signups`), polled while one waits;
-  - confirmed ones link to `/view/phone`.
+  - confirmed ones link to the phone view, `/view/slotpilot-phone` (`phoneViewLink` in `ui/src/lib/signup.ts`).
 - Race control's page `ui/src/SignupsPage.svelte` (`/signups`, `manage_signups`):
   - open and close, link and QR codes, the printable A4 notice;
   - the list with accept, merge and reject;

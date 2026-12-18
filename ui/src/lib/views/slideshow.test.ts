@@ -163,11 +163,11 @@ describe('isIdle', () => {
 
 describe('hasSlideshow', () => {
   it('is on every design with lanes but the phone', () => {
-    expect(hasSlideshow('tv')).toBe(true);
-    expect(hasSlideshow('vintage')).toBe(true);
-    expect(hasSlideshow('phone')).toBe(false);
-    expect(hasSlideshow('chaos')).toBe(false);
-    expect(hasSlideshow('bracket')).toBe(false);
+    expect(hasSlideshow('slotpilot-tv')).toBe(true);
+    expect(hasSlideshow('slotpilot-vintage')).toBe(true);
+    expect(hasSlideshow('slotpilot-phone')).toBe(false);
+    expect(hasSlideshow('slotpilot-chaos')).toBe(false);
+    expect(hasSlideshow('slotpilot-bracket')).toBe(false);
   });
 });
 

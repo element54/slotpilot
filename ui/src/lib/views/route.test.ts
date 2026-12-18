@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  canonicalViewAddress,
   chooserDraft,
   designs,
   formatLanes,
@@ -16,7 +17,7 @@ import {
   type ViewSettings,
 } from './route';
 import { replayEntries, viewEntries } from './directory';
-import { builtinViewNames } from './viewIds';
+import { builtinViewId, builtinViewNames } from './viewIds';
 import { defaultSay } from './say';
 import { defaultTones } from './signals';
 import { stepDesign } from './switch';
@@ -102,7 +103,7 @@ describe('parseRoute', () => {
     expect(parseRoute('/view/tv', '?lanes=1,3&mode=dark&theme=club&lang=de')).toEqual({
       page: 'view',
       settings: {
-        design: 'tv',
+        design: 'slotpilot-tv',
         lanes: [0, 2],
         mode: 'dark',
         theme: 'club',
@@ -130,7 +131,7 @@ describe('parseRoute', () => {
     expect(parseRoute('/view/cockpit', '?lanes=2')).toEqual({
       page: 'view',
       settings: {
-        design: 'cockpit',
+        design: 'slotpilot-cockpit',
         lanes: [1],
         mode: null,
         theme: null,
@@ -144,7 +145,7 @@ describe('parseRoute', () => {
     expect(parseRoute('/view/columns', '?lanes=1,2')).toEqual({
       page: 'view',
       settings: {
-        design: 'columns',
+        design: 'slotpilot-columns',
         lanes: [0, 1],
         mode: null,
         theme: null,
@@ -157,12 +158,20 @@ describe('parseRoute', () => {
   it('opens the analog view with sports gauges', () => {
     expect(parseRoute('/view/sport', '')).toEqual({
       page: 'view',
-      settings: { design: 'sport', lanes: null, mode: null, theme: null, language: null, ...quiet },
+      settings: {
+        design: 'slotpilot-sport',
+        lanes: null,
+        mode: null,
+        theme: null,
+        language: null,
+        ...quiet,
+      },
     });
   });
 
   it('opens the analog chronograph and vintage board', () => {
-    for (const design of ['chrono', 'vintage'] as const) {
+    for (const name of ['chrono', 'vintage'] as const) {
+      const design = builtinViewId(name);
       expect(parseRoute(`/view/${design}`, '')).toEqual({
         page: 'view',
         settings: { design, lanes: null, mode: null, theme: null, language: null, ...quiet },
@@ -189,7 +198,7 @@ describe('parseRoute', () => {
     ).toEqual({
       page: 'view',
       settings: {
-        design: 'tv',
+        design: 'slotpilot-tv',
         lanes: null,
         mode: null,
         theme: null,
@@ -320,7 +329,14 @@ describe('parseRoute', () => {
   it('leaves out what is not given or not valid', () => {
     expect(parseRoute('/view/tower', '?mode=pink&theme=Not%20an%20id&lang=xx')).toEqual({
       page: 'view',
-      settings: { design: 'tower', lanes: null, mode: null, theme: null, language: null, ...quiet },
+      settings: {
+        design: 'slotpilot-tower',
+        lanes: null,
+        mode: null,
+        theme: null,
+        language: null,
+        ...quiet,
+      },
     });
   });
 
@@ -363,7 +379,7 @@ describe('toggleLane', () => {
 
 describe('viewPath', () => {
   it('is the path of each view by its id, below the chooser', () => {
-    expect(viewPath('tv')).toBe('/view/tv');
+    expect(viewPath('slotpilot-tv')).toBe('/view/slotpilot-tv');
     for (const entry of viewEntries()) {
       expect(viewPath(entry.id)).toBe(`/view/${entry.id}`);
       expect(parseRoute(viewPath(entry.id), '')).toMatchObject({
@@ -386,32 +402,39 @@ describe('viewUrl', () => {
   it('builds the link of a view', () => {
     expect(
       viewUrl({
-        design: 'tv',
+        design: 'slotpilot-tv',
         lanes: [0, 2],
         mode: 'dark',
         theme: 'club',
         language: 'de',
         ...quiet,
       }),
-    ).toBe('/view/tv?lanes=1,3&mode=dark&theme=club&lang=de');
+    ).toBe('/view/slotpilot-tv?lanes=1,3&mode=dark&theme=club&lang=de');
   });
 
   it('keeps the colour scheme and theme when the arrow keys step to the next design', () => {
     const route = parseRoute('/view/tv', '?mode=light&theme=slotpilot-neon');
     if (route.page !== 'view') throw new Error('no view');
     const next = viewUrl({ ...route.settings, design: stepDesign(route.settings.design, 1) });
-    expect(next).toBe('/view/tower?mode=light&theme=slotpilot-neon');
+    expect(next).toBe('/view/slotpilot-tower?mode=light&theme=slotpilot-neon');
   });
 
   it('leaves out lanes, colour scheme, theme and language that follow the defaults', () => {
     expect(
-      viewUrl({ design: 'tower', lanes: null, mode: null, theme: null, language: null, ...quiet }),
-    ).toBe('/view/tower');
+      viewUrl({
+        design: 'slotpilot-tower',
+        lanes: null,
+        mode: null,
+        theme: null,
+        language: null,
+        ...quiet,
+      }),
+    ).toBe('/view/slotpilot-tower');
   });
 
   it('reads back what it builds', () => {
     const settings: ViewSettings = {
-      design: 'tower',
+      design: 'slotpilot-tower',
       lanes: [1, 4, 7],
       mode: 'light',
       theme: 'slotpilot-scanner',
@@ -439,7 +462,7 @@ describe('viewUrl', () => {
     expect(parseRoute('/view/tv', '?preview=0')).not.toHaveProperty('preview');
     expect(parseRoute('/view/tv', '?preview=yes')).not.toHaveProperty('preview');
     if (route.page !== 'view') throw new Error('no view');
-    expect(viewUrl(route.settings, 0)).toBe('/view/tv?replay=0&mode=dark');
+    expect(viewUrl(route.settings, 0)).toBe('/view/slotpilot-tv?replay=0&mode=dark');
   });
 
   it('opens the sample page of the interface in the colour scheme of its link', () => {
@@ -460,15 +483,17 @@ describe('viewUrl', () => {
     expect(parseRoute('/view/tv', '?replay=x')).not.toHaveProperty('replay');
     if (route.page !== 'view') throw new Error('no view');
     const url = viewUrl(route.settings, 42);
-    expect(url).toBe('/view/tv?replay=42&lanes=2');
+    expect(url).toBe('/view/slotpilot-tv?replay=42&lanes=2');
     expect(parseRoute('/view/tv', url.split('?')[1])).toEqual(route);
     // Where its replay stands, for a reload; not that of another result.
     const position = { result: 42, scope: 'own' as const, at_ms: 9_000, speed: 2, paused: true };
     const kept = viewUrl(route.settings, 42, position);
-    expect(kept).toBe('/view/tv?replay=42&replay_at=9000&replay_speed=2&replay_paused=on&lanes=2');
+    expect(kept).toBe(
+      '/view/slotpilot-tv?replay=42&replay_at=9000&replay_speed=2&replay_paused=on&lanes=2',
+    );
     expect(parseRoute('/view/tv', kept.split('?')[1])).toEqual(route);
     expect(viewUrl(route.settings, 42, { ...position, result: 7 })).toBe(url);
-    expect(replayViewUrl('cockpit', 7)).toBe('/view/cockpit?replay=7');
+    expect(replayViewUrl('slotpilot-cockpit', 7)).toBe('/view/slotpilot-cockpit?replay=7');
   });
 
   it('replays a saved result in each view with lanes, at its path', () => {
@@ -485,7 +510,13 @@ describe('viewUrl', () => {
   });
 
   it('writes sound settings only when they differ from the defaults', () => {
-    const base = { design: 'tv' as const, lanes: null, mode: null, theme: null, language: null };
+    const base = {
+      design: 'slotpilot-tv' as const,
+      lanes: null,
+      mode: null,
+      theme: null,
+      language: null,
+    };
     const sound = {
       ...base,
       sound: true,
@@ -501,24 +532,34 @@ describe('viewUrl', () => {
       ghost: 'off' as const,
       options: {},
     };
-    expect(viewUrl(sound)).toBe('/view/tv?sound=on');
-    expect(viewUrl({ ...sound, say: [] })).toBe('/view/tv?sound=on&say=');
-    expect(viewUrl({ ...sound, tones: [] })).toBe('/view/tv?sound=on&tones=');
-    expect(viewUrl({ ...sound, tones: ['final_lap'] })).toBe('/view/tv?sound=on&tones=final_lap');
-    expect(viewUrl({ ...sound, speed: 'off' })).toBe('/view/tv?sound=on&speed=off');
-    expect(viewUrl({ ...sound, winner: false })).toBe('/view/tv?sound=on&winner=off');
-    expect(viewUrl({ ...sound, startLights: false })).toBe('/view/tv?sound=on&start_lights=off');
-    expect(viewUrl({ ...sound, trackLogo: false })).toBe('/view/tv?sound=on&track_logo=off');
-    expect(viewUrl({ ...sound, ownSounds: false })).toBe('/view/tv?sound=on&own_sounds=off');
-    expect(viewUrl({ ...sound, slideshow: false })).toBe('/view/tv?sound=on&slideshow=off');
-    expect(viewUrl({ ...sound, rain: false })).toBe('/view/tv?sound=on&rain=off');
-    expect(viewUrl({ ...sound, ghost: 'track' })).toBe('/view/tv?sound=on&ghost=track');
+    expect(viewUrl(sound)).toBe('/view/slotpilot-tv?sound=on');
+    expect(viewUrl({ ...sound, say: [] })).toBe('/view/slotpilot-tv?sound=on&say=');
+    expect(viewUrl({ ...sound, tones: [] })).toBe('/view/slotpilot-tv?sound=on&tones=');
+    expect(viewUrl({ ...sound, tones: ['final_lap'] })).toBe(
+      '/view/slotpilot-tv?sound=on&tones=final_lap',
+    );
+    expect(viewUrl({ ...sound, speed: 'off' })).toBe('/view/slotpilot-tv?sound=on&speed=off');
+    expect(viewUrl({ ...sound, winner: false })).toBe('/view/slotpilot-tv?sound=on&winner=off');
+    expect(viewUrl({ ...sound, startLights: false })).toBe(
+      '/view/slotpilot-tv?sound=on&start_lights=off',
+    );
+    expect(viewUrl({ ...sound, trackLogo: false })).toBe(
+      '/view/slotpilot-tv?sound=on&track_logo=off',
+    );
+    expect(viewUrl({ ...sound, ownSounds: false })).toBe(
+      '/view/slotpilot-tv?sound=on&own_sounds=off',
+    );
+    expect(viewUrl({ ...sound, slideshow: false })).toBe(
+      '/view/slotpilot-tv?sound=on&slideshow=off',
+    );
+    expect(viewUrl({ ...sound, rain: false })).toBe('/view/slotpilot-tv?sound=on&rain=off');
+    expect(viewUrl({ ...sound, ghost: 'track' })).toBe('/view/slotpilot-tv?sound=on&ghost=track');
   });
 });
 
 describe('presets', () => {
   const settings: ViewSettings = {
-    design: 'tower',
+    design: 'slotpilot-tower',
     lanes: [0, 3],
     mode: 'dark',
     theme: 'slotpilot-neon',
@@ -549,7 +590,7 @@ describe('presets', () => {
 
   it('gives missing or broken values their defaults and ignores unknown fields', () => {
     expect(viewFromPreset({})).toEqual({
-      design: 'tv',
+      design: 'slotpilot-tv',
       lanes: null,
       mode: null,
       theme: null,
@@ -578,7 +619,7 @@ describe('presets', () => {
         later: { anything: true },
       }),
     ).toEqual({
-      design: 'tv',
+      design: 'slotpilot-tv',
       lanes: [0, 3],
       mode: null,
       theme: null,
@@ -596,7 +637,7 @@ describe('presets', () => {
       ghost: 'off' as const,
       options: {},
     });
-    expect(viewFromPreset(null).design).toBe('tv');
+    expect(viewFromPreset(null).design).toBe('slotpilot-tv');
   });
 
   it('reads the colour scheme of a preset saved before themes from its theme', () => {
@@ -680,25 +721,27 @@ describe('views without own settings', () => {
     options: { title: 'Final', laps: '3' },
   });
 
-  it('have the links they had before', () => {
+  it('have the links they had before, by their ids', () => {
     for (const name of builtinViewNames) {
-      expect(viewUrl(changed(name))).toBe(
-        `/view/${name}?lanes=1,3&mode=dark&theme=slotpilot-neon&lang=de&sound=on&` +
+      expect(viewUrl(changed(builtinViewId(name)))).toBe(
+        `/view/slotpilot-${name}?lanes=1,3&mode=dark&theme=slotpilot-neon&lang=de&sound=on&` +
           'say=race_started&tones=final_lap&speed=off&winner=off&start_lights=off&' +
           'track_logo=off&own_sounds=off&slideshow=off&rain=off&ghost=run',
       );
-      expect(viewUrl({ ...changed(name), lanes: null, sound: false, options: {} })).toBe(
-        `/view/${name}?mode=dark&theme=slotpilot-neon&lang=de&` +
+      expect(
+        viewUrl({ ...changed(builtinViewId(name)), lanes: null, sound: false, options: {} }),
+      ).toBe(
+        `/view/slotpilot-${name}?mode=dark&theme=slotpilot-neon&lang=de&` +
           'say=race_started&tones=final_lap&speed=off&winner=off&start_lights=off&' +
           'track_logo=off&own_sounds=off&slideshow=off&rain=off&ghost=run',
       );
     }
   });
 
-  it('are stored in presets as before, without options', () => {
+  it('are stored in presets as before, by their ids, without options', () => {
     for (const name of builtinViewNames) {
-      expect(presetSettings(changed(name))).toStrictEqual({
-        design: name,
+      expect(presetSettings(changed(builtinViewId(name)))).toStrictEqual({
+        design: `slotpilot-${name}`,
         lanes: [0, 2],
         mode: 'dark',
         theme: 'slotpilot-neon',
@@ -722,16 +765,162 @@ describe('views without own settings', () => {
 describe('showsTrackLogo', () => {
   it('holds without a winner screen for the designs with room for it in their header', () => {
     expect(designs.filter((design) => showsTrackLogo(design, false))).toEqual([
-      'tv',
-      'tower',
-      'sport',
-      'chrono',
-      'vintage',
-      'bracket',
+      'slotpilot-tv',
+      'slotpilot-tower',
+      'slotpilot-sport',
+      'slotpilot-chrono',
+      'slotpilot-vintage',
+      'slotpilot-bracket',
     ]);
   });
 
   it('holds with a winner screen for every design it covers, so all but the chaos button', () => {
-    expect(designs.filter((design) => !showsTrackLogo(design, true))).toEqual(['chaos']);
+    expect(designs.filter((design) => !showsTrackLogo(design, true))).toEqual(['slotpilot-chaos']);
+  });
+});
+
+describe('the older names of the views', () => {
+  /** A link with every parameter a view's link may hold, and one unknown. */
+  const query =
+    '?replay=3&replay_at=9000&replay_speed=2&replay_paused=on&preview=1&lanes=1,3&mode=dark&' +
+    'theme=slotpilot-neon&lang=de&sound=on&say=race_started&tones=final_lap&speed=off&' +
+    'winner=off&start_lights=off&track_logo=off&own_sounds=off&slideshow=off&rain=off&' +
+    'ghost=run&later=1';
+
+  it('open every old link as before, with the view by its id', () => {
+    for (const name of builtinViewNames) {
+      const id = builtinViewId(name);
+      for (const search of ['', query, '?theme=dark', '?mode=light&theme=club', '?preview=1']) {
+        const old = parseRoute(`/view/${name}`, search);
+        expect(old).toEqual(parseRoute(`/view/${id}`, search));
+        expect(old).toMatchObject({ page: 'view', settings: { design: id } });
+      }
+      expect(parseRoute(`/view/${name}/`, query)).toEqual(parseRoute(`/view/${id}`, query));
+    }
+    expect(parseRoute('/view/tv', query)).toMatchObject({
+      page: 'view',
+      replay: 3,
+      preview: true,
+      settings: { design: 'slotpilot-tv', lanes: [0, 2], mode: 'dark', theme: 'slotpilot-neon' },
+    });
+  });
+
+  it('open the chooser for unknown names, as before', () => {
+    for (const path of ['/view/%74v', '/view/TV', '/view/slotpilot-', '/view/slotpilot-neon']) {
+      expect(parseRoute(path, '?lanes=2')).toMatchObject({
+        page: 'chooser',
+        settings: { design: null, lanes: [1] },
+      });
+    }
+    expect(parseRoute('/view/slotpilot-tv/more', '')).toEqual({ page: 'control' });
+  });
+
+  it('rewrite the address of an old link to the id, keeping its query as it is', () => {
+    expect(canonicalViewAddress('/view/tv', '?lanes=1,3&mode=dark')).toBe(
+      '/view/slotpilot-tv?lanes=1,3&mode=dark',
+    );
+    expect(canonicalViewAddress('/view/tv/', '')).toBe('/view/slotpilot-tv');
+    expect(canonicalViewAddress('/view/tv/', '?lanes=2')).toBe('/view/slotpilot-tv?lanes=2');
+    expect(canonicalViewAddress('/view/slotpilot-tv/', '?a=1')).toBe('/view/slotpilot-tv?a=1');
+    // Unknown parameters and where a replay stands are kept letter by letter.
+    const kept = '?replay=4&replay_at=9000&replay_paused=on&later=%C3%BC&&x';
+    expect(canonicalViewAddress('/view/cockpit', kept)).toBe(`/view/slotpilot-cockpit${kept}`);
+    for (const name of builtinViewNames) {
+      expect(canonicalViewAddress(`/view/${name}`, '?mode=dark')).toBe(
+        `${viewPath(builtinViewId(name))}?mode=dark`,
+      );
+    }
+  });
+
+  it('leave every other address as it is', () => {
+    for (const name of builtinViewNames) {
+      expect(canonicalViewAddress(`/view/${builtinViewId(name)}`, '?mode=dark')).toBeNull();
+    }
+    for (const path of [
+      '/view',
+      '/view/',
+      '/view/nonsense',
+      '/view/%74v',
+      '/view/tv/more',
+      '/preset/tv',
+      '/signup',
+      '/',
+      '/results',
+    ]) {
+      expect(canonicalViewAddress(path, '?lanes=2')).toBeNull();
+    }
+  });
+
+  it('read old presets with the view by its id, which their next save writes', () => {
+    // The preset "TV" of an installation of the first release, as stored
+    // there (crates/slotpilot-store/tests/data/a9736f8).
+    const fixture = viewFromPreset(JSON.parse('{"design":"tower","lanes":[1,2]}'));
+    expect(fixture).toMatchObject({ design: 'slotpilot-tower', lanes: [1, 2] });
+    expect(presetSettings(fixture)).toMatchObject({ design: 'slotpilot-tower', lanes: [1, 2] });
+    // A preset saved before with every setting: saved again, only its view
+    // changes, to the id.
+    const tv = {
+      design: 'tv',
+      lanes: null,
+      mode: 'dark',
+      theme: null,
+      language: null,
+      sound: false,
+      say: ['race_started', 'lap_completed', 'finished'],
+      tones: ['start_lights', 'final_lap', 'fuel_low'],
+      speed: 'scale',
+      winner: true,
+      start_lights: true,
+      track_logo: true,
+      own_sounds: true,
+      slideshow: true,
+      rain: true,
+      ghost: 'off',
+    };
+    const read = viewFromPreset(tv);
+    expect(read.design).toBe('slotpilot-tv');
+    expect(presetSettings(read)).toStrictEqual({ ...tv, design: 'slotpilot-tv' });
+    expect(viewFromPreset({ design: 'tv' }).design).toBe('slotpilot-tv');
+    const phone = viewFromPreset({ design: 'phone', theme: 'dark' });
+    expect(phone).toMatchObject({ design: 'slotpilot-phone', mode: 'dark', theme: null });
+    expect(presetSettings(phone)).toMatchObject({ design: 'slotpilot-phone', mode: 'dark' });
+    expect(presetSettings(phone)).not.toHaveProperty('options');
+    for (const name of builtinViewNames) {
+      expect(viewFromPreset({ design: name }).design).toBe(builtinViewId(name));
+      expect(viewFromPreset({ design: builtinViewId(name) }).design).toBe(builtinViewId(name));
+    }
+  });
+
+  it('give a preset of an unknown view the first view', () => {
+    for (const design of ['gauges', '%74v', 'TV', 'slotpilot-neon', 7]) {
+      expect(viewFromPreset({ design }).design).toBe('slotpilot-tv');
+    }
+  });
+
+  it('are never written: links, replays and presets read back as they were', () => {
+    const aliases = viewEntries().flatMap((entry) => entry.aliases);
+    for (const entry of viewEntries()) {
+      const settings: ViewSettings = {
+        ...viewFromPreset({}),
+        design: entry.id as ViewSettings['design'],
+        lanes: [1],
+        mode: 'light',
+      };
+      const url = new URL(viewUrl(settings, 5), 'http://track');
+      expect(parseRoute(url.pathname, url.search)).toEqual({ page: 'view', settings, replay: 5 });
+      expect(viewFromPreset(JSON.parse(JSON.stringify(presetSettings(settings))))).toEqual(
+        settings,
+      );
+      const paths = [
+        viewPath(entry.id),
+        url.pathname,
+        new URL(replayViewUrl(entry.id, 5), 'http://track').pathname,
+      ];
+      for (const path of paths) {
+        expect(path).toBe(`/view/${entry.id}`);
+        for (const alias of aliases) expect(path).not.toBe(`/view/${alias}`);
+      }
+      expect(aliases).not.toContain(presetSettings(settings).design);
+    }
   });
 });

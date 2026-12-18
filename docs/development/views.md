@@ -15,7 +15,7 @@ Every view is built in for now. Layouts and views of packages are to become entr
 
 ### The names and the ids
 
-`viewIds.ts` holds `builtinViewNames`, the short names of the ten views built in (`tv`, `tower`, `cockpit`, `columns`, `phone`, `sport`, `chrono`, `vintage`, `bracket`, `chaos`) in the order of the arrow keys and the menu, and `builtinViewId(name)`, the id of each. For now the id is the short name itself. `shortName(id)` gives the short name back (an id without `slotpilot-`), as i18n keys (`view.design.<name>`) and picture files (`design-<name>-<mode>.png`) use it.
+`viewIds.ts` holds `builtinViewNames`, the short names of the ten views built in (`tv`, `tower`, `cockpit`, `columns`, `phone`, `sport`, `chrono`, `vintage`, `bracket`, `chaos`) in the order of the arrow keys and the menu, and `builtinViewId(name)`, the id of each: `slotpilot-<name>` (`slotpilot-tv`). The short name is the view's alias, its id before (see [Ids and aliases](#ids-and-aliases)). `shortName(id)` gives the short name back (an id without `slotpilot-`), as i18n keys (`view.design.<name>`) and picture files (`design-<name>-<mode>.png`) use it; they keep the short names, as they are no ids.
 
 The module has no imports and only TypeScript that can be stripped (`erasableSyntaxOnly`): the screenshot scripts run under plain Node and import it as `../src/lib/views/viewIds.ts`. They read only this module, never `directory.ts`, which needs Svelte components for its icons. `pnpm check` (`tsc -p tsconfig.node.json`) checks it as the scripts load it.
 
@@ -26,7 +26,7 @@ The module has no imports and only TypeScript that can be stripped (`erasableSyn
 | Field | Meaning |
 | --- | --- |
 | `id` | the id links, presets and the menu use (`ViewId`) |
-| `aliases` | older names still understood in links and presets, never written and never to be dropped (none yet) |
+| `aliases` | older names still understood in links and presets, never written and never to be dropped (each view built in has its short name) |
 | `kind` | `builtin` (later also layouts and views of packages) |
 | `names` | the i18n keys of its name (`title`, as in the menu), its tile in the chooser (`tile`) and the tile's note (`note`) |
 | `group` | its group in the chooser: `big`, `driver`, `analog` or `other` |
@@ -45,7 +45,7 @@ The module has no imports and only TypeScript that can be stripped (`erasableSyn
 | `hint` | a line the chooser shows under the tiles while it is chosen, or `null` |
 | `settings` | its own settings as a form description ([ui.md](ui.md#forms-from-a-description)); empty for those built in |
 
-The views built in:
+The views built in, by their short names (their ids are `slotpilot-<name>`):
 
 | View | Group | Shape | Lanes, rotation | Ghost | Rain | Slide show | Track logo | Result look | Covered | Lost connection | Lane choice | Controls |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -86,9 +86,17 @@ The functions that asked by name before keep their names and read the directory:
 - **Replays and previews**: the results page offers a saved run's replay on one display in the views of `replayEntries()`, linked by `replayViewUrl(id, result)`; the themes tab and the theme editor preview the display in the same views. A preview's target names its view (`PreviewTarget` `{area: 'display', view, scene}`), which gives its address (`previewUrl`, from `viewPath`) and its size (`previewSize`, by `shape`).
 - **Paths**: `viewPath(id)` is `/view/<id>`; `viewUrl`, `replayViewUrl`, `previewUrl` and the menu's links start with it, so no other place builds the path of a view.
 
+### Ids and aliases
+
+- **Ids.** A view built in has the id `slotpilot-<name>`; one built in later gets the same prefix and no alias. Links, presets, the menu, the chooser, its QR code, the replay links, the previews, the theme's display link, the guests' link to the phone view and the screenshot scripts write only the id.
+- **Aliases.** Each view built in has one: its short name, which was its id before the ids had the prefix. Old links, printed QR codes, bookmarks and presets saved before name the views by it, so it is read wherever an id is: `/view/<alias>` (also with a slash at the end) by `parseRoute`, a preset's `design` by `viewFromPreset`, both through `resolveViewId`. An alias is never written, and **no alias may ever be dropped**: `directory.test.ts` holds each view to its short name as its alias. Reading is the migration: nothing on disk or in the database is rewritten, and a preset gets the id once it is saved again in the chooser. Anything else unknown, a percent-encoded path too (`/view/%74v`), opens the chooser in a link and the first view in a preset, as before.
+- **The address bar.** A view opened by an alias puts the address by its id into the address bar at once (`history.replaceState`), so bookmarks and copies of the address carry the id: `canonicalViewAddress(pathname, search)` in `route.ts` gives `/view/<id>` (without a slash at the end) with the query as it is, letter by letter, unknown parameters and a replay's position included, and `null` for every other address; `openedLink` in `lib/views/preview.ts` leaves a preview's address as it is, and a preset's address (`/preset/<slug>`) stays too. There is no redirect in the service, which does not know the views' names. The view writes its address anew on every change anyway (`viewLink`).
+- **The display's name.** A display names itself to the service by the id of its view and its lanes (`slotpilot-tv 1,3`, `displayName` in `lib/probe.ts`), in the service's log and the latency table of the track test page. The service keeps names up to 128 characters (`MAX_DISPLAY_NAME`); `probe.test.ts` checks that the longest name of a view built in, with 15 of 16 lanes, fits.
+- **Older versions.** SlotPilot 0.1.0 knows no ids with the prefix: a new link opens its chooser, and a preset saved since opens there as the TV big screen, as its fallback for an unknown view (the handbook's updates page says so).
+
 ### Ids and packages
 
-Every id and every alias is reserved for packages: no package in the data folder may take one (`RESERVED_IDS` and `BUILTIN_PREFIX` in `crates/slotpilot-store/src/extensions.rs`, mirrored in `ui/src/lib/appearance/validate.ts`). The tests hold the directory to the mirror (each id passes `isValidId` and `isReservedId`; each alias is in `RESERVED_IDS`, none is an id, none comes twice), and `validate.test.ts` holds the mirror to the service by reading `extensions.rs` as text. The five names of the certificate designs built in are reserved only for certificate designs (`is_reserved_for`), not in the mirror.
+Every id and every alias is reserved for packages: no package in the data folder may take one (`RESERVED_IDS` and `BUILTIN_PREFIX` in `crates/slotpilot-store/src/extensions.rs`, mirrored in `ui/src/lib/appearance/validate.ts`). The ids share their prefix with the themes built in (`builtin/extensions/slotpilot-*`); a test holds that no theme built in has the id of a view. The tests hold the directory to the mirror (each id starts with `BUILTIN_PREFIX` and passes `isValidId` and `isReservedId`; each alias is in `RESERVED_IDS`, none is an id, none comes twice), and `validate.test.ts` holds the mirror to the service by reading `extensions.rs` as text. The five names of the certificate designs built in are reserved only for certificate designs (`is_reserved_for`), not in the mirror.
 
 ## What the frame keeps
 

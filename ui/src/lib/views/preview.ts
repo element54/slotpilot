@@ -15,7 +15,7 @@ import type { DeviceStatus, RaceCommand, Replay, Snapshot } from '../protocol';
 import { replaySounds, type ReplayPosition } from '../replay';
 import { keyCommand, showsRaceCommands } from './raceCommands';
 import type { ViewId } from './directory';
-import { viewUrl, type ViewSettings } from './route';
+import { canonicalViewAddress, viewUrl, type ViewSettings } from './route';
 import { hasSlideshow, isIdle } from './slideshow';
 import { arrowStep, swipeStep, type Step } from './switch';
 
@@ -145,4 +145,12 @@ export function viewLink(
   position: ReplayPosition | null,
 ): string | null {
   return preview ? null : viewUrl(settings, ownResult, position);
+}
+
+/** The address a view puts into the address bar once, as it opens at
+ * `pathname` with query string `search`: by the view's id for a link by an
+ * older name (`canonicalViewAddress`); `null`: it leaves it as it is, as a
+ * preview always does. A preset's address stays as well. */
+export function openedLink(preview: boolean, pathname: string, search: string): string | null {
+  return preview ? null : canonicalViewAddress(pathname, search);
 }

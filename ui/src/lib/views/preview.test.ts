@@ -3,6 +3,7 @@ import type { Replay, Snapshot } from '../protocol';
 import {
   mayArm,
   mayPressChaos,
+  openedLink,
   speaks,
   soundAtStart,
   viewKeyAction,
@@ -35,7 +36,7 @@ const replay = (speed = 1) => ({ result: 0, scope: 'own', speed, paused: true })
 const view = (preview: boolean, state = 'setup', key = 'Enter') =>
   viewKeyAction(key, {
     preview,
-    design: 'tv',
+    design: 'slotpilot-tv',
     snapshot: snapshot(state),
     devices: [],
     role: 'race_control',
@@ -85,7 +86,7 @@ describe('a race view as a preview, with race control logged in', () => {
   });
 
   it("shows no race control's buttons", () => {
-    const shown = (preview: boolean, design: 'tv' | 'chaos' | 'phone') =>
+    const shown = (preview: boolean, design: string) =>
       viewShowsCommands({
         preview,
         design,
@@ -95,7 +96,7 @@ describe('a race view as a preview, with race control logged in', () => {
         choosing: false,
         asking: false,
       });
-    for (const design of ['tv', 'chaos', 'phone'] as const) {
+    for (const design of ['slotpilot-tv', 'slotpilot-chaos', 'slotpilot-phone']) {
       expect(shown(false, design)).toBe(true);
       expect(shown(true, design)).toBe(false);
     }
@@ -120,7 +121,7 @@ describe('a race view as a preview, with race control logged in', () => {
       viewShowsSlideshow({
         preview,
         slideshow: true,
-        design: 'tv',
+        design: 'slotpilot-tv',
         choosing: false,
         replay: false,
         snapshot: snapshot('setup'),
@@ -134,9 +135,17 @@ describe('a race view as a preview, with race control logged in', () => {
     const settings = { ...viewFromPreset({ design: 'tv' }), mode: 'dark' as const };
     const position = { result: 0, scope: 'own' as const, at_ms: 9_000, speed: 1, paused: true };
     expect(viewLink(false, settings, 0, position)).toBe(
-      '/view/tv?replay=0&replay_at=9000&replay_paused=on&mode=dark',
+      '/view/slotpilot-tv?replay=0&replay_at=9000&replay_paused=on&mode=dark',
     );
     expect(viewLink(true, settings, 0, position)).toBeNull();
     expect(viewLink(true, settings, null, null)).toBeNull();
+  });
+
+  it('leaves the address of a link by an older name as it is', () => {
+    const query = '?preview=1&replay=0&replay_at=500&mode=dark';
+    expect(openedLink(false, '/view/tv/', query)).toBe(`/view/slotpilot-tv${query}`);
+    expect(openedLink(true, '/view/tv/', query)).toBeNull();
+    expect(openedLink(false, '/view/slotpilot-tv', query)).toBeNull();
+    expect(openedLink(false, '/preset/tv', '')).toBeNull();
   });
 });

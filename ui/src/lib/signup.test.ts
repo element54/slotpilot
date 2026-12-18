@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from './api';
+import { parseRoute } from './views/route';
 import {
   afterStatusFailure,
   draftProblems,
   emptyDraft,
   keep,
+  phoneViewLink,
   readKept,
   signupInput,
   signupLink,
@@ -97,5 +99,13 @@ describe('the sign-up’s addresses', () => {
       'http://192.168.1.20:8080/signup?key=a%20b',
     );
     expect(wifiQrUrl('k')).toBe('/api/signup/wifi-qr?key=k');
+  });
+
+  it('opens the phone view by its id once a sign-up is accepted', () => {
+    expect(phoneViewLink()).toBe('/view/slotpilot-phone');
+    expect(parseRoute(phoneViewLink(), '')).toMatchObject({
+      page: 'view',
+      settings: { design: 'slotpilot-phone', lanes: null },
+    });
   });
 });

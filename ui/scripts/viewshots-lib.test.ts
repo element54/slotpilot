@@ -1,4 +1,7 @@
+/// <reference types="node" />
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { builtinViewId, builtinViewNames } from '../src/lib/views/viewIds.ts';
 import {
   allShots,
   comparePictures,
@@ -24,7 +27,7 @@ const withLanes = viewNames.filter((view) => view !== 'chaos' && view !== 'brack
 
 describe('the shots', () => {
   it('know the ten race views, eight of them with lanes', () => {
-    expect(viewNames).toHaveLength(10);
+    expect(viewNames).toEqual(builtinViewNames);
     expect(withLanes).toHaveLength(8);
   });
 
@@ -50,13 +53,13 @@ describe('the shots', () => {
       view: 'tv',
       scheme: 'dark',
       size: { width: 1920, height: 1080 },
-      path: '/view/tv?preview=1&replay=0&replay_at=20000&replay_paused=on&mode=dark',
+      path: '/view/slotpilot-tv?preview=1&replay=0&replay_at=20000&replay_paused=on&mode=dark',
     });
     const neon = previewShots(at).find(
       (shot) => shot.file === 'sport-paused-neon-dark-1920x1080.png',
     );
     expect(neon?.path).toBe(
-      '/view/sport?preview=1&replay=0&replay_at=30000&replay_paused=on&mode=dark&theme=slotpilot-neon',
+      '/view/slotpilot-sport?preview=1&replay=0&replay_at=30000&replay_paused=on&mode=dark&theme=slotpilot-neon',
     );
   });
 
@@ -72,13 +75,13 @@ describe('the shots', () => {
   it('take the variants: TV with two lanes and in German, the phone with one lane', () => {
     const paths = previewShots(at).map((shot) => shot.path);
     expect(paths).toContain(
-      '/view/tv?preview=1&replay=0&replay_at=20000&replay_paused=on&mode=dark&lanes=1,3',
+      '/view/slotpilot-tv?preview=1&replay=0&replay_at=20000&replay_paused=on&mode=dark&lanes=1,3',
     );
     expect(paths).toContain(
-      '/view/tv?preview=1&replay=0&replay_at=20000&replay_paused=on&mode=dark&lang=de',
+      '/view/slotpilot-tv?preview=1&replay=0&replay_at=20000&replay_paused=on&mode=dark&lang=de',
     );
     expect(paths).toContain(
-      '/view/phone?preview=1&replay=0&replay_at=20000&replay_paused=on&mode=dark&lanes=2',
+      '/view/slotpilot-phone?preview=1&replay=0&replay_at=20000&replay_paused=on&mode=dark&lanes=2',
     );
   });
 
@@ -94,7 +97,7 @@ describe('the shots', () => {
       // The phone with lanes chosen, else it asks for them over the replay.
       const lanes = shot.view === 'phone' ? '&lanes=1,2' : '';
       expect(shot.path).toBe(
-        `/view/${shot.view}?replay=0&replay_at=${at.racing}&replay_paused=on&mode=dark${lanes}`,
+        `/view/slotpilot-${shot.view}?replay=0&replay_at=${at.racing}&replay_paused=on&mode=dark${lanes}`,
       );
       expect(shot.size).toEqual(viewSize(shot.view));
       // The chaos button armed, else its arm screen covers the replay.
@@ -108,10 +111,16 @@ describe('the shots', () => {
     const files = shots.map((shot) => shot.file);
     for (const view of viewNames) expect(files).toContain(`live-${view}-dark.png`);
     const byFile = new Map(shots.map((shot) => [shot.file, shot]));
-    expect(byFile.get('live-tv-no-logo-dark.png')?.path).toBe('/view/tv?mode=dark&track_logo=off');
-    expect(byFile.get('live-tv-sound-dark.png')?.path).toBe('/view/tv?mode=dark&sound=on');
-    expect(byFile.get('live-phone-pick-dark.png')?.path).toBe('/view/phone?mode=dark');
-    expect(byFile.get('live-phone-no-lanes-dark.png')?.path).toBe('/view/phone?mode=dark&lanes=9');
+    expect(byFile.get('live-tv-no-logo-dark.png')?.path).toBe(
+      '/view/slotpilot-tv?mode=dark&track_logo=off',
+    );
+    expect(byFile.get('live-tv-sound-dark.png')?.path).toBe(
+      '/view/slotpilot-tv?mode=dark&sound=on',
+    );
+    expect(byFile.get('live-phone-pick-dark.png')?.path).toBe('/view/slotpilot-phone?mode=dark');
+    expect(byFile.get('live-phone-no-lanes-dark.png')?.path).toBe(
+      '/view/slotpilot-phone?mode=dark&lanes=9',
+    );
     expect(byFile.get('live-chaos-dark.png')).toMatchObject({ arm: false, login: false });
     expect(byFile.get('live-chaos-armed-dark.png')).toMatchObject({ arm: true, login: false });
     for (const view of ['tv', 'phone', 'chaos', 'bracket']) {
@@ -228,5 +237,29 @@ describe('the comparison', () => {
     const two = new Uint8Array([0, 0, 1]);
     expect([...unite(3, [one, null, two])]).toEqual([1, 0, 1]);
     expect([...unite(3, [])]).toEqual([0, 0, 0]);
+  });
+});
+
+describe('the scripts that take pictures', () => {
+  it('open each view at its id, never at an older name', () => {
+    const shots = [...previewShots(at), ...replayShots(at), ...liveShots()];
+    for (const shot of shots) {
+      expect(shot.path.startsWith(`/view/${builtinViewId(shot.view)}?`)).toBe(true);
+    }
+  });
+
+  it('build every address of a view by its id', () => {
+    for (const file of ['screenshots.ts', 'viewshots.ts', 'viewshots-lib.ts']) {
+      const source = readFileSync(new URL(file, import.meta.url), 'utf8');
+      for (const name of builtinViewNames) {
+        expect(source, file).not.toMatch(new RegExp(`/view/${name}\\b`));
+      }
+      // A view's address starts with `/view/` only where it is built from
+      // its id (`viewPath`).
+      const written = source.match(/[`'"]\/view\/[^`'"]*/g) ?? [];
+      expect(written, file).toEqual(
+        written.filter((path) => path.startsWith('`/view/${builtinViewId(')),
+      );
+    }
   });
 });

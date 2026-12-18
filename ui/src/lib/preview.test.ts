@@ -57,13 +57,13 @@ const sample: PreviewSample = {
 describe('the addresses of a preview', () => {
   it('shows each scene of the sample race as a paused replay of result 0', () => {
     const urls = sampleScenes(sample).map((scene) =>
-      previewUrl({ area: 'display', view: 'tv', scene }, 'dark'),
+      previewUrl({ area: 'display', view: 'slotpilot-tv', scene }, 'dark'),
     );
     expect(urls).toEqual([
-      '/view/tv?preview=1&replay=0&replay_at=1500&replay_paused=on&mode=dark',
-      '/view/tv?preview=1&replay=0&replay_at=20000&replay_paused=on&mode=dark',
-      '/view/tv?preview=1&replay=0&replay_at=30500&replay_paused=on&mode=dark',
-      '/view/tv?preview=1&replay=0&replay_at=58000&replay_paused=on&mode=dark',
+      '/view/slotpilot-tv?preview=1&replay=0&replay_at=1500&replay_paused=on&mode=dark',
+      '/view/slotpilot-tv?preview=1&replay=0&replay_at=20000&replay_paused=on&mode=dark',
+      '/view/slotpilot-tv?preview=1&replay=0&replay_at=30500&replay_paused=on&mode=dark',
+      '/view/slotpilot-tv?preview=1&replay=0&replay_at=58000&replay_paused=on&mode=dark',
     ]);
   });
 
@@ -80,11 +80,11 @@ describe('the addresses of a preview', () => {
   });
 
   it('shows the race as it is, live', () => {
-    expect(previewUrl({ area: 'display', view: 'phone', scene: null }, 'light')).toBe(
-      '/view/phone?preview=1&mode=light',
+    expect(previewUrl({ area: 'display', view: 'slotpilot-phone', scene: null }, 'light')).toBe(
+      '/view/slotpilot-phone?preview=1&mode=light',
     );
-    expect(previewUrl({ area: 'display', view: 'tower', scene: null }, null)).toBe(
-      '/view/tower?preview=1',
+    expect(previewUrl({ area: 'display', view: 'slotpilot-tower', scene: null }, null)).toBe(
+      '/view/slotpilot-tower?preview=1',
     );
   });
 
@@ -109,7 +109,10 @@ describe('the addresses of a preview', () => {
 
   it('opens pages that read back as a preview in the right area and scheme', () => {
     const scene = sample.scenes[1];
-    const url = new URL(previewUrl({ area: 'display', view: 'tv', scene }, 'dark'), ORIGIN);
+    const url = new URL(
+      previewUrl({ area: 'display', view: 'slotpilot-tv', scene }, 'dark'),
+      ORIGIN,
+    );
     const route = parseRoute(url.pathname, url.search);
     expect(route).toMatchObject({ page: 'view', preview: true, replay: 0 });
     expect(route.page === 'view' && route.settings.mode).toBe('dark');
@@ -123,15 +126,15 @@ describe('the addresses of a preview', () => {
 
 describe('the size of a preview', () => {
   it('loads each page at the size it is made for', () => {
-    expect(previewSize({ area: 'display', view: 'tv', scene: null })).toEqual({
+    expect(previewSize({ area: 'display', view: 'slotpilot-tv', scene: null })).toEqual({
       width: 1920,
       height: 1080,
     });
-    expect(previewSize({ area: 'display', view: 'tower', scene: null })).toEqual({
+    expect(previewSize({ area: 'display', view: 'slotpilot-tower', scene: null })).toEqual({
       width: 1080,
       height: 1920,
     });
-    expect(previewSize({ area: 'display', view: 'phone', scene: null })).toEqual({
+    expect(previewSize({ area: 'display', view: 'slotpilot-phone', scene: null })).toEqual({
       width: 390,
       height: 844,
     });

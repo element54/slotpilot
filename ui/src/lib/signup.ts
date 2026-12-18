@@ -1,8 +1,10 @@
 // Guests signing themselves up by QR code: what the guests' page keeps of
-// their sign-ups, checks before sending and sends; and the address the QR
-// code of the sign-up carries.
+// their sign-ups, checks before sending and sends; the address the QR
+// code of the sign-up carries, and the link to the phone view.
 
 import { ApiError, type GuestSignup, type SignupCar, type SignupInput } from './api';
+import { viewFromPreset, viewUrl } from './views/route';
+import { builtinViewId } from './views/viewIds';
 
 /** The longest names, maker and model the service takes. */
 export const MAX_NAME_CHARS = 40;
@@ -136,6 +138,12 @@ export function stillWaiting(states: KeptState[]): boolean {
  * reach the service at). */
 export function signupLink(base: string, key: string): string {
   return `${base.replace(/\/$/, '')}/signup?key=${encodeURIComponent(key)}`;
+}
+
+/** The link of the phone view, which a guest opens once signed up: the
+ * view with its settings at their defaults, asking for the lanes. */
+export function phoneViewLink(): string {
+  return viewUrl({ ...viewFromPreset({}), design: builtinViewId('phone') });
 }
 
 /** The address of the QR code of the Wi-Fi for `key`. */

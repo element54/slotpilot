@@ -181,7 +181,9 @@ const groupOf = (name: BuiltinViewName): ViewGroup =>
 
 const entries: readonly ViewEntry[] = builtinViewNames.map((name) => ({
   id: builtinViewId(name),
-  aliases: [],
+  // Its name before the ids had `slotpilot-`, which old links, QR codes,
+  // bookmarks and presets still hold: never to be dropped.
+  aliases: [name],
   kind: 'builtin',
   names: {
     title: `view.design.${name}`,

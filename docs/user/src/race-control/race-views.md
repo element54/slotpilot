@@ -64,6 +64,8 @@ The menu's **Displays** section lists **Set up a display** and every design.
 - Choosing a design there opens it at once with all lanes and the default settings.
 - To choose lanes and settings, use **Set up a display** (see below).
 
+A view's link names its design as `/view/slotpilot-…`, such as `/view/slotpilot-tv` for the TV big screen. Older links with the names from before, such as `/view/tv`, still work; the address bar then shows the new form.
+
 On a race view:
 
 - The menu button shows for a few seconds after the mouse moves or the screen is touched.

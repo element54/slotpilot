@@ -3,27 +3,27 @@ import { arrowStep, stepDesign, swipeStep, swipesFrom } from './switch';
 
 describe('stepDesign', () => {
   it('goes to the next and the previous design', () => {
-    expect(stepDesign('tv', 1)).toBe('tower');
-    expect(stepDesign('cockpit', -1)).toBe('tower');
+    expect(stepDesign('slotpilot-tv', 1)).toBe('slotpilot-tower');
+    expect(stepDesign('slotpilot-cockpit', -1)).toBe('slotpilot-tower');
   });
 
   it('goes round in a circle', () => {
-    expect(stepDesign('cockpit', 1)).toBe('columns');
-    expect(stepDesign('columns', 1)).toBe('phone');
-    expect(stepDesign('sport', 1)).toBe('chrono');
-    expect(stepDesign('vintage', 1)).toBe('tv');
-    expect(stepDesign('tv', -1)).toBe('vintage');
+    expect(stepDesign('slotpilot-cockpit', 1)).toBe('slotpilot-columns');
+    expect(stepDesign('slotpilot-columns', 1)).toBe('slotpilot-phone');
+    expect(stepDesign('slotpilot-sport', 1)).toBe('slotpilot-chrono');
+    expect(stepDesign('slotpilot-vintage', 1)).toBe('slotpilot-tv');
+    expect(stepDesign('slotpilot-tv', -1)).toBe('slotpilot-vintage');
   });
 
   it('leaves the bracket out of the circle and never leaves it', () => {
-    expect(stepDesign('vintage', 1)).not.toBe('bracket');
-    expect(stepDesign('bracket', 1)).toBe('bracket');
+    expect(stepDesign('slotpilot-vintage', 1)).not.toBe('slotpilot-bracket');
+    expect(stepDesign('slotpilot-bracket', 1)).toBe('slotpilot-bracket');
   });
 
   it('leaves the chaos button out of the circle and never leaves it', () => {
-    expect(stepDesign('vintage', 1)).not.toBe('chaos');
-    expect(stepDesign('chaos', 1)).toBe('chaos');
-    expect(stepDesign('chaos', -1)).toBe('chaos');
+    expect(stepDesign('slotpilot-vintage', 1)).not.toBe('slotpilot-chaos');
+    expect(stepDesign('slotpilot-chaos', 1)).toBe('slotpilot-chaos');
+    expect(stepDesign('slotpilot-chaos', -1)).toBe('slotpilot-chaos');
   });
 });
 

@@ -155,7 +155,7 @@ The analysis (`/analysis?result=<id>`, `ui/src/AnalysisPage.svelte`, `analysisUr
 Pages are links with paths of their own (`/results`, `/track-test`, …, `/` for the race; `pageUrl` and `placeFromPath` in `menu.ts`), so the same menu works in the race views.
 
 - The service answers every path whose last part has no dot, outside `/api` and `/ws`, with the app's `index.html` (`ui.rs`).
-- Race views and presets have paths too (`/view/<design>`, `/preset/<slug>`; see [race views](ui.md#race-views)).
+- Race views and presets have paths too (`/view/<id>` with the id of a view such as `slotpilot-tv`, `/preset/<slug>`; see [race views](ui.md#race-views)).
 - Old `?page=`, `?view=` and `?preset=` links are not read any more.
 
 ## HTTP API description

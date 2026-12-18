@@ -16,7 +16,7 @@ import { printInLight } from './lib/print';
 const target = document.getElementById('app')!;
 const route = parseRoute(window.location.pathname, window.location.search);
 
-/** Opens what the address names: a link to `/view/<design>` a read-only
+/** Opens what the address names: a link to `/view/<view>` a read-only
  * race view (with `preview=1` as a preview in a frame), `/preset/<slug>`
  * one saved in the service, `/signup` the guests' sign-up page,
  * `/design-sample` the sample page of the interface that previews show;

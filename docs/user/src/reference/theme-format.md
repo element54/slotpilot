@@ -53,7 +53,7 @@ club-colours/
 | `format` | always `slotpilot.extension` |
 | `api` | the version of the format, `1`; a theme for a newer version does not load |
 | `kind` | `theme` |
-| `id` | 1 to 40 of `a-z 0-9 -`, not starting with `-`, equal to the folder's name. Not `standard`, `new`, `copy`, `light`, `dark`, the name of a race view (`tv`, `tower`, `cockpit`, `columns`, `phone`, `sport`, `chrono`, `vintage`, `bracket`, `chaos`), nor starting with `slotpilot-` |
+| `id` | 1 to 40 of `a-z 0-9 -`, not starting with `-`, equal to the folder's name. Not `standard`, `new`, `copy`, `light`, `dark`, the old name of a race view (`tv`, `tower`, `cockpit`, `columns`, `phone`, `sport`, `chrono`, `vintage`, `bracket`, `chaos`), nor starting with `slotpilot-` |
 | `name` | 1 to 60 characters, shown in lists |
 | `version` | up to 40 of `A-Z a-z 0-9 . + -`, starting with a letter or digit, e.g. `1.0.0` |
 | `author`, `license` | optional texts, up to 100 characters each |

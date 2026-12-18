@@ -94,7 +94,7 @@ The sample race that previews of the race views show (`crates/slotpilot-server/a
 UPDATE_SAMPLE=1 cargo test -p slotpilot-server the_sample_race_is_driven_on_the_simulator
 ```
 
-Do so when the result format gains something the previews should show, or when the race should look different (change the drive in the test). Then run `cargo test -p slotpilot-server sample` again: `each_scene_shows_what_it_is_named_after` checks that every scene still shows what it is named after (the countdown with three reds, the pause, four lanes racing with fuel and the penalty, the winner screen). Look at the views with the new file before committing it (`/view/tv?replay=0`). Its lap times and the start lights' hold differ a little from run to run.
+Do so when the result format gains something the previews should show, or when the race should look different (change the drive in the test). Then run `cargo test -p slotpilot-server sample` again: `each_scene_shows_what_it_is_named_after` checks that every scene still shows what it is named after (the countdown with three reds, the pause, four lanes racing with fuel and the penalty, the winner screen). Look at the views with the new file before committing it (`/view/slotpilot-tv?replay=0`). Its lap times and the start lights' hold differ a little from run to run.
 
 ### HTTP API: `test_support.rs`
 

@@ -66,6 +66,7 @@ import {
   uiDir,
   waitForServer,
 } from './service.ts';
+import { builtinViewId, type BuiltinViewName } from '../src/lib/views/viewIds.ts';
 
 const handbookDir = join(repoDir, 'docs', 'user', 'src');
 const imagesDir = join(handbookDir, 'images');
@@ -73,6 +74,10 @@ const readmeImagesDir = join(repoDir, 'assets', 'screenshots');
 const viewport = { width: 1280, height: 800 };
 /** The window of the pictures of the race view designs. */
 const designSize = { width: 1280, height: 720 };
+
+/** The path of the built-in race view `name`: by its id, which its links
+ * name it by. Pictures are named after the short name. */
+const viewPath = (name: BuiltinViewName) => `/view/${builtinViewId(name)}`;
 const adminName = 'admin';
 /** The password of both users; made anew each time, since the service
  * listens only for the few minutes the script runs. */
@@ -796,18 +801,20 @@ async function racing(browser: Browser, base: string, camera: Camera, seeded: Se
   // covers it.
   await command(api, { type: 'select_kind', kind: 'race' });
   const tv = await openContext(browser, base);
-  await open(tv.page, '/view/tv');
+  await open(tv.page, viewPath('tv'));
   const wide = { width: 1600, height: 900 };
   const readmeViews = {
-    tv: await openDisplay(browser, base, '/view/tv?mode=dark', wide),
+    tv: await openDisplay(browser, base, `${viewPath('tv')}?mode=dark`, wide),
     phone: await openDisplay(
       browser,
       base,
-      '/view/phone?lanes=1,2&mode=dark',
+      `${viewPath('phone')}?lanes=1,2&mode=dark`,
       { width: 390, height: 780 },
       { phone: true },
     ),
-    winner: await openDisplay(browser, base, '/view/tv?mode=dark', wide, { still: true }),
+    winner: await openDisplay(browser, base, `${viewPath('tv')}?mode=dark`, wide, {
+      still: true,
+    }),
   };
   await open(page, '/');
   await command(api, { type: 'start' });
@@ -952,7 +959,7 @@ async function racing(browser: Browser, base: string, camera: Camera, seeded: Se
   // display shows the replay bar while the mouse moves.
   await tv.context.close();
   const display = await page.context().newPage();
-  await open(display, '/view/tv');
+  await open(display, viewPath('tv'));
   await command(api, { type: 'replay_start', result: race.id });
   await command(api, { type: 'replay_control', speed: 2 });
   await sleep(9000);
@@ -1029,7 +1036,7 @@ async function podium(browser: Browser, base: string, camera: Camera, seeded: Se
 
   await command(api, { type: 'select_kind', kind: 'race' });
   const tv = await openContext(browser, base, undefined, true);
-  await open(tv.page, '/view/tv');
+  await open(tv.page, viewPath('tv'));
   await command(api, { type: 'start' });
   await drive(api, watch, three, 5);
   await watch.until('the race to end', (s) => s.state === 'over');
@@ -1124,7 +1131,7 @@ const themeFile = (theme: string, design: string, mode: 'light' | 'dark') =>
 const readmeThemes = [
   { theme: 'neon', design: 'tv' },
   { theme: 'masters-of-the-circuit', design: 'sport' },
-] as const satisfies readonly { theme: (typeof builtinThemes)[number]; design: string }[];
+] as const satisfies readonly { theme: (typeof builtinThemes)[number]; design: BuiltinViewName }[];
 
 /** The README's big picture and GitHub's social preview, the sports
  * gauges of four lanes with the phone view in front, and the README's
@@ -1148,12 +1155,12 @@ async function endurance(
   await fourDrivers(seeded, race);
   const wide = { width: 1600, height: 900 };
   const displays = [
-    await openDisplay(browser, base, '/view/sport?mode=light', wide),
-    await openDisplay(browser, base, '/view/sport?mode=dark', wide),
+    await openDisplay(browser, base, `${viewPath('sport')}?mode=light`, wide),
+    await openDisplay(browser, base, `${viewPath('sport')}?mode=dark`, wide),
     await openDisplay(
       browser,
       base,
-      '/view/phone?lanes=1,2&mode=dark',
+      `${viewPath('phone')}?lanes=1,2&mode=dark`,
       { width: 390, height: 780 },
       { phone: true },
     ),
@@ -1180,7 +1187,7 @@ async function endurance(
       const display = await openDisplay(
         browser,
         base,
-        `/view/${design}?mode=${mode}${query}`,
+        `${viewPath(design)}?mode=${mode}${query}`,
         phone ? { width: 390, height: 780 } : designSize,
         { phone, colorScheme: mode },
       );
@@ -1200,7 +1207,7 @@ async function endurance(
         const display = await openDisplay(
           browser,
           base,
-          `/view/${design}?mode=${mode}&theme=slotpilot-${theme}`,
+          `${viewPath(design)}?mode=${mode}&theme=slotpilot-${theme}`,
           designSize,
           { colorScheme: mode },
         );
@@ -1214,7 +1221,7 @@ async function endurance(
   for (const { theme, design } of readmeThemes) {
     const name = `theme-${theme}-${design}`;
     if (!camera.wantsReadme(`readme-${name}.png`)) continue;
-    const path = `/view/${design}?mode=dark&theme=slotpilot-${theme}`;
+    const path = `${viewPath(design)}?mode=dark&theme=slotpilot-${theme}`;
     themed.push({ name, display: await openDisplay(browser, base, path, wide) });
   }
   await command(api, { type: 'start' });
@@ -1382,9 +1389,15 @@ async function heatsAndBracket(
   await open(page, '/');
   const bracketViews: { file: string; display: Awaited<ReturnType<typeof openDisplay>> }[] = [];
   for (const mode of ['light', 'dark'] as const) {
-    const display = await openDisplay(browser, base, `/view/bracket?mode=${mode}`, designSize, {
-      colorScheme: mode,
-    });
+    const display = await openDisplay(
+      browser,
+      base,
+      `${viewPath('bracket')}?mode=${mode}`,
+      designSize,
+      {
+        colorScheme: mode,
+      },
+    );
     bracketViews.push({ file: `race-control/design-bracket-${mode}.png`, display });
   }
   await command(api, { type: 'start' });

@@ -25,9 +25,10 @@ export type BuiltinViewName = (typeof builtinViewNames)[number];
  * well as themes; no package in the data folder may have it. */
 const BUILTIN_PREFIX = 'slotpilot-';
 
-/** The id of a built-in view. For now its short name itself; it is to
- * become `slotpilot-<name>`, with the short name kept as an alias. */
-export const builtinViewId = (name: BuiltinViewName) => name;
+/** The id of a built-in view: `slotpilot-<name>`. Its short name stays an
+ * alias that links and presets saved before still name it by
+ * (`directory.ts`). */
+export const builtinViewId = (name: BuiltinViewName) => `${BUILTIN_PREFIX}${name}` as const;
 export type BuiltinViewId = ReturnType<typeof builtinViewId>;
 
 /** The short name of a built-in view's id, as picture file names and i18n

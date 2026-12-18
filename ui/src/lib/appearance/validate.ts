@@ -40,7 +40,10 @@ export const GENERIC_FAMILIES: readonly string[] = [
   'serif',
   'monospace',
 ];
-/** Ids no package in the data folder may have. */
+/** Ids no package in the data folder may have: the built-in standard
+ * theme, words of the UI's paths and the colour schemes, and the old names
+ * of the built-in race views, which links and presets still take as
+ * aliases. */
 export const RESERVED_IDS: readonly string[] = [
   'standard',
   'new',
@@ -58,7 +61,8 @@ export const RESERVED_IDS: readonly string[] = [
   'bracket',
   'chaos',
 ];
-/** The start of the ids of the themes built into the program. */
+/** The start of the ids of the themes and race views built into the
+ * program. */
 export const BUILTIN_PREFIX = 'slotpilot-';
 export const MAX_FONT_FILES = 16;
 const MAX_PATH_DEPTH = 4;
