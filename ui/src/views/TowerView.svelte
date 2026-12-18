@@ -23,7 +23,9 @@
   import { draftWidth, nameLines, towerColumns } from '../lib/views/tower';
   import DriverName from './DriverName.svelte';
   import FinishMark from './FinishMark.svelte';
+  import LaneStartMark from './LaneStartMark.svelte';
   import { raceMark } from '../lib/knockout';
+  import { laneStart } from '../lib/startLights';
 
   let { snapshot, lanes, speed, log, trackLogo = null, t }: LogViewProps = $props();
 
@@ -104,6 +106,7 @@
       {#each rows as entry (entry.lane)}
         {@const info = snapshot.track.lanes[entry.lane]}
         {@const speeds = lapSpeeds(snapshot, entry.lane, entry, speed)}
+        {@const start = laneStart(snapshot.start_lights, entry.lane)}
         <div class="row" style:grid-template-columns={columns}>
           <span class="position mono">{ranked ? entry.position : ''}</span>
           <span class="badge" style:--lane-color={info?.color}>{entry.lane + 1}</span>
@@ -113,6 +116,8 @@
             </span>
             {#if raceMark(entry) && dense && !withFuel}
               <span class="mark"><FinishMark mark={raceMark(entry) ?? undefined} {t} /></span>
+            {:else if start && dense && !withFuel}
+              <span class="mark"><LaneStartMark {start} {t} /></span>
             {/if}
           </span>
           <span class="mono">{entry.laps}</span>
@@ -163,6 +168,8 @@
             <span class="tank">
               {#if raceMark(entry) && dense}
                 <FinishMark mark={raceMark(entry) ?? undefined} {t} />
+              {:else if start && dense}
+                <LaneStartMark {start} {t} />
               {:else}
                 {#if entry.fuel}<FuelBar fuel={entry.fuel} {t} />{/if}
                 {#if entry.tires}<TireBar tires={entry.tires} rules={snapshot.tires} {t} />{/if}
@@ -171,6 +178,8 @@
           {/if}
           {#if raceMark(entry) && !dense}
             <div class="finish"><FinishMark mark={raceMark(entry) ?? undefined} {t} /></div>
+          {:else if start && !dense}
+            <div class="finish"><LaneStartMark {start} {t} /></div>
           {/if}
         </div>
       {/each}

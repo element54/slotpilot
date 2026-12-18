@@ -118,7 +118,7 @@ Each display plays its own announcements and tones on its own speakers. Under **
 - **Announcements** and **Tones**: how many are on, with **all on**, **all off** and **Defaults** for all events at once.
 - The events in groups that open and close: **Start & course**, **Heats & knock-outs**, **Laps & best times**, **Pit, fuel & tires**, **Weather**, **Driver changes**, **Penalties** and **Technical**. Each group has **all on** and **all off**, and each event a tick for **Speech** and one for **Tone**, where it has one.
 
-By default every event is announced except **Every lap time**, and every tone plays except the click of each lap. **Start light tones** are the beeps of the start lights.
+By default every event is announced except **Every lap time**, and every tone plays except the click of each lap. **Start light tones** are the beeps of the start lights and the horn of a Le Mans start.
 
 A line below says when this display will not speak: the service has no voice for its language, the browser cannot speak, or the speech output is off.
 
@@ -213,9 +213,11 @@ While a run waits to be recovered after a crash, the view links to the **Race** 
 
 ## Start lights on the displays
 
-When the start lights count down, every race view shows them big over the whole screen, and the green after the start too. During a pause they show small and yellow at the top. Every display with sound plays their beeps (**Start light tones**).
+When the start lights count down, every race view shows them big over the whole screen, and the green after the start too. During a pause they show small and yellow at the top. They show the light of the start mode: Formula 1 lights, a traffic light, a drag tree, one lamp for a start by race control, and **Ready** before a Le Mans start (see [On the screens](start-lights.md#on-the-screens)). Every display with sound plays their beeps and the loud horn of a Le Mans start (**Start light tones**).
 
-**Start lights on the display** off hides only the lights: the tones still play, and the phone and the chaos button still follow the countdown.
+A lane whose driver made a false start is marked red with **False start**, in the place where the view marks a driver at the finish (see [False starts](start-lights.md#false-starts)).
+
+**Start lights on the display** off hides only the lights: the tones and the false start marks still show, and the phone and the chaos button still follow the countdown.
 
 When the lights count down, and lamps at the track, are set in the [race profile](race-profiles.md) and the [track profile](track-profiles.md).
 

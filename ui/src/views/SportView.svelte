@@ -35,7 +35,9 @@
   import { fastestLap, raceGapText, viewRows } from '../lib/views/standings';
   import DriverName from './DriverName.svelte';
   import FinishMark from './FinishMark.svelte';
+  import LaneStartMark from './LaneStartMark.svelte';
   import { raceMark } from '../lib/knockout';
+  import { laneStart } from '../lib/startLights';
 
   let { snapshot, lanes, speed, trackLogo = null, t }: ViewProps = $props();
 
@@ -103,10 +105,13 @@
       {@const last = formatLapTime(entry?.last_lap_ms ?? null)}
       {@const digits = lapDigits(entry?.laps ?? 0, target)}
       {@const speeds = lapSpeeds(snapshot, lane, entry, speed)}
+      {@const start = laneStart(snapshot.start_lights, lane)}
       <div class="slot">
         <section class="card" style:--lane-color={info.color}>
           {#if entry && raceMark(entry)}<div class="finish">
               <FinishMark mark={raceMark(entry) ?? undefined} {t} />
+            </div>{:else if start}<div class="finish">
+              <LaneStartMark {start} {t} />
             </div>{/if}
           <div class="top">
             <div class="who">

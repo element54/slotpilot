@@ -151,7 +151,7 @@ Signal tones (Web Audio, made in `ui/src/lib/tones.ts`) are chosen per event apa
   - The beeps of the start lights are among it as `start_lights`.
   - Link parameter `tones`, preset field `tones`; all but the lap click by default; `say` holds only announcements.
 - A tone and the speech of an event play as one clip in the speech queue, the tone first.
-- The start lights' tones stay the `start_lights` entry of `say`.
+- The start lights' tones stay the `start_lights` entry of `say`: a beep per step of the countdown, a beep for the start and the horn of a Le Mans start (`lightsTone` in `ui/src/lib/startLights.ts`, `lightsBeep` in `tones.ts`; see [In the browser](racing.md#in-the-browser)). They play at once, outside the speech queue.
 
 ## Slide show
 
@@ -366,7 +366,15 @@ A driver at the finish gets the same mark in every design (`FinishMark.svelte`: 
 - `ViewRow.finished`, never for a disqualified driver.
 - In qualifying once the driver has driven their own run to its end (`QualifyingStanding::finished`, which stays during later runs), not for a run race control ended before, and with the place so far.
 
-The design places it where it covers no value and moves nothing, with its size in `--finish-size` (the vintage board also sets `--finish-bg`/`--finish-fg`).
+The design places it where it covers no value and moves nothing, with its size in `--finish-size` (the vintage board also sets `--finish-bg`/`--finish-fg`). Its field is the global `.lane-mark` in `ui/src/app.css`, shared with the lane start mark.
+
+### Lane start mark
+
+A lane's start mark (`ui/src/views/LaneStartMark.svelte`) stands in the place of the finish mark in every design with lanes, in the same field and size, when the lane has no finish mark.
+
+- `laneStart(start_lights, lane)` in `ui/src/lib/startLights.ts` says what it shows, `null` for nothing: so far `falseStart`, red with "False start" and a red lamp on both sides while the lane is in the snapshot's `start_lights.false_starts` (see [False starts](racing.md#false-starts)).
+- It is the place for what more a lane shows about its start, each a field of `LaneStart`.
+- It shows also with `start_lights=off` and while the big start lights cover the view half-transparently; after a start called off, the start lights hide and only the marks stay for those 3 s.
 
 ### Designs
 

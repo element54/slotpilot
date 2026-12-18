@@ -41,7 +41,7 @@
     type QueuedClip,
     unlockBrowserSpeech,
   } from '../lib/speech';
-  import { isCountingDown, lightsSize, lightsTone } from '../lib/startLights';
+  import { isCountingDown, lampsShown, lightsSize, lightsTone } from '../lib/startLights';
   import { alertTone, lightsBeep, toneClip, unlockAudio } from '../lib/tones';
   import {
     ALARM_VIBRATION,
@@ -597,12 +597,14 @@
     );
   }
 
-  // A beep for each red light and for the start, if this display plays the
-  // tones of the start lights.
-  let lastLights: StartLights | null = null;
+  // A beep for each step of the countdown and for the start, if this
+  // display plays the tones of the start lights. Nothing for the first
+  // snapshot: a display that joins while green shows stays silent.
+  let lastLights: StartLights | null | undefined = undefined;
   $effect(() => {
-    const lights = snapshot?.start_lights ?? null;
-    const tone = lightsTone(lastLights, lights);
+    if (!snapshot) return;
+    const lights = snapshot.start_lights ?? null;
+    const tone = lastLights === undefined ? null : lightsTone(lastLights, lights);
     lastLights = lights;
     if (
       tone !== null &&
@@ -828,7 +830,7 @@
   </div>
 {/if}
 
-{#if snapshot?.start_lights && settings.startLights && !choosing && withLanes && lanes.length > 0}
+{#if snapshot?.start_lights && lampsShown(snapshot.start_lights) && settings.startLights && !choosing && withLanes && lanes.length > 0}
   {@const size = lightsSize(snapshot.start_lights)}
   <div class="start-lights" class:big={size === 'large'}>
     <StartLightsPanel lights={snapshot.start_lights} {t} {size} />

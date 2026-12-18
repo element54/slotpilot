@@ -72,7 +72,7 @@
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import Trash from '@lucide/svelte/icons/trash';
   import X from '@lucide/svelte/icons/x';
-  import { isCountingDown } from './lib/startLights';
+  import { isCountingDown, lampsShown } from './lib/startLights';
   import StartLightsPanel from './StartLightsPanel.svelte';
   import { Connection, serviceUrl } from './lib/connection.svelte';
   import { formatLapTime, formatRaceClock, formatWhen } from './lib/format';
@@ -880,7 +880,7 @@
         />
       {/key}
     {:else}
-      {#if snapshot?.start_lights}
+      {#if snapshot?.start_lights && lampsShown(snapshot.start_lights)}
         <div class="start-lights">
           <StartLightsPanel lights={snapshot.start_lights} {t} />
         </div>

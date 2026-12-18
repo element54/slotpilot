@@ -35,11 +35,27 @@ How each start mode counts down:
 | **Start by race control** | none | green at once when you click **Start** |
 | **Le Mans start** | "Drivers to your start positions" is announced; dark for a random 3 to 8 s, with the track power off | green |
 
-The race views beep at every step of a countdown (each red, each step of the traffic light, each amber) and sound the start at the green. A Le Mans start is for drivers who stand away from their controllers: they run to them at the green, and since the wait is random, nobody can leave early. The track power stays off until the green, even with **Track power on while the lights count down**.
+A Le Mans start is for drivers who stand away from their controllers: they run to them at the green, and since the wait is random, nobody can leave early. The track power stays off until the green, even with **Track power on while the lights count down**.
 
-> **Note:** So far the race views draw Formula 1 lights in every start mode: the red of the traffic light shows as one red, ambers do not show, and a drag countdown and a Le Mans start stay dark until the green. Lamps at the track: Formula 1 lights show the Formula 1 countdown and the green of a start by race control or a Le Mans start, and stay dark in the other modes; traffic lights and drag trees show only the yellow of a pause so far.
+> **Note:** Lamps at the track: Formula 1 lights show the Formula 1 countdown and the green of a start by race control or a Le Mans start, and stay dark in the other modes; traffic lights and drag trees show only the yellow of a pause so far.
 
 During a pause, the lights show the yellow of the start mode the run was started with.
+
+## On the screens
+
+The **Race** page and the race views always draw the light of the start mode:
+
+| Start mode | What the screens show |
+|---|---|
+| **Formula 1** | five columns of two lights; the reds come on one by one |
+| **Traffic light** | one traffic light: red, then red and yellow, then green |
+| **Drag tree Sportsman**, **Drag tree Pro** | one tree for all lanes, from the top three ambers, green and red: dark while it waits, then the ambers one after the other (Sportsman) or all three together (Pro), then green; the red after a false start |
+| **Start by race control** | one lamp that turns green |
+| **Le Mans start** | **Ready** while the drivers get ready, then one green lamp |
+
+During a pause the same light shows small at the top and flashes yellow: the yellow of the Formula 1 lights and the traffic light, all three ambers of the drag tree, the one lamp of a start by race control or a Le Mans start.
+
+The race views beep at every step of a countdown (each red, each step of the traffic light, the ambers) and sound the start at the green, also of a start by race control. A Le Mans start sounds a loud horn instead, so the drivers hear it from where they stand. These tones are the display's **Start light tones** (see [Sound on a display](race-views.md#sound-on-a-display)).
 
 Race profiles saved before there were start modes keep their start lights: an occasion that was on is **Formula 1**, one that was off is **None (at once)**.
 
@@ -49,6 +65,8 @@ A car that passes start/finish while the lights count down makes a false start, 
 
 - **Call off the start**: the countdown stops and "False start: … Start called off" is announced. Click **Start** again.
 - **Only announce it, the start goes ahead**.
+
+Either way the race views mark the lane of the false start red with **False start**, where they mark a driver at the finish: until 3 seconds after the start, or for 3 seconds after the start was called off. A drag tree also lights its red. After a start called off, the start lights themselves go from the screens, so the marked lanes show.
 
 The race profile can also give an automatic penalty for a false start (see [Penalties and corrections](penalties-and-corrections.md)).
 

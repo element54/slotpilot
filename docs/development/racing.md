@@ -835,12 +835,28 @@ The snapshot's `start_lights` (`StartLightsDto`, `start_lights_dto` in the sessi
 - `ambers`: bit mask, the traffic light's yellow as bit 0, the drag tree's three as bits 0–2;
 - `false_starts`: the track lanes whose false start shows red (see [False starts](#false-starts)).
 
-It drives `ui/src/StartLightsPanel.svelte`, which draws F1 lights for now:
+It drives `ui/src/StartLightsPanel.svelte` in race control and the race views, which draws the light of the `mode` from `lampsShown` in `ui/src/lib/startLights.ts` (tested per mode):
 
-- In every live race view it is big over the whole screen while counting down and green, small at the top while yellow (`lightsSize` in `ui/src/lib/startLights.ts`).
+| `mode` | Drawn | Lit |
+|---|---|---|
+| `f1` | five pods of two lamps | the first `red` pods red; all green, or all yellow in a pause |
+| `traffic_light` | red, yellow and green from the top | red while `red`, yellow while `ambers` bit 0 (red and yellow at steps 2 and 3), green; the yellow in a pause |
+| `drag_sportsman`, `drag_pro` | three ambers, green, red from the top | the ambers of `ambers` (one at a time or all three), green, red while `red` (a false start); all three ambers in a pause |
+| `race_control` | one lamp | green, or yellow in a pause |
+| `le_mans` | "Ready" while counting, then one lamp | green, or yellow in a pause |
+
+- The yellow of a pause flashes (`pause` lamps), the countdown's yellows are steady.
+- `lampsShown` is `null` when nothing is lit and nothing counts down, as for 3 s after a start called off with only `false_starts` left (on a drag tree its red still shows): then the page shows no panel at all, only the lanes' start marks.
+- Its `aria-label` names what the light of the mode shows (`lightsLabel`), not only the reds.
+- In every live race view it is big over the whole screen while counting down and green, small at the top while yellow (`lightsSize` in `ui/src/lib/startLights.ts`), each light as large as the screen's height allows.
 - It shows unless the link says `start_lights=off` (preset field `start_lights`, `ViewSettings.startLights`, a checkbox in the view chooser).
-  - That hides only the panel: tones, the phone's buttons and the chaos button still follow the countdown.
-- Displays beep from `ui/src/lib/startLights.ts` and `tones.ts` (Web Audio, offline) at every step of the countdown and at the green after it, switched with the `start_lights` entry in `say.ts`.
+  - That hides only the panel: tones, the lanes' start marks, the phone's buttons and the chaos button still follow the countdown.
+- The race views mark the lanes in `false_starts` red with their start mark (`laneStart`, `LaneStartMark.svelte`; see [Lane start mark](ui.md#lane-start-mark)).
+- Displays play tones from `lightsTone` in `ui/src/lib/startLights.ts` and `lightsBeep` in `tones.ts` (Web Audio, offline), switched with the `start_lights` entry in `say.ts`:
+  - `step`: a short beep at every step of the countdown (each red, each step of a traffic light, the ambers), none for a dark wait;
+  - `go`: a long high beep at the green after a countdown, and at the green of a start by race control, which has none;
+  - `le_mans`: a loud horn (two square waves a third apart, 1.2 s) at the green of a Le Mans start, for drivers who stand away from the track;
+  - nothing for the first snapshot a display gets, so one that joins while green shows stays silent.
 
 ### Lamps at the controller
 

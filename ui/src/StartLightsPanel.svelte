@@ -1,9 +1,13 @@
 <script lang="ts">
-  // The start lights as in Formula 1: five pods whose red lamps come on one
-  // by one and go out for the start; then all show green for a moment, and
-  // they flash yellow during a pause.
+  // The start lights of the start mode: Formula 1 lights (five pods whose
+  // reds come on one by one and go out for the start), a traffic light, a
+  // drag tree, one lamp for a start by race control and a Le Mans start
+  // ("Ready" while the drivers get ready). All show green for a moment
+  // after the start and flash yellow during a pause. What is lit comes
+  // from `lampsShown`; the page shows the panel only when it is not null.
   import type { MessageKey, Params } from './lib/i18n';
   import type { StartLights } from './lib/protocol';
+  import { lampsShown, lightsLabel } from './lib/startLights';
 
   let {
     lights,
@@ -16,32 +20,45 @@
     size?: 'large' | 'compact';
   } = $props();
 
-  const PODS = 5;
-
-  const label = $derived(
-    lights.red > 0
-      ? t('lights.countdown', { red: lights.red })
-      : lights.green
-        ? t('lights.go')
-        : t('lights.paused'),
-  );
-
-  function lamp(pod: number): string {
-    if (pod < lights.red) return 'red';
-    if (lights.green) return 'green';
-    if (lights.yellow) return 'yellow';
-    return 'off';
-  }
+  const shown = $derived(lampsShown(lights));
+  const label = $derived.by(() => {
+    const { key, params } = lightsLabel(lights);
+    return t(key, params);
+  });
 </script>
 
-<div class="lights {size}" role="img" aria-label={label} title={t('lights.label')}>
-  {#each { length: PODS } as _, pod (pod)}
-    <div class="pod">
-      <span class="lamp {lamp(pod)}"></span>
-      <span class="lamp {lamp(pod)}"></span>
-    </div>
-  {/each}
-</div>
+{#if shown}
+  <div class="lights {size} {shown.kind}" role="img" aria-label={label} title={t('lights.label')}>
+    {#if shown.kind === 'f1'}
+      {#each shown.pods as lamp, pod (pod)}
+        <div class="pod">
+          <span class="lamp {lamp}"></span>
+          <span class="lamp {lamp}"></span>
+        </div>
+      {/each}
+    {:else if shown.kind === 'traffic_light'}
+      <div class="pod">
+        <span class="lamp {shown.red}"></span>
+        <span class="lamp {shown.yellow}"></span>
+        <span class="lamp {shown.green}"></span>
+      </div>
+    {:else if shown.kind === 'drag_tree'}
+      <div class="pod">
+        {#each shown.ambers as lamp, amber (amber)}
+          <span class="lamp {lamp}"></span>
+        {/each}
+        <span class="lamp {shown.green}"></span>
+        <span class="lamp {shown.red}"></span>
+      </div>
+    {:else if shown.kind === 'single'}
+      <div class="pod">
+        <span class="lamp {shown.lamp}"></span>
+      </div>
+    {:else}
+      <span class="ready">{t('lights.ready')}</span>
+    {/if}
+  </div>
+{/if}
 
 <style>
   .lights {
@@ -53,8 +70,31 @@
     background: var(--lamp-housing);
   }
 
+  /* Compact: a drag tree's five lamps stay about as high as two pods. */
+  .lights.drag_tree {
+    --lamp: 14px;
+  }
+
+  /* Large: as big as fits the screen, by the lamps the light has (a light
+     of n lamps is about 1.25 n + 0.85 lamps high). */
   .lights.large {
     --lamp: min(9vw, 15vh);
+  }
+
+  .lights.large.traffic_light {
+    --lamp: min(18vw, 18vh);
+  }
+
+  .lights.large.drag_tree {
+    --lamp: min(14vw, 12vh);
+  }
+
+  .lights.large.single {
+    --lamp: min(30vw, 35vh);
+  }
+
+  .lights.large.ready {
+    --lamp: min(11vw, 20vh);
   }
 
   .pod {
@@ -84,10 +124,24 @@
     box-shadow: 0 0 calc(var(--lamp) * 0.5) var(--lamp-green);
   }
 
-  .lamp.yellow {
+  .lamp.yellow,
+  .lamp.pause {
     background: var(--lamp-yellow);
     box-shadow: 0 0 calc(var(--lamp) * 0.5) var(--lamp-yellow);
+  }
+
+  /* The yellow of a pause flashes; a countdown's stays steady. */
+  .lamp.pause {
     animation: flash 1s steps(1) infinite;
+  }
+
+  .ready {
+    padding: 0 calc(var(--lamp) * 0.3);
+    font-size: var(--lamp);
+    font-weight: 800;
+    line-height: 1.2;
+    text-transform: uppercase;
+    color: var(--lamp-text);
   }
 
   @keyframes flash {
@@ -98,7 +152,7 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .lamp.yellow {
+    .lamp.pause {
       animation: none;
     }
   }

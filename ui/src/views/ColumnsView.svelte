@@ -14,7 +14,9 @@
   import DriverCards from './DriverCards.svelte';
   import DriverName from './DriverName.svelte';
   import FinishMark from './FinishMark.svelte';
+  import LaneStartMark from './LaneStartMark.svelte';
   import { raceMark } from '../lib/knockout';
+  import { laneStart } from '../lib/startLights';
   import LapCompare from './LapCompare.svelte';
   import GhostBar from './GhostBar.svelte';
 
@@ -35,6 +37,7 @@
   <div class="columns">
     {#each lanes as lane (lane)}
       {@const entry = rows.find((row) => row.lane === lane)}
+      {@const start = laneStart(snapshot.start_lights, lane)}
       {@const own = standing(lane)}
       {@const info = snapshot.track.lanes[lane]}
       {@const delta = own ? lapDelta(own) : null}
@@ -94,6 +97,8 @@
                 {t}
               />
             </div>
+          {:else if start}
+            <div class="finish"><LaneStartMark {start} {t} /></div>
           {/if}
 
           <DriverCards {snapshot} {lane} {entry} {speed} {t} pair />

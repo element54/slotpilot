@@ -2,6 +2,7 @@
 // tones of race events: no files and no network needed.
 
 import type { Clip } from './speech';
+import type { LightsTone } from './startLights';
 import type { Tone } from './views/signals';
 
 let context: AudioContext | null = null;
@@ -25,12 +26,25 @@ export function beep(hz: number, seconds: number): void {
   oscillator.stop(at + seconds);
 }
 
-/** The tone of the start lights: a short low beep for each red light, a
- * longer high one for the start. */
-export function lightsBeep(tone: 'red' | 'go'): void {
-  if (tone === 'red') beep(660, 0.15);
-  else beep(1320, 0.6);
+/** The tone of the start lights: a short low beep for each step of the
+ * countdown, a longer high one for the start, and for a Le Mans start a
+ * loud horn the drivers hear from where they stand. */
+export function lightsBeep(tone: LightsTone): void {
+  if (tone === 'step') beep(660, 0.15);
+  else if (tone === 'go') beep(1320, 0.6);
+  else {
+    context ??= new AudioContext();
+    const start = context.currentTime + 0.01;
+    for (const note of LE_MANS_HORN) playNote(context, note, start);
+  }
 }
+
+/** Two square waves a third apart, held for over a second: louder than
+ * any beep and unlike the other tones. */
+const LE_MANS_HORN: Note[] = [
+  { hz: 784, at: 0, length: 1.2, wave: 'square', volume: 0.3 },
+  { hz: 988, at: 0, length: 1.2, wave: 'square', volume: 0.3 },
+];
 
 /** One note of a signal tone; times in seconds from its start. */
 interface Note {

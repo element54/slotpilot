@@ -23,7 +23,9 @@
   import { offMeanText, spreadText, viewRows } from '../lib/views/standings';
   import DriverName from './DriverName.svelte';
   import FinishMark from './FinishMark.svelte';
+  import LaneStartMark from './LaneStartMark.svelte';
   import { raceMark } from '../lib/knockout';
+  import { laneStart } from '../lib/startLights';
   import GhostBar from './GhostBar.svelte';
 
   let {
@@ -83,9 +85,12 @@
   {#each rows as entry (entry.lane)}
     {@const info = snapshot.track.lanes[entry.lane]}
     {@const speeds = lapSpeeds(snapshot, entry.lane, entry, speed)}
+    {@const start = laneStart(snapshot.start_lights, entry.lane)}
     <section class="card" style:--lane-color={info?.color}>
       {#if raceMark(entry)}<div class="finish">
           <FinishMark mark={raceMark(entry) ?? undefined} {t} />
+        </div>{:else if start}<div class="finish">
+          <LaneStartMark {start} {t} />
         </div>{/if}
       <div class="top">
         <div class="position mono">{ranked ? `P${entry.position}` : entry.lane + 1}</div>

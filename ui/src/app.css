@@ -48,6 +48,7 @@
   --lamp-red: #ef4444;
   --lamp-yellow: #facc15;
   --lamp-green: #22c55e;
+  --lamp-text: #f8fafc;
   --backdrop: rgb(15 23 42 / 45%);
   --row-hover: #eef2f7;
   --gauge-face: #f8fafc;
@@ -116,6 +117,7 @@
   --lamp-red: #ef4444;
   --lamp-yellow: #facc15;
   --lamp-green: #22c55e;
+  --lamp-text: #f8fafc;
   --backdrop: rgb(0 0 0 / 60%);
   --row-hover: #1a2230;
   --gauge-face: #0b0d10;
@@ -287,6 +289,27 @@ a.button.primary {
   color: var(--accent-fg);
   border-color: var(--accent);
   font-weight: 700;
+}
+
+/* The field of a lane's mark in the race views (FinishMark.svelte,
+   LaneStartMark.svelte): as wide as the view gives it, 1.5 times as high
+   as its text, whose size the view sets (--finish-size). */
+.lane-mark {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  width: 100%;
+  height: 1.5em;
+  overflow: hidden;
+  font-size: var(--finish-size);
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.lane-mark .text {
+  text-transform: uppercase;
 }
 
 /* A smaller button for quick switches beside other content, such as

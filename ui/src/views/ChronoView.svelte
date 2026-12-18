@@ -32,7 +32,9 @@
   import { fastestLap, viewRows } from '../lib/views/standings';
   import DriverName from './DriverName.svelte';
   import FinishMark from './FinishMark.svelte';
+  import LaneStartMark from './LaneStartMark.svelte';
   import { raceMark } from '../lib/knockout';
+  import { laneStart } from '../lib/startLights';
 
   let { snapshot, lanes, speed, trackLogo = null, t }: ViewProps = $props();
 
@@ -99,6 +101,7 @@
   <div class="watches" style:--columns={columns}>
     {#each lanes as lane (lane)}
       {@const entry = row(lane)}
+      {@const start = laneStart(snapshot.start_lights, lane)}
       {@const info = snapshot.track.lanes[lane]}
       {@const best = entry?.best_lap_ms ?? null}
       {@const last = entry?.last_lap_ms ?? null}
@@ -207,6 +210,10 @@
                 position={ranked ? entry.position : null}
                 {t}
               />
+            </foreignObject>
+          {:else if start}
+            <foreignObject class="finish" x={C - 185} y="164" width="370" height="60">
+              <LaneStartMark {start} {t} />
             </foreignObject>
           {/if}
         </svg>

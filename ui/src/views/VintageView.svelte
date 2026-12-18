@@ -21,7 +21,9 @@
   import { fastestLap, raceGapText, viewRows } from '../lib/views/standings';
   import DriverName from './DriverName.svelte';
   import FinishMark from './FinishMark.svelte';
+  import LaneStartMark from './LaneStartMark.svelte';
   import { raceMark } from '../lib/knockout';
+  import { laneStart } from '../lib/startLights';
   import { weatherBanner } from '../lib/tires';
   import { laneViewName } from '../lib/views/names';
   import {
@@ -109,6 +111,7 @@
     <div class="panels" style:--columns={columns}>
       {#each lanes as lane (lane)}
         {@const entry = row(lane)}
+        {@const start = laneStart(snapshot.start_lights, lane)}
         {@const info = snapshot.track.lanes[lane]}
         {@const best = entry?.best_lap_ms ?? null}
         {@const range = deltaRange(best)}
@@ -126,6 +129,8 @@
                   {t}
                 />
               </div>
+            {:else if start}
+              <div class="finish"><LaneStartMark {start} {t} /></div>
             {/if}
             <div class="who">
               <div class="lane">{laneNumber(t, lane + 1)}</div>
