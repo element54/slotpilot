@@ -39,11 +39,11 @@ use crate::protocol::{
     FuelDto, GapDto, HeatDto, KnockedOutDto, KnockoutDto, LaneDto, LaneEntry, LapClockDto,
     MeetingDto, MeetingStandingDto, Mode, NamedPenaltyDto, NextChangeDto, PenaltyDto,
     PenaltyEntryDto, PenaltyRulesDto, PlaceDto, PodiumDto, PodiumRanking, PracticeDto,
-    ProfileLists, ProfileRef, QualifyingDto, RECENT_LAPS, RaceStatus, RankingDto, RecordBeatenDto,
-    RecoveryDto, RefuelDto, RoundDto, RoundStandingsDto, SeatDto, SeriesChoice, SessionKind,
-    Snapshot, SpeechDto, StandingDto, StartLightsDto, StartOrder, Status, StopAndGoDto,
-    StopAndGoRulesDto, TeamRef, ThirstDto, TireRulesDto, TiresDto, TrackDto, WeatherComingDto,
-    WeatherDto,
+    ProfileLists, ProfileRef, PursuitGapDto, QualifyingDto, RECENT_LAPS, RaceStatus, RankingDto,
+    RecordBeatenDto, RecoveryDto, RefuelDto, RoundDto, RoundStandingsDto, SeatDto, SeriesChoice,
+    SessionKind, Snapshot, SpeechDto, StandingDto, StartLightsDto, StartOrder, Status,
+    StopAndGoDto, StopAndGoRulesDto, TeamRef, ThirstDto, TireRulesDto, TiresDto, TrackDto,
+    WeatherComingDto, WeatherDto,
 };
 use serde::{Deserialize, Serialize};
 
@@ -2138,6 +2138,28 @@ impl Session {
                     .as_ref()
                     .is_some_and(|driver| self.qualifying_best.contains_key(&driver.id))
             })
+    }
+
+    /// In setup before a pursuit race, the start gap each lane with a
+    /// driver would get if it started now, from `pursuit_gaps` as the
+    /// start takes them, with the driver's best qualifying lap; empty
+    /// otherwise.
+    fn pursuit_preview(&self) -> Vec<PursuitGapDto> {
+        if !self.in_setup() {
+            return Vec::new();
+        }
+        self.pursuit_gaps()
+            .into_iter()
+            .enumerate()
+            .filter_map(|(lane, gap)| {
+                let driver = self.lane_entries.get(lane)?.driver.as_ref()?;
+                Some(PursuitGapDto {
+                    lane,
+                    gap_ms: saturating_millis(gap),
+                    best_ms: self.qualifying_best.get(&driver.id).copied(),
+                })
+            })
+            .collect()
     }
 
     /// How long after the first green, in running time, track lane `lane`
@@ -5302,6 +5324,7 @@ impl Session {
                 })
                 .collect(),
             pursuit_without_qualifying: self.pursuit_without_qualifying(),
+            pursuit_preview: self.pursuit_preview(),
             track_power: self.recovery.is_none()
                 && self.chaos_switches.is_empty()
                 && if let Some(countdown) = &self.countdown {
@@ -17095,6 +17118,105 @@ mod tests {
         // Nor without a pursuit.
         let setup = started_by_race_control(10);
         assert!(!setup.session.snapshot().pursuit_without_qualifying);
+    }
+
+    /// The start gaps the snapshot previews: lane, gap and best lap in ms.
+    fn previewed(setup: &Setup) -> Vec<(usize, u64, Option<u64>)> {
+        setup
+            .session
+            .snapshot()
+            .pursuit_preview
+            .iter()
+            .map(|gap| (gap.lane, gap.gap_ms, gap.best_ms))
+            .collect()
+    }
+
+    #[test]
+    fn race_control_sees_the_start_gaps_in_setup_and_the_start_uses_them() {
+        let mut setup = pursuit(10);
+        qualify(&mut setup, &[4_000, 4_200]);
+        assert_eq!(
+            previewed(&setup),
+            [(0, 0, Some(4_000)), (1, 2_000, Some(4_200))]
+        );
+        let mut journal = Vec::new();
+        setup.command_at(10_000, Command::Start).unwrap();
+        journal_of(&mut setup, &mut journal);
+        assert_eq!(begin_gaps(&journal), [0, 2_000]);
+        // Under way the lanes count down instead.
+        assert_eq!(previewed(&setup), []);
+        assert_eq!(greens_in(&setup), [None, Some(2_000)]);
+    }
+
+    #[test]
+    fn the_preview_of_the_start_gaps_is_what_the_start_uses() {
+        type Change = fn(&mut RaceProfile);
+        let handicap: Change = |profile| {
+            profile.pursuit = Some(slotpilot_core::PursuitRules {
+                order: slotpilot_core::PursuitOrder::Handicap,
+                max_gap: Duration::from_secs(30),
+            });
+        };
+        let capped: Change = |profile| {
+            profile.pursuit = Some(slotpilot_core::PursuitRules {
+                order: slotpilot_core::PursuitOrder::Pursuit,
+                max_gap: Duration::from_millis(1_500),
+            });
+        };
+        let unchanged: Change = |_| {};
+        for (change, best, untimed) in [
+            (unchanged, [4_000, 4_200], false),
+            (unchanged, [4_300, 4_000], false),
+            (handicap, [4_000, 4_200], false),
+            (capped, [4_000, 4_200], false),
+            (unchanged, [4_000, 4_200], true),
+            (handicap, [4_000, 4_200], true),
+        ] {
+            let mut setup = pursuit_with(10, change);
+            qualify(&mut setup, &best);
+            if untimed {
+                // A driver who did not drive the qualifying.
+                setup.session.set_lane_entries(vec![driver(0), driver(5)]);
+            }
+            let preview = previewed(&setup);
+            let mut journal = Vec::new();
+            setup.command_at(10_000, Command::Start).unwrap();
+            journal_of(&mut setup, &mut journal);
+            let started = begin_gaps(&journal);
+            let shown: Vec<u64> = (0..started.len())
+                .map(|lane| {
+                    preview
+                        .iter()
+                        .find(|gap| gap.0 == lane)
+                        .map_or(0, |gap| gap.1)
+                })
+                .collect();
+            assert_eq!(shown, started, "{best:?}, untimed {untimed}");
+            assert_eq!(preview.len(), 2);
+            assert_eq!(preview[1].2.is_none(), untimed);
+        }
+    }
+
+    #[test]
+    fn the_start_gaps_are_previewed_only_before_a_pursuit_race() {
+        let mut setup = pursuit(10);
+        // Without any qualifying everyone starts together.
+        assert_eq!(previewed(&setup), [(0, 0, None), (1, 0, None)]);
+        qualify(&mut setup, &[4_000, 4_200]);
+        assert_eq!(previewed(&setup).len(), 2);
+        // Not for a qualifying under the same profile.
+        setup.session.select_kind(SessionKind::Qualifying).unwrap();
+        assert_eq!(previewed(&setup), []);
+        let json = serde_json::to_string(&setup.session.snapshot()).unwrap();
+        assert!(!json.contains("pursuit_preview"), "{json}");
+        // Not for lanes without a driver.
+        setup.session.select_kind(SessionKind::Race).unwrap();
+        setup.session.set_lane_entries(vec![driver(0)]);
+        assert_eq!(previewed(&setup), [(0, 0, Some(4_000))]);
+        // Nor without a pursuit.
+        let mut plain = with_profile(race_profile("r", RaceMode::Laps(10)));
+        plain.session.set_lane_entries(vec![driver(0), driver(1)]);
+        assert_eq!(previewed(&plain), []);
     }
 
     #[test]

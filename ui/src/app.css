@@ -400,6 +400,17 @@ button.danger {
   font-size: 0.9em;
 }
 
+/* A lane's colour as a small dot before its name or number in a table
+   cell (the event log, race control's start gaps); set --lane-color. */
+.lane-dot {
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--lane-color);
+  vertical-align: middle;
+}
+
 /* A help button (HelpTip.svelte): a small, quiet ⓘ beside a label, legend
    or heading, its text in a box below it. Explanations go there; a .hint
    stays visible only where a setting would otherwise be made wrong, and

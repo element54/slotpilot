@@ -589,6 +589,13 @@ pub struct Snapshot {
     #[serde(skip_serializing_if = "is_false")]
     #[schema(required = false)]
     pub pursuit_without_qualifying: bool,
+    /// In setup, when the next start is a pursuit race: the start gap each
+    /// lane with a driver would get if it started now, in lane order,
+    /// worked out exactly as the start works them out. Missing in any
+    /// other case.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    pub pursuit_preview: Vec<PursuitGapDto>,
     /// The chaos switches that are on, by lane (`null`: one without a
     /// lane): nothing starts or resumes until they are off.
     pub chaos_switches: Vec<Option<usize>>,
@@ -1966,6 +1973,22 @@ fn is_false(value: &bool) -> bool {
     !*value
 }
 
+/// The start gap a lane would get in the pursuit race about to start.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = PursuitGap)]
+pub struct PursuitGapDto {
+    /// The track lane, counting from 0.
+    pub lane: usize,
+    /// How long after the first green the lane would get its own, in ms;
+    /// 0 for a lane that starts with the first green.
+    pub gap_ms: u64,
+    /// The best lap of the lane's driver (with a team, the starting
+    /// driver) in the last qualifying, in ms; `null` for a driver without
+    /// a time there.
+    #[schema(required = true)]
+    pub best_ms: Option<u64>,
+}
+
 /// When a driver went out of a knock-out race.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[schema(as = KnockedOut)]
@@ -2492,6 +2515,11 @@ mod tests {
             track_power: false,
             power_cut: vec![1],
             pursuit_without_qualifying: true,
+            pursuit_preview: vec![PursuitGapDto {
+                lane: 0,
+                gap_ms: 2_500,
+                best_ms: None,
+            }],
             penalties: vec![
                 PenaltyEntryDto {
                     id: 0,
@@ -2630,6 +2658,7 @@ mod tests {
                 "track_power": false,
                 "power_cut": [1],
                 "pursuit_without_qualifying": true,
+                "pursuit_preview": [{"lane": 0, "gap_ms": 2500, "best_ms": null}],
                 "penalties": [
                     {"id": 0, "heat": null, "lane": 1, "penalty": {"kind": "laps", "laps": 1},
                      "status": "active", "lap": 1, "name": "Cutting", "source": "race_control"},

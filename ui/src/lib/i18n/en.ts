@@ -584,6 +584,12 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.pursuit.hint':
     'Every lane gets its green at a time of its own, from the best laps of the qualifying before the race; whoever completes the laps first wins. Only for a lap race of one run, without knock-outs and not as a consistency race. Without a qualifying time a driver counts as the slowest.',
   'race.pursuit_without_qualifying': 'No qualifying: everyone starts together.',
+  'pursuit.preview': 'Start gaps',
+  'pursuit.preview_hint':
+    'From the best laps of the last qualifying: the gaps the race starts with if it starts now.',
+  'pursuit.qualifying_best': 'Qualifying best',
+  'pursuit.first_green': 'With the first green',
+  'pursuit.no_time': 'No time',
   'profiles.pursuit.order': 'Order',
   'profiles.pursuit.order.pursuit': 'Pursuit – fastest first',
   'profiles.pursuit.order.handicap': 'Handicap – slowest first',

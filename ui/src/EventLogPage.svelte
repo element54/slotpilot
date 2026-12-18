@@ -279,7 +279,7 @@
         {:else if column.id === 'lane'}
           {@const own = eventLane(event)}
           {#if own !== null}
-            <span class="dot" style:--lane-color={colorOf(own)}></span>
+            <span class="lane-dot" style:--lane-color={colorOf(own)}></span>
             {own + 1}
           {:else if event.lane !== null}
             {event.lane}
@@ -342,14 +342,5 @@
     display: inline-flex;
     gap: 0.35rem;
     align-items: center;
-  }
-
-  .dot {
-    display: inline-block;
-    width: 0.6rem;
-    height: 0.6rem;
-    border-radius: 50%;
-    background: var(--lane-color);
-    vertical-align: middle;
   }
 </style>

@@ -593,6 +593,12 @@ const de = {
   'profiles.pursuit.hint':
     'Jede Spur bekommt ihr Grün zu einem eigenen Zeitpunkt, aus den Bestzeiten des Qualifyings vor dem Rennen; wer zuerst die Runden voll hat, gewinnt. Nur für ein Rundenrennen in einem Lauf, ohne K.-o. und nicht als Gleichmäßigkeitsrennen. Ohne Qualifying-Zeit zählt ein Fahrer als der langsamste.',
   'race.pursuit_without_qualifying': 'Kein Qualifying: alle starten gemeinsam.',
+  'pursuit.preview': 'Startabstände',
+  'pursuit.preview_hint':
+    'Aus den Bestzeiten des letzten Qualifyings: die Abstände, mit denen das Rennen jetzt starten würde.',
+  'pursuit.qualifying_best': 'Bestzeit Qualifying',
+  'pursuit.first_green': 'Mit dem ersten Grün',
+  'pursuit.no_time': 'Keine Zeit',
   'profiles.pursuit.order': 'Reihenfolge',
   'profiles.pursuit.order.pursuit': 'Verfolgung – Bester zuerst',
   'profiles.pursuit.order.handicap': 'Ausgleich – Langsamster zuerst',

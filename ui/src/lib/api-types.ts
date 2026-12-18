@@ -7197,6 +7197,24 @@ export interface components {
       id: string;
       name: string;
     };
+    /** @description The start gap a lane would get in the pursuit race about to start. */
+    PursuitGap: {
+      /**
+       * Format: int64
+       * @description The best lap of the lane's driver (with a team, the starting
+       *     driver) in the last qualifying, in ms; `null` for a driver without
+       *     a time there.
+       */
+      best_ms: number | null;
+      /**
+       * Format: int64
+       * @description How long after the first green the lane would get its own, in ms;
+       *     0 for a lane that starts with the first green.
+       */
+      gap_ms: number;
+      /** @description The track lane, counting from 0. */
+      lane: number;
+    };
     /** @description How qualifying runs, from the race profile, and who drives. */
     Qualifying: {
       /**
@@ -9122,6 +9140,13 @@ export interface components {
        */
       power_cut: number[];
       practice: components['schemas']['Practice'];
+      /**
+       * @description In setup, when the next start is a pursuit race: the start gap each
+       *     lane with a driver would get if it started now, in lane order,
+       *     worked out exactly as the start works them out. Missing in any
+       *     other case.
+       */
+      pursuit_preview?: components['schemas']['PursuitGap'][];
       /**
        * @description In setup, the next start is a pursuit race in which no driver has a
        *     best lap from the last qualifying: everyone starts together, which

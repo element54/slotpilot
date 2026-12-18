@@ -24,6 +24,7 @@
   import BracketPanel from './BracketPanel.svelte';
   import HeatPlan from './HeatPlan.svelte';
   import MeetingStandings from './MeetingStandings.svelte';
+  import PursuitPreview from './PursuitPreview.svelte';
   import PenaltyPanel from './PenaltyPanel.svelte';
   import PickBox from './PickBox.svelte';
   import CorrectionPanel from './CorrectionPanel.svelte';
@@ -1043,6 +1044,9 @@
             <p class="muted">{t('setup.no_drivers_yet')}</p>
           {/if}
         </section>
+      {/if}
+      {#if snapshot}
+        <PursuitPreview {snapshot} {t} />
       {/if}
 
       {#if snapshot}

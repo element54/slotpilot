@@ -8408,6 +8408,37 @@
         ],
         "type": "object"
       },
+      "PursuitGap": {
+        "description": "The start gap a lane would get in the pursuit race about to start.",
+        "properties": {
+          "best_ms": {
+            "description": "The best lap of the lane's driver (with a team, the starting\ndriver) in the last qualifying, in ms; `null` for a driver without\na time there.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "gap_ms": {
+            "description": "How long after the first green the lane would get its own, in ms;\n0 for a lane that starts with the first green.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "lane": {
+            "description": "The track lane, counting from 0.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "lane",
+          "gap_ms",
+          "best_ms"
+        ],
+        "type": "object"
+      },
       "Qualifying": {
         "description": "How qualifying runs, from the race profile, and who drives.",
         "properties": {
@@ -13733,6 +13764,13 @@
           },
           "practice": {
             "$ref": "#/components/schemas/Practice"
+          },
+          "pursuit_preview": {
+            "description": "In setup, when the next start is a pursuit race: the start gap each\nlane with a driver would get if it started now, in lane order,\nworked out exactly as the start works them out. Missing in any\nother case.",
+            "items": {
+              "$ref": "#/components/schemas/PursuitGap"
+            },
+            "type": "array"
           },
           "pursuit_without_qualifying": {
             "description": "In setup, the next start is a pursuit race in which no driver has a\nbest lap from the last qualifying: everyone starts together, which\nrace control is told. Missing when false.",
