@@ -1,6 +1,14 @@
 # Design values, themes and extension packages
 
-How the UI's look is named so that it can be changed: the design values every page is drawn with, the areas they are defined for, and the fonts shipped with the UI. Themes, which set the public values, and the packages that carry them build on this.
+How the UI's look is named so that it can be changed, and how themes change it: the design values every page is drawn with, the extension packages that carry themes, the store and the HTTP APIs that keep and serve them, the theme chosen per area, applying a theme in the browser, and previews. The extensions page and the theme editor are in [ui.md](ui.md#extensions-page).
+
+## Overview
+
+- **Design values** are the named colours, fonts and images of the UI, with base values per colour scheme and per area (display or interface). A theme sets the public ones.
+- **Extension packages** carry themes: a folder with a manifest and its files. The store checks every package in `extensions/` of the data folder, beside the three themes built into the program.
+- **The service** keeps the theme chosen for each area, tells pages when the look changes (a revision in the status), and serves themes; administrators make and change themes through it.
+- **The browser** turns a theme into CSS before a page's first frame, and switches it live.
+- **Previews** show real pages in a frame with a theme, also one not saved yet; the extensions page and the theme editor use them.
 
 Where it lives:
 
@@ -9,16 +17,30 @@ Where it lives:
 - `ui/src/app.css`: the base values themselves, the stylesheet every page loads;
 - `ui/src/lib/designValues.ts` and `ui/src/lib/bundledFonts.ts`: both lists for the UI, typed, with a check of each file; their tests hold the lists, `app.css`, the font stylesheets and the font files in step;
 - `schemas/slotpilot.extension.v1.schema.json`: the manifest of an extension package, with valid and invalid examples in `schemas/examples/extension.v1.*.json`;
-- `crates/slotpilot-store/src/extensions.rs`: the packages in the data folder (checking, listing, import, export, delete, serving their files) and the list of themes; `theme.rs` beside it: what a theme sets and the rules of its values;
-- `examples/extensions/<id>/`: the themes built into the program, which `crates/slotpilot-store/src/builtin_themes.rs` carries inside it.
-- `ui/src/lib/appearance/`: applying a theme in the browser: the CSS generator, the mirror of the service's rules, the look each page shows.
-- `ui/src/lib/preview.ts`, `ui/src/PreviewFrame.svelte`, `ui/src/lib/views/preview.ts` and `ui/src/DesignSamplePage.svelte`: previews of pages in a frame.
+- `crates/slotpilot-store/src/extensions.rs`: the packages in the data folder (checking, listing, import, export, delete, serving their files) and the list of themes; beside it `theme.rs` (what a theme sets and the rules of its values) and `extensions/edit.rs` (making and changing themes);
+- `crates/slotpilot-store/src/settings.rs`: the theme chosen per area (`Appearance`);
+- `examples/extensions/<id>/`: the themes built into the program, which `crates/slotpilot-store/src/builtin_themes.rs` carries inside it;
+- `crates/slotpilot-server/src/extension_api.rs`, `theme_api.rs` and `preview_api.rs`: the HTTP APIs of packages, themes and previews; `sample.rs`: the sample race; `app.rs`: the choice per area and the revision of the look;
+- `ui/src/lib/look.ts`: the area of each page;
+- `ui/src/lib/appearance/`: applying a theme in the browser: the CSS generator, the mirror of the service's rules, the look each page shows;
+- `ui/src/Logo.svelte`: the logo of the page's area;
+- `ui/src/lib/preview.ts`, `ui/src/PreviewFrame.svelte`, `ui/src/lib/views/preview.ts` and `ui/src/DesignSamplePage.svelte`: previews of pages in a frame;
+- `ui/src/ExtensionsPage.svelte`, `ThemesTab.svelte`, `ThemeEditor.svelte`, `ui/src/lib/extensions.ts`, `lib/themeEditor.ts` and `lib/contrast.ts`: the extensions page and the theme editor (see [ui.md](ui.md#extensions-page)).
 
-Both lists are JSON, so that the service can read them too (to check a theme) and the UI imports them (for an editor and for the CSS a theme makes).
+The design values and the bundled fonts are JSON, so that the service can read them too (to check a theme) and the UI imports them (for the editor and for the CSS a theme makes).
+
+Sections:
+
+- [Design values](#design-values): public and internal values, the view decides, areas, values made of other values, fixed colours, bundled fonts.
+- [Extension packages](#extension-packages): the manifest, the extensions folder, rules and limits, import and export, the write lock, the HTTP API.
+- [Built-in themes](#built-in-themes) and how to add one.
+- [Themes in the service](#themes-in-the-service): the theme of each area, the status and the revision, the theme API, making and changing themes.
+- [Applying a theme](#applying-a-theme) in the browser: the CSS, no flicker, the live switch, a view's own theme, the logo.
+- [Previews](#previews): the preview frame, race views as previews, the sample page, the messages.
 
 ## Design values
 
-A design value is a CSS custom property the UI is drawn with: a colour, a font stack, an image or a size. Its name is the property without the leading `--` (`bg` is `--bg`). Components use only these, never fixed colours, so every page works in both colour schemes and with a theme.
+A design value is a CSS custom property the UI is drawn with: a colour, a font stack, an image or a size. Its name is the property without the leading `--` (`bg` is `--bg`). Components use only these, never fixed colours, so every page works in both colour schemes and with a theme (the few exceptions are listed in "Fixed colours in the race views"; the certificates keep their paper colours).
 
 Each entry of `slotpilot.design-values.json`:
 
@@ -32,11 +54,11 @@ Each entry of `slotpilot.design-values.json`:
 - `areas`: the areas it is defined in and may be set for (below). Only the background image with its veil and the sport view's flip digits are of the display alone.
 - `base`: what `app.css` defines, per colour scheme, as written there; `base_display` where the display has another base (the text font, and `font-view`, which follows it there). `null`: no base, the view decides (below).
 
-The file's `api` is the version of the extension interface the public values belong to: a new public value raises it, as a theme that sets it would not work with an older SlotPilot.
+The file's `api` is the version of the extension interface the public values belong to. Once a version with themes is released, a new public value raises it, as a theme that sets it would not work with an older SlotPilot.
 
 The test `designValues.test.ts` reads the root rules of `app.css` and checks for each value, area and colour scheme that `<html>` gets exactly the base of the list, that a value without a base is never defined, and that every custom property `app.css` defines at the root is in the list. So a new value goes into the list and into `app.css` together.
 
-## Public and internal values
+### Public and internal values
 
 Public values, each per colour scheme:
 
@@ -58,11 +80,11 @@ Internal values keep what `app.css` has; they may be made public later without c
 
 Lane colours are no design value: they belong to the track profile.
 
-## The view decides
+### The view decides
 
 A value with `base: null` (`leader`) has no base in `app.css`: only a theme sets it. Each place that shows it reads it with the colour it has today as the fallback, `var(--leader, <its colour>)`, so without a theme every view keeps its own look. Where a view has a palette of its own (the vintage board), it does not read the value at all.
 
-## Areas
+### Areas
 
 There are two areas, each with its own base values and its own theme:
 
@@ -71,17 +93,17 @@ There are two areas, each with its own base values and its own theme:
 
 `<html>` names the area in `data-area` and the colour scheme (light or dark, the type `ColorScheme` in `ui/src/lib/theme.ts`) in `data-theme`. In `app.css`, the interface's base values are under `:root:not([data-area='display'])`, which also holds while a page names no area, and the display's under `:root[data-area='display']`. Where a display value differs per colour scheme, its dark rule adds the scheme in `:where()` (`:root[data-area='display']:where([data-theme='dark'])`), so it is no more specific than the other base rules and a theme's rules (`:root[data-area=…][data-theme=…]`) always win.
 
-### Naming the area
+#### Naming the area
 
 `ui/src/main.ts` calls `prepareDocument(route)` (`ui/src/lib/look.ts`) before any page mounts, so the style of the area and the colour scheme applies from the first frame:
 
 - `areaOf(route)` goes by the kind of page `parseRoute` found, not by a prefix of the path: a race view (`view`) and a preset (`preset`) are the display; everything else is the interface, also the chooser at `/view` and a link to a design that does not exist (which opens the chooser).
-- `data-theme` is the link's colour scheme for a race view (`mode=light|dark`), else this browser's (`browserScheme`: the saved choice, else the system's). A preset starts in this browser's until it has loaded.
+- `data-theme` is the link's colour scheme for a race view or the interface's sample page (`mode=light|dark`), else this browser's (`browserScheme`: the saved choice, else the system's). A preset starts in this browser's until it has loaded.
 - The setup of the first administrator, which opens instead of any page while no user exists, is the interface whatever the address: `main.ts` prepares it as race control.
 
 From then on the pages keep `data-theme` current as before: race control (`App.svelte`) with its switch in the side menu, a race view (`ViewPage.svelte`) with its link's scheme or this browser's. A page never changes its area. The tests in `look.test.ts` hold the area of each kind of route and what `prepareDocument` sets.
 
-### Fonts per area
+#### Fonts per area
 
 - The interface's text font is `system-ui`, and the page takes it (`font-family: var(--font-text)`).
 - The display's is Inter. The page's own font stays `system-ui` there, as the views set theirs through `--font-view`, which follows the display's text font.
@@ -89,7 +111,7 @@ From then on the pages keep `data-theme` current as before: race control (`App.s
 - Headings of the interface read `--font-headings`, only where a page names its area as the interface (so the display's headings keep the view's font), and without specificity, so a heading with a font of its own keeps it (the certificates' titles take the sheet's font, `<h4 class="mono">` on the about page the mono font). With no theme the heading font is the text font, so headings look as the text around them.
 - The race views name their titles themselves (below).
 
-### What the race views read
+#### What the race views read
 
 Every race view and every screen that covers one (`ui/src/views/*View.svelte`, `ResultFrame.svelte` with the winner, heat, slide show, evening and bracket screens on it, `ChaosView.svelte`) reads:
 
@@ -110,17 +132,17 @@ Every race view and every screen that covers one (`ui/src/views/*View.svelte`, `
 
 A position is the leader's only while the view ranks the drivers (`class:leader`). The winner screen's large `P1` (`WinnerScreen.svelte`, `.hero-position`) reads `var(--leader, var(--lane-color, var(--fg)))`, in the winner's lane without a theme; on the vintage board `.screen.vintage` sets `--digit-fg` to its flip digit's colour, which goes first.
 
-## Values made of other values
+### Values made of other values
 
 A custom property whose value uses `var()` is worked out on the element that declares it. The base values are declared at the root, so `--page-bg: var(--bg)` and `--false-start: var(--button-danger)` take the root's `--bg` and `--button-danger`, and do not follow an element further down that sets `--bg` or `--button-danger` for itself (as `ResultFrame.svelte` does for the vintage board). Such an element sets the values made of them there as well.
 
-## Fixed colours in the race views
+### Fixed colours in the race views
 
 A second test in `designValues.test.ts` finds every hex, `rgb()` and `hsl()` colour in `ui/src/views/` and compares them with a short list of the ones allowed, each with its reason: the sketches of the view chooser's tiles (`DesignPreview.svelte`) and the white core of a lightning bolt and the canvas mask of the rain (`RainOverlay.svelte`). Any other colour in a view is a design value.
 
 Four more tests there hold what the views read: the root of every race view and covering screen (the class of the element its markup opens with) has `background: var(--page-bg)` and no `var(--bg)`, the arm screen excepted; every rule in a view that sets `--bg` for itself also sets `--page-bg`, and the vintage board's root sets `--page-bg: var(--vintage-bg)`; `--leader` stands only as `var(--leader, <fallback>)`, in each view that ranks the drivers and on the winner screen, and never in the vintage board; no rule at the root of a race view or covering screen makes a custom property of `var(--lane-color)`, which is set per lane further down and would be worked out at the root without it.
 
-## Bundled fonts
+### Bundled fonts
 
 `slotpilot.bundled-fonts.json` lists the fonts shipped under `ui/public/fonts/` (all under the SIL Open Font License 1.1), by family:
 
@@ -161,9 +183,10 @@ The manifest, as `slotpilot.extension.v1.schema.json` describes it:
 }
 ```
 
-- `api` is the version of the extension interface (`EXTENSION_API`, also the `api` of `slotpilot.design-values.json`): the package format, the public design values and later what views and plugins build on. A package for a newer one is not loaded (`api_too_new`). One for an older one is brought up to date as it is read (`theme::migrate`; at version 1 there is nothing to do). Each new public design value raises it.
-- `id`: 1 to 40 of `a-z 0-9 -`, not starting with `-`, and equal to the folder's name (`id_mismatch` otherwise). Packages in the data folder may not take the ids `standard`, `new`, `copy`, `light`, `dark`, the names of the built-in race views (`tv`, `tower`, `cockpit`, `columns`, `phone`, `sport`, `chrono`, `vintage`, `bracket`, `chaos`), or any starting with `slotpilot-`, which belongs to the themes built into the program (`RESERVED_IDS`, `BUILTIN_PREFIX`, `reserved_id`; see "Built-in themes").
-- `name` (1 to 60 characters, not blank) and `version` (`A-Z a-z 0-9 . + -`, up to 40) are required; `author`, `description` and `license` are free texts.
+- `api` is the version of the extension interface (`EXTENSION_API`, also the `api` of `slotpilot.design-values.json`): the package format, the public design values and later what views and plugins build on. A package for a newer one is not loaded (`api_too_new`). One for an older one is brought up to date as it is read (`theme::migrate`; at version 1 there is nothing to do). Once a version with themes is released, each new public design value raises it.
+- `id`: 1 to 40 of `a-z 0-9 -`, not starting with `-`, and equal to the folder's name (`id_mismatch` otherwise). Packages in the data folder may not take the ids `standard`, `new`, `copy`, `light`, `dark`, the names of the built-in race views (`tv`, `tower`, `cockpit`, `columns`, `phone`, `sport`, `chrono`, `vintage`, `bracket`, `chaos`), or any starting with `slotpilot-`, which belongs to the themes built into the program (`RESERVED_IDS`, `BUILTIN_PREFIX`, `is_reserved_id`; refused as `reserved_id`; see "Built-in themes").
+- `format` must be `slotpilot.extension` (`wrong_format`).
+- `name` (1 to 60 characters, not blank) and `version` (`A-Z a-z 0-9 . + -`, up to 40, starting with a letter or digit) are required. `author` and `license` (up to 100 characters, `MAX_AUTHOR_CHARS`) and `description` (up to 500, `MAX_DESCRIPTION_CHARS`) are optional texts.
 - `theme`, for the kind `theme`, holds what it sets; what it leaves out comes from the base:
   - `light`, `dark`: colours by public design value of the kind `color` (the list comes from `slotpilot.design-values.json`, never written out in code), only in hex: `#rgb`, `#rrggbb` or `#rrggbbaa`. Hex is safe to put into CSS as it is and covers transparency.
   - `fonts`: by slot (`text`, `numbers`, `headings`, the public font values without `font-`), each a `family` of 1 to 60 letters, digits, spaces, `_` and `-`. With `files` (1 to 16, each a font file of the package with an optional `weight`, a number or range from 1 to 1000, and `style`, `normal` or `italic`) it is a font of the theme's own; without, it must be a bundled family or a generic one (`system-ui`, `sans-serif`, `serif`, `monospace`).
@@ -172,11 +195,17 @@ The manifest, as `slotpilot.extension.v1.schema.json` describes it:
 
 The schema and the parser are kept in step by `crates/slotpilot-store/tests/schema.rs`: every example under `schemas/examples/extension.v1.*.json` (`invalid-*` ones are refused) and a list of variations are judged alike by both, and the schema's list of colours, font slots, bundled families and limits is compared with the code's. The schema describes every kind; only the parser knows that this version loads themes alone.
 
-## The extensions folder
+### The extensions folder
 
 Packages live in `extensions/<id>/` in the data folder, made at the first import. Each listing reads the folder again, so a package copied in by hand appears at once; packages are checked by the same rules wherever they come from (`check_package`, over a `PackageSource`: a folder or files held in memory).
 
-Checking a package reads all its files (the manifest parsed, every file's first bytes, the size of every image), so `Extensions` keeps the result of each with the package's stamp and uses it again while the stamp is the same: every entry below the folder, links not followed, with its kind, size and the time it was last changed, read without opening a file. Any file added, removed, renamed or written changes the stamp, so a package changed by hand is checked again at the next look; only a file written again with the same size within the same instant of the file system's clock would go unseen. `list`, `get`, `read` (so `themes`) and `package_file` go through it; a package deeper or larger than any package may be is checked every time (it has a problem anyway). Clones of an `Extensions` share what was checked, so the service holds one (`App::extensions`) and every handler uses it. Every write through it (import, delete, making and changing a theme) forgets the package it changes when it is done and counts the write: a reader that checked the package while it was written does not keep what it read, whatever its stamp, so a change of the same size within the same instant is seen too. `list` forgets packages gone.
+Checking a package reads all its files (the manifest parsed, every file's first bytes, the size of every image), so `Extensions` keeps the result of each with the package's stamp and uses it again while the stamp is the same:
+
+- **The stamp** is every entry below the folder, links not followed, with its kind, size and the time it was last changed, read without opening a file.
+- **What it sees.** Any file added, removed, renamed or written changes the stamp, so a package changed by hand is checked again at the next look. Only a file written again with the same size within the same instant of the file system's clock would go unseen.
+- **Who uses it.** `list`, `get`, `read` (so `themes`) and `package_file` go through it. A package deeper or larger than any package may be is checked every time (it has a problem anyway).
+- **One for the service.** Clones of an `Extensions` share what was checked, so the service holds one (`App::extensions`) and every handler uses it.
+- **Writes.** Every write through it (import, delete, making and changing a theme) forgets the package it changes when it is done and counts the write. A reader that checked the package while it was written does not keep what it read, whatever its stamp, so a change of the same size within the same instant is seen too. `list` forgets packages gone.
 
 - A package that breaks a rule is listed with its problem, `{reason, detail, file?, field?}` (`Invalid`), and not loaded; it can still be exported and deleted. That covers packages copied in by hand with forbidden files, links or paths against the rules, and those of kinds not supported.
 - Folders whose names start with a dot belong to the service and are never listed or backed up: an import unpacks into `.incoming-<random>/`, a replaced package waits in `.old-<id>-<random>/`, a deleted one in `.deleted-<id>-<random>/` until it is removed. `Extensions::remove_left_behind`, meant for the start, removes those older than ten minutes (as for profiles and backups), and first puts a package back whose replacement a crash cut off after the old one was moved aside.
@@ -219,7 +248,9 @@ The errors (`ExtensionError`) map to the API's: `Invalid` (with its reason, file
 
 ### The write lock
 
-Everything that writes to `extensions/` (import, replace, delete, making and changing themes) holds one lock for the whole folder (`extensions::write_lock`, a `WriteGuard`), so two writes run one after the other and never mix. Writes are rare, so a lock per package would only add work. The lock is not reentrant: code that holds it must not call another function that takes it.
+Everything that writes to `extensions/` through `Extensions` (import, replace, delete, making and changing themes, and removing what was left behind) holds one lock for the whole folder (`extensions::write_lock`, a `WriteGuard`), so two writes run one after the other and never mix. Writes are rare, so a lock per package would only add work. The lock is not reentrant: code that holds it must not call another function that takes it.
+
+Restoring a backup swaps the whole folder without this lock (`StagedRestore::apply` in `backup.rs`). It runs only in setup, under `App::backup_lock`.
 
 Reading takes no lock, so a reader may meet a package while it is written: a replaced package moved aside for a moment, a file removed between listing the package's files and reading them. Such a package looks as if it had a problem. So a look that finds a problem takes the write lock (waiting for the write under way) and looks once more (`Extensions::inspect`); only then is the problem reported. The thread that holds the lock looks once (the guard marks it), so a writer never waits for itself. A package with a real problem costs that second look, which its stamp answers from what was checked.
 
@@ -237,7 +268,9 @@ Reading takes no lock, so a reader may meet a package while it is written: a rep
 
 - The writing endpoints come only from the service's own pages or with a token (`same_origin_only`). An upload checks the login before it reads the body, then refuses one whose `Content-Length` is over `MAX_ARCHIVE_BYTES` (20 MiB) unread, and counts the rest while it comes (`too_large` either way), as restoring a backup does.
 - `ExtensionError` maps to the codes as above; `Invalid` gives `extension_invalid` with `reason` (`Reason::code`), `detail`, `file` and `field` (the UI's texts per reason: `problemText` and `extensionErrorText`, [ui.md](ui.md#extensions-page)). `UnknownFile` is `not_found`.
-- The files are public and in `PUBLIC_READS` (`cors.rs`), so pages of other sites may read them: its `matches()` takes a last `{*…}` for the rest of the path, one or more parts, none empty, and the pattern is the path exactly as utoipa writes it into the specification, `/api/extensions/{id}/files/{*path}`. Each answer has the type of the file's content (checked against its extension), `X-Content-Type-Options: nosniff` and `Cache-Control: public, max-age=86400`; the addresses a theme gives carry `?v=<version>`, which the endpoint ignores. An SVG image is sanitised on the way out and gets the policy of photos (`SVG_POLICY`). A package with a problem serves nothing; a path against the rules (`..`, also percent-encoded, which axum decodes before the store sees it), a link on the way or a file outside the package after `canonicalize` is `not_found`.
+- The files are public and in `PUBLIC_READS` (`cors.rs`), so pages of other sites may read them. Its `matches()` takes a last `{*…}` for the rest of the path, one or more parts, none empty; the pattern is the path exactly as utoipa writes it into the specification, `/api/extensions/{id}/files/{*path}`.
+- Each file's answer has the type of the file's content (checked against its extension), `X-Content-Type-Options: nosniff` and `Cache-Control: public, max-age=86400`. The addresses a theme gives carry `?v=<version>`, which the endpoint ignores. An SVG image is sanitised on the way out and gets the policy of photos (`SVG_POLICY`).
+- A package with a problem serves nothing. A path against the rules (`..`, also percent-encoded, which axum decodes before the store sees it), a link on the way or a file outside the package after `canonicalize` is `not_found`.
 - The service calls `Extensions::remove_left_behind()` at the start (`main.rs`), logging what it put back or removed.
 - There is one `Extensions` for the whole service: `App` makes it on the data folder and lends it out (`App::extensions`), so the extension API, the theme API and the status share what was checked. `ExtensionState` holds the `App`. An upload calls `App::themes_changed` and a delete `App::theme_deleted(id)` (below).
 
@@ -265,9 +298,14 @@ To add one:
 
 1. Make the folder `examples/extensions/slotpilot-<name>/` with `extension.json` (id `slotpilot-<name>`, `version`, `author` "The SlotPilot contributors", `license` `MIT`, a description of the look without the names of other works or brands), the images it names and a copy of `LICENSE`.
 2. Use bundled fonts only. Ship backgrounds as WebP or JPEG at 1920 × 1080, well under 300 KB each, not as SVG with blur filters, which are slow on a small display (a Raspberry Pi); render such an SVG to WebP in a browser. Logos may stay SVG: check that what `svg::sanitize` leaves still looks right.
-3. Add its id to the lists in the tests of `builtin_themes.rs` and `extensions/tests.rs`, and run `cargo test -p slotpilot-store` (also with `--release`, which reads the embedded copy).
+3. Add its id to the lists in the tests of `builtin_themes.rs` and `extensions/tests.rs`, and run `cargo test -p slotpilot-store` (also with `--release`, which reads the embedded copy; CI does not run it).
+4. Give it a name in every UI language (`themes.builtin.<id>` in `de.ts` and `en.ts`, the map in `ui/src/lib/extensions.ts` and the list in its test). Add it to `builtinThemes` in `ui/scripts/screenshots.ts`, take `pnpm screenshots themes/` and add its pictures to the handbook's themes page (`docs/user/src/operations/themes-and-extensions.md`).
 
-## The theme of each area
+## Themes in the service
+
+The service keeps which theme each area shows, tells the pages when the look changes, and serves themes to them; administrators make and change themes of their own through it.
+
+### The theme of each area
 
 Which theme each area shows is the `appearance` setting in the store's `settings.rs` (`Database::appearance`, `Database::set_appearance`), the type `Appearance`: `{"display": <id or null>, "interface": <id or null>}`, kept as JSON. `null` is the standard, the look the UI has without a theme.
 
@@ -334,7 +372,10 @@ Administrators make and change themes of their own through the service; the stor
 - **A new theme** gets the name as given (1 to 60 characters, not blank, no control characters; `name` otherwise) and version `1.0.0`. Its id comes from the name (`extensions::id_from_name`): letters and digits in lower case, German and other accented Latin letters written plainly (`Größe` gives `groesse`), anything else one `-`, at most 40 characters, a leading `slotpilot-` taken off (`SlotPilot Neon` gives `neon`), `theme` if nothing is left. Where the id is taken (any folder in `extensions/`, of any kind) or reserved (`standard`, `dark`, `tv`, …) it gets `-2`, `-3`, … (`standard-2`), so it is never reserved.
 - **A copy** (`copy_of`) of a built-in theme or one of the data folder has its theme, author, description, licence and every file but the manifest; of `standard` (or without `copy_of`) it is empty. A theme to copy that is not there is `unknown_theme`, one with a problem `theme_unusable`. The package is built in `.incoming-<random>/`, checked by every rule and renamed into place.
 - **The values** (`ThemeChange`) replace the name, `light`, `dark`, `fonts` and `background.fit` at once; the images stay. Each font slot in `fonts` has its family and, in `files`, the weight and style of each of its files in order: left out, they stay; shorter than the files the font has, the files past its end are removed (`[]` for a bundled or generic family); longer is refused (`missing_file`), because a file comes in through its slot first. A slot left out is the base's again and its files are removed. The body may be a `Theme` as read: what it does not name (the id, the images, the files' `url`) is ignored, and `weight` may be a number or text.
-- **The slots** (`ThemeSlot`): `logo-light`, `logo-dark`, `background-light`, `background-dark` take an image, `font-<text|numbers|headings>-<n>` (`n` from 0 to 15) the `n`th file of a font. The type is told by the file's first bytes (`ImageType::detect`; `wOF2`, `wOFF`, `OTTO`, `\0\1\0\0`/`true`), not by `Content-Type`; it must fit the slot (`type_mismatch`), and the rules of a package's files hold (sizes, 8192 pixels a side, `svg::sanitize`, which the stored file has gone through). The server refuses a body over 10 MiB, or over 5 MiB for a font, with `too_large`. A file goes in as `images/<slot>.<ext>` or `fonts/<slot>-<n>.<ext>`, or with `-2`, `-3`, … where another file has that name; the file it replaces is removed unless another place still names it (a logo that is also a background). A font file one past the last is added; further is refused. A font without an entry yet needs `family`; `weight` and `style` describe the file, and a file replaced keeps its own unless they are given. Taking a font's file out moves the later ones up; a font left without files whose family is neither bundled nor generic is the base's again. An unknown slot is `not_found`; a slot with nothing in it changes nothing.
+- **The slots** (`ThemeSlot`): `logo-light`, `logo-dark`, `background-light`, `background-dark` take an image, `font-<text|numbers|headings>-<n>` (`n` from 0 to 15) the `n`th file of a font. An unknown slot is `not_found`; deleting a slot with nothing in it changes nothing.
+  - **The type** is told by the file's first bytes (`ImageType::detect`; `wOF2`, `wOFF`, `OTTO`, `\0\1\0\0`/`true`), not by `Content-Type`. It must fit the slot (`type_mismatch`), and the rules of a package's files hold (sizes, 8192 pixels a side, `svg::sanitize`, which the stored file has gone through). The server refuses a body over 10 MiB, or over 5 MiB for a font, with `too_large`.
+  - **The file's name** is `images/<slot>.<ext>` or `fonts/<slot>-<n>.<ext>`, or with `-2`, `-3`, … where another file has that name. The file it replaces is removed unless another place still names it (a logo that is also a background).
+  - **Fonts.** A font file one past the last is added; further is refused. A font without an entry yet needs `family`; `weight` and `style` describe the file, and a file replaced keeps its own unless they are given. Taking a font's file out moves the later ones up; a font left without files whose family is neither bundled nor generic is the base's again.
 - **Refused** are the standard and the built-in themes (`check_changeable`, `builtin_theme`, before anything else), a theme not in the data folder or a package of another kind (`unknown_theme`), one with a problem (`theme_unusable`), and values against the rules: `ExtensionError::Invalid` becomes `theme_invalid` with `reason` and `field`, named as in the manifest (`dark.accent`, `fonts.text.files[0].weight`, `logo.light`, `name`); a file's path in the package is not told.
 - **How a change is written.** Under the write lock, the package as it will be is checked by every rule first (`check_package` over the folder with the changes laid on top, so nothing is written for a change refused). Then the new file is written to a hidden folder `.incoming-<random>/` of `extensions/` and renamed into the package (`AtomicFile`, never a hidden temporary file in the package's folder, which a listing would refuse with `bad_path`), the manifest replaced the same way, and the files no longer named removed, with folders left empty. The package keeps every rule at every moment, and its folder is never away. Every change forgets what was checked of the package (see "The extensions folder").
 - Each change calls `App::themes_changed()`, so the revision of the look changes and every page loads it again; the answer is the theme as `GET /api/themes/{id}` gives it.
@@ -344,7 +385,7 @@ The theme editor ([ui.md](ui.md#the-theme-editor)) puts the files first and then
 
 ## Applying a theme
 
-The service only checks themes; the CSS that applies one is made in the browser, by one generator, so that the pages, and later an editor's drafts and their preview, never get two versions of it. Everything is in `ui/src/lib/appearance/`:
+The service only checks themes; the CSS that applies one is made in the browser, by one generator, so that the pages, the editor's drafts and the previews never get two versions of it. Everything is in `ui/src/lib/appearance/`:
 
 - `css.ts`: the generator, a pure function `appearanceCss(theme, area, origin)` with its helpers (`isAllowedUrl`, `themeImage`, `themeLogo`, `familyCss`);
 - `validate.ts`: the service's rules for a manifest and its theme, mirrored (`manifestProblems`, `themeProblems`, with the reasons of `Reason::code`), and the rules of single values the generator uses (`isColor`, `isFamily`, `isWeight`, `checkPath`, `fileKind`, `isValidId`, `isReservedId`);

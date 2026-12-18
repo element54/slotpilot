@@ -120,13 +120,13 @@ The server's tests carry a small UI and a fake handbook of their own (`crates/sl
 
 `slotpilot-store` has integration tests in `crates/slotpilot-store/tests/`:
 
-- `schema.rs` keeps the JSON Schemas in `schemas/` and the profile parser in step: every sample is accepted by both or refused by both.
+- `schema.rs` keeps the JSON Schemas in `schemas/` and the profile and extension-manifest parsers in step: every sample is accepted by both or refused by both.
 - `installed.rs` reads profiles, an exported result and a database as an installed version wrote them (`tests/data/<commit>/`).
   - SlotPilot is already installed and gets updated, so a change to the database or a file format must migrate what is there; these tests prove it.
 
 ### UI: Vitest and type tests
 
-The UI's logic is tested with [Vitest](https://vitest.dev) in Node: `ui/src/lib/*.test.ts`, plus a few elsewhere (`ui/src/certificates/`, `ui/build/`). `ui/src/lib/testDrivers.ts` makes drivers as the snapshot gives them.
+The UI's logic is tested with [Vitest](https://vitest.dev) in Node: `ui/src/lib/**/*.test.ts` (with `views/`, `appearance/` and `form/`), plus a few elsewhere (`ui/src/certificates/`, `ui/build/`). `ui/src/lib/testDrivers.ts` makes drivers as the snapshot gives them.
 
 The UI's types of the HTTP API and the WebSocket are generated from the OpenAPI description, never written by hand:
 
@@ -189,6 +189,8 @@ How to run each:
   ```
 
 `espeak_ng_speaks_a_wav_file` is not ignored: it runs eSpeak NG when it is installed and skips itself otherwise.
+
+`cargo test -p slotpilot-store --release` checks the built-in themes as a release build embeds them (a debug build reads them from `examples/extensions/`); CI does not run it, so run it after changing a built-in theme.
 
 ## Running the tests
 

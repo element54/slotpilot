@@ -3767,10 +3767,11 @@ export interface paths {
     /**
      * Change a theme
      * @description Its name, colours, fonts and how its background fills the page, all at
-     *     once: what is left out goes back to the standard. Its files (logo,
-     *     background, font files) stay; they change through their slots
-     *     (`PUT /api/themes/{id}/files/{slot}`), so put a font's files first and
-     *     then describe them here. The look's revision changes.
+     *     once: what is left out goes back to the standard. Its images (logo,
+     *     background) stay, and so do the files of a font it names; files change
+     *     through their slots (`PUT /api/themes/{id}/files/{slot}`), so put a
+     *     font's files first and then describe them here. A font left out loses
+     *     its files. The look's revision changes.
      *
      *     Role: administrator.
      */
@@ -7611,7 +7612,7 @@ export interface components {
     /** @description A preset of a race view, as the browsers see it. */
     Preset: {
       name: string;
-      /** @description What the view shows (lanes, design, theme, language, sound, …), as the browser UI keeps it; the service stores it as it is. */
+      /** @description What the view shows (lanes, design, colour scheme `mode`, display theme `theme`, language, sound, …), as the browser UI keeps it; the service stores it as it is. Presets saved before themes hold the colour scheme in `theme`. */
       settings: {
         [key: string]: unknown;
       };

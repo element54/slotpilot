@@ -23,7 +23,7 @@ SlotPilot is one local Rust service on the machine wired to the track; it serves
 
 - The race logic lives in `slotpilot-core`, which has no hardware, network or I/O code.
 - Connectors (the `slotpilot-cc-*` crates) turn the track's hardware into track events stamped with the controller clock.
-- `slotpilot-store` keeps profiles as JSON files and everything else in SQLite.
+- `slotpilot-store` keeps profiles as JSON files, extension packages as folders, and everything else in SQLite.
 - `slotpilot-server` ties them together.
 
 In the server, the session (`session.rs`) holds the race and takes the connection's events and race control's commands. `app.rs` broadcasts the race to every client and journals it, so a run survives a crash of the service.
@@ -51,7 +51,7 @@ Planned Rust workspace crates:
 | `slotpilot-cc-rpigpio` | Connector for the GPIO pins of the Raspberry Pi the service runs on (details below the table) | cc, cc-wiring |
 | `slotpilot-cc-adalight` | Connector for LED start lights over Adalight on a serial port (details below the table) | cc, cc-wiring |
 | `slotpilot-cc-carrera-cu` | Planned: connector for the Carrera Digital 124/132 Control Unit (details below the table) | cc |
-| `slotpilot-store` | Track and race profiles as JSON files; SQLite for drivers, cars, users, races, laps, presets; JSON (versioned, with JSON Schema) and CSV export | core |
+| `slotpilot-store` | Track and race profiles as JSON files; SQLite for drivers, cars, users, races, laps, presets; JSON (versioned, with JSON Schema) and CSV export; extension packages and the built-in themes | core |
 | `slotpilot-server` | axum/tokio web server, auth and roles, WebSocket live data, offline generation of announcements, presets, race orchestration | core, cc, cc-sim, cc-legacy, cc-osrp, cc-rpigpio, cc-adalight, cc-carrera-cu (planned), store, control |
 | `slotpilot-control` | What the service and the program that starts it agree on: the control channel's lines, environment variables and exit code, the default address and data folder, opening the browser and folders | – |
 | `slotpilot-tray` | Desktop tray program that starts, shows and ends the service; the service itself stays free of GUI dependencies | control |
@@ -210,15 +210,15 @@ A view is configured by choosing lanes first, then one of the designs.
 
 Designs must therefore render any subset of 1–16 lanes (more than 8 get denser grids: `gridColumns`, `cockpitGrid`, `laneColumns`, `panelColumns`, `denseRows` in `ui/src/lib/views/layout.ts` and `cockpit.ts`).
 
-The combination (lanes, design, theme, language, sound setting) can be saved as a server-side preset, opened by link or QR code, e.g. a "TV" preset with all lanes.
+The combination (lanes, design, colour scheme, display theme, language, sound settings) can be saved as a server-side preset, opened by link or QR code, e.g. a "TV" preset with all lanes.
 
 ### Multilingual UI
 
 German and English from the start, more languages addable without code changes. No hard-coded UI strings; all text goes through translation files. The language is chosen per browser/display, and announcements are synthesized in the display's language.
 
-### Light and dark mode
+### Colour schemes and themes
 
-Every race view design must work in both themes; use theme variables, not hard-coded colors. Theme and language are part of a preset.
+Every page must work in both colour schemes (light and dark) and with any theme: use only the design values ([extensions.md](extensions.md#design-values)), never fixed colours. A race view's colour scheme (`mode`), its own display theme (`theme`) and its language are part of a preset.
 
 ### Track profile vs race profile
 
@@ -351,7 +351,7 @@ Every client (browsers and other programs alike) sees the race through two WebSo
 - **`snapshot`**: only the race (kind, state, race profile, mode, fuel, clock, track with lanes, drivers, cars and teams, standings, practice, qualifying, meeting, start lights, track power, power cut, chaos switches, penalties, corrections, podium). It is sent complete after each change and 10 times a second while a race is live or the start lights count down.
 - **`status`**: what changes rarely, sent before the snapshot and only when it changed (`App::publish_status` compares it with the status last sent).
 
-`Status` holds `speech`, `devices`, `recovery`, `mini`, `penalty_rules`, the profile lists `profiles`, `backup` and `signups`. `Session::status` gives it with the links' states and the speech settings.
+`Status` holds `speech`, `devices`, `recovery`, `mini`, `penalty_rules`, the profile lists `profiles`, `backup`, `signups` and `appearance` (the theme chosen per area and its revision, [extensions.md](extensions.md#choosing-the-status-and-the-revision)). `Session::status` gives it with the links' states and the speech settings.
 
 The device list is made by `devices::device_list`: every device of the chosen track profile as a `DeviceDto` with
 

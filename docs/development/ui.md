@@ -1,10 +1,10 @@
 # Browser UI
 
-How the browser UI works: race views and presets, the slide show and the winner screen, speech, race control's command buttons and keys, list pages, help, icons, the about page, shared pieces and texts.
+How the browser UI works: race views and presets, the slide show and the winner screen, speech, race control's command buttons and keys, list pages, help, icons, the about page, the extensions page and the theme editor, shared pieces, forms from a description and texts.
 
 ## Overview
 
-The UI is one Svelte app in `ui/`: `ui/src/main.ts` picks by path a race view, a preset, the guests' sign-up page or the app of race control with its side menu and pages. Where its parts live:
+The UI is one Svelte app in `ui/`: `ui/src/main.ts` picks by path a race view, a preset, the guests' sign-up page, the interface's sample page or the app of race control with its side menu and pages. Where its parts live:
 
 - **Race views** live in `ui/src/views/` with their logic in `ui/src/lib/views/`; they follow the snapshot the service sends and need no login.
 - **Sound:** the service speaks announcements (`speech.rs`, Piper or eSpeak NG) or leaves them to the browser, and the browser adds signal tones.
@@ -347,6 +347,7 @@ The race views show a race on displays and phones in ten designs, without a logi
   - lanes are 1-based, all lanes if left out;
   - the phone view instead asks and keeps the choice in `localStorage`;
 - a preset (`/preset/<slug>`);
+- the guests' sign-up page (`/signup?key=…`, `SignupGuestPage.svelte`);
 - the sample page of the interface (`/design-sample?mode=dark|light`, `DesignSamplePage.svelte`), which previews show ([extensions.md](extensions.md#the-sample-page));
 - or else the app of race control, which also has the view chooser (`/view`, also for an unknown design: the page `view_chooser` in `menu.ts`, `chooserDraft` reading the link's settings before the address loses its query).
 
@@ -410,7 +411,7 @@ Every design reads the theme's fonts, the leader's colour and the page backgroun
 - The `chrono` stopwatches time the lap under way in the browser from the snapshot in which the lap count changed (`chrono.ts`, `RunningLaps`; for show only).
   - A lap that began in a gap of the snapshots, as after a lost connection, is worked out from the known laps or not timed.
   - They rest on the last lap once none is under way (finished, disqualified, not in the qualifying run, run over).
-- The `vintage` board compares the last lap with the average of the recent laps (`vintage.ts`) and has its own theme variables (`--vintage-*`).
+- The `vintage` board compares the last lap with the average of the recent laps (`vintage.ts`) and has its own internal design values (`--vintage-*`).
 - The `phone` view lets anyone call chaos, which pauses the race; pause and resume need race control.
   - A resume that is held back is disabled with race control's reason (`toggleHeldBy` in `ui/src/lib/views/phone.ts`).
   - A command the service refused is shown on the phone too.
@@ -586,6 +587,8 @@ Forms and pages share global building blocks in `app.css`; components add only w
 - `.section-head` for race control's small headings;
 - `.lane-dot` for a lane's colour (`--lane-color`) before its name or number in a table cell, as in the event log and race control's start gaps;
 - the race views' `.view-head` and `.view-message`.
+
+A new kind of piece also goes on the sample page of the interface (`DesignSamplePage.svelte`, [extensions.md](extensions.md#the-sample-page)), so theme previews show it.
 
 ### Polling and list state
 

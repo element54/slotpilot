@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "SlotPilot extension package manifest, extension interface 1",
-  "description": "extension.json at the top of an extension package: what the package is and, for a theme, what it sets. api is the version of the extension interface (package format and public design values) the package was made for; a SlotPilot loads packages up to its own and brings older ones up to date. This version loads the kind theme; layout, plugin and certificate are recognised but not loaded, so for them only the common part is described. Paths name files in the package: parts of A-Z, a-z, 0-9, ., _ and -, none starting with a dot, at most 4 parts and 120 characters, extensions in lower case. Which files a package may hold, and how large, is described in docs/development/extensions.md.",
+  "description": "extension.json at the top of an extension package: what the package is and, for a theme, what it sets. api is the version of the extension interface (package format and public design values) the package was made for; a SlotPilot loads packages up to its own and brings older ones up to date. This version loads the kind theme; layout, plugin and certificate are recognised but not loaded, so for them only the common part is described. Paths name files in the package: parts of A-Z, a-z, 0-9, ., _ and -, none starting with a dot, at most 4 parts and 120 characters, extensions in lower case. Which files a package may hold, and how large, is described on the handbook's page Theme format (https://element54.github.io/slotpilot/dev/reference/theme-format.html) and in docs/development/extensions.md.",
   "type": "object",
   "required": [
     "format",
@@ -89,7 +89,7 @@
   },
   "$defs": {
     "theme": {
-      "description": "What a theme sets; everything left out comes from the base. Each value is a public design value of schemas/slotpilot.design-values.json.",
+      "description": "What a theme sets; everything left out comes from the standard (the base values of schemas/slotpilot.design-values.json). Each value is a public design value of schemas/slotpilot.design-values.json.",
       "type": "object",
       "additionalProperties": false,
       "properties": {

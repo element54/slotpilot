@@ -19,7 +19,7 @@ club-colours/
 - The folder's name is the theme's `id`.
 - Besides `extension.json` a theme may hold fonts (`.woff2`, `.woff`, `.ttf`, `.otf`), images (`.png`, `.jpg`, `.jpeg`, `.webp`, `.svg`) and texts (`LICENSE…`, `.txt`, `.md`), with extensions in lower case. Any other file, such as `.js`, `.html` or `.css`, keeps the whole theme from loading.
 - Names of files and folders use only `A-Z a-z 0-9 . _ -` and do not start with a dot; a path has at most 4 parts and 120 characters.
-- A font may have at most 5 MiB, an image 10 MiB and 8192 pixels a side; all files together 50 MiB, at most 200 of them.
+- A font may have at most 5 MiB, an image 10 MiB and 8192 pixels a side, a text 1 MiB; all files together 50 MiB, at most 200 of them.
 
 ## The manifest
 
@@ -55,8 +55,9 @@ club-colours/
 | `kind` | `theme` |
 | `id` | 1 to 40 of `a-z 0-9 -`, not starting with `-`, equal to the folder's name. Not `standard`, `new`, `copy`, `light`, `dark`, the name of a race view (`tv`, `tower`, `cockpit`, `columns`, `phone`, `sport`, `chrono`, `vintage`, `bracket`, `chaos`), nor starting with `slotpilot-` |
 | `name` | 1 to 60 characters, shown in lists |
-| `version` | up to 40 of `A-Z a-z 0-9 . + -`, e.g. `1.0.0` |
-| `author`, `description`, `license` | optional texts |
+| `version` | up to 40 of `A-Z a-z 0-9 . + -`, starting with a letter or digit, e.g. `1.0.0` |
+| `author`, `license` | optional texts, up to 100 characters each |
+| `description` | an optional text, up to 500 characters |
 | `theme` | what the theme sets (below) |
 
 Nothing else may stand in the manifest or in `theme`. What a theme leaves out comes from the standard look, so the smallest theme is `"theme": {}`.
@@ -67,7 +68,7 @@ The machine-readable description is the JSON schema [`slotpilot.extension.v1.sch
 
 `light` and `dark` set colours for the light and the dark colour scheme, each by the name of a design value. Colours are written in hex only: `#rgb`, `#rrggbb`, or `#rrggbbaa` with transparency (`#000000b3` is black at 70 %).
 
-A theme is chosen per area: the **display** (the race views and what covers them, such as the winner screen) or the **interface** (every other page). It sets the values of the column "Areas" there: `both` in either area, `display` only in the display.
+A theme is chosen per area: the **display** (the race views and what covers them, such as the winner screen) or the **interface** (every other page). The column "Areas" says where a value takes effect: `both` in the display and the interface, `display` only on the race views.
 
 The columns "Light" and "Dark" give the standard look, which applies where a theme sets nothing.
 
@@ -80,7 +81,7 @@ The columns "Light" and "Dark" give the standard look, which applies where a the
 | `faint` | both | `#94a3b8` | `#64748b` | faint text and lines |
 | `border` | both | `#cbd5e1` | `#334155` | borders |
 | `row-hover` | both | `#eef2f7` | `#1a2230` | a table row under the pointer |
-| `backdrop` | both | `rgb(15 23 42 / 45%)` | `rgb(0 0 0 / 60%)` | the shade behind a dialog |
+| `backdrop` | both | `#0f172a73` | `#00000099` | the shade behind a dialog |
 | `accent` | both | `#2563eb` | `#60a5fa` | chosen items, main buttons, the titles in lists that open an entry |
 | `accent-fg` | both | `#ffffff` | `#0b0f14` | text on the accent |
 | `link` | both | `#0000ee` | `#9e9eff` | links in running text, visited or not |
@@ -94,7 +95,7 @@ The columns "Light" and "Dark" give the standard look, which applies where a the
 | `slower` | both | `#dc2626` | `#fca5a5` | a slower lap |
 | `highlight` | both | `#b45309` | `#fbbf24` | penalties and urgent pit stops |
 | `leader` | both | – | – | position 1 in the race views; without it each view keeps its own colour |
-| `false-start` | both | `var(--button-danger)` | `var(--button-danger)` | a false start |
+| `false-start` | both | as `button-danger` | as `button-danger` | a false start |
 | `button-danger` | both | `#dc2626` | `#dc2626` | buttons that stop or delete |
 | `button-danger-fg` | both | `#ffffff` | `#ffffff` | their text |
 | `button-warning` | both | `#fbbf24` | `#fbbf24` | buttons that pause |
@@ -111,7 +112,7 @@ The columns "Light" and "Dark" give the standard look, which applies where a the
 | `gauge-bad` | both | `#dc2626` | `#dc2626` | the band of slower laps |
 | `flip-bg` | display | `#1e293b` | `#f1f5f9` | the sport view's flip digits |
 | `flip-fg` | display | `#f8fafc` | `#0b0d10` | their digits |
-| `flip-shade` | display | `rgb(0 0 0 / 8%)` | `rgb(0 0 0 / 8%)` | their darker lower half |
+| `flip-shade` | display | `#00000014` | `#00000014` | their darker lower half |
 
 The vintage view keeps its own colours of paper and brass whatever the theme; it takes the theme's fonts and logo.
 

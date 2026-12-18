@@ -16,7 +16,7 @@ A backup is one ZIP file with everything in the [data folder](installation.md#wh
 - the track profiles with their logos, and the race profiles;
 - the driver photos, car images and the slide show's own images;
 - the winner melodies of drivers and teams;
-- the extensions, such as imported themes;
+- the extensions: your own themes (made, copied or uploaded) and any other packages;
 - the speech voices (automatic backups only if you choose so, see below).
 
 It does not hold:
@@ -109,7 +109,7 @@ What happens:
 
 A backup without voices keeps the voices that are installed.
 
-A backup made by a version of SlotPilot without extensions holds none: restoring it removes the extensions there are. The other way round, such an older version cannot restore a backup that holds extensions: it refuses the file as no valid backup ([`invalid_backup`](../reference/errors.md#invalid_backup)).
+A backup made by SlotPilot 0.1.0 or earlier holds no extensions: restoring it removes the extensions there are. The other way round, SlotPilot 0.1.0 and earlier cannot restore a backup that holds themes of your own or other packages: they refuse it with "This file is not a usable SlotPilot backup." ([`invalid_backup`](../reference/errors.md#invalid_backup)). See [Themes and backups](updates.md#themes-and-backups).
 
 > **Note:** API tokens come from the backup too. Check the token list afterwards, see [Revoking and expiry](users-and-tokens.md#revoking-and-expiry).
 

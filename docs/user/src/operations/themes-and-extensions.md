@@ -1,6 +1,8 @@
 # Themes and extensions
 
-This page shows what a theme changes, which themes come with SlotPilot, how to choose one per area on the Extensions page, how to make and edit a theme of your own, how to share, import, export and delete themes, and how to add one by hand.
+In short: open **Admin** → **Extensions**, choose a theme for the **Display** (the race views) and the **Interface** (the other pages) under **Theme per area**, and click **Save**. To make a theme of your own, click **New theme** or **Copy**.
+
+This page shows what a theme changes, which themes come with SlotPilot, and how to choose, make, share and delete themes.
 
 ## What a theme changes
 
@@ -20,7 +22,7 @@ In detail:
 - **Logo**: in place of the SlotPilot logo in the head of race control and of the race views. The about page and the setup of the first administrator always show SlotPilot's.
 - **Background image**: only on the race views, under a veil that keeps them readable. The vintage view keeps its paper and brass and shows no background image; it takes the theme's fonts and logo.
 
-Each colour scheme can have its own colours, logo and background. Which colour scheme a screen shows stays its own choice, as before (the switch in the side menu, a race view's link, or the system's setting).
+Each colour scheme can have its own colours, logo and background. Which colour scheme a screen shows stays its own choice (the switch in the side menu, a race view's link, or the system's setting).
 
 ## Themes that come with SlotPilot
 
@@ -59,9 +61,13 @@ Administrators manage themes and other extensions under **Admin** → **Extensio
 
 On the **Themes** tab, **Theme per area** has a choice for the **Display** and one for the **Interface**: **Standard**, the themes that come with SlotPilot, and your own themes that have no problem. **Save** applies it.
 
-Every open page takes the new look at once: race control, the race views on the screens and the phones, without reloading.
+Every open page takes the new look at once, without reloading: race control, and the race views on the screens and phones, except displays that chose a theme of their own.
 
-A race view's link or a preset can still choose a display theme of its own, for one screen (see [Display settings](../race-control/race-views.md#display-settings)).
+One display can have a theme of its own:
+
+- On **Displays** → **Set up a display**, under **Display**, choose it under **Theme** (see [Display settings](../race-control/race-views.md#display-settings)). The link or preset keeps it.
+- **As set: …** follows the choice made here. A display with a theme of its own keeps it when you change the choice here.
+- If its theme is gone or has a problem, it shows the theme set here.
 
 If the chosen theme is deleted by hand, or has a problem, the area shows the standard look until the theme is back and works. The tab then warns, naming the theme, and the choice shows **Standard**, which is what applies.
 
@@ -83,6 +89,8 @@ Below the previews, the list shows every theme:
 
 Deleting asks first and names the areas that use the theme; those areas show the standard look afterwards. The standard and the themes that come with SlotPilot cannot be deleted.
 
+**Used by** and the question before deleting name only the areas. Presets and links that chose the theme are not counted; after a delete they show the theme set for all displays (see [Display settings](../race-control/race-views.md#display-settings)).
+
 ## Making and editing a theme
 
 You make a theme of your own on the **Themes** tab:
@@ -98,8 +106,8 @@ Nothing is made or changed until you press **Save**. **Back to the list** and **
 The editor has the theme's **Name** and four tabs:
 
 - **Light** and **Dark**: the colours of each colour scheme, in groups (base, accent and links, race state, times and places, signals and buttons, fuel, the veil over the background image, the dials and the sport view's split-flap digits). Each colour has a colour picker, its hex value and its opacity. A field left empty keeps the standard's value, which it shows in grey; **First place** shows "The view decides": each race view keeps its own colour for position 1 until you set one. The reset button beside a colour empties it again.
-- **Fonts**: the font of the text, of the numbers (times, laps, positions) and of the headings. Choose a font that comes with SlotPilot, a generic one (`system-ui`, `sans-serif`, `serif`, `monospace`), or **Own font file …** to upload a font (WOFF2, WOFF, TTF or OTF, at most 5 MB) with the name it goes by. A font applies in both colour schemes and both areas.
-- **Images**: a logo and a background image for each colour scheme (PNG, JPEG, WebP or SVG, at most 10 MB), and how the background fills the page (covering it, whole, or tiled). A logo or background given for one colour scheme only shows in both. The background shows only on the race views, under the veil you set on the Light and Dark tabs.
+- **Fonts**: the font of the text, of the numbers (times, laps, positions) and of the headings. Choose a font that comes with SlotPilot, a generic one (`system-ui`, `sans-serif`, `serif`, `monospace`), or **Own font file …** to upload a font (WOFF2, WOFF, TTF or OTF, at most 5 MiB) with the name it goes by. A font applies in both colour schemes and both areas.
+- **Images**: a logo and a background image for each colour scheme (PNG, JPEG, WebP or SVG, at most 10 MiB), and how the background fills the page (covering it, whole, or tiled). A logo or background given for one colour scheme only shows in both. The background shows only on the race views, under the veil you set on the Light and Dark tabs.
 
 **Back to the standard** at the end of a tab empties all of it at once (on **Images** it removes the logos and background images).
 
@@ -111,16 +119,14 @@ The **Light** and **Dark** tabs warn when text, the text on the accent or links 
 
 **Save** checks the theme first and opens the tab of a field with a problem, such as a colour that is not in hex or an empty name; the field says what is wrong. If SlotPilot refuses something (for example a file that is not the image it claims to be), the field says so as well. After saving, every page that shows the theme takes the change at once.
 
-## Sharing a theme
-
-A theme of your own is a package like any other: **Export** in its row gives its ZIP file, with its colours, fonts, logos and background images, and **Upload package …** on another SlotPilot adds it there (see [Importing and exporting](#importing-and-exporting)). Before you share a theme, make sure you may pass on its fonts and images: fonts in particular come with licences, and the licence of an uploaded font is not checked. The format of the package is in [Theme format](../reference/theme-format.md).
-
 ## Importing and exporting
 
-A theme travels as a ZIP file of its folder (see [Theme format](../reference/theme-format.md)).
+A theme travels as a ZIP file of its folder, with its colours, fonts, logos and background images (see [Theme format](../reference/theme-format.md)). To share a theme of your own, export it here and upload it on the other SlotPilot.
 
 - **Export** gives that ZIP file of any theme, also of those that come with SlotPilot (named without `slotpilot-`, e.g. `neon.zip`). **Standard** exports as a full template with every value of the standard look, under the id `my-theme`: a start for a theme of your own.
 - **Upload package …** takes such a ZIP file. If a package with the same id is there already, the page asks before it replaces it; areas that have it chosen keep it and show the new one at once.
+
+Before you share a theme, make sure you may pass on its fonts and images: fonts in particular come with licences, and the licence of an uploaded font is not checked.
 
 If SlotPilot refuses a package, the page says why: what rule it breaks (for example a file that no package may hold, such as a script, or a colour that is not in hex), and the file and value where it found the problem. The reasons are listed under [extension_invalid](../reference/errors.md#extension_invalid). A ZIP file must stay below 20 MiB, and 50 MiB unpacked.
 
@@ -147,4 +153,4 @@ To change a theme by hand, edit its files in the folder. A page shows the change
 
 Do not put other files into the theme's folder: anything that is not a font, an image or a text (such as `.js` or `.css`) keeps the theme from loading.
 
-The themes in `extensions` are part of every [backup](backup-and-restore.md). Restoring a backup from before themes removes them.
+The themes in `extensions` are part of every [backup](backup-and-restore.md). Restoring a backup made by SlotPilot 0.1.0 or earlier removes them, and SlotPilot 0.1.0 and earlier cannot restore a backup with themes; see [Themes and backups](updates.md#themes-and-backups).

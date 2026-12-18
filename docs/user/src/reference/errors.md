@@ -85,7 +85,7 @@ Each code with its HTTP status and what it means, in alphabetical order. Each op
 
 ### extension_exists
 
-**409 Conflict.** An extension package with this id is in the data folder already; upload it with `replace` to replace it.
+**409 Conflict.** An extension package with this id is in the data folder already; upload it again with `?replace=true` to replace it.
 
 ### extension_invalid
 

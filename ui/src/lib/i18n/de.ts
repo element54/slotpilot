@@ -559,7 +559,7 @@ const de = {
   'themes.editor.reset_hint.fonts': 'Leert alle Schriften.',
   'themes.editor.reset_hint.images': 'Entfernt alle Logos und Hintergrundbilder.',
   'themes.editor.fonts_hint':
-    'Eine Schrift gilt in beiden Farbschemata und beiden Bereichen. Wähle eine mitgelieferte Schrift oder lade eine eigene Schriftdatei hoch (WOFF2, WOFF, TTF oder OTF, höchstens 5 MB); beachte ihre Lizenz, wenn du das Theme weitergibst.',
+    'Eine Schrift gilt in beiden Farbschemata und beiden Bereichen. Wähle eine mitgelieferte Schrift oder lade eine eigene Schriftdatei hoch (WOFF2, WOFF, TTF oder OTF, höchstens 5 MiB); beachte ihre Lizenz, wenn du das Theme weitergibst.',
   'themes.editor.contrast':
     'Wenig Kontrast: {foreground} auf {background}, {ratio} : 1 (ab 4,5 : 1 gut lesbar).',
   'themes.editor.font_base': '{display} in der Anzeige, {interface} sonst',

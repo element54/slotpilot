@@ -57,8 +57,9 @@ fn any_object(description: &str) -> utoipa::openapi::Object {
 
 fn preset_settings() -> utoipa::openapi::Object {
     any_object(
-        "What the view shows (lanes, design, theme, language, sound, …), as the browser UI \
-         keeps it; the service stores it as it is.",
+        "What the view shows (lanes, design, colour scheme `mode`, display theme `theme`, \
+         language, sound, …), as the browser UI keeps it; the service stores it as it is. \
+         Presets saved before themes hold the colour scheme in `theme`.",
     )
 }
 
@@ -74,8 +75,10 @@ struct PresetDto {
     /// links and QR codes keep working.
     slug: String,
     name: String,
-    /// What the view shows (lanes, design, theme, language, sound, …), as
-    /// the browser UI keeps it; the service stores it as it is.
+    /// What the view shows (lanes, design, colour scheme `mode`, display
+    /// theme `theme`, language, sound, …), as the browser UI keeps it; the
+    /// service stores it as it is. Presets saved before themes hold the
+    /// colour scheme in `theme`.
     #[schema(schema_with = preset_settings)]
     settings: Map<String, Value>,
 }

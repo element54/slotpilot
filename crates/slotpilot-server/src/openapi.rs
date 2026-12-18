@@ -76,7 +76,9 @@ pub const DOCS_PATH: &str = "/api/docs";
                        sends JSON text messages of the schema `ServerMessage`, told apart by \
                        `type`: `status` (what changes rarely: speech settings, the track \
                        profile's devices and their connections, a run interrupted by a crash, the mini race, penalty \
-                       rules, the profiles to choose from; on connecting, whenever it changes, \
+                       rules, the profiles to choose from, whether guests may sign up and how \
+                       many sign-ups wait, the theme chosen per area with the revision of the look; on connecting, \
+                       whenever it changes, \
                        and again with a fresh snapshot to a client that missed messages), \
                        `snapshot` (the race as it stands: on connecting after the status, after \
                        every change and ten times a second while a run is live or the start \

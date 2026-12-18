@@ -766,10 +766,11 @@ async fn create(
 /// Change a theme
 ///
 /// Its name, colours, fonts and how its background fills the page, all at
-/// once: what is left out goes back to the standard. Its files (logo,
-/// background, font files) stay; they change through their slots
-/// (`PUT /api/themes/{id}/files/{slot}`), so put a font's files first and
-/// then describe them here. The look's revision changes.
+/// once: what is left out goes back to the standard. Its images (logo,
+/// background) stay, and so do the files of a font it names; files change
+/// through their slots (`PUT /api/themes/{id}/files/{slot}`), so put a
+/// font's files first and then describe them here. A font left out loses
+/// its files. The look's revision changes.
 ///
 /// Role: administrator.
 #[utoipa::path(

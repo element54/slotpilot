@@ -65,7 +65,7 @@ It also clears the journal and the firmware update kept (`forget_firmware_update
 1. writes a safety backup to `<data dir>/backups/`;
 2. swaps the open `Database` in the shared mutex for an in-memory one while the files move;
 3. reopens it;
-4. clears the speech cache and reloads profiles, setup choices and lanes.
+4. clears the speech cache and reloads profiles, setup choices, the speech settings, the theme chosen per area (a new revision, so every page shows the restored look) and lanes.
 
 Logins are those of the restored database, so the UI (`BackupPage.svelte`) asks to log in again if needed.
 

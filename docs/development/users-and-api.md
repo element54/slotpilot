@@ -134,8 +134,8 @@ The race control app's pages sit in a collapsible side menu (`ui/src/SideMenu.sv
 1. public;
 2. views (the view chooser and each design);
 3. race control;
-4. admin (track profiles, users, API tokens), with the groups
-   - settings: login, browser settings, network and speech output;
+4. admin (track profiles, users, API tokens, extensions), with the groups
+   - settings: login, browser settings, network, speech output and results;
    - tools: track test, connector test, OSRP devices, backup, service.
 
 Views, admin, settings and tools start folded.
@@ -202,7 +202,7 @@ The UI's types of the HTTP API are generated from the specification, never writt
 
 Checked by `the_specification_is_valid`:
 
-- One tag per area (`about`, `auth`, `users`, `tokens`, `results`, `records`, `statistics`, `series`, `evenings`, `slideshow`, `signups`, `run`, `race`, `drivers`, `cars`, `teams`, `profiles`, `presets`, `speech`, `settings`, `diagnostics`, `controller`, `backup`, `service`), each listed with a description in `ApiDoc`.
+- One tag per area (`about`, `auth`, `users`, `tokens`, `results`, `records`, `statistics`, `series`, `evenings`, `slideshow`, `signups`, `run`, `race`, `drivers`, `cars`, `teams`, `profiles`, `presets`, `preview`, `speech`, `diagnostics`, `controller`, `backup`, `extensions`, `themes`, `service`, `settings`), each listed with a description in `ApiDoc`.
 - An `operation_id` in camelCase that reads well in generated clients (`listDrivers`, `getResult`).
 - A doc comment whose first line is the summary and whose description ends with the role needed (`Role: none.`, `Role: any login.`, `Role: race control.`, `Role: administrator.`).
 - Every status code that can occur, with its error codes in the description (`NeedsLogin` and `OtherSite` in `openapi.rs` are the shared 401/403 sets).
@@ -279,7 +279,7 @@ Which to choose:
 | Choose | For | Such as |
 | --- | --- | --- |
 | `stable` | what other programs are likely to build on and what is unlikely to change soon | reading the run, results and their exports, records, about, the specification, login, users, drivers, cars, profiles, presets |
-| `experimental` | what is still moving or serves the service's own pages | diagnostics, the connector test, latency, OSRP devices, backup, API tokens, teams, settings and voices, speech and its preparation, penalties and corrections of saved results, which follow race control's commands |
+| `experimental` | what is still moving or serves the service's own pages | diagnostics, the connector test, latency, OSRP devices, backup, API tokens, teams, settings and voices, speech and its preparation, penalties and corrections of saved results, which follow race control's commands, extensions, themes and the look, previews |
 
 When unsure, `experimental`, since a promise is easier to give later than to take back.
 
@@ -319,7 +319,9 @@ The WebSocket's messages are components too (`ServerMessage`, `Snapshot`, `Statu
 - speech and voices, QR codes, the address for displays;
 - the presets and a preset by slug;
 - the sample race of the previews;
-- a guest's sign-up form, status and Wi-Fi QR code.
+- a guest's sign-up form, status and Wi-Fi QR code;
+- the certificate settings;
+- the look: the theme per area, the themes and a theme, and the fonts and images of extension packages.
 
 **Allowed origins.** Besides, administrators allow web addresses (origins) whose pages may call every endpoint under `/api/` with any method.
 

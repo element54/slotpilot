@@ -100,7 +100,7 @@ Open the link on the display, send it, or scan the QR code with a phone. The lin
 | Setting | What it does | Default |
 |---|---|---|
 | **Colour scheme** | **Like the device**, **Light** or **Dark**. | **Like the device** |
-| **Theme** | The look of this display: **As set: …** (the theme set for all displays, see [Themes and extensions](../operations/themes-and-extensions.md)), **Standard**, or one of the themes that come with SlotPilot or of your own. Changing the theme set for all displays later does not change this display's own. | **As set: …** |
+| **Theme** | The look of this display: **As set: …** (the theme set for all displays, see [Choosing a theme](../operations/themes-and-extensions.md#choosing-a-theme)), **Standard**, or one of the themes that come with SlotPilot or of your own. Changing the theme set for all displays later does not change this display's own. | **As set: …** |
 | **Language** | **Like the browser**, **Deutsch** or **English**, for the texts and the announcements. | **Like the browser** |
 | **Speed** | The speeds of the last and best lap: **off**, **model** (the model's own) or **scaled up** (by the race profile's scale, else the car's). | **scaled up** |
 | **Winner screen after heats, races and qualifying** | Shows the [winner screen](#the-winner-screen), the finish screen of a heat and the plan of a race evening. | on |

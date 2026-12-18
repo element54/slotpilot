@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/screenshots/readme-hero.png" alt="The sports gauges of four lanes during a race, half in the light and half in the dark look, with the phone view of two lanes in front" width="100%">
+  <img src="assets/screenshots/readme-hero.png" alt="The sports gauges of four lanes during a race, half in the light and half in the dark colour scheme, with the phone view of two lanes in front" width="100%">
 </p>
 
 SlotPilot runs the races on your track, whether it is a home layout, a club track or an evening of racing with friends. One service on the computer wired to the track counts the laps; race control, a TV for the audience and the drivers' phones open it in any browser on the network. Everything stays local: no cloud, nothing loaded from the internet. It runs on Windows, macOS, Linux and the Raspberry Pi.

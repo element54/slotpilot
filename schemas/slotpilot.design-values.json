@@ -1,7 +1,7 @@
 {
   "format": "slotpilot.design-values",
   "api": 1,
-  "description": "The design values: the CSS custom properties (name without the leading --) that colour and set the type of the UI, with their base values in ui/src/app.css per colour scheme (base) and, where the display differs, for the display (base_display). base null: no base, the view decides. Public values may be set by a theme; internal ones are fixed for now.",
+  "description": "The design values: the CSS custom properties (name without the leading --) that colour and set the type of the UI, with their base values in ui/src/app.css per colour scheme (base) and, where the display differs, for the display (base_display). base null: no base, the view decides. Public values may be set by a theme; internal ones are fixed for now. Each value has a kind (color, font, image, size), a group (as in the theme editor), the areas it applies to (display, interface) and whether a theme may set it (public).",
   "groups": ["base", "accent", "state", "times", "signals", "fuel", "background", "fonts", "logo", "gauge", "flip", "lanes", "page", "lamps", "vintage", "rain", "lightning", "medals", "text-sizes"],
   "values": [
     { "name": "bg", "kind": "color", "group": "base", "public": true, "areas": ["display", "interface"], "base": { "light": "#f1f5f9", "dark": "#0b0f14" } },

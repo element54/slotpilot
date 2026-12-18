@@ -544,7 +544,7 @@ const en: Record<keyof typeof de, Message> = {
   'themes.editor.reset_hint.fonts': 'Empties every font.',
   'themes.editor.reset_hint.images': 'Removes every logo and background image.',
   'themes.editor.fonts_hint':
-    'A font applies in both colour schemes and both areas. Choose a bundled font or upload a font file of your own (WOFF2, WOFF, TTF or OTF, at most 5 MB); mind its licence when you share the theme.',
+    'A font applies in both colour schemes and both areas. Choose a bundled font or upload a font file of your own (WOFF2, WOFF, TTF or OTF, at most 5 MiB); mind its licence when you share the theme.',
   'themes.editor.contrast':
     'Little contrast: {foreground} on {background}, {ratio} : 1 (at least 4.5 : 1 reads well).',
   'themes.editor.font_base': '{display} on the display, {interface} elsewhere',

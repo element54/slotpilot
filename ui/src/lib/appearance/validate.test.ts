@@ -268,7 +268,23 @@ describe("the handbook's theme format", () => {
     new URL('../../../../docs/user/src/reference/theme-format.md', import.meta.url),
     'utf8',
   );
-  const cell = (text: string) => (text === '–' ? null : /^`(.*)`$/.exec(text)?.[1]);
+  const cell = (text: string) => {
+    if (text === '–') return null;
+    const like = /^as `([a-z-]+)`$/.exec(text);
+    return like ? `as ${like[1]}` : /^`(.*)`$/.exec(text)?.[1];
+  };
+  // The page shows a base value as a theme would write it: in hex, and a
+  // value made of another as `as <name>`.
+  const shown = (value: string | undefined) => {
+    if (value === undefined) return null;
+    const like = /^var\(--([a-z-]+)\)$/.exec(value);
+    if (like) return `as ${like[1]}`;
+    const rgb = /^rgb\((\d+) (\d+) (\d+) \/ (\d+)%\)$/.exec(value);
+    if (!rgb) return value;
+    const [red, green, blue, percent] = rgb.slice(1).map(Number);
+    const alpha = Math.round((percent * 255) / 100);
+    return `#${[red, green, blue, alpha].map((part) => part.toString(16).padStart(2, '0')).join('')}`;
+  };
 
   it('lists every public colour with its areas and the base of each colour scheme', () => {
     const rows = page
@@ -287,8 +303,8 @@ describe("the handbook's theme format", () => {
         .map((value) => ({
           name: value.name,
           areas: value.areas.length === 2 ? 'both' : value.areas[0],
-          light: value.base?.light ?? null,
-          dark: value.base?.dark ?? null,
+          light: shown(value.base?.light),
+          dark: shown(value.base?.dark),
         })),
     );
   });

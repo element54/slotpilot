@@ -84,15 +84,25 @@ You don't need to do anything for your data. When the new version starts, it tak
 
 ## Links and presets from older versions
 
-Since themes came, a race view's link names its colour scheme with `mode=light` or `mode=dark` and may name a theme of its own with `theme=<id>`.
+SlotPilot 0.1.0 and earlier have no themes. In later versions, a race view's link names its colour scheme with `mode=light` or `mode=dark` and may name a theme of its own with `theme=<id>`.
 
-- **Links and QR codes** made before, with `theme=light` or `theme=dark`, lose their colour scheme: the display shows the theme set for all displays in the device's colour scheme. Make them again on **Set up a display** (printed QR codes too) to get the colour scheme back.
+- **Links and QR codes** made by 0.1.0 or earlier, with `theme=light` or `theme=dark`, lose their colour scheme: the display shows the theme set for all displays in the device's colour scheme. Make them again on **Set up a display** (printed QR codes too) to get the colour scheme back.
 - **Presets** keep their colour scheme: SlotPilot reads the old form as it is, and saving a preset again writes the new one. Nothing is changed in the database.
-- **Going back** to an older version: a preset saved by the new version opens there without its colour scheme (in the device's) and without its theme.
+- **Going back** to 0.1.0 or earlier: links, QR codes and presets made by the new version open there without their colour scheme (in the device's) and without their theme.
 
 ## Themes and backups
 
-Since themes came, a backup holds the `extensions` folder of the data folder with your own themes (see [What a backup holds](backup-and-restore.md#what-a-backup-holds)).
+Since themes came, after SlotPilot 0.1.0, a backup holds the `extensions` folder of the data folder with your own themes (see [What a backup holds](backup-and-restore.md#what-a-backup-holds)).
 
-- **A backup made by an older version** holds no extensions: restoring it removes the extensions there are.
-- **Going back** to an older version: it does not know themes and ignores them. The folder `extensions` stays in the data folder unused, and every page shows that version's look; the themes are there again when you update once more. That version cannot restore a backup that holds extensions either: it refuses the file as no valid backup ([`invalid_backup`](../reference/errors.md#invalid_backup)). To go back with your data, restore the backup you made before the update.
+- **A backup made by SlotPilot 0.1.0 or earlier** holds no extensions: restoring it removes the extensions there are.
+- **Going back** to 0.1.0 or earlier: that version does not know themes and ignores them. The folder `extensions` stays in the data folder unused, and every page shows that version's look; the themes are there again when you update once more.
+- **Restoring there**: if you have themes of your own or other packages, that version cannot restore a newer backup. It refuses it with "This file is not a usable SlotPilot backup." ([`invalid_backup`](../reference/errors.md#invalid_backup)). Restore the backup you made before the update instead.
+
+> **Tip:** To keep the data entered since the update, first export your themes and other packages, delete them on the **Extensions** page and make a new backup. That version can restore this one.
+
+## Programs that use the API
+
+Programs that talk to SlotPilot's [API](../reference/api.md), such as a stream overlay, may need changes after SlotPilot 0.1.0:
+
+- **Errors** come as problems (`application/problem+json`). The code is the part of `type` after `#`. Programs that read `error` from an error answer need updating. See [Errors](../reference/errors.md#problems).
+- **Links** to race views name the colour scheme with `mode=`, no longer with `theme=` (see above).
