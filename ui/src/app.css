@@ -237,6 +237,20 @@ body {
   color: var(--fg);
 }
 
+/* The display's background image, under the view (whose root is clear
+   then, `--page-bg: transparent`) and behind its veil, fixed to the
+   screen. Only a theme with an image sets `--background-image` and the
+   veil's layer (lib/appearance/css.ts), so without one the page stays its
+   plain `--bg`. The interface never has a background image. */
+:root[data-area='display'] body {
+  background-color: var(--bg);
+  background-image: var(--background-veil-layer, none), var(--background-image);
+  background-size: auto, var(--background-size, cover);
+  background-repeat: repeat, var(--background-repeat, no-repeat);
+  background-position: center;
+  background-attachment: fixed;
+}
+
 button,
 select,
 a.button {

@@ -10,7 +10,7 @@ The UI is one Svelte app in `ui/`: `ui/src/main.ts` picks by path a race view, a
 - **Sound:** the service speaks announcements (`speech.rs`, Piper or eSpeak NG) or leaves them to the browser, and the browser adds signal tones.
 - **Slide show and winner screen** cover a race view while it is idle or a run is over.
 - **Shared pieces:** list pages, editors, settings pages, dialogs and notices share one component and one look each, with global classes in `app.css`.
-- **Look:** colours, fonts and images are the named design values of `app.css`, never fixed colours, with base values per colour scheme and per area (display or interface); see [extensions.md](extensions.md).
+- **Look:** colours, fonts and images are the named design values of `app.css`, never fixed colours, with base values per colour scheme and per area (display or interface), and the theme chosen for each area on top, applied before a page mounts and switched live; see [extensions.md](extensions.md#applying-a-theme).
 - **Texts** are in the catalogues `ui/src/lib/i18n/de.ts` and `en.ts`, and dates and numbers are written by `ui/src/lib/format.ts`.
 
 Sections:
@@ -757,7 +757,7 @@ Icons are Lucide (`@lucide/svelte`, ISC; imported one by one from `@lucide/svelt
 
 ## About page
 
-The about page (`/about`) shows SlotPilot's version, repository and licence, and the licences of everything shipped with it.
+The about page (`/about`) shows SlotPilot's version, repository and licence, and the licences of everything shipped with it. Its logo is always SlotPilot's, whatever the theme (`<Logo slotpilot />`, as on the setup of the first administrator).
 
 ### Page and API
 

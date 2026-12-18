@@ -1,0 +1,299 @@
+/// <reference types="node" />
+import { readdirSync, readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { bundledFonts } from '../bundledFonts';
+import { designValues } from '../designValues';
+import {
+  checkPath,
+  fileKind,
+  isColor,
+  isFamily,
+  isReservedId,
+  isValidId,
+  isWeight,
+  manifestProblems,
+  themeProblems,
+  type Reason,
+} from './validate';
+
+// The examples of the manifest's schema, which the service's parser is
+// tested against as well (crates/slotpilot-store/tests/schema.rs).
+const folder = new URL('../../../../schemas/examples/', import.meta.url);
+const examples = readdirSync(folder)
+  .filter((name) => /^extension\.v1\..+\.json$/.test(name))
+  .map((name) => ({
+    name: name.replace(/^extension\.v1\.|\.json$/g, ''),
+    manifest: JSON.parse(readFileSync(new URL(name, folder), 'utf8')) as unknown,
+  }));
+
+/** What the service answers for each invalid example. */
+const reasons: Record<string, Reason> = {
+  'invalid-api': 'api_too_new',
+  'invalid-color': 'bad_color',
+  'invalid-extra': 'unknown_value',
+  'invalid-family': 'bad_family',
+  'invalid-fit': 'bad_value',
+  'invalid-font-file': 'wrong_file_kind',
+  'invalid-format': 'wrong_format',
+  'invalid-id': 'bad_id',
+  'invalid-no-theme': 'bad_manifest',
+  'invalid-path': 'unsafe_path',
+  'invalid-unknown-family': 'unknown_family',
+  'invalid-unknown-value': 'unknown_value',
+  'invalid-weight': 'bad_value',
+};
+
+const full = examples.find((example) => example.name === 'full')!.manifest as {
+  theme: Record<string, unknown>;
+};
+
+/** The full example's theme with `changes` laid over it. */
+const theme = (changes: Record<string, unknown>) => ({ ...full.theme, ...changes });
+
+describe('the examples of the schema', () => {
+  it('are all there', () => {
+    const names = examples.map((example) => example.name);
+    expect(names).toContain('full');
+    expect(names).toContain('minimal');
+    expect(names.filter((name) => name.startsWith('invalid-')).sort()).toEqual(
+      Object.keys(reasons).sort(),
+    );
+  });
+
+  it('pass where they are valid', () => {
+    for (const { name, manifest } of examples) {
+      if (!name.startsWith('invalid-')) expect(manifestProblems(manifest), name).toEqual([]);
+    }
+  });
+
+  it('are refused for the reason the service gives where they are not', () => {
+    for (const { name, manifest } of examples) {
+      if (!name.startsWith('invalid-')) continue;
+      const problems = manifestProblems(manifest);
+      expect(problems.length, name).toBeGreaterThan(0);
+      expect(
+        problems.map((problem) => problem.reason),
+        name,
+      ).toContain(reasons[name]);
+    }
+  });
+
+  it('name the field of each problem', () => {
+    const color = examples.find((example) => example.name === 'invalid-color')!;
+    expect(manifestProblems(color.manifest)).toEqual([
+      expect.objectContaining({ reason: 'bad_color', field: 'dark.accent' }),
+    ]);
+    const path = examples.find((example) => example.name === 'invalid-path')!;
+    expect(manifestProblems(path.manifest)).toEqual([
+      expect.objectContaining({ reason: 'unsafe_path', field: 'logo.light' }),
+    ]);
+  });
+});
+
+describe('a manifest', () => {
+  const manifest = examples.find((example) => example.name === 'minimal')!.manifest as Record<
+    string,
+    unknown
+  >;
+  const reasonsOf = (value: unknown) => manifestProblems(value).map((problem) => problem.reason);
+
+  it('is an object of the extension format', () => {
+    expect(reasonsOf(null)).toEqual(['bad_manifest']);
+    expect(reasonsOf([])).toEqual(['bad_manifest']);
+    expect(reasonsOf({ ...manifest, format: undefined })).toEqual(['wrong_format']);
+  });
+
+  it('is for this interface or an older one', () => {
+    expect(reasonsOf({ ...manifest, api: 0 })).toEqual(['bad_manifest']);
+    expect(reasonsOf({ ...manifest, api: 1.5 })).toEqual(['bad_manifest']);
+    expect(reasonsOf({ ...manifest, api: '1' })).toEqual(['bad_manifest']);
+    expect(reasonsOf({ ...manifest, api: 2 })).toEqual(['api_too_new']);
+  });
+
+  it('is of a kind this version loads', () => {
+    for (const kind of ['layout', 'plugin', 'certificate', 'other', undefined]) {
+      expect(reasonsOf({ ...manifest, kind })).toEqual(['kind_unsupported']);
+    }
+  });
+
+  it('has an id, a name and a version', () => {
+    expect(reasonsOf({ ...manifest, id: '-plain' })).toEqual(['bad_id']);
+    expect(reasonsOf({ ...manifest, id: undefined })).toEqual(['bad_id']);
+    expect(reasonsOf({ ...manifest, name: ' ' })).toEqual(['bad_manifest']);
+    expect(reasonsOf({ ...manifest, name: 'x'.repeat(61) })).toEqual(['bad_manifest']);
+    expect(reasonsOf({ ...manifest, name: undefined })).toEqual(['bad_manifest']);
+    expect(reasonsOf({ ...manifest, version: '1.0 beta' })).toEqual(['bad_manifest']);
+    expect(reasonsOf({ ...manifest, version: '.1' })).toEqual(['bad_manifest']);
+    expect(reasonsOf({ ...manifest, author: 'x'.repeat(101) })).toEqual(['bad_manifest']);
+    expect(reasonsOf({ ...manifest, description: 'x'.repeat(501) })).toEqual(['bad_manifest']);
+    expect(reasonsOf({ ...manifest, license: 7 })).toEqual(['bad_manifest']);
+    expect(reasonsOf({ ...manifest, version: '1.0.0-rc.1+build-7' })).toEqual([]);
+  });
+
+  it('holds nothing else', () => {
+    expect(manifestProblems({ ...manifest, homepage: 'x' })).toEqual([
+      expect.objectContaining({ reason: 'unknown_value', field: 'homepage' }),
+    ]);
+  });
+});
+
+describe('a theme', () => {
+  const reasonsOf = (value: unknown) => themeProblems(value).map((problem) => problem.reason);
+
+  it('may be empty', () => {
+    expect(themeProblems({})).toEqual([]);
+    expect(themeProblems(full.theme)).toEqual([]);
+  });
+
+  it('sets only public colours, in hex', () => {
+    expect(reasonsOf(theme({ light: { 'flip-bg': '#000', 'gauge-face': '#11223344' } }))).toEqual(
+      [],
+    );
+    expect(reasonsOf(theme({ light: { 'page-bg': '#000' } }))).toEqual(['unknown_value']);
+    expect(reasonsOf(theme({ light: { 'font-text': '#000' } }))).toEqual(['unknown_value']);
+    expect(reasonsOf(theme({ light: { 'logo-image': '#000' } }))).toEqual(['unknown_value']);
+    expect(reasonsOf(theme({ dark: { bg: 'black' } }))).toEqual(['bad_color']);
+    expect(reasonsOf(theme({ dark: { bg: '#0000' } }))).toEqual(['bad_color']);
+    expect(reasonsOf(theme({ dark: { bg: 0 } }))).toEqual(['bad_color']);
+    expect(reasonsOf(theme({ dark: [] }))).toEqual(['bad_value']);
+  });
+
+  it('names fonts by slot, bundled, generic or with files of its own', () => {
+    expect(reasonsOf(theme({ fonts: { text: { family: 'Fraunces' } } }))).toEqual([]);
+    expect(reasonsOf(theme({ fonts: { text: { family: 'serif' } } }))).toEqual([]);
+    expect(reasonsOf(theme({ fonts: { view: { family: 'Jost' } } }))).toEqual(['unknown_value']);
+    expect(reasonsOf(theme({ fonts: { text: { family: 'Arial' } } }))).toEqual(['unknown_family']);
+    expect(reasonsOf(theme({ fonts: { text: { family: "Club'Sans" } } }))).toEqual(['bad_family']);
+    expect(reasonsOf(theme({ fonts: { text: { family: 'Jost', size: 3 } } }))).toEqual([
+      'unknown_value',
+    ]);
+    const files = (list: unknown) => theme({ fonts: { text: { family: 'Club', files: list } } });
+    expect(reasonsOf(files([{ file: 'club.otf' }]))).toEqual([]);
+    expect(reasonsOf(files([{ file: 'club.woff2', weight: 700, style: 'italic' }]))).toEqual([]);
+    expect(reasonsOf(files([]))).toEqual(['bad_value']);
+    expect(reasonsOf(files(Array(17).fill({ file: 'club.woff2' })))).toEqual(['bad_value']);
+    expect(reasonsOf(files([{ file: 'club.png' }]))).toEqual(['wrong_file_kind']);
+    expect(reasonsOf(files([{ file: '/club.woff2' }]))).toEqual(['unsafe_path']);
+    expect(reasonsOf(files([{ file: 'club.woff2', style: 'oblique' }]))).toEqual(['bad_value']);
+    expect(reasonsOf(files([{ file: 'club.woff2', weight: '0' }]))).toEqual(['bad_value']);
+    expect(reasonsOf(files([{ file: 'club.woff2', url: 'x' }]))).toEqual(['unknown_value']);
+  });
+
+  it('gives images as paths in the package, and how the background fills the page', () => {
+    expect(reasonsOf(theme({ logo: { dark: 'logo.webp' } }))).toEqual([]);
+    expect(reasonsOf(theme({ logo: { dark: 'logo.woff2' } }))).toEqual(['wrong_file_kind']);
+    expect(reasonsOf(theme({ logo: { dark: 'images/.logo.svg' } }))).toEqual(['bad_path']);
+    expect(reasonsOf(theme({ logo: { fit: 'cover' } }))).toEqual(['unknown_value']);
+    expect(reasonsOf(theme({ background: { fit: 'tile' } }))).toEqual([]);
+    expect(reasonsOf(theme({ background: { fit: 'fill' } }))).toEqual(['bad_value']);
+    expect(reasonsOf(theme({ background: 'track.jpg' }))).toEqual(['bad_value']);
+  });
+
+  it('holds nothing else', () => {
+    expect(themeProblems({ css: 'body{}' })).toEqual([
+      expect.objectContaining({ reason: 'unknown_value', field: 'css' }),
+    ]);
+    expect(reasonsOf(null)).toEqual(['bad_manifest']);
+  });
+});
+
+describe('the rules of the values', () => {
+  it('take colours in hex only', () => {
+    for (const color of ['#abc', '#A0B1C2', '#a0b1c2d3']) expect(isColor(color)).toBe(true);
+    for (const color of ['abc', '#ab', '#abcd', '#abcdeg', 'red', '#abc;}', ' #abc', 7]) {
+      expect(isColor(color)).toBe(false);
+    }
+  });
+
+  it('take families of letters, digits, spaces, _ and -', () => {
+    for (const family of ['Club Sans', 'Ärger_2-Mono', 'x'.repeat(60)]) {
+      expect(isFamily(family)).toBe(true);
+    }
+    for (const family of ['', 'x'.repeat(61), 'Club"Sans', "Club'", 'a;b', 'a\\b', 'a,b', 3]) {
+      expect(isFamily(family)).toBe(false);
+    }
+  });
+
+  it('take weights from 1 to 1000, one or a range', () => {
+    for (const weight of [1, 1000, '400', '100 900', '900 100'])
+      expect(isWeight(weight)).toBe(true);
+    for (const weight of [0, 1001, 1.5, '0', '0400', '100  900', '100-900', 'bold', '', null]) {
+      expect(isWeight(weight)).toBe(false);
+    }
+  });
+
+  it('take ids of a-z, 0-9 and -, and know the reserved ones', () => {
+    expect(isValidId('club-colours')).toBe(true);
+    expect(isValidId('9')).toBe(true);
+    expect(isValidId('x'.repeat(41))).toBe(false);
+    expect(isValidId('Club')).toBe(false);
+    expect(isValidId('-club')).toBe(false);
+    for (const id of ['standard', 'dark', 'vintage', 'slotpilot-neon']) {
+      expect(isReservedId(id)).toBe(true);
+    }
+    expect(isReservedId('club')).toBe(false);
+  });
+
+  it('take paths inside the package', () => {
+    expect(checkPath('images/logo.svg')).toBeNull();
+    expect(checkPath('a/b/c/d.svg')).toBeNull();
+    expect(checkPath('a/b/c/d/e.svg')).toBe('bad_path');
+    expect(checkPath(`${'x'.repeat(117)}.svg`)).toBe('bad_path');
+    expect(checkPath('../logo.svg')).toBe('unsafe_path');
+    expect(checkPath('images/./logo.svg')).toBe('unsafe_path');
+    expect(checkPath('/logo.svg')).toBe('unsafe_path');
+    expect(checkPath('c:logo.svg')).toBe('unsafe_path');
+    expect(checkPath('images\\logo.svg')).toBe('unsafe_path');
+    expect(checkPath('images//logo.svg')).toBe('bad_path');
+    expect(checkPath('.logo.svg')).toBe('bad_path');
+    expect(checkPath('logo image.svg')).toBe('bad_path');
+    expect(checkPath('logo?.svg')).toBe('bad_path');
+  });
+
+  it('tell fonts from images by their extension', () => {
+    expect(fileKind('fonts/a.woff2')).toBe('font');
+    expect(fileKind('a.ttf')).toBe('font');
+    expect(fileKind('a.jpeg')).toBe('image');
+    expect(fileKind('a.svg')).toBe('image');
+    expect(fileKind('LICENSE')).toBe('text');
+    expect(fileKind('a.SVG')).toBeNull();
+    expect(fileKind('a.js')).toBeNull();
+  });
+});
+
+// The handbook's page on the format lists every colour a theme may set,
+// with the standard's values; this keeps it true to the list.
+describe("the handbook's theme format", () => {
+  const page = readFileSync(
+    new URL('../../../../docs/user/src/reference/theme-format.md', import.meta.url),
+    'utf8',
+  );
+  const cell = (text: string) => (text === '–' ? null : /^`(.*)`$/.exec(text)?.[1]);
+
+  it('lists every public colour with its areas and the base of each colour scheme', () => {
+    const rows = page
+      .split('\n')
+      .filter((line) => /^\| `[a-z-]+` \| (?:both|display) \|/.test(line))
+      .map((line) => line.split('|').map((part) => part.trim()));
+    const listed = rows.map(([, name, areas, light, dark]) => ({
+      name: cell(name),
+      areas,
+      light: cell(light),
+      dark: cell(dark),
+    }));
+    expect(listed).toEqual(
+      designValues
+        .filter((value) => value.public && value.kind === 'color')
+        .map((value) => ({
+          name: value.name,
+          areas: value.areas.length === 2 ? 'both' : value.areas[0],
+          light: value.base?.light ?? null,
+          dark: value.base?.dark ?? null,
+        })),
+    );
+  });
+
+  it('names every bundled font', () => {
+    for (const font of bundledFonts) expect(page).toContain(`| ${font.family} |`);
+  });
+});

@@ -79,6 +79,7 @@
   import type { RaceFile } from './lib/profiles';
   import StartLightsPanel from './StartLightsPanel.svelte';
   import { Connection, serviceUrl } from './lib/connection.svelte';
+  import { appearance } from './lib/appearance/state.svelte';
   import { formatLapTime, formatRaceClock, formatWhen } from './lib/format';
   import { translate, type Language, type MessageKey, type Params } from './lib/i18n';
   import { browserLanguage, browserScheme } from './lib/look';
@@ -317,6 +318,9 @@
   /** What changes rarely: speech settings, the controller, a run to
    * recover, the mini race, penalty rules and the profile lists. */
   const status = $derived(connection.status);
+  // A theme chosen, changed or deleted: the status's revision of the look
+  // changes, and the page takes the new look at once.
+  $effect(() => appearance.follow(status?.appearance.revision));
   /** The devices of the chosen track profile and how each is connected. */
   const devices = $derived(status?.devices ?? []);
   /** The main device, whose clock times the race: starting and simulated

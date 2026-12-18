@@ -41,6 +41,7 @@ SlotPilot keeps everything in one data folder:
 - the database (users, drivers, cars, results, settings);
 - the track and race profiles;
 - photos, melodies and voices;
+- the [themes](themes-and-extensions.md) you added, in `extensions`;
 - the [automatic backups](backup-and-restore.md);
 - the tray's log files, in `logs`.
 

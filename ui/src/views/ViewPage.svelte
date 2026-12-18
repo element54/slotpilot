@@ -28,6 +28,7 @@
   import { announcementText } from '../lib/announcements';
   import { Api, voicesFor, type Me } from '../lib/api';
   import { Connection, serviceUrl } from '../lib/connection.svelte';
+  import { appearance } from '../lib/appearance/state.svelte';
   import { translate, type Language, type MessageKey, type Params } from '../lib/i18n';
   import { browserLanguage, browserScheme, showPageIn } from '../lib/look';
   import { laneLabel, laneSpokenLabel } from '../lib/lanes';
@@ -318,6 +319,9 @@
   $effect(() => () => alarm.stop());
 
   const devices = $derived(connection.status?.devices ?? []);
+  // A theme chosen, changed or deleted: the status's revision of the look
+  // changes, and the view takes the new look at once.
+  $effect(() => appearance.follow(connection.status?.appearance.revision));
   const recovery = $derived(connection.status?.recovery != null);
   const send = (message: ClientMessage) => connection.send(message);
 

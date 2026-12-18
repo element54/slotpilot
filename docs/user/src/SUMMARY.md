@@ -39,6 +39,7 @@
 - [Network and display address](operations/network.md)
 - [Users, roles and API tokens](operations/users-and-tokens.md)
 - [Backup and restore](operations/backup-and-restore.md)
+- [Themes and extensions](operations/themes-and-extensions.md)
 - [Logs](operations/logs.md)
 - [Hardware](operations/hardware.md)
   - [Legacy control units](operations/hardware/legacy.md)
@@ -54,4 +55,5 @@
 - [Glossary](reference/glossary.md)
 - [API](reference/api.md)
 - [Errors](reference/errors.md)
+- [Theme format](reference/theme-format.md)
 - [Firmware OSC](reference/firmware-osc.md)

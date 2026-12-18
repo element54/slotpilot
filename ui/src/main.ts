@@ -9,6 +9,7 @@ import SignupGuestPage from './SignupGuestPage.svelte';
 import { Api } from './lib/api';
 import { needsSetup } from './lib/setup';
 import { prepareDocument } from './lib/look';
+import { appearance } from './lib/appearance/state.svelte';
 
 const target = document.getElementById('app')!;
 const route = parseRoute(window.location.pathname, window.location.search);
@@ -41,5 +42,11 @@ function setUp() {
 prepareDocument(route);
 
 // Until the first administrator exists, nothing but their setup opens.
+// The look of the pages (the theme of each area) is asked for at the same
+// time and written into the page before it mounts, so its first frame
+// has it; it waits at most `DEADLINE_MS`, then the page opens in the
+// standard and takes the theme when it comes.
 const api = new Api();
-void needsSetup(() => api.me()).then((setup) => (setup ? setUp() : open()));
+void Promise.allSettled([needsSetup(() => api.me()), appearance.start()]).then(([setup]) =>
+  setup.status === 'fulfilled' && setup.value ? setUp() : open(),
+);

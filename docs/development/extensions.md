@@ -11,6 +11,7 @@ Where it lives:
 - `schemas/slotpilot.extension.v1.schema.json`: the manifest of an extension package, with valid and invalid examples in `schemas/examples/extension.v1.*.json`;
 - `crates/slotpilot-store/src/extensions.rs`: the packages in the data folder (checking, listing, import, export, delete, serving their files) and the list of themes; `theme.rs` beside it: what a theme sets and the rules of its values;
 - `examples/extensions/<id>/`: the themes built into the program, which `crates/slotpilot-store/src/builtin_themes.rs` carries inside it.
+- `ui/src/lib/appearance/`: applying a theme in the browser: the CSS generator, the mirror of the service's rules, the look each page shows.
 
 Both lists are JSON, so that the service can read them too (to check a theme) and the UI imports them (for an editor and for the CSS a theme makes).
 
@@ -62,7 +63,7 @@ A value with `base: null` (`leader`) has no base in `app.css`: only a theme sets
 
 ## Areas
 
-There are two areas, each with its own base values and later its own theme:
+There are two areas, each with its own base values and its own theme:
 
 - `display`: the race views and what covers them (slide show, winner screen);
 - `interface`: everything else (race control, the admin and public pages, the guests' sign-up, the view chooser).
@@ -315,6 +316,55 @@ The reads are in `PUBLIC_READS` (`cors.rs`). A `Theme` (`ThemeDto`) is what the 
 - Every address is `/api/extensions/<id>/files/<path>?v=<hash>`, also for a built-in theme.
 
 `ui/src/lib/api.ts` has `appearance()`, `themes()`, `theme(id)` and `setAppearance({display, interface})` with the types `Appearance`, `ChosenThemes`, `Theme`, `ThemeFont` and `ThemeSummary`; `Status` (`protocol.ts`) has `appearance`.
+
+## Applying a theme
+
+The service only checks themes; the CSS that applies one is made in the browser, by one generator, so that the pages, and later an editor's drafts and their preview, never get two versions of it. Everything is in `ui/src/lib/appearance/`:
+
+- `css.ts`: the generator, a pure function `appearanceCss(theme, area, origin)` with its helpers (`isAllowedUrl`, `themeImage`, `themeLogo`, `familyCss`);
+- `validate.ts`: the service's rules for a manifest and its theme, mirrored (`manifestProblems`, `themeProblems`, with the reasons of `Reason::code`), and the rules of single values the generator uses (`isColor`, `isFamily`, `isWeight`, `checkPath`, `fileKind`, `isValidId`, `isReservedId`);
+- `state.svelte.ts`: the look the page shows (`appearance`, an `AppearanceState`): the theme of each area, the logos and the revision, the first load and the live switch.
+
+### The CSS
+
+`appearanceCss` gives, for one area, the `@font-face` rules the theme needs and per colour scheme one rule `:root[data-area='<area>'][data-theme='light|dark'] { … }`. With three conditions it weighs 0,3,0 and wins over every base rule of `app.css` (0,2,0, see "Areas"). The standard (`null`) and a theme that sets nothing give an empty string. Per colour scheme, in the order of the list of design values:
+
+- **Colours**: each public colour of the area (its `areas` in `slotpilot.design-values.json`; the theme API gives them unfiltered), only if it is hex. So `flip-*` and `background-veil` are written for the display alone, the `gauge-*` values for both.
+- **Fonts**: `--font-text`, `--font-numbers`, `--font-headings` as the family in double quotes with a fallback of its kind (`ui-monospace, monospace` for numbers, `system-ui, sans-serif` for the others); a generic family (`serif`) stands alone, unquoted. The same in both schemes. `--font-view` and `--font-headings` follow `--font-text` by themselves (see "Values made of other values").
+- **Logo**: `--logo-image: url("…")`, in both areas.
+- **Background**, in the display only: `--background-image: url("…")`, `--background-veil-layer` (the veil as a gradient of `--background-veil`), `--background-size` and `--background-repeat` from `fit` (`cover`/`no-repeat`, `contain`/`no-repeat`, `auto`/`repeat`) and `--page-bg: transparent`, so the views' roots let the image through. Never in the interface.
+- An image given for one colour scheme only stands for both (`themeImage`); the theme API gives the images as the manifest has them.
+
+`@font-face` rules: one per file of a font of the theme's own, with its address, `format()` from the file's extension (none for a `blob:`), `font-weight` and `font-style` where given, `font-display: swap`; for a bundled family the files of `slotpilot.bundled-fonts.json` with their `unicode-range`, but not for Inter and JetBrains Mono, which `fonts.css` loads on every page (`loadedOnEveryPage`). A family two slots name is declared once.
+
+What it may write is limited, so that a theme can never put anything else into the page:
+
+- only public colours in hex, families that match `^[\p{L}\p{N} _-]{1,60}$` (no quote, semicolon or brace can close the string), weights of 1 to 1000 and the styles `normal` and `italic`;
+- only addresses that are a file of a package as the service serves it, `/api/extensions/<id>/files/<path>?v=<hex>` (a valid id, a path of up to four parts of `A-Z a-z 0-9 . _ -` none starting with a dot), or a `blob:` of the page's own origin (a draft's file not saved yet); the bundled fonts' addresses come from their table, never from a theme; everything is written in `url("…")`, which none of the allowed characters can leave;
+- a family without files only if it is bundled or generic; one with files only with at least one file that may be loaded;
+- whatever breaks a rule is left out, not the whole theme, so the base shows in its place.
+
+`css.test.ts` holds each of these, also against attempts to break out of a value, and that the background layer of `app.css` is under the display alone. `validate.test.ts` runs the mirror against `schemas/examples/extension.v1.*.json` (the valid ones pass, each invalid one is refused for the reason the service gives) and keeps the handbook's table of colours (`docs/user/src/reference/theme-format.md`) in step with the list of design values.
+
+### The background layer
+
+`app.css` lays the background under the display's body: `:root[data-area='display'] body` has `background-color: var(--bg)` and two image layers, `var(--background-veil-layer, none)` over `var(--background-image)`, centred, fixed to the screen, sized and repeated by `--background-size` and `--background-repeat` (default `cover`, `no-repeat`). Without a theme with an image both layers are `none` and the page is its plain `--bg`, exactly as before; the veil is a layer of its own (not drawn from `--background-veil` directly) so that it never tints a page without an image. The interface has no such rule. The race views' roots read `--page-bg`, which a theme with an image makes transparent; the vintage board sets `--page-bg` to its paper for itself and so hides the image, and the arm screen keeps `--bg`.
+
+### No flicker
+
+The first frame of a page already has its theme:
+
+- `main.ts` names the area and the colour scheme on `<html>` (`prepareDocument`), then asks `GET /api/appearance` (`appearance.start()`) at the same time as `GET /api/me` (whether the setup is due) and mounts the page only when both are settled (`Promise.allSettled`).
+- `start()` writes the CSS of both areas into `<style id="appearance-display">` and `<style id="appearance-interface">` in the head (`writeStyle`, made at the first write; the page's area decides which applies) before it resolves.
+- It waits at most `DEADLINE_MS` (2 s). If the service fails or is slower, the page opens in the standard; an answer that comes after the deadline is applied when it comes, as a change would be.
+
+### The live switch
+
+`App.svelte` and `ViewPage.svelte` (and so a preset, which mounts it) pass the status's `appearance.revision` to `appearance.follow`. It loads `GET /api/appearance` again whenever the revision differs from the one shown, also when it is smaller (the service started again), once per revision while that load is on its way, and again at the next status after one that failed. Of several loads only the newest answer is shown; a failed load keeps the look as it is. The new CSS replaces the old in the same two `<style>` elements, so the page changes colour at once. A theme copied into the data folder by hand changes no revision: the pages show it when they load again.
+
+### The logo
+
+`Logo.svelte` shows the logo of its page's area (`pageArea()`, from `data-area`) from `appearance.logo(area, scheme)`, one image per colour scheme as before, else SlotPilot's; its `alt` is the theme's name. `<Logo slotpilot />` always shows SlotPilot's: the about page and the setup of the first administrator. The track logo (`TrackLogo.svelte`) and the certificates' logos are not touched. For CSS that wants the logo, it is also in `--logo-image`.
 
 ## Previews
 

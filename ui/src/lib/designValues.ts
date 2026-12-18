@@ -52,6 +52,10 @@ export interface DesignValueList {
 
 const list = file as DesignValueList;
 
+/** The version of the extension interface: that of the list of design
+ * values, which a new public value raises. */
+export const extensionApi: number = list.api;
+
 /** Every design value, in the order of the list. */
 export const designValues: readonly DesignValue[] = list.values;
 

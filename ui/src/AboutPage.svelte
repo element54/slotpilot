@@ -54,7 +54,7 @@
   >
     {#if tab === 'about'}
       <div class="identity">
-        <Logo height="96px" />
+        <Logo height="96px" slotpilot />
         <p class="tagline">{t('about.tagline')}</p>
       </div>
       {#if error !== null}

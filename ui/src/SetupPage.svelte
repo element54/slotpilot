@@ -17,7 +17,7 @@
 
 <main>
   <HandbookLink {t} place="setup" corner />
-  <Logo />
+  <Logo slotpilot />
   <AuthForm mode="setup" {api} {t} ondone={() => window.location.reload()} />
 </main>
 

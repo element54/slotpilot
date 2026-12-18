@@ -1,0 +1,160 @@
+# Theme format
+
+A theme is an extension package: a folder with a manifest, `extension.json`, and the fonts and images it names. This page describes what the manifest may hold, so that you can write a theme by hand or check one you were given. How to put a theme on your installation is on [Themes and extensions](../operations/themes-and-extensions.md).
+
+## The folder
+
+```text
+club-colours/
+├── extension.json
+├── LICENSE.txt
+├── fonts/
+│   └── club-sans.woff2
+└── images/
+    ├── logo.svg
+    ├── logo-white.svg
+    └── track.jpg
+```
+
+- The folder's name is the theme's `id`.
+- Besides `extension.json` a theme may hold fonts (`.woff2`, `.woff`, `.ttf`, `.otf`), images (`.png`, `.jpg`, `.jpeg`, `.webp`, `.svg`) and texts (`LICENSE…`, `.txt`, `.md`), with extensions in lower case. Any other file, such as `.js`, `.html` or `.css`, keeps the whole theme from loading.
+- Names of files and folders use only `A-Z a-z 0-9 . _ -` and do not start with a dot; a path has at most 4 parts and 120 characters.
+- A font may have at most 5 MiB, an image 10 MiB and 8192 pixels a side; all files together 50 MiB, at most 200 of them.
+
+## The manifest
+
+```json
+{
+  "format": "slotpilot.extension",
+  "api": 1,
+  "kind": "theme",
+  "id": "club-colours",
+  "name": "Club colours",
+  "version": "1.0.0",
+  "author": "The club",
+  "description": "The club's colours, its own font and logo.",
+  "license": "CC-BY-4.0",
+  "theme": {
+    "light": { "accent": "#0ea5e9" },
+    "dark": { "bg": "#05070a", "accent": "#38bdf8", "leader": "#facc15" },
+    "fonts": {
+      "text": { "family": "Club Sans", "files": [{ "file": "fonts/club-sans.woff2", "weight": "100 900", "style": "normal" }] },
+      "numbers": { "family": "JetBrains Mono" },
+      "headings": { "family": "Jost" }
+    },
+    "logo": { "light": "images/logo.svg", "dark": "images/logo-white.svg" },
+    "background": { "dark": "images/track.jpg", "fit": "cover" }
+  }
+}
+```
+
+| Field | What it holds |
+|---|---|
+| `format` | always `slotpilot.extension` |
+| `api` | the version of the format, `1`; a theme for a newer version does not load |
+| `kind` | `theme` |
+| `id` | 1 to 40 of `a-z 0-9 -`, not starting with `-`, equal to the folder's name. Not `standard`, `new`, `copy`, `light`, `dark`, the name of a race view (`tv`, `tower`, `cockpit`, `columns`, `phone`, `sport`, `chrono`, `vintage`, `bracket`, `chaos`), nor starting with `slotpilot-` |
+| `name` | 1 to 60 characters, shown in lists |
+| `version` | up to 40 of `A-Z a-z 0-9 . + -`, e.g. `1.0.0` |
+| `author`, `description`, `license` | optional texts |
+| `theme` | what the theme sets (below) |
+
+Nothing else may stand in the manifest or in `theme`. What a theme leaves out comes from the standard look, so the smallest theme is `"theme": {}`.
+
+The machine-readable description is the JSON schema [`slotpilot.extension.v1.schema.json`](https://github.com/element54/slotpilot/blob/main/schemas/slotpilot.extension.v1.schema.json), with examples beside it.
+
+## Colours
+
+`light` and `dark` set colours for the light and the dark colour scheme, each by the name of a design value. Colours are written in hex only: `#rgb`, `#rrggbb`, or `#rrggbbaa` with transparency (`#000000b3` is black at 70 %).
+
+A theme is chosen per area: the **display** (the race views and what covers them, such as the winner screen) or the **interface** (every other page). It sets the values of the column "Areas" there: `both` in either area, `display` only in the display.
+
+The columns "Light" and "Dark" give the standard look, which applies where a theme sets nothing.
+
+| Value | Areas | Light | Dark | What it colours |
+|---|---|---|---|---|
+| `bg` | both | `#f1f5f9` | `#0b0f14` | the page background |
+| `surface` | both | `#ffffff` | `#121821` | panels, cards and buttons |
+| `fg` | both | `#0f172a` | `#f1f5f9` | text |
+| `muted` | both | `#475569` | `#94a3b8` | secondary text |
+| `faint` | both | `#94a3b8` | `#64748b` | faint text and lines |
+| `border` | both | `#cbd5e1` | `#334155` | borders |
+| `row-hover` | both | `#eef2f7` | `#1a2230` | a table row under the pointer |
+| `backdrop` | both | `rgb(15 23 42 / 45%)` | `rgb(0 0 0 / 60%)` | the shade behind a dialog |
+| `accent` | both | `#2563eb` | `#60a5fa` | links, chosen items, main buttons |
+| `accent-fg` | both | `#ffffff` | `#0b0f14` | text on the accent |
+| `running-bg` | both | `#dcfce7` | `#14532d` | the badge of a running race |
+| `running-fg` | both | `#166534` | `#bbf7d0` | its text |
+| `running-dot` | both | `#16a34a` | `#4ade80` | its dot |
+| `paused-bg` | both | `#fef3c7` | `#78350f` | the badge of a paused race |
+| `paused-fg` | both | `#92400e` | `#fde68a` | its text |
+| `fastest` | both | `#9333ea` | `#c084fc` | the fastest lap of all |
+| `personal-best` | both | `#16a34a` | `#4ade80` | a driver's best lap |
+| `slower` | both | `#dc2626` | `#fca5a5` | a slower lap |
+| `highlight` | both | `#b45309` | `#fbbf24` | penalties and urgent pit stops |
+| `leader` | both | – | – | position 1 in the race views; without it each view keeps its own colour |
+| `false-start` | both | `var(--button-danger)` | `var(--button-danger)` | a false start |
+| `button-danger` | both | `#dc2626` | `#dc2626` | buttons that stop or delete |
+| `button-danger-fg` | both | `#ffffff` | `#ffffff` | their text |
+| `button-warning` | both | `#fbbf24` | `#fbbf24` | buttons that pause |
+| `button-warning-fg` | both | `#111827` | `#111827` | their text |
+| `fuel-ok` | both | `#16a34a` | `#22c55e` | a full tank |
+| `fuel-low` | both | `#d97706` | `#f59e0b` | a low tank |
+| `fuel-empty` | both | `#dc2626` | `#ef4444` | an empty tank |
+| `fuel-track` | both | `#e2e8f0` | `#1e293b` | the empty part of the fuel bar |
+| `background-veil` | display | `#ffffffb3` | `#000000b3` | the veil over the background image, which keeps the view readable |
+| `gauge-face` | both | `#f8fafc` | `#0b0d10` | the dial of the sport and chronograph views |
+| `gauge-ring` | both | `#cbd5e1` | `#2a2f38` | its rim and hub |
+| `gauge-label` | both | `#334155` | `#cbd5e1` | its numbers |
+| `gauge-good` | both | `#16a34a` | `#16a34a` | the band of faster laps |
+| `gauge-bad` | both | `#dc2626` | `#dc2626` | the band of slower laps |
+| `flip-bg` | display | `#1e293b` | `#f1f5f9` | the sport view's flip digits |
+| `flip-fg` | display | `#f8fafc` | `#0b0d10` | their digits |
+| `flip-shade` | display | `rgb(0 0 0 / 8%)` | `rgb(0 0 0 / 8%)` | their darker lower half |
+
+The vintage view keeps its own colours of paper and brass whatever the theme; it takes the theme's fonts and logo.
+
+## Fonts
+
+`fonts` sets up to three fonts:
+
+| Slot | What it sets | Standard, interface | Standard, display |
+|---|---|---|---|
+| `text` | the text | the system's font | Inter |
+| `numbers` | times, laps and positions, with digits of equal width | JetBrains Mono | JetBrains Mono |
+| `headings` | headings and titles | as `text` | as `text` |
+
+Each is a `family`: 1 to 60 letters, digits, spaces, `_` and `-`.
+
+- **Without `files`** it is a font that comes with SlotPilot, or one every browser has: `system-ui`, `sans-serif`, `serif`, `monospace`.
+- **With `files`** it is a font of the theme's own: 1 to 16 files of the package, each with an optional `weight` (a number from 1 to 1000, or a range such as `"100 900"` for a variable font) and `style` (`normal` or `italic`).
+
+The fonts that come with SlotPilot:
+
+| Family | Kind |
+|---|---|
+| Inter | sans-serif, the race views' text |
+| JetBrains Mono | monospace, numbers |
+| Roboto | sans-serif |
+| Roboto Condensed | narrow sans-serif |
+| Jost | geometric sans-serif |
+| Fraunces | serif |
+| Noto Serif Display | serif for large titles |
+| Tangerine | script |
+
+### Font licences
+
+All fonts that come with SlotPilot are under the [SIL Open Font License 1.1](https://openfontlicense.org/), which allows using and passing them on; their licence texts are on SlotPilot's about page. A theme that names them needs no files and no licence of its own.
+
+A theme with fonts of its own passes those fonts on to everyone it is shared with. Only take fonts whose licence allows that, such as the SIL Open Font License, and put the licence text into the package (e.g. `fonts/OFL.txt`). Many fonts sold for print or bundled with a system may not be passed on.
+
+## Logo and background
+
+- `logo`: the logo per colour scheme, `light` (for light pages, usually dark lettering) and `dark`. It replaces the SlotPilot logo in the head of race control and in the race views of its area; the about page and the setup of the first administrator always show SlotPilot's.
+- `background`: an image under the race views per colour scheme, with `fit`: `cover` (fills the screen, the default), `contain` (whole image, may leave a margin) or `tile` (repeated). It shows only in the display area, behind the veil `background-veil`, and never in the interface or in the vintage view.
+
+If only one colour scheme has an image, it is shown in both. Images are paths in the package. A background of 1920 × 1080 pixels as WebP or JPEG, well under 1 MB, loads fast also on a small computer such as a Raspberry Pi; logos may be SVG, which SlotPilot cleans of anything but drawing.
+
+## Checks
+
+SlotPilot checks a theme whenever it reads it. A theme that breaks a rule is not loaded, and the area that chose it shows the standard look. The reason is one of those listed for [`extension_invalid`](errors.md#extension_invalid), such as `bad_color` for a colour not in hex or `unknown_value` for a name that is no design value.
