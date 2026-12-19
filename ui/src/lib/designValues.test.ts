@@ -403,8 +403,18 @@ describe('the race views', () => {
       const withFallback = source.match(/var\(--leader, /g)?.length ?? 0;
       expect(withFallback, fileName(path)).toBe(read);
     }
-    for (const name of ['Tv', 'Sport', 'Phone', 'Cockpit', 'Columns', 'Chrono', 'Tower']) {
-      expect(views[`../views/${name}View.svelte`]).toContain('var(--leader, ');
+    // The TV big screen shows the positions in its lane cards, a part of
+    // their own.
+    for (const name of [
+      'blocks/LaneCards',
+      'SportView',
+      'PhoneView',
+      'CockpitView',
+      'ColumnsView',
+      'ChronoView',
+      'TowerView',
+    ]) {
+      expect(views[`../views/${name}.svelte`], name).toContain('var(--leader, ');
     }
     // The vintage board has its own palette.
     expect(views['../views/VintageView.svelte']).not.toContain('--leader');

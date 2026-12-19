@@ -203,6 +203,16 @@ The views built in are modules made by `ui/src/views/builtinViews.ts`:
 - `builtinView(id)` gives the module of a view: the TV big screen and the tower (snapshot, lanes, speed, track logo, log, `t`), the cockpit and the columns (snapshot, lanes, speed, ghost, `t`), the sport dials, the chrono stopwatches and the vintage board (snapshot, lanes, speed, track logo, `t`), the phone (as the cockpit, with its buttons from `commands`, chaos and pause or resume, and the lane choice when `lanes.canChoose`), the chaos button (snapshot, `t`, whether a replay shows, chaos, race control's buttons, the run to recover and the lost connection) and the bracket (`BracketScreen` in its own look, the track logo and race control's buttons at its bottom). The map of the modules is checked to have every view built in when compiled (`satisfies Record<BuiltinViewName, …>`).
 - `builtinViews.test.ts` mounts them with a fake Svelte `mount`: each gets the props it read as the frame's child, the props follow the interface, the commands of the phone and the chaos button go out as `commands` allows, and the race events the frame hears reach the log of the TV and the tower (no picture of the race views shows a log; see "Comparing the race views" in [building.md](building.md)).
 
+## The parts of the TV big screen
+
+The TV big screen (`TvView.svelte`) is made of three parts in `ui/src/views/blocks/`, which will become blocks of a layout:
+
+- `TvHeader.svelte`: the view's head (`header.view-head`), the logos and the session's title on the left, the weather, the state and the race clock on the right (snapshot, track logo, `t`);
+- `LaneCards.svelte`: the grid of the lanes' cards (`.cards`), one card per lane shown, in lane order (snapshot, lanes, speed, `t`);
+- `TvFooter.svelte`: the view's foot, the fastest lap, the newest race event for ten seconds and the track's name (snapshot, log, `t`).
+
+`TvView` keeps only the root, `.tv`: the size of one pixel of the 1600 × 900 draft (`--v`), the whole window, the padding and the flex column with its gap, the font and the page background. It puts the parts in it as its children, so the page has the same elements and the same styles as when the view was one component, and `pnpm viewshots` shows it unchanged. Each part lays itself out as a child of that column: the cards take the room left (`flex: 1; min-height: 0` on `.cards`), the head and the foot their own height. The parts read `--v` from the root and set no size of the whole page themselves.
+
 ## The version
 
 There is one version for everything: the extension interface's `api`, `EXTENSION_API` in the store and `extensionApi` in the UI (the `api` of `schemas/slotpilot.design-values.json`, held equal by a Rust test). The view interface reports it as `view.api`, `VIEW_API` in `viewApi.ts` (a Vitest holds them equal); there is no file and no number of its own.
