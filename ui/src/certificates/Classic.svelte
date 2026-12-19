@@ -77,9 +77,9 @@
 
   {#if logo}<img class="track-logo" src={logo} alt="" />{/if}
   <div class="content">
-    <div class="kicker" use:fit={{ key: texts.signature }}>
-      SlotPilot{texts.signature ? ` · ${texts.signature}` : ''}
-    </div>
+    {#if texts.signature}
+      <div class="kicker" use:fit={{ key: texts.signature }}>{texts.signature}</div>
+    {/if}
     <h1 use:fit={{ key: language }}>{t('certificate.title')}</h1>
     <svg class="rule" viewBox="0 0 70 6" aria-hidden="true">
       <path d="M0 3 H29 M41 3 H70" stroke="#a8802f" stroke-width="0.35" />

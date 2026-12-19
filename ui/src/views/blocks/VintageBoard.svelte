@@ -71,7 +71,6 @@
 <div class="main">
   <div class="top">
     <div class="badge">
-      <span class="brand">SlotPilot</span>
       <span class="session">
         {sessionTitle(snapshot, t)}
       </span>
@@ -235,12 +234,6 @@
     text-transform: uppercase;
     white-space: nowrap;
     overflow: hidden;
-  }
-
-  .brand {
-    font-size: calc(30 * var(--v));
-    font-weight: 800;
-    letter-spacing: calc(2 * var(--v));
   }
 
   .session,

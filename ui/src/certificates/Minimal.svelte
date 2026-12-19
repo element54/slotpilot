@@ -102,9 +102,6 @@
       </div>
     </div>
   </div>
-  <div class="foot">
-    <div>{t('certificate.made_with')}</div>
-  </div>
 </div>
 
 <style>
@@ -351,17 +348,5 @@
 
   .siglbl .place-date {
     flex: 1.4;
-  }
-
-  .foot {
-    position: absolute;
-    left: 20mm;
-    right: 20mm;
-    bottom: 20mm;
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-end;
-    font-size: 7.5pt;
-    color: var(--mute);
   }
 </style>

@@ -131,7 +131,7 @@ SlotPilot remembers the design race control chose last and offers it first next 
 
 Pictures on a certificate:
 
-- Every design shows a logo. A design of your own can bring its own logo, which comes first. Otherwise it is the logo for printouts (see [Result settings](results-and-analysis.md#result-settings)), else the logo of the track profile, else the logo of the theme set for the displays (its version for light pages), else the SlotPilot logo. For a result that is the logo of its own track profile; for a series and a race evening that of the chosen one. A logo that cannot be loaded, say of a deleted track profile, gives way to the next. The designs that come with SlotPilot have no small SlotPilot logo of their own.
+- Every design shows a logo. A design of your own can bring its own logo, which comes first. Otherwise it is the logo for printouts (see [Result settings](results-and-analysis.md#result-settings)), else the logo of the track profile, else the logo of the theme set for the displays (its version for light pages), else the SlotPilot logo. For a result that is the logo of its own track profile; for a series and a race evening that of the chosen one. A logo that cannot be loaded, say of a deleted track profile, gives way to the next. The designs that come with SlotPilot carry no SlotPilot logo or lettering of their own.
 - **Motorsport** also shows the driver's photo and the car's image.
 - They are printed as they are now, also for an older result. What is missing leaves no gap in the designs built in. In a design of your own every field keeps its place, so a missing picture leaves its space empty.
 
@@ -151,7 +151,7 @@ The **Texts** are filled in from the result:
 | **Event** | The name race control gave the run (see [Naming a run](practice-qualifying-race.md#naming-a-run)), else the name of the race profile. |
 | **Place** | The name of the track. |
 | **Date** | The day the run was driven. |
-| **Under the signature** | "Race control". |
+| **Under the signature** | "Race control". **Classic** also writes it above the title; left empty, that line is left out. |
 
 Race control can change them, e.g. to the name of a club evening. The changes are kept with the result as soon as you leave a field, so a reprint later shows the same texts ("The texts are kept with the result.").
 

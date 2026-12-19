@@ -3525,7 +3525,6 @@ const de = {
   'certificate.place_date': '{location}, am {date}',
   'certificate.where_when': 'Ort & Datum',
   'certificate.where_when_short': 'Ort, Datum',
-  'certificate.made_with': 'Erstellt mit SlotPilot',
   'certificate.row.document': 'Dokument',
   'certificate.row.event': 'Rennen',
   'certificate.row.placing': 'Platzierung',

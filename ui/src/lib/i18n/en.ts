@@ -3474,7 +3474,6 @@ const en: Record<keyof typeof de, Message> = {
   'certificate.place_date': '{location}, {date}',
   'certificate.where_when': 'Place & date',
   'certificate.where_when_short': 'Place, date',
-  'certificate.made_with': 'Made with SlotPilot',
   'certificate.row.document': 'Document',
   'certificate.row.event': 'Race',
   'certificate.row.placing': 'Placing',
