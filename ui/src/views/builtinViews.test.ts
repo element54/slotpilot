@@ -124,7 +124,7 @@ const propsOf: Record<BuiltinViewName, string[]> = {
   // Its layout and the view's interface: its blocks have their props.
   tv: ['layout', 'view'],
   tower: ['layout', 'view'],
-  cockpit: ['snapshot', 'lanes', 'speed', 't', 'ghost'],
+  cockpit: ['layout', 'view'],
   columns: ['snapshot', 'lanes', 'speed', 't', 'ghost'],
   sport: ['snapshot', 'lanes', 'speed', 't', 'trackLogo'],
   chrono: ['snapshot', 'lanes', 'speed', 't', 'trackLogo'],
@@ -203,13 +203,13 @@ describe('the built-in views', () => {
     const shown = frame();
     const view = contextOf(shown);
     modules.get(builtinViewId('sport'))!.mount(target, view);
-    modules.get(builtinViewId('cockpit'))!.mount(target, view);
-    const [sport, cockpit] = mounted.map((each) => each.props);
+    modules.get(builtinViewId('columns'))!.mount(target, view);
+    const [sport, columns] = mounted.map((each) => each.props);
     expect(sport.snapshot).toBe(shown.snapshot);
     expect(sport.lanes).toBe(shown.lanes);
     expect(sport.trackLogo).toBe('/api/track/logo');
     expect(sport.speed).toBe('scale');
-    expect(cockpit.ghost).toBeNull();
+    expect(columns.ghost).toBeNull();
     const t = sport.t as (key: MessageKey) => string;
     expect(t('view.design.tv')).toBe(translate('en', 'view.design.tv'));
 
@@ -225,14 +225,14 @@ describe('the built-in views', () => {
     expect(sport.lanes).toBe(shown.lanes);
     expect(sport.trackLogo).toBeNull();
     expect(sport.speed).toBe('off');
-    expect(cockpit.ghost).toBe(shown.ghost);
+    expect(columns.ghost).toBe(shown.ghost);
     // The same function, which reads the language at each call.
     expect(sport.t).toBe(t);
     expect(t('view.design.tv')).toBe(translate('de', 'view.design.tv'));
   });
 
-  it('draws the TV big screen and the tower as their layouts from the directory, with the interface they are given', () => {
-    for (const name of ['tv', 'tower'] as const) {
+  it('draws the TV big screen, the tower and the cockpit as their layouts from the directory, with the interface they are given', () => {
+    for (const name of ['tv', 'tower', 'cockpit'] as const) {
       const { svelte, mounted } = fakeSvelte();
       const view = contextOf(frame());
       builtinModules(svelte).get(builtinViewId(name))!.mount(target, view);

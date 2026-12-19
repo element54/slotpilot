@@ -1716,6 +1716,9 @@ const en: Record<keyof typeof de, Message> = {
   'blocks.tower_side.title': 'Tower column',
   'blocks.tower_side.note':
     'The race clock, the fastest lap and the race events in boxes below each other, as beside the timing tower.',
+  'blocks.cockpit_cards.title': 'Cockpit cards',
+  'blocks.cockpit_cards.note':
+    "A large card per lane the display shows, with the last lap, the difference to the driver's own best, the latest laps, the tank and the gap, as in the driver cockpit; with the ghost lap where the display shows it.",
   'blocks.clock.title': 'Race clock',
   'blocks.clock.note':
     'The time left where the run has a time limit, else the time driven so far, with a bar of the time done.',

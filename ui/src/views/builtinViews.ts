@@ -24,7 +24,6 @@ import { getters, svelteView, type SvelteMounting } from './mounting';
 import BracketScreen from './BracketScreen.svelte';
 import ChaosView from './ChaosView.svelte';
 import ChronoView from './ChronoView.svelte';
-import CockpitView from './CockpitView.svelte';
 import ColumnsView from './ColumnsView.svelte';
 import LayoutView from './LayoutView.svelte';
 import PhoneView from './PhoneView.svelte';
@@ -69,7 +68,7 @@ export function builtinModules(svelte?: SvelteMounting): ReadonlyMap<ViewId, Bui
   const byName = {
     tv: madeOfBlocks('tv'),
     tower: madeOfBlocks('tower'),
-    cockpit: svelteView(CockpitView, (view) => getters(withGhost(view)), svelte),
+    cockpit: madeOfBlocks('cockpit'),
     columns: svelteView(ColumnsView, (view) => getters(withGhost(view)), svelte),
     sport: svelteView(SportView, (view) => getters(withTrackLogo(view)), svelte),
     chrono: svelteView(ChronoView, (view) => getters(withTrackLogo(view)), svelte),

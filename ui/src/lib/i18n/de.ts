@@ -1740,6 +1740,9 @@ const de = {
   'blocks.tower_side.title': 'Tower-Spalte',
   'blocks.tower_side.note':
     'Die Rennuhr, die schnellste Runde und die Rennereignisse in Kästen untereinander, wie neben dem Timing-Tower.',
+  'blocks.cockpit_cards.title': 'Cockpit-Karten',
+  'blocks.cockpit_cards.note':
+    'Eine große Karte je Spur der Anzeige mit der letzten Runde, dem Vergleich zur eigenen besten, den letzten Runden, Tank und Abstand, wie im Fahrer-Cockpit; mit Geisterauto, wenn die Anzeige es zeigt.',
   'blocks.clock.title': 'Rennuhr',
   'blocks.clock.note':
     'Die Restzeit, wenn der Lauf ein Zeitlimit hat, sonst die gefahrene Zeit, mit einem Balken der abgelaufenen Zeit.',

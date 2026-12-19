@@ -24,6 +24,7 @@ import BestLapsBlock from './blocks/BestLapsBlock.svelte';
 import BestNoticeBlock from './blocks/BestNoticeBlock.svelte';
 import BracketBlock from './blocks/BracketBlock.svelte';
 import ClockBlock from './blocks/ClockBlock.svelte';
+import CockpitCards from './blocks/CockpitCards.svelte';
 import EveningBlock from './blocks/EveningBlock.svelte';
 import FuelBlock from './blocks/FuelBlock.svelte';
 import GhostBlock from './blocks/GhostBlock.svelte';
@@ -146,6 +147,20 @@ export function builtinBlocks(
         getters({
           snapshot: () => block.snapshot,
           log: () => block.log as LogEntry[],
+          t: () => block.t,
+        }),
+      svelte,
+    ),
+    // The one part of the driver cockpit, with the props it had as the
+    // view: its cards with the display's ghost.
+    'cockpit-cards': svelteView(
+      CockpitCards,
+      (block: BuiltinBlockApi) =>
+        getters({
+          snapshot: () => block.snapshot,
+          lanes: () => block.lanes.shown as number[],
+          speed: () => block.speed,
+          ghost: () => block.ghost,
           t: () => block.t,
         }),
       svelte,

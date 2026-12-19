@@ -105,6 +105,19 @@ describe('the directory of the blocks', () => {
     expect(towerParts.filter((type) => blockEntry(type)?.lanes)).toEqual(['tower-list']);
   });
 
+  it('has the cards of the driver cockpit as a block of the race with lanes', () => {
+    const entry = blockEntry('cockpit-cards');
+    expect(entry).toMatchObject({
+      kind: 'builtin',
+      group: 'race',
+      commands: 'none',
+      settings: [],
+      lanes: true,
+    });
+    expect(entry?.names.title).toHaveProperty('key');
+    expect(entry?.names.note).toHaveProperty('key');
+  });
+
   it('has the blocks of the race, those with lanes following the display', () => {
     const race = ['clock', 'laps', 'standings', 'lane-cards', 'start-lights', 'status'];
     for (const type of race) {

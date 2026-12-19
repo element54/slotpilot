@@ -89,9 +89,9 @@ After saving, every display that shows the layout takes the change at once.
 
 ## Copying a race view of SlotPilot
 
-The **Layouts** tab lists under **Views to copy** the race views that come with SlotPilot and are made of blocks, so far the **TV big screen** and the **Timing tower**. **Copy as own layout** makes a layout of your own from one and opens the editor: a good start if you only want to add a logo or a sponsor, or leave something out.
+The **Layouts** tab lists under **Views to copy** the race views that come with SlotPilot and are made of blocks, so far the **TV big screen**, the **Timing tower** and the **Driver cockpit**. **Copy as own layout** makes a layout of your own from one and opens the editor: a good start if you only want to add a logo or a sponsor, or leave something out.
 
-The copy is drawn on its grid, like any layout. It looks like the race view it was copied from, though not to the pixel: a copy of the timing tower is a little smaller than the tower and may leave out the interval column sooner.
+The copy is drawn on its grid, like any layout. It looks like the race view it was copied from, though not to the pixel: a copy of the timing tower is a little smaller than the tower and may leave out the interval column sooner, and the margin of a copy of the driver cockpit differs a little on screens of another shape than 16:9.
 
 ## Showing a layout on a display
 
@@ -104,7 +104,7 @@ A layout that is on is a race view like the others:
 - The **slide show** shows between races over a layout too, if the display has **Slide show while idle** on (see [Slide show](slide-show.md)).
 - The arrow keys and swipes step through it as through the other designs.
 
-A layout with the block `ghost` or `phone` offers **Ghost lap** when you set up the display. A layout with blocks of commands may change where race control's buttons show (see [Blocks of commands](#blocks-of-commands)).
+A layout with the block `ghost`, `cockpit-cards` or `phone` offers **Ghost lap** when you set up the display. A layout with blocks of commands may change where race control's buttons show (see [Blocks of commands](#blocks-of-commands)).
 
 To take a layout off the displays without deleting it, switch **On** off in its row on the **Layouts** tab. A display that shows it then shows **Set up a display**, and a preset its first view. Switch it on again and the links and presets work as before. Deleting a layout asks first; links and presets that name it act the same way afterwards.
 
@@ -144,6 +144,7 @@ Each block fills the rectangle of cells the layout gives it and sizes its conten
 | `footer` | The foot of the TV big screen: the fastest lap, the newest race event for ten seconds and the track's name. | `fastest`, `event`, `track`, all on |
 | `tower-list` | The board of the timing tower: the session, the track, the weather and the state above the standings as a table, leader first, with laps, last and best lap, speed, gap, interval and tank as there is room and as the race has them, and the legend of the lap colours. | none |
 | `tower-side` | The column beside the timing tower's board: the race clock, the fastest lap and the race events, newest first. | none |
+| `cockpit-cards` | The cards of the driver cockpit, one per lane the display shows, side by side and in rows as they fit: the lane, the driver, the lap and the place on top, the last lap in large digits with the difference to the driver's own best, the latest laps, the tank, the gap to the car ahead and the track power. With **Ghost lap** on, the ghost bar under the last lap. | none |
 
 ### Blocks of times and analysis
 

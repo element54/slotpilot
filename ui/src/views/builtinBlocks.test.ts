@@ -14,6 +14,7 @@ import BestLapsBlock from './blocks/BestLapsBlock.svelte';
 import BestNoticeBlock from './blocks/BestNoticeBlock.svelte';
 import BracketBlock from './blocks/BracketBlock.svelte';
 import ClockBlock from './blocks/ClockBlock.svelte';
+import CockpitCards from './blocks/CockpitCards.svelte';
 import EveningBlock from './blocks/EveningBlock.svelte';
 import FuelBlock from './blocks/FuelBlock.svelte';
 import GhostBlock from './blocks/GhostBlock.svelte';
@@ -230,6 +231,34 @@ describe('the parts of the timing tower', () => {
     expect(column.log).toBe(shown.log);
     const t = column.t as (key: MessageKey) => string;
     expect(t('view.fastest_lap')).toBe(translate('de', 'view.fastest_lap'));
+  });
+});
+
+describe('the cards of the driver cockpit', () => {
+  it('gives them the props they read as its children, the ghost of the display too', () => {
+    const { svelte, mounted } = fakeSvelte();
+    const shown = frame();
+    builtinBlocks(svelte).get('cockpit-cards')!.mount(target, blockOf(shown, 'cockpit-cards'));
+    const [{ component, props: cards }] = mounted;
+    expect(component).toBe(CockpitCards);
+    expect(Object.keys(cards).sort()).toEqual(['ghost', 'lanes', 'snapshot', 'speed', 't']);
+    expect(cards.snapshot).toBe(shown.snapshot);
+    expect(cards.lanes).toBe(shown.lanes);
+    expect(cards.speed).toBe('scale');
+    expect(cards.ghost).toBeNull();
+
+    shown.snapshot = snapshot(4_000);
+    shown.lanes = [2];
+    shown.speed = 'off';
+    shown.ghost = { source: 'run', laps: null };
+    shown.language = 'de';
+
+    expect(cards.snapshot).toBe(shown.snapshot);
+    expect(cards.lanes).toBe(shown.lanes);
+    expect(cards.speed).toBe('off');
+    expect(cards.ghost).toBe(shown.ghost);
+    const t = cards.t as (key: MessageKey) => string;
+    expect(t('view.last_lap')).toBe(translate('de', 'view.last_lap'));
   });
 });
 

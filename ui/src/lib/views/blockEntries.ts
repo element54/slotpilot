@@ -18,6 +18,7 @@ import ClockArrowDown from '@lucide/svelte/icons/clock-arrow-down';
 import Disc3 from '@lucide/svelte/icons/disc-3';
 import Flag from '@lucide/svelte/icons/flag';
 import Fuel from '@lucide/svelte/icons/fuel';
+import Gauge from '@lucide/svelte/icons/gauge';
 import Ghost from '@lucide/svelte/icons/ghost';
 import GitFork from '@lucide/svelte/icons/git-fork';
 import Image from '@lucide/svelte/icons/image';
@@ -199,6 +200,19 @@ const builtinBlockEntries: readonly BlockEntry[] = [
     icon: PanelRight,
     size: { min: [2, 4], preferred: [3, 12] },
     lanes: false,
+  },
+  // The one part of the driver cockpit.
+  {
+    ...builtin,
+    type: 'cockpit-cards',
+    names: {
+      title: { key: 'blocks.cockpit_cards.title' },
+      note: { key: 'blocks.cockpit_cards.note' },
+    },
+    group: 'race',
+    icon: Gauge,
+    size: { min: [4, 4], preferred: [12, 12] },
+    lanes: true,
   },
   // The blocks of the race.
   {

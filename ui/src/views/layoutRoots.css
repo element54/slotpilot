@@ -22,6 +22,20 @@
   color: var(--fg);
 }
 
+/* The driver cockpit: the whole window around its cards, which fill the
+   room left (a column of the one part). */
+.cockpit {
+  box-sizing: border-box;
+  width: 100vw;
+  height: 100vh;
+  padding: min(2vw, 2vh);
+  display: flex;
+  flex-direction: column;
+  font-family: var(--font-view);
+  background: var(--page-bg);
+  color: var(--fg);
+}
+
 /* The timing tower: the whole window as a row of its board (which takes
    the room left) and the column beside it. */
 .tower {

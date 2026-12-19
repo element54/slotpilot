@@ -107,7 +107,7 @@ Since themes came, after SlotPilot 0.1.0, a backup holds the `extensions` folder
 
 After SlotPilot 0.1.0, a club can make race views of its own from blocks: layouts (see [Own race views](../race-control/own-layouts.md)). You don't need to do anything:
 
-- **What the update brings**: the **Layouts** tab on the **Extensions** page with the layout editor, and the group **Own layouts** on **Set up a display**. The race views that come with SlotPilot look as before; the TV big screen and the timing tower are now made of blocks, which you can copy as layouts of your own.
+- **What the update brings**: the **Layouts** tab on the **Extensions** page with the layout editor, and the group **Own layouts** on **Set up a display**. The race views that come with SlotPilot look as before; the TV big screen, the timing tower and the driver cockpit are now made of blocks, which you can copy as layouts of your own.
 - **The database** gets a table that keeps which layouts are switched off, at the first start, as every update brings the database up to the new version.
 - **Backups** hold your layouts with their images, and which of them are switched off (see [What a backup holds](backup-and-restore.md#what-a-backup-holds)). Restoring a backup made by SlotPilot 0.1.0 or earlier removes them.
 

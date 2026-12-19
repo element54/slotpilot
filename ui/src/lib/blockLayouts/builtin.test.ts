@@ -109,10 +109,48 @@ describe('the layout of the timing tower', () => {
   });
 });
 
+describe('the layout of the driver cockpit', () => {
+  const cockpit = builtinLayout('cockpit')!;
+
+  it('is a layout without problems, of blocks built in, as the service would keep it', () => {
+    expect(layoutProblems(cockpit.layout)).toEqual([]);
+    expect(readLayout(cockpit.layout)).toEqual(cockpit.layout);
+    for (const { variant } of presentVariants(cockpit.layout)) {
+      for (const block of variant.blocks) {
+        expect(blockEntry(block.block), block.block).toMatchObject({ kind: 'builtin' });
+      }
+    }
+  });
+
+  it("is drawn as the stack of its cards in the view's old root", () => {
+    expect(cockpit.arrangement).toBe('stack');
+    expect(cockpit.root).toBe('cockpit');
+    expect(presentVariants(cockpit.layout).map(({ name }) => name)).toEqual(['wide']);
+    for (const area of [
+      { width: 1920, height: 1080 },
+      { width: 1080, height: 1920 },
+      { width: 390, height: 844 },
+    ]) {
+      const drawing = layoutDrawing(cockpit, area);
+      expect(drawing.arrangement).toBe('stack');
+      expect(drawing.root).toBe('cockpit');
+      expect(drawing.cells.map((cell) => cell.block.block)).toEqual(['cockpit-cards']);
+    }
+  });
+
+  it("is copied as a grid of the view's own margin, the cards filling it", () => {
+    const wide = layoutToCopy(cockpit).variants.wide;
+    expect(wide).toMatchObject({ columns: 12, rows: 12, padding: [18, 18], gap: 0 });
+    expect(wide.fit_rows).toEqual([]);
+    expect(wide.fit_columns).toEqual([]);
+    expect(wide.blocks).toEqual([{ block: 'cockpit-cards', x: 0, y: 0, w: 12, h: 12 }]);
+  });
+});
+
 describe('the views built in', () => {
-  it('are made of blocks: so far the TV big screen and the timing tower', () => {
+  it('are made of blocks: so far the TV big screen, the timing tower and the driver cockpit', () => {
     const made = builtinViewNames.filter((name) => builtinLayout(name) !== null);
-    expect(made).toEqual(['tv', 'tower']);
+    expect(made).toEqual(['tv', 'tower', 'cockpit']);
   });
 });
 

@@ -81,10 +81,34 @@ const TOWER_LAYOUT: BuiltinLayout = {
   root: 'tower',
 };
 
+/** The driver cockpit: its cards, one per lane shown in a grid of their
+ * own, drawn as the stack of its one part in its old root, `.cockpit`
+ * (its styles are in views/layoutRoots.css). Copied, it is a grid of the
+ * view's margin in design pixels (2 % of the window's shorter side at the
+ * size of reference), the cards filling it. */
+const COCKPIT_LAYOUT: BuiltinLayout = {
+  layout: {
+    variants: {
+      wide: {
+        columns: 12,
+        rows: 12,
+        fit_rows: [],
+        fit_columns: [],
+        padding: [18, 18],
+        gap: 0,
+        blocks: [{ block: 'cockpit-cards', x: 0, y: 0, w: 12, h: 12 }],
+      },
+    },
+  },
+  arrangement: 'stack',
+  root: 'cockpit',
+};
+
 /** The layouts of the views built in that are made of blocks. */
 const layouts: Partial<Record<BuiltinViewName, BuiltinLayout>> = {
   tv: TV_LAYOUT,
   tower: TOWER_LAYOUT,
+  cockpit: COCKPIT_LAYOUT,
 };
 
 /** The layout of the view built in named `name` (its short name), `null`

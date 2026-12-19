@@ -1,24 +1,38 @@
 <script lang="ts">
-  // The driver cockpit: a panel per chosen lane with only that driver's
-  // values, meant for a screen in front of the driver's seat. Sizes follow
-  // the 1280 × 800 draft; each panel scales with its own size, so that
-  // several lanes can share one screen.
-  import { formatLapTime } from '../lib/format';
-  import { laneName } from '../lib/lanes';
-  import type { ViewProps } from '../lib/views/props';
-  import { cockpitGrid, lapDelta, lapTarget, recentLaps, trackState } from '../lib/views/cockpit';
-  import { anyLastName, laneViewName, oneLine } from '../lib/views/names';
-  import { fastestLap, viewRows } from '../lib/views/standings';
-  import DriverCards from './DriverCards.svelte';
-  import DriverName from './DriverName.svelte';
-  import FinishMark from './FinishMark.svelte';
-  import LaneStartMark from './LaneStartMark.svelte';
-  import { raceMark } from '../lib/knockout';
-  import { laneStart } from '../lib/startLights';
-  import LapCompare from './LapCompare.svelte';
-  import GhostBar from './GhostBar.svelte';
+  // The cards of the driver cockpit: a panel per chosen lane with only
+  // that driver's values, meant for a screen in front of the driver's
+  // seat, in a grid that fills the block's field. Sizes follow the
+  // 1280 × 800 draft; each panel scales with its own size, so that several
+  // lanes can share one screen. The block `cockpit-cards`, the driver
+  // cockpit's one part.
+  import { formatLapTime } from '../../lib/format';
+  import { laneName } from '../../lib/lanes';
+  import type { ViewProps } from '../../lib/views/props';
+  import {
+    cockpitGrid,
+    lapDelta,
+    lapTarget,
+    recentLaps,
+    trackState,
+  } from '../../lib/views/cockpit';
+  import { anyLastName, laneViewName, oneLine } from '../../lib/views/names';
+  import { fastestLap, viewRows } from '../../lib/views/standings';
+  import DriverCards from '../DriverCards.svelte';
+  import DriverName from '../DriverName.svelte';
+  import FinishMark from '../FinishMark.svelte';
+  import LaneStartMark from '../LaneStartMark.svelte';
+  import { raceMark } from '../../lib/knockout';
+  import { laneStart } from '../../lib/startLights';
+  import LapCompare from '../LapCompare.svelte';
+  import GhostBar from '../GhostBar.svelte';
 
-  let { snapshot, lanes, speed, ghost = null, t }: ViewProps = $props();
+  let {
+    snapshot,
+    lanes,
+    speed,
+    ghost = null,
+    t,
+  }: Pick<ViewProps, 'snapshot' | 'lanes' | 'speed' | 'ghost' | 't'> = $props();
 
   const hold = $derived(anyLastName(snapshot, lanes));
   const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
@@ -32,7 +46,7 @@
   const track = $derived(trackState(snapshot));
 </script>
 
-<div class="cockpit" style:--columns={grid.columns} style:--rows={grid.rows}>
+<div class="cards" style:--columns={grid.columns} style:--rows={grid.rows}>
   {#each lanes as lane (lane)}
     {@const entry = rows.find((row) => row.lane === lane)}
     {@const start = laneStart(snapshot, lane)}
@@ -112,18 +126,14 @@
 </div>
 
 <style>
-  .cockpit {
-    box-sizing: border-box;
-    width: 100vw;
-    height: 100vh;
-    padding: min(2vw, 2vh);
+  /* The room left in the cockpit's column, or the block's field. */
+  .cards {
+    flex: 1;
+    min-height: 0;
     display: grid;
     grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
     grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
     gap: min(2vw, 2vh);
-    font-family: var(--font-view);
-    background: var(--page-bg);
-    color: var(--fg);
   }
 
   .slot {

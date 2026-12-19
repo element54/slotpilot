@@ -186,11 +186,12 @@ describe('what a layout can do', () => {
     expect(withBlocks(['chaos-button', 'phone'])).toMatchObject({ lostConnection: 'always' });
   });
 
-  it('shows the ghost when it has a block of the ghost or the phone, in any variant', () => {
+  it("shows the ghost when it has a block of the ghost, the cockpit's cards or the phone, in any variant", () => {
     expect(layoutCapabilities(only({ wide }), lookup).ghost).toBe(false);
     expect(layoutCapabilities(only({ wide, tall: withBlock('ghost', tall!) }), lookup).ghost).toBe(
       true,
     );
+    expect(withBlocks(['clock'], ['cockpit-cards']).ghost).toBe(true);
     expect(withBlocks(['clock'], ['phone']).ghost).toBe(true);
   });
 
