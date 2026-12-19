@@ -606,7 +606,7 @@ describe('the blocks of design', () => {
       TickerBlock,
     ]);
     expect(mounted.map((each) => Object.keys(each.props).sort())).toEqual([
-      ['language', 'options'],
+      ['language', 'load', 'options', 'preview', 'snapshot', 'source', 't'],
       ['image', 'options'],
       ['language', 'options'],
       ['load', 'options', 'preview', 'status', 't'],
@@ -642,6 +642,20 @@ describe('the blocks of design', () => {
     expect(text.options).toMatchObject({ text: 'Hi', size: 'title', align: 'left', box: false });
     shown.language = 'de';
     expect(text.language).toBe('de');
+  });
+
+  it('hands the text the race and the name of the run as it is read', async () => {
+    const { svelte, mounted } = fakeSvelte();
+    const shown = frame();
+    const none = () => Promise.reject(new Error('none'));
+    builtinBlocks(svelte, none, none, () => Promise.resolve('December night'))
+      .get('text')!
+      .mount(target, blockOf(shown, 'text'));
+    const [text] = mounted.map((each) => each.props);
+    expect(text.snapshot).toBe(shown.snapshot);
+    expect(text.source).toBe('live');
+    expect(text.preview).toBe(false);
+    await expect((text.load as () => Promise<string | null>)()).resolves.toBe('December night');
   });
 
   it('hands the ticker the log as it is and the unit of its field', () => {

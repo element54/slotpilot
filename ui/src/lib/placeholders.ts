@@ -121,12 +121,26 @@ export function templateProblem(
 ): string | null {
   const template = parseTemplate(text);
   if (template.problem !== null) return `${field} has ${template.problem}`;
-  for (const part of template.lines.flat()) {
-    if (!isKnown(part, vocabulary)) {
-      return `${field} names ${written(part)}, which is no placeholder: ${knownPlaceholders(vocabulary).join(', ')}`;
-    }
+  const unknown = unknownIn(template, vocabulary);
+  if (unknown !== null) {
+    return `${field} names ${unknown}, which is no placeholder: ${knownPlaceholders(vocabulary).join(', ')}`;
   }
   return null;
+}
+
+/** The first placeholder of `template` that `vocabulary` does not know,
+ * as written; `null` for none. */
+function unknownIn(template: Template, vocabulary: Vocabulary): string | null {
+  const part = template.lines.flat().find((each) => !isKnown(each, vocabulary));
+  return part === undefined ? null : written(part);
+}
+
+/** The first placeholder of `text` that `vocabulary` does not know, as
+ * written (`{nmae}`); `null` for none, also for a text whose braces break
+ * the rules (`parseTemplate` tells that). */
+export function unknownPlaceholder(text: string, vocabulary: Vocabulary): string | null {
+  const template = parseTemplate(text);
+  return template.problem === null ? unknownIn(template, vocabulary) : null;
 }
 
 /** `text` with its placeholders filled in: `value(name, format)` for a

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { fillTemplate, parseTemplate, templateProblem, type Vocabulary } from './placeholders';
+import {
+  fillTemplate,
+  parseTemplate,
+  templateProblem,
+  unknownPlaceholder,
+  type Vocabulary,
+} from './placeholders';
 
 const vocabulary: Vocabulary = {
   names: { name: [], drivers: ['comma'], car: [] },
@@ -55,6 +61,19 @@ describe('templateProblem', () => {
     expect(problem).toMatch(/^fields\[0\]\.text names \{nmae\}, which is no placeholder/);
     expect(problem).toContain('{drivers|comma}');
     expect(problem).toContain('title, awarded_to');
+  });
+});
+
+describe('unknownPlaceholder', () => {
+  it('names the first placeholder the vocabulary does not know, as written', () => {
+    expect(unknownPlaceholder('{name} {t:title}\n{drivers|comma}', vocabulary)).toBeNull();
+    expect(unknownPlaceholder('Hi {nmae} {cars}', vocabulary)).toBe('{nmae}');
+    expect(unknownPlaceholder('{name|upper}', vocabulary)).toBe('{name|upper}');
+    expect(unknownPlaceholder('{t:hello}', vocabulary)).toBe('{t:hello}');
+  });
+
+  it('leaves a brace without its partner to the parse', () => {
+    expect(unknownPlaceholder('{name', vocabulary)).toBeNull();
   });
 });
 

@@ -67,16 +67,27 @@ export type SeriesReader = (id: number) => Promise<SeriesDetail>;
 
 export type { SignupReader };
 
+/** How the block `text` reads the name race control gave the run under
+ * way: from the service, without a login; `null` for none or no run. */
+export type RunNameReader = () => Promise<string | null>;
+
 const api = new Api();
 const readSeries: SeriesReader = (id) => api.series(id);
 const readSignup: SignupReader = () => readSignupOf(api, window.location);
+const readRunName: RunNameReader = () =>
+  api.run().then(
+    (run) => run.name,
+    () => null,
+  );
 
 /** The blocks built in, by type; `svelte` mounts them, `series` reads a
- * series for the block `series`, `signup` the sign-up for `signup-qr`. */
+ * series for the block `series`, `signup` the sign-up for `signup-qr`,
+ * `runName` the name of the run for `text`. */
 export function builtinBlocks(
   svelte?: SvelteMounting,
   series: SeriesReader = readSeries,
   signup: SignupReader = readSignup,
+  runName: RunNameReader = readRunName,
 ): ReadonlyMap<BlockType, BlockModuleOf> {
   /** The snapshot, the lanes shown, the block's own settings and `t`: what
    * most blocks of a list read. */
@@ -403,7 +414,13 @@ export function builtinBlocks(
     text: svelteView(
       TextBlock,
       (block: BuiltinBlockApi) =>
-        getters({ options: () => block.options, language: () => block.look.language }),
+        getters({
+          ...plain(block),
+          language: () => block.look.language,
+          source: () => block.source,
+          preview: () => block.preview,
+          load: () => runName,
+        }),
       svelte,
     ),
     image: svelteView(

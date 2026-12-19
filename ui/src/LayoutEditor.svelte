@@ -21,6 +21,7 @@
   import { onDestroy, tick, untrack } from 'svelte';
   import DeleteButton from './DeleteButton.svelte';
   import DescribedForm from './DescribedForm.svelte';
+  import PlaceholderPicker from './PlaceholderPicker.svelte';
   import EditorPanel from './EditorPanel.svelte';
   import IconButton from './IconButton.svelte';
   import ImageUpload from './ImageUpload.svelte';
@@ -101,6 +102,8 @@
   import { previewSize, sampleScenes, type PreviewTarget } from './lib/preview';
   import type { ColorScheme } from './lib/theme';
   import { blockEntry, type BlockEntry } from './lib/views/blockEntries';
+  import { TEXT_KEYS } from './lib/blocks/text';
+  import { placeholderChoices, textProblem } from './lib/blocks/textPlaceholders';
   import { LAYOUT_DRAFT_VIEW } from './lib/views/viewIds';
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
@@ -468,7 +471,26 @@
       }
     }
     if (general !== null && Object.keys(errors).length === 0) errors[''] = general;
+    // What is wrong with the placeholders of a text shows at once; it keeps
+    // no layout from being saved, since a display shows such a text as
+    // written.
+    if (entry?.type === 'text') {
+      for (const key of TEXT_KEYS) {
+        const text = settings[key];
+        const problem = typeof text === 'string' ? textProblem(text, t) : null;
+        if (problem !== null && errors[key] === undefined) errors[key] = problem;
+      }
+    }
     return errors;
+  }
+
+  /** The placeholders a text may insert. */
+  const textChoices = $derived(placeholderChoices(t));
+
+  /** Puts `placeholder` at the end of the text `key` of the block. */
+  function insertPlaceholder(key: string, placeholder: string) {
+    const text = settings[key];
+    settings[key] = `${typeof text === 'string' ? text : ''}${placeholder}`;
   }
   /** Whether the block `index` has a problem anywhere, for its row. */
   const blockFails = (index: number) =>
@@ -542,6 +564,16 @@
 </script>
 
 <svelte:window bind:innerWidth={width} bind:innerHeight={height} />
+
+{#snippet settingExtra(field: DescribedField)}
+  {#if entry?.type === 'text' && TEXT_KEYS.includes(field.key)}
+    <PlaceholderPicker
+      label={t('blocks.text.insert')}
+      groups={textChoices}
+      onpick={(placeholder) => insertPlaceholder(field.key, placeholder)}
+    />
+  {/if}
+{/snippet}
 
 {#snippet numberControl(
   id: string,
@@ -862,6 +894,7 @@
                             bind:values={settings}
                             showProblems={tried}
                             {errors}
+                            extra={settingExtra}
                           />
                         {/key}
                       </fieldset>

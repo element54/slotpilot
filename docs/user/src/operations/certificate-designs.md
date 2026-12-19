@@ -68,7 +68,7 @@ The form below shows the field selected:
 
 What a value of the values block has of its own (another colour, a wider tile, an icon, as the Kids design has) is set only in the manifest ([The values](../reference/certificate-format.md#the-values)); a copy keeps it.
 
-A free text and the caption of a signature may hold placeholders in braces that fill in the certificate: `{name}`, `{drivers}`, `{car}`, `{location_date}` and the others, and `{t:title}` and other words in the language of the certificate. A line whose placeholders are all empty is left out. The list is in [Certificate format](../reference/certificate-format.md#placeholders).
+A free text and the caption of a signature may hold placeholders in braces that fill in the certificate: `{name}`, `{drivers}`, `{car}`, `{location_date}` and the others, and `{t:title}` and other words in the language of the certificate. A line whose placeholders are all empty is left out. The list is in [Placeholders](../reference/placeholders.md#on-certificates).
 
 Some fields can be empty on a certificate, such as the drivers for a single driver or a missing photo. A field keeps its place anyway, unless it follows another: a field written with `follows` in the design starts below the field it follows and moves up when that one shows nothing, so a column of lines closes up ([Fields that follow others](../reference/certificate-format.md#fields-that-follow-others)). The editor keeps such a field following when you move it; set it up by writing the design by hand, or start from a copy.
 

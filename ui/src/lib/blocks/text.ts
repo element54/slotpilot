@@ -2,7 +2,9 @@
 // four sizes, aligned to a side or the middle, on the page or in a box.
 // The text may be given once for every language and, where a display in
 // another language should read other words, once more for that language;
-// a display shows the one of its language, else the common one.
+// a display shows the one of its language, else the common one. Its
+// placeholders are filled in by the component
+// (lib/blocks/textPlaceholders.ts).
 
 import type { FormDescription, FormValues } from '../form/described';
 import { languages, type Language } from '../i18n';
@@ -24,6 +26,10 @@ export const TEXT_PIXELS: Record<TextSize, number> = { small: 20, text: 32, titl
 
 /** The key of the text for displays in `language`. */
 const keyIn = (language: Language) => `text_${language}`;
+
+/** The settings that hold a text: the common one and one per language.
+ * Each may hold placeholders (lib/blocks/textPlaceholders.ts). */
+export const TEXT_KEYS: readonly string[] = ['text', ...languages.map(keyIn)];
 
 /** The block's own settings: the text, a text per language in its place,
  * its size, its alignment and whether it stands in a box. */

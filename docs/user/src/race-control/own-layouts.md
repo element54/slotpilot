@@ -67,6 +67,8 @@ Blocks may overlap. The list shows them in the order they are drawn: a block fur
 
 The form below the list shows the selected block: its place, and its **Settings**, such as which columns the standings show or the words of a text. Most settings are switches; what each block has is listed in [The blocks](#the-blocks).
 
+The texts of a **Text** block may show values of the race, such as the lap or the time of day: below each text, **Insert placeholder** lists them and adds the one you pick at the end of the text. If a text has a placeholder that does not exist, or a brace without its partner, the editor says so below the field; you can still save, and displays then show the text exactly as written. See [Placeholders in a text](#placeholders-in-a-text).
+
 The blocks **Logo** and **Image** can have an **Image** of the layout's own: click **Choose image** and pick a PNG, JPEG, WebP or SVG file of at most 10 MB, such as the club's logo or a sponsor's. The image is saved in the layout and travels with it.
 
 ### The grid
@@ -184,7 +186,7 @@ Blocks that have nothing to show now, such as the tank in a race without fuel or
 | Block | What it shows | Settings |
 |---|---|---|
 | `logo` | One logo, as large as the block: an image of the layout's own (`"image": "images/club.svg"`) if it has one, else the track profile's logo, else the theme's, else the SlotPilot logo (see [The designs](race-views.md#the-designs)). **Show logo** of the display hides the track's, the theme's and the SlotPilot logo, not the layout's image. | `display` (the theme's or the SlotPilot logo, and the layout's image, on), `track` (the track's logo, on); a layout saved when the block showed two logos side by side keeps its settings and shows the first logo they allow |
-| `text` | A title or a few lines of your own, in the middle of the block's height. Several lines are kept as written. For displays in another language you can give the text once more in that language; a display shows the text of its language, else `text`. | `text` (the words, at most 500 characters), `text_de` and `text_en` (the words for displays in German or English, empty), `size` (`small`, `text`, `title` or `large`; `title`), `align` (`left`, `center` or `right`; `left`), `box` (on a background like the foot of the TV big screen, off) |
+| `text` | A title or a few lines of your own, in the middle of the block's height. Several lines are kept as written. For displays in another language you can give the text once more in that language; a display shows the text of its language, else `text`. The text may show values of the race in braces, such as `{session}` or `{t:lap} {lap}` ([below](#placeholders-in-a-text)). | `text` (the words, at most 500 characters), `text_de` and `text_en` (the words for displays in German or English, empty), `size` (`small`, `text`, `title` or `large`; `title`), `align` (`left`, `center` or `right`; `left`), `box` (on a background like the foot of the TV big screen, off) |
 | `image` | An image of the layout's own, such as a sponsor's logo (`"image": "images/sponsor.png"`), as large as the block. In a row that takes its content's height (`fit_rows`) the image takes the height the other blocks give it. | `fit` (`contain`: the whole image; `cover`: it fills the block and is cut at the edges; `contain`) |
 | `time-of-day` | The time on the display's clock, as large as the block, written as the display's language writes it. | `seconds` (off), `date` (the date above the time, off) |
 | `signup-qr` | The QR codes of the [guests' sign-up](guest-sign-up.md) as the slide show shows them: the Wi-Fi's code first if a Wi-Fi is set, then the code of the sign-up page. | `wifi` (the Wi-Fi's code too, on) |
@@ -193,6 +195,12 @@ Blocks that have nothing to show now, such as the tank in a race without fuel or
 The QR codes of the block `signup-qr` show whenever the sign-up is open, whether or not the slide **QR codes of the sign-up** of the [slide show](slide-show.md) is switched on. While the sign-up is closed, the block stays empty; to stop showing the codes, close the sign-up or take the block out of the layout.
 
 The start lights over the whole screen show on every display while they count down, but not over a layout that has the block `start-lights` in each of its variants: there they show in the block. If only some variants have it, the start lights over the whole screen show on all of them; switch **Start lights on the display** off when setting up the display to show them only in the block.
+
+#### Placeholders in a text
+
+A `text` block can show values of the race that change as it runs, written in braces as on certificates: `{session}` for what runs, `{lap}` and `{laps}` for the leader's lap and the laps to drive, `{time_left}`, `{time_of_day}`, `{leader}`, `{fastest_lap}`, `{weather}` and more, and words in the language of the display such as `{t:lap}` ("Lap" or "Runde"). A line whose placeholders are all empty is left out: `{t:weather}: {weather}` shows only while it rains or the weather changes. The full list, and how to write a brace itself, is in [Placeholders](../reference/placeholders.md#in-race-views).
+
+A text without braces shows exactly as before. A text with a placeholder that does not exist, or a brace without its partner, shows exactly as written, braces and all, so a text saved before placeholders existed keeps its look; the layout editor points out what to fix.
 
 ### Blocks of commands
 

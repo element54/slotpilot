@@ -63,4 +63,5 @@
 - [Plugin format](reference/plugin-format.md)
   - [Writing plugins](reference/writing-plugins.md)
 - [Certificate format](reference/certificate-format.md)
+- [Placeholders](reference/placeholders.md)
 - [Firmware OSC](reference/firmware-osc.md)

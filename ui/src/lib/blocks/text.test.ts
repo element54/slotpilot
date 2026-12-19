@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultValues } from '../form/described';
 import { languages } from '../i18n';
-import { TEXT_CHARS, textSettings, textShown } from './text';
+import { TEXT_CHARS, TEXT_KEYS, textSettings, textShown } from './text';
 
 describe('the block text', () => {
   it('shows a title, left, without a box, and no words unless given', () => {
@@ -44,5 +44,9 @@ describe('the block text', () => {
       size: 'title',
       align: 'left',
     });
+  });
+
+  it('names the settings that hold a text, which may hold placeholders', () => {
+    expect(TEXT_KEYS).toEqual(['text', ...languages.map((language) => `text_${language}`)]);
   });
 });

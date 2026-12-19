@@ -137,22 +137,7 @@ A place may show its parts differently:
 
 ### Placeholders
 
-A `text` and a signature's caption may hold placeholders in braces:
-
-| Placeholder | Shows |
-|---|---|
-| `{place}` | the place, e.g. "1st"; `{place\|number}` its number alone, "1" |
-| `{name}` | the driver's or the team's name |
-| `{drivers}` | a team's drivers, joined by " · "; `{drivers\|comma}` joins them by ", ". Empty for a driver alone |
-| `{car}` | the car, empty if it is not known |
-| `{run}` | what the run was |
-| `{event}`, `{location}`, `{date}` | the event, where and when, as set for the certificates |
-| `{location_date}` | where and when in one, "Club track, 13 June 2026", or the one of them there is; `{location_date\|dot}` joins them by " · " |
-| `{event_run}` | the event and the run in one, "Summer Cup · Race", or the one of them there is; `{event_run\|slash}` joins them by " / ", `{event_run\|dash}` by " — " |
-| `{signature}` | the signature's caption, e.g. "Race control" |
-| `{t:word}` | a word in the language of the page: `title` ("Certificate"), `place` ("Place"), `placing`, `date`, `awarded_to` ("is awarded to"), `driven_by`, `cheer` ("Great driving!"), `result`, `slot_car_race`, `where_when` ("Place & date"), `where_when_short` ("Place, date"), `document`, `race`, `driver`, `team`, `entrant` ("Driver" or "Team", as the certificate is for one or the other), `confirmed` |
-
-`{{` and `}}` stand for the braces themselves. A line whose placeholders are all empty is left out, and the lines after it move up: `{name}` over `{drivers}` shows one line for a driver alone. A line with words or plain text only always stays. A placeholder the format does not know, or a brace without its partner, keeps the design from loading (`unknown_placeholder`).
+A `text` and a signature's caption may hold placeholders in braces that fill in the certificate, such as `{name}`, `{drivers|comma}`, `{location_date}`, and words in the language of the page, such as `{t:awarded_to}`. `{{` and `}}` stand for the braces themselves. A line whose placeholders are all empty is left out, and the lines after it move up. A placeholder the format does not know, or a brace without its partner, keeps the design from loading (`unknown_placeholder`). How to write them and the list of what a certificate can show are in [Placeholders](placeholders.md#on-certificates); the `text` block of race views shares the way of writing and some of the names.
 
 ```json
 { "kind": "text", "text": "{t:awarded_to}\n{name}\n{drivers|comma}", "x": 30, "y": 150, "width": 150, "height": 30, "size": 14 }
