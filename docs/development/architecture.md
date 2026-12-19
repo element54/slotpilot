@@ -32,16 +32,16 @@ In the server, the session (`session.rs`) holds the race and takes the connectio
 
 ### Technology
 
-- The service is written in Rust. Java is explicitly not wanted.
+- The service is written in Rust.
 - The browser UI is TypeScript with Svelte and Vite, built as static files that the Rust service serves itself, and gets live data over WebSocket.
 - The service is a single local binary on the machine wired to the track controller; any number of browsers on the LAN connect to it. There is no cloud.
 
 ### Crates
 
-Planned Rust workspace crates:
+The workspace crates (`members = ["crates/*"]` in the root `Cargo.toml`; `slotpilot-cc-carrera-cu` is still planned):
 
 | Crate | Role | Depends on |
-| --- | --- | --- |
+|---|---|---|
 | `slotpilot-core` | Race logic: modes, laps, times, fuel, qualifying, scoring. No hardware or network code | – |
 | `slotpilot-cc` | Circuit Connector: common trait for all track controllers (read events, switch outputs) | core |
 | `slotpilot-cc-sim` | Simulator connector: passes triggered by race control's keys (or `POST /api/commands`) | cc |
@@ -55,9 +55,8 @@ Planned Rust workspace crates:
 | `slotpilot-server` | axum/tokio web server, auth and roles, WebSocket live data, offline generation of announcements, presets, race orchestration | core, cc, cc-sim, cc-legacy, cc-osrp, cc-rpigpio, cc-adalight, cc-carrera-cu (planned), store, control |
 | `slotpilot-control` | What the service and the program that starts it agree on: the control channel's lines, environment variables and exit code, the default address and data folder, opening the browser and folders | – |
 | `slotpilot-tray` | Desktop tray program that starts, shows and ends the service; the service itself stays free of GUI dependencies | control |
-| `slotpilot-ui` | TypeScript browser UI | server (HTTP/WS) |
 
-All crates live in this repo. The simulator must keep the whole system usable without any track hardware.
+The browser UI is not a crate: it is the pnpm app in `ui/`, which talks to the server over HTTP and the WebSocket. All crates live in this repo. The simulator must keep the whole system usable without any track hardware.
 
 `slotpilot-cc-wiring` holds what the wired connectors share:
 
@@ -183,14 +182,14 @@ The `fake` feature is for tests (`fake::FakeDevice`, `FakeState`). It covers:
 Lap times use the hardware timestamps (1 ms resolution), never host or browser clocks. Debounce each lane with a minimum lap time. Chaos inputs are debounced per kind of hardware:
 
 | Hardware | Chaos debounce |
-| --- | --- |
+|---|---|
 | Chaos buttons and switches of the legacy controllers, which report every edge of a bouncing contact | count once they held their level for 30 ms (`Tracker::settle_chaos`, `CHAOS_SETTLE`) |
 | OSRP devices | debounce themselves |
 | The connector for the Raspberry Pi's own pins | debounces as they do (sensors 0.5 ms, chaos 20 ms, at the time of the first edge) |
 
 ### Fully offline
 
-The service serves the UI and fonts itself; no CDNs and no Google Fonts.
+The service serves the UI and its fonts itself; no CDNs and no web fonts from other sites.
 
 Speech output uses local TTS (Piper or eSpeak NG) or pre-rendered clips (Piper voices may be downloaded once, when an administrator asks). The one exception is the browser's own speech, which administrators may choose (or `auto` falls back to without a voice in the service) and which may use online voices.
 
@@ -202,15 +201,15 @@ There is no audio output on the service machine; the central display (e.g. TV) h
 - Each display plays only the events for its selected lanes plus general race events.
 - Browsers block audio until a user gesture, so each display needs an explicit "sound on" step.
 
-Several voices per language are planned, but the first version ships one voice per language: keep the voice a parameter (in TTS calls and the audio cache key) rather than hard-coding it; the service chooses it per language for every display.
+Administrators install Piper voices, several per language if they like, and choose one per language for every display (`voices` in the speech settings, [ui.md](ui.md#speech-output-settings)). Keep the voice a parameter (in TTS calls and the audio cache key) rather than hard-coding it.
 
-### Race views are lane selection + design
+### Race views are a view plus a lane selection
 
-A view is configured by choosing lanes first, then one of the designs.
+A display is set up by choosing a view (a design built in, a layout or a plugin's view), then its lanes (**Set up a display**, [ui.md](ui.md#view-chooser)).
 
-Designs must therefore render any subset of 1–16 lanes (more than 8 get denser grids: `gridColumns`, `cockpitGrid`, `laneColumns`, `panelColumns`, `denseRows` in `ui/src/lib/views/layout.ts` and `cockpit.ts`).
+Views with lanes must therefore render any subset of 1–16 lanes (more than 8 get denser grids: `gridColumns`, `cockpitGrid`, `laneColumns`, `panelColumns`, `denseRows` in `ui/src/lib/views/layout.ts` and `cockpit.ts`).
 
-The combination (lanes, design, colour scheme, display theme, language, sound settings) can be saved as a server-side preset, opened by link or QR code, e.g. a "TV" preset with all lanes.
+The combination (lanes, view, colour scheme, display theme, language, sound settings) can be saved as a server-side preset, opened by link or QR code, e.g. a "TV" preset with all lanes. A preset marked **Show in menu** is listed in the side menu under **Displays** ([ui.md](ui.md#presets-in-the-menu)), and the browser settings can open presets at the start ([operations.md](operations.md#browser-after-the-start)).
 
 ### Multilingual UI
 
@@ -269,20 +268,11 @@ The simulator offers 8 lanes (`SIMULATOR_LANES` in `slotpilot-cc-sim`; the store
 
 - Local users only, Argon2 password hashes.
 - Programs log in with API tokens that administrators make, each with a role.
-- Roles are Administrator, Rennleitung (race control) and Zuschauer/Fahrer (spectator/driver, no login).
+- There are two roles, administrator and race control (`Role` in the store's `users.rs`); spectators and drivers need no login.
 - The display and phone views must work without logging in.
-- An admin password can be reset from the CLI.
+- An administrator's password can be reset from the command line (`reset-password`, [users-and-api.md](users-and-api.md#the-first-administrator-and-a-forgotten-password)).
 
 Details are in [users-and-api.md](users-and-api.md).
-
-### First target hardware
-
-The existing legacy controller (Arduino Due with shield) over USB, still running its original firmware so the existing software stays usable. The first track has:
-
-- 2 lanes;
-- one sensor per lane that serves as both start/finish and refuel point;
-- 2 power relays and 2 chaos buttons;
-- and no start lights.
 
 ## Core types and the WebSocket protocol
 
@@ -330,7 +320,7 @@ Every race control command is stamped with `controller.now()`, never the host cl
 A controller may give `ClockSample`s (`Controller::clock_sample`, default `None`): host `Instant` before a request, the device time, host `Instant` after. The narrowest since the last call is kept in a `BestSample`. Where they come from:
 
 | Controller | Clock samples |
-| --- | --- |
+|---|---|
 | the simulator | exact |
 | the Due | from the answers the connector can time (`polled_at`) |
 | the USB box | only from some of its answers, so its clock is matched more coarsely |
@@ -377,7 +367,7 @@ So a long wait for the database (a backup, statistics) holds up no other client.
 
 ### Dead connections
 
-A WiFi stall tells neither side, and TCP waits long before it tries again once the WiFi is back.
+A Wi-Fi stall tells neither side, and TCP waits long before it tries again once the Wi-Fi is back.
 
 - **Service side.** `live.rs` (`Timing`) therefore sends every client the message `heartbeat` every 2 s, whatever else goes out (browsers cannot see pings), and with it a numbered ping.
   - A client that neither answers nor sends anything, or does not take a message, for 30 s is dropped.
@@ -396,7 +386,7 @@ A WiFi stall tells neither side, and TCP waits long before it tries again once t
   - why it ended (`End`);
   - and how many messages it missed.
 - **Speech.** When the connection is lost a view drops what its speech still has waiting; missed announcements are not sent again.
-- **Warning.** The chaos button and the phone view turn red, and sound an alarm and vibrate, once the connection has been lost for 2 s (`ui.md`, "The warning of a lost connection").
+- **Warning.** The chaos button and the phone view turn red, and sound an alarm and vibrate, once the connection has been lost for 2 s ([ui.md](ui.md#the-warning-of-a-lost-connection)).
 
 ### Documentation of the protocol
 
@@ -431,9 +421,9 @@ A new command of that kind needs a `CommandAction`.
 `command_log_api.rs` serves:
 
 | Route | Parameters | Role |
-| --- | --- | --- |
-| `GET /api/command-log` | `before`, `limit` | race control and admins |
-| `GET`/`PUT /api/settings/command-log` | `keep_days`, `null`: for good, the default | admins |
+|---|---|---|
+| `GET /api/command-log` | `before`, `limit` | race control and administrators |
+| `GET`/`PUT /api/settings/command-log` | `keep_days`, `null`: for good, the default | administrators |
 
 `App::expire_command_log` removes expired entries at the start and every hour (`EXPIRE_INTERVAL` in `main.rs`), and at once on a change of the setting.
 
@@ -562,7 +552,7 @@ connect-src 'self' ws://<host> wss://<host>; frame-src 'self'; worker-src 'self'
 object-src 'none'; base-uri 'self'
 ```
 
-- Everything a page loads comes from the service itself: the app's files, the files of packages (`/api/extensions/…`), and later the modules of plugins, which the service serves from their packages. Nothing from other sites, so code in the browser cannot send data elsewhere either.
+- Everything a page loads comes from the service itself: the app's files, the files of packages (`/api/extensions/…`), the modules of plugins among them ([plugins.md](plugins.md#serving-a-plugins-files)). Nothing from other sites, so code in the browser cannot send data elsewhere either.
 - `'wasm-unsafe-eval'`: the HEIC decoder (`lib/photo.ts`) compiles its WebAssembly. No `'unsafe-eval'` and no inline scripts: the built `index.html` loads one module.
 - `style-src 'unsafe-inline'`: Svelte's `style=` attributes, the CSS of the grid of layouts, and the `<style>` elements the app writes (the theme's CSS from the generator, the fonts of certificate designs).
 - `data:` and `blob:` for images, fonts and sounds: files chosen and not saved yet (photos, the converted HEIC, images of layouts and themes, fonts of themes, winner melodies), speech, and pictures the app draws.

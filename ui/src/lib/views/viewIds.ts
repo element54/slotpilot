@@ -5,8 +5,7 @@
 // directory of the views (`directory.ts`) builds its entries on it; the
 // scripts read only this. See docs/development/views.md.
 
-/** The built-in views by their short names, in the order of the arrow keys
- * and the menu. */
+/** The built-in views by their short names, in the order of the arrow keys. */
 export const builtinViewNames = [
   'tv',
   'tower',

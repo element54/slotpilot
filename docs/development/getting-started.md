@@ -20,7 +20,7 @@ The steps, in order:
 The versions below are the ones the repository pins or CI uses. Newer versions of Rust and Node usually work; pnpm, mdBook and lychee should match exactly.
 
 | Tool | Version | Pinned in | Needed for |
-| --- | --- | --- | --- |
+|---|---|---|---|
 | Rust (with `rustfmt` and `clippy`) | 1.100 or newer | `rust-version` in `Cargo.toml` | the service, the tray, the tests |
 | Node.js | 24.24.0 | `NODE_VERSION` in `.github/workflows/checks.yml` and `packages.yml` | the browser UI |
 | pnpm | 12.24.0 | `packageManager` in `ui/package.json` | the browser UI |
@@ -164,7 +164,7 @@ A fresh data folder comes with a track profile for two lanes on the built-in sim
 - **1** to **8**: a car of that lane passes the start/finish line (hold the key to keep it on the sensor, for example to refuel).
 - The top letter row from **Q**: that lane passes its next timing point.
 - **Alt** with a digit: the car stands at that lane's refuel point while you hold the keys.
-- **Shift** with a digit: that lane's chaos button; **Shift+0** one without a lane.
+- **Shift** with a digit: that lane's chaos button; **Shift** + **0** one without a lane.
 - **Enter** starts, **Space** pauses and resumes, **?** lists all shortcuts.
 
 The handbook's [Your first race with the simulator](../user/src/getting-started/first-race.md) walks through a practice and a race with them.

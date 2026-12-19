@@ -1,8 +1,8 @@
 //! The JSON HTTP API for presets of race views under `/api/presets`.
 //! Race control and administrators create, change and delete them; listing
 //! them and `GET /api/presets/{slug}` are public, because displays open a
-//! preset by link or QR code and the view chooser lists them without a
-//! login (a preset holds only what a view shows, nothing secret). Each
+//! preset by link or QR code, and the page Set up a display and the side
+//! menu list them without a login (a preset holds only what a view shows, nothing secret). Each
 //! change raises the revision of the presets the status carries, so pages
 //! with the menu, which lists the presets marked for it, load them again.
 //! `ui/src/lib/api.ts` mirrors it.
@@ -89,8 +89,8 @@ struct PresetDto {
     /// colour scheme in `theme`.
     #[schema(schema_with = preset_settings)]
     settings: Map<String, Value>,
-    /// Whether the menu of the app lists the preset under the displays.
-    /// Presets saved before the menu had them do not.
+    /// Whether the side menu lists the preset under Displays (the box Show
+    /// in menu). Presets saved before the menu had them do not.
     in_menu: bool,
 }
 
@@ -116,8 +116,8 @@ struct PresetBody {
     /// JSON.
     #[schema(schema_with = preset_input_settings)]
     settings: Map<String, Value>,
-    /// Whether the menu of the app lists the preset under the displays.
-    /// Missing: not for a new preset, unchanged for one changed.
+    /// Whether the side menu lists the preset under Displays (the box Show
+    /// in menu). Missing: not for a new preset, unchanged for one changed.
     #[serde(default)]
     #[schema(required = false, nullable = false)]
     in_menu: Option<bool>,
@@ -190,8 +190,8 @@ async fn with_db<T: Send + 'static>(
 
 /// List presets
 ///
-/// For everyone: the view chooser lists them without a login, to open
-/// them or show their QR codes.
+/// For everyone: the page Set up a display lists them without a login, to
+/// open them or show their QR codes, and the side menu those with `in_menu`.
 ///
 /// Role: none.
 #[utoipa::path(

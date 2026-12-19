@@ -1,10 +1,10 @@
 # Results
 
-How finished runs are saved and replayed, and how records, statistics, race series and race evenings are worked out from them. The store (`slotpilot-store`) keeps the results and works records, statistics, series tables and evening overviews out from them. The server builds replays and serves each area through an API module of its own (`result_api.rs` and others); each area has its page in `ui/src/`.
+How finished runs are saved and replayed, and how records, statistics, race series and race evenings are worked out from them.
 
 - [Overview](#overview)
-- [Saved results](#saved-results): saving, storage, names of runs, CSV exports, certificates.
-- [Replays](#replays): what a replay shows, playing it on every display or on one, the sample race.
+- [Saved results](#saved-results): saving, storage, names of runs, CSV exports, certificates, printouts, the results page.
+- [Replays](#replays): what a replay shows, playing it on every display or on one, the sample race, the UI.
 - [Records](#records): working them out, ghost laps, the records page, the track record during a run.
 - [Statistics](#statistics): facts and figures, rules, API, caching.
 - [Race series](#race-series): storage, assigning results, the table, export, API, import, setup's choice.
@@ -20,7 +20,7 @@ Every finished run (and every heat) is saved as a result in the database by the 
 Everything else in this file is worked out from those saved results:
 
 | What | Where |
-| --- | --- |
+|---|---|
 | replays in the race views | `replay.rs` |
 | the sample race of the previews | `sample.rs`, `preview_api.rs` |
 | lap records | `records.rs` |
@@ -55,19 +55,30 @@ A result that cannot be saved is handed over again at the next publish while its
 
 The amounts of penalties and corrections are in whole milliseconds, `time_ms` and `replacement_ms`, as in the run's commands, the UI turning typed seconds into milliseconds once.
 
-The server's `results.rs` builds results from the core types, with what the session measured besides lap times (`Measurements`: sector times, pit stops, driver changes, the reactions to the start, which give each entry its `reaction_s`, see [Reaction times](racing.md#reaction-times), and the start gaps of a pursuit race, which give each entry its `start_gap_s`, see [Pursuit races](racing.md#the-pursuit-start-in-the-session)). Results saved before an entry had `reaction_s` or `start_gap_s` read without them; the results page shows its **Reaction** column only where an entry has one (see [Reaction times](racing.md#in-the-ui)), and its **Start gap** column likewise (see [Pursuit races](racing.md#pursuit-races)). `result_api.rs` serves `/api/results`:
+The server's `results.rs` builds results from the core types, with what the session measured besides lap times (`Measurements`: sector times, pit stops, driver changes, the reactions to the start and the start gaps of a pursuit race). These give each entry its `reaction_s` and `start_gap_s` ([Reaction times](racing.md#reaction-times), [Pursuit races](racing.md#the-pursuit-start-in-the-session)); results saved before read without them. `result_api.rs` serves `/api/results`:
 
 - list, detail, `export.json`, `export.csv` for everyone;
-- delete for race control and admins.
+- delete for race control and administrators.
 
 ### Names of runs
 
-Race control may name a run; all results of the run (`results.run`) share the name. It lives in a table of its own, `run_names (run TEXT PRIMARY KEY, name TEXT NOT NULL)`, not in the result document (`RaceResult` refuses unknown fields, and a name changes without touching the results). `slotpilot-store/src/run_names.rs` has the rules (`checked_run_name`: trimmed, empty is none, at most `MAX_RUN_NAME_CHARS` = 60 characters, as a preset's name) and `Database::run_name`, `set_run_name` (none deletes; it changes the results stamp), `run_has_results`. Every read of saved results joins the table, so `SavedResult::name` reaches whatever is worked out from them: the records' laps (`RecordLap::name`), the slide show's latest races (`RecentResult::name`), the results of a series, the sections of an evening's overview (filled in by `Database::evening_overview`) and the runs of the log of commands (`CommandRun::name`, filled in when the log is read, never kept with the command). `delete_run` deletes the name; `delete_result` deletes it with the run's last result, except that `DELETE /api/results/{id}` keeps it for the run under way.
+Race control may name a run; all results of the run (`results.run`) share the name.
+
+- **Storage:** a table of its own, `run_names (run TEXT PRIMARY KEY, name TEXT NOT NULL)`, not the result document (`RaceResult` refuses unknown fields, and a name changes without touching the results).
+- **Rules:** `slotpilot-store/src/run_names.rs`: `checked_run_name` (trimmed, empty is none, at most `MAX_RUN_NAME_CHARS` = 60 characters, as a preset's name); `Database::run_name`, `set_run_name` (none deletes; it changes the results stamp), `run_has_results`.
+- **Reads:** every read of saved results joins the table, so `SavedResult::name` reaches whatever is worked out from them: the records' laps (`RecordLap::name`), the slide show's latest races (`RecentResult::name`), the results of a series, the sections of an evening's overview (filled in by `Database::evening_overview`) and the runs of the log of commands (`CommandRun::name`, filled in when the log is read, never kept with the command).
+- **Deleting:** `delete_run` deletes the name; `delete_result` deletes it with the run's last result, except that `DELETE /api/results/{id}` keeps it for the run under way.
+
+The name travels as follows:
 
 - **Naming at the start:** the WebSocket's `start` takes an optional `name`. `App::dispatch` checks it and hands it to `Session::name_next_run` before the start (put back if the start is refused); `Session::new_run` takes it and hands it over as `ResultChange::Name`, which `App::store_results` writes, so a run that waits for the start lights is named once they go out, and a start that begins no new run (the next heat) leaves it unused. A replay of the journal names nothing: the name was written when the run began.
 - **Naming later:** `PUT /api/runs/{run}/name` (`result_api.rs`, race control) for a run with a saved result or the run under way.
 - **Where it shows:** `name` in `ResultSummary`, `SavedResult`, `LiveRun` (`GET /api/run`), `ReplayFrame` and the WebSocket's `replay` (`Replay::name`), the series' results and the import preview.
-- **In the UI:** race control's setup on the race page has the field (`runName` in `App.svelte`), which `RaceCommands` (`startName`) and the Enter shortcut hand to `giveCommand`; `commandMessage` in `lib/raceControl.ts` puts the trimmed name into the start only, and `nameAfter` keeps it for a restart and empties it with `back_to_setup`. The buttons over a race view send no name. Race control's bar reads `GET /api/run` whenever the state of the run changes, to show the name of the run under way. `resultTitle(result, t, name)` in `lib/results.ts` titles a result: with a name `"Club race · Heat 3"` (the heat short, `results.part.*`), without one by its kind as before; `withName(name, title, t)` puts a name before any other title (the slide show, the series' calendar and import, an evening's plan, the replay's title, the log of commands). Pass the result's or summary's own `name` (`SavedResult.name`, not `result.name`, which only an exported file has). The result page renames the run (`Api.setRunName`, action `name_runs`), and the certificates fill the name in as the event (`defaultTexts`, `textsOf`) until texts are kept.
+- **In the UI:**
+  - race control's setup on the race page has the field (`runName` in `App.svelte`), which `RaceCommands` (`startName`) and the **Enter** shortcut hand to `giveCommand`; `commandMessage` in `lib/raceControl.ts` puts the trimmed name into the start only, and `nameAfter` keeps it for a restart and empties it with `back_to_setup`; the buttons over a race view send no name;
+  - race control's bar reads `GET /api/run` whenever the state of the run changes, to show the name of the run under way;
+  - `resultTitle(result, t, name)` in `lib/results.ts` titles a result: with a name `"Club race · Heat 3"` (the heat short, `results.part.*`), without one by its kind; `withName(name, title, t)` puts a name before any other title (the slide show, the series' calendar and import, an evening's plan, the replay's title, the log of commands); pass the result's or summary's own `name` (`SavedResult.name`, not `result.name`, which only an exported file has);
+  - the result page renames the run (`Api.setRunName`, action `name_runs`), and the certificates fill the name in as the event (`defaultTexts`, `textsOf`) until texts are kept.
 - **Exports:** `download` puts the name's slug (`run_name_slug`, as an id is made of a name) after the id in the file name; `titled_csv` puts a title row of the name alone before every result CSV of a named run; `RaceResult::to_file_json` writes it as `name` after the document, which `schemas/slotpilot.result.v1.schema.json` allows (optional, so older files stay valid). `RaceResult::from_file` takes it off before the document is read, and the import into a series names the new run with it.
 
 ### CSV exports
@@ -84,30 +95,47 @@ The results CSV (`RaceResult::to_csv`) has columns only some results need only w
 Certificates print one A4 page per entry of a result. They live at `/results/<id>/certificates`, the editor action `certificates` of the results page.
 
 - **Files.**
-  - `ui/src/CertificatesPage.svelte` on the print view `ui/src/CertificatePrint.svelte` (which a series' certificates share);
-  - the designs in `ui/src/certificates/` with `Certificate.svelte` choosing one;
-  - a design of one's own drawn by `ui/src/certificates/OwnDesign.svelte` with `ui/src/lib/certificateDesign/render.ts` ([extensions.md](extensions.md#drawing-a-certificate-design));
+  - `ui/src/CertificatesPage.svelte`, which shows the print view `ui/src/CertificatePrint.svelte` (shared with a series' certificates);
+  - `ui/src/certificates/Certificate.svelte` picks the field design to draw (the design of one's own the choice names, else one built in from `ui/src/lib/certificateDesign/builtin/`, else classic), which `ui/src/certificates/OwnDesign.svelte` draws with `ui/src/lib/certificateDesign/render.ts` ([extensions.md](extensions.md#drawing-a-certificate-design));
   - the mapping from a result in `ui/src/lib/certificates.ts`;
-  - shrink-to-fit in `ui/src/lib/fit.ts`: a line keeps its size if it fits, else gets smaller down to a share of it (`min`), then wraps (at `wrap`, a little larger again in the built-in designs, at the smallest size in a design of one's own); nothing is cut off (`fitPlan` is the arithmetic).
+  - shrink-to-fit in `ui/src/lib/fit.ts`: a line keeps its size if it fits, else gets smaller down to the field's smallest size (`min_size`), then wraps (at `wrap_size`, else at the smallest size; `fitOptions` in `render.ts`); nothing is cut off (`fitPlan` is the arithmetic).
 - **Pictures.** `pnpm viewshots` takes each design built in and the starter design of one's own in the print view with fixed sample data, one printed page at a time, so a change of the designs can be compared pixel by pixel ([building.md](building.md#comparing-the-race-views)).
-- **Printing.** One A4 page per entry, `@page` A4 without margins set only while the view is shown, nothing else printed. The page is upright for the designs built in and as the design gives it (`page`) for one of one's own: `pageOf(design, choices)` and `pageCss(page)` in `lib/certificates.ts`, the sheet sized by `pageSize` (`lib/certificateDesign/validate.ts`) and its small preview a sixth of it (`previewSize`: 35 × 49.5 mm, on its side 49.5 × 35 mm). A sheet on its side wider than the window scrolls sideways.
-- **Content.** What a certificate shows depends on the kind of run (`statsOf`). A design of one's own shows the same values in its field `values`, and its texts at the size it gives, made smaller down to its `min_size` and then wrapped when they do not fit. Places 1–3 not disqualified are ticked at first (`preselected`).
+- **Printing.** `@page` A4 without margins is set only while the view is shown, nothing else printed. The page is as the design gives it (`page`; the five built in are upright): `pageOf(design, choices)` and `pageCss(page)` in `lib/certificates.ts`, the sheet sized by `pageSize` (`lib/certificateDesign/validate.ts`) and its small preview a sixth of it (`previewSize`: 35 × 49.5 mm, on its side 49.5 × 35 mm). A sheet on its side wider than the window scrolls sideways.
+- **Content.** What a certificate shows depends on the kind of run (`statsOf`). Every design, built in or of one's own, shows these values in its field `values`, and its texts at the size it gives, made smaller and then wrapped when they do not fit (see **Files** above). Places 1–3 not disqualified are ticked at first (`preselected`).
 - **Texts.** The texts (event, place, date, signature) are filled in from the result (`defaultTexts`) or come from the store's `certificates.rs`.
   - `CertificateTexts` are kept as JSON in the `certificate` column of `results`, next to the document so that replacing it keeps them.
   - They are given as `certificate` in `GET /api/results/{id}`.
   - They are set and forgotten with `PUT`/`DELETE /api/results/{id}/certificate` (race control, at most 200 characters each, also for the run under way).
 - **Design.** The design printed last is the `certificate_design` setting: `GET /api/settings/certificates` for everyone (in `PUBLIC_READS`), `PUT` with a login (the UI offers it to race control: `edit_certificates` in `permissions.ts`).
   - The setting is one text: the name of a design built into the UI (`CertificateDesign::NAMES`) or the id of a certificate design of a package, `<package>/<part>` ([extensions.md](extensions.md#certificate-designs)). A part's id has a `/` and a name of a design built in none, so the text is never ambiguous.
-  - The store reads it as `CertificateChoice` (`certificates.rs`): `Builtin(CertificateDesign)` for a name, `Own(id)` for anything else of the form of a part's id (`is_part_id`), `Builtin(Classic)` for anything else and while nothing is kept, also for the id of a package alone, as older versions kept it. `CertificateChoice::parse` tells a value that names nothing apart (`None`); `from_setting` reads what is kept, `as_setting` writes it. `Database::certificate_choice` and `set_certificate_choice` read and keep it. Whether a design of one's own still exists, or has a problem, the store does not know there; the caller looks it up in the packages.
-  - **API** (`result_api.rs`): `CertificateSettings {design}` is a text, the name or the id as kept (the schema's pattern takes a name or a part's id). `PUT` reads it with `CertificateChoice::parse` (`bad_request` for `None`) and takes a design of one's own only if `certificate_api::usable_design` finds it without a problem (`unknown_certificate_design`, 404; `certificate_design_unusable`, 409, with `reason`), then keeps it with `set_certificate_choice`. `GET` answers the design that applies: a design of one's own that is gone or has a problem gives `classic`, while the setting keeps the id, so it applies again once the package is back. `ResultState` holds the app's `Extensions` for this; the packages are read after the database lock is let go. A design of one's own deleted later is not looked for: the next `GET` gives `classic`. The designs themselves are `GET /api/certificate-designs[/{package}/{part}]` ([extensions.md](extensions.md#certificate-designs-in-the-service)). Before designs of one's own `design` was an enum of the five names; old clients that send those go on working.
-  - **UI.** The UI names the designs built in with `BuiltinCertificateDesign` (`designs` in `lib/certificates.ts`, held in step with `CertificateDesign::NAMES` by a store test; `isBuiltinDesign` tells them apart). `CertificatePrint.svelte` reads the list of designs of one's own (`api.certificateDesigns()`) and the full design of each without a problem (`api.certificateDesign(id)`); one is offered once it is read, one that cannot be read is not. `designChoices(designs, own, language)` gives the `DesignChoice`s: those built in in their order, then those of one's own by name (then id), without those with a problem. `chosenDesign(setting, choices)` preselects the design the setting names if it is offered, else `classic` (also while the designs of one's own are still being read). `Certificate.svelte` takes `design` (a name or an id) and `own`, the `CertificateDesignDetail` of a design of one's own, and draws it with `OwnDesign.svelte`; without it, or for a name it does not know, the classic design. The five designs built in are field designs too, kept as data in `lib/certificateDesign/builtin/` and drawn by `OwnDesign.svelte` (`builtinFieldDesign(name)`), so they print the way a design of one's own does ([extensions.md](extensions.md#drawing-a-certificate-design)).
-  - **Copies.** The designs built in that are field designs (`copyableBuiltins` in `lib/certificateDesign/builtinCopy.ts`: those of `builtinFieldDesigns`, in the order of `designs`) can be copied as a design of one's own on the extensions page's certificates tab ([ui.md](ui.md#extensions-page)). The service does not know these designs, so the UI makes the copy with the calls the editor saves with (`copyBuiltinDesign`): it loads the images the design names from its own build (`/certificates/<name>/<file>.svg`; nothing is made if one fails), makes a design named "<name> (copy)" in the UI language (`builtinCopyName`; the part's id comes from that name) in the package the administrator chooses (`choosePackage`, a new one named so at first), puts the images at the design's paths, or at free ones where that package has files of those names (`PUT /api/certificate-designs/{package}/{part}/files/{*path}`, where the service makes each SVG safe as any put), then sends the design as it is built in (`saveDesign`). A refusal deletes a new package again, and removes the copy from a package that was there (`removeExtensionPart`). A store test (`svg.rs`) holds that making the images of `ui/public/certificates/` safe leaves every element and attribute of them, so a copy looks as the design built in.
+  - The store reads it as `CertificateChoice` (`certificates.rs`): `Builtin(CertificateDesign)` for a name, `Own(id)` for anything else of the form of a part's id (`is_part_id`), `Builtin(Classic)` for anything else and while nothing is kept, also for the id of a package alone, as older versions kept it.
+  - `CertificateChoice::parse` tells a value that names nothing apart (`None`); `from_setting` reads what is kept, `as_setting` writes it. `Database::certificate_choice` and `set_certificate_choice` read and keep it. Whether a design of one's own still exists, or has a problem, the store does not know there; the caller looks it up in the packages.
+  - **API** (`result_api.rs`): `CertificateSettings {design}` is a text, the name or the id as kept (the schema's pattern takes a name or a part's id). The designs themselves are `GET /api/certificate-designs[/{package}/{part}]` ([extensions.md](extensions.md#certificate-designs-in-the-service)).
+    - `PUT` reads it with `CertificateChoice::parse` (`bad_request` for `None`) and takes a design of one's own only if `certificate_api::usable_design` finds it without a problem (`unknown_certificate_design`, 404; `certificate_design_unusable`, 409, with `reason`), then keeps it with `set_certificate_choice`.
+    - `GET` answers the design that applies: a design of one's own that is gone (deleted later) or has a problem gives `classic`, while the setting keeps the id, so it applies again once the package is back. `ResultState` holds the app's `Extensions` for this; the packages are read after the database lock is let go.
+    - Before designs of one's own `design` was an enum of the five names; old clients that send those go on working.
+  - **UI.** The UI handles the choice in four steps:
+    - names: `BuiltinCertificateDesign` names the designs built in (`designs` in `lib/certificates.ts`, held in step with `CertificateDesign::NAMES` by a store test; `isBuiltinDesign` tells them apart);
+    - loading: `CertificatePrint.svelte` reads the list of designs of one's own (`api.certificateDesigns()`) and the full design of each without a problem (`api.certificateDesign(id)`); one is offered once it is read, one that cannot be read is not;
+    - choosing: `designChoices(designs, own, language)` gives the `DesignChoice`s (those built in in their order, then those of one's own by name, then id, without those with a problem); `chosenDesign(setting, choices)` preselects the design the setting names if it is offered, else `classic` (also while the designs of one's own are still being read);
+    - drawing: `Certificate.svelte` takes `design` (a name or an id) and `own`, the `CertificateDesignDetail` of a design of one's own; it draws that, else the design built in of that name (`builtinFieldDesign(name)`, data in `lib/certificateDesign/builtin/`), else the classic one, all with `OwnDesign.svelte`, so the designs built in print the way a design of one's own does ([extensions.md](extensions.md#drawing-a-certificate-design)).
+  - **Copies.** All five designs built in can be copied as a design of one's own on the extensions page's **Certificates** tab (`copyableBuiltins` in `lib/certificateDesign/builtinCopy.ts`, in the order of `designs`; [ui.md](ui.md#extensions-page)). The service does not know these designs, so the UI makes the copy with the calls the editor saves with (`copyBuiltinDesign`):
+    1. it loads the images the design names from its own build (`/certificates/<name>/<file>.svg`); nothing is made if one fails;
+    2. it makes a design named "<name> (copy)" in the UI language (`builtinCopyName`; the part's id comes from that name) in the package the administrator chooses (`choosePackage`, a new one named so at first);
+    3. it puts the images at the design's paths, or at free ones where that package has files of those names (`PUT /api/certificate-designs/{package}/{part}/files/{*path}`, where the service makes each SVG safe as any put);
+    4. it sends the design as it is built in (`saveDesign`).
+
+    A refusal deletes a new package again, and removes the copy from a package that was there (`removeExtensionPart`). A store test (`svg.rs`) holds that making the images of `ui/public/certificates/` safe leaves every element and attribute of them, so a copy looks as the design built in.
   - **Backups.** The packages are in `extensions/` and the setting in the database, so a backup brings both; a backup without the package chosen gives `classic`.
   - **Updates.** Reading is the migration: a name kept by an older version is the design built in it names (`tests/installed.rs`), and nothing is rewritten. An older version reads the id of a design of one's own as a design it does not know and offers the classic one; the value stays until a design is chosen there.
 - **Look.** The designs use fixed paper colours, not the design values, so they print as they look in either colour scheme and with any theme ([ui.md](ui.md#printing)), and their own fonts (`ui/public/fonts/certificates.css`, linked only by the print view: Noto Serif Display, Tangerine, Roboto, Roboto Condensed, Fraunces and Jost as OFL Latin subsets, plus Inter and JetBrains Mono).
 - **Images.** Every design gets the same props (`props.ts`), the images among them by address:
   - the logo (shown by every design), the driver's photo and the car's image (motorsport);
-  - the logo is the first that loads of the design's own (a design of one's own may have one: `designLogo` in `lib/certificateDesign/render.ts`), the logo for printouts, the track profile's, the light logo of the display's theme and SlotPilot's ([Printouts](#printouts)); the five designs built in show it in their logo place and carry no SlotPilot logo or lettering of their own (Classic's line above the title is the signature's caption, left out without one; a test renders each design, or fills in each field of a field design, and looks for the name): `CertificatePrint.svelte` reads `PrintSettings` itself and takes `certificateLogos(designLogo, settings, trackLogo, themeLogo)` per design offered, so each preview shows its own, and `loadedLogo` picks the first of the chain not known to fail once it has loaded. Its caller gives `trackLogo`: the logo of a saved result's own track profile (`CertificatesPage.svelte`), of the chosen one for a race evening and a series (`printTrackLogo(printSettings)` in `EveningsPage.svelte`, `SeriesPage.svelte`). The logo shows once it is known whether there is a logo for printouts, so the track's does not flash first;
+  - the logo is the first that loads of the design's own (`designLogo` in `lib/certificateDesign/render.ts`), then the chain of [Printouts](#printouts):
+    - `CertificatePrint.svelte` reads `PrintSettings` itself and takes `certificateLogos(designLogo, settings, trackLogo, themeLogo)` per design offered, so each preview shows its own; `loadedLogo` picks the first of the chain not known to fail once it has loaded;
+    - its caller gives `trackLogo`: the logo of a saved result's own track profile (`CertificatesPage.svelte`), of the chosen one for a race evening and a series (`printTrackLogo(printSettings)` in `EveningsPage.svelte`, `SeriesPage.svelte`);
+    - the logo shows once it is known whether there is a logo for printouts, so the track's does not flash first;
+    - the five designs built in show it in their logo place and carry no SlotPilot logo or lettering of their own (Classic's line above the title is the signature's caption, left out without one; a test fills in each field of a design built in and looks for the name);
   - they are the current ones, found by the ids in the certificates and by trying to load them (`imagesOf(certificates, ...logos)` with the chain of logos of every design offered, each address once); past the browser's cache with the time the view opened as `?v=`, unless the address carries a version already, as the logo for printouts and the chosen track profile's do (`freshImageUrl`);
   - `null` for one that is gone, whose room then stays out.
 
@@ -121,6 +149,17 @@ Printouts of a result, a race evening or a series and the guests' sign-up poster
   - `GET /api/print-logo` for everyone (in `PUBLIC_READS`): the image as `photo_response` serves photos (`nosniff`, cached, `SVG_POLICY` for SVG); 404 `unknown_profile` without one, as for a track profile without a logo.
   - `PUT /api/print-logo` (administrators, the raw image up to 25 MiB, `unsupported_photo`, `invalid_svg`, `photo_too_large`) and `DELETE /api/print-logo` (administrators; none is no error) both answer `PrintSettings`.
 - **UI.** `api.printSettings()`, `api.putPrintLogo(file)`, `api.deletePrintLogo()` and `printLogoUrl(version?)` in `ui/src/lib/api.ts`. The printouts show the logo in `PrintHeader.svelte`, only on paper except on the sign-up poster; a saved result takes the logo of its own track profile, a race evening, a series and the poster that of the chosen one (`ui/src/lib/printLogo.ts`; [ui.md](ui.md#printing)).
+
+### The results page
+
+`ui/src/ResultsPage.svelte` is the results page (`/results`; its editor actions `view` and `certificates` give `/results/<id>/view` and `/results/<id>/certificates`), with its helpers in `ui/src/lib/results.ts`.
+
+- **The list.** A `DataTable` of `api.results()` with the columns when, run (`resultTitle` with the run's name), track, race profile, winner and entries, the results of a run kept together (`groupRuns`). A click on a row opens the result (`rowOpen` of `DataTable.svelte`); each row has buttons for its certificates and, for race control, delete (`delete_results`).
+- **The buttons of a result.** **Back to the list**, **Print / PDF**, **Certificates**, the exports **JSON**, **CSV** and **Sectors as CSV** (with timing only), **Analysis** and **Event log** (not for the overall result of a race in heats), the replay ([Replays in the UI](#replays-in-the-ui)) and **Delete** (`delete_results`).
+- **The sheet**, which is what prints:
+  - `PrintHeader` with the logo ([Printouts](#printouts)), the title and the facts: when, track, race profile with length and knock-out, and the series rounds the result is assigned to (unassigned there with `manage_series`);
+  - for race control, the field **Name of the race** (`name_runs`, [Names of runs](#names-of-runs)) and assigning the result to an open series (`manage_series`, `slotOf`, [Assigning results](#assigning-results)); neither prints;
+  - the table of entries, whose columns appear only where the result needs them (`hasStartGaps`, `hasReactions`, pit stops, race spread, knock-out, consistency), then the bracket, the standings after a heat, penalties and corrections (given and taken back with `give_penalties`, `correct_laps`), lap times, sector times, pit stops, tires and rain, and the event log without the passes (`printedEvents`).
 
 ## Replays
 
@@ -202,7 +241,7 @@ Result 0, which no saved result has (SQLite gives ids from 1), is a sample race 
   - `finished`: 2 s after the winner screen begins.
 - `GET /api/preview/sample` (`preview_api.rs`, public, experimental) gives `{result: 0, length_ms, scenes: [{scene, at_ms}]}` in the order the replay shows them; a view shows a scene with `/view/<view>?replay=0&replay_at=<at_ms>&replay_paused=on` (the path by the view's id, `viewPath`).
 
-### UI
+### Replays in the UI
 
 - `ui/src/lib/replay.ts`: link and socket query, `replayMayStart`, `replaySounds`, `replayJumped`, `replayMoved`; `replayLinkQuery`, `replayLinkPosition`, `replayLinkKey`.
   - A display's own replay writes `replay_at`, `replay_speed`, `replay_paused` into its link with `history.replaceState` every 5 s of the replay and at once on pause, play, speed or a jump.
@@ -319,7 +358,7 @@ The server keeps the facts (`StatisticsState`) until the store's `results_stamp`
 - A request holds the database only for the series of its filter and the names it looks up, not while its figures are worked out.
 - Nothing else is kept.
 
-### UI
+### Statistics page
 
 - `ui/src/StatisticsPage.svelte` (`/statistics`, in the public section): tabs drivers with the saved teams below, cars, compare.
   - The filter sits above everything, turned into the query by `statisticsRange`:
@@ -333,7 +372,7 @@ The server keeps the facts (`StatisticsState`) until the store's `results_stamp`
   - per race day the best lap as a line and the best so far, `runningBest`, as a step line;
   - on `StatisticsChart.svelte` (built as the analysis chart, values over local days, `niceScale` from `lapTimeChart.ts` with finer steps).
 - Logic in `ui/src/lib/statistics.ts`.
-- The drivers, cars and teams pages link each row to its statistics.
+- The drivers, cars and teams pages link each row to its statistics ([drivers-cars-teams.md](drivers-cars-teams.md#pages-export-and-import)).
 
 ## Race series
 
@@ -421,7 +460,7 @@ Setup's choice is kept in the session and in the setup choices, never journaled,
 - Once a race is assigned the choice moves on to the next round without a race (`round: null`).
 - A series closed or deleted clears it.
 
-### UI
+### Series page
 
 - `ui/src/SeriesPage.svelte` (`/series`, public section; `/series/new`, `/series/<id>/view|edit|certificates`):
   - the list with closed series apart;
@@ -520,7 +559,7 @@ Once the final race is decided (its result saved, or the evening finished early)
   - `POST …/{id}/skip` and `…/repeat` (`{section}`), `…/finish`;
   - `DELETE …/{id}` (the results stay).
 
-### UI
+### Evenings page
 
 - `ui/src/EveningsPage.svelte` (`/evenings`, public section; `/evenings/new`, `/evenings/<template>/edit`, `/evenings/<id>/view|certificates`).
 - Race control's `ui/src/EveningPanel.svelte` above the setup (begin from a template; the plan with skip and repeat, finish).

@@ -1,6 +1,6 @@
 # Browser UI
 
-How the browser UI works: race views and presets, the slide show and the winner screen, speech, race control's command buttons and keys, list pages, help, icons, the about page, the extensions page and the theme editor, shared pieces, forms from a description and texts.
+This page explains how the browser UI works: race views and presets, the slide show and the winner screen, speech, race control's command buttons and keys, list pages, help, icons, the about page, the extensions page with its editors, shared pieces, printing, forms from a description and UI texts.
 
 ## Overview
 
@@ -12,6 +12,7 @@ The UI is one Svelte app in `ui/`: `ui/src/main.ts` picks by path a race view, a
 - **Shared pieces:** list pages, editors, settings pages, dialogs and notices share one component and one look each, with global classes in `app.css`.
 - **Look:** colours, fonts and images are the named design values of `app.css`, never fixed colours, with base values per colour scheme and per area (display or interface), and the theme chosen for each area on top, applied before a page mounts and switched live; see [extensions.md](extensions.md#applying-a-theme).
 - **Texts** are in the catalogues `ui/src/lib/i18n/de.ts` and `en.ts`, and dates and numbers are written by `ui/src/lib/format.ts`.
+- **Side menu:** the app's pages in sections and groups by task, folded per browser, and the **Displays** section of the presets marked for the menu ([users-and-api.md](users-and-api.md#side-menu), [Presets in the menu](#presets-in-the-menu)). The app's menu starts as this browser left it, else open on wide screens (`initialMenuOpen` in `menu.ts`, `localStorage` `menu`); a race view's starts closed ([Access, fonts and navigation](#access-fonts-and-navigation)).
 
 Sections:
 
@@ -30,7 +31,7 @@ Announcements call a driver by the spoken name, else by the first name, never by
 
 ### Synthesis and cache
 
-`speech.rs` synthesizes one at a time:
+`speech.rs` synthesises one at a time:
 
 - with Piper (`SLOTPILOT_PIPER` or PATH; voices as `<data dir>/voices/<lang>/*.onnx` with `.onnx.json`);
 - or else eSpeak NG (`SLOTPILOT_ESPEAK` or PATH).
@@ -56,7 +57,7 @@ Announcements without times are prepared ahead:
 
 The speech setting `prepare` (default on) switches it; off, nothing more is prepared or deleted, and what was prepared is still used.
 
-`GET`/`DELETE /api/settings/speech/cache` (admins) give the cache's size with the preparation's progress and clear it, shown on the general tab.
+`GET`/`DELETE /api/settings/speech/cache` (administrators) give the cache's size with the preparation's progress and clear it, shown on the general tab.
 
 ### Endpoints and modules
 
@@ -67,16 +68,16 @@ The speech setting `prepare` (default on) switches it; off, nothing more is prep
 
 ### Speech output settings
 
-Administrators set the speech output for every display on the speech output page (`ui/src/SpeechSettingsPage.svelte`, `ui/src/lib/speechSettings.ts`; tabs: who speaks, events, voices, pronunciation).
+Administrators set the speech output for every display on the speech output page (`ui/src/SpeechSettingsPage.svelte`, `ui/src/lib/speechSettings.ts`; tabs `general` (who speaks), `events`, `voices` (**Piper**), `pronunciation`, `install` and `test`, the last two described below).
 
 - Storage: `SpeechSettings` in the store's `settings.rs` (setting `speech`: `output`, `muted` event kinds, `short` event kinds spoken in their short form, `prepare`, `voices` by language).
-- API: `speech_settings_api.rs` serves `GET`/`PUT /api/settings/speech` (admins; also says which engines were found; `unknown_voice` for a voice that does not speak its language).
+- API: `speech_settings_api.rs` serves `GET`/`PUT /api/settings/speech` (administrators; also says which engines were found; `unknown_voice` for a voice that does not speak its language).
 - It is sent in the status's `speech`.
 
 `output` (`SpeechOutput`) says who speaks (`speaker` and `speechHint` in `ui/src/lib/speech.ts`):
 
 | `output` | Who speaks |
-| --- | --- |
+|---|---|
 | `auto` (default) | the service if it has a voice for the display's language (the view asks `/api/speech/voices`), else the browser |
 | `server` | the service |
 | `browser` | the browser |
@@ -120,7 +121,7 @@ Administrators install Piper voices on the same page (tab `install`, `ui/src/Voi
 
 A name that exists is refused (`voice_exists`), never overwritten.
 
-`voice_api.rs` serves it for admins under `/api/settings/speech/`:
+`voice_api.rs` serves it for administrators under `/api/settings/speech/`:
 
 - `GET catalog` (`catalog_unavailable`);
 - `GET installed` (with the download's progress, polled by the page);
@@ -152,7 +153,7 @@ Signal tones (Web Audio, made in `ui/src/lib/tones.ts`) are chosen per event apa
   - The beeps of the start lights are among it as `start_lights`.
   - Link parameter `tones`, preset field `tones`; all but the lap click by default; `say` holds only announcements.
 - A tone and the speech of an event play as one clip in the speech queue, the tone first.
-- The start lights' tones stay the `start_lights` entry of `say`: a beep per step of the countdown, a beep for the start and the horn of a Le Mans start (`lightsTone` in `ui/src/lib/startLights.ts`, `lightsBeep` in `tones.ts`; see [In the browser](racing.md#in-the-browser)). They play at once, outside the speech queue.
+- The start lights' tones are the `start_lights` entry of `tones`: a beep per step of the countdown, a beep for the start and the horn of a Le Mans start (`lightsTone` in `ui/src/lib/startLights.ts`, `lightsBeep` in `tones.ts`; see [In the browser](racing.md#in-the-browser)). They play at once, outside the speech queue.
 - In a pursuit race the same choice plays the beeps of each shown lane's own countdown (`laneCountdownTones`, see [Pursuit races](racing.md#pursuit-races)): a `step` beep at 3, 2 and 1 s left and the `go` beep at its green. `ViewPage.svelte` plays the tones of one snapshot once each, so lanes and lights at the same moment beep once.
 
 ## Slide show
@@ -210,7 +211,7 @@ The server's `slideshow_api.rs` (tag `slideshow`, experimental):
 
 `ViewPage.svelte` runs it while idle and shows `views/SlideshowScreen.svelte` (in `ResultFrame.svelte`'s look, race control's buttons at the bottom); the start lights end it at once.
 
-A display switches it off with `slideshow=off` (preset field `slideshow`, missing means on; `ViewSettings.slideshow`, a checkbox in the view chooser where `hasSlideshow`).
+A display switches it off with `slideshow=off` (preset field `slideshow`, missing means on; `ViewSettings.slideshow`, a checkbox on **Set up a display** where `hasSlideshow`).
 
 Race control's page `ui/src/SlideshowSettingsPage.svelte` (`/slideshow`, `manage_slideshow`) sets slides, order and times and adds and removes images with `ImageUpload.svelte`; displays take changes at their next round.
 
@@ -253,7 +254,7 @@ It is set only while a race, mini race, qualifying or race in heats is `over`, n
 
 The car's image (`.car-image` in `app.css`, landscape) stands beside the driver's round photo, large on the winner's card, small in the list. Without a photo it stands alone, and only without both a place on the podium has initials.
 
-The winner screen is on unless the link says `winner=off` (preset field `winner`, `ViewSettings.winner`, a checkbox in the view chooser).
+The winner screen is on unless the link says `winner=off` (preset field `winner`, `ViewSettings.winner`, a checkbox on **Set up a display**).
 
 ### Fanfare and winner melody
 
@@ -261,9 +262,9 @@ Its fanfare is the existing `race_over`/`meeting_over` signal tone. When the win
 
 - at most `MELODY_SECONDS` 15 s, the last 3 s faded out;
 - in the fanfare's place in the queue, so the speech follows as before;
-- a melody that cannot be played just ends.
+- a melody that cannot be played ends.
 
-The link turns it off with `own_sounds=off` (preset field `own_sounds`, missing means on; `ViewSettings.ownSounds`, a checkbox in the view chooser's sound section).
+The link turns it off with `own_sounds=off` (preset field `own_sounds`, missing means on; `ViewSettings.ownSounds`, a checkbox in the sound section of **Set up a display**).
 
 Only the fanfare of the winner screen is replaced; a heat's end and every other tone stay.
 
@@ -283,7 +284,7 @@ A preset stores the settings of a race view in the service so a display opens it
 
 - `presets.rs` in the store (settings kept as opaque JSON; the service never reads or converts them).
 - `preset_api.rs` under `/api/presets`:
-  - creating, changing and deleting for race control and admins;
+  - creating, changing and deleting for race control and administrators;
   - listing them and `GET /api/presets/{slug}` are public, both in `PUBLIC_READS`, since the view chooser lists them without a login and a preset holds nothing secret;
   - `in_menu` beside the settings, a column of `view_presets` (0 for presets saved before it): whether the side menu lists the preset. A write without it leaves it as it is (`Database::set_preset_in_menu` only when the body has it); a new preset is not listed.
 - Every change through the API calls `PresetState.changed`, which is `App::presets_changed`: it raises the revision of the presets and sends the status, which carries it as `presets_revision`. Like the views' it starts at the time of the start in milliseconds, so compare it for being different; `App::restore` raises it too. It is a revision of its own, not `views_revision`, since a new revision of the views mounts a layout shown anew on every display.
@@ -291,17 +292,27 @@ A preset stores the settings of a race view in the service so a display opens it
 
 ### The stored form
 
-`presetSettings` writes the settings with snake-case fields (`design`, `lanes` from 0, `mode`, `theme`, `language`, `sound`, `say`, `tones`, `speed`, `winner`, `start_lights`, `track_logo` (whether the one logo shows, [views.md](views.md#the-logo); named from when it was the track's logo alone), `own_sounds`, `slideshow`, `rain`, `ghost`), and `options`, the view's own settings, only when there are any to write ([views.md](views.md#own-settings-in-links-and-presets)): a preset of a view without them is stored as before. `viewFromPreset` reads them back, giving a missing or broken value its default and ignoring unknown fields; a preset without `options` has none. `design` is the view's id (`slotpilot-tv`); a preset saved before the ids had the prefix names it by its older name (`tv`), which is read as the id (`resolveViewId`) and written as the id on the next save; an unknown one gives the first view, one that may be a package's waits for the views of packages ([views.md](views.md#waiting-for-packages)). `mode` is the colour scheme (`light`, `dark` or `null`), `theme` the display's own theme (an id, `standard`, or `null` for the installation's).
+`presetSettings` writes the settings with snake-case fields:
+
+- `design`, `lanes` from 0, `mode`, `theme`, `language`, `sound`, `say`, `tones`, `speed`, `winner`, `start_lights`, `own_sounds`, `slideshow`, `rain`, `ghost`;
+- `track_logo`: whether the one logo shows ([views.md](views.md#the-logo)), named from when it was the track's logo alone;
+- `options`, the view's own settings, only when there are any to write ([views.md](views.md#own-settings-in-links-and-presets)): a preset of a view without them is stored as before.
+
+`viewFromPreset` reads them back, giving a missing or broken value its default and ignoring unknown fields; a preset without `options` has none. What the fields hold:
+
+- `design` is the view's id (`slotpilot-tv`). A preset saved before the ids had the prefix names it by its older name (`tv`), which is read as the id (`resolveViewId`) and written as the id on the next save. An unknown one gives the first view; one that may be a package's waits for the views of packages ([views.md](views.md#waiting-for-packages)).
+- `mode` is the colour scheme (`light`, `dark` or `null`).
+- `theme` is the display's own theme (an id, `standard`, or `null` for the installation's).
 
 Presets saved before themes held the colour scheme in `theme`. Reading is the migration: without a valid `mode`, a `theme` of `light` or `dark` becomes the `mode` and the preset has no theme of its own (`route.test.ts` holds it). Nothing is rewritten in the database; the next save from the chooser writes the new form. An older SlotPilot reads a preset saved in the new form without its colour scheme and ignores its theme.
 
 ### View chooser
 
-The view chooser (`ui/src/views/ViewChooser.svelte`) is a page of the app with the side menu like any other (`/view`, in the menu's public section below the race), not a race view. It has two tabs (`ui/src/lib/views/chooser.ts`).
+The view chooser (`ui/src/views/ViewChooser.svelte`, the page **Set up a display** with the tabs **Presets** and **Set up a view**) is a page of the app with the side menu like any other (`/view`, in the menu's public section below the race), not a race view. It has two tabs (`ui/src/lib/views/chooser.ts`).
 
-The presets tab is shown first unless there are none or they cannot be loaded. Each row has open, QR code, and with `manage_presets`:
+The **Presets** tab is shown first unless there are none or they cannot be loaded. Each row has open, QR code, and with `manage_presets`:
 
-- show in menu, a checkbox (`label.check`) that writes `in_menu` at once and loads the presets again;
+- **Show in menu**, a checkbox (`label.check`) that writes `in_menu` at once and loads the presets again;
 - edit, which loads it into the other tab to change and save again;
 - rename, which keeps its settings;
 - delete.
@@ -326,7 +337,15 @@ Setting up a view goes in numbered sections:
    - others chaos and bracket;
    - own layouts (`own`): the layouts of packages, in the order of the directory, a group shown only while there are any.
 
-   `DesignTiles.svelte` shows them as radio buttons, named by their entries (`names.tile`, `names.note`), with a sketch of each view drawn in the page's colours: a view built in by `DesignPreview.svelte` (by the view's id), a layout by `LayoutSketch.svelte` from its entry's `layoutPackage`. A layout's sketch is no live preview: `layoutSketch(layout, variant)` (`ui/src/lib/blockLayouts/sketch.ts`) places each block of the variant (the wide one on a tile; a missing variant falls back as on a screen, to `tall`, then `wide`) as a rectangle on the grid, with the padding and gaps, in a box whose longer side is 160 like the other sketches, every row and column an equal share (also those sized by their content, which only the drawn blocks know). Each rectangle has the colour of its block's group in the editor's palette (`race`, `times`, `extras`, `design`, `commands`, `plugin`, mixed from the theme's colours), a type no block has a dashed outline. A link that names no view starts on `defaultView()`, the TV big screen; a view without lanes shows its entry's `hint` below the tiles.
+   `DesignTiles.svelte` shows them as radio buttons, named by their entries (`names.tile`, `names.note`), with a sketch of each view drawn in the page's colours: a view built in by `DesignPreview.svelte` (by the view's id), a layout by `LayoutSketch.svelte` from its entry's `layoutPackage`.
+
+   A layout's sketch is no live preview: `layoutSketch(layout, variant)` (`ui/src/lib/blockLayouts/sketch.ts`) places each block of the variant as a rectangle on the grid:
+   - the wide variant on a tile; a missing variant falls back as on a screen, to `tall`, then `wide`;
+   - with the padding and gaps, in a box whose longer side is 160 px like the other sketches;
+   - every row and column an equal share (also those sized by their content, which only the drawn blocks know);
+   - each rectangle in the colour of its block's group in the editor's palette (`race`, `times`, `extras`, `design`, `commands`, `plugin`, mixed from the theme's colours); a type no block has gets a dashed outline.
+
+   A link that names no view starts on `defaultView()`, the TV big screen; a view without lanes shows its entry's `hint` below the tiles.
 2. The lanes.
 3. The display options (colour scheme, theme, language, speeds and the switches the design has). The theme offers "As set: <name>" (`null`, the installation's display theme by `appearance.name('display')`), Standard, then the built-in and the own themes without a problem from `GET /api/themes` (`themeChoices`); a chosen theme that is missing or has a problem stays chosen, marked missing, with a warning.
 4. The sound (`SoundSettings.svelte`):
@@ -346,7 +365,7 @@ Beside the sections are the actions (`ChooserActions.svelte`, a sticky column at
 
 A preset loaded for editing or just saved is updated directly (keeping its name) or saved again as a new one, and its own link and QR code show.
 
-Every QR code there is a button that opens `ui/src/QrDialog.svelte`: the code over the whole page as large as the window allows with the name and address below (closed by a click, Escape or its close button).
+Every QR code there is a button that opens `ui/src/QrDialog.svelte`: the code over the whole page as large as the window allows with the name and address below (closed by a click, **Esc** or its close button).
 
 `/api/qr` is SVG, so it stays sharp at any size.
 
@@ -372,7 +391,15 @@ A view's link with `preview=1` shows it as a preview in a frame, which acts on n
 
 A view's link with `replay=<result id>` replays that result on this display alone, `replay=0` the sample race built into the service, at `replay_at` and `replay_paused=on` to show one of its scenes ([results.md](results.md#the-sample-race)).
 
-`mode=dark|light` is the colour scheme; without it a view takes this browser's. `theme=<id>` is the display's own theme ([extensions.md](extensions.md#a-views-own-theme)): `standard` for the standard, any other id a theme's; without it the view shows the theme the installation set for the display, and so does a link whose theme is missing, has a problem or is no id at all. An old link's `theme=dark|light` is not recognised: it names a theme `dark` that cannot exist (`light` and `dark` are reserved ids), so the view shows the installation's theme in this browser's colour scheme. Before mounting, `main.ts` names the page's area (a view and a preset are the display, every other page the interface) and its colour scheme on `<html>` ([extensions.md](extensions.md#naming-the-area)).
+`mode=dark|light` is the colour scheme; without it a view takes this browser's.
+
+`theme=<id>` is the display's own theme ([extensions.md](extensions.md#a-views-own-theme)):
+
+- `standard` for the standard, any other id a theme's;
+- without it the view shows the theme the installation set for the display, and so does a link whose theme is missing, has a problem or is no id at all;
+- an old link's `theme=dark|light` is not recognised: it names a theme `dark` that cannot exist (`light` and `dark` are reserved ids), so the view shows the installation's theme in this browser's colour scheme.
+
+Before mounting, `main.ts` names the page's area (a view and a preset are the display, every other page the interface) and its colour scheme on `<html>` ([extensions.md](extensions.md#naming-the-area)).
 
 Views live in `ui/src/views/`, their logic in `ui/src/lib/views/`. The frame of every view, `ViewPage.svelte`, picks the screen it shows by `shownScreen` (`ui/src/lib/views/host.ts`: the view, or the lane choice, a result screen, the slide show or a message) and mounts the view through its interface in `ViewHost.svelte`, the designs built in by the adapter in `ui/src/views/builtinViews.ts`, the phone, the chaos button and the bracket with their commands from what only built-in views get (`BuiltinViewApi.commands`, [views.md](views.md#the-view-interface)); a view that fails to mount leaves the message "This view cannot be shown." ([views.md](views.md#what-the-frame-keeps), [Mounting](views.md#mounting)).
 
@@ -419,7 +446,7 @@ Every design reads the theme's fonts, the leader's colour and the page backgroun
 
 - `columns` (made of blocks: `views/blocks/CockpitColumns.svelte` and `TrackPower.svelte`; see [views.md](views.md#the-cockpit-in-columns-made-of-blocks)) shows the cockpit's values in one column per lane side by side, with the recent laps newest first and the track power once in a bar below.
   - It uses the cockpit's helpers and cards (`DriverCards.svelte`, `LapCompare.svelte`; the view sets their sizes through CSS variables).
-- The `sport` dials (made of blocks: `views/blocks/SportHeader.svelte` and `SportDials.svelte`; see [views.md](views.md#the-sport-dials-made-of-blocks)) share one lap time scale around the fastest lap (`ui/src/lib/views/sport.ts`, SVG helpers in `dial.ts`).
+- The `sport` gauges (made of blocks: `views/blocks/SportHeader.svelte` and `SportDials.svelte`; see [views.md](views.md#the-sports-gauges-made-of-blocks)) share one lap time scale around the fastest lap (`ui/src/lib/views/sport.ts`, SVG helpers in `dial.ts`).
   - They place the fuel gauge and the lap count by the card's shape (container queries: beside the dial, in the corners below it, or in a row under it).
 - The `tower` works out its columns in draft pixels from the shape of its board's area, in the tower the window (`tower.ts`, `towerColumns`; the block `tower-list`, [views.md](views.md#the-timing-tower-made-of-blocks)):
   - the driver's name keeps a least width;
@@ -447,12 +474,16 @@ Every design reads the theme's fonts, the leader's colour and the page backgroun
 
 A marshal's phone must say when a press would do nothing. The chaos button and the phone view (`warnsOfLostConnection`) therefore warn when the page loses its connection; the rules are in `ui/src/lib/views/connectionAlarm.ts` (`ConnectionAlarm`, tested with fake timers), `ViewPage.svelte` wires them.
 
-- **When it starts.** `Connection.connected` is false from the moment the page declares the connection lost: a socket that closed, or 6 s without a word from the service (see `architecture.md`, "Dead connections"). The warning starts once that has lasted 2 s without a break (`WARN_AFTER_MS`), counted from when the connection went (or from when the design began to watch, e.g. on the page's start), not from each reconnect attempt. The gap of a new socket after a login, or a reconnect right after a short stall, raises none.
+- **When it starts.** `Connection.connected` is false from the moment the page declares the connection lost: a socket that closed, or 6 s without a word from the service ([architecture.md](architecture.md#dead-connections)). The warning starts once that has lasted 2 s without a break (`WARN_AFTER_MS`), counted from when the connection went (or from when the design began to watch, e.g. on the page's start), not from each reconnect attempt. The gap of a new socket after a login, or a reconnect right after a short stall, raises none.
 - **What it does.** The whole screen turns red with "No connection" and what does not work (`LostWarning.svelte`, z-index 13: over the view, its buttons and the lost connection's notice, below the menu). The chaos button is also inactive then (`chaosButton(…, lost)`), also for keys.
 - **The alarm.** While the warning shows and it is to be heard, an alarm tone (a high-low siren, `alertTone('lost')` in `tones.ts`) plays and the phone vibrates three long pulses (`ALARM_VIBRATION`), at once and every 5 s (`ALARM_REPEAT_MS`) until the connection is back. It ignores the display's sound settings: it is a warning, and the chaos button has none.
 - **When it is to be heard** (`alarmAudible`): on the chaos button always, whatever the race does, since it is a device of its own and the marshal must know before the next run; on the phone view only while a run is under way as last heard of: running, paused, or the start lights counting down. Between runs the phone's warning is only seen.
 - **When it ends.** With the connection back the red screen goes; if the alarm sounded during the loss, a short rising tone (`alertTone('restored')`) and a short vibration (`RESTORED_VIBRATION`) say so. A design that stops watching (switched to another) ends it quietly.
-- **Arming.** Browsers let a page sound and vibrate only after a touch (and the Vibration API needs one, iPhones have none at all: there tone and screen only). The chaos button therefore opens with a full-screen "Tap to arm" (`ArmScreen.svelte`, over everything, the menu too); its tap (taken on `click`, so nothing below gets the rest of the touch) unlocks the audio (`unlockAudio`), plays a short soft tone and vibrates briefly, and never calls chaos. It covers race control's command buttons as well, so the page behaves the same for everyone: one tap, then everything works as before (the command buttons keep their own 3 s lock when they appear). On the other designs the first touch or key anywhere unlocks silently; until then the phone's warning is visual only. Arming lasts for the page's life (also when another design is chosen); a reload asks again.
+- **Arming.** Browsers let a page sound and vibrate only after a touch (and the Vibration API needs one; some phones' browsers have no Vibration API at all: there tone and screen only).
+  - The chaos button therefore opens with a full-screen "Tap to arm" (`ArmScreen.svelte`, over everything, the menu too). Its tap (taken on `click`, so nothing below gets the rest of the touch) unlocks the audio (`unlockAudio`), plays a short soft tone and vibrates briefly, and never calls chaos.
+  - It covers race control's command buttons as well, so the page behaves the same for everyone: one tap, then everything works as before (the command buttons keep their own 3 s lock when they appear).
+  - On the other designs the first touch or key anywhere unlocks silently; until then the phone's warning is visual only.
+  - Arming lasts for the page's life (also when another design is chosen); a reload asks again.
 - **Limits.** A locked screen or a page in the background cannot warn (browsers freeze its timers and stop its sound), which is why the chaos button keeps the screen on. Commands pressed in the 2 s before the warning are dropped as before, with the lost connection's notice.
 
 ### Speeds
@@ -516,7 +547,7 @@ The arrow keys left/right and swipes step through the designs in a circle (`step
 
 ## Race control's command buttons
 
-Race control starts, pauses, resumes and ends runs with the same buttons on the race page, over the race views, on the chaos button's screen and in a block of a layout of one's own.
+Race control starts, pauses, resumes and ends runs with the same buttons on the race page, over the race views, on the chaos button's screen and in a block of a layout.
 
 `ui/src/RaceCommands.svelte` (which commands, what holds them back, the question before ending or discarding: `ui/src/lib/raceControl.ts` on `commands.ts`) stands in three places:
 
@@ -528,23 +559,23 @@ Race control starts, pauses, resumes and ends runs with the same buttons on the 
 - **`chaos`:** it takes the chaos button's place (`ui/src/views/ChaosCommands.svelte`, one button below the other, two columns on a phone on its side) while nothing runs.
   - Not during a run or any countdown, nor while a chaos switch is on (`showsRaceCommands`).
   - There everything, also the link to a run to recover, is locked for 3 seconds whenever it appears, so that hasty taps on chaos do not hit e.g. resume (`lockCommands` in `ui/src/lib/views/chaos.ts`; the component is made anew each time, so no snapshot begins the lock again).
-- **Layouts of one's own:** a layout with the block `race-control` in every variant has the buttons in that block (`RaceControlBlock.svelte`), at any time while race control is logged in, also during a run, and never over the layout; one with the phone or the chaos button in every variant has them as those views do; any other layout has them over it as the TV big screen. The blocks give commands only as the login allows ([views.md](views.md#the-blocks-of-commands)).
+- **Layouts:** a layout with the block `race-control` in every variant has the buttons in that block (`RaceControlBlock.svelte`), at any time while race control is logged in, also during a run, and never over the layout; one with the phone or the chaos button in every variant has them as those views do; any other layout has them over it as the TV big screen. The blocks give commands only as the login allows ([views.md](views.md#the-blocks-of-commands)).
 
 In the views it says beside the buttons what the race page says in notices (why a start is held back, a command refused).
 
 While a run waits to be recovered, it links to the race page instead of offering a start, which would throw that run away.
 
-Race control's shortcuts Enter, space and Escape work in the views too, also during a run (`keyCommand`), but not on `chaos` nor on a layout that has race control's buttons in place of its chaos button; while a display still asks about its sound only a pause does.
+Race control's shortcuts **Enter**, **Space** and **Esc** work in the views too, also during a run (`keyCommand`), but not on `chaos` nor on a layout that has race control's buttons in place of its chaos button; while a display still asks about its sound only a pause does.
 
 ### Keys on the race page
 
 Race control's shortcuts (`ui/src/lib/shortcuts.ts`):
 
 | Key | Does |
-| --- | --- |
-| Enter | start, next run or heat |
-| space | pause and resume |
-| Escape | pause, as chaos |
+|---|---|
+| **Enter** | start, next run or heat |
+| **Space** | pause and resume |
+| **Esc** | pause, as chaos |
 | `?` | the list of shortcuts |
 
 Ending, discarding and restarting deliberately have none.
@@ -552,11 +583,11 @@ Ending, discarding and restarting deliberately have none.
 Logged in, the keyboard also plays the simulator (`ui/src/lib/simkeys.ts`; which key does what on race control's page: `SimKeys.keyDown` and `keyUp`):
 
 | Keys | Do |
-| --- | --- |
+|---|---|
 | 1 to 8 | simulate a pass of that lane; holding the key keeps the car on the sensor, e.g. to refuel |
 | The top letter row from Q (`KeyQ` to `KeyI` by position, so Q W E R T Z U I on a German keyboard; `sectorKey`) | pass that lane's next timing point in turn (`sim_sector`); on a lane with a speed trap of sensors also a trap, which takes 60 to 140 ms |
-| Alt with a digit | hold the car at that lane's refuel sensor or in its refuel zone: pressing is the entry, releasing the exit; nothing on lanes that refuel at start/finish or not at all |
-| Shift with a digit | press that lane's chaos button, Shift+0 one without a lane (`chaosKey`) |
+| **Alt** with a digit | hold the car at that lane's refuel sensor or in its refuel zone: pressing is the entry, releasing the exit; nothing on lanes that refuel at start/finish or not at all |
+| **Shift** with a digit | press that lane's chaos button, **Shift** + **0** one without a lane (`chaosKey`) |
 
 ### Start lights that stay dark
 
@@ -565,17 +596,19 @@ A start light at the track shows only the start modes of its type and the green 
 - `howShown(light, mode)` is the rule: `shown`, `partly` or `dark`. A light of another type is dark. Of the right type, it shows the mode whole when the lamps the mode needs are wired, in part when only some lamps the mode lights are, and stays dark when none is (`NEEDS`):
 
   | Start mode | Light type | Shown whole with | In part with any of |
-  | --- | --- | --- | --- |
-  | Formula 1 | Formula 1 lights | any red (fewer reds count down on those there and start with lights out) | the green |
-  | Traffic light | traffic light | red, yellow and green | red, yellow, green |
-  | Drag Sportsman | drag tree | ambers 1 to 3 and green | an amber, green |
-  | Drag Pro | drag tree | any amber (all come on together) and green | an amber, green |
-  | Race control, Le Mans | any | green | none: dark without green |
+  |---|---|---|---|
+  | **Formula 1** | **Formula 1 lights** | any red (fewer reds count down on those there and start with lights out) | the green |
+  | **Traffic light** | **Traffic light** | red, yellow and green | red, yellow, green |
+  | **Drag tree Sportsman** | **Drag tree** | ambers 1 to 3 and green | an amber, green |
+  | **Drag tree Pro** | **Drag tree** | any amber (all come on together) and green | an amber, green |
+  | **Start by race control**, **Le Mans start** | any | green | none: dark without green |
 
   A drag tree's red shows only a false start, so it counts for neither. A light shown in part is named as such rather than as shown or dark: it shows something of the start, but not all.
 - `hardwareLights` numbers the lights over all devices as the track profile editor does, and `splitLights` parts them into those that show a mode, those that show it in part and those that stay dark.
 - **Race profile editor:** below each occasion's start mode a hint names the lights that show it, those that show it in part and those that stay dark (`modeHint`, "Shown by: start light 1 (Formula 1 lights, Due). Shown in part, as lamps are not wired: … Stays dark: …"); none for no start mode or a track without start lights.
-- **Race page:** before a race or heat, a qualifying run or a mini race (in setup and between runs, not while the lights count down; `nextStartOccasion`) race control sees a notice of the lights that stay dark at that start and of those that show it only in part (`darkLightsNotice`). The start mode comes from the race profile, which `App.svelte` reads for it (`GET /api/races/{id}`, again on every page change, as it may just have been edited; `nextStartMode` reads the occasion as files of every version have it), or for a mini race from the status's `mini.start_lights` (F1). Nothing shows while the profile is not read, nor in practice or before resuming.
+- **Race page:** before a race or heat, a qualifying run or a mini race (in setup and between runs, not while the lights count down; `nextStartOccasion`) race control sees a notice of the lights that stay dark at that start and of those that show it only in part (`darkLightsNotice`).
+  - The start mode comes from the race profile, which `App.svelte` reads for it (`GET /api/races/{id}`, again on every page change, as it may just have been edited; `nextStartMode` reads the occasion as files of every version have it), or for a mini race from the status's `mini.start_lights` (F1).
+  - Nothing shows while the profile is not read, nor in practice or before resuming.
 
 ## List pages
 
@@ -583,16 +616,29 @@ List pages, forms, editors, settings pages, notices and dialogs each have one co
 
 ### Tables
 
-List pages (results, records, statistics, series, drivers, cars, race and track profiles, users, API tokens, OSRP devices, the event log, the analysis, and the events and voices of the speech output) use the whole width (`isWidePage` in `menu.ts`; other pages keep `main`'s readable width) and one table component, `ui/src/DataTable.svelte`:
+List pages (results, records, statistics, series, race evenings, the event log, the analysis, drivers, teams, cars, race and track profiles, the race control log, users, API tokens, the extensions page, OSRP devices, and the events and voices of the speech output) use the whole width (`isWidePage` in `menu.ts`; other pages keep `main`'s readable width) and one table component, `ui/src/DataTable.svelte`:
 
 - columns as `Column`s (sort value, search text, numeric);
 - a search over all columns and headings that sort, with the logic in `ui/src/lib/table.ts`;
 - the page passes its buttons (new, export, import) as `toolbar` and renders cells in a `cell` snippet;
 - `loading` says the rows are still being loaded.
-- `rowOpen` makes the whole row open what it lists: a click anywhere on the row calls it (`opensRow` in `table.ts`), but not one on a link, button, field or label in the row, which keep their own click, nor one with another mouse button or a key held, nor one that ends selecting text. Such rows have the class `opens`, whose pointer `app.css` sets once for all tables (the hover background is every row's). The row gets no tab stop and no key handler: the keyboard and the middle button use the link in one of its cells (or, for an editor, its edit button), so a page passes `rowOpen` only where a row has one. It is used by the results, race evenings (and their templates, for those who may edit them), series, records (the run's analysis), statistics (drivers, teams, cars), drivers and cars, teams, track and race profiles (the editor), the OSRP devices (the device's page) and the themes tab (the theme's preview beside the list, with the eye in the row for the keyboard). Tables whose rows have no single place to open (users, API tokens, logs, speech settings, voices) or whose tabs have a preview of their own (certificates, layouts, plugins) have none.
+- `rowOpen` makes the whole row open what it lists:
+  - a click anywhere on the row calls it (`opensRow` in `table.ts`), but not one on a link, button, field or label in the row, which keep their own click, nor one with another mouse button or a key held, nor one that ends selecting text;
+  - such rows have the class `opens`, whose pointer `app.css` sets once for all tables (the hover background is every row's);
+  - the row gets no tab stop and no key handler: the keyboard and the middle button use the link in one of its cells (or, for an editor, its edit button), so a page passes `rowOpen` only where a row has one;
+  - it is used by the results, race evenings (and their templates, for those who may edit them), series, records (the run's analysis), statistics (drivers, teams, cars), drivers and cars, teams, track and race profiles (the editor), the OSRP devices (the device's page), the themes tab (the theme's preview beside the list, with the eye in the row for the keyboard) and the Installed tab (the package's details);
+  - tables whose rows have no single place to open (users, API tokens, logs, speech settings, voices) or whose tabs have a preview of their own (certificates, layouts, plugins) have none.
 
 - Anything still loading says `state.loading` in a `.muted` paragraph with `role="status"`.
-- Every other table uses the same look: put it in a `.table-frame` (`app.css`; `compact` for long lists, `fit` for narrow tables, `whole-fields` where its cells hold selects with short choices or text fields for names, which then never get squeezed: a form's field is as wide as its cell, and a width in percent lets the table squeeze the column below the text; a select keeps the width of its longest choice, a text field right in a cell at least `9.5em`, which still leaves the track profile's device table whole beside the side menu at 1280 px, as its Connection column holds the kind with the connection below it; up to 640 px, where the table scrolls anyway, such a text field grows to its whole value with `field-sizing: content`, so a long name is never cut off on a phone). A second line below a cell's value (a device's connection below its kind) is a `.cell-detail`: smaller and muted, and it breaks anywhere, so a long address wraps instead of widening the table. The track profile's lane table instead sizes its selects to the choice made (`field-sizing`), as its longest choices would make it needlessly wide.
+- Every other table sits in a `.table-frame` (`app.css`), with these modifiers:
+  - `compact` for long lists;
+  - `fit` for narrow tables;
+  - `whole-fields` where its cells hold selects with short choices or text fields for names, which then never get squeezed: a form's field is as wide as its cell, and a width in percent lets the table squeeze the column below the text:
+    - a select keeps the width of its longest choice;
+    - a text field right in a cell is at least `9.5em`, which still leaves the track profile's device table whole beside the side menu at 1280 px, as its Connection column holds the kind with the connection below it;
+    - up to 640 px, where the table scrolls anyway, such a text field grows to its whole value with `field-sizing: content`, so a long name is never cut off on a phone.
+- A second line below a cell's value (a device's connection below its kind) is a `.cell-detail`: smaller and muted, and it breaks anywhere, so a long address wraps instead of widening the table.
+- The track profile's lane table instead sizes its selects to the choice made (`field-sizing`), as its longest choices would make it needlessly wide.
 - Every tab list is `ui/src/Tabs.svelte` (keys in `ui/src/lib/tabs.ts`).
 
 ### Global building blocks
@@ -641,11 +687,11 @@ The outcome of something the user did (saved, deleted, imported, tested, failed)
 
 Every dialog is `ui/src/Modal.svelte` (`showModal`; the global `dialog.modal` look, 440 px, an h2 `title` or a `label`):
 
-- Escape closes it and stops there, so it is no race control shortcut.
+- **Esc** closes it and stops there, so it is no race control shortcut.
 - The focus moves into it (`initialFocus` or the browser's first control) and back where it was once it closes or its component goes away (`focusReturn` in `ui/src/lib/modal.ts`).
 - Buttons go last in `.buttons`, Cancel first, the primary one last.
 
-It is used for the questions, the preset name, the voice download, the list of shortcuts, and the QR code in its own full-screen look (`kind`).
+It is used for the questions, the package choice, the approval of a package's plugins, the preset name, the voice download, the list of shortcuts, and the QR code in its own full-screen look (`kind`).
 
 ### Questions and deleting
 
@@ -662,7 +708,7 @@ Deleting something stored always asks, with `confirmDelete(t, name, consequence)
 
 ### Settings pages
 
-A settings page is `ui/src/SettingsForm.svelte` (login, network, browser, result, slide show and speech output settings, the command log's retention as a part of its page, `sub`):
+A settings page is `ui/src/SettingsForm.svelte` (login, network, browser, result, slide show and speech output settings, the automatic backups and the sign-up desk; the race control log's retention as a part of its page, `sub`):
 
 - the heading with an optional help button;
 - `load` once with "Loading …" until it is done;
@@ -711,8 +757,12 @@ Editors open under a path of their own: `/<page>/new` and `/<page>/<id>/<action>
 - `edit`;
 - `copy` for profiles;
 - `password` for users;
-- `view` for a saved result, whose page has no `new`;
-- `manage` for an OSRP device, also without `new`.
+- `view` for a saved result, a series and a race evening;
+- `certificates` for those three;
+- `manage` for an OSRP device;
+- `driver`, `car` and `team` for the statistics' detail pages.
+
+Results, OSRP devices and statistics have no `new`.
 
 The action comes last, since ids may have a dot. Paths are read by `placeFromPath` and built by `pageUrl(page, editor, tab)` in `menu.ts`.
 
@@ -742,10 +792,10 @@ An explanation of a field, checkbox, section or column is a help button beside i
 How it opens:
 
 - Its text shows while the mouse is over it or the keyboard's focus is on it.
-- A click or tap keeps it open until the next click, a click elsewhere or Escape.
+- A click or tap keeps it open until the next click, a click elsewhere or **Esc**.
 - It opens one at a time, in the top layer and inside the window, so tables' scrolling frames never clip it.
 
-Never put it inside a `<label>`:
+It never sits inside a `<label>`:
 
 - beside a checkbox's label both go in a `.with-help` row;
 - beside a field's label the field becomes `.labelled` with a `<label for>` in a `.with-help` row;
@@ -767,7 +817,7 @@ Tooltips (`title`) only name things (icon buttons, sorting, marks), say what a c
 The handbook (`/docs/`) is linked in one place, `ui/src/lib/help.ts`:
 
 - `handbookPages` maps every page of the app (`Page` in `menu.ts`) and the setup page (`HelpPlace`) to a handbook page (`<path of its .md in docs/user/src/>.html`, the closest chapter where none fits better).
-  - Where the handbook page covers more than that place, the link is `<path>.html#<anchor>` and opens the section about it (16 places do, e.g. `log` → `race-control/results-and-analysis.html#event-log-of-a-run`).
+  - Where the handbook page covers more than that place, the link is `<path>.html#<anchor>` and opens the section about it (several do, e.g. `log` → `race-control/results-and-analysis.html#event-log-of-a-run`).
 - `handbookUrl` builds the link.
 - `help.test.ts` holds it:
   - to every route kind of `parseRoute` (none for race views, presets and the guests' sign-up page);
@@ -816,7 +866,7 @@ Swagger UI is embedded files, no crate linked with the service, so `build.rs` ad
 - it finds the `utoipa-swagger-ui-vendored` crate that `utoipa-swagger-ui` builds with, reads `LICENSE` and `NOTICE` and the version from the ZIP in it;
 - it adds the notices of the JavaScript libraries bundled in Swagger UI.
   - These are missing from that ZIP, so they are checked in under `crates/slotpilot-server/third-party/swagger-ui/` from the npm package `swagger-ui-dist` of the same version, with that version in `VERSION`.
-  - The build stops when the embedded Swagger UI is of another version, so after an update take both `*.LICENSE.txt` files of the new version.
+  - The build stops when the embedded Swagger UI is of another version, so an update of it needs both `*.LICENSE.txt` files of the new version.
 
 It also writes all of them to `OUT_DIR/third-party/`, from where `packaging/build.sh` (which reads the build script's `out_dir` from `cargo build --message-format=json-render-diagnostics`) copies them into the packages' `third-party/`.
 
@@ -829,7 +879,7 @@ The handbook's files from mdBook (its theme, highlight.js, elasticlunr, mark.js,
   - the README there says where each text comes from;
 - `build.rs` reads them (`handbook_packages`) and writes them to `OUT_DIR/third-party/` as `handbook-<file>`;
 - `packaging/check-mdbook.sh` stops when the `mdbook` that builds the book is of another version than the entry `mdbook`.
-  - So after an update check what the new version copies into the book and renew both (and the version in the workflows).
+  - So an update of mdBook needs a check of what the new version copies into the book, and both renewed (and the version in the workflows).
 
 ### UI licences
 
@@ -839,21 +889,37 @@ Without a build (as with `pnpm dev`) that part shows no list.
 
 ## Extensions page
 
-The extensions page (`/extensions`, `ui/src/ExtensionsPage.svelte`) is for administrators (`manage_settings`), in the Admin section's group appearance and output. Its logic is in `ui/src/lib/extensions.ts`; the service's side is in [extensions.md](extensions.md#the-http-api).
+The extensions page (`/extensions`, `ui/src/ExtensionsPage.svelte`) is for administrators (`manage_settings`): **Admin** → **Appearance & output** → **Extensions**. Its logic is in `ui/src/lib/extensions.ts`; the service's side is in [extensions.md](extensions.md#the-http-api).
 
 - **Upload** of a package as a ZIP (`FilePicker` in the toolbar of the Installed tab): `uploadPackage` sends it without `replace`, and on `extension_exists` asks (`confirmDialog`) before sending it again with `replace`. A package with plugins added or replaced is offered to be approved (`offerApproval`, see "Approving the plugins of a package" below); the notice says whether they run.
 - **Refusals** are readable: `extensionErrorText` adds to the code's text the reason (`extensions.reason.<reason>`, one text per reason the service names, `PROBLEM_REASONS`, which fails to compile when the API's list has one more), the file and the value, and for a refused choice the area. A reason this UI does not know shows the code's text alone, a problem in a list the service's English `detail`. The same texts (`problemText`) say why a listed package or theme is not loaded.
 - **Ids.** Every list names parts by `<package>/<part>`. Export and delete go by package and are on the Installed tab only, as does removing a part; the tabs of the kinds choose, edit, copy, make and switch parts. Editing is offered for parts of packages made with the editors (`own`), copying for every part without a problem.
-- **Packages of one's own.** Whatever makes a theme, a layout or a certificate design (Save of a new one or a copy in an editor, the layouts tab's New, Copy and templates, **Copy as own design**) first asks where it goes: `choosePackage(t, name, packages)` (`ui/src/lib/packageChoice.ts`) mounts `ui/src/PackageDialog.svelte` on the app's dialog with **Into a new package** (a name field, at first the part's name) and **Into a package made here** (a select of `ownPackages(extensions)`: `own` and without a problem, by name; off with a hint when there is none). It answers the `PackageTarget` the service takes (`packageTarget`: `{name}` or `{id}`), `null` on Cancel, which makes nothing. The page passes the packages to the tabs and editors (`packages`). An editor asks on every Save until the part is made, so a refused choice can be changed. A part made in a package that has others: its files are moved off the paths the package has (`lib/packageFiles.ts`): `filesMade` takes the renames of a copy's files (`pathRenames` of the paths the source named and the part names now, in the same order), moves files chosen in the editor off the paths of the part and of `other_files` (`freeName`), and `withPaths` writes the new paths into the draft (`draftMade` of the layout and certificate editors); the editors' `freePath` keeps clear of `others` (the detail's `other_files`) too.
-- **Tabs** (`Tabs.svelte`) in the path: first `installed` (`ui/src/InstalledTab.svelte`, the packages, below), which `/extensions` opens, then one per kind of part this version loads: `themes` (`ui/src/ThemesTab.svelte`), `certificates` (`ui/src/CertificatesTab.svelte`), `layouts` (`ui/src/LayoutsTab.svelte`) and `plugins` (`ui/src/PluginsTab.svelte`). `installed` and `plugins` have no forms in their path (`tabsWithoutNew`, empty `tabActions`). The page loads the lists of all at once (`GET /api/extensions`, `GET /api/themes`, `GET /api/appearance`, `GET /api/certificate-designs`, `GET /api/settings/certificates`, the design certificates are printed with, the layouts with their layouts, `loadLayouts`, and `GET /api/plugins`) and again after every change.
+- **Packages of one's own.** Whatever makes a theme, a layout or a certificate design first asks where it goes: Save of a new one or a copy in an editor, the layouts tab's New, Copy and templates, and **Copy as own design**.
+  - `choosePackage(t, name, packages)` (`ui/src/lib/packageChoice.ts`) mounts `ui/src/PackageDialog.svelte` on the app's dialog with **Into a new package** (a name field, at first the part's name) and **Into a package made here** (a select of `ownPackages(extensions)`: `own` and without a problem, by name; off with a hint when there is none).
+  - It answers the `PackageTarget` the service takes (`packageTarget`: `{name}` or `{id}`), `null` on Cancel, which makes nothing.
+  - The page passes the packages to the tabs and editors (`packages`). An editor asks on every Save until the part is made, so a refused choice can be changed.
+  - A part made in a package that has others gets its files moved off the paths the package has (`lib/packageFiles.ts`): `filesMade` takes the renames of a copy's files (`pathRenames` of the paths the source named and the part names now, in the same order) and moves files chosen in the editor off the paths of the part and of `other_files` (`freeName`); `withPaths` writes the new paths into the draft (`draftMade` of the layout and certificate editors); the editors' `freePath` keeps clear of `others` (the detail's `other_files`) too.
+- **Tabs** (`Tabs.svelte`) are in the path: first `installed` (`ui/src/InstalledTab.svelte`, the packages, below), which `/extensions` opens, then one per kind of part this version loads:
+  - `themes` (`ui/src/ThemesTab.svelte`), `certificates` (`ui/src/CertificatesTab.svelte`), `layouts` (`ui/src/LayoutsTab.svelte`) and `plugins` (`ui/src/PluginsTab.svelte`);
+  - `installed` and `plugins` have no forms in their path (`tabsWithoutNew`, empty `tabActions`).
+- **Loading.** The page loads the lists of all at once, and again after every change: `GET /api/extensions`, `GET /api/themes`, `GET /api/appearance`, `GET /api/certificate-designs`, `GET /api/settings/certificates` (the design certificates are printed with), the layouts with their layouts (`loadLayouts`) and `GET /api/plugins`.
 
 The themes tab (`ui/src/ThemesTab.svelte`, its own logic in `ui/src/lib/themesTab.ts`, tested in `themesTab.test.ts`):
 
-- **Theme per area** is one line at the top, a select per area (no form, no save button): the standard, the built-in themes and those of packages without a problem (`themeChoices`). It shows what applies (`choiceOf`), so a chosen theme that is gone or broken shows as the standard with a warning below it (`unappliedAreas`: `chosen` differs from the theme that applies). A theme picked is saved at once through the page's `change` (`PUT /api/settings/appearance` with `choiceWith(appearance, area, id)`: the other area keeps what applies, the standard sent as `null`, `chosenOf`); a refusal puts the select back.
-- **The list** is a `DataTable` per group (`themeGroups`): **Built in** (the standard first), **Own themes** (packages made with the editor, `own`; shown also when empty, with **New theme** at its head) and **From packages** (uploaded or copied in by hand; only when there are some). Columns: name, **Used for** (a badge per area that has it chosen, `areasUsing`) and the state (the standard as the default, a problem in words, `problemText`). No search; a fixed table layout lines the columns up from one group to the next. A click on a row (`rowOpen`) or its eye opens the preview; the row shown is marked (`picked`).
-- **The preview** sits beside the list (below it under 1100 CSS pixels, scrolled into sight): one `PreviewFrame` ([extensions.md](extensions.md#the-preview-frame)) of the theme clicked, loaded with `GET /api/themes/<id>` (`<package>/<part>`, or a built-in theme's id; the standard without asking), in an area (at first the one that has it chosen, `previewArea`) and a colour scheme (at first the page's); the display on a race view of `replayEntries()` (the views with lanes) at a scene of `GET /api/preview/sample` (loaded at the first preview) or live, the interface on the sample page. Its buttons (`themeActions`): use it for an area that does not show it (as the choice at the top), edit (`mayEdit`: `own`, without a problem), copy (any theme without a problem: the standard, the built-in ones and those of uploaded packages too) and a link that opens the TV big screen with the theme in a new tab (`themeDisplayUrl`, `theme=<id>`). A theme with a problem shows its problem only.
-- Export and delete of a theme's package are not on this tab but on the Installed tab.
-- **The editor** has the paths `/extensions/themes/new`, `/extensions/themes/<id>/edit` and `/extensions/themes/<id>/copy` (`tabActions.themes`, with `new`; a part's id as two parts of the path, `/extensions/themes/club/colours/edit`, `editorPath`, `editorFrom` of `lib/menu.ts`) and takes the page's place, as the forms of other list pages do (see "The theme editor" below).
+- **Theme per area** is one line at the top, a select per area (no form, no save button): the standard, the built-in themes and those of packages without a problem (`themeChoices`).
+  - It shows what applies (`choiceOf`), so a chosen theme that is gone or broken shows as the standard with a warning below it (`unappliedAreas`: `chosen` differs from the theme that applies).
+  - A theme picked is saved at once through the page's `change` (`PUT /api/settings/appearance` with `choiceWith(appearance, area, id)`: the other area keeps what applies, the standard sent as `null`, `chosenOf`); a refusal puts the select back.
+- **The list** is a `DataTable` per group (`themeGroups`):
+  - **Built in** (the standard first);
+  - **Own themes** (packages made with the editor, `own`; shown also when empty, with **New theme** at its head);
+  - **From packages** (uploaded or copied in by hand; only when there are some).
+
+  Columns: name, **Used for** (a badge per area that has it chosen, `areasUsing`) and the state (the standard as the default, a problem in words, `problemText`). No search; a fixed table layout lines the columns up from one group to the next. A click on a row (`rowOpen`) or its eye opens the preview; the row shown is marked (`picked`).
+- **The preview** sits beside the list (below it under 1100 px, scrolled into sight): one `PreviewFrame` ([extensions.md](extensions.md#the-preview-frame)) of the theme clicked, loaded with `GET /api/themes/<id>` (`<package>/<part>`, or a built-in theme's id; the standard without asking).
+  - It shows an area (at first the one that has it chosen, `previewArea`) in a colour scheme (at first the page's): the display on a race view of `replayEntries()` (the views with lanes) at a scene of `GET /api/preview/sample` (loaded at the first preview) or live, the interface on the sample page.
+  - Its buttons (`themeActions`): use it for an area that does not show it (as the choice at the top), edit (`mayEdit`: `own`, without a problem), copy (any theme without a problem: the standard, the built-in ones and those of uploaded packages too) and a link that opens the TV big screen with the theme in a new tab (`themeDisplayUrl`, `theme=<id>`).
+  - A theme with a problem shows its problem only.
+- **The editor** has the paths `/extensions/themes/new`, `/extensions/themes/<id>/edit` and `/extensions/themes/<id>/copy` (`tabActions.themes`, with `new`; a part's id as two parts of the path, `/extensions/themes/club/colours/edit`, `editorPath`, `editorFrom` of `lib/menu.ts`) and takes the page's place, as the forms of other list pages do ([The theme editor](#the-theme-editor)).
 
 The names of the built-in themes are UI texts (`themes.builtin.<id>`, the manifest's English name the fallback): `themeName` gives them in the list, the view chooser and the logo's `alt` (with the page's `lang`, `languageOf`).
 
@@ -861,9 +927,12 @@ The certificates tab (texts `certificate_designs.*`):
 
 - **The design chosen** for certificates is named above the list (`certificateDesignName`: a built-in design in the UI language, `certificates.design.<name>`, one of a package by its name). It is what `GET /api/settings/certificates` gives, the design that applies: one of a package that is gone or has a problem is `classic` there.
 - **The list** is a `DataTable` of `GET /api/certificate-designs`: name, id, page (upright or across; none for a design with a problem), version, **Chosen** for the design chosen, a problem in words (`problemText`), and edit (for a design of a package made with the editor, `own`) and copy for a design without a problem. **New design** sits in the table's toolbar. The designs built in are not listed; a new design starts on the starter layout.
-- **Preview** beside the list: one design without a problem, picked in a select (`previewDesign`: the one picked while it is listed without a problem, else the chosen one, else the first), loaded with `GET /api/certificate-designs/{package}/{part}` and drawn by `certificates/OwnDesign.svelte` as print draws it, at a quarter of its size, with the editor's sample data (`sampleCertificate` of a race, a driver) and the logo a certificate would show (the first that loads of `certificateLogos` with the design's own, the logo for printouts, the chosen track profile's, the display theme's and SlotPilot's; `FirstLogo`).
-- **Designs to copy** below them: the designs built in that are field designs (`copyableBuiltins`, `lib/certificateDesign/builtinCopy.ts`), each in a panel with its page drawn as in the preview at a fifth of its size (the logo the same chain gives without a design's own), its name in the UI language, **Chosen** when certificates are printed with it, and **Copy as own design**: `copyBuiltinDesign` makes a design of one's own that looks the same, its images included ([results.md](results.md#certificates)), in the package chosen (on a refusal a new package goes again, one that was there only loses the copy), then the editor opens on it (`/extensions/certificates/<id>/edit`), as a layout copied from a view built in does on the layouts tab. The button is off while a copy is made.
-- **The editor** has the paths `/extensions/certificates/new`, `/extensions/certificates/<id>/edit` and `/extensions/certificates/<id>/copy` (`tabActions.certificates`, with `new`) and takes the page's place, as the theme editor does (see "Editing certificate designs" below).
+- **Preview** beside the list: one design without a problem, picked in a select (`previewDesign`: the one picked while it is listed without a problem, else the chosen one, else the first), loaded with `GET /api/certificate-designs/{package}/{part}` and drawn by `certificates/OwnDesign.svelte` as print draws it, at a quarter of its size, with the editor's sample data (`sampleCertificate` of a race, a driver) and the logo a certificate would show (the first that loads of `certificateLogos`, see [Printing](#printing); `FirstLogo`).
+- **Designs to copy** below them: all five designs built in, each a field design (`copyableBuiltins`, `lib/certificateDesign/builtinCopy.ts`). Each is in a panel with:
+  - its page drawn as in the preview at a fifth of its size (the logo of the same chain, without a design's own);
+  - its name in the UI language, and **Chosen** when certificates are printed with it;
+  - **Copy as own design**: `copyBuiltinDesign` makes a design of one's own that looks the same, its images included ([results.md](results.md#certificates)), in the package chosen (on a refusal a new package goes again, one that was there only loses the copy). Then the editor opens on it (`/extensions/certificates/<id>/edit`), as a layout copied from a view built in does on the layouts tab. The button is off while a copy is made.
+- **The editor** has the paths `/extensions/certificates/new`, `/extensions/certificates/<id>/edit` and `/extensions/certificates/<id>/copy` (`tabActions.certificates`, with `new`) and takes the page's place, as the theme editor does ([Editing certificate designs](#editing-certificate-designs)).
 - The tab and the editor link `/fonts/certificates.css`, the bundled fonts certificates may use, as the print view does, so that a design shows in them.
 
 ### The Installed tab
@@ -871,15 +940,32 @@ The certificates tab (texts `certificate_designs.*`):
 The Installed tab (texts `installed.*`) lists every package; its logic is in `ui/src/lib/installed.ts` (tested in `installed.test.ts`).
 
 - **The rows** (`installedRows`) are the packages of `GET /api/extensions` in their order, then the themes built in (the standard and the built-in ones of `GET /api/themes`), each as a package of one theme named in the UI language (`themeName`), so that they can be exported too (a built-in theme as `neon.zip`, the standard as the template `my-theme`). `InstalledRow.builtin` marks those: no size, no delete (`packageActions`).
-- **The columns** of the `DataTable`: name with the id below it, version, author, contents (`contentsText`: the counts per kind in the order of the manifest's lists, with plurals, `installed.count.<kind>`; "Unknown" when no part can be read), size (`formatSize`), source (made here for `own`, uploaded, built in) and state (`packageStatus`: the problem in words, `problemText`; for a package without a problem that none of the lists has, `otherPackages`, that this version does not load it, i.e. parts of a kind not known; plugins not approved). The problem texts (`extensions.reason.<reason>`) name no kind, as they serve every package.
-- **The buttons**: details, export (`GET /api/extensions/{id}/export.zip`) and delete (`DELETE /api/extensions/{id}`). Deleting asks the one question of every delete (`confirmDelete`) with `deleteDetail` below it: what goes, by kind with the parts' names ("It removes 2 themes (Day, Night), 1 layout (TV)."; a folder whose parts cannot be read as a whole), then each theme an area has chosen (`areasUsing` of `appearance.chosen`) and the certificate design chosen (`GET /api/settings/certificates`), which fall back to the standard and Classic. Presets and links that name a layout or a view of a plugin are not counted.
-- **The details** open in a panel below the list, on a click on the row (`rowOpen`) or on its details button, which the keyboard reaches; once more closes them. They show the description, author and interface, the problem, the parts (kind and name, each a link to its tab, `partTab`, shown in place on a plain click; for a package made here without a problem, `mayRemoveParts`, each with **Remove**) and, for a package with plugins, each plugin's views, blocks and rights (`approvalItems`), whether they are approved, and **Approve plugins …** (asking first, below) or **Withdraw approval** (`PUT /api/extensions/{id}/approval` with `false`, without a question: the plugins stop running).
+- **The columns** of the `DataTable`: name with the id below it, version, author, contents, size (`formatSize`), source (made here for `own`, uploaded, built in) and state.
+  - Contents (`contentsText`): the counts per kind in the order of the manifest's lists, with plurals, `installed.count.<kind>`; "Unknown" when no part can be read.
+  - State (`packageStatus`): the problem in words (`problemText`); for a package without a problem that none of the lists has (`otherPackages`), that this version does not load it, i.e. parts of a kind not known; plugins not approved.
+  - The problem texts (`extensions.reason.<reason>`) name no kind, as they serve every package.
+- **The buttons**: details, export (`GET /api/extensions/{id}/export.zip`) and delete (`DELETE /api/extensions/{id}`). Deleting asks the one question of every delete (`confirmDelete`) with `deleteDetail` below it:
+  - what goes, by kind with the parts' names ("It removes 2 themes (Day, Night), 1 layout (TV)."; a folder whose parts cannot be read as a whole);
+  - then each theme an area has chosen (`areasUsing` of `appearance.chosen`) and the certificate design chosen (`GET /api/settings/certificates`), which fall back to the standard and Classic.
+
+  Presets and links that name a layout or a view of a plugin are not counted.
+- **The details** open in a panel below the list, on a click on the row (`rowOpen`) or on its details button, which the keyboard reaches; once more closes them. They show:
+  - the description, author and interface, and the problem;
+  - the parts (kind and name, each a link to its tab, `partTab`, shown in place on a plain click; for a package made here without a problem, `mayRemoveParts`, each with **Remove**);
+  - for a package with plugins, each plugin's views, blocks and rights (`approvalItems`), whether they are approved, and **Approve plugins …** (asking first, [below](#approving-the-plugins-of-a-package)) or **Withdraw approval** (`PUT /api/extensions/{id}/approval` with `false`, without a question: the plugins stop running).
 
 - **Removing a part** of a package made here (**Remove** in the details) asks first (`removePartQuestion`): "Remove “Day” from the package “Club”?" with its files and what in use goes with it below; its last part asks "Delete the package?" with what `deleteDetail` says. Then `removeExtensionPart(id, deletePackage)` (`DELETE /api/extensions/{id}/parts/{part}`, with `delete_package=true` for the last).
 
 ### Approving the plugins of a package
 
-The plugins of a package are approved together: one question names them all. `confirmApproval` (`lib/confirm.ts`) mounts `ui/src/PluginApproval.svelte` on the app's dialog with the package's name and version and each plugin of it (`approvalItems`: its race views and blocks in the page's language and the rights it asks for, `plugins.role.<role>`), says that those that are on run and each is switched on its tab, and warns that their code runs in the browser of every display and page that shows them, with the login of whoever is signed in there, so only trusted plugins should be approved (cancel has the focus). The page asks it (`askApproval`, with the plugins of the package from `GET /api/plugins`, `packagePlugins`) from three places:
+The plugins of a package are approved together: one question names them all. `confirmApproval` (`lib/confirm.ts`) mounts `ui/src/PluginApproval.svelte` on the app's dialog. The question:
+
+- names the package with its name and version;
+- lists each plugin of it (`approvalItems`: its race views and blocks in the page's language and the rights it asks for, `plugins.role.<role>`);
+- says that those that are on run and each is switched on its tab;
+- warns that their code runs in the browser of every display and page that shows them, with the login of whoever is signed in there, so only trusted plugins should be approved (cancel has the focus).
+
+The page asks it (`askApproval`, with the plugins of the package from `GET /api/plugins`, `packagePlugins`) from three places:
 
 - the Installed tab's details (**Approve plugins …**), which then sends `PUT /api/extensions/{id}/approval`;
 - the plugins tab, when a plugin of a package not approved is switched on (`letRun`: approves the package, then switches the plugin on if it is off; the package's other plugins that are on run as well, as the question named them);
@@ -889,67 +975,160 @@ The plugins of a package are approved together: one question names them all. `co
 
 The layouts tab (texts `layouts.*`) lists the layouts of the packages, race views made of blocks (the format in [views.md](views.md#the-layout-format-in-the-ui), the service's side in [extensions.md](extensions.md#layouts)). Its logic is in `ui/src/lib/blockLayouts/tab.ts` (tested in `tab.test.ts`).
 
-- **The list** is a `DataTable` of `loadLayouts(api)`: `GET /api/layouts`, and for each layout without a problem its layout from `GET /api/layouts/{package}/{part}` (`ListedLayout.layout`, `null` for one with a problem or one that cannot be read). Each row has a **sketch** (`views/LayoutSketch.svelte`, the same as on the chooser's tiles, no live preview), name, id, variants, version, a switch **On** (`PUT /api/extensions/{package}/parts/{part}/enabled`, `setExtensionEnabled`; a refusal puts the switch back), the problem in words (`problemText`) and its buttons.
-- **What a screen may do** (`layoutActions(layout, width, editor)`, `mayMakeAt(width)`): every screen lists, previews and switches; from `EDIT_MIN_WIDTH` (900 CSS pixels, `canEditAt` of the layout editor) also **New layout** in the toolbar, copy per row, and the templates below the list. Narrower screens show a hint instead (`layouts.narrow`). Edit, for a layout of a package made with the editor (`own`), opens the layout editor (the extensions page gives the tab `onedit`, which opens `/extensions/layouts/<package>/<part>/edit`; `tabActions.layouts` is `edit`, and `/extensions/layouts/new` opens it on the starter layout, made only by Save). A layout with a problem can be neither previewed, edited nor copied.
-- **Making a layout** happens at once, on the tab, in the package chosen (`choosePackage`, above): **New layout** sends `newLayout(t)` (the name "New layout"; the service starts it on the starter layout and picks a free id), **Copy** `copyOfLayout` (`{name: "<name> (copy)", copy_of}`, the images too), and **Copy as own layout** of a template `templateCopy` (the layout alone, `layoutChange(builtinDraft(...))`, drawn as a grid). A copy's name is shortened to keep `MAX_NAME`. After it, the tab opens the editor on it (`onedit`).
-- **The templates** (`layoutTemplates`) are the views built in whose entry has a `layout`, those made of blocks (all seven views of a grid: the TV big screen, the timing tower, the driver cockpit, the cockpit in columns, the sport dials, the chronograph and the vintage board; the phone, the chaos button and the bracket have none), each with its sketch, its name and **Copy as own layout**.
-- **The preview** opens on click (the sketch or the eye of a row), one at a time, in a panel below the list: the sketches of every variant, and for a layout that is on and in the directory of views (`layoutPreview`: `live`) the race view itself in a `PreviewFrame` (across, 1920 × 1080) at a scene of the sample race or live, in the page's colour scheme. A layout that is off, one with a problem, or one the directory does not have yet (`waiting`, until `views_revision` brings it) says so instead.
+- **The list** is a `DataTable` of `loadLayouts(api)`: `GET /api/layouts`, and for each layout without a problem its layout from `GET /api/layouts/{package}/{part}` (`ListedLayout.layout`, `null` for one with a problem or one that cannot be read). Each row has a **sketch** (`views/LayoutSketch.svelte`, the same as on the chooser's tiles, no live preview), name, id, variants, version, a switch **On** (`PUT /api/extensions/{id}/parts/{part}/enabled`, `setExtensionEnabled`; a refusal puts the switch back), the problem in words (`problemText`) and its buttons.
+- **What a screen may do** (`layoutActions(layout, width, editor)`, `mayMakeAt(width)`): every screen lists, previews and switches; from `EDIT_MIN_WIDTH` (`canEditAt` of [the layout editor](#the-layout-editor)) also **New layout** in the toolbar, copy per row, and the templates below the list. Narrower screens show a hint instead (`layouts.narrow`). A layout with a problem can be neither previewed, edited nor copied.
+- **Edit**, for a layout of a package made with the editor (`own`), opens the layout editor: the extensions page gives the tab `onedit`, which opens `/extensions/layouts/<package>/<part>/edit`. `tabActions.layouts` is `edit`, and `/extensions/layouts/new` opens it on the starter layout, made only by Save.
+- **Making a layout** happens at once, on the tab, in the package chosen (`choosePackage`, above):
+  - **New layout** sends `newLayout(t)` (the name "New layout"; the service starts it on the starter layout and picks a free id);
+  - **Copy** sends `copyOfLayout` (`{name: "<name> (copy)", copy_of}`, the images too);
+  - **Copy as own layout** of a template sends `templateCopy` (the layout alone, `layoutChange(builtinDraft(...))`, drawn as a grid).
+
+  A copy's name is shortened to keep `MAX_NAME`. After it, the tab opens the editor on it (`onedit`).
+- **The templates** (`layoutTemplates`) are the views built in whose entry has a `layout`, those made of blocks (all seven views of a grid: the TV big screen, the timing tower, the driver cockpit, the cockpit in columns, the sports gauges, the chronograph and the vintage board; the phone, the chaos button and the bracket have none), each with its sketch, its name and **Copy as own layout**.
+- **The preview** opens on click (the sketch or the eye of a row), one at a time, in a panel below the list: the sketches of every variant, and for a layout that is on and in the directory of views (`layoutPreview`: `live`) the race view itself in a `PreviewFrame` (across, 1920 × 1080) at a scene of the sample race or live, in the page's colour scheme.
+  - A layout that is off, one with a problem, or one the directory does not have yet (`waiting`, until `views_revision` brings it) says so instead.
 
 ### The plugins tab
 
 The plugins tab (texts `plugins.*`) lists the plugins of the packages, with race views and blocks of their own (the service's side in [plugins.md](plugins.md)). Its logic is in `ui/src/lib/plugins.ts` (tested in `plugins.test.ts`).
 
 - **The list** is a `DataTable` of `GET /api/plugins`, those with a problem too: name with the id below it, version, what it brings (`brought`: the titles of its views and blocks in the page's language, `textIn`), a switch **On** that shows whether it runs (`runs`: on and its package's plugins approved), the problem in words (`problemText`) and its buttons, settings and log.
-- **Switching on** a plugin of a package whose plugins are not approved asks first, for the whole package (see "Approving the plugins of a package" above); only on yes does it run (`letRun`: `PUT /api/extensions/{package}/approval`, then `PUT /api/extensions/{package}/parts/{part}/enabled` if it is off). A plugin of an approved package is switched on and off without a question. A plugin the service cannot read (`canSwitchOn`) cannot be switched on; switching off asks nothing.
-- **What a screen may do** (`pluginActions(plugin, width)`, `mayChangeAt(width)`, from `EDIT_MIN_WIDTH` as on the layouts tab): every screen lists, switches and reads the log; wider ones also change the settings (only a plugin with a form and no problem). Narrower screens show a hint instead (`plugins.narrow`). Uploading, export and delete are on the Installed tab.
-- **The settings** open in a panel below the list: a `DescribedForm` of the plugin's form (`settingsForm`, the API's loose `FormDescription` read as that of `described.ts`), filled with `formValues(form, plugin.settings)`. Save checks the form's own problems first (`formProblems`), then sends `settingsToSend` (`formResult`, the empty fields left out so their defaults apply) with `PUT /api/plugins/{package}/{part}/settings`. A refusal `plugin_settings_invalid` shows at its field (`settingsRefusal`): the reason in the words of the form, `form.problem.<code>` with the field's limit (`max_length`, or the service's 10000; `min`, `max`, `step`), and `plugins.problem.wrong_type` and `plugins.problem.unknown_key` for the two reasons the form itself never finds; a reason not known, or a limit the form no longer has, says only that the value is not taken.
-- **The log** opens in the same place, one panel at a time: a `.log-box` with time, level, text and the place in the plugin's file (`logPlace`, `file:line:column`). While it is open it asks `GET /api/plugins/{package}/{part}/log?after=<n>` every `LOG_POLL_MS` (2 s, `poll`, resting while the tab is hidden) and adds what came (`appendLog`: each entry once, the last `LOG_ENTRIES`, 1000, as the service keeps); it follows the end unless scrolled up. A service started again numbers its log from 1, so an open log shows new lines only after it is opened again.
+- **Switching on** a plugin of a package whose plugins are not approved asks first, for the whole package ([Approving the plugins of a package](#approving-the-plugins-of-a-package)); only on yes does it run (`letRun`: `PUT /api/extensions/{id}/approval`, then `PUT /api/extensions/{id}/parts/{part}/enabled` if it is off). A plugin of an approved package is switched on and off without a question. A plugin the service cannot read (`canSwitchOn`) cannot be switched on; switching off asks nothing.
+- **What a screen may do** (`pluginActions(plugin, width)`, `mayChangeAt(width)`, from `EDIT_MIN_WIDTH` as on the layouts tab): every screen lists, switches and reads the log; wider ones also change the settings (only a plugin with a form and no problem). Narrower screens show a hint instead (`plugins.narrow`). Uploading is on the Installed tab ([The Installed tab](#the-installed-tab)).
+- **The settings** open in a panel below the list: a `DescribedForm` of the plugin's form (`settingsForm`, the API's loose `FormDescription` read as that of `described.ts`), filled with `formValues(form, plugin.settings)`.
+  - Save checks the form's own problems first (`formProblems`), then sends `settingsToSend` (`formResult`, the empty fields left out so their defaults apply) with `PUT /api/plugins/{package}/{part}/settings`.
+  - A refusal `plugin_settings_invalid` shows at its field (`settingsRefusal`): the reason in the words of the form, `form.problem.<code>` with the field's limit (`max_length`, or the service's 10000; `min`, `max`, `step`), and `plugins.problem.wrong_type` and `plugins.problem.unknown_key` for the two reasons the form itself never finds.
+  - A reason not known, or a limit the form no longer has, says only that the value is not taken.
+- **The log** opens in the same place, one panel at a time: a `.log-box` with time, level, text and the place in the plugin's file (`logPlace`, `file:line:column`).
+  - While it is open it asks `GET /api/plugins/{package}/{part}/log?after=<n>` every `LOG_POLL_MS` (2 s, `poll`, resting while the tab is hidden) and adds what came (`appendLog`: each entry once, the last `LOG_ENTRIES`, 1000, as the service keeps); it follows the end unless scrolled up.
+  - A service started again numbers its log from 1, so an open log shows new lines only after it is opened again.
 
 ### The theme editor
 
 `ui/src/ThemeEditor.svelte` makes a theme, copies one or changes one of one's own; its logic is in `ui/src/lib/themeEditor.ts` (tested in `themeEditor.test.ts`), the contrast check in `ui/src/lib/contrast.ts`, the texts are the group `themes.editor.*` (with a label per design value, `themes.editor.value.<name>`, and per group, `themes.editor.group.<group>`).
 
-- **The frame** is the `EditorPanel` (wide, `novalidate`), so Back and Cancel, the side menu and the browser ask before unsaved changes are lost (`EditorForm` over the draft; a file chosen counts by its `blob:` address). The address names what it edits: `new` starts empty, `copy` loads the theme with `GET /api/themes/<id>` and names the draft "<name> (copy)" (the standard gives an empty draft, a built-in theme its values and files), `edit` loads one's own theme; a built-in one is refused there (`builtin_theme`) and a theme that cannot be loaded goes back to the list with the refusal above it.
-- **The draft** (`ThemeDraft`, `draftFrom(theme, name)`) is the name and the values of four forms made from a description (`DescribedForm`, see "Forms from a description"), one per tab (`editorDescriptions()`): **Light** and **Dark** the public colours of `designValueForm` per colour scheme (the `gauge` and display-only `flip` groups included), **Fonts** the three fonts (a font whose base differs per area names both bases), **Images** a logo and a background image per colour scheme (keyed by their slots, `logo-light` …) and how the background fills the page (`background-fit`). The placeholders are the base values, so an empty field shows what applies. **Back to the standard** empties a tab (`baseValuesOf`; images are removed, which deletes the stored ones on save); a colour's Reset empties one field.
-- **The preview** (`PreviewFrame`) beside the form shows `draftTheme(draft, source)`: the draft as a `Theme` with the id `draft`, `version: null`, new files at their `blob:` addresses, a font whose file is kept with all the files of the theme loaded, and without what is being typed and no value yet (a half colour, a family not known), so the rest keeps showing. Area, race view, scene or live and colour scheme are chosen beside it; the Light and Dark tabs switch the colour scheme. The editor owns the `blob:` addresses of its draft (`draftUrls`) and releases them when it closes.
+- **The frame** is the `EditorPanel` (wide, `novalidate`), so Back and Cancel, the side menu and the browser ask before unsaved changes are lost (`EditorForm` over the draft; a file chosen counts by its `blob:` address). The address names what it edits:
+  - `new` starts empty;
+  - `copy` loads the theme with `GET /api/themes/<id>` and names the draft "<name> (copy)" (the standard gives an empty draft, a built-in theme its values and files);
+  - `edit` loads one's own theme; a built-in one is refused there (`builtin_theme`) and a theme that cannot be loaded goes back to the list with the refusal above it.
+- **The draft** (`ThemeDraft`, `draftFrom(theme, name)`) is the name and the values of four forms made from a description (`DescribedForm`, see [Forms from a description](#forms-from-a-description)), one per tab (`editorDescriptions()`):
+  - **Light** and **Dark**: the public colours of `designValueForm` per colour scheme (the `gauge` and display-only `flip` groups included);
+  - **Fonts**: the three fonts (a font whose base differs per area names both bases);
+  - **Images**: a logo and a background image per colour scheme (keyed by their slots, `logo-light` …) and how the background fills the page (`background-fit`).
+
+  The placeholders are the base values, so an empty field shows what applies. **Back to the standard** empties a tab (`baseValuesOf`; images are removed, which deletes the stored ones on save); a colour's Reset empties one field.
+- **The preview** (`PreviewFrame`) beside the form shows `draftTheme(draft, source)`: the draft as a `Theme` with the id `draft`, `version: null`, new files at their `blob:` addresses, a font whose file is kept with all the files of the theme loaded, and without what is being typed and no value yet (a half colour, a family not known), so the rest keeps showing.
+  - Area, race view, scene or live and colour scheme are chosen beside it; the Light and Dark tabs switch the colour scheme.
+  - The editor owns the `blob:` addresses of its draft (`draftUrls`) and releases them when it closes.
 - **Contrast**: `contrastWarnings(colours, scheme)` of `lib/contrast.ts` measures the contrast as the Web Content Accessibility Guidelines do (relative luminance, `(L1 + 0.05) / (L2 + 0.05)`) for text on the page's background and on surfaces, the accent's text on the accent, and links on both backgrounds (`CONTRAST_PAIRS`), with the base for what the theme leaves out; a see-through colour is laid over what is behind it. Below 4.5 : 1 the tab warns; it keeps nothing from being saved.
-- **Saving** checks first: the forms' own problems (`formProblems`), the rules of a theme as the service checks them (`draftProblems`, through `themeProblems` of `lib/appearance/validate.ts`) and the name (1 to 60 characters); the first tab with a problem opens and the fields show it. Then `saveTheme(api, target, draft)` makes the theme if it is new (`createTheme(name, copyOf, package)`, in the package chosen; from then on saving again changes it), puts and deletes its files (`fileSteps`: images chosen or removed, a new font file as the font's first with its family), and **then** sends the values (`themeChange`: a font left empty goes back to the base, a bundled family has no files, a new file is the font's one file, a kept file stays as it is). Files come first because a family of one's own without its file is refused (`unknown_family`).
+- **Saving** checks first: the forms' own problems (`formProblems`), the rules of a theme as the service checks them (`draftProblems`, through `themeProblems` of `lib/appearance/validate.ts`) and the name (1 to 60 characters); the first tab with a problem opens and the fields show it. Then `saveTheme(api, target, draft)`:
+  1. makes the theme if it is new (`createTheme(name, copyOf, package)`, in the package chosen; from then on saving again changes it);
+  2. puts and deletes its files (`fileSteps`: images chosen or removed, a new font file as the font's first with its family);
+  3. **then** sends the values (`themeChange`: a font left empty goes back to the base, a bundled family has no files, a new file is the font's one file, a kept file stays as it is).
+
+  Files come first because a family of one's own without its file is refused (`unknown_family`).
 - **A refusal** of `theme_invalid` shows at its field (`refusalPlace`, `fieldPlace`: `dark.accent` → the Dark tab's Accent, `fonts.text.family` → Fonts, `logo.light` → Images, `name` → the name), with the reason's text (`reasonOnlyText`), as long as the field holds what was refused; the page's notice says it too.
 - **The track logo as the logo**: while the active track profile (the race's snapshot, passed down from `App.svelte`) has a logo (`trackLogoOffer`), each logo field has **Use the track logo**. It loads `GET /api/tracks/{id}/logo` and puts the file into the field as a draft (`trackLogoDraft`); saving puts it into `logo-light` or `logo-dark` like any image chosen.
 
 ### Editing certificate designs
 
-`ui/src/CertificateEditor.svelte` makes a certificate design, copies one of one's own or changes one; its logic is in `ui/src/lib/certificateEditor.ts` (see "The certificate design editor" below), the page in `ui/src/CertificateCanvas.svelte` (see "The certificate page"), the texts are the group `certificate_designs.editor.*`.
+`ui/src/CertificateEditor.svelte` makes a certificate design, copies one of one's own or changes one; its logic is in `ui/src/lib/certificateEditor.ts` ([The certificate design editor](#the-certificate-design-editor)), the page in `ui/src/CertificateCanvas.svelte` ([The certificate page](#the-certificate-page)), the texts are the group `certificate_designs.editor.*`.
 
-- **The frame** is the `EditorPanel` (wide, `novalidate`) over the draft (`EditorForm`), so Back, Cancel, the side menu and the browser ask before unsaved changes are lost, as in the theme editor. The address names what it edits: `new` starts on the starter layout with an empty name, `copy` loads the design with `GET /api/certificate-designs/<id>` and names the draft "<name> (copy)" (`copyName`, `certificate_designs.editor.copy_name`), `edit` loads it to change it. A design that cannot be loaded (unknown, or with a problem: `certificate_design_unusable`) goes back to the list with the refusal above it.
-- **The page** is on the left (sticky beside the form from 1200 px, above it on narrower screens): the draft drawn by `CertificateCanvas` (`draftDetail`) with the sample data and the logo a certificate would show (the first that loads of `certificateLogos` with the draft's own logo, the logo for printouts, the chosen track profile's, the display theme's and SlotPilot's, `loadPrintSettings`, `FirstLogo`). Below it the **sample data** (`sampleCertificate`: a race, a series or a race evening, a team, a long name) and the warnings: the texts that run out of their field with the sample data (the canvas's `onoverflow`, also marked in the field list) and, without a background image, the texts whose colour has less than 4.5 : 1 contrast to the paper (`lowContrastFields`). Neither keeps the design from being saved.
-- **The form** on the right: the name, then three tabs. **Fields**: the list in drawing order (a field further down lies on top; a large field on top can hide smaller ones on the page, so the list and Tab are the way to reach them), each to select, move up or down (`moveField`) and remove (`removeField`, without asking: Cancel undoes it); a kind and **Add field** (`editorField`: a new text field gets `certificate_designs.editor.new_text`), for an image **Add image** with a file picker (`addImageField`, the field and its file at once); and the form of the field selected: its kind (`withKind`), and per group of `fieldForm(field, page, families, t)` the values as the form components show them (`form/NumberField`, `ChoiceField`, `ColorField`, `FieldFrame`; a free text in a textarea, an image field's file through `ImageUpload`), read and written by `fieldValue` and `withFieldValue`. The font is a choice of the design's own families, the bundled and the generic ones; **Font from a file** adds a font of its own named after the file (`addFontFile`) and chooses it. The form is the way for what dragging cannot do: exact values in mm, and a free position where the window manager takes Alt-drag for itself. **Page**: upright or across (`withPage` keeps every field on the page), paper colour, background image and the design's own logo (`setBackground`, `setLogo`, each through `ImageUpload` with the image kept as chosen, `checkedFile` for its kind and size). **Fonts**: the design's own families with their files, each file's weights and style (`setFontFile`), a file removed (`removeFontFile`), a file added to a family or as a new family (at most `MAX_FONTS`).
-- **Files** chosen get `blob:` addresses the editor owns: whenever the draft no longer names one (replaced, its field removed), `tidyFiles` drops it and its address is released; the rest are released when the editor closes.
-- **Saving** checks first with `draftProblems`; the first problem's place opens (its tab, its field selected) and every field shows its problem, the form's own (a number out of range, a colour not in hex) at once. Then `saveDesign` makes the design if it is new or a copy, puts the files and sends the design; a refusal of `certificate_design_invalid` shows at its place (`refusalPlace`; a field's font problem at its font, `formKeyOf`) as long as the place holds what was refused, and the page's notice says it too.
+- **The frame** is the `EditorPanel` (wide, `novalidate`) over the draft (`EditorForm`), so Back, Cancel, the side menu and the browser ask before unsaved changes are lost, as in the theme editor. The address names what it edits:
+  - `new` starts on the starter layout with an empty name;
+  - `copy` loads the design with `GET /api/certificate-designs/{package}/{part}` and names the draft "<name> (copy)" (`copyName`, `certificate_designs.editor.copy_name`);
+  - `edit` loads it to change it.
+
+  A design that cannot be loaded (unknown, or with a problem: `certificate_design_unusable`) goes back to the list with the refusal above it.
+- **The page** is on the left (sticky beside the form from 1200 px, above it on narrower screens): the draft drawn by `CertificateCanvas` (`draftDetail`) with the sample data and the logo a certificate would show (the first that loads of `certificateLogos`, see [Printing](#printing); `loadPrintSettings`, `FirstLogo`). Below it:
+  - the **sample data** (`sampleCertificate`: a race, a series or a race evening, a team, a long name);
+  - the warnings: the texts that run out of their field with the sample data (the canvas's `onoverflow`, also marked in the field list) and, without a background image, the texts whose colour has less than 4.5 : 1 contrast to the paper (`lowContrastFields`). Neither keeps the design from being saved.
+- **The form** on the right: the name, then three tabs.
+  - **Fields**:
+    - the list in drawing order (a field further down lies on top; a large field on top can hide smaller ones on the page, so the list and **Tab** are the way to reach them), each to select, move up or down (`moveField`) and remove (`removeField`, without asking: Cancel undoes it);
+    - a kind and **Add field** (`editorField`: a new text field gets `certificate_designs.editor.new_text`), for an image **Add image** with a file picker (`addImageField`, the field and its file at once);
+    - the form of the field selected: its kind (`withKind`), and per group of `fieldForm(field, page, families, t)` the values as the form components show them (`form/NumberField`, `ChoiceField`, `ColorField`, `FieldFrame`; a free text in a textarea, an image field's file through `ImageUpload`), read and written by `fieldValue` and `withFieldValue`;
+    - the font, a choice of the design's own families, the bundled and the generic ones; **Font from a file** adds a font of its own named after the file (`addFontFile`) and chooses it.
+
+    The form is the way for what dragging cannot do: exact values in mm, and a free position where the window manager takes **Alt**-drag for itself.
+  - **Page**: upright or across (`withPage` keeps every field on the page), paper colour, background image and the design's own logo (`setBackground`, `setLogo`, each through `ImageUpload` with the image kept as chosen, `checkedFile` for its kind and size).
+  - **Fonts**: the design's own families with their files, each file's weights and style (`setFontFile`), a file removed (`removeFontFile`), a file added to a family or as a new family (at most `MAX_FONTS`).
+- **Saving** checks first with `draftProblems`; the first problem's place opens (its tab, its field selected) and every field shows its problem, the form's own (a number out of range, a colour not in hex) at once. Then the design is saved, and a refusal shows at its place as long as the place holds what was refused; the page's notice says it too (see **Saving** and **A refusal** in [The certificate design editor](#the-certificate-design-editor), and **Files chosen** there for the `blob:` addresses).
 
 ### The certificate design editor
 
 The editor of certificate designs of one's own keeps its logic in `ui/src/lib/certificateEditor.ts` (tested in `certificateEditor.test.ts`), so the components only show it. Its functions are pure: each takes a draft or a design and gives a new one.
 
-- **The draft** (`CertificateDraft`) is the name, the design as `GET /api/certificate-designs/{package}/{part}` gives it (`CertificateLayout`, files named by their paths in the package), the saved files' addresses by path (`saved`, the detail's `files`) and the files chosen since (`added`: the blob and its `blob:` address, by the path it will be saved at). `draftFrom(detail, name)` copies a design to edit or copy; `starterDraft(name, t)` is a new one on the starter layout the service makes too (logo, title, event, place, name, drivers, car, values, location and date, signature; portrait). `designChange` is what `PUT /api/certificate-designs/{id}` takes: the trimmed name and the whole design.
+- **The draft** (`CertificateDraft`) is:
+  - the name;
+  - the design as `GET /api/certificate-designs/{package}/{part}` gives it (`CertificateLayout`, files named by their paths in the package);
+  - the saved files' addresses by path (`saved`, the detail's `files`);
+  - the files chosen since (`added`: the blob and its `blob:` address, by the path it will be saved at).
+
+  `draftFrom(detail, name)` copies a design to edit or copy; `starterDraft(name, t)` is a new one on the starter layout the service makes too (logo, title, event, place, name, drivers, car, values, location and date, signature; portrait). `designChange` is what `PUT /api/certificate-designs/{package}/{part}` takes: the trimmed name and the whole design.
 - **Drawing the draft**: `draftDetail(draft)` is a `CertificateDesignDetail` (id `draft`) whose `files` hold the saved addresses and the `blob:` ones of the files chosen, so the page draws the draft as print draws a design; `fileUrl(draft, path)` gives one address.
-- **Files chosen** get a path of their own that no file of the draft has, in any case (`images/background.<ext>`, `images/logo.<ext>`, `images/<name>.<ext>` after an image field's file name, `fonts/<family>-<n>.<ext>`, with `-2` and on where taken): `setBackground`, `setLogo` (`null` removes either), `setFieldImage`, `addFontFile` (the family added when new, optional weight and style), `removeFontFile` (the family goes with its last file) and `removeFont`. A saved file is never overwritten, so a failed save leaves the saved design whole. The extension comes from the file's name, an image's else from its type; a file of another kind leaves the draft as it was. The editor owns the `blob:` addresses: `tidyFiles` drops the files chosen that the design no longer names (replaced, or their field removed) and gives their addresses to release, `draftUrls` lists all of them for when the editor closes.
-- **Fields**: `newField(kind, page, {text, file})` (the kinds are `fieldKinds` of `lib/certificateDesign/validate.ts`, texts first, then images, then `line` and `box`) with the defaults of its kind in the middle of the page (the default look: Inter 400, black, centred, the minimum and wrapping size half the size, every other key of the format at its default; `values` in a row with labels half the size, `signature` with the caption `{signature}` under a line in the text's colour, an image in the middle of its field, a line 0.3 mm thick), `withKind` changes a field's kind where it is (a field following another keeps following it) and keeps how its text looks, `addField` (on top, at most `MAX_FIELDS`, `canAddField`), `replaceField`, `removeField` and `moveField` (the order is the drawing order).
-- **Geometry** in mm, to a tenth (`Frame`; the page's size is `pageSize` of `lib/certificateDesign/validate.ts`), on the shared frame geometry (see "Frame geometry" below; edges in tenths of a mm, so sums stay exact): `moveFrame` and `resizeFrame` at one of eight `HANDLES` snap to the 1 mm grid (`free`, with Alt, to a tenth) and keep a field at least 1 mm wide and high and on the page; `dragFrame` takes the pixels dragged at a scale (pixels per mm, `pxToMm`, `mmToPx`); `nudgeFrame` moves by 1 mm per arrow key, 10 mm with Shift; `withPage` turns the page and keeps every field on it (no larger than the page, pushed back onto it; a field following another keeps following it). `framed(field, frame, top)` puts a field at a frame the page drew at `top`: a field at its `y` takes the frame's, one following another keeps following it and takes the move down into its gap. Hits and handles, for the page below, are those of `lib/frameGeometry.ts`, which this module passes on: `handlePoint` (where a handle is), `handleAt(frame, point, reach)` (the nearest handle within `reach` mm, inside a small field at most a quarter of its shorter side, so it can still be moved), `fieldAt` (the field drawn last at a point), `pickAt` (a handle of the selected field first, else the field to move), `handleCursor` and `frameLabel` (a field's accessible name: its kind, `certificate.field.<kind>`, a text field with the start of its text, and its place and size in mm).
+- **Files chosen** get a path of their own that no file of the draft has, in any case (`images/background.<ext>`, `images/logo.<ext>`, `images/<name>.<ext>` after an image field's file name, `fonts/<family>-<n>.<ext>`, with `-2` and on where taken). The extension comes from the file's name, an image's else from its type; a file of another kind leaves the draft as it was.
+  - The functions: `setBackground`, `setLogo` (`null` removes either), `setFieldImage`, `addFontFile` (the family added when new, optional weight and style), `setFontFile` (a font file's weights and style), `removeFontFile` (the family goes with its last file) and `removeFont`.
+  - A saved file is never overwritten, so a failed save leaves the saved design whole.
+  - The editor owns the `blob:` addresses: `tidyFiles` drops the files chosen that the design no longer names (replaced, or their field removed) and gives their addresses to release, `draftUrls` lists all of them for when the editor closes.
+- **Fields**: `newField(kind, page, {text, file})` makes a field (the kinds are `fieldKinds` of `lib/certificateDesign/validate.ts`, texts first, then images, then `line` and `box`) with the defaults of its kind in the middle of the page:
+  - the default look: Inter 400, black, centred, the minimum and wrapping size half the size, every other key of the format at its default;
+  - `values` in a row with labels half the size, `signature` with the caption `{signature}` under a line in the text's colour, an image in the middle of its field, a line 0.3 mm thick.
+
+  `withKind` changes a field's kind where it is (a field following another keeps following it) and keeps how its text looks. Then `addField` (on top, at most `MAX_FIELDS`, `canAddField`), `replaceField`, `removeField` and `moveField` (the order is the drawing order). `editorField` is a new field as the editor adds it (a text field with a text in the UI language), and `addImageField` adds an image field with its file at once. `fieldName` is a field's short name (as in `frameLabel`), `copyName` names a copy.
+- **Geometry** in mm, to a tenth (`Frame`; the page's size is `pageSize` of `lib/certificateDesign/validate.ts`), on the shared [frame geometry](#frame-geometry) (edges in tenths of a mm, so sums stay exact):
+  - `moveFrame` and `resizeFrame` at one of eight `HANDLES` snap to the 1 mm grid (`free`, with **Alt**, to a tenth) and keep a field at least 1 mm wide and high and on the page;
+  - `dragFrame` takes the pixels dragged at a scale (pixels per mm, `pxToMm`, `mmToPx`); `nudgeFrame` moves by 1 mm per arrow key, 10 mm with **Shift**;
+  - `withPage` turns the page and keeps every field on it (no larger than the page, pushed back onto it; a field following another keeps following it);
+  - `framed(field, frame, top)` puts a field at a frame the page drew at `top`: a field at its `y` takes the frame's, one following another keeps following it and takes the move down into its gap;
+  - hits and handles are those of [Frame geometry](#frame-geometry), passed on (`fieldAt` is its `frameAt`); `frameLabel` is a field's accessible name: its kind (`certificate.field.<kind>`), a text field with the start of its text, and its place and size in mm.
 - **Sample data** (`sampleCertificate({kind, team, longName}, language, t)`): a race, a series or an evening, a driver or a team, a usual or a long name. The values come from the functions print uses (`statsOf`, `seriesCertificatesOf`, `eveningCertificatesOf`), the texts from `certificate.sample.*` and `certificate.signature`; the driver's photo and the car's image are neutral `data:` pictures (`SAMPLE_PHOTO`, `SAMPLE_CAR_IMAGE`), no photo for a team and no car outside a race.
-- **The form of a field**: `fieldForm(field, page, families, t)` describes a field's values for the form components (`DescribedGroup`s: `frame` with x, y (for a field following another its `gap` instead), width and height in mm on the page and its turn, `text` with the text of a free text field or a signature's caption (its help names the placeholders), font family, weight and style, size, smallest size and wrapping size in pt as the rules allow, colour, alignment across and down, line height, letter spacing, its balancing and capitals, a place's `scale_by_digits`, then `shadow` (`shadow.x`, `shadow.y`, `shadow.color`) and `box` (the box behind the text, `box.fill` to `box.padding_y`), then `values` (layout, the labels' size, colour, letter spacing and capitals, the room between value and label, the lines and their room, labels above, the room between the cells, the icons' size) with `cell` (the box round each value, `cell.*`) or `line` (the signature line's colour and thickness) for those kinds, `image` with the file of an image field, `fit` and where it sits, and `frame_box` (its frame, `box.*`), or `shape` with a line's colour and thickness or a box's colour, border, corners and slant; a place's suffix and word, a values block's label font and `per_value`, and whom a field follows are not in the form and stay as the design has them); the families offered are the design's own (`certificate_designs.editor.own_font`), the bundled and the generic ones, and a family no longer there stays offered so its problem shows. `fieldValue` and `withFieldValue` read and set a value by the form's key (`family`, `weight` and `style` in the field's `font`; `shadow.x`, `box.radius`, `cell.fill` in that object of the field, an emptied one left out and the object with it once it holds nothing; a key the kind has not leaves the field as it is; a value is set as given, so the checks name what is wrong), `formKeyOf` shows a problem of a field's `font` at its family, and `fieldPlace` names one of a shadow or a box by its form key (`box.radius`). `fieldName` is a field's short name (as in `frameLabel`). `copyName` names a copy, `editorField` is a new field as the editor adds it (a text field with a text in the UI language), `addImageField` adds an image field with its file at once, `setFontFile` changes a font file's weights and style, and `lowContrastFields` lists the text fields whose colour (or the labels' of values) has less contrast to the paper than `MIN_CONTRAST` of `lib/contrast.ts`, none with a background image.
+- **The form of a field**: `fieldForm(field, page, families, t)` describes a field's values for the form components as `DescribedGroup`s:
+  - `frame`: x, y (for a field following another its `gap` instead), width and height in mm on the page, and its turn;
+  - `text`: the text of a free text field or a signature's caption (its help names the placeholders), font family, weight and style, size, smallest size and wrapping size in pt as the rules allow, colour, alignment across and down, line height, letter spacing, its balancing and capitals, a place's `scale_by_digits`;
+  - `shadow` (`shadow.x`, `shadow.y`, `shadow.color`) and `box` (the box behind the text, `box.fill` to `box.padding_y`);
+  - `values` (layout, the labels' size, colour, letter spacing and capitals, the room between value and label, the lines and their room, labels above, the room between the cells, the icons' size), with `cell` (the box round each value, `cell.*`) or `line` (the signature line's colour and thickness) for those kinds;
+  - `image` with the file of an image field, `fit` and where it sits, and `frame_box` (its frame, `box.*`);
+  - or `shape` with a line's colour and thickness or a box's colour, border, corners and slant.
+
+  A place's suffix and word, a values block's label font and `per_value`, and whom a field follows are not in the form and stay as the design has them. The families offered are the design's own (`certificate_designs.editor.own_font`), the bundled and the generic ones, and a family no longer there stays offered so its problem shows.
+- **Reading and writing values**: `fieldValue` and `withFieldValue` read and set a value by the form's key:
+  - `family`, `weight` and `style` in the field's `font`;
+  - `shadow.x`, `box.radius`, `cell.fill` in that object of the field, an emptied one left out and the object with it once it holds nothing;
+  - a key the kind has not leaves the field as it is; a value is set as given, so the checks name what is wrong.
+
+  `formKeyOf` shows a problem of a field's `font` at its family, and `fieldPlace` names one of a shadow or a box by its form key (`box.radius`).
+- **Contrast**: `lowContrastFields` lists the text fields whose colour (or the labels' of values) has less contrast to the paper than `MIN_CONTRAST` of `lib/contrast.ts`, none with a background image.
 - **Checks before saving**: `draftProblems(draft)` gives each problem at its place (a `DesignPlace`, see below): the name (1 to 60 characters, not blank, no control characters, as the service checks it) and the design by `certificateProblems(design, 'design')` of `lib/certificateDesign/validate.ts`, the rules the service keeps under the API's field names. Whether the files named are there only the service can tell.
-- **Saving**: `saveDesign(api, target, draft, created)` makes the design first if it is new (`createCertificateDesign(name, copyOf, package)`, in the package chosen; `created` gets the id and the draft as made, `draftMade`, so saving again changes it), then puts the files chosen that the design names (`fileSteps`), then sends the design (`updateCertificateDesign`), which removes the files it no longer names. When a step is refused, the files it put are deleted again (the service keeps a file put but never named) and the refusal is thrown.
-- **A refusal** of `certificate_design_invalid` shows at its place (`refusalPlace(error, draft, t)`, a `DesignPlace`): `name`; a value of the design (`design.paper`, `design.background.file` …); a font of its own (`design.fonts[1]…`); a field and its value (`design.fields[3].x`; `certificate.` as the rules in the browser name it works too); or, for a refused file, the place that names its `file`. The text is the reason's (`reasonOnlyText`), else the code's.
+- **Saving**: `saveDesign(api, target, draft, created)`:
+  1. makes the design first if it is new (`createCertificateDesign(name, copyOf, package)`, in the package chosen; `created` gets the id and the draft as made, `draftMade`, so saving again changes it);
+  2. puts the files chosen that the design names (`fileSteps`);
+  3. sends the design (`updateCertificateDesign`), which removes the files it no longer names.
+
+  When a step is refused, the files it put are deleted again (the service keeps a file put but never named) and the refusal is thrown.
+- **A refusal** of `certificate_design_invalid` shows at its place (`refusalPlace(error, draft, t)`, a `DesignPlace`):
+  - `name`;
+  - a value of the design (`design.paper`, `design.background.file` …);
+  - a font of its own (`design.fonts[1]…`);
+  - a field and its value (`design.fields[3].x`; `certificate.` as the rules in the browser name it works too);
+  - or, for a refused file, the place that names its `file`.
+
+  The text is the reason's (`reasonOnlyText`), else the code's.
 
 ### The certificate page
 
 `ui/src/CertificateCanvas.svelte` is the page of the certificate design editor: the design drawn by `OwnDesign` (the same piece print draws with, so the page is what prints), scaled to the width there is, with a frame on every field where `OwnDesign` draws it (its `onlayout`: a field following another is framed where it follows to with the sample data). It only shows and tells; the editor changes its draft.
 
-- **Props**: the `DesignProps` of the sample (certificate, texts, subtitle, photo, car image, logo, language, `t`), `design` (`draftDetail(draft)`), `selected` (bindable, the index of the selected field or `null`), `origin`, and the callbacks `onframe(index, frame, top)` (a field moved or resized, while it is dragged and per arrow key; `top` where the page drew it, for `framed`), `onremove(index)` (Delete) and `onoverflow(fields)` (the fields whose text runs out of them, whenever that changes).
+- **Props**: the `DesignProps` of the sample (certificate, texts, subtitle, photo, car image, logo, language, `t`), `design` (`draftDetail(draft)`), `selected` (bindable, the index of the selected field or `null`), `origin`, and the callbacks `onframe(index, frame, top)` (a field moved or resized, while it is dragged and per arrow key; `top` where the page drew it, for `framed`), `onremove(index)` (**Delete**) and `onoverflow(fields)` (the fields whose text runs out of them, whenever that changes).
 - **Scale**: the page is laid out in mm and scaled with a `transform` to the container's width less a 12 px margin; `scale` is in pixels per mm, the unit `dragFrame` takes. The page itself clips (`overflow: hidden`), so the frames and handles lie on a layer of their own over the page and its margin, and a handle on the page's edge shows whole.
-- **Pointer** (mouse, pen and touch alike): a press on the layer asks `pickAt` (a handle within 7 px, 16 px for a finger), selects that field, focuses its frame and captures the pointer; past 3 px (8 px for a finger) the drag moves or resizes through `dragFrame`, on the 1 mm grid, to a tenth with Alt. Escape or a cancelled pointer puts the field back where it was; a press on the bare page selects nothing. Hovering shows the cursor of what a press would take. Frames and handles have `touch-action: none`; the bare page still scrolls on a touch screen.
-- **Keyboard**: every frame is a button in the drawing order, so Tab goes through the fields; focus selects. The arrow keys move by 1 mm, by 10 mm with Shift (`nudgeFrame`), Delete (and Backspace) asks to remove the field and moves the focus on to the next, Escape lets go of it.
+- **Pointer** (mouse, pen and touch alike):
+  - a press on the layer asks `pickAt` (a handle within 7 px, 16 px for a finger), selects that field, focuses its frame and captures the pointer;
+  - past 3 px (8 px for a finger) the drag moves or resizes through `dragFrame`, on the 1 mm grid, to a tenth with **Alt**;
+  - **Esc** or a cancelled pointer puts the field back where it was; a press on the bare page selects nothing;
+  - hovering shows the cursor of what a press would take.
+
+  Frames and handles have `touch-action: none`; the bare page still scrolls on a touch screen.
+- **Keyboard**: every frame is a button in the drawing order, so **Tab** goes through the fields; focus selects. The arrow keys move by 1 mm, by 10 mm with **Shift** (`nudgeFrame`), **Delete** (and **Backspace**) asks to remove the field and moves the focus on to the next, **Esc** lets go of it.
 - **Accessible names**: the layer is a group named `certificate.canvas.page` and described by `certificate.canvas.help`; each frame is named by `frameLabel` and marked `aria-current` when selected. The drawn page is `aria-hidden`, since the frames name what is on it.
 - **Overflow**: `OwnDesign` reports after each measuring whether a text runs out of its field (`onoverflow`); such a frame is red with a mark in its corner and described by `certificate.canvas.overflow`.
 
@@ -963,27 +1142,73 @@ The editor of certificate designs of one's own keeps its logic in `ui/src/lib/ce
 
 ### The layout editor
 
-The editor of layouts, race views of one's own (the layouts tab of the extensions page; the service's side is in [extensions.md](extensions.md#layouts), the format in the UI in [views.md](views.md#the-layout-format-in-the-ui)), keeps its logic in `ui/src/lib/layoutEditor.ts` (tested in `layoutEditor.test.ts`), so the components only show it. As in the certificate design editor, its functions are pure: each takes a draft, a layout, a variant or a block and gives a new one. Its texts are the group `layout_editor.*`.
+The editor of layouts (race views made of blocks; the layouts tab of the extensions page; the service's side is in [extensions.md](extensions.md#layouts), the format in the UI in [views.md](views.md#the-layout-format-in-the-ui)) keeps its logic in `ui/src/lib/layoutEditor.ts` (tested in `layoutEditor.test.ts`), so the components only show it. As in the certificate design editor, its functions are pure: each takes a draft, a layout, a variant or a block and gives a new one. Its texts are the group `layout_editor.*`.
 
-- **Only on wide screens**: `canEditAt(width)` is true from `EDIT_MIN_WIDTH` (900 CSS pixels); narrower screens list, preview, switch on and off and export layouts, but do not edit them.
-- **The draft** (`LayoutDraft`) is the name, the layout as `GET /api/layouts/{package}/{part}` gives it (`LayoutFile`, images named by their paths in the package), the saved images' addresses by path (`saved`, the detail's `files`) and the images chosen since (`added`: the blob and its `blob:` address, by the path it will be saved at). `draftFrom(detail, name)` copies a layout to edit or copy (through `readLayout`, every value given); `starterDraft(name)` starts on the starter layout the service makes too; `builtinDraft(builtin, name)` starts on the layout of a race view built in (`layoutToCopy`: the layout alone, drawn as a grid); `copyName` names a copy (`layout_editor.copy_name`). `layoutChange` is what `PUT /api/layouts/{id}` takes: the trimmed name and the whole layout.
+- **Only on wide screens**: `canEditAt(width)` is true from `EDIT_MIN_WIDTH` (900 px); narrower screens list, preview, switch on and off and export layouts, but do not edit them: the editor shows only a hint there, no form.
+- **The draft** (`LayoutDraft`) is:
+  - the name;
+  - the layout as `GET /api/layouts/{package}/{part}` gives it (`LayoutFile`, images named by their paths in the package);
+  - the saved images' addresses by path (`saved`, the detail's `files`);
+  - the images chosen since (`added`: the blob and its `blob:` address, by the path it will be saved at).
+
+  `draftFrom(detail, name)` copies a layout to edit or copy (through `readLayout`, every value given); `starterDraft(name)` starts on the starter layout the service makes too; `builtinDraft(builtin, name)` starts on the layout of a race view built in (`layoutToCopy`: the layout alone, drawn as a grid); `copyName` names a copy (`layout_editor.copy_name`). `layoutChange` is what `PUT /api/layouts/{package}/{part}` takes: the trimmed name and the whole layout.
 - **The preview** gets `previewDetail(draft)`: a `LayoutDetail` (id `draft`) whose `files` hold the saved addresses and the `blob:` ones of the images chosen, or `null` while the layout breaks a rule, so the preview keeps the last one that kept them.
-- **Images**: `setBlockImage(draft, variant, index, image)` gives a block of the kinds `image` and `logo` an image chosen at a path of its own that no image of the draft has, in any case (`images/<name>.<ext>` after the file's name, else after the block's type, with `-2` and on where taken; a saved image is never overwritten), or removes it (`null`); another block or a file that is no image leaves the draft as it was. The helpers that name a file are those of the certificate design editor. `namedPaths` lists the images the blocks of every variant name, `fileUrl` gives one address, `tidyFiles` drops the images chosen no block names any more and gives their addresses to release, `draftUrls` lists all of them for when the editor closes.
+- **Images**: `setBlockImage(draft, variant, index, image)` gives a block of the kinds `image` and `logo` an image chosen, or removes it (`null`); another block or a file that is no image leaves the draft as it was.
+  - An image chosen gets a path of its own that no image of the draft has, in any case (`images/<name>.<ext>` after the file's name, else after the block's type, with `-2` and on where taken; a saved image is never overwritten). The helpers that name a file are those of the certificate design editor.
+  - `namedPaths` lists the images the blocks of every variant name, and `fileUrl` gives one address.
+  - `tidyFiles` drops the images chosen no block names any more and gives their addresses to release, `draftUrls` lists all of them for when the editor closes.
 - **Variants**: `withVariant` sets one (the variants kept in their order), `addVariant(layout, name, from)` adds one as a copy of another (`wide` where the layout lacks `from`), `removeVariant` removes `tall` or `phone`, never `wide`.
-- **Blocks** of a variant: `newBlock(entry, variant, at)` is a block of a palette entry at its preferred size (no larger than the grid), at the cell it was dropped on (kept on the grid) or else on the first free cells row by row (`freeSpot`), else at the top left over the others; `addBlock` (on top, at most `MAX_BLOCKS`, `canAddBlock`), `replaceBlock`, `removeBlock` and `moveBlock` (the order is the drawing order). `missingBlocks` lists the blocks there is no entry of (a plugin's that is gone, off or too old), which the editor marks; they are no problem, a display leaves their cells empty. `paletteGroups` puts the entries of the directory of the blocks into the palette's groups in their order. `blockTitle` is a block's title in the UI language (`view.block_missing` with its type for a missing one), `blockLabel` its accessible name with its column and row from 1 and its size in cells.
+- **Blocks** of a variant:
+  - `newBlock(entry, variant, at)` is a block of a palette entry at its preferred size (no larger than the grid), at the cell it was dropped on (kept on the grid) or else on the first free cells row by row (`freeSpot`), else at the top left over the others;
+  - `addBlock` (on top, at most `MAX_BLOCKS`, `canAddBlock`), `replaceBlock`, `removeBlock` and `moveBlock` (the order is the drawing order);
+  - `missingBlocks` lists the blocks there is no entry of (a plugin's that is gone, off or too old), which the editor marks; they are no problem, a display leaves their cells empty;
+  - `paletteGroups` puts the entries of the directory of the blocks into the palette's groups in their order;
+  - `blockTitle` is a block's title in the UI language (`view.block_missing` with its type for a missing one), `blockLabel` its accessible name with its column and row from 1 and its size in cells.
 - **A block's settings**: the form is the entry's own description (`entry.settings`); `blockValues(block, entry)` gives it the values the layout has where they are valid, the defaults for the rest (`blockOptions`), and `withBlockValues(block, entry, values)` writes back only the values that differ from the default and keeps settings the block does not know (of a newer version of a plugin, say).
-- **The grid**: `withGridSize` changes the columns and rows (1 to 24) and keeps every block on the grid (no larger, pushed back onto it) and only the rows and columns that fit their content that are still there; `withFit` makes a row or column take the size of its content or not. `gridForm(t)` describes the grid's form (columns, rows, the space at the top and bottom, at the left and right and between cells, in pixels at the variant's size of reference, which the group's help says once for all three), read and written by `gridValue` and `withGridValue` (a value against the rules is set as given, so the checks name it). `placeForm(variant, t)` describes a block's place, its column and row counted from 1, its width and height in cells, read and written by `placeValue` and `withPlaceValue`: the way to exact cells without dragging.
-- **The grid as drawn**: dragging snaps to the lines of the grid as the preview draws it, and rows and columns that fit their content are known only by measuring. The preview reports a `PreviewMeasure` in its CSS pixels: the variant it shows, where each of its columns and rows starts and ends (`Span`s) and the frame of each block. `gridOf(measure, name, variant, area)` takes the measured grid while it is of the variant edited and has its columns and rows, else reckons it as if every row and column shared the room equally (`uniformGrid`, from the size of reference, the padding and the gap). `cellsFrame` is the frame of a block's cells; `blockFrames` takes the frames the preview reported for the variant's blocks, else those of their cells; `pickBlock` (`pickAt` over those frames) picks a handle of the block selected, else the block drawn last at a point; `cellAt` is the cell at a point (the nearest in a gap or outside the grid), where a block dropped from the palette goes.
-- **Dragging**: `dragBlock(start, handle, dx, dy, grid)` moves a block, its top left corner onto the start of the nearest column and row, or resizes it at one of the eight handles, the edges it moves onto the nearest lines of the grid; a block stays at least a cell and on the grid (`movedEdges`, `resizedEdges`). `nudgeBlock` moves a block a cell per arrow key, and with Shift resizes it by a cell at its right or bottom edge.
+- **The grid**:
+  - `withGridSize` changes the columns and rows (1 to 24) and keeps every block on the grid (no larger, pushed back onto it) and only the rows and columns that fit their content that are still there; `withFit` makes a row or column take the size of its content or not;
+  - `gridForm(t)` describes the grid's form (columns, rows, the space at the top and bottom, at the left and right and between cells, in pixels at the variant's size of reference, which the group's help says once for all three), read and written by `gridValue` and `withGridValue` (a value against the rules is set as given, so the checks name it);
+  - `placeForm(variant, t)` describes a block's place, its column and row counted from 1, its width and height in cells, read and written by `placeValue` and `withPlaceValue`: the way to exact cells without dragging.
+- **The grid as drawn**: dragging snaps to the lines of the grid as the preview draws it, and rows and columns that fit their content are known only by measuring. The preview reports a `PreviewMeasure` in its CSS pixels: the variant it shows, where each of its columns and rows starts and ends (`Span`s) and the frame of each block.
+  - `gridOf(measure, name, variant, area)` takes the measured grid while it is of the variant edited and has its columns and rows, else reckons it as if every row and column shared the room equally (`uniformGrid`, from the size of reference, the padding and the gap);
+  - `cellsFrame` is the frame of a block's cells; `blockFrames` takes the frames the preview reported for the variant's blocks, else those of their cells;
+  - `pickBlock` (`pickAt` over those frames) picks a handle of the block selected, else the block drawn last at a point;
+  - `cellAt` is the cell at a point (the nearest in a gap or outside the grid), where a block dropped from the palette goes.
+- **Dragging**: `dragBlock(start, handle, dx, dy, grid)` moves a block, its top left corner onto the start of the nearest column and row, or resizes it at one of the eight handles, the edges it moves onto the nearest lines of the grid; a block stays at least a cell and on the grid (`movedEdges`, `resizedEdges`). `nudgeBlock` moves a block a cell per arrow key, and with **Shift** resizes it by a cell at its right or bottom edge.
 - **Checks before saving**: `draftProblems(draft)` gives each problem at its place (a `LayoutPlace`): the name (1 to 60 characters, not blank, no control characters, as the service checks it) and the layout by `layoutProblems(layout, 'layout')` of `lib/blockLayouts/validate.ts`, the rules the service keeps under the API's field names. Whether the images named are there only the service can tell.
-- **Saving**: `saveLayout(api, target, draft, created)` makes the layout first if it is new (`createLayout`: the starter layout, or a copy of `copyOf` with its images, in the package chosen; `created` gets the id and the draft as made, `draftMade`, so saving again changes it), then puts the images chosen that the layout names (`fileSteps`), then sends the layout (`updateLayout`), which removes the images it no longer names. When a step is refused, the images it put are deleted again (the service keeps an image put but never named) and the refusal is thrown.
-- **A refusal** of `layout_invalid` shows at its place (`refusalPlace(error, draft, t)`, a `LayoutPlace` by `fieldPlace`): `name`; the layout as a whole; a variant and a value of its grid (`layout.variants.tall.fit_rows[2]`); a block and its value (`layout.variants.wide.blocks[3].x`; a setting with its key, `…settings.fit`); or, for a refused image, the block that shows its `file`. The text is the reason's (`reasonOnlyText`), else the code's.
+- **Saving**: `saveLayout(api, target, draft, created)`:
+  1. makes the layout first if it is new (`createLayout`: the starter layout, or a copy of `copyOf` with its images, in the package chosen; `created` gets the id and the draft as made, `draftMade`, so saving again changes it);
+  2. puts the images chosen that the layout names (`fileSteps`);
+  3. sends the layout (`updateLayout`), which removes the images it no longer names.
+
+  When a step is refused, the images it put are deleted again (the service keeps an image put but never named) and the refusal is thrown.
+- **A refusal** of `layout_invalid` shows at its place (`refusalPlace(error, draft, t)`, a `LayoutPlace` by `fieldPlace`):
+  - `name`, or the layout as a whole;
+  - a variant and a value of its grid (`layout.variants.tall.fit_rows[2]`);
+  - a block and its value (`layout.variants.wide.blocks[3].x`; a setting with its key, `…settings.fit`);
+  - or, for a refused image, the block that shows its `file`.
+
+  The text is the reason's (`reasonOnlyText`), else the code's.
 - **Rows and columns without size**: `emptyFits(measure, name, variant)` names the rows and columns that fit their content but were drawn under a pixel (most blocks have no size of their own and fill what they are given, so such a track hides them), which the editor warns of; nothing while the preview has not measured the variant's grid.
 
 The components only show this logic:
 
-- **`ui/src/LayoutEditor.svelte`** (in the place of the extensions page, as the other editors, in an `EditorPanel`, wide, `novalidate`, so Back and Cancel ask before unsaved changes are lost). The address names what it edits: `<package>/<part>/edit` loads the layout (`GET /api/layouts/{package}/{part}`; one that cannot be loaded goes back to the list with the refusal above it), `new` starts on the starter layout and makes it only on Save (`saveLayout` with no target; the tab itself makes new layouts and copies at once and opens them by `edit`). On a screen narrower than `EDIT_MIN_WIDTH` it shows only a hint, no form (the list stays usable there). On the left the **preview**: the real race view in a `PreviewFrame` (`/view/slotpilot-layout-draft?preview=1`, [extensions.md](extensions.md#previews-of-other-extensions)) at the size of the variant edited, at a scene of the sample race or live, in the page's colour scheme, as high as the window leaves; above it the **variants** (a button each; Add for a missing one, as a copy of the one shown; Remove for upright and phone) and the scene; below it what to look at: a draft that breaks a rule (the preview keeps the last that kept them, and the drag layer is faded and takes no pointer until it is fixed), blocks there is none of, and rows and columns without size (`emptyFits`). On the right the name and two tabs. **Blocks**: the palette (`paletteGroups`, the groups' names `layout_editor.palette.<group>`, each block's note as its tooltip), whose buttons add a block on the first free cells or are dragged onto the preview (`PALETTE_DRAG`, the type as data), where it lands on the cell under the pointer (`newBlock` at `cellAt`); the blocks of the variant in drawing order, to select, move up or down and remove, a block with a problem or one there is none of marked; and the form of the block selected: its note, its place (`placeForm`), its image for `image` and `logo` (`ImageUpload`, checked as the service checks it, `setBlockImage`) and its settings (`DescribedForm` over the entry's description, `blockValues` in, `withBlockValues` out; for the block `text`, below each of its texts (`TEXT_KEYS`) a list to insert a placeholder from (`PlaceholderPicker.svelte`, `placeholderChoices`, appended at the end of the text), and what is wrong with a text's placeholders at once at its field (`textProblem`), which keeps no layout from being saved, since a display shows such a text as written ([views.md](views.md#the-blocks-of-design))). **Grid**: `gridForm` and a checkbox per row and column that fits its content (`withFit`), with a hint that most blocks have no size of their own. The `blob:` addresses of the images chosen are the editor's: released when the draft no longer names them (`tidyFiles`) and when it closes. Saving checks first (`draftProblems`; the first problem's variant, block and tab open, the fields show it), then `saveLayout`; a refusal shows at its place (`refusalPlace`) while the place holds what was refused. Texts `layout_editor.*`.
-- **`ui/src/LayoutCanvas.svelte`**, the drag layer the editor lays over the frame (`overlay`): the lines of the grid as the preview drew it (`gridOf`) and a frame per block where the preview drew it (`blockFrames`), at least 10 pixels each way so a block in a track without size can still be taken. A press picks a handle of the block selected or the block drawn last there (`pickBlock`, within 7 pixels for a mouse, 16 for touch, turned into the page's pixels by the scale); dragging moves or resizes it, snapping to the lines of the grid measured when the drag began (`dragBlock`); Escape or a drag the browser breaks off puts it back. Each frame is a button named by `blockLabel`: Tab selects, the arrows move a cell, with Shift resize (`nudgeBlock`), Delete removes. A block there is none of is hatched red with a mark. The layer only tells (`onblock`, `onremove`, `onadd`); the editor changes its draft, and the preview then reports where it drew it.
+- **`ui/src/LayoutEditor.svelte`** is in the place of the extensions page, as the other editors, in an `EditorPanel` (wide, `novalidate`; narrow screens, saving and refusals as above).
+  - **The address** names what it edits: `<package>/<part>/edit` loads the layout (`GET /api/layouts/{package}/{part}`; one that cannot be loaded goes back to the list with the refusal above it), `new` starts on the starter layout and makes it only on Save (`saveLayout` with no target; the tab itself makes new layouts and copies at once and opens them by `edit`).
+  - **The preview** on the left: the real race view in a `PreviewFrame` (`/view/slotpilot-layout-draft?preview=1`, [extensions.md](extensions.md#previews-of-other-extensions)) at the size of the variant edited, at a scene of the sample race or live, in the page's colour scheme, as high as the window leaves.
+  - **Above the preview** the variants (a button each; Add for a missing one, as a copy of the one shown; Remove for upright and phone) and the scene.
+  - **Below the preview** what to look at: a draft that breaks a rule (the preview keeps the last that kept them, and the drag layer is faded and takes no pointer until it is fixed), blocks there is none of, and rows and columns without size (`emptyFits`).
+  - **On the right** the name and two tabs, **Blocks** and **Grid**.
+  - **Blocks**: the palette (`paletteGroups`, the groups' names `layout_editor.palette.<group>`, each block's note as its tooltip), whose buttons add a block on the first free cells or are dragged onto the preview (`PALETTE_DRAG`, the type as data), where it lands on the cell under the pointer (`newBlock` at `cellAt`). Then the blocks of the variant in drawing order, to select, move up or down and remove, a block with a problem or one there is none of marked.
+  - **The block selected**: its note, its place (`placeForm`), its image for `image` and `logo` (`ImageUpload`, checked as the service checks it, `setBlockImage`) and its settings (`DescribedForm` over the entry's description, `blockValues` in, `withBlockValues` out).
+  - **The block `text`**: below each of its texts (`TEXT_KEYS`) a list to insert a placeholder from (`PlaceholderPicker.svelte`, `placeholderChoices`, appended at the end of the text), and what is wrong with a text's placeholders at once at its field (`textProblem`). That keeps no layout from being saved, since a display shows such a text as written ([views.md](views.md#the-blocks-of-design)).
+  - **Grid**: `gridForm` and a checkbox per row and column that fits its content (`withFit`), with a hint that most blocks have no size of their own.
+  - **Saving** checks first (`draftProblems`; the first problem's variant, block and tab open, the fields show it), then `saveLayout`; a refusal shows at its place (`refusalPlace`) while the place holds what was refused.
+- **`ui/src/LayoutCanvas.svelte`** is the drag layer the editor lays over the frame (`overlay`): the lines of the grid as the preview drew it (`gridOf`) and a frame per block where the preview drew it (`blockFrames`), at least 10 px each way so a block in a track without size can still be taken.
+  - **Pointer**: a press picks a handle of the block selected or the block drawn last there (`pickBlock`, within 7 px for a mouse, 16 for touch, turned into the page's pixels by the scale); dragging moves or resizes it, snapping to the lines of the grid measured when the drag began (`dragBlock`); **Esc** or a drag the browser breaks off puts it back.
+  - **Keyboard**: each frame is a button named by `blockLabel`: **Tab** selects, the arrows move a cell, with **Shift** resize (`nudgeBlock`), **Delete** removes.
+  - A block there is none of is hatched red with a mark.
+  - The layer only tells (`onblock`, `onremove`, `onadd`); the editor changes its draft, and the preview then reports where it drew it.
 
 ## Shared UI pieces
 
@@ -1019,7 +1244,12 @@ Paper is white: every page prints in the light colour scheme and in the standard
 - **No theme.** The two styles of the look, `appearance-display` and `appearance-interface`, have `media="screen"` (`writeStyle` in `ui/src/lib/appearance/state.svelte.ts`), so a theme's colours, fonts and background never reach paper (its light logo does, as an image at the end of the chain of logos, below); that covers the installation's theme, a view's own and a preview's, which all go through `writeStyle`.
 - **White paper.** In print `app.css` makes `html` and `body` white, so the light scheme's grey page background (`--bg`) does not print.
 - **No controls.** In print `app.css` hides `header`, `.notice`, `.no-print` and every button with only an icon (`button.icon-only`, `.button.icon-only`, so `IconButton` too), such as the one that unassigns a result from a series; `print.test.ts` holds this.
-- **The logo at the top.** `PrintHeader.svelte` shows a printout's logo at the top right, at most 20 mm high, on the sheet of a result (`ResultsPage`), a race evening (`EveningsPage`) and a series (`SeriesPage`). It has the class `.print-only` (`app.css`: hidden on the screen, shown on paper). The sign-up poster (`SignupsPage`) shows it above its title on the screen too (`screen`), since its sheet is the print preview; there it stands centred like the rest of the poster. It gets a chain of logos (`logos`) and shows the first that loads: one that cannot be loaded (`onerror`, say a deleted track profile) gives way to the next. As the chain ends with SlotPilot's, there is always a logo; only when none loads does nothing show, with no gap left. Which logos, in `ui/src/lib/printLogo.ts` (pure functions, `printLogo.test.ts`):
+- **The logo at the top.** `PrintHeader.svelte` shows a printout's logo at the top right, at most 20 mm high, on the sheet of a result (`ResultsPage`), a race evening (`EveningsPage`) and a series (`SeriesPage`).
+  - It has the class `.print-only` (`app.css`: hidden on the screen, shown on paper).
+  - The sign-up poster (`SignupsPage`) shows it above its title on the screen too (`screen`), since its sheet is the print preview; there it stands centred like the rest of the poster.
+  - It gets a chain of logos (`logos`) and shows the first that loads: one that cannot be loaded (`onerror`, say a deleted track profile) gives way to the next. As the chain ends with SlotPilot's, there is always a logo; only when none loads does nothing show, with no gap left.
+
+  Which logos, in `ui/src/lib/printLogo.ts` (pure functions, `printLogo.test.ts`):
   - `printoutLogos(settings, trackLogo, themeLogo)`: the logo for printouts (`PrintSettings.logo`), `trackLogo`, `themeLogo` and SlotPilot's light logo (`SLOTPILOT_PRINT_LOGO`), each left out when there is none (an empty address counts as none). `themeLogo` is the light logo of the display's theme, `appearance.logo('display', 'light')`: every page loads the look of both areas (`lib/appearance/state.svelte.ts`), so the printing pages, which show the interface's theme, have the display's too. A theme with one logo gives it for both schemes; the standard theme has none, so SlotPilot's follows.
   - `printTrackLogo(settings, result?)`: a saved result's printout and certificates take the logo of the result's own track profile (`trackLogoUrl(result.track.id)`), every other printout that of the chosen track profile (`PrintSettings.track_logo`).
   - `certificateLogos(designLogo, settings, trackLogo, themeLogo)`: a certificate design's own logo first, then as `printoutLogos`. The five designs built in have no logo of SlotPilot's of their own; their logo place shows this chain.
@@ -1033,16 +1263,16 @@ Playwright's `page.emulateMedia({ media: 'print' })` applies the print styles bu
 
 ### The logo for printouts
 
-Administrators set the logo for printouts on the result settings page ("Results & printing"), `ui/src/ResultSettingsPage.svelte`, below the outlier threshold (the service's side: [results.md](results.md#printouts)):
+Administrators set the logo for printouts on the page **Results & printing** (`ui/src/ResultSettingsPage.svelte`; **Admin** → **Appearance & output** → **Results & printing**), below the outlier threshold (the service's side: [results.md](results.md#printouts)):
 
 - **Picking.** `ImageUpload` prepares the image as for a track profile's logo and the form keeps it as an `ImageChange` (`ui/src/lib/imageChange.ts`) with its `blob:` address, released when replaced or when the page goes; nothing is sent before Save, which waits while an image is prepared.
 - **Saving.** `saveResultSettings` in `ui/src/lib/resultSettings.ts` sends the threshold first and then the logo (`putPrintLogo` for a new one, `deletePrintLogo` for one removed, nothing for one kept), so a threshold refused sends no logo. The answer, `PrintSettings`, is the new saved address.
 - **Unsaved changes.** The form compares the threshold and the logo as shown (`resultSettingsForm`), so choosing, replacing and removing count and removing none does not.
-- **What prints now.** Without a logo of its own, `printedLogo` says what printouts show instead, shown small beside the words: the chosen track profile's logo (`PrintSettings.track_logo`), else the light logo of the display's theme, else SlotPilot's.
+- **What prints now.** Without a logo of its own, `printedLogo` says what printouts show instead, shown small beside the words: the next logo of the chain in [Printing](#printing) (the chosen track profile's, `PrintSettings.track_logo`, then the display theme's, then SlotPilot's).
 
 ## Forms from a description
 
-A form can be made from a description instead of by hand: a list of fields as plain JSON, so that a package's manifest can later carry one unchanged for its settings. The theme editor's forms are made from the design values this way. The logic is in `ui/src/lib/form/described.ts` (with its tests), the form is `ui/src/DescribedForm.svelte` with one component per kind in `ui/src/form/`, the texts are the group `form.*`.
+A form can be made from a description instead of by hand: a list of fields as plain JSON, as a plugin's manifest carries it for its settings ([plugins.md](plugins.md#forms)). Such forms are the theme editor's (made from the design values), the own settings of a view on the view chooser, a block's settings in the layout editor and a plugin's settings on the plugins tab. The logic is in `ui/src/lib/form/described.ts` (with its tests), the form is `ui/src/DescribedForm.svelte` with one component per kind in `ui/src/form/`, the texts are the group `form.*`.
 
 ### The description
 
@@ -1070,7 +1300,7 @@ A description (`FormDescription`) is a list of fields and groups (`{type: 'group
   - a colour that is not `#rgb`, `#rrggbb` or, with `alpha`, `#rrggbbaa`;
   - a choice that is none of the options;
   - a font that is neither bundled nor generic, or an own font without a file or with a name other than letters, digits, spaces, `_` and `-` (at most 60).
-- A **switch** is never empty: off is a value, so `required` means nothing for it, and `formResult` gives it on and off alike (off must hold against a default of on). A stored value other than yes or no gives its default; a value other than `true` or `false` is a problem (`unknown_choice`). Links carry it as `on` or `off` ([views.md](views.md), "Own settings in links and presets").
+- A **switch** is never empty: off is a value, so `required` means nothing for it, and `formResult` gives it on and off alike (off must hold against a default of on). A stored value other than yes or no gives its default; a value other than `true` or `false` is a problem (`unknown_choice`). Links carry it as `on` or `off` ([views.md](views.md#own-settings-in-links-and-presets)).
 - `formResult(description, values)` gives the value of every field that holds one, the empty ones left out (so the default applies). An image is given whenever there is or was one, as its `FileValue`, so that the caller sends a new one or removes the stored one.
 
 ### Files
@@ -1083,7 +1313,17 @@ Images and font files are kept as drafts until the form is saved: a `FileValue` 
 
 ### The form
 
-`DescribedForm.svelte` takes `t`, `language`, `description`, `values` (bound; the caller's state), `stored` (the secrets stored), `showProblems`, `errors` (problems found elsewhere by key, e.g. a refusal of the service, shown at their field over its own) and `extra` (a snippet rendered below a field's control, e.g. a button that fills it). Every field has its label above it and its help below as a `.hint`, with the global classes of forms (`.form`, `.labelled`, `fieldset`, `legend`); an image field, being several controls, is a group named by its label, and a switch has its label after it on one line (`FieldFrame` with `check`). A field's problem shows as an `.error` once it was changed or left, or for all of them with `showProblems` (after Save was tried); the control is then `aria-invalid` and names the problem with `aria-describedby`. The caller asks `formProblems` whether it may save.
+`DescribedForm.svelte` takes:
+
+- `t`, `language` and `description`;
+- `values` (bound; the caller's state) and `stored` (the secrets stored);
+- `showProblems`;
+- `errors` (problems found elsewhere by key, e.g. a refusal of the service, shown at their field over its own);
+- `extra` (a snippet rendered below a field's control, e.g. a button that fills it).
+
+Every field has its label above it and its help below as a `.hint`, with the global classes of forms (`.form`, `.labelled`, `fieldset`, `legend`); an image field, being several controls, is a group named by its label, and a switch has its label after it on one line (`FieldFrame` with `check`).
+
+A field's problem shows as an `.error` once it was changed or left, or for all of them with `showProblems` (after Save was tried); the control is then `aria-invalid` and names the problem with `aria-describedby`. The caller asks `formProblems` whether it may save.
 
 ### The design values as a form
 
@@ -1097,6 +1337,8 @@ Images and font files are kept as drafts until the form is saved: a `FileValue` 
 ## UI texts
 
 UI texts live in `ui/src/lib/i18n/de.ts` and `en.ts` (the English catalogue must have every German key; TypeScript checks it).
+
+The interface language is chosen at the foot of the side menu (`onlanguage` of `SideMenu.svelte`) and kept in this browser: `App.svelte` stores it as `language` in `localStorage` and sets `<html lang>`. Without a choice, `detectLanguage` (`ui/src/lib/i18n.ts`, through `browserLanguage` of `lib/look.ts`) takes the first language of `navigator.languages` that the UI has, else English. The colour scheme switch beside it is kept as `theme` ([extensions.md](extensions.md#naming-the-area)).
 
 Each thing has one name per language:
 

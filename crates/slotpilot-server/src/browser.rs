@@ -147,6 +147,8 @@ enum TargetDto {
 #[serde(deny_unknown_fields)]
 #[schema(as = BrowserSettings)]
 struct BrowserSettingsDto {
+    /// The pages to open, in this order: the start page (`home`) or a
+    /// preset (`preset` with its `slug`).
     open: Vec<TargetDto>,
 }
 

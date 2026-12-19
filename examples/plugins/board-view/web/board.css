@@ -1,5 +1,5 @@
 /* The look of the example's view and block. Every class starts with the
-   plugin's id, so nothing of SlotPilot's own pages is touched. Colours and
+   package's id, so nothing of SlotPilot's own pages is touched. Colours and
    fonts are design values of the theme (var(--fg), var(--surface), …);
    the leader's and the accent's colour the modules set from `look.value`. */
 

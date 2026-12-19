@@ -1,10 +1,10 @@
 # Track and race profiles
 
-How track and race profiles are kept as JSON files and edited in the browser. The parser and the files are in `slotpilot-store`, the connectors get their wiring from `connector::wanted_devices`, the server serves the profiles in `profile_api.rs`, and the browser edits them in `ui/src/ProfilesPage.svelte`.
+How track and race profiles are kept as JSON files and edited in the browser.
 
 - [Overview](#overview)
 - [Profile files](#profile-files): the format, devices, connections, start lights, start modes and pursuit starts in race profiles, lanes, the parser's checks, refuel points in the core, loading.
-- [Profile editing](#profile-editing): the API and storage, default profiles, the track profile editor, schemas, export and import, track logos.
+- [Profile editing](#profile-editing): the API and storage, default profiles, the track and race profile editors, schemas, export and import, track logos.
 
 ## Overview
 
@@ -22,7 +22,7 @@ Where they are used:
 - `slotpilot-core` uses the lanes' refuel points.
 - The server's `profile_api.rs` serves the profiles to the browser, where `ui/src/ProfilesPage.svelte` edits them, and writes them back through `ProfileDir`.
 
-Profiles can only change in setup, never during a race.
+Profiles take effect only in setup: a profile is chosen or reloaded only there, and edits made during a run apply on the next return to setup (see [API and storage](#api-and-storage)).
 
 ## Profile files
 
@@ -76,7 +76,7 @@ A wiring the device cannot use is `Wanted::Unusable` (`ControllerError::Wiring`)
 A device's `connection` says how the service connects to it, by its `kind`:
 
 | `kind` | Fields | Notes |
-| --- | --- | --- |
+|---|---|---|
 | `simulator` | `"halts": true` (optional) | With `"halts": true` it plays a controller that stops all cars at once instead of switching a relay per lane (`SimulatorOptions`, `SimOptions` in the simulator, set by `connector::run` with `Simulator::configure`). |
 | `legacy_arduino_due` | `port` | |
 | `osrp_serial` | `port` | An OSRP device. Inputs and outputs are its pin numbers, up to 128, checked against the device's pins when connecting. |
@@ -94,7 +94,7 @@ A device's `start_lights` are `StartLight`s told apart by `kind`: `outputs` (lam
 Each light has a `"type"`, the core's `LightType` (in the file `f1`, `traffic_light` or `drag_tree`; `LightTypeFile` in the store), which decides the lamps it may have:
 
 | Type | Reds | Yellow | Ambers |
-| --- | --- | --- | --- |
+|---|---|---|---|
 | `f1` | up to `MAX_RED_LIGHTS` 5 | one | none |
 | `traffic_light` | one | one | none |
 | `drag_tree` | one | none | up to `MAX_AMBERS` 3 |
@@ -177,7 +177,6 @@ In `slotpilot-core` the lane's `RefuelPoint` (`StartFinish`, `Apart`, `Nowhere`)
 
 - Missing `tracks/` or `races/` folders get default profiles on start.
 - Invalid files are logged and skipped.
-- Profiles can only change (select, reload) in setup, never during a race.
 
 ## Profile editing
 
@@ -187,17 +186,17 @@ Race control and administrators edit profiles in the browser; the service checks
 
 `profile_api.rs` serves `/api/tracks` and `/api/races`:
 
-| Routes | Who |
-| --- | --- |
-| `/api/races` (race profiles) | race control and admins |
-| `/api/tracks` (track profiles) | admins only |
+| Routes | Read | Write |
+|---|---|---|
+| `/api/races` (race profiles) | race control, administrators | race control, administrators |
+| `/api/tracks` (track profiles) | race control, administrators | administrators |
 
 It writes through `ProfileDir`:
 
 - validated by the normal parser;
 - written atomically by `write_atomic` in the store's `atomic_file.rs`, which every file the service writes whole goes through, synced with its folder.
 
-Edits apply at once in setup, otherwise on the next return to setup.
+Edits apply at once in setup, otherwise on the next return to setup (`App::change_profiles`, `apply_changed_profiles`).
 
 ### Default profiles
 
@@ -216,7 +215,7 @@ The track profile editor is `ui/src/ProfilesPage.svelte`, with the form model in
 It has up to five tabs (`trackTabs`):
 
 | Tab | Shown | Holds |
-| --- | --- | --- |
+|---|---|---|
 | general | always | name, grid, bouncing sensors, logo |
 | devices | always | the devices |
 | lanes | always | the lanes |
@@ -231,7 +230,7 @@ The devices tab (`DevicesPanel.svelte`, `ui/src/lib/devicesPanel.ts`):
 - The chosen device's settings below the table.
 - Adding a device below (`canAddDevice`).
   - A new one is proposed to pause the run on failure, an LED start light only to warn (`addProposedDevice`, `proposedOnFailure`).
-  - The latter also weighs what is wired to the device, but nothing is wired to one just added.
+  - The latter also weighs what is wired to the device, but nothing is wired to a new device.
 - Problems:
   - devices on the same connection;
   - lane power on a device that only warns;
@@ -250,12 +249,31 @@ The chaos tab lists the chaos buttons without a lane, each with its pin, level a
 The start lights tab lists the lights of every device in one list (`StartLightsList.svelte`, `ui/src/lib/startLightList.ts`). Where several devices can carry lamps, the device of a new light is chosen.
 
 - Each light has a type select (`LIGHT_TYPES` in `ui/src/lib/lamps.ts`) and shows the lamps of its type, `lampSlots(type)`: Formula 1 lights red 1 to 5, green, yellow; a traffic light red, yellow, green; a drag tree amber 1 to 3, green, red. `lampText` names them ("Red 2" of Formula 1 lights, just "Red" of a light with one red, "Amber 3"). `lampSlots` is held to the track schema's limits per type by `startLightList.test.ts`, so the form cannot make a light the parser refuses.
-- `StartLightForm` (outputs) and `LedLightForm` (LEDs) hold `type`, five red and three amber slots, green and yellow. A light without a type in the file is `f1`. Only the lamps of the light's type are written (`startLightFile`, `ledLightFile`) and count for "at least one lamp" (`hasLamp`, `hasLed`); `type` is written only when it is not `f1`, so a Formula 1 light from before the types is written back as it was. Reds and ambers on outputs are written in order with empty ones left out; an LED light's reds and ambers without LEDs after the last with any are left out.
+- `StartLightForm` (outputs) and `LedLightForm` (LEDs) hold `type`, five red and three amber slots, green and yellow. A light without a type in the file is `f1`.
+- Only the lamps of the light's type are written (`startLightFile`, `ledLightFile`) and count for "at least one lamp" (`hasLamp`, `hasLed`); `type` is written only when it is not `f1`, so a Formula 1 light from before the types is written back as it was. Reds and ambers on outputs are written in order with empty ones left out; an LED light's reds and ambers without LEDs after the last with any are left out.
 - Changing the type (`setLightType` in `startLightList.ts`, `withLightType`, `withLedType`) keeps the outputs or LEDs of the lamps the new type has (by colour and number: red 1, green, yellow) and empties the others. An LED light whose lamps were as spread (or had no LED) is spread anew as the new type's.
 - "Yellow flashes" reads "The ambers flash" for a drag tree: they light up together during a pause.
 - The occupancy (`trackPins` in `ui/src/lib/occupancy.ts`) lists the lamps of each light's type, the ambers as `light_amber`, and the one red of a traffic light or drag tree as `light_red` without a number; so an amber's output used twice is a problem in the editor as in the parser.
 
 The list of profiles shows each profile's main device and how many others (`devicesSummary`).
+
+### Race profile editor
+
+The race profile editor is the same page, `ui/src/ProfilesPage.svelte`, with the form model `RaceForm` in `ui/src/lib/profiles.ts`: `raceFormFrom(file)` fills the form, `raceProblems(form)` lists what keeps it from being saved, and `raceFileFrom(form)` writes the file that `api.createRace` or `api.updateRace` sends.
+
+It has nine tabs (`RACE_TABS`); the rules each sets are described in their sections:
+
+| Tab | Label | Holds | Described in |
+|---|---|---|---|
+| `general` | **General** | name, scale, notice of bouncing sensors | [Sensor bounce](racing.md#sensor-bounce) |
+| `race` | **Race** | format by laps, time or knock-out (`raceFormat`, `chooseRaceFormat`), finish, the clock of a time race, what a pause does and the running lap, lane off at the finish, ranking by distance or consistency, pursuit start | [Knock-out races](racing.md#knock-out-races), [Consistency races](racing.md#consistency-races), [Lane off at the finish](racing.md#lane-off-at-the-finish), [Pursuit races](racing.md#pursuit-races) |
+| `practice` | **Practice & qualifying** | practice limit and ranking, qualifying format, length and lane | [What runs](racing.md#what-runs) |
+| `meeting` | **Heats** | races in heats or a bracket: rotation, seeding, finalists, final | [Races in heats](racing.md#races-in-heats), [Tournament brackets](racing.md#tournament-brackets) |
+| `fuel` | **Fuel, tires & pits** | fuel and tires, pit stop rules, driving style | [Pit stops](racing.md#pit-stops), [Tires and rain](racing.md#tires-and-rain), [Consumption by driving style](racing.md#consumption-by-driving-style) |
+| `rain` | **Rain** | rain phases and their warning, rain tires | [Tires and rain](racing.md#tires-and-rain) |
+| `lights` | **Start lights** | start mode per occasion, false starts, track power during the countdown, grace time after a pause | [Start modes in race profiles](#start-modes-in-race-profiles), [Start lights](racing.md#start-lights) |
+| `penalties` | **Penalties** | the penalty catalogue and automatic penalties | [Penalties](racing.md#penalties) |
+| `changes` | **Driver changes** | the change plan, procedure and rules of team lanes | [Change plan](drivers-cars-teams.md#change-plan), [Change rules](drivers-cars-teams.md#change-rules) |
 
 ### Schemas
 
@@ -280,6 +298,7 @@ A track profile's logo is a file beside it, `tracks/<id>.logo.<ext>`.
 Serving and changing it:
 
 - `GET /api/tracks/{id}/logo` is public (in `PUBLIC_READS`); `PUT`/`DELETE` are for administrators.
+- It shows as the one logo of race views ([views.md](views.md#the-logo)), and on printouts and certificates after the logo for printouts ([results.md](results.md#printouts)).
 - Track profiles in answers carry `logo`: the address with `?v=<mtime>` and the percent-encoded id, or null. It is never in the file.
 - Deleting a profile deletes its logo (`ProfileDir::delete`).
 - `POST /api/tracks?logo_from=<id>` gives a copy the original's logo, read before the profiles are locked (the editor's copy action, `ui/src/lib/trackLogo.ts`).

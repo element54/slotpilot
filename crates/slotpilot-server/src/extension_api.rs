@@ -215,12 +215,16 @@ struct ExtensionList {
 pub(crate) struct ExtensionEntry {
     /// The name of its folder, which is its id if it has no problem.
     id: String,
+    /// The name its manifest gives.
     #[schema(required = true)]
     name: Option<String>,
+    /// Its version, as its manifest gives it.
     #[schema(required = true)]
     version: Option<String>,
+    /// Who made it, as its manifest says.
     #[schema(required = true)]
     author: Option<String>,
+    /// What it is, as its manifest says.
     #[schema(required = true)]
     description: Option<String>,
     /// The version of the extension interface it was made for.
@@ -235,7 +239,7 @@ pub(crate) struct ExtensionEntry {
     /// How many parts of each kind it holds.
     counts: ExtensionCounts,
     /// Made by an editor of the service (themes, layouts, certificate
-    /// designs), so its part can be changed; an uploaded package's parts
+    /// designs), so its parts can be changed; an uploaded package's parts
     /// can only be copied.
     own: bool,
     /// Whether its plugins are approved to run; `false` for a package

@@ -205,7 +205,9 @@ struct PartDto {
     /// Its own settings, which an administrator fills in.
     #[schema(value_type = slotpilot_store::form::Form)]
     settings: Form,
+    /// The race views it brings, each with its id among the race views.
     views: Vec<ViewDto>,
+    /// The blocks it brings for layouts, each with its type.
     blocks: Vec<BlockDto>,
 }
 

@@ -1644,6 +1644,7 @@
         "description": "What the service opens in a browser on its own machine once it has\nstarted: every target once, in this order; an empty list opens\nnothing.",
         "properties": {
           "open": {
+            "description": "The pages to open, in this order: the start page (`home`) or a\npreset (`preset` with its `slug`).",
             "items": {
               "$ref": "#/components/schemas/BrowserTarget"
             },
@@ -6637,6 +6638,7 @@
             ]
           },
           "author": {
+            "description": "Who made it, as its manifest says.",
             "type": [
               "string",
               "null"
@@ -6647,6 +6649,7 @@
             "description": "How many parts of each kind it holds."
           },
           "description": {
+            "description": "What it is, as its manifest says.",
             "type": [
               "string",
               "null"
@@ -6657,13 +6660,14 @@
             "type": "string"
           },
           "name": {
+            "description": "The name its manifest gives.",
             "type": [
               "string",
               "null"
             ]
           },
           "own": {
-            "description": "Made by an editor of the service (themes, layouts, certificate\ndesigns), so its part can be changed; an uploaded package's parts\ncan only be copied.",
+            "description": "Made by an editor of the service (themes, layouts, certificate\ndesigns), so its parts can be changed; an uploaded package's parts\ncan only be copied.",
             "type": "boolean"
           },
           "parts": {
@@ -6688,6 +6692,7 @@
             "type": "integer"
           },
           "version": {
+            "description": "Its version, as its manifest gives it.",
             "type": [
               "string",
               "null"
@@ -10270,6 +10275,7 @@
         "description": "What the manifest of a plugin carries, every default filled in.",
         "properties": {
           "blocks": {
+            "description": "The blocks it brings for layouts, each with its type.",
             "items": {
               "$ref": "#/components/schemas/PluginBlockEntry"
             },
@@ -10291,6 +10297,7 @@
             "description": "Its own settings, which an administrator fills in."
           },
           "views": {
+            "description": "The race views it brings, each with its id among the race views.",
             "items": {
               "$ref": "#/components/schemas/PluginViewEntry"
             },
@@ -10828,7 +10835,7 @@
         "description": "A preset of a race view, as the browsers see it.",
         "properties": {
           "in_menu": {
-            "description": "Whether the menu of the app lists the preset under the displays.\nPresets saved before the menu had them do not.",
+            "description": "Whether the side menu lists the preset under Displays (the box Show\nin menu). Presets saved before the menu had them do not.",
             "type": "boolean"
           },
           "name": {
@@ -10857,7 +10864,7 @@
         "description": "A preset to create, or a preset's new name and settings.",
         "properties": {
           "in_menu": {
-            "description": "Whether the menu of the app lists the preset under the displays.\nMissing: not for a new preset, unchanged for one changed.",
+            "description": "Whether the side menu lists the preset under Displays (the box Show\nin menu). Missing: not for a new preset, unchanged for one changed.",
             "type": "boolean"
           },
           "name": {
@@ -12781,7 +12788,7 @@
             "type": "boolean"
           },
           "name": {
-            "description": "The name race control gave the run (all results of a run share it), as an exported file carries it; left out without one. Importing the file names the run with it.",
+            "description": "The name race control gave the run (all results of a run share it), as an exported file carries it; left out without one. Importing the file into a race series names the new run with it.",
             "maxLength": 60,
             "type": "string"
           },
@@ -13318,7 +13325,7 @@
           },
           "reaction_s": {
             "$ref": "#/components/schemas/RaceResultSeconds",
-            "description": "The reaction time of the start: from the green to the driver's first pass at start/finish or a timing point. Only after a start through a start mode of the start lights (a race, a heat, a qualifying run, a mini race), never after a resume. Missing without one, in practice, in the overall result of a race in heats and in results saved before reaction times were kept."
+            "description": "The reaction time of the start: from the green (in a pursuit race the lane's own green) to the driver's first pass at start/finish or a timing point. Only after a start through a start mode of the start lights (a race, a heat, a qualifying run, a mini race), never after a resume. Missing without one, in practice, in the overall result of a race in heats and in results saved before reaction times were kept."
           },
           "scale": {
             "description": "The scale of the car as the denominator of 1:n (the race profile's, else the car's), to scale speeds up. Missing: unknown.",
@@ -13347,7 +13354,7 @@
           },
           "start_gap_s": {
             "$ref": "#/components/schemas/RaceResultSeconds",
-            "description": "In a pursuit race, how long after the first green the driver got their own, in running time (pauses not counted): time_s counts from the first green, so it includes the gap, while the lap times do not. Missing in any other run and in results saved before."
+            "description": "In a pursuit race, how long after the first green the driver got their own, in running time (pauses not counted): time_s counts from the first green, so it includes the gap, while the lap times do not. Every entry of a pursuit race has it, 0 for those who started with the first green (everyone, without qualifying times). Missing in any other run and in results saved before."
           },
           "team": {
             "additionalProperties": false,
@@ -13516,7 +13523,7 @@
             "description": "How long a pause lasted or a car stood to refuel; null otherwise, or while it lasts."
           },
           "kind": {
-            "description": "pause: race control paused the run; chaos: a chaos button or switch did; chaos_off: a chaos switch was switched off again; connection_lost: the connection to the track controller broke; connection_restored: it is back; refuel: a car stood at its lane's refuel point and took fuel (see place); refuel_enter, refuel_exit: a car reached or left its lane's refuel point apart from start/finish (a refuel sensor or a refuel zone); pass: a car passed start/finish (see pass); sensor_bounce: the lane's start/finish sensor seems to bounce, more of its passes were rejected as too soon within a few laps than the track profile allows (logged once per bout); sector: a car passed a timing point between start/finish and start/finish (see sector); sector_time: a sector of a lap was timed (sector, time_s); speed: a car's speed was measured in its lane's speed trap (speed_m_s); top_speed: a car set the highest speed of the run so far (speed_m_s); pit_stop: a car made a pit stop at its lane's refuel point (place), standing duration_s from at_s; start, resume, end: race control started, resumed or ended the run, the heat or the qualifying run; discarded, restarted, heat_discarded: race control threw a run or heat away before this one began; countdown, lights_out, countdown_aborted: the start lights began to count down, went out, or were called off; power_on, power_off: the track power was switched; penalty, penalty_revoked: a driver got a penalty or race control took one back, stop_and_go_served: a driver served a stop-and-go, stop_and_go_replaced: one was not served in time and became a time penalty (see penalty); correction, correction_revoked: race control corrected a lane's laps or took a correction back (see correction); track_record: a lane's lap (time_s) beat the fastest lap of every run saved before on the track profile; tires_low: a lane's tires wore down to a reminder level of the race profile; tires_worn: they wore below its worn level; tire_change: a car got new tires (see tires) at its lane's refuel point; rain_warning: rain (tires rain) or dry weather (tires slick) comes in duration_s; rain_start, rain_end: rain began or ended; reaction: the driver of a lane passed start/finish or a timing point for the first time after the green of a start through a start mode (time_s, the reaction time); lane_green: in a pursuit race the lane got its own green, after its start gap. The others are the race events of the same name.",
+            "description": "pause: race control paused the run; chaos: a chaos button or switch did; chaos_off: a chaos switch was switched off again; connection_lost: the connection to the track controller broke; connection_restored: it is back; refuel: a car stood at its lane's refuel point and took fuel (see place); refuel_enter, refuel_exit: a car reached or left its lane's refuel point apart from start/finish (a refuel sensor or a refuel zone); pass: a car passed start/finish (see pass); sensor_bounce: the lane's start/finish sensor seems to bounce, more of its passes were rejected as too soon within a few laps than the track profile allows (logged once per bout); sector: a car passed a timing point between start/finish and start/finish (see sector); sector_time: a sector of a lap was timed (sector, time_s); speed: a car's speed was measured in its lane's speed trap (speed_m_s); top_speed: a car set the highest speed of the run so far (speed_m_s); pit_stop: a car made a pit stop at its lane's refuel point (place), standing duration_s from at_s; start, resume, end: race control started, resumed or ended the run, the heat or the qualifying run; discarded, restarted, heat_discarded: race control threw a run or heat away before this one began; countdown, lights_out, countdown_aborted: the start lights began to count down, went out, or were called off; power_on, power_off: the track power was switched; penalty, penalty_revoked: a driver got a penalty or race control took one back, stop_and_go_served: a driver served a stop-and-go, stop_and_go_replaced: one was not served in time and became a time penalty (see penalty); correction, correction_revoked: race control corrected a lane's laps or took a correction back (see correction); track_record: a lane's lap (time_s) beat the fastest lap of every run saved before on the track profile; tires_low: a lane's tires wore down to a reminder level of the race profile; tires_worn: they wore below its worn level; tire_change: a car got new tires (see tires) at its lane's refuel point; rain_warning: rain (tires rain) or dry weather (tires slick) comes in duration_s; rain_start, rain_end: rain began or ended; reaction: the driver of a lane passed start/finish or a timing point for the first time after their green (in a pursuit race the lane's own) of a start through a start mode (time_s, the reaction time); lane_green: in a pursuit race the lane got its own green, after its start gap. The others are the race events of the same name.",
             "enum": [
               "pause",
               "chaos",
@@ -33032,7 +33039,7 @@
     },
     "/api/presets": {
       "get": {
-        "description": "For everyone: the view chooser lists them without a login, to open\nthem or show their QR codes.\n\nRole: none.",
+        "description": "For everyone: the page Set up a display lists them without a login, to\nopen them or show their QR codes, and the side menu those with `in_menu`.\n\nRole: none.",
         "operationId": "listPresets",
         "responses": {
           "200": {
@@ -40892,7 +40899,7 @@
     },
     "/api/settings/print": {
       "get": {
-        "description": "Where the logo for printouts and the logo of the chosen track profile\nare served, each with a version, or `null`. Printouts show the logo for\nprintouts, else the track's logo, else none.\n\nRole: none.",
+        "description": "Where the logo for printouts and the logo of the chosen track profile\nare served, each with a version, or `null`. Printouts show the logo for\nprintouts, else the track's logo, else the light logo of the display's\ntheme, else SlotPilot's; a certificate puts its design's own logo first.\n\nRole: none.",
         "operationId": "getPrintSettings",
         "responses": {
           "200": {

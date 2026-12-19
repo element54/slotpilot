@@ -8,7 +8,8 @@
 //! chosen track profile's logo are served, each with a version; `GET
 //! /api/print-logo` serves it to everyone; administrators replace (`PUT`)
 //! and delete it. Printouts show it at the top, else the track's logo, else
-//! none; which track's logo is the UI's choice.
+//! the light logo of the display's theme, else SlotPilot's; which track's
+//! logo is the UI's choice.
 
 use axum::Json;
 use axum::body::Bytes;
@@ -114,7 +115,8 @@ async fn run<T: Send + 'static>(
 ///
 /// Where the logo for printouts and the logo of the chosen track profile
 /// are served, each with a version, or `null`. Printouts show the logo for
-/// printouts, else the track's logo, else none.
+/// printouts, else the track's logo, else the light logo of the display's
+/// theme, else SlotPilot's; a certificate puts its design's own logo first.
 ///
 /// Role: none.
 #[utoipa::path(

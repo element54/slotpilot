@@ -45,7 +45,7 @@ The connectors (`slotpilot-cc-*`) turn what a device sends into track events and
 For the tests of other crates, each hardware connector has a fake device behind its `fake` feature (the crate's own tests have it without the feature):
 
 | Crate | Module | Fakes |
-| --- | --- | --- |
+|---|---|---|
 | `slotpilot-cc-legacy` | `due::fake`, `usbbox::fake` | `FakeBoard` (Legacy Arduino Due) and `FakeBox` (Legacy USB-Box), each over an in-memory stream, with their state in `FakeState` and `FakeBoxState` |
 | `slotpilot-cc-osrp` | `fake` | `FakeDevice` over an in-memory stream; `listening()` puts one behind a TCP port on `127.0.0.1`; `FakeAir` and `FakeBle` for Bluetooth LE |
 | `slotpilot-cc-adalight` | `fake` | `FakePort` with a `Board`: a plain Adalight board or one running WLED |
@@ -88,7 +88,12 @@ with the start lights of the default race profiles switched off so a start start
 
 ### The sample race
 
-The sample race that previews of the race views show (`crates/slotpilot-server/assets/sample-result.json`, [results.md](results.md#the-sample-race)) is driven on the simulator by the test `the_sample_race_is_driven_on_the_simulator` in `crates/slotpilot-server/src/sample.rs`. It builds an `App` like `app::tests::app()`, but with the simulator's clock moved by hand (`Simulator::with_clock`) and the start lights on, so the race takes no real time: a four-lane track and an 8-lap race with fuel, four invented drivers with their cars, the F1 countdown, laps with a seeded wobble, a time penalty, a pause and a refuelling stop. It takes the saved result with fixed start and end times. Every test run drives it and checks that the result still has all the sample needs and is a valid result file; the checked-in file is only written anew on request:
+The sample race that previews of the race views show (`crates/slotpilot-server/assets/sample-result.json`, [results.md](results.md#the-sample-race)) is driven on the simulator by the test `the_sample_race_is_driven_on_the_simulator` in `crates/slotpilot-server/src/sample.rs`:
+
+- It builds an `App` like `app::tests::app()`, but with the simulator's clock moved by hand (`Simulator::with_clock`) and the start lights on, so the race takes no real time.
+- The race: a four-lane track and an 8-lap race with fuel, four invented drivers with their cars, the F1 countdown, laps with a seeded wobble, a time penalty, a pause and a refuelling stop.
+- It takes the saved result with fixed start and end times.
+- Every test run drives it and checks that the result still has all the sample needs and is a valid result file; the checked-in file is only written anew on request:
 
 ```sh
 UPDATE_SAMPLE=1 cargo test -p slotpilot-server the_sample_race_is_driven_on_the_simulator
@@ -170,7 +175,7 @@ Tests run many at a time, on busy machines and on slower CI runners (Windows abo
 A few tests need something CI does not have. They are marked `#[ignore]` and run only with `--ignored`:
 
 | Test | Crate (file) | Needs |
-| --- | --- | --- |
+|---|---|---|
 | `talks_to_the_firmware_simulator` | `slotpilot-cc-osrp` (`net.rs`) | the OSC firmware's simulator `osc_sim` |
 | `finds_a_device_announced_on_this_machine` | `slotpilot-cc-osrp` (`discovery.rs`) | a network interface with multicast |
 | `piper_speaks_a_wav_file` | `slotpilot-server` (`speech.rs`) | Piper and a voices folder with a German voice in `SLOTPILOT_TEST_PIPER_VOICES` |
@@ -226,7 +231,7 @@ Tests are one part. CI also checks formatting, lints, the docs and the dependenc
   - rustfmt; Prettier with `prettier-plugin-svelte` and `ui/.prettierrc.json`: single quotes, 100 columns.
   - `cargo fmt` and `pnpm format` fix it.
   - Commits that only reformat in bulk are listed in `.git-blame-ignore-revs`, so `git blame` skips them after `git config blame.ignoreRevsFile .git-blame-ignore-revs`.
-- `cargo clippy --all-targets -- -D warnings`: lints, tests included. Any warning fails CI.
+- `cargo clippy --workspace --all-targets --locked -- -D warnings`: lints, tests included. Any warning fails CI.
 - `pnpm check`: the types of the UI.
 - `pnpm build`: the UI builds.
 
@@ -273,7 +278,7 @@ The steps of the checks are written once, in `.github/workflows/checks.yml`, a r
 No CI job runs on macOS: GitHub often cancels macOS jobs for want of a runner, which held up releases. The `macos` job compiles and lints the code for macOS on Linux instead, without linking or running it, so nothing on macOS is tested; people build the app themselves (the handbook's [macOS page](../user/src/operations/installation/macos.md)).
 
 | Job | Workflow | Runs on | What it does |
-| --- | --- | --- | --- |
+|---|---|---|---|
 | Checks (`check`) | `ci.yml` | Linux x86_64 (`ubuntu-24.04`), Linux aarch64 (`ubuntu-24.04-arm`), Windows x86_64 (`windows-2025`) | The UI first, then Rust (steps below). |
 | macOS code, compiled on Linux (`macos`) | `ci.yml` | Linux | `cargo clippy --workspace --exclude slotpilot-server --exclude slotpilot-store --all-targets --locked --target aarch64-apple-darwin -- -D warnings` with the latest stable. The service and the store are left out: SQLite and ring compile C code for the target, which needs Apple's SDK. SlotPilot's own code for macOS is all in the tray. Locally, add the target first: `rustup target add aarch64-apple-darwin`. |
 | Minimum Rust version (`msrv`) | `ci.yml` | Linux | `cargo check --workspace --all-targets --locked` with the `rust-version` read from `Cargo.toml`. |
@@ -303,11 +308,11 @@ Two more workflows test what CI does not:
 
 Automated tests never touch real hardware. To check a controller, a sensor or a new firmware, use the service's own tools, logged in as an administrator, in setup:
 
-- **Test connector** (Admin → Track & devices) connects one device with settings you type in: Legacy Arduino Due, Legacy USB-Box, an OSRP device on a port, the network or Bluetooth LE, the Raspberry Pi's GPIO pins, or a simulator.
+- **Test connector** (**Admin** → **Track & devices**) connects one device with settings you type in: Legacy Arduino Due, Legacy USB-Box, an OSRP device on a port, the network or Bluetooth LE, the Raspberry Pi's GPIO pins, or a simulator.
   - It logs every input change with the device's time, and the raw bytes if you want them.
   - It lets you switch outputs and set up pins.
   - Use it to find out which input a sensor is on before you write a track profile.
-- **Test track profile** (Admin → Track & devices) shows the chosen track profile's wiring live, device by device and lane by lane, switches the relays by hand and measures how long a pass takes to reach each display.
+- **Test track profile** (**Admin** → **Track & devices**) shows the chosen track profile's wiring live, device by device and lane by lane, switches the relays by hand and measures how long a pass takes to reach each display.
 
 How to use them is in the handbook, [Testing the wiring](../user/src/operations/hardware.md#testing-the-wiring); how they work is in [controllers.md](controllers.md#testing-the-wiring).
 

@@ -4,7 +4,7 @@ How drivers, cars and teams are stored and put on lanes, and how guests sign the
 
 ## Overview
 
-This area is about who races: drivers, their cars, the lanes they are put on, teams and guests who sign themselves up. Its code is spread over the store, the server, the session and the UI:
+Its code is spread over the store, the server, the session and the UI:
 
 - **Store:** drivers, cars, lane assignments, teams and guest sign-ups live in the database of the store (`drivers.rs`, `cars.rs`, `lanes.rs`, `teams.rs`, `signups.rs`). Photos, car images and winner melodies are files in the data directory beside it.
 - **Server:** `roster.rs` builds each lane's driver, car and team for the snapshot, and `roster_api.rs` and `signup_api.rs` are the HTTP API for them.
@@ -54,20 +54,18 @@ In the browser, `ui/src/lib/photo.ts` prepares an image before sending it:
 - It scales large photos down before sending them.
 - It sends SVG as it is.
 
-One UI component picks, prepares, shows and removes an image (`ui/src/ImageUpload.svelte`, look `.image-upload` in `app.css`; `compact` for the icon buttons of a table row, as on the drivers page). The car form uses it in full and sends the change when the car is saved (`ui/src/lib/imageChange.ts`); the cars table shows a `.thumb`. With `prepare`, a form checks an image in its own way instead of preparing a photo (the forms from a description, which keep a theme's images as they are; see ui.md).
+One UI component picks, prepares, shows and removes an image (`ui/src/ImageUpload.svelte`, look `.image-upload` in `app.css`; `compact` for the icon buttons of a table row, as on the drivers page). The car form uses it in full and sends the change when the car is saved (`ui/src/lib/imageChange.ts`); the cars table shows a `.thumb`. With `prepare`, a form checks an image in its own way instead of preparing a photo (the forms from a description, which keep a theme's images as they are; [ui.md](ui.md#forms-from-a-description)).
 
 ### Car images and track logos in the snapshot
 
 The snapshot carries a car's image address as `photo` on its `CarRef` (lanes, and the `car` of the podium's entries) and the chosen track's logo address as `track.logo`, both versioned as a driver's photo. The session has no files, so `App::read_track_logos` gives it the logo addresses whenever profiles or logos change (a logo shows at once, also during a run).
 
-A race view shows the track's logo as its one logo, in place of the theme's and SlotPilot's (`ui/src/views/RaceLogo.svelte`, [views.md](views.md#the-logo)): in the views' heads and boards, on the phone, in the block `logo` and on the result screens (winner, heat, bracket, race evening and the slide show, which share `ResultFrame.svelte`). Without a track logo, or when it does not load, the theme's logo shows, else SlotPilot's.
-
-The link hides the logo with `track_logo=off` (preset field `track_logo`, `ViewSettings.logo`, the checkbox **Show logo** in the view chooser, offered where the view or its winner screen shows the logo, `showsLogo` in `route.ts`). Then no logo shows and no room is kept.
+Race views show the track's logo as their one logo, before the theme's and SlotPilot's, unless the display hides it with **Show logo** ([views.md](views.md#the-logo)).
 
 ### Server side
 
 - The server's `roster.rs` shares the database with `auth.rs` (one `Arc<Mutex<Database>>`) and builds each lane's driver and car for the snapshot.
-- `roster_api.rs` is the HTTP API under `/api/drivers` and `/api/cars` for race control and admins.
+- `roster_api.rs` is the HTTP API under `/api/drivers` and `/api/cars` for race control and administrators.
 - `GET /api/drivers/{id}/photo` and `GET /api/cars/{id}/photo` are public because race views show photos without a login (`PUT`/`DELETE` of both for race control).
 
 ### Winner melodies
@@ -122,6 +120,8 @@ Drivers and cars have a page each (`/drivers`, `/cars`, both `RosterPage.svelte`
 - a `slotpilot.cars` file (`CarsFile`, `RosterCar`, images embedded the same way),
 - or a CSV of their own columns without photos.
 
+A click on a row opens the driver's or car's form (`rowOpen` of `DataTable.svelte`); each row also links to its statistics ([results.md](results.md#statistics)).
+
 Both file formats are in `roster_file.rs` in the store, with `schemas/slotpilot.drivers.v3.schema.json` and `slotpilot.cars.v1.schema.json`, kept in step by `tests/schema.rs`.
 
 Older drivers files:
@@ -154,8 +154,8 @@ A `LaneAssignment` has the starting `driver`, the `car`, an optional saved `team
 
 ### API and UI
 
-- `/api/teams` (in `roster_api.rs`, race control and admins) creates, lists, changes and deletes teams.
-- `ui/src/TeamsPage.svelte` (`/teams`) edits them.
+- `/api/teams` (in `roster_api.rs`, race control and administrators) creates, lists, changes and deletes teams.
+- `ui/src/TeamsPage.svelte` (`/teams`) edits them; a click on a row opens the team's form (`rowOpen`), and each row links to its statistics.
 - `ui/src/LaneAssign.svelte` (logic in `ui/src/lib/teams.ts`) puts a team or several drivers on a lane in setup.
 
 ### Driver changes by hand
@@ -313,7 +313,7 @@ The status carries `signups` (`SignupNotice`: `open`, `pending`), refreshed afte
   - the tokens kept in `localStorage` (`signups`), polled while one waits;
   - confirmed ones link to the phone view, `/view/slotpilot-phone` (`phoneViewLink` in `ui/src/lib/signup.ts`).
 - Race control's page `ui/src/SignupsPage.svelte` (`/signups`, `manage_signups`):
-  - open and close, link and QR codes, the printable A4 notice;
+  - open and close, link and QR codes, the printable sign-up poster (A4);
   - the list with accept, merge and reject;
   - the Wi-Fi for administrators.
 - The two numbered codes in `ui/src/SignupPoster.svelte` (also on the slide).

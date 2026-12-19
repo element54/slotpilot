@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "SlotPilot extension package manifest, extension interface 1",
-  "description": "extension.json at the top of an extension package: what the package is and the parts it holds, listed by kind, any mix and at least one: themes (what each sets), layouts (a race view each), certificates (a certificate design each) and plugins (views, blocks and settings of each). Each part has an id, unique within the package across all lists (only the parser checks that), and a name; everywhere else a part is known as <package id>/<part id>. api is the version of the extension interface (package format, public design values and the interface of views and blocks) the package was made for; a SlotPilot loads packages up to its own and brings older ones up to date, and a package with a plugin only for its own version, as code cannot be brought up to date. Additions to the interface do not raise it. Paths name files in the package: parts of A-Z, a-z, 0-9, ., _ and -, none starting with a dot, at most 4 parts and 120 characters, extensions in lower case. Which files a package may hold, and how large, is described on the handbook's page Theme format (https://element54.github.io/slotpilot/dev/reference/theme-format.html), for plugins on Plugin format (https://element54.github.io/slotpilot/dev/reference/plugin-format.html), and in docs/development/extensions.md.",
+  "description": "extension.json at the top of an extension package: what the package is and the parts it holds, listed by kind, any mix and at least one: themes (what each sets), layouts (a race view each), certificates (a certificate design each) and plugins (views, blocks and settings of each). Each part has an id, unique within the package across all lists (only the parser checks that), and a name; everywhere else a part is known as <package id>/<part id>. api is the version of the extension interface (package format, public design values and the interface of views and blocks) the package was made for; a SlotPilot loads packages up to its own and brings older ones up to date, and a package with a plugin only for its own version, as code cannot be brought up to date. Additions to the interface do not raise it. Paths name files in the package (see $defs/path). Which files a package may hold, and how large, is described on the handbook's page Theme format (https://element54.github.io/slotpilot/dev/reference/theme-format.html), for plugins on Plugin format (https://element54.github.io/slotpilot/dev/reference/plugin-format.html), and in docs/development/extensions.md.",
   "type": "object",
   "required": [
     "format",
@@ -19,7 +19,7 @@
       "const": 1
     },
     "id": {
-      "description": "Equal to the name of the package's folder. In the data folder, standard, new, copy, light, dark, the names of the built-in race views and ids starting with slotpilot- are reserved.",
+      "description": "Equal to the name of the package's folder. In the data folder, standard, new, copy, light, dark, the old names of the built-in race views (tv, tower, cockpit, columns, phone, sport, chrono, vintage, bracket, chaos) and ids starting with slotpilot- are reserved.",
       "type": "string",
       "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
     },
@@ -44,7 +44,7 @@
       "maxLength": 500
     },
     "license": {
-      "description": "E.g. an SPDX identifier.",
+      "description": "An SPDX identifier, for example.",
       "type": "string",
       "maxLength": 100
     },
@@ -422,6 +422,7 @@
       }
     },
     "path": {
+      "description": "A file in the package: parts of A-Z, a-z, 0-9, ., _ and -, none starting with a dot, at most 4 parts and 120 characters, extensions in lower case.",
       "type": "string",
       "maxLength": 120,
       "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*){0,3}$"
@@ -637,7 +638,7 @@
       }
     },
     "certificate": {
-      "description": "A certificate design: one A4 page with a paper colour, a background image that covers it, a logo and fonts of its own, and fields placed on the page in mm from its top left corner, drawn in their order. Lengths and sizes have at most one decimal. A field must lie wholly on the page (x + width, y + height), its min_size must not be more than its size, and a family of a field's font must be bundled, generic or one of fonts, each named once there; only the parser checks those.",
+      "description": "A certificate design: one A4 page with a paper colour, a background image that covers it, a logo and fonts of its own, and fields placed on the page in mm from its top left corner, drawn in their order. Lengths in mm have at most one decimal; sizes in pt, line widths and line heights two, letter spacing in em three. A field must lie wholly on the page (x + width, y + height), its min_size must not be more than its size, and a family of a field's font must be bundled, generic or one of fonts, each named once there; only the parser checks those.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -678,7 +679,7 @@
           }
         },
         "logo": {
-          "description": "The design's own logo, shown by the field logo; without it, the logo for printouts or the track's.",
+          "description": "The design's own logo, shown first by the field logo; without it the logo for printouts, else the track's, else the light logo of the display's theme, else SlotPilot's.",
           "$ref": "#/$defs/image_path"
         },
         "fonts": {
@@ -2107,7 +2108,7 @@
       ]
     },
     "plugin_view": {
-      "description": "A race view of the plugin, in the chooser beside those built in. Its id is the plugin's, <package id>/<plugin id>, or that and its name (lap-board/board.split); at most one view has no name (only the parser checks that names are not given twice).",
+      "description": "A race view of the plugin, offered on Set up a display beside those built in. Its id is the plugin's, <package id>/<plugin id>, or that and its name (lap-board/board.split); at most one view has no name (only the parser checks that names are not given twice).",
       "type": "object",
       "additionalProperties": false,
       "required": [

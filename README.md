@@ -22,7 +22,7 @@
   <img src="assets/screenshots/readme-hero.png" alt="The sports gauges of four lanes during a race, half in the light and half in the dark colour scheme, with the phone view of two lanes in front" width="100%">
 </p>
 
-SlotPilot runs the races on your track, whether it is a home layout, a club track or an evening of racing with friends. One service on the computer wired to the track counts the laps; race control, a TV for the audience and the drivers' phones open it in any browser on the network. Everything stays local: no cloud, nothing loaded from the internet. It runs on Windows, macOS, Linux and the Raspberry Pi.
+SlotPilot runs the races on your track, whether it is a home layout, a club track or an evening of racing with friends. One service on the computer wired to the track counts the laps; race control, a TV for the audience and the drivers' phones open it in any browser on the network. Everything stays local: no cloud, and its pages load nothing from the internet. It runs on Windows, macOS, Linux and the Raspberry Pi.
 
 ## Highlights
 
@@ -35,9 +35,10 @@ SlotPilot runs the races on your track, whether it is a home layout, a club trac
 - **More than counting laps.** Fuel and pit stops, tire wear and rain, start lights as in Formula 1, a traffic light or a drag tree on screen and on lamps at the track, false starts and reaction times, a Le Mans start, chaos from any phone, and teams handing their car over.
 - **From one race to a whole season.** Practice, qualifying, lap and time races, heats with lane rotation, knock-out and consistency races, pursuit and handicap starts from the qualifying, tournament brackets, race series with points, and race evenings that run section after section from a template.
 - **Fair results.** Lap times come from the controller's hardware timestamps; race control gives penalties and corrects laps a sensor missed, during the run or afterwards.
-- **Nothing gets lost.** Results with every lap time, a lap time analysis, records, statistics, certificates in five designs or a design of the club's own, and replays on the displays; a run survives a crash of the service.
+- **Nothing gets lost.** Results with every lap time, a lap time analysis, records, statistics, certificates in five designs or a design of the club's own, and replays on the displays; a run survives a crash of the service, and backups run on their own and before every update.
 - **It speaks.** Fastest laps, lead changes, the final lap and low fuel are announced on each display, with voices made offline by Piper or eSpeak NG.
 - **Your hardware, or none.** The Legacy USB-Box and Legacy Arduino Due, open hardware over [OSRP](https://github.com/element54/osrp) such as the [OSC firmware](https://github.com/element54/firmware-osc) on an ESP32 or Raspberry Pi Pico 2, a Raspberry Pi's own pins and LED start lights; the built-in simulator lets you try it all from the keyboard.
+- **In English and German**, the browser UI and the race views, with the handbook built in.
 - **Open to other programs.** An HTTP and WebSocket API described in OpenAPI, with Swagger UI and API tokens, for overlays and tools of your own.
 
 <br clear="right">
@@ -86,4 +87,4 @@ SlotPilot is written in Rust with a Svelte + TypeScript UI: [getting started](ht
 
 ## License
 
-SlotPilot is licensed under the MIT License, see [`LICENSE`](LICENSE); versions before December 16, 2026 were licensed under GPL-3.0-or-later. Third-party parts keep their own licences: the UI's fonts (SIL Open Font License), its HEIC decoder [libheif](https://github.com/strukturag/libheif) with libde265 via [libheif-js](https://github.com/catdad-experiments/libheif-js) (LGPL-3.0), the [Lucide](https://lucide.dev) icons (ISC, those from Feather MIT), and the theme, scripts, icons and fonts that [mdBook](https://github.com/rust-lang/mdBook) (MPL-2.0) puts into the handbook. The about page (`/about`) lists every third-party component with its licence text.
+SlotPilot is licensed under the MIT License, see [`LICENSE`](LICENSE); versions before 16 December 2026 were licensed under GPL-3.0-or-later. Third-party parts keep their own licences: the UI's fonts (SIL Open Font License), its HEIC decoder [libheif](https://github.com/strukturag/libheif) with libde265 via [libheif-js](https://github.com/catdad-experiments/libheif-js) (LGPL-3.0), the [Lucide](https://lucide.dev) icons (ISC, those from Feather MIT), and the theme, scripts, icons and fonts that [mdBook](https://github.com/rust-lang/mdBook) (MPL-2.0) puts into the handbook. The about page (`/about`) lists every third-party component with its licence text.

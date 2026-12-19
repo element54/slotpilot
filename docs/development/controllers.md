@@ -74,9 +74,8 @@ Errors:
 
 A device answering `HELLO` with `session=` runs a firmware of an older OSRP (`OpenError::OldFirmware`, the error `old_firmware`, `Link::old_firmware`) and is never configured.
 
-The OSRP connection (`osrp::start` with `Options`: the uid expected, `Reopen` to reach the device again, `Timing`, the transport) bridges breaks itself.
+The OSRP connection (`osrp::start` with `Options`: the uid expected, `Reopen` to reach the device again, `Timing`, the transport) bridges breaks itself, so the race notices nothing ([architecture.md](architecture.md#the-device-thread-devicers)).
 
-- It greets the device again without `BYE`, the device keeping its configuration and outputs, so the race notices nothing.
 - It configures the device anew only when the device's `cfg` id differs (SlotPilot's ids are `sp-` and 16 hex digits, `osrp::cfg::is_ours`), also after a crash of the service.
 - An orderly stop or restart says `BYE`, which switches the outputs off and ends the configuration, so the device is configured anew.
 
@@ -92,7 +91,7 @@ It is shown in race control and the track test (`configNotice` in `ui/src/lib/de
 The `Link` also keeps the connected OSRP device's `OsrpController` for the OSRP devices page (`Opened::osrp`, `Link::osrp`).
 
 - It is kept only while connected, held weakly and forgotten as soon as something else is wanted or a connector test runs.
-- The connection thread then closes it (`OsrpController::close`, which says `BYE` only while this host's configuration is in force, never over another program's).
+- The connection thread then closes it (`OsrpController::close`, [architecture.md](architecture.md#the-device-thread-devicers)).
 - `Link::suspend` lets that page take the device apart from the race for a restart or a firmware update (the race's connection says `BYE` and comes back afterwards).
 
 ### The session's devices
@@ -208,7 +207,7 @@ Track profiles keep pin numbers; names are only shown. The track test and the co
 
 The service keeps each device's pins by its id when it connects, for the chosen track or in the connector test (`App::remember_pins`, `device_pins.rs` in the store, with the track profile and its device that last used it, `track_device_pins`). So the track profile editor names the pins typed and flags numbers the device lacks even while it is away.
 
-The editor asks `GET /api/diagnostics/pins?device=<id>|track=<id>[&device=<profile device id>]` (admins) per device of the form (`pinQueries`/`pinsQuery`): an OSRP device's uid, `legacy-due:<port>` or `legacy-usb-box:<number>` from the device's fields, else, for the main device only, the saved track. (`pinHint`: nothing beside a pin without a name.)
+The editor asks `GET /api/diagnostics/pins?device=<id>|track=<id>[&device=<profile device id>]` (administrators) per device of the form (`pinQueries`/`pinsQuery`): an OSRP device's uid, `legacy-due:<port>` or `legacy-usb-box:<number>` from the device's fields, else, for the main device only, the saved track. (`pinHint`: nothing beside a pin without a name.)
 
 A wired pin in range the device lacked for its use is a warning (`Problem.warning`, `profiles.occupancy.warning.input_missing`/`output_missing` with the device's name and when it was last seen; `trackProblems(form, seen)`, `SeenDevicePins` by device id).
 
@@ -261,11 +260,25 @@ It has no pins and no clock, so:
 
 ### LED order
 
-The profile numbers LEDs as they are seen from the front, row by row from the top left. `LedShape::wired_cells` gives the order they are wired in, which `led_light` in the server's `connector.rs` puts into the wiring (`WiringConfig::led_light`) with the reds, green, yellow and ambers of each LED (`LedLamps`) and the light's type (`LedLight::light_type`). The picture (`picture.rs` in `slotpilot-cc-adalight`) lights each LED by the `Lamps` of that type, red before yellow or amber before green; the ambers are the same amber as the yellow. `Lamp` (`Red(n)`, `Green`, `Yellow`, `Amber(n)`) lights one lamp alone.
+The profile numbers LEDs as they are seen from the front, row by row from the top left.
+
+- `LedShape::wired_cells` gives the order they are wired in, which `led_light` in the server's `connector.rs` puts into the wiring (`WiringConfig::led_light`) with the reds, green, yellow and ambers of each LED (`LedLamps`) and the light's type (`LedLight::light_type`).
+- The picture (`picture.rs` in `slotpilot-cc-adalight`) lights each LED by the `Lamps` of that type, red before yellow or amber before green; the ambers are the same amber as the yellow.
+- `Lamp` (`Red(n)`, `Green`, `Yellow`, `Amber(n)`) lights one lamp alone.
 
 ### Testing a lamp
 
-A lamp is lit alone with `POST /api/diagnostics/track/lights` (`App::test_lamp`, only in setup, `can_test_lamps`; a start ends it), offered by the track test page. `LampDto` (schema `Lamp`) names the lamps: `red_1` to `red_5` (a traffic light's or a drag tree's one red is `red_1`), `green`, `yellow`, and a drag tree's ambers `amber_1` to `amber_3` from the top (`Lamp::Amber(n)`); a lamp the light does not have leaves it dark. The track test page offers a button per lamp of the light's type (`testLamps` in `ui/src/lib/startLightList.ts`): Formula 1 lights red 1 to 5, green and yellow; a traffic light red, yellow and green; a drag tree amber 1 to 3, green and red.
+A lamp is lit alone with `POST /api/diagnostics/track/lights` (`App::test_lamp`, only in setup, `can_test_lamps`; a start ends it), offered by the track test page. `LampDto` (schema `Lamp`) names the lamps:
+
+- `red_1` to `red_5` (a traffic light's or a drag tree's one red is `red_1`);
+- `green`, `yellow`;
+- a drag tree's ambers `amber_1` to `amber_3` from the top (`Lamp::Amber(n)`).
+
+A lamp the light does not have leaves it dark. The track test page offers a button per lamp of the light's type (`testLamps` in `ui/src/lib/startLightList.ts`):
+
+- Formula 1 lights: red 1 to 5, green and yellow;
+- a traffic light: red, yellow and green;
+- a drag tree: amber 1 to 3, green and red.
 
 ### UI and log
 
@@ -275,7 +288,7 @@ A lamp is lit alone with `POST /api/diagnostics/track/lights` (`App::test_lamp`,
 
 ## Testing the wiring
 
-Two pages for administrators test the hardware: the track test shows the chosen track profile's wiring live, and the connector test connects a single controller by hand.
+Two pages for administrators in **Admin** → **Track & devices** test the hardware: the track test (**Test track profile**, `/track-test`) shows the chosen track profile's wiring live, and the connector test (**Test connector**, `/connector-test`, page title "Test a connector") connects a single controller by hand.
 
 ### Track test
 
@@ -375,7 +388,7 @@ The list is fetched afresh each time it opens, each port with its USB device bel
 
 `SerialPortInput.svelte` is built on `ui/src/ComboBox.svelte`, the one combo box of the UI: a field typed in freely with a chevron that opens a list floating over the page, so table frames do not clip it.
 
-- Keys ArrowDown/ArrowUp, Enter, Escape; logic in `ui/src/lib/combo.ts`, look in the global `.combo*` classes of `app.css`.
+- Keys `ArrowDown`, `ArrowUp`, `Enter`, `Escape` (`KeyboardEvent.key`); logic in `ui/src/lib/combo.ts`, look in the global `.combo*` classes of `app.css`.
 - An entry may carry a second line, `detail`, and the list may be headed by an `action` entry that runs something and stays open.
 - `onpick` reports the entry picked; `.combo-labelled` puts a label above it.
 - Entries may carry a `group` heading and be `disabled`, which the arrow keys pass over.
@@ -385,10 +398,10 @@ The list is fetched afresh each time it opens, each port with its USB device bel
 
 The combo box's known-values mode (`pick`, `chosen`, `onsettle`) is wrapped by `ui/src/PickBox.svelte`, which stands in for a `<select>` whose list may grow long (drivers, teams, cars).
 
-- While open, the list keeps its order even if the entries change (live standings), and Enter never submits a form.
-- Typing narrows the entries by any part of their text in any case (`pickOptions` in `ui/src/lib/pick.ts`); the first match is active so Enter picks it.
+- While open, the list keeps its order even if the entries change (live standings), and `Enter` never submits a form.
+- Typing narrows the entries by any part of their text in any case (`pickOptions` in `ui/src/lib/pick.ts`); the first match is active so `Enter` picks it.
 - The field shows the entry's text and keeps its value (an id).
-- Text naming no entry is never taken: leaving the field takes only an entry named in full, else goes back to the current choice (`pickFromText`), Escape too.
+- Text naming no entry is never taken: leaving the field takes only an entry named in full, else goes back to the current choice (`pickFromText`), `Escape` too.
 - An entry with the value `''` is the empty choice (its text the placeholder, an emptied field picks it).
 - `resets` makes it an action list ("add a driver …") that only reports the entry picked.
 
@@ -431,9 +444,9 @@ A device found or entered that is one of the profile's is not listed twice. The 
 
 ### Device page and access
 
-Each device opens at `/osrp-devices/<id>/manage` (editor action `manage`, the id being the device's link) in `ui/src/OsrpDeviceDetail.svelte` with the tabs overview, settings and firmware, each tab only for what the device reports; logic in `ui/src/lib/controllerPage.ts`.
+Each device opens at `/osrp-devices/<id>/manage` (editor action `manage`, the id being the device's link) in `ui/src/OsrpDeviceDetail.svelte` with the tabs **Overview**, **Settings** and **Firmware**, each tab only for what the device reports; logic in `ui/src/lib/controllerPage.ts`.
 
-The page is in the admin section's tools, administrators only: `manage_controller` in `permissions.ts`. Race control neither sees nor changes anything there, and the whole `/api/controller` API answers it `forbidden`. An OSRP device of the chosen track profile is managed while it is connected, through its own link.
+The page is in **Admin** → **Track & devices**, for administrators only (`manage_controller` in `permissions.ts`, `pageNeeds` in `menu.ts`). Race control neither sees nor changes anything there, and the whole `/api/controller` API answers it `forbidden`. An OSRP device of the chosen track profile is managed while it is connected, through its own link.
 
 ### API
 

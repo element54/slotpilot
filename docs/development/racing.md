@@ -1,6 +1,6 @@
 # Racing
 
-What runs and how a run goes: race formats, sector times, pit stops, tires and rain, start lights, reaction times, track power and chaos buttons, penalties, lap corrections and the event log of a run. The race logic is in `slotpilot-core`, configured by the race profile; the server's `session.rs` runs it, and race control and the race views in `ui/src/` show it.
+What runs and how a run goes: race formats, sector times, pit stops, tires and rain, start lights, reaction times, track power and chaos buttons, penalties, lap corrections and the event log of a run.
 
 - [Overview](#overview)
 - [What runs](#what-runs): mini races, lanes without a driver, race events, fuel events.
@@ -40,7 +40,7 @@ Finished runs are saved as results, in which penalties and lap corrections can s
 
 ## What runs
 
-Race control chooses what runs (practice, qualifying, race or mini race) in setup with `select_kind`; `session.rs` keeps it as a `Heat`.
+Race control chooses what runs (practice, qualifying, race or mini race) in setup with `select_kind`; `session.rs` keeps it as a `Heat`. Race control may name the next run with the `start` command; the session keeps the name (`Session::name_next_run`) and hands it over as `ResultChange::Name` once the run begins (see [Names of runs](results.md#names-of-runs)).
 
 ### Mini races
 
@@ -374,7 +374,7 @@ The session logs them at their own moment (`Announcement::at`) as:
 
 Lightning is in `ui/src/lib/views/lightning.ts`:
 
-- two strikes, left then right, when the rain begins while the view is open, then one every 10–20 s while it rains, none once it stops;
+- two strikes, left then right, when the rain begins while the view is open, then one every 10 to 20 s while it rains, none once it stops;
 - each a double flicker of the whole view and a bolt;
 - at most 2 brightenings a second;
 - strikes missed while the view was not drawn are skipped.
@@ -385,7 +385,7 @@ Drawing:
 - colours `--rain-streak`, `--rain-veil`, `--lightning-flash` and `--lightning-glow` in `app.css`;
 - nothing with `prefers-reduced-motion`, no frames while dry.
 
-It shows unless the link says `rain=off` (preset field `rain`, missing means on; `ViewSettings.rain`, a checkbox in the view chooser where `hasRainEffect`).
+It shows unless the link says `rain=off` (preset field `rain`, missing means on; `ViewSettings.rain`, a checkbox on **Set up a display** where `hasRainEffect`).
 
 ## Consumption by driving style
 
@@ -396,7 +396,7 @@ Optionally fast laps use more fuel and tires and slow ones less, judged against 
 The race profile's optional `driving_style` section (`DrivingStyleFile` in the store's `profile.rs`) gives core's `DrivingStyle` in `RaceRules` and `PracticeRules` (never qualifying or mini races):
 
 | Field | Default |
-| --- | --- |
+|---|---|
 | `fuel` | true |
 | `tires` | true |
 | `reference` (`own_best` or `fastest_of_all`) | |
@@ -418,7 +418,7 @@ Core's `driving_style.rs` holds:
 `Race::pace` judges each lap before it uses fuel and tires.
 
 - These laps use `Pace::NORMAL` (factor 1, not judged, no reference):
-  - a lap that will not count (empty tank without a penalty, worn tires that do not count);
+  - a lap that does not count (empty tank without a penalty, worn tires that do not count);
   - a lap with a pause (`Lane::lap_disturbed`, set by `pause`);
   - a lap with a stand at the pit of at least `pit_stand` (set in `leave_penalty_point`, or a stand under way at the pass).
 - Otherwise the factor is taken against `style_best` (own, or the least of all lanes). The first lap without one gets factor 1 but is judged.
@@ -466,7 +466,7 @@ The store's `consistency.rs` applies it to saved results (`RaceResult::consisten
 
 The rating is worked out when asked, never stored, with the `consistency_outlier_percent` setting (`settings.rs`, 50 unless set, `OUTLIER_PERCENTS` 1–1000), so a changed threshold applies to every result.
 
-- `GET`/`PUT /api/settings/results` in `result_api.rs` (admins) sets it; the page is `ui/src/ResultSettingsPage.svelte` (`/result-settings`, logic in `ui/src/lib/resultSettings.ts`).
+- `GET`/`PUT /api/settings/results` in `result_api.rs` (administrators) sets it; the page is `ui/src/ResultSettingsPage.svelte` (`/result-settings`, logic in `ui/src/lib/resultSettings.ts`).
 - `GET /api/results/{id}` answers the rating as `consistency`.
 - `export.csv` has it as the columns `consistency_s` and `consistency_left_out` (and `race_spread_s` in a consistency race).
 
@@ -553,7 +553,7 @@ The session cuts its power at once while the race runs or is paused (`cut_knocke
 
 - `Announcer` announces `knockout_warning` and `knocked_out` (logged as such; no `final_lap` or `time_up` in a knock-out race).
 - The snapshot carries `knockout` (`KnockoutDto`: `every`, section, remaining, `laps_left` or `in_ms`).
-  - In setup it is there as the race will begin, kept once over; for the final while it runs.
+  - In setup it is there as the race begins, kept once over; for the final while it runs.
 - The standings carry `knocked_out` (lap, race clock) and `in_danger`.
 
 ### Results
@@ -685,27 +685,42 @@ Core's `pursuit.rs` (pure) works out the gaps: `gaps(best, laps, rules)` takes e
 ### The pursuit start in the session
 
 - **Best laps.** When a qualifying ends, `observe_run` keeps each driver's best lap in ms by driver id (`Session::qualifying_best`, disqualified drivers and drivers without a lap left out) beside the start order of `qualifying_result`. Both are setup choices (`SetupChoices::qualifying_best`, see [Setup choices](architecture.md#setup-choices)).
-- **Gaps.** `pursuit_next` says whether the next start begins a pursuit race: a race (not a mini race) under a race profile with `pursuit`. Then `execute`, as the run begins from setup, works out the gaps once (`pursuit_gaps`): `gaps()` over the lanes with a driver, with the best lap of the driver at the controller (with a team, the one starting) and the laps of the race; lanes without a driver get none. They go into the journal's `Begin` as `start_gaps_ms` and into `Session::start_gaps`; `begin_heat` calls `Race::stagger` with them. A replay takes them from `Begin` (`restore`), never from the qualifying, so it starts the lanes alike; an older `Begin` without them starts everyone together.
-- **Preview.** In setup before a pursuit race the snapshot's `pursuit_preview` (`PursuitGapDto`: `lane`, `gap_ms`, `best_ms`, `null` without a qualifying time) lists the gap each lane with a driver would get if the race started now, so race control sees them before the start. `pursuit_preview` takes them from `pursuit_gaps` over the same lane entries and best laps the start takes, so the preview and the start cannot differ (tested over both orders, the cap and a driver without a time); it is empty (and missing from the JSON) outside setup, for a qualifying or any other race, and once the run begins, when each lane's `green_in_ms` takes over.
+- **Gaps.** `pursuit_next` says whether the next start begins a pursuit race: a race (not a mini race) under a race profile with `pursuit`. Then:
+  - `execute`, as the run begins from setup, works out the gaps once (`pursuit_gaps`): `gaps()` over the lanes with a driver, with the best lap of the driver at the controller (with a team, the one starting) and the laps of the race; lanes without a driver get none;
+  - they go into the journal's `Begin` as `start_gaps_ms` and into `Session::start_gaps`; `begin_heat` calls `Race::stagger` with them;
+  - a replay takes them from `Begin` (`restore`), never from the qualifying, so it starts the lanes alike; an older `Begin` without them starts everyone together.
+- **Preview.** In setup before a pursuit race the snapshot's `pursuit_preview` (`PursuitGapDto`: `lane`, `gap_ms`, `best_ms`, `null` without a qualifying time) lists the gap each lane with a driver would get if the race started now, so race control sees them before the start.
+- **Preview and start agree.** `pursuit_preview` takes them from `pursuit_gaps` over the same lane entries and best laps the start takes, so the preview and the start cannot differ (tested over both orders, the cap and a driver without a time); it is empty (and missing from the JSON) outside setup, for a qualifying or any other race, and once the run begins, when each lane's `green_in_ms` takes over.
 - **Without a qualifying.** If no driver at the controllers has a best lap, every gap is 0: the start is not refused, everyone starts together, and in setup the snapshot's `pursuit_without_qualifying` tells race control (`pursuit_without_qualifying`, shown as a notice).
 - **First green.** The occasion's start mode starts the race as any other (`race` of `start_lights`, the countdown and its false starts as usual, the lamps at the track show only this start): the lanes without a gap get their green with it.
 - **Each lane's green.** `give_lane_greens(now)` gives every lane whose green came by `now` (`Race::green_at`, in the order they came) its green: the announcement `lane_go` (`AnnouncementDto::LaneGo{lane}`), the event `lane_green` at the green's race clock and the lane's reaction timed from it (`ReactionTimes::go`). It runs before anything else at a time: in `tick`, `command_at` and `apply_event`, so a replay of the journal gives the same greens at the same times as the live run did. `greens_given` keeps each lane given once per run.
 - **Track power and countdown.** Until its green a lane is in the snapshot's `power_cut` (with relays it has no power), and its `green_in_ms` (`LaneDto`) is the running time left, held during a pause; missing once green, for lanes without a gap and in any other run.
 - **Pause and chaos.** The greens count in running time, so a pause holds them. The resume goes through the race profile's `resume` start mode as always; a lane whose green fell into the pause gets it after the resume with the time it had left.
-- **False starts.** Before the first green the race profile's false-start rule applies unchanged (the countdown is called off or the false start reported). After it, a pass before the lane's own green is logged as a pass with `PassStatus::BeforeGreen` and does not count. The first such pass of a lane (`early`, once per lane and run in `early_lanes`) is a false start: logged as `false_start`, announced as `false_start` with `aborted: false` (the race is under way, so it is never called off) and given the race profile's false-start penalty (`penalties.false_start`) unless the lane has one from the countdown already. A replay gives the penalty from the journal, not again.
+- **False starts.**
+  - Before the first green the race profile's false-start rule applies unchanged (the countdown is called off or the false start reported).
+  - After it, a pass before the lane's own green is logged as a pass with `PassStatus::BeforeGreen` and does not count.
+  - The first such pass of a lane (`early`, once per lane and run in `early_lanes`) is a false start: logged as `false_start`, announced as `false_start` with `aborted: false` (the race is under way, so it is never called off) and given the race profile's false-start penalty (`penalties.false_start`) unless the lane has one from the countdown already. A replay gives the penalty from the journal, not again.
 - **Reactions.** `begin_reactions` starts a lane with a gap without a green (`None`); it waits for `ReactionTimes::go`. A pause closes only the lanes that had their green; the best start is due once every lane taking part had its green.
-- **Results.** The race clock, and so `time_s` and the order, runs from the first green; lap times, best laps and records hold no gap. Each entry of a pursuit race has `start_gap_s` (`Measurements::start_gaps`), also 0 for the first; the results CSV has a `start_gap_s` column once an entry has one.
+- **Results.** `time_s` and the order include the gaps (see [The staggered start in the race](#the-staggered-start-in-the-race)); each entry of a pursuit race has `start_gap_s` (`Measurements::start_gaps`), also 0 for the first (see [CSV exports](results.md#csv-exports) for its column).
 
 ### UI
 
 The race tab of the race profile editor has a **Pursuit start** switch with the order and the largest gap (`pursuit`, `pursuitOrder`, `pursuitMaxGapS` of `RaceForm` in `ui/src/lib/profiles.ts`). `pursuitAllowed` shows it only for a lap race without heats or knock-out and ranked by distance, the profiles the parser takes; under any other format the switch is kept in the form but not written, like a knock-out final under a rotation. `pursuitProblems` holds the cap to the parser's range.
 
-Race control shows `race.pursuit_without_qualifying` as a notice while the snapshot's `pursuit_without_qualifying` is set. Otherwise the race page lists the snapshot's `pursuit_preview` below the drivers and cars (`PursuitPreview.svelte`, a `.table-frame` table titled **Start gaps** with a help button): lane (with its `.lane-dot`), driver (and team), the best lap of the qualifying or **No time**, and the gap as the standings write one, `+4.200`, or **With the first green**; in the order the lanes start (`pursuitPreview`, `startGapText` and `qualifyingBestText` in `ui/src/lib/pursuit.ts`). Without any qualifying time it shows nothing beside the notice. The race views show no preview: in setup they have no place for it. The announcement `lane_go` is in the start group of the sound settings (`say.ts`, `soundGroups.ts`; no tone in `signals.ts`, its beep comes with the start lights' tones below), its text names the lane number and the driver (`announce.lane_go`), and it is prepared for speech per lane (`prepare.ts`). The event log puts `lane_green` with the start lights (`eventLog.ts`) and names a pass `before_green` (`log.pass.before_green`, not counted by `isCounted`).
+Race control shows the pursuit start as follows:
+
+- **Notice:** `race.pursuit_without_qualifying` while the snapshot's `pursuit_without_qualifying` is set; without any qualifying time nothing else shows.
+- **Preview:** otherwise the race page lists the snapshot's `pursuit_preview` below the drivers and cars (`PursuitPreview.svelte`, a `.table-frame` table titled **Start gaps** with a help button): lane (with its `.lane-dot`), driver (and team), the best lap of the qualifying or **No time**, and the gap as the standings write one, `+4.200`, or **With the first green**; in the order the lanes start (`pursuitPreview`, `startGapText` and `qualifyingBestText` in `ui/src/lib/pursuit.ts`). The race views show no preview: in setup they have no place for it.
+- **Announcement:** `lane_go` is in the start group of the sound settings (`say.ts`, `soundGroups.ts`; no tone in `signals.ts`, its beep comes with the start lights' tones below); its text names the lane number and the driver (`announce.lane_go`), prepared for speech per lane (`prepare.ts`).
+- **Event log:** `lane_green` goes with the start lights (`eventLog.ts`), and a pass `before_green` is named `log.pass.before_green` and not counted (`isCounted`).
 
 In the race views, each lane waiting for its own green counts down at the lane, from the snapshot's `green_in_ms` of the lane:
 
 - **The mark.** `laneStart` gives `greenInMs`, and the lane start mark shows "Start in 3.2" in the place of the finish mark in every design, after a false start of the lane and before a reaction (see [Lane start mark](ui.md#lane-start-mark)). It holds still in a pause, as the snapshot's value does, and is gone with the green.
-- **The beeps.** `laneCountdownTones(before, now, lanes)` in `ui/src/lib/startLights.ts` compares two snapshots for the lanes a view shows: a `step` beep when a lane's countdown, rounded up to whole seconds, reaches 3, 2 or 1 (also one that begins there, once for a missed snapshot, never while it holds or goes up), and the `go` beep when a lane at 3 s or less got its green while the run is `running` (not when the run ended or was thrown away). `ViewPage.svelte` plays them with the start lights' tones (`lightsBeep`, the `start_lights` tone choice), each tone once per snapshot, nothing for its first snapshot and in a replay only as the replay's sounds allow.
+- **The beeps.** `laneCountdownTones(before, now, lanes)` in `ui/src/lib/startLights.ts` compares two snapshots for the lanes a view shows:
+  - a `step` beep when a lane's countdown, rounded up to whole seconds, reaches 3, 2 or 1 (also one that begins there, once for a missed snapshot, never while it holds or goes up);
+  - the `go` beep when a lane at 3 s or less got its green while the run is `running` (not when the run ended or was thrown away);
+  - `ViewPage.svelte` plays them with the start lights' tones (`lightsBeep`, the `start_lights` tone choice), each tone once per snapshot, nothing for its first snapshot and in a replay only as the replay's sounds allow.
 - **Race control's page.** The race page's standings show the same countdown under the lane's name (`laneCountdown`, see [Lane start mark](ui.md#lane-start-mark)), without beeps: the race page plays no start light tones.
 
 The results page shows a **Start gap** column (`start_gap_s`, `hasStartGaps` and `formatStartGap` in `ui/src/lib/results.ts`, written like the other seconds) where an entry has one, printed too.
@@ -726,7 +741,8 @@ The event log records what happened in a run, for the log page, the analysis and
 - lost and restored connections;
 - the race events the analysis lists (best laps, lead changes, time up, finishes, fuel warnings, refuelling stops, reaction times);
 - each driver's reaction to the start (`reaction`, see [Reaction times](#reaction-times));
-- in a pursuit race each lane's own green (`lane_green`, see [Pursuit races](#the-pursuit-start-in-the-session)).
+- in a pursuit race each lane's own green (`lane_green`, see [Pursuit races](#the-pursuit-start-in-the-session));
+- penalties and corrections (with their ids), driver changes and breaches of the change rules, pit stops, sector times and speeds, tires and rain, knock-outs, track records and sensor bounce, each described in its section.
 
 Some entries name their device:
 
@@ -791,7 +807,7 @@ Start lights count down before a start or a resume, in race control, in the race
 `slotpilot-core/src/start_lights.rs` is the timing. `StartLights` is the F1 countdown:
 
 1. five reds one per second;
-2. a random hold of 0.2–3 s;
+2. a random hold of 0.2 to 3 s;
 3. lights out = start;
 4. then 3 s green.
 
@@ -823,7 +839,7 @@ Start lights count down before a start or a resume, in race control, in the race
 - Per mode:
   - `F1`, `TrafficLight`, `DragSportsman`, `DragPro`: count down as `StartSequence` times them (see the table above).
   - `RaceControl`: no countdown. The command is checked and executed at once through `lights_go_out`, so `lights_out` is now, green shows for 3 s and the event log has `lights_out` (no `countdown`); with no countdown there is no false start.
-  - `LeMans`: the `to_start_positions` announcement when the countdown begins; dark while the drivers get ready (3–8 s), then green. The track power is off during the whole countdown, whatever `start_lights.power` says.
+  - `LeMans`: the `to_start_positions` announcement when the countdown begins; dark while the drivers get ready (3 to 8 s), then green. The track power is off during the whole countdown, whatever `start_lights.power` says.
 - Nothing is journaled during the countdown; the command is journaled at that time, so a replay needs no lights.
 - While it runs, the session is not in setup; any other command calls it off (a pause, so also chaos).
 - `App::is_live` includes the countdown so it ticks 10 times a second.
@@ -878,7 +894,7 @@ It drives `ui/src/StartLightsPanel.svelte` in race control and the race views, w
 - Its `aria-label` names what the light of the mode shows (`lightsLabel`), not only the reds.
 - In every live race view it is big over the whole screen while counting down and green, small at the top while yellow (`lightsSize` in `ui/src/lib/startLights.ts`), each light as large as the screen's height allows.
 - The block `start-lights` of a layout shows it in its field (size `fill`, as large as the field allows by the same measures), and, if set so, with the lamps of the start mode unlit while nothing is lit (`dark`, `darkLamps`); see [views.md](views.md#the-blocks-of-the-race).
-- It shows unless the link says `start_lights=off` (preset field `start_lights`, `ViewSettings.startLights`, a checkbox in the view chooser).
+- It shows unless the link says `start_lights=off` (preset field `start_lights`, `ViewSettings.startLights`, a checkbox on **Set up a display**).
   - That hides only the panel: tones, the lanes' start marks, the phone's buttons and the chaos button still follow the countdown.
 - The race views mark the lanes in `false_starts` red with their start mark (`laneStart`, `LaneStartMark.svelte`; see [Lane start mark](ui.md#lane-start-mark)).
 - Displays play tones from `lightsTone` in `ui/src/lib/startLights.ts` and `lightsBeep` in `tones.ts` (Web Audio, offline), switched with the `start_lights` entry in `say.ts`:
@@ -900,7 +916,9 @@ A device's `start_lights` in the track profile (`StartLight::Outputs` in the sto
 
 They become the connector's `StartLightOutputs` (`light_type`, `red`, `yellow`, `ambers`, `green`) in `WiringConfig.start_lights` of their device, several per device.
 
-`Controller::set_lights` takes `Lights` (`slotpilot-cc`; a no-op by default), the core's `Lamps` lit right now for each type: `f1`, `traffic_light`, `drag_tree`. `Lights::of(light_type)` picks a type's, and `Lights::f1(red, green, yellow)` lights the first `red` reds of the F1 lights with the other types dark. It goes to every device at once; each start light shows the `Lamps` of its type, red output `n` lit by bit `n` of `red` and amber output `n` by bit `n` of `ambers` (`StartLightOutputs::switched`). The type logic stays in the core and the session; the connectors only switch.
+`Controller::set_lights` takes `Lights` (`slotpilot-cc`; a no-op by default), the core's `Lamps` lit right now for each type: `f1`, `traffic_light`, `drag_tree`. `Lights::of(light_type)` picks a type's, and `Lights::f1(red, green, yellow)` lights the first `red` reds of the F1 lights with the other types dark.
+
+`Lights` goes to every device at once; each start light shows the `Lamps` of its type, red output `n` lit by bit `n` of `red` and amber output `n` by bit `n` of `ambers` (`StartLightOutputs::switched`). The type logic stays in the core and the session; the connectors only switch.
 
 `Session::lamps` gives what they show: from the same `LightsShown` as the snapshot (mode, phase, pause, false starts), the core's `lamps` once for each type, so:
 
@@ -934,7 +952,8 @@ Core's `reaction.rs` (pure, no clock) tracks one start: `Reactions::new(rows)`, 
 
 The server's `reaction_times.rs` (`ReactionTimes`) keeps the reactions of the run under way, by driver as sector times go (`lap_timing::Driver`: the heat of a race in heats with the track lane, the participant in qualifying, else the lane), and the tracker of the latest start (rows are track lanes).
 
-- `Session::command_at` asks `start_mode` before it applies a `Start`: only if the occasion has a start mode does `begin_reactions` start a tracker at the time of the command, which is when the lights went out (a start by race control: at once). Every lane `takes_part` gets that green with who drives there (`driving`): in a race the lanes not left out, in a heat its seats, in qualifying the lanes of the run. In a pursuit race a lane with a start gap takes part without a green; `ReactionTimes::go` gives it its own when it comes (see [Pursuit races](#the-pursuit-start-in-the-session)), and the best start waits for it.
+- `Session::command_at` asks `start_mode` before it applies a `Start`: only if the occasion has a start mode does `begin_reactions` start a tracker at the time of the command, which is when the lights went out (a start by race control: at once).
+- Every lane that `takes_part` gets that green with who drives there (`driving`): in a race the lanes not left out, in a heat its seats, in qualifying the lanes of the run. In a pursuit race a lane with a start gap takes part without a green; `ReactionTimes::go` gives it its own when it comes (see [Pursuit races](#the-pursuit-start-in-the-session)), and the best start waits for it.
 - `reacted` feeds it every pass at start/finish that belongs to the run and every timing point not behind a later pass (`apply_event`). The pass that sets a driver's reaction keeps it with the race clock then (`Reaction{time, clock_ms}`) and logs a `reaction` event.
 - A pause (race control, chaos, a lost connection) closes the start: who had their green and had not reacted gets no reaction, so a pass after a resume is never one. A pursuit lane still waiting for its own green reacts from it after the resume.
 - A new run forgets them all (`new_run`), a heat thrown away its own (`drop_heat`).
@@ -975,7 +994,7 @@ The service switches the lanes' power with the state of the run, and chaos butto
 The snapshot's `track_power` says whether the lanes get power:
 
 | State | Power |
-| --- | --- |
+|---|---|
 | setup and between runs | on, so cars can drive to the grid |
 | a run runs | on |
 | the start lights count down | on, unless the race profile's `start_lights.power` is false (default true); always off for a Le Mans start |
@@ -1015,8 +1034,8 @@ What the session does:
 
 ### Simulator
 
-- The simulator presses a chaos button with `sim_chaos` (Shift with the lane's digit in race control, Shift+0 for one without a lane; a switch in the track profile toggles on and off).
-- It holds a car at its refuel point with `sim_refuel_enter` and `sim_refuel_exit` (Alt with the digit).
+- The simulator presses a chaos button with `sim_chaos` (**Shift** + the lane's digit in race control, **Shift** + **0** for one without a lane; a switch in the track profile toggles on and off).
+- It holds a car at its refuel point with `sim_refuel_enter` and `sim_refuel_exit` (**Alt** + the digit).
 
 The snapshot's track lanes say where each refuels (`refuel`), so the cockpit and phone views tell where to refuel and do not ask to on a lane that does not.
 
@@ -1026,7 +1045,7 @@ A lane can be switched off shortly after its driver finishes while others still 
 
 The race profile's optional `lane_off_at_finish` switches a lane off that long after its driver's finishing pass.
 
-- It is `{delay_s}`, 0–60 s, default 2, 0 at once.
+- It is `{delay_s}`, 0 to 60 s, default 2, 0 at once.
 - In the code it is `RaceProfile::lane_off_at_finish`, `None` by default; in the editor's race tab.
 
 It applies to:

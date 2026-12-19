@@ -18,14 +18,14 @@ The pieces live in the root `Cargo.toml` (the version), `cliff.toml` and `CHANGE
 - [Between releases](#between-releases)
 - [Raising the pinned tools](#raising-the-pinned-tools)
 
-There has been no release yet. The workspace version is 0.1.0, so the first release is tagged `v0.1.0` without raising the version first. Its changelog section is a short summary instead of the list of commits (see [The changelog](#the-changelog)).
+The first release, 0.1.0, came out on 2026-12-17 (tag `v0.1.0`). The workspace version stays 0.1.0 until the next release is chosen; builds in between are development versions ([Pre-releases and development versions](#pre-releases-and-development-versions)). The section of 0.1.0 in the changelog is a short summary instead of the list of commits ([The first release](#the-first-release)).
 
 ## Version numbers
 
 Versions follow [SemVer 2.0.0](https://semver.org/): `MAJOR.MINOR.PATCH`. Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) (see [CONTRIBUTING.md](../../CONTRIBUTING.md#commits)), and their types decide the next version:
 
 | Commits since the last release | Next version from 1.0.0 on | Before 1.0.0 |
-| --- | --- | --- |
+|---|---|---|
 | a breaking change (`!` after the type, `BREAKING CHANGE:` footer) | MAJOR (2.0.0 after 1.4.2) | MINOR (0.5.0 after 0.4.2) |
 | `feat` | MINOR (1.5.0 after 1.4.2) | MINOR |
 | `fix` | PATCH (1.4.3 after 1.4.2) | PATCH |
@@ -101,7 +101,7 @@ git-cliff -o CHANGELOG.md
 The changelog is for the people who use SlotPilot. How `cliff.toml` sorts the commits:
 
 | Section | Commits |
-| --- | --- |
+|---|---|
 | Added | `feat` |
 | Changed | `perf`; a breaking change of any other type (`refactor!:`, `docs!:`, a `BREAKING CHANGE:` footer); anything that does not follow Conventional Commits |
 | Removed | a breaking `feat` or `refactor` whose description starts with "remove", "drop" or "delete" |
@@ -119,12 +119,16 @@ This is why commit descriptions are written for the people who read the changelo
 
 ### The first release
 
-The first release, 0.1.0, is the exception: its section is a summary of what SlotPilot does, grouped by area, with a link to the handbook, not the list of the commits before it.
+The first release, 0.1.0, is the exception: its section is a summary of what SlotPilot did then, grouped by area, with a link to the handbook, not the list of the commits before it.
 
 - The summary is written in the template of `cliff.toml` (the branch for a version without a previous version), so `CHANGELOG.md` still comes from git-cliff alone.
-- While there is no tag yet, **Unreleased** shows it.
-- Change it there if a feature of the first release is renamed or dropped before the tag, and keep it true to the handbook.
-- Since the first release, the handbook links in the issue forms (`.github/ISSUE_TEMPLATE/`) and the README's links to handbook pages point to `latest/`, the handbook of the newest release. Links to the site's root, as in the README, lead to `latest/` by themselves. The README's other links into the docs are absolute GitHub URLs too, because the README ships in the packages, where relative links lead nowhere.
+- It describes 0.1.0 as released: leave it as it is. What came after it is listed by its commits under the next version.
+
+The handbook links in the issue forms (`.github/ISSUE_TEMPLATE/`) and the README's links to handbook pages point to `latest/`, the handbook of the newest release:
+
+- Links to the site's root, as in the README, lead to `latest/` by themselves.
+- The README's links to the pages Theme format, Layout format, Plugin format and Writing plugins point to `dev/`, as 0.1.0 has no such pages. Switch them to `latest/` with the next release.
+- The README's other links into the docs are absolute GitHub URLs too, because the README ships in the packages, where relative links lead nowhere.
 
 Every later version lists its commits.
 
@@ -205,7 +209,7 @@ gh run view <run-id>                           # which job failed
 ### What is out at each stage
 
 | Failed job | Public by then | What to do |
-| --- | --- | --- |
+|---|---|---|
 | Check the version | the tag | [Tag again](#tagging-again): on the right commit, or after adding the version or its changelog section. |
 | CI or Packages | the tag | A passing fault (a download, a runner, a flaky test): [run the failed jobs again](#running-failed-jobs-again). A fault in the tagged commit: [tag again](#tagging-again). |
 | Publish release | the tag, perhaps a draft release with some of the files | Delete a draft that was left, then run the failed jobs again. |
@@ -300,7 +304,7 @@ Three things keep running without a release:
 Dependabot raises only the actions. The tools are pinned to exact versions so that a release is built with what was tested before, and are raised by hand:
 
 | Tool | Where | Notes |
-| --- | --- | --- |
+|---|---|---|
 | Rust for the packages | `RUST_VERSION` in `.github/workflows/packages.yml` | Releases are built with it. The checks (`checks.yml`) use the latest stable and `ci.yml`'s `msrv` job the minimum version, so problems with a new Rust show up there first. |
 | Minimum Rust | `rust-version` in `Cargo.toml` | The `msrv` job of `ci.yml` reads it. Mention the new minimum where the docs name it. |
 | Node | `NODE_VERSION` in `checks.yml` and `packages.yml` | Keep both the same. |
@@ -317,7 +321,7 @@ Dependabot raises only the actions. The tools are pinned to exact versions so th
 - The action's manifest at its pinned commit holds the SHA-256 of each release archive.
 - Raise it only together with the licences of the files it copies into the book: `crates/slotpilot-server/third-party/mdbook/` (`packages.json`, the entry `mdbook`; its README says where each file comes from).
 - `packaging/check-mdbook.sh` stops every build with another version.
-- The docs name the version too (README, CONTRIBUTING, CLAUDE.md and the pages in this folder).
+- The docs name the version too (CONTRIBUTING, CLAUDE.md and the pages in this folder).
 
 ### Runner images
 

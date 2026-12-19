@@ -35,10 +35,10 @@ Administrators save everything in one ZIP file and restore it later.
 - `tracks/`, `races/`;
 - `photos/` (with `cars/`, `slides/` of the slide show, `signups/` and the logo for printouts, `print-logo.<ext>`);
 - `melodies/` (with `teams/`);
-- `extensions/`, without the folders the service works in there (names starting with a dot, see `extensions.md`, "The extensions folder");
+- `extensions/`, without the folders the service works in there (names starting with a dot, see [extensions.md](extensions.md#the-extensions-folder));
 - `voices/`.
 
-What the service keeps of each extension package beside its files (whether a layout or plugin is on, whether its plugins are approved, whether an editor made it, `extension_state`; `extensions.md`, "On and off") is in the database, so it is in every backup, the automatic ones too, and a restore brings it back together with the packages.
+What the service keeps of each extension package beside its files (whether a layout or plugin is on, whether its plugins are approved, whether an editor made it, `extension_state`; [extensions.md](extensions.md#on-and-off)) is in the database, so it is in every backup, the automatic ones too, and a restore brings it back together with the packages.
 
 It never holds the speech cache, `backups/` or hidden files and folders. The built-in themes come with the program, not from the data folder, so no backup holds them.
 
@@ -98,8 +98,10 @@ The service backs up on its own on a schedule or after each race, into `backups/
 The store's `auto_backup.rs` holds the settings: `AutoBackupSettings`, kept as the `auto_backup` setting as JSON. Each missing field is taken from the defaults:
 
 | Field | Meaning | Default |
-| --- | --- | --- |
-| schedule | daily at a local time, `weekly` with a `weekday`, or `off` | daily at `03:00`; `weekday` `monday` |
+|---|---|---|
+| `schedule` | `daily`, `weekly` or `off` | `daily` |
+| `time` | the local time of day, `HH:MM` | `03:00` |
+| `weekday` | the day of a weekly backup | `monday` |
 | `after_race` | back up after each race | on |
 | `voices` | include the voices | off |
 | `target` | `null` for `<data dir>/backups/`, else an absolute path such as a USB stick or a network drive the system has mounted, never made by the service | `null` |
@@ -135,7 +137,7 @@ Files are `slotpilot-auto-<UTC time>.zip` (`-2`, … within one second), written
 
 ### The check in the server
 
-The server's `auto_backup.rs` has `check`, called every 30 s from `main.rs`, the first time at the start, so a backup missed while the computer was off follows then. It:
+The server's `auto_backup.rs` has `check`, called every 30 s (`CHECK_INTERVAL`) from `main.rs`, the first time at the start, so a backup missed while the computer was off follows then. It:
 
 - backs up when one is due and `App::is_live` is false (never while a run runs, is paused or the start lights count down);
 - notes it;
@@ -170,15 +172,15 @@ Before a new version brings the database of an older one up to date, it backs up
 
 The backup page shows it, with the logic in `ui/src/lib/backup.ts`. Its tabs (`BACKUP_TABS`):
 
-1. automatic backups, shown first, with their status and back up now;
-2. backing up by hand;
-3. restoring from an upload or one of the service's own files.
+1. **Automatic backups**, shown first, with their status and **Back up now**;
+2. **Back up**: by hand;
+3. **Restore**: from an upload or one of the service's own files.
 
 Race control shows the status's `backup` as a notice with a link to the page for administrators.
 
 ## Service page and shutdown
 
-The service page (`/service`) lets administrators see how the service runs, read its last log lines, and restart or stop it. It is in the admin section's tools (`manage_service` in `permissions.ts`; `ui/src/ServicePage.svelte`, logic in `ui/src/lib/servicePage.ts`).
+The service page (`/service`) lets administrators see how the service runs, read its last log lines, and restart or stop it. It is in **Admin** → **System** (`manage_service` in `permissions.ts`; `ui/src/ServicePage.svelte`, logic in `ui/src/lib/servicePage.ts`).
 
 ### Log buffer
 
@@ -186,7 +188,7 @@ The service page (`/service`) lets administrators see how the service runs, read
 
 ### API
 
-`service_api.rs` (tag `service`, experimental, admins, also by API token) serves:
+`service_api.rs` (tag `service`, experimental, administrators, also by API token) serves:
 
 - `GET /api/service`: `ServiceStatus` with version, commit, `started_at`, `uptime_s`, `address`, `data_dir`, `log_dir`, `os`, `arch`, `memory_bytes` (from `memory-stats`, or null), `busy` (= not `App::in_setup`) and `supervised`;
 - `GET /api/service/log` and `log.txt` (download);
@@ -194,7 +196,7 @@ The service page (`/service`) lets administrators see how the service runs, read
 
 ### Shutdown
 
-`shutdown.rs` has one graceful path for the page, Ctrl-C, `SIGTERM` and `SIGHUP`:
+`shutdown.rs` has one graceful path for the page, **Ctrl** + **C**, `SIGTERM` and `SIGHUP`:
 
 - `Shutdown` is a watch the server waits on with `with_graceful_shutdown`, at most `SHUTDOWN_WAIT` 5 s (in `main.rs`). Then `Links::stop` ends every connection thread, each closing its controller, an OSRP device with `BYE`.
 - `plan` decides how the process ends:
@@ -233,7 +235,7 @@ The console log uses `tracing`, set up in the server's `logging.rs`:
 - Without options it shows warnings and errors. More with each option (`filter`: SlotPilot's own crates one level more than the libraries):
 
   | Option | Adds |
-  | --- | --- |
+  |---|---|
   | `-v` | what happens |
   | `-vv` | details such as every track event |
   | `-vvv` | everything, also from libraries |
@@ -267,7 +269,7 @@ For an OSRP device the values of `SET` are left out (`redact_osrp_sets`), as in 
 
 ## Browser after the start
 
-Once the service listens, it opens pages in the default browser of its own machine, as administrators chose on the browser settings page (`ui/src/BrowserSettingsPage.svelte`, `ui/src/lib/browserSettings.ts`), a box to tick for the start page and for each preset:
+Once the service listens, it opens pages in the default browser of its own machine, as administrators chose on the page **Browser settings** in **Admin** → **System** (`ui/src/BrowserSettingsPage.svelte`, `ui/src/lib/browserSettings.ts`), a box to tick for the start page and for each preset:
 
 - a list of targets, the start page and presets by slug, each once and in order (`BrowserStart` and `BrowserTarget` in the store's `settings.rs`); an empty list opens nothing;
 - kept as the `browser_start` setting, a JSON list of texts (`["home","preset:tv"]`);
@@ -304,7 +306,7 @@ How the listening address plays in:
 
 The service announces nothing by mDNS: `mdns-sd` only browses for `_osrp._tcp` (see [controllers.md](controllers.md)); a name such as `slotpilot.local` must come from the network.
 
-The view chooser (`linkBase` in `ui/src/lib/displayAddress.ts`) puts into every link and QR code:
+The page **Set up a display** (`linkBase` in `ui/src/lib/displayAddress.ts`) puts into every link and QR code:
 
 - the fixed address;
 - the automatic one only when the page is open on a loopback host;
@@ -347,7 +349,7 @@ The tray kills it after 20 s, also a service that said it stops on its own (as f
 How the tray treats the end of the service:
 
 | The service said | It ends | The tray |
-| --- | --- | --- |
+|---|---|---|
 | that it stops | without exit code 0 or 75 (killed or failed) | shows it stopped with a notice, never started again |
 | that it restarts (`Stopping { restart: true }`, as from the service page) | however it ends | starts it again, not counted as a crash |
 | neither | without either code | counts it as a crash and starts it again once, unless it crashed within 10 minutes before |
@@ -375,7 +377,7 @@ The menu's address for phones is the service's `DisplayAddress` while its own se
 
 ### Texts
 
-Its texts are in `text.rs` in German and English by system language, worded as the UI's; keep them in step. The texts call the controller log “connector log”.
+Its texts are in `text.rs` in German and English by system language, worded as the UI's; keep them in step. The texts call the controller log "connector log".
 
 ### Logs
 
@@ -473,7 +475,7 @@ With Wine, always set `WINEDLLOVERRIDES=winemenubuilder.exe=d`, else it writes m
 The handbook and the API reference are also online on GitHub Pages, https://element54.github.io/slotpilot/, served from the branch `gh-pages`. Each version has a folder of its own:
 
 | Folder | What | Updated |
-| --- | --- | --- |
+|---|---|---|
 | `dev/` | the development version, of `main` | on every push to `main` |
 | `v<major>.<minor>/` | a release, e.g. `v0.2/` | by each release of that minor version |
 | `latest/` | the newest release | by each release that is not older than the one there and not a pre-release |

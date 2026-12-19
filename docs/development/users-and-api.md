@@ -132,21 +132,24 @@ Each variant of `ClientMessage` ends its doc comment, which becomes its descript
 
 The race control app's pages sit in a collapsible side menu (`ui/src/SideMenu.svelte`, `ui/src/lib/menu.ts`) in four foldable sections, in this order, each with foldable groups by task (`layout` in `menu.ts`):
 
-1. public: race and the view chooser, then the groups evaluation (results, records, statistics, event log) and competitions (series, race evenings);
-2. views, shown as "Displays": the presets marked for the menu (`in_menu`), by name, each a link to `/preset/<slug>` with the icon of its view; without one the section is left out ([ui.md](ui.md#presets-in-the-menu));
-3. race control, flat: drivers, teams, cars, sign-up, race profiles, slide show, race control log;
-4. admin, only in groups:
-   - track and devices: track profiles, OSRP devices, track test, connector test;
-   - access: users, login, API tokens;
-   - output, shown as "Appearance & output": extensions, results and printing (`result_settings`), speech output;
-   - system: network, browser settings, backup, service.
+1. `public` (**Public**): **Race** and **Set up a display**, then the groups `evaluation` (**Evaluation**: **Results**, **Records**, **Statistics**, **Event log**) and `competitions` (**Competitions**: **Series**, **Race evenings**);
+2. `views` (**Displays**): the presets marked for the menu (`in_menu`), by name, each a link to `/preset/<slug>` with the icon of its view; without one the section is left out ([ui.md](ui.md#presets-in-the-menu));
+3. `race_control` (**Race control**), flat: **Drivers**, **Teams**, **Cars**, **Sign-up**, **Race profiles**, **Slide show**, **Race control log**;
+4. `admin` (**Admin**), only in groups:
+   - `track_devices` (**Track & devices**): **Track profiles**, **OSRP devices**, **Test track profile**, **Test connector**;
+   - `access` (**Access**): **Users**, **Login**, **API tokens**;
+   - `output` (**Appearance & output**): **Extensions**, **Results & printing** (`result_settings`), **Speech output**;
+   - `system` (**System**): **Network**, **Browser settings**, **Backup**, **Service**.
+
+Below the sections come **Handbook** (`/docs/` in a new tab) and **About SlotPilot** (`lastEntry`, [ui.md](ui.md#about-page)). The menu's foot holds the account (name and role, a link to **Change password**) and **Log out**, or **Log in**; then the interface language and the colour scheme switch (`SideMenu.svelte`).
 
 In every section the loose entries come before the groups, so an entry is never read as part of the group above it (a test holds every section to it). Section titles are in capitals; a group's title is written as is, and its entries are indented with a thin line on the left (`SideMenu.svelte`). Both fold as `details.fold` (`app.css`).
 
 Views, admin and the admin groups start folded (`foldedByDefault`); the public groups start open.
 
 - The browser keeps what was opened or closed (`menu-folds` in `localStorage`), and whatever holds the page shown opens on load. `parseFolds` drops folds the menu no longer has (the groups `settings` and `tools` of older versions), so the next fold stored leaves them out.
-- Each role sees only the pages it may open.
+- The menu itself starts as this browser left it (`menu` in `localStorage`, `open` or `closed`, read by `initialMenuOpen`), else open on wide screens only.
+- Each role sees only the pages it may open: `pageNeeds` names the action each page needs (`null`: anyone), `pageAllowed` checks it with `can` of `permissions.ts`, and `menuFor` drops the entries not allowed, then empty groups and sections.
 
 ### The analysis page
 
@@ -207,7 +210,7 @@ The UI's types of the HTTP API are generated from the specification, never writt
 
 Checked by `the_specification_is_valid`:
 
-- One tag per area (`about`, `auth`, `users`, `tokens`, `results`, `records`, `statistics`, `series`, `evenings`, `slideshow`, `signups`, `run`, `race`, `drivers`, `cars`, `teams`, `profiles`, `presets`, `preview`, `speech`, `diagnostics`, `controller`, `backup`, `extensions`, `themes`, `layouts`, `views`, `certificates`, `service`, `settings`), each listed with a description in `ApiDoc`.
+- One tag per area (`about`, `auth`, `users`, `tokens`, `results`, `records`, `statistics`, `series`, `evenings`, `slideshow`, `signups`, `run`, `race`, `drivers`, `cars`, `teams`, `profiles`, `presets`, `preview`, `speech`, `diagnostics`, `controller`, `backup`, `extensions`, `themes`, `layouts`, `views`, `plugins`, `certificates`, `service`, `settings`), each listed with a description in `ApiDoc`.
 - An `operation_id` in camelCase that reads well in generated clients (`listDrivers`, `getResult`).
 - A doc comment whose first line is the summary and whose description ends with the role needed (`Role: none.`, `Role: any login.`, `Role: race control.`, `Role: administrator.`).
 - Every status code that can occur, with its error codes in the description (`NeedsLogin` and `OtherSite` in `openapi.rs` are the shared 401/403 sets).
@@ -282,9 +285,9 @@ The info description and `docs/API.md` say the same in the same words.
 Which to choose:
 
 | Choose | For | Such as |
-| --- | --- | --- |
+|---|---|---|
 | `stable` | what other programs are likely to build on and what is unlikely to change soon | reading the run, results and their exports, records, about, the specification, login, users, drivers, cars, profiles, presets |
-| `experimental` | what is still moving or serves the service's own pages | diagnostics, the connector test, latency, OSRP devices, backup, API tokens, teams, settings and voices, speech and its preparation, penalties and corrections of saved results, which follow race control's commands, extensions, themes and the look, previews |
+| `experimental` | what is still moving or serves the service's own pages | diagnostics, the connector test, latency, OSRP devices, backup, API tokens, teams, settings and voices, speech and its preparation, penalties and corrections of saved results, which follow race control's commands, extensions, themes, plugins and the look, previews |
 
 When unsure, `experimental`, since a promise is easier to give later than to take back.
 
@@ -324,15 +327,15 @@ The WebSocket's messages are components too (`ServerMessage`, `Snapshot`, `Statu
 - speech and voices, QR codes, the address for displays;
 - the presets and a preset by slug;
 - the sample race of the previews;
-- a guest's sign-up form, status and Wi-Fi QR code;
-- the certificate settings, the certificate designs and a design;
+- a guest's sign-up form, status, codes and Wi-Fi QR code;
+- the certificate settings, the print settings and the logo for printouts, the certificate designs and a design;
 - the layouts and a layout, and the race views of packages displays read (`/api/views`);
-- the look: the theme per area, the themes and a theme, and the fonts and images of extension packages.
+- the look: the theme per area, the themes and a theme, and the files of extension packages (fonts, images, the modules of plugins), also by checksum.
 
 **Allowed origins.** Besides, administrators allow web addresses (origins) whose pages may call every endpoint under `/api/` with any method.
 
 - `GET`/`PUT /api/settings/cors` (`{origins}`):
-  - kept as the `cors_origins` setting in the store's `settings.rs`, at most `MAX_ORIGINS` 32;
+  - kept as the `cors_origins` setting (the store's `settings.rs`), at most 32 (`MAX_ORIGINS` in `cors.rs`);
   - each normalised by `normalize_origin` to what browsers send in `Origin`, else `invalid_origin`;
   - by a user's login only, `login_only` for a token, so a token cannot widen where it is used.
 - The list is on the API tokens page (`ui/src/CorsOrigins.svelte`), each change saved at once.
@@ -363,7 +366,7 @@ A new public endpoint goes into `PUBLIC_READS`, one needing a login never. A tes
 A refusal keeps the WebSocket's `ErrorCode` under the HTTP code of the same name, mapped explicitly in `refusal`. The WebSocket's `ErrorCode` (`protocol.rs`, the component `WsErrorCode`) is an enum apart from the HTTP `ErrorCode`, since `bad_message` is named otherwise on the wire.
 
 | WebSocket code | HTTP answer |
-| --- | --- |
+|---|---|
 | `bad_message` | `bad_request` (400) |
 | `unauthorized` | `unauthorized` (401) without a login, `forbidden` (403) with a role too low |
 | `unknown_lane`, `unknown_profile`, `unknown_driver`, `unknown_car`, `unknown_team` | 404 |
@@ -378,7 +381,7 @@ The UI keeps sending its commands over the WebSocket.
 
 Administrators make and revoke API tokens on a page of their own.
 
-The page is `/api-tokens` (admins; `ui/src/TokensPage.svelte`, logic in `ui/src/lib/tokens.ts`):
+The page is `/api-tokens` (administrators; `ui/src/TokensPage.svelte`, logic in `ui/src/lib/tokens.ts`):
 
 - the tokens in a `DataTable`;
 - a form at `/api-tokens/new` (name, role, expiry from `expiryChoices`);

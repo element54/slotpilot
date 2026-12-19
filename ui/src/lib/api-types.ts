@@ -2126,8 +2126,8 @@ export interface paths {
     };
     /**
      * List presets
-     * @description For everyone: the view chooser lists them without a login, to open
-     *     them or show their QR codes.
+     * @description For everyone: the page Set up a display lists them without a login, to
+     *     open them or show their QR codes, and the side menu those with `in_menu`.
      *
      *     Role: none.
      */
@@ -3430,7 +3430,8 @@ export interface paths {
      * The logos of printouts
      * @description Where the logo for printouts and the logo of the chosen track profile
      *     are served, each with a version, or `null`. Printouts show the logo for
-     *     printouts, else the track's logo, else none.
+     *     printouts, else the track's logo, else the light logo of the display's
+     *     theme, else SlotPilot's; a certificate puts its design's own logo first.
      *
      *     Role: none.
      */
@@ -5345,6 +5346,10 @@ export interface components {
      *     nothing.
      */
     BrowserSettings: {
+      /**
+       * @description The pages to open, in this order: the start page (`home`) or a
+       *     preset (`preset` with its `slug`).
+       */
       open: components['schemas']['BrowserTarget'][];
     };
     /** @description A page that opens after the start, told apart by `kind`. */
@@ -7571,16 +7576,19 @@ export interface components {
        * @description The version of the extension interface it was made for.
        */
       api: number | null;
+      /** @description Who made it, as its manifest says. */
       author: string | null;
       /** @description How many parts of each kind it holds. */
       counts: components['schemas']['ExtensionCounts'];
+      /** @description What it is, as its manifest says. */
       description: string | null;
       /** @description The name of its folder, which is its id if it has no problem. */
       id: string;
+      /** @description The name its manifest gives. */
       name: string | null;
       /**
        * @description Made by an editor of the service (themes, layouts, certificate
-       *     designs), so its part can be changed; an uploaded package's parts
+       *     designs), so its parts can be changed; an uploaded package's parts
        *     can only be copied.
        */
       own: boolean;
@@ -7602,6 +7610,7 @@ export interface components {
        * @description All its files together.
        */
       size_bytes: number;
+      /** @description Its version, as its manifest gives it. */
       version: string | null;
     };
     /** @description Whether the plugins of an extension package are approved. */
@@ -9159,6 +9168,7 @@ export interface components {
     };
     /** @description What the manifest of a plugin carries, every default filled in. */
     PluginPart: {
+      /** @description The blocks it brings for layouts, each with its type. */
       blocks: components['schemas']['PluginBlockEntry'][];
       /** @description The additions to the interface it needs. */
       features: string[];
@@ -9166,6 +9176,7 @@ export interface components {
       role: components['schemas']['PluginRole'];
       /** @description Its own settings, which an administrator fills in. */
       settings: components['schemas']['FormDescription'];
+      /** @description The race views it brings, each with its id among the race views. */
       views: components['schemas']['PluginViewEntry'][];
     };
     /**
@@ -9383,8 +9394,8 @@ export interface components {
     /** @description A preset of a race view, as the browsers see it. */
     Preset: {
       /**
-       * @description Whether the menu of the app lists the preset under the displays.
-       *     Presets saved before the menu had them do not.
+       * @description Whether the side menu lists the preset under Displays (the box Show
+       *     in menu). Presets saved before the menu had them do not.
        */
       in_menu: boolean;
       name: string;
@@ -9401,8 +9412,8 @@ export interface components {
     /** @description A preset to create, or a preset's new name and settings. */
     PresetInput: {
       /**
-       * @description Whether the menu of the app lists the preset under the displays.
-       *     Missing: not for a new preset, unchanged for one changed.
+       * @description Whether the side menu lists the preset under Displays (the box Show
+       *     in menu). Missing: not for a new preset, unchanged for one changed.
        */
       in_menu?: boolean;
       /** @description Not empty, at most 60 characters. */
@@ -10151,7 +10162,7 @@ export interface components {
           };
       /** @description A mini race: a race set up without a race profile. Left out otherwise. */
       mini?: boolean;
-      /** @description The name race control gave the run (all results of a run share it), as an exported file carries it; left out without one. Importing the file names the run with it. */
+      /** @description The name race control gave the run (all results of a run share it), as an exported file carries it; left out without one. Importing the file into a race series names the new run with it. */
       name?: string;
       /** @description Every penalty given in the run or afterwards, in order, also those taken back. Missing when there were none. */
       penalties?: components['schemas']['RaceResultPenalty'][];
@@ -10296,7 +10307,7 @@ export interface components {
         stood_s: number;
       }[];
       position: number;
-      /** @description The reaction time of the start: from the green to the driver's first pass at start/finish or a timing point. Only after a start through a start mode of the start lights (a race, a heat, a qualifying run, a mini race), never after a resume. Missing without one, in practice, in the overall result of a race in heats and in results saved before reaction times were kept. */
+      /** @description The reaction time of the start: from the green (in a pursuit race the lane's own green) to the driver's first pass at start/finish or a timing point. Only after a start through a start mode of the start lights (a race, a heat, a qualifying run, a mini race), never after a resume. Missing without one, in practice, in the overall result of a race in heats and in results saved before reaction times were kept. */
       reaction_s?: components['schemas']['RaceResultSeconds'];
       /** @description The scale of the car as the denominator of 1:n (the race profile's, else the car's), to scale speeds up. Missing: unknown. */
       scale?: number;
@@ -10305,7 +10316,7 @@ export interface components {
         from: number;
         to: number;
       };
-      /** @description In a pursuit race, how long after the first green the driver got their own, in running time (pauses not counted): time_s counts from the first green, so it includes the gap, while the lap times do not. Missing in any other run and in results saved before. */
+      /** @description In a pursuit race, how long after the first green the driver got their own, in running time (pauses not counted): time_s counts from the first green, so it includes the gap, while the lap times do not. Every entry of a pursuit race has it, 0 for those who started with the first green (everyone, without qualifying times). Missing in any other run and in results saved before. */
       start_gap_s?: components['schemas']['RaceResultSeconds'];
       /** @description The team of the entry, as named when the run was driven; driver is then the driver who started. Missing for a single driver. */
       team?: {
@@ -10357,7 +10368,7 @@ export interface components {
       /** @description How long a pause lasted or a car stood to refuel; null otherwise, or while it lasts. */
       duration_s: components['schemas']['RaceResultOptionalSeconds'];
       /**
-       * @description pause: race control paused the run; chaos: a chaos button or switch did; chaos_off: a chaos switch was switched off again; connection_lost: the connection to the track controller broke; connection_restored: it is back; refuel: a car stood at its lane's refuel point and took fuel (see place); refuel_enter, refuel_exit: a car reached or left its lane's refuel point apart from start/finish (a refuel sensor or a refuel zone); pass: a car passed start/finish (see pass); sensor_bounce: the lane's start/finish sensor seems to bounce, more of its passes were rejected as too soon within a few laps than the track profile allows (logged once per bout); sector: a car passed a timing point between start/finish and start/finish (see sector); sector_time: a sector of a lap was timed (sector, time_s); speed: a car's speed was measured in its lane's speed trap (speed_m_s); top_speed: a car set the highest speed of the run so far (speed_m_s); pit_stop: a car made a pit stop at its lane's refuel point (place), standing duration_s from at_s; start, resume, end: race control started, resumed or ended the run, the heat or the qualifying run; discarded, restarted, heat_discarded: race control threw a run or heat away before this one began; countdown, lights_out, countdown_aborted: the start lights began to count down, went out, or were called off; power_on, power_off: the track power was switched; penalty, penalty_revoked: a driver got a penalty or race control took one back, stop_and_go_served: a driver served a stop-and-go, stop_and_go_replaced: one was not served in time and became a time penalty (see penalty); correction, correction_revoked: race control corrected a lane's laps or took a correction back (see correction); track_record: a lane's lap (time_s) beat the fastest lap of every run saved before on the track profile; tires_low: a lane's tires wore down to a reminder level of the race profile; tires_worn: they wore below its worn level; tire_change: a car got new tires (see tires) at its lane's refuel point; rain_warning: rain (tires rain) or dry weather (tires slick) comes in duration_s; rain_start, rain_end: rain began or ended; reaction: the driver of a lane passed start/finish or a timing point for the first time after the green of a start through a start mode (time_s, the reaction time); lane_green: in a pursuit race the lane got its own green, after its start gap. The others are the race events of the same name.
+       * @description pause: race control paused the run; chaos: a chaos button or switch did; chaos_off: a chaos switch was switched off again; connection_lost: the connection to the track controller broke; connection_restored: it is back; refuel: a car stood at its lane's refuel point and took fuel (see place); refuel_enter, refuel_exit: a car reached or left its lane's refuel point apart from start/finish (a refuel sensor or a refuel zone); pass: a car passed start/finish (see pass); sensor_bounce: the lane's start/finish sensor seems to bounce, more of its passes were rejected as too soon within a few laps than the track profile allows (logged once per bout); sector: a car passed a timing point between start/finish and start/finish (see sector); sector_time: a sector of a lap was timed (sector, time_s); speed: a car's speed was measured in its lane's speed trap (speed_m_s); top_speed: a car set the highest speed of the run so far (speed_m_s); pit_stop: a car made a pit stop at its lane's refuel point (place), standing duration_s from at_s; start, resume, end: race control started, resumed or ended the run, the heat or the qualifying run; discarded, restarted, heat_discarded: race control threw a run or heat away before this one began; countdown, lights_out, countdown_aborted: the start lights began to count down, went out, or were called off; power_on, power_off: the track power was switched; penalty, penalty_revoked: a driver got a penalty or race control took one back, stop_and_go_served: a driver served a stop-and-go, stop_and_go_replaced: one was not served in time and became a time penalty (see penalty); correction, correction_revoked: race control corrected a lane's laps or took a correction back (see correction); track_record: a lane's lap (time_s) beat the fastest lap of every run saved before on the track profile; tires_low: a lane's tires wore down to a reminder level of the race profile; tires_worn: they wore below its worn level; tire_change: a car got new tires (see tires) at its lane's refuel point; rain_warning: rain (tires rain) or dry weather (tires slick) comes in duration_s; rain_start, rain_end: rain began or ended; reaction: the driver of a lane passed start/finish or a timing point for the first time after their green (in a pursuit race the lane's own) of a start through a start mode (time_s, the reaction time); lane_green: in a pursuit race the lane got its own green, after its start gap. The others are the race events of the same name.
        * @enum {unknown}
        */
       kind:

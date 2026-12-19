@@ -61,29 +61,102 @@ pnpm screenshots            # every shot
 pnpm screenshots results    # only shots whose file name contains "results"
 ```
 
-It builds the UI and the service's debug binary (`cargo build -p slotpilot-server`), starts the service on a free port of `127.0.0.1` with a new data folder in the system's temporary folder, and fills it over the HTTP API: the first administrator, a race control user, invented drivers, cars and a team, a four-lane track profile, and a practice and a race driven on the simulator in real time. Then it drives a short practice and a five-lap race on a three-lane "Short track" for the winner screen with three drivers on the podium and a new track record, taken with reduced motion so it shows no confetti. After that, on the four lanes again: a race in which the cars burn fuel fast and one stops to refuel (the README's sports gauges), a race in heats with six drivers, the first duel of a tournament bracket (discarded), a race with tire wear in which race control calls rain, a race evening of practice, qualifying and race, and a driver series of those races with two rounds still ahead. It also saves a track profile with an OSRP device on USB and an LED matrix as start light, never chosen, so nothing connects, and adds two posters it draws itself to the slide show. A whole run takes about ten minutes. It then opens the pages and takes the pictures, stops the service and deletes the folder, so a real installation is never touched. At the end it says how many shots it took and how many of them the pages already show (a picture `![…](…images/<file>)` counts as covered, also when its marker is gone), and lists the markers still open; the comment at the top of the script says why those are missing. A marker whose text changes no longer matches its shot, which the script warns about; keep the shot's text in the script in step with the page.
+It builds the UI and the service's debug binary (`cargo build -p slotpilot-server`), starts the service on a free port of `127.0.0.1` with a new data folder in the system's temporary folder, and fills it over the HTTP API:
 
-The same run takes the README's pictures, `readme-*.png` in `assets/screenshots/` (`pnpm screenshots readme` takes only those): the big picture at the top (`readme-hero.png`), the TV big screen mid-race in a dark 1600×900 window, a phone view of two lanes, the race page, the winner screen, the analysis of the race, and two built-in themes in the dark colour scheme in a 1600×900 window, the TV big screen in Neon (`readme-theme-neon-tv.png`) and the sports gauges in Masters of the Circuit (`readme-theme-masters-of-the-circuit-sport.png`), taken at the moment of the themes page's gallery (`pnpm screenshots readme-theme` takes only these two). They need no marker. The big picture is put together from pictures of one moment of a race on four lanes: the sports gauges in a light and a dark 1600×900 window, shown as one screen split along a diagonal, with the phone view of two lanes in front at the lower right; the script lays them out on a small HTML page and takes a picture of it. The same pictures make GitHub's social preview, `social-preview.png` (1280×640, with the logo, the tagline and the systems): upload it under the repository's **Settings** → **General** → **Social preview**; the README does not show it. `pnpm screenshots readme` makes both again.
+- the first administrator, a race control user, invented drivers, cars and a team, a four-lane track profile, and a practice and a race driven on the simulator in real time;
+- a short practice and a five-lap race on a three-lane "Short track" for the winner screen with three drivers on the podium and a new track record, taken with reduced motion so it shows no confetti;
+- on the four lanes again: a race in which the cars burn fuel fast and one stops to refuel (the README's sports gauges), a race in heats with six drivers, the first duel of a tournament bracket (discarded), a race with tire wear in which race control calls rain, a race evening of practice, qualifying and race, and a driver series of those races with two rounds still ahead;
+- a track profile with an OSRP device on USB and an LED matrix as start light, never chosen, so nothing connects, and two posters it draws itself for the slide show.
 
-For the handbook it also takes pictures without a marker, for a gallery of the race views: every design in the light and the dark colour scheme, taken at one moment of a race on four lanes (`race-control/design-<design>-light.png` and `-dark.png`, 1280×720; the phone view and the chaos button in a phone's window; the tournament bracket during the first duel of a bracket), the TV big screen during the start countdown (`race-control/start-lights.png`), and the club's example layout (`ui/scripts/screenshotLayouts.ts`, made over the API before the race and deleted after it) as a race view in both colour schemes (`race-control/own-layout-light.png` and `-dark.png`, 1280×720) for the page of own race views. Shrink them with `optipng -o2 -strip all` before committing.
+A whole run takes about ten minutes. It then opens the pages and takes the pictures, stops the service and deletes the folder, so a real installation is never touched.
+
+At the end it says how many shots it took and how many of them the pages already show (a picture `![…](…images/<file>)` counts as covered, also when its marker is gone), and lists the markers still open; the comment at the top of the script says why those are missing. A marker whose text changes no longer matches its shot, which the script warns about; keep the shot's text in the script in step with the page.
+
+The same run takes the README's pictures, `readme-*.png` in `assets/screenshots/` (`pnpm screenshots readme` takes only those). They need no marker:
+
+- the big picture at the top (`readme-hero.png`): pictures of one moment of a race on four lanes, the sports gauges in a light and a dark 1600×900 window shown as one screen split along a diagonal, with the phone view of two lanes in front at the lower right; the script lays them out on a small HTML page and takes a picture of it;
+- the TV big screen mid-race in a dark 1600×900 window, a phone view of two lanes, the race page, the winner screen and the analysis of the race;
+- two built-in themes in the dark colour scheme in a 1600×900 window, taken at the moment of the themes page's gallery: the TV big screen in Neon (`readme-theme-neon-tv.png`) and the sports gauges in Masters of the Circuit (`readme-theme-masters-of-the-circuit-sport.png`); `pnpm screenshots readme-theme` takes only these two.
+
+The same pictures make GitHub's social preview, `social-preview.png` (1280×640, with the logo, the tagline and the systems): upload it under the repository's **Settings** → **General** → **Social preview**; the README does not show it. `pnpm screenshots readme` makes both again.
+
+For the handbook it also takes pictures without a marker, shrunk with `optipng -o2 -strip all` before committing:
+
+- a gallery of the race views: every design in the light and the dark colour scheme, taken at one moment of a race on four lanes (`race-control/design-<design>-light.png` and `-dark.png`, 1280×720; the phone view and the chaos button in a phone's window; the tournament bracket during the first duel of a bracket);
+- the TV big screen during the start countdown (`race-control/start-lights.png`);
+- the club's example layout (`ui/scripts/screenshotLayouts.ts`, made over the API before the race and deleted after it) as a race view in both colour schemes (`race-control/own-layout-light.png` and `-dark.png`, 1280×720) for the page of own race views.
 
 The themes page gets a gallery of the themes that come with SlotPilot: the TV big screen and the sports gauges in each of them, light and dark, opened by link (`theme=slotpilot-<theme>&mode=light` or `mode=dark`) and taken at the same moment as the designs (`operations/themes/<theme>-<design>-<mode>.png`, 1280×720; `pnpm screenshots themes/` takes only those).
 
-For the Extensions page (`operations/extensions.png`, 1600 pixels wide and tall enough for the list of themes and the preview beside it, opened by a click on the row of the copy) the script copies the theme Neon as "Club colours", chooses it for the display, and puts three folders into the data folder's `extensions` as if copied in by hand: a plugin, which this version does not load, a folder without a manifest and a theme with a colour that is not in hex. The theme editor (`operations/theme-editor.png`) then edits the copy with a logo of its own. Afterwards the script deletes all four and chooses the standard look again, so the later pictures show it.
+For the **Themes** tab of the Extensions page (`operations/extensions.png`, opened at `/extensions/themes`, 1600 px wide and tall enough for the list of themes and the preview beside it, opened by a click on the row of the copy):
 
-The pictures of certificates and printouts use a sample design of the club's own, "Club frame" (`sampleCertificateDesign`: a page across with a frame drawn in SVG as its background and a field of every kind, made over the API as the editor saves one), and a logo for printouts (`setPrintLogo`), each set only for these shots and deleted after. The certificates of the first race (`race-control/certificates.png`) show the design among the previews, and they, their cut for the introduction (`intro/records.png`) and the printed result (`race-control/results-print.png`) show the logo. On the **Certificates** tab (`operations/extensions-certificates.png`) the design is the one chosen, beside a design with a problem and a package of a kind this version does not load, both put into the data folder by hand; the editor (`operations/certificate-editor.png`) edits it with the name field selected, and the certificates of the race are taken in it (`race-control/certificates-own.png`). Afterwards the design chosen before is chosen again. The fields of the sample design keep clear of each other and of the frame's corners; when changing them, check the editor's picture.
+- the script copies the theme Neon as "Club colours" and chooses it for the display;
+- it puts two folders into the data folder's `extensions` as if copied in by hand: one without a manifest and a theme with a colour that is not in hex;
+- the theme editor (`operations/theme-editor.png`) then edits the copy with a logo of its own.
 
-The pictures of layouts (`layoutPages`; `pnpm screenshots layout` takes them and the race views of the example) use the layouts of `ui/scripts/screenshotLayouts.ts`, which a test (`src/lib/blockLayouts/screenshotLayouts.test.ts`) holds to the format's rules: the club's example "Club night" with its two images, and "Weather wall" with a block of a plugin that is not installed. The script makes both over the API as the editor saves them, a third on the starter layout switched off, and puts a layout without its `layout` into the data folder by hand. The **Layouts** tab (`operations/extensions-layouts.png`, 1600 pixels wide and tall enough for the preview) shows the list with the example's preview open; the editor (`operations/layout-editor.png`, 1600×1250) edits the example with its text selected. Afterwards the script deletes all four.
+Afterwards the script deletes all three and chooses the standard look again, so the later pictures show it.
 
-The pictures of plugins (`pnpm screenshots plugin` takes them and the introduction's card) use the example plugin `examples/plugins/board-view`. For the race, the script copies it into the data folder by hand, switches it on with a club's name in its settings and makes a layout with its block (`pluginBlockLayout` in `ui/scripts/screenshotLayouts.ts`, whose test holds it to the format and to the example's block); at the moment of the designs' gallery it takes the plugin's view, dark (`operations/plugin-board-view.png`), the layout, light (`operations/plugin-news-block.png`), both 1280×720, and the card `intro/plugins.png`, and deletes both after the race. On the **Plugins** tab (`pluginPages`, 1600 pixels wide) it uploads a plugin with a mistake made in the script (`pit-timer`, whose view fails when shown), switches it on over the API and opens its view as the administrator, so that the error goes into its log; it copies in a plugin without its part `plugin` (`lap-board`, listed with its problem); then it uploads the example on the tab, which asks to switch it on (`operations/plugin-switch-on.png`), switches it on, saves its settings (`operations/plugins.png`, with the settings below the list) and opens the log of the plugin with the mistake (`operations/plugin-log.png`). A package is uploaded as a ZIP file the service itself made: copied in by hand, exported and deleted. Afterwards the script deletes all three.
+The pictures of certificates and printouts use a sample design of the club's own, "Club frame" (`sampleCertificateDesign`: a page across with a frame drawn in SVG as its background and a field of every kind, made over the API as the editor saves one), and a logo for printouts (`setPrintLogo`), each set only for these shots and deleted after:
 
-The feature cards of the introduction get pictures of their own, `intro/<card>.png` (`pnpm screenshots intro` takes only those): a cut of a page without the side menu, the part that tells what the card is about, so it can be read at the card's size. Each is taken from the same moment as the page's own shot, which the script opens again with the same login, the menu closed, in a window of its own size and at twice the pixels (three times for the small certificate previews), and then scales to 960×600, the cards' shape of 16:10 (`docs/user/css/gallery.css`). They are `race-control` (the command bar and the standings of the first race), `fuel-rain` (the rain badge, race control's buttons with Dry, and the first two lanes with their penalties for slicks and their fuel and tire bars while it rains), `drivers` (the drivers and cars on the lanes in setup), `sign-up` (the two QR codes), `speech` (the tabs of the speech settings and who speaks the announcements; only with a voice, as for the speech settings), `results` (the lap time chart of the analysis), `records` (two certificate previews), `evenings` (the overview table of a race evening), `layouts` (the preview of the layout editor with the example) and `themes` (the logo and the first lane of the TV big screen in the theme Neon, dark, taken right after the themes' gallery). `plugins` shows the example plugin's lap board whole, in a 1280×800 window, taken with the designs. `IntroCrop` in the script says which elements each one shows.
+- The certificates of the first race (`race-control/certificates.png`) show the design among the previews, and they, their cut for the introduction (`intro/records.png`) and the printed result (`race-control/results-print.png`) show the logo.
+- On the **Certificates** tab (`operations/extensions-certificates.png`) the design is the one chosen, beside a design with a problem, put into the data folder by hand.
+- The editor (`operations/certificate-editor.png`) edits it with the name field selected, and the certificates of the race are taken in it (`race-control/certificates-own.png`).
+
+Afterwards the design chosen before is chosen again. The fields of the sample design keep clear of each other and of the frame's corners; when changing them, check the editor's picture.
+
+The pictures of layouts (`layoutPages`; `pnpm screenshots layout` takes them and the race views of the example) use the layouts of `ui/scripts/screenshotLayouts.ts`, which a test (`src/lib/blockLayouts/screenshotLayouts.test.ts`) holds to the format's rules: the club's example "Club night" with its two images, and "Weather wall" with a block of a plugin that is not installed.
+
+- The script makes both over the API as the editor saves them, a third on the starter layout switched off, and puts a layout without its `layout` into the data folder by hand.
+- The **Layouts** tab (`operations/extensions-layouts.png`, 1600 px wide and tall enough for the preview) shows the list with the example's preview open.
+- The editor (`operations/layout-editor.png`, 1600×1250) edits the example with its text selected.
+
+Afterwards the script deletes all four.
+
+The pictures of plugins (`pnpm screenshots plugin` takes them and the introduction's card) use the example plugin `examples/plugins/board-view`:
+
+- **During the race** the script copies the example into the data folder by hand, approves it with a club's name in its settings and makes a layout with its block (`pluginBlockLayout` in `ui/scripts/screenshotLayouts.ts`, whose test holds it to the format and to the example's block). At the moment of the designs' gallery it takes the plugin's view, dark (`operations/plugin-board-view.png`), the layout, light (`operations/plugin-news-block.png`), both 1280×720, and the card `intro/plugins.png`, and deletes both after the race.
+- **For the extensions page** (`pluginPages`, 1600 px wide) it uploads a plugin with a mistake made in the script (`pit-timer`, whose view fails when shown), approves its package over the API and opens its view as the administrator, so that the error goes into its log; it copies in a plugin without a view or block (`lap-board`, listed with its problem).
+- Then it uploads the example on the **Installed** tab, which asks to approve the package's plugins (`operations/plugin-switch-on.png`), approves them, saves the example's settings on the **Plugins** tab (`operations/plugins.png`, with the settings below the list) and opens the log of the plugin with the mistake (`operations/plugin-log.png`).
+
+A package is uploaded as a ZIP file the service itself made: copied in by hand, exported and deleted. Afterwards the script deletes all three.
+
+The feature cards of the introduction get pictures of their own, `intro/<card>.png` (`pnpm screenshots intro` takes only those): a cut of a page without the side menu, the part that tells what the card is about, so it can be read at the card's size.
+
+Each is taken from the same moment as the page's own shot, which the script opens again with the same login, the menu closed, in a window of its own size and at twice the pixels (three times for the small certificate previews), and then scales to 960×600, the cards' shape of 16:10 (`docs/user/css/gallery.css`). `IntroCrop` in the script says which elements each one shows.
+
+| Card | What it shows |
+|---|---|
+| `race-control` | the command bar and the standings of the first race |
+| `fuel-rain` | the rain badge, race control's buttons with Dry, and the first two lanes with their penalties for slicks and their fuel and tire bars while it rains |
+| `drivers` | the drivers and cars on the lanes in setup |
+| `sign-up` | the two QR codes |
+| `speech` | the tabs of the speech settings and who speaks the announcements; only with a voice, as for the speech settings |
+| `results` | the lap time chart of the analysis |
+| `records` | two certificate previews |
+| `evenings` | the overview table of a race evening |
+| `layouts` | the preview of the layout editor with the example |
+| `themes` | the logo and the first lane of the TV big screen in the theme Neon, dark, taken right after the themes' gallery |
+| `plugins` | the example plugin's lap board whole, in a 1280×800 window, taken with the designs |
 
 It needs a Chromium or Chrome and downloads none: it takes the program `SLOTPILOT_SCREENSHOT_BROWSER` names, else Playwright's own Chromium if it is installed, else `chromium`, `chromium-browser`, `google-chrome`, `google-chrome-stable` or `chrome` on the `PATH` (and Chrome's usual place on macOS and Windows). Without any, it stops and says so; `pnpm exec playwright install chromium` installs Playwright's own.
 
-The service page, its log, the automatic backups and a new API token show the data folder and the address; for these shots alone the script puts in the page what a system service on Linux in a club's network would show: `/var/lib/slotpilot` for its temporary data folder, `0.0.0.0:8080` for the address it listens on, `http://192.168.1.20:8080` (the address for displays it sets) for its own address in links and `192.168.1.20` for `127.0.0.1` in the log. Only paths and addresses are changed, never numbers or features (`Camera.swaps`). The speech settings are taken only with a Piper voice already on the computer: `SLOTPILOT_SCREENSHOT_VOICE` names its model (`<name>.onnx`, with `<name>.onnx.json` beside it), which the script uploads as the **Install voices** tab does without internet, and Piper must be on the `PATH`; without it the picture is skipped. It downloads no voice.
+The service page, its log, the automatic backups and a new API token show the data folder and the address. For these shots alone the script puts in the page what a system service on Linux in a club's network would show; only paths and addresses are changed, never numbers or features (`Camera.swaps`):
 
-The OSRP shots, `operations/osrp-*.png` (`pnpm screenshots osrp` takes only those), need the OSC firmware's simulator `osc_sim`, built from the `host/` folder of [firmware-osc](https://github.com/element54/firmware-osc) (see [testing.md](testing.md#tests-that-only-run-by-hand)); `SLOTPILOT_SCREENSHOT_OSC_SIM` names the program, and without it they are skipped. The script starts it on port 7350 (another one if that is taken) and moves its pins itself: first the connector test of it as a new device (two pins made outputs, a few passes, an output switched), then a track profile "Club track with OSC" with it as the main device, chosen, for the test of the track profile (a car standing on lane 2's sensor), the OSRP devices page and the device's Settings tab (a Wi-Fi network typed in, not saved) and Firmware tab (no update started); at the end it chooses the club track again and stops the simulator. The pictures show the device at `192.168.1.50:7350` in place of `127.0.0.1`, and the serial number of any USB port of the computer as an invented one.
+- `/var/lib/slotpilot` for its temporary data folder;
+- `0.0.0.0:8080` for the address it listens on;
+- `http://192.168.1.20:8080` (the address for displays it sets) for its own address in links;
+- `192.168.1.20` for `127.0.0.1` in the log.
+
+The speech settings are taken only with a Piper voice already on the computer: `SLOTPILOT_SCREENSHOT_VOICE` names its model (`<name>.onnx`, with `<name>.onnx.json` beside it), which the script uploads as the **Install voices** tab does without internet, and Piper must be on the `PATH`; without it the picture is skipped. It downloads no voice.
+
+The OSRP shots, `operations/osrp-*.png` (`pnpm screenshots osrp` takes only those), need the OSC firmware's simulator `osc_sim`, built from the `host/` folder of [firmware-osc](https://github.com/element54/firmware-osc) (see [testing.md](testing.md#tests-that-only-run-by-hand)); `SLOTPILOT_SCREENSHOT_OSC_SIM` names the program, and without it they are skipped. The script starts it on port 7350 (another one if that is taken) and moves its pins itself:
+
+1. the connector test of it as a new device (two pins made outputs, a few passes, an output switched);
+2. a track profile "Club track with OSC" with it as the main device, chosen, for the test of the track profile (a car standing on lane 2's sensor);
+3. the OSRP devices page and the device's **Settings** tab (a Wi-Fi network typed in, not saved) and **Firmware** tab (no update started);
+4. at the end it chooses the club track again and stops the simulator.
+
+The pictures show the device at `192.168.1.50:7350` in place of `127.0.0.1`, and the serial number of any USB port of the computer as an invented one.
 
 These pages look for OSRP devices by mDNS, which asks the whole network, so the script takes the OSRP shots only on a computer with no network interface but loopback (and, on Linux, dummy interfaces), and skips them elsewhere. On Linux, run it in a network namespace of its own, which needs no root; nothing in the run needs the network once the dependencies are installed:
 
@@ -95,7 +168,12 @@ unshare --user --map-root-user --net sh -c 'ip link set lo up &&
 
 No page of these starts a search over Bluetooth LE by itself, and the script never clicks **Bluetooth search**.
 
-The network settings with an address worked out, `operations/network-settings.png` (`pnpm screenshots network` takes only that one), need a network that the service can work its address out from, which must show nothing of the computer. The tour's service listens on `127.0.0.1` only and has a fixed address for displays, so for this shot the script starts a second service with a fresh data folder on `0.0.0.0:8080` (another port if that is taken, shown as 8080), creates its administrator and takes the page with **Automatic** chosen. It does so only where nothing can leave the computer and its one network is a dummy interface at `192.168.1.20`, the invented address the other pictures show; a dummy interface sends nothing anywhere. On Linux, give the namespace such an interface (it needs no root either; the OSRP shots work in it too, so one run can take both):
+The network settings with an address worked out, `operations/network-settings.png` (`pnpm screenshots network` takes only that one), need a network that the service can work its address out from, which must show nothing of the computer:
+
+- The tour's service listens on `127.0.0.1` only and has a fixed address for displays, so for this shot the script starts a second service with a fresh data folder on `0.0.0.0:8080` (another port if that is taken, shown as 8080), creates its administrator and takes the page with **Automatic** chosen.
+- It does so only where nothing can leave the computer and its one network is a dummy interface at `192.168.1.20`, the invented address the other pictures show; a dummy interface sends nothing anywhere.
+
+On Linux, give the namespace such an interface (it needs no root either; the OSRP shots work in it too, so one run can take both):
 
 ```sh
 cd ui
@@ -104,7 +182,12 @@ unshare --user --map-root-user --net sh -c 'ip link set lo up &&
   pnpm screenshots network'
 ```
 
-Look at every new picture before using it, and leave out one that shows anything of the computer it was taken on (a path, a host name, an address of its network) or anything else broken or misleading. A picture the handbook uses takes its marker's place as a Markdown image with a path relative to the page, such as `![The TV big screen during a race …](../images/race-control/race-views-tv.png)`, so it works in mdBook, on GitHub and under `/docs`; the alt text says in one sentence what the picture shows. Markers without a picture stay as the list of what is still missing. Commit only the pictures used, shrunk losslessly first with `optipng -o2 -strip all <files>`.
+Look at every new picture before using it:
+
+- Leave out one that shows anything of the computer it was taken on (a path, a host name, an address of its network) or anything else broken or misleading.
+- A picture the handbook uses takes its marker's place as a Markdown image with a path relative to the page, such as `![The TV big screen during a race …](../images/race-control/race-views-tv.png)`, so it works in mdBook, on GitHub and under `/docs`; the alt text says in one sentence what the picture shows.
+- Markers without a picture stay as the list of what is still missing.
+- Commit only the pictures used, shrunk losslessly first with `optipng -o2 -strip all <files>`.
 
 ## Comparing the race views
 
@@ -119,18 +202,53 @@ pnpm viewshots compare <a> <b> <diff>          # run <b> against run <a>
 pnpm viewshots compare <a> <a2> <b> <diff>     # run <b> against two runs of the reference
 ```
 
-The folder can also come from `SLOTPILOT_VIEWSHOTS_DIR`; `SLOTPILOT_VIEWSHOTS_JOBS` says how many pages are taken at the same time (4). A run builds the UI and the service's debug binary, starts the service with a fresh data folder as `pnpm screenshots` does (the helpers both share are in `ui/scripts/service.ts`), creates the first administrator and a race control user, puts four drivers on a four-lane track with a logo and the lanes' lengths, in setup, and makes the starter layout a package named "Club layout" (`POST /api/layouts`, id `club-layout`): a race view of one's own, before the first set takes it. Then it takes, in the browser `pnpm screenshots` uses, 300 pictures in four sets (`ui/scripts/viewshots-lib.ts` lists them):
+The folder can also come from `SLOTPILOT_VIEWSHOTS_DIR`; `SLOTPILOT_VIEWSHOTS_JOBS` says how many pages are taken at the same time (4). A run:
 
-- **Previews** of the sample race, opened as a preview frame opens them (`preview=1`, paused at a scene): each view at each of the four scenes, light and dark, at the size it is made for and at 1280×720 (`tv-racing-dark-1920x1080.png`); each at each scene in the theme Neon, dark (`tv-racing-neon-dark-…`); the finish without the winner screen (`winner=off`) on the eight views with lanes (`-finished-nowinner-`); and the TV big screen with lanes 1 and 3 and in German, the phone view with lane 2. Last the seeded layout, opened by its id and named `layout-…` (`layoutShots`): at each scene light and dark at 1920×1080 and 1280×720 (its wide variant), dark at 1080×1920 and 390×844 (its tall and phone variants), in the theme Neon, and the finish without the winner screen.
+1. builds the UI and the service's debug binary and starts the service with a fresh data folder as `pnpm screenshots` does (the helpers both share are in `ui/scripts/service.ts`);
+2. creates the first administrator and a race control user, puts four drivers on a four-lane track with a logo and the lanes' lengths, in setup;
+3. makes the starter layout a package named "Club layout" (`POST /api/layouts`, id `club-layout/club-layout`): a race view of one's own, before the first set takes it.
+
+Then it takes, in the browser `pnpm screenshots` uses, 300 pictures in four sets (`ui/scripts/viewshots-lib.ts` lists them):
+
+- **Previews** of the sample race, opened as a preview frame opens them (`preview=1`, paused at a scene):
+  - each view at each of the four scenes, light and dark, at the size it is made for and at 1280×720 (`tv-racing-dark-1920x1080.png`), and at each scene in the theme Neon, dark (`tv-racing-neon-dark-…`);
+  - the finish without the winner screen (`winner=off`) on the eight views with lanes (`-finished-nowinner-`); the TV big screen with lanes 1 and 3 and in German, the phone view with lane 2;
+  - last the seeded layout, opened by its id and named `layout-…` (`layoutShots`): at each scene light and dark at 1920×1080 and 1280×720 (its wide variant), dark at 1080×1920 and 390×844 (its tall and phone variants), in the theme Neon, and the finish without the winner screen.
 - **Replays**: the sample race replayed by each view on its own, not as a preview, paused while racing (`replay-tv-dark.png`): with the replay's notice and bar.
-- **Live** on the seeded track, no run under way (`live-tv-dark.png`): each view logged out, with the track's logo in the header; the TV big screen without the logo (`track_logo=off`) and asking about its sound (`sound=on`); the phone view asking for its lanes and with none of the track's lanes (`lanes=9`); the chaos button on its arm screen and armed; logged in as race control the TV big screen, the phone view, the chaos button and the bracket with race control's buttons; and last the armed chaos button warning of a lost connection, taken after the service stopped.
-- **Certificates**, after the live set and before the lost connection, as what they show is seeded only then and so changes none of the views (`certificateShots`): each of the five designs built in and the starter design of one's own (a field layout, `POST /api/certificate-designs`, named `own`) in the real print view, logged out, so choosing a design keeps nothing. For them the run makes four drivers of their own with photos and four cars with images (plain SVG shapes), two saved teams of them, a driver series with a race of ten laps on the seeded track and the same race on a track profile that is gone, and a team series with a race of the two teams, all imported as result files (`certificateResult`, `POST /api/series/{id}/import`) with fixed times, and keeps the races' certificate texts (`PUT /api/results/{id}/certificate`). Each design is taken in five variants, `certificate-<design>-<variant>.png`: `race-1` (the winner with photo, car image, values of a race, the texts and the track's logo), `race-3` (third place, a long name to fit), `team-1` (the winning team with its drivers), `series-1` (the series' leader with points, wins and rounds, opened at `/series/<id>/certificates`) and `race-1-no-track-logo` (the track's logo does not load, so the chain ends at the theme's or SlotPilot's). A certificate is taken as printed (`emulateMedia` print, light), in a window of A4 upright at 96 pixels an inch (794×1123, `a4Size`), one printed page alone (an element picture of `.sheet`); the design is chosen by a click event on its radio button, and the page is taken once its pictures (the logo, which every design shows, and the photos) have loaded and their number stays the same for half a second. The designs built in are only upright, so no page on its side is taken.
+- **Live** on the seeded track, no run under way (`live-tv-dark.png`):
+  - each view logged out, with the track's logo in the header;
+  - the TV big screen without the logo (`track_logo=off`) and asking about its sound (`sound=on`); the phone view asking for its lanes and with none of the track's lanes (`lanes=9`); the chaos button on its arm screen and armed;
+  - logged in as race control the TV big screen, the phone view, the chaos button and the bracket with race control's buttons;
+  - last the armed chaos button warning of a lost connection, taken after the service stopped.
+- **Certificates**, after the live set and before the lost connection, as what they show is seeded only then and so changes none of the views (`certificateShots`): each of the five designs built in and the starter design of one's own (`POST /api/certificate-designs`, named `own`) in the real print view, logged out, so choosing a design keeps nothing.
+  - What they show: four drivers of their own with photos and four cars with images (plain SVG shapes), two saved teams of them, a driver series with a race of ten laps on the seeded track and the same race on a track profile that is gone, and a team series with a race of the two teams, all imported as result files (`certificateResult`, `POST /api/series/{id}/import`) with fixed times; the races' certificate texts are kept (`PUT /api/results/{id}/certificate`).
+  - Each design in five variants, `certificate-<design>-<variant>.png`: `race-1` (the winner with photo, car image, values of a race, the texts and the track's logo), `race-3` (third place, a long name to fit), `team-1` (the winning team with its drivers), `series-1` (the series' leader with points, wins and rounds, opened at `/series/<id>/certificates`) and `race-1-no-track-logo` (the track's logo does not load, so the chain ends at the theme's or SlotPilot's).
+  - Each is taken as printed (`emulateMedia` print, light) in a window of A4 upright at 96 pixels an inch (794×1123, `a4Size`), one printed page alone (an element picture of `.sheet`). The design is chosen by a click event on its radio button, and the page is taken once its pictures (the logo, which every design shows, and the photos) have loaded and their number stays the same for half a second. The designs built in are only upright, so no page on its side is taken.
 
-The pictures of the race views are named after the views' short names, so runs compare across a change of the views' addresses; the views are opened by their ids. Both scripts take the views' names from the app's own list, `ui/src/lib/views/viewIds.ts` (a module without imports that plain Node loads), and build every view's address from its id (`viewPath`); a test in `viewshots-lib.test.ts` holds them to it. To keep them steady, each page runs on a stopped clock at a fixed time (Playwright's `page.clock`; the warning of the lost connection lets it run on by 3 s), with reduced motion (no confetti), without animations and a text cursor, and without a mouse move (no menu button); the chaos button is armed by a click event alone. Each page is taken once its fonts and pictures are loaded and the race is in, and taken twice: the pixels that differ between the two takes are the picture's mask, `<name>.mask.png` beside it (white where they differed). `viewshots.json` in the folder lists the id of the seeded layout, the ids of what the certificates show (`certificates`) and the pictures with their addresses, their unsteady pixels and, for the TV big screen and the timing tower, how many entries of the race's log they show; the run ends with these counts. A run takes two to three minutes.
+How the pictures are kept comparable:
 
-The comparison decodes the PNG files in the browser, so it needs no package of its own. A pixel counts as differing when one of its channels differs by more than 2 of 255 (`TOLERANCE`): from one run to the next the browser draws text and the edges of round shapes a level or two apart; `--tolerance 0` right after `compare` counts every change. It reports each picture: `same`, `same` with pixels that differ only inside a mask, `DIFFERS` with the number of pixels, `SIZE`, `MISSING` (not in the new run) or `NEW` (not in every reference: a picture added to the list shows as `NEW`, and so fails the comparison, until the references are taken again with it). The masks of every run given count, and with two or more reference runs the pixels in which they differ from each other count as masked too: take the reference twice. For each picture that differs, `<diff>` gets a picture of it, faded, with the differing pixels red and the masked ones blue. The command ends with code 1 if any picture is not the same.
+- **Names:** the pictures of the race views are named after the views' short names, so runs compare across a change of the views' addresses; the views are opened by their ids. Both scripts take the views' names from the app's own list, `ui/src/lib/views/viewIds.ts` (a module without imports that plain Node loads), and build every view's address from its id (`viewPath`); a test in `viewshots-lib.test.ts` holds them to it.
+- **Steadiness:** each page runs on a stopped clock at a fixed time (Playwright's `page.clock`; the warning of the lost connection lets it run on by 3 s), with reduced motion (no confetti), without animations and a text cursor, and without a mouse move (no menu button); the chaos button is armed by a click event alone.
+- **Masks:** each page is taken once its fonts and pictures are loaded and the race is in, and taken twice: the pixels that differ between the two takes are the picture's mask, `<name>.mask.png` beside it (white where they differed).
+- **Index:** `viewshots.json` in the folder lists the id of the seeded layout, the ids of what the certificates show (`certificates`) and the pictures with their addresses, their unsteady pixels and, for the TV big screen and the timing tower, how many entries of the race's log they show; the run ends with these counts.
 
-What it does not show, as it needs a race running and so is never the same twice: speeds during a run, the heat and race evening screens, a bracket's result over another view, the Vintage look of those, rain, the ghost, the slide show, the phone's warning while a run is under way, sound, announcements and the log of the TV big screen and the timing tower (empty in every picture: a replay opened paused has no events before it). For these, compare two runs of `pnpm screenshots` and check them by hand on the service with the simulator.
+A run takes two to three minutes.
+
+The comparison decodes the PNG files in the browser, so it needs no package of its own:
+
+- A pixel counts as differing when one of its channels differs by more than 2 of 255 (`TOLERANCE`): from one run to the next the browser draws text and the edges of round shapes a level or two apart. `--tolerance 0` right after `compare` counts every change.
+- It reports each picture: `same`, `same` with pixels that differ only inside a mask, `DIFFERS` with the number of pixels, `SIZE`, `MISSING` (not in the new run) or `NEW` (not in every reference: a picture added to the list shows as `NEW`, and so fails the comparison, until the references are taken again with it).
+- The masks of every run given count, and with two or more reference runs the pixels in which they differ from each other count as masked too: take the reference twice.
+- For each picture that differs, `<diff>` gets a picture of it, faded, with the differing pixels red and the masked ones blue. The command ends with code 1 if any picture is not the same.
+
+What it does not show, as it needs a race running and so is never the same twice:
+
+- speeds during a run, rain, the ghost, sound and announcements;
+- the heat and race evening screens and a bracket's result over another view, also in the Vintage look;
+- the slide show and the phone's warning while a run is under way;
+- the log of the TV big screen and the timing tower (empty in every picture: a replay opened paused has no events before it).
+
+For these, compare two runs of `pnpm screenshots` and check them by hand on the service with the simulator.
 
 ## Third-party licences
 
@@ -168,7 +286,7 @@ RUSTUP_TOOLCHAIN=1.100.1 packaging/build.sh x86_64-unknown-linux-gnu
 Each of these scripts makes its packages from `dist/stage/<target>/`:
 
 | Script | Runs on | Makes in `dist/packages/` | Needs |
-| --- | --- | --- | --- |
+|---|---|---|---|
 | `packaging/archive.sh <target>` | any | `slotpilot-v<version>-<target>.tar.gz`, `.zip` for Windows | `tar`; `7z` for Windows |
 | `packaging/debian/build.sh <target>` | Linux | `slotpilot_<version>_<arch>.deb` (the service) and `slotpilot-desktop_<version>_<arch>.deb` (the tray) | `dpkg-dev`, `rsvg-convert` |
 | `packaging/appimage/build.sh <target>` | Linux | `SlotPilot-<version>-<arch>.AppImage` | `mksquashfs`, `rsvg-convert` |
@@ -194,7 +312,13 @@ On an Apple silicon Mac, the Intel build (`x86_64-apple-darwin`) can be cross-co
 
 ## The tray
 
-The tray (`slotpilot-tray`) is a separate program that starts the service as its child. `packaging/build.sh` builds it together with the service. The archives, the AppImage, the Windows installer and the macOS app built by hand carry it; on Debian and Arch Linux it is the package `slotpilot-desktop`. Built by hand, it is `cargo build --release -p slotpilot-tray`; it looks for `slotpilot-server` in its own folder first, else on the `PATH`. Its build script turns `ui/public/icon.png` into the tray's icons and, on Windows, puts the icon and the version into the executable. How it works is in [Desktop tray](operations.md#desktop-tray).
+The tray (`slotpilot-tray`) is a separate program that starts the service as its child. `packaging/build.sh` builds it together with the service.
+
+- The archives, the AppImage, the Windows installer and the macOS app built by hand carry it; on Debian and Arch Linux it is the package `slotpilot-desktop`.
+- Built by hand, it is `cargo build --release -p slotpilot-tray`; it looks for `slotpilot-server` in its own folder first, else on the `PATH`.
+- Its build script turns `ui/public/icon.png` into the tray's icons and, on Windows, puts the icon and the version into the executable.
+
+How it works is in [Desktop tray](operations.md#desktop-tray).
 
 ## The online docs
 
