@@ -6,8 +6,10 @@
 // hear of changes through `subscribe`, which watches the sources in an
 // effect only while someone listens. The frame hands on the race events it
 // hears (`announce`), and a built-in view gets what is never published
-// (`BuiltinViewApi`): the texts and race control's commands, chaos for
-// everyone among them. See docs/development/views.md.
+// (`BuiltinViewApi`): the texts, the login and race control's commands,
+// chaos for everyone among them; a built-in block the same
+// (`BuiltinBlockApi`, given by `BlockContext`). See
+// docs/development/views.md.
 
 import { untrack, type Snippet } from 'svelte';
 import type { Role } from '../api';
@@ -21,6 +23,7 @@ import { viewOptions } from './options';
 import { phoneButtons, toggleHeldBy } from './phone';
 import { mayPressChaos } from './preview';
 import type { SpeedMode } from './speed';
+import type { BlockApi } from './blockApi';
 import {
   VIEW_API,
   type ViewAnnouncement,
@@ -33,12 +36,22 @@ import {
   type ViewSource,
 } from './viewApi';
 
-/** What a built-in view gets besides the interface; never published. */
-export interface BuiltinViewApi extends ViewApi {
+/** What a built-in view or block gets besides its interface; never
+ * published. */
+interface BuiltinExtras {
   /** The texts of SlotPilot in the view's language. */
   readonly t: Translate;
   readonly commands: BuiltinCommands;
+  /** What the display is logged in as; `null`: no one, and always in a
+   * preview. */
+  readonly login: Role | null;
 }
+
+/** What a built-in view gets besides the interface; never published. */
+export interface BuiltinViewApi extends ViewApi, BuiltinExtras {}
+
+/** What a built-in block gets besides the interface; never published. */
+export interface BuiltinBlockApi extends BlockApi, BuiltinExtras {}
 
 /** Race control's command buttons as the frame renders them; `locked`:
  * none can be pressed yet. */
@@ -150,6 +163,36 @@ function callEach<L>(listeners: Iterable<L>, call: (listener: L) => void): void 
   }
 }
 
+/** The listeners of `subscribe`: one watch of what `read` reads while
+ * there is any, made with the first listener and ended with the last. */
+export class Subscribers {
+  #watch: Watch;
+  #read: () => void;
+  #listeners = new Set<() => void>();
+  #stopWatching: (() => void) | null = null;
+
+  constructor(watch: Watch, read: () => void) {
+    this.#watch = watch;
+    this.#read = read;
+  }
+
+  subscribe(listener: () => void): () => void {
+    // A listener of its own, so that the same function twice is two.
+    const own = () => listener();
+    this.#listeners.add(own);
+    if (this.#stopWatching === null) {
+      this.#stopWatching = this.#watch(this.#read, () =>
+        callEach(this.#listeners, (each) => each()),
+      );
+    }
+    return () => {
+      if (!this.#listeners.delete(own) || this.#listeners.size > 0) return;
+      this.#stopWatching?.();
+      this.#stopWatching = null;
+    };
+  }
+}
+
 /** What the frame gives a race view, read from its sources. */
 export class ViewContext implements BuiltinViewApi {
   readonly api = VIEW_API;
@@ -158,15 +201,13 @@ export class ViewContext implements BuiltinViewApi {
   readonly commands: BuiltinCommands;
 
   #sources: ViewSources;
-  #watch: Watch;
   #options: FormValues;
-  #listeners = new Set<() => void>();
-  #stopWatching: (() => void) | null = null;
+  #subscribers: Subscribers;
   #heard = new Set<(announcement: ViewAnnouncement) => void>();
 
   constructor(sources: ViewSources, watch: Watch = effectWatch) {
     this.#sources = sources;
-    this.#watch = watch;
+    this.#subscribers = new Subscribers(watch, () => this.track());
     this.#options = $derived(viewOptions(sources.settings(), sources.options()));
     const computed = sources.computed ?? pageComputed;
     this.lanes = {
@@ -251,8 +292,13 @@ export class ViewContext implements BuiltinViewApi {
     return this.#sources.t;
   }
 
-  /** Reads every source, for the watch of `subscribe`. */
-  #readAll(): void {
+  get login(): Role | null {
+    return this.#sources.commands.role();
+  }
+
+  /** Reads every source of the interface, for the watch of `subscribe`
+   * and of the blocks' (`BlockContext`); no part of the interface. */
+  track(): void {
     const sources = this.#sources;
     sources.id();
     sources.snapshot();
@@ -278,20 +324,7 @@ export class ViewContext implements BuiltinViewApi {
   }
 
   subscribe(listener: () => void): () => void {
-    // A listener of its own, so that the same function twice is two.
-    const own = () => listener();
-    this.#listeners.add(own);
-    if (this.#stopWatching === null) {
-      this.#stopWatching = this.#watch(
-        () => this.#readAll(),
-        () => callEach(this.#listeners, (each) => each()),
-      );
-    }
-    return () => {
-      if (!this.#listeners.delete(own) || this.#listeners.size > 0) return;
-      this.#stopWatching?.();
-      this.#stopWatching = null;
-    };
+    return this.#subscribers.subscribe(listener);
   }
 
   onAnnouncement(listener: (announcement: ViewAnnouncement) => void): () => void {

@@ -175,7 +175,7 @@ A view's own settings are those its entry describes (`settings`, a form descript
 - A link carries them last, as `o.<key>=<value>` (`linkOptions` reads them, `optionsQuery` writes them, the value encoded). A key of another form is dropped on reading; of a key given twice the first counts.
 - A preset holds them in the field `options`, an object of texts (`presetOptions` reads it, taking numbers as texts too). A preset without it, as all saved before, has none.
 - Written, to a link and to a preset alike, are only the keys the view shown describes, of the kinds a view may have, whose value is valid and not the default (`writtenOptions`). So a view without own settings gets the link and the preset it had before, character for character, and a preset has `options` only when there is something in it. An older SlotPilot ignores the field and the parameters.
-- The view gets the values by its description (`viewOptions`): a number as a number, an invalid or missing value as the default, fonts, images and secrets never from a link.
+- The view gets the values by its description (`viewOptions`): a number as a number, a switch as `on` or `off`, an invalid or missing value as the default, fonts, images and secrets never from a link. Own settings are texts, numbers, choices, colours and switches (`viewSettingKinds`); a switch is written only where it is not its default, so `o.<key>=off` for one that is on unless told otherwise.
 - The chooser shows a section for them only for a view that has a field (`hasOwnSettings`), with `DescribedForm.svelte`, numbered after the display options. Its form is made anew for each view chosen and each preset loaded; what it held goes into the options (`formOptions`), an empty, invalid or default value dropping its key.
 
 ### Open for plugins
@@ -186,6 +186,52 @@ Left open until views of packages come, as no built-in view needs it and it woul
 - helpers for the names of lanes and for times per language (`laneLabel` needs `t`, which only built-in views have);
 - the names of an entry as a `Text` in place of a message key;
 - how additions to `Snapshot` and `Status`, which come from the OpenAPI description, count for the version.
+
+## Blocks
+
+A block is a small view in one field of a layout: a clock, the standings, the lane cards, an image. A layout places blocks on a grid; each block is a module like a view and gets the view's interface with what belongs to its field. Drawing a layout and the layouts themselves come later; what is there so far is the contract, the context per block and the directory.
+
+### The block interface
+
+`ui/src/lib/views/blockApi.ts` holds the contract, like `viewApi.ts` only types, so that it can later be published unchanged for blocks of plugins:
+
+- `BlockModule` has `mount(target, block)`, which returns a `ViewHandle`, as a view's module does. `target` is the element of the block's field, which the frame owns; it may unmount and mount the block again at any time (another layout, another variant of it, a screen covering it). What `mount` and `unmount` throw is caught; the field then stays empty.
+- `BlockApi` extends `ViewApi`. Four fields are the block's own:
+  - `area`: the area of its field in CSS pixels, not the window's;
+  - `unit`: the CSS pixels of one design pixel. A layout is drawn for a size of reference and scaled to the screen, as the TV big screen is today with `--v`; the field's element has the unit as the custom property `--v` too;
+  - `options`: its own settings in the layout, by the description of its entry, each valid value given or else its default;
+  - `pluginData`: what the service part of the block's own plugin published last, `null` for none and always for a block built in.
+- Everything else (`snapshot`, `status`, `log`, `lanes`, `look`, `speed`, `ghost`, `onAnnouncement`, …) is the view's, so every block of a layout sees the same race.
+- A guard test (`blockApi.test.ts`) holds the file to `import type` from `viewApi.ts` and the forms only, to types without any value, and to no commands and no login.
+
+### The context of a block
+
+`BlockContext` in `ui/src/lib/views/blockContext.svelte.ts` is the frame's side, one per block of a layout. It is made from the view's `ViewContext` and the block's sources (`BlockSources`: `area`, `unit`, `settings` (the entry's description), `options` (as the layout gives them, unchecked) and `pluginData`, functions read at every access):
+
+- It overrides `area`, `unit`, `options` and `pluginData` and hands on all else of the view without a copy: the snapshot of each tick is the view's object, and `lanes`, `look` and `commands` are the very objects of the `ViewContext`. `onAnnouncement` is the view's, so a block hears the race events the frame hands the view.
+- `options` come from `blockOptions` (`options.ts`): a layout holds a text, a number or yes or no per key; a value of the field's kind that is valid counts, anything else gives the default, and keys the description does not name are ignored. So a layout that names a setting a block does not know, or one of the wrong kind, still shows the block.
+- `subscribe` watches the view's sources (`ViewContext.track()`, no part of the interface) and the block's own in one watch, made with the first listener and ended with the last (`Subscribers`, which the `ViewContext` uses too). The watch is a parameter, as for the view.
+- A block built in gets `BuiltinBlockApi` (in `viewContext.svelte.ts`): the interface with `t`, `commands` and `login`, the same as a built-in view gets (`BuiltinViewApi`). `login` is what the display is logged in as (`race_control`, `admin` or `null`, always `null` in a preview), read from the frame's `CommandSources.role`; it lets a layout show a missing block to administrators only.
+
+### The directory of the blocks
+
+`ui/src/lib/views/blockEntries.ts` has an entry per type of block (`BlockEntry`), and everything that asks about a block asks there by its type (`blockEntries()`, `blockEntry(type)`; `null` for a type there is no block of, which a layout shows as an empty field rather than as an error):
+
+- `type`, `kind` (`builtin` or `plugin`) and, for a plugin's block, `plugin`, the id of its package;
+- `names`: `title` and `note` as a `Label` (`lib/i18n.ts`), either a text of SlotPilot by its key (`{key}`) or a text of a package (`{text}`, one for every language or one per language);
+- `group` in the editor's palette (`race`, `times`, `extras`, `design`, `commands`, `plugin`), `icon`;
+- `settings`, of the kinds a view's own settings may have, `switch` among them;
+- `size`: the smallest field it fits in and the one it gets when placed, in cells of the grid (columns, rows);
+- `lanes` (it shows lanes and follows those of the display) and `commands` (`none`, `chaos` or `race_control`).
+
+The types have two forms that never meet, since only a plugin's has a dot:
+
+| Block | Form | Examples |
+| --- | --- | --- |
+| built in | `a-z 0-9 -`, starting with a letter, at most 40 (`isBuiltinBlockType`) | `clock`, `lane-cards` |
+| of a plugin | `<package-id>.<name>`: the package's id as a package's id is (`isValidId`, so it may start with a digit), a dot, and a name of `a-z 0-9 -` that may start with a digit, at most 40 (`pluginBlockType`) | `club.wind`, `3d-board.wind` |
+
+`isBlockType` holds for both forms; whether there is such a block is `blockEntry`'s question. There are no blocks built in yet: the first come with the layout of the TV big screen.
 
 ## Mounting
 
@@ -226,5 +272,5 @@ Views of packages will run as ES modules in the page's own window, mounted the s
 
 - A view can do all that the person logged in may: it can call the API with their cookie (as an administrator: settings, users, backups), send commands over the WebSocket, and read and change the page.
 - The permissions of packages only bind code in the service. For code in the browser, the administrator's installing it is the decision to trust it.
-- That a view only shows is therefore a rule of the interface, not a security boundary. The interface has no commands, and guard tests (`viewApi.test.ts`) hold `viewApi.ts` to that and to `import type` from the texts, forms, protocol, ghost and speed, with the version as its one value import.
+- That a view only shows is therefore a rule of the interface, not a security boundary. The interface has no commands, and guard tests (`viewApi.test.ts`) hold `viewApi.ts` to that and to `import type` from the texts, forms, protocol, ghost and speed, with the version as its one value import; `blockApi.test.ts` holds the interface of blocks the same way.
 - The service serves no JavaScript from packages today and sets no content security policy for the UI.

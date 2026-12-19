@@ -210,10 +210,11 @@ describe('the directory', () => {
     }
   });
 
-  it('takes own settings of text, numbers, choices and colours under plain keys', () => {
+  it('takes own settings of text, numbers, choices, colours and switches under plain keys', () => {
     const field = (type: string, key = 'size') => ({ type, key, label: 'Size' });
     const fits = (...fields: unknown[]) => settingsFit(fields as unknown as FormDescription);
-    for (const type of ['text', 'number', 'choice', 'color']) expect(fits(field(type))).toBe(true);
+    for (const type of ['text', 'number', 'choice', 'color', 'switch'])
+      expect(fits(field(type))).toBe(true);
     for (const type of ['font', 'image', 'secret']) expect(fits(field(type))).toBe(false);
     expect(fits({ type: 'group', key: 'look', label: 'Look', fields: [field('color')] })).toBe(
       true,

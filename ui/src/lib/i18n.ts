@@ -1,11 +1,16 @@
 import de from './i18n/de';
 import en from './i18n/en';
 import type { Message } from './i18n/message';
+import type { Text } from './form/described';
 
 export const languages = ['de', 'en'] as const;
 export type Language = (typeof languages)[number];
 export type MessageKey = keyof typeof de;
 export type Params = Record<string, string | number>;
+
+/** A name in the UI: a text of SlotPilot by its key, or a text of its own
+ * (a package's), one for every language or one per language. */
+export type Label = { key: MessageKey } | { text: Text };
 
 /** Gives the text for a key in the language chosen, as `translate` does. */
 export type Translate = (key: MessageKey, params?: Params) => string;

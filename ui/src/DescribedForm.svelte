@@ -16,6 +16,7 @@
   import ImageField from './form/ImageField.svelte';
   import NumberField from './form/NumberField.svelte';
   import SecretField from './form/SecretField.svelte';
+  import SwitchField from './form/SwitchField.svelte';
   import TextField from './form/TextField.svelte';
   import {
     formProblems,
@@ -93,6 +94,7 @@
     {help}
     {problem}
     group={field.type === 'image'}
+    check={field.type === 'switch'}
   >
     {#if field.type === 'text'}
       {@const value = bound<string>(field.key)}
@@ -164,6 +166,16 @@
         {field}
         {id}
         {placeholder}
+        {describedBy}
+        {invalid}
+        bind:value={value.get, value.set}
+        {ontouch}
+      />
+    {:else if field.type === 'switch'}
+      {@const value = bound<boolean>(field.key)}
+      <SwitchField
+        {field}
+        {id}
         {describedBy}
         {invalid}
         bind:value={value.get, value.set}

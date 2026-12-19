@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { FormDescription } from '../form/described';
 import {
+  blockOptions,
   formOptions,
   hasOwnSettings,
   linkOptions,
@@ -41,6 +42,7 @@ const { description } = vi.hoisted(() => ({
           ],
         },
         { type: 'color', key: 'tint', label: 'Tint', default: '#ff0000' },
+        { type: 'switch', key: 'clock', label: 'Clock', default: true },
       ],
     },
   ] as FormDescription,
@@ -75,14 +77,21 @@ describe('viewOptions', () => {
       laps: 5,
       size: 'big',
       tint: '#ff0000',
+      clock: true,
     });
     expect(viewOptions([], {})).toEqual({});
   });
 
   it('takes valid values, a number as a number', () => {
     expect(
-      viewOptions(description, { title: 'Final', laps: '12', size: 'small', tint: '#00ff00' }),
-    ).toEqual({ title: 'Final', laps: 12, size: 'small', tint: '#00ff00' });
+      viewOptions(description, {
+        title: 'Final',
+        laps: '12',
+        size: 'small',
+        tint: '#00ff00',
+        clock: 'off',
+      }),
+    ).toEqual({ title: 'Final', laps: 12, size: 'small', tint: '#00ff00', clock: false });
   });
 
   it('gives the default for an invalid value', () => {
@@ -92,8 +101,12 @@ describe('viewOptions', () => {
         laps: '30',
         size: 'huge',
         tint: 'red',
+        clock: 'no',
       }),
-    ).toEqual({ title: 'Club', laps: 5, size: 'big', tint: '#ff0000' });
+    ).toEqual({ title: 'Club', laps: 5, size: 'big', tint: '#ff0000', clock: true });
+    for (const clock of ['', 'true', 'false', 'On', '0']) {
+      expect(viewOptions(description, { clock }).clock, clock).toBe(true);
+    }
     expect(viewOptions(description, { laps: 'many' }).laps).toBe(5);
     expect(viewOptions(description, { laps: '2.5' }).laps).toBe(5);
     expect(viewOptions(description, { laps: '' }).laps).toBe(5);
@@ -105,12 +118,55 @@ describe('viewOptions', () => {
       'laps',
       'size',
       'tint',
+      'clock',
     ]);
   });
 
   it('takes no value for fonts, images and secrets', () => {
     expect(viewOptions(otherKinds, { face: 'monospace', picture: '/a.png', token: 'x' })).toEqual(
       viewOptions(otherKinds, {}),
+    );
+  });
+});
+
+describe('blockOptions', () => {
+  it('gives the defaults where a layout gives nothing', () => {
+    expect(blockOptions(description, {})).toEqual(viewOptions(description, {}));
+  });
+
+  it('takes texts, numbers and yes or no as a layout holds them', () => {
+    expect(
+      blockOptions(description, {
+        title: 'Final',
+        laps: 12,
+        size: 'small',
+        tint: '#00ff00',
+        clock: false,
+      }),
+    ).toEqual({ title: 'Final', laps: 12, size: 'small', tint: '#00ff00', clock: false });
+  });
+
+  it('gives the default for a value of another kind or an invalid one', () => {
+    expect(
+      blockOptions(description, {
+        title: 7,
+        laps: '12',
+        size: 'huge',
+        tint: true,
+        clock: 'off',
+      }),
+    ).toEqual(viewOptions(description, {}));
+    expect(blockOptions(description, { laps: 30 }).laps).toBe(5);
+    expect(blockOptions(description, { laps: Number.NaN }).laps).toBe(5);
+    expect(blockOptions(description, { title: '' }).title).toBe('Club');
+  });
+
+  it('ignores keys the description does not name, and other kinds of field', () => {
+    expect(Object.keys(blockOptions(description, { other: 'x' }))).toEqual(
+      Object.keys(viewOptions(description, {})),
+    );
+    expect(blockOptions(otherKinds, { face: 'monospace', picture: '/a.png', token: 'x' })).toEqual(
+      blockOptions(otherKinds, {}),
     );
   });
 });
@@ -229,6 +285,17 @@ describe('own settings in links and presets', () => {
     const [path, search] = url.split('?');
     const route = parseRoute(path, `?${search}`);
     expect(route).toEqual({ page: 'view', settings: shown });
+  });
+
+  it('carry a switch as on or off, only where it is not the default', () => {
+    expect(viewUrl(settings({ clock: 'off' }))).toBe(`/view/${view}?o.clock=off`);
+    expect(viewUrl(settings({ clock: 'on' }))).toBe(`/view/${view}`);
+    const route = parseRoute(`/view/${view}`, '?o.clock=off');
+    if (route.page !== 'view') throw new Error('no view');
+    expect(viewOptions(description, route.settings.options).clock).toBe(false);
+    const values = { ...viewOptions(description, {}), clock: false };
+    expect(formOptions(description, values, {})).toEqual({ clock: 'off' });
+    expect(formOptions(description, { clock: true }, { clock: 'off' })).toEqual({});
   });
 
   it('come after the frame settings in a link', () => {

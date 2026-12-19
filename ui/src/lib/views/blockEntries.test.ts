@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'vitest';
+import { isValidId } from '../appearance/validate';
+import {
+  blockEntries,
+  blockEntry,
+  blockGroupIds,
+  isBlockType,
+  isBuiltinBlockType,
+  pluginBlockType,
+} from './blockEntries';
+import { settingsFit } from './directory';
+
+describe('the types of blocks', () => {
+  it('names a block built in by a plain name', () => {
+    for (const type of ['clock', 'lane-cards', 'a', 'x'.repeat(40)]) {
+      expect(isBuiltinBlockType(type), type).toBe(true);
+      expect(pluginBlockType(type), type).toBeNull();
+      expect(isBlockType(type), type).toBe(true);
+    }
+    for (const type of ['', 'Clock', '3d', '-clock', 'lane_cards', 'x'.repeat(41), 'club.wind']) {
+      expect(isBuiltinBlockType(type), type).toBe(false);
+    }
+  });
+
+  it("names a plugin's block by the package's id and a name, apart by a dot", () => {
+    expect(pluginBlockType('club.wind')).toEqual({ plugin: 'club', name: 'wind' });
+    // A package's id may start with a digit, as the service takes it.
+    expect(isValidId('3d-board')).toBe(true);
+    expect(pluginBlockType('3d-board.wind')).toEqual({ plugin: '3d-board', name: 'wind' });
+    expect(pluginBlockType('club.2nd-wind')).toEqual({ plugin: 'club', name: '2nd-wind' });
+    expect(pluginBlockType(`${'p'.repeat(40)}.${'n'.repeat(40)}`)).not.toBeNull();
+    expect(isBlockType('3d-board.wind')).toBe(true);
+    expect(isBuiltinBlockType('3d-board.wind')).toBe(false);
+  });
+
+  it('takes no other form', () => {
+    const others = [
+      'club.',
+      '.wind',
+      'club.wind.more',
+      '-club.wind',
+      'Club.wind',
+      'club.Wind',
+      'club.-wind',
+      'club.wi_nd',
+      `${'p'.repeat(41)}.wind`,
+      `club.${'n'.repeat(41)}`,
+      'club..wind',
+    ];
+    for (const type of others) {
+      expect(pluginBlockType(type), type).toBeNull();
+      expect(isBlockType(type), type).toBe(false);
+    }
+    for (const type of [undefined, null, 3, {}]) expect(isBlockType(type)).toBe(false);
+  });
+});
+
+describe('the directory of the blocks', () => {
+  it('knows no type it has no entry for', () => {
+    expect(blockEntry('no-such-block')).toBeNull();
+    expect(blockEntry('club.wind')).toBeNull();
+  });
+
+  it('finds every entry by its type', () => {
+    for (const entry of blockEntries()) expect(blockEntry(entry.type)).toBe(entry);
+  });
+
+  it('has blocks built in under types of their form, each once, in a group', () => {
+    const types = blockEntries().map((entry) => entry.type);
+    expect(new Set(types).size).toBe(types.length);
+    for (const entry of blockEntries().filter((each) => each.kind === 'builtin')) {
+      expect(isBuiltinBlockType(entry.type), entry.type).toBe(true);
+      expect(entry.plugin, entry.type).toBeUndefined();
+      expect(blockGroupIds, entry.type).toContain(entry.group);
+    }
+  });
+
+  it('gives every block settings a layout can hold and a size that fits', () => {
+    for (const entry of blockEntries()) {
+      expect(settingsFit(entry.settings), entry.type).toBe(true);
+      const { min, preferred } = entry.size;
+      expect(min[0] >= 1 && min[1] >= 1, entry.type).toBe(true);
+      expect(preferred[0] >= min[0] && preferred[1] >= min[1], entry.type).toBe(true);
+    }
+  });
+});

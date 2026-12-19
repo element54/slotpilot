@@ -104,8 +104,23 @@ export interface SecretField extends FieldCommon {
   max_length?: number;
 }
 
+/** Yes or no: on or off, never empty, so `required` means nothing for
+ * it. */
+export interface SwitchField extends FieldCommon {
+  type: 'switch';
+  /** Off unless given. */
+  default?: boolean;
+}
+
 export type DescribedField =
-  TextField | NumberField | ChoiceField | ColorField | FontField | ImageField | SecretField;
+  | TextField
+  | NumberField
+  | ChoiceField
+  | ColorField
+  | FontField
+  | ImageField
+  | SecretField
+  | SwitchField;
 
 export type FieldKind = DescribedField['type'];
 
@@ -143,6 +158,7 @@ export interface KindValues {
   font: FontValue | null;
   image: FileValue;
   secret: string;
+  switch: boolean;
 }
 
 export type FieldValue = KindValues[FieldKind];
@@ -198,6 +214,8 @@ function defaultOf(field: DescribedField): FieldValue {
       return noFile();
     case 'secret':
       return '';
+    case 'switch':
+      return field.default ?? false;
   }
 }
 
@@ -241,12 +259,14 @@ function givenValue(field: DescribedField, value: unknown): FieldValue {
     case 'secret':
       // Never shown back.
       return '';
+    case 'switch':
+      return typeof value === 'boolean' ? value : defaultOf(field);
   }
 }
 
 /**
  * The values to edit for what is stored (`given`): a text, number,
- * choice or colour as it is, an image as its address, a font as a family
+ * choice, colour or switch as it is, an image as its address, a font as a family
  * or `{family, file}` with the file's address. A stored secret never goes
  * into the form (see `secretsStored`).
  */
@@ -314,8 +334,10 @@ export function shownFile(value: FileValue): string | null {
   return value.saved;
 }
 
-/** Whether a field holds no value. */
+/** Whether a field holds no value; a switch holds one whenever it is on
+ * or off. */
 function isEmpty(field: DescribedField, value: FieldValue | undefined): boolean {
+  if (field.type === 'switch') return value === undefined;
   if (value === undefined || value === null || value === '') return true;
   return field.type === 'image' && shownFile(value as FileValue) === null;
 }
@@ -386,6 +408,8 @@ export function fieldProblem(
       return fontProblem(field, value as FontValue);
     case 'image':
       return null;
+    case 'switch':
+      return typeof value === 'boolean' ? null : { code: 'unknown_choice' };
   }
 }
 
@@ -407,7 +431,7 @@ export function formProblems(
 /**
  * What a form gives back: the value of every field that holds one, the
  * empty ones left out (so the default applies), a secret only when one was
- * typed. A file is given whenever there is or was one, as `FileValue`, so
+ * typed, a switch on and off alike. A file is given whenever there is or was one, as `FileValue`, so
  * that the caller sends a new one or removes the stored one.
  */
 export function formResult(

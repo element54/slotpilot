@@ -32,8 +32,8 @@ export type { ViewId };
 export const viewGroupIds = ['big', 'driver', 'analog', 'other'] as const;
 export type ViewGroup = (typeof viewGroupIds)[number];
 
-/** The kinds of field a view's own settings may have. */
-export const viewSettingKinds = ['text', 'number', 'choice', 'color'] as const;
+/** The kinds of field the own settings of a view or a block may have. */
+export const viewSettingKinds = ['text', 'number', 'choice', 'color', 'switch'] as const;
 
 /** The form of the key of a view's own setting. */
 export const SETTING_KEY = /^[a-z][a-z0-9_]{0,31}$/;

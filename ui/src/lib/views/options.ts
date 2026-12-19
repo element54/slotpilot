@@ -5,8 +5,9 @@
 // are kept whatever view they belong to, so that the arrow keys step on
 // with them; written, only those of the view shown go out, and only where
 // they are valid and not the default. The view gets their values by its
-// description (`viewOptions`). See docs/development/views.md, "Own
-// settings in links and presets".
+// description (`viewOptions`), a block those a layout gives it
+// (`blockOptions`). See docs/development/views.md, "Own settings in links
+// and presets" and "Blocks".
 
 import {
   allFields,
@@ -32,33 +33,83 @@ function givenFields(description: FormDescription): DescribedField[] {
   );
 }
 
+/** How a link writes a switch that is on, and one that is off. */
+const SWITCH_TEXT = { on: 'on', off: 'off' } as const;
+
 /** A raw option (as a link gives it) as a value of `type`; `undefined` for
  * none. */
 function rawValue(type: string, raw: string | undefined): FieldValue | undefined {
   if (raw === undefined || raw === '') return undefined;
+  if (type === 'switch') {
+    return raw === SWITCH_TEXT.on ? true : raw === SWITCH_TEXT.off ? false : undefined;
+  }
   if (type !== 'number') return raw;
   const number = Number(raw);
   return Number.isFinite(number) ? number : undefined;
 }
 
-/** A value of a text, number, choice or colour field as a link holds it. */
+/** A value a layout gives a block's setting (a text, a number, yes or no)
+ * as a value of `type`; `undefined` for none of its kind. */
+function layoutValue(type: string, given: unknown): FieldValue | undefined {
+  switch (type) {
+    case 'number':
+      return typeof given === 'number' && Number.isFinite(given) ? given : undefined;
+    case 'switch':
+      return typeof given === 'boolean' ? given : undefined;
+    default:
+      return typeof given === 'string' && given !== '' ? given : undefined;
+  }
+}
+
+/** A value of a text, number, choice, colour or switch field as a link
+ * holds it. */
 const optionText = (value: FieldValue): string =>
-  typeof value === 'number' ? String(value) : (value as string);
+  typeof value === 'number'
+    ? String(value)
+    : typeof value === 'boolean'
+      ? SWITCH_TEXT[value ? 'on' : 'off']
+      : (value as string);
+
+/** For each field of `description` the value `read` gives where that is
+ * valid for the field, else its default. */
+function optionsOf(
+  description: FormDescription,
+  read: (field: DescribedField) => FieldValue | undefined,
+): FormValues {
+  const values = defaultValues(description);
+  for (const field of givenFields(description)) {
+    const value = read(field);
+    if (value !== undefined && fieldProblem(field, value) === null) values[field.key] = value;
+  }
+  return values;
+}
 
 /**
  * The own settings of a view: for each field its value as given in `raw`
  * where that is valid for the field, else its default; what the
- * description does not name is left out. Only texts, numbers, choices and
- * colours can be given.
+ * description does not name is left out. Only texts, numbers, choices,
+ * colours and switches (`on`, `off`) can be given.
  */
 export function viewOptions(description: FormDescription, raw: RawOptions): FormValues {
-  const values = defaultValues(description);
-  for (const field of givenFields(description)) {
-    if (!Object.hasOwn(raw, field.key)) continue;
-    const value = rawValue(field.type, raw[field.key]);
-    if (value !== undefined && fieldProblem(field, value) === null) values[field.key] = value;
-  }
-  return values;
+  return optionsOf(description, (field) =>
+    Object.hasOwn(raw, field.key) ? rawValue(field.type, raw[field.key]) : undefined,
+  );
+}
+
+/**
+ * The own settings of a block as a layout gives them (`given`: a text, a
+ * number, yes or no by key): for each field of `description` the value
+ * given where it is of the field's kind and valid, else its default. Keys
+ * the description does not name are ignored, as are fonts, images and
+ * secrets.
+ */
+export function blockOptions(
+  description: FormDescription,
+  given: Readonly<Record<string, unknown>>,
+): FormValues {
+  return optionsOf(description, (field) =>
+    Object.hasOwn(given, field.key) ? layoutValue(field.type, given[field.key]) : undefined,
+  );
 }
 
 /** The own settings a link gives (`o.<key>=<value>`), as given; keys of

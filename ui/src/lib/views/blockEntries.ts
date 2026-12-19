@@ -1,0 +1,92 @@
+// The directory of the blocks, the small views a layout is made of: one
+// entry per type of block, with its names, its group in the editor's
+// palette, its icon, its own settings, its size in cells of the layout's
+// grid and what it needs. Everything that asks about a block (drawing a
+// layout, the editor, the check of a layout) asks here, by the block's
+// type. The forms of the types are here too: a block built in has a plain
+// name, a plugin's the id of its package and a name, apart by a dot, so
+// the two never meet. See docs/development/views.md, "Blocks".
+
+import type { LucideIcon } from '@lucide/svelte';
+import { isValidId } from '../appearance/validate';
+import type { FormDescription } from '../form/described';
+import type { Label } from '../i18n';
+import type { BlockType } from './blockApi';
+
+export type { BlockType };
+
+/** The groups of the editor's palette, in its order: the race, times,
+ * the extras of kinds of race, design, commands and the blocks of
+ * plugins. */
+export const blockGroupIds = ['race', 'times', 'extras', 'design', 'commands', 'plugin'] as const;
+export type BlockGroup = (typeof blockGroupIds)[number];
+
+/** A size in cells of a layout's grid: columns, then rows. */
+export type CellSize = readonly [columns: number, rows: number];
+
+export interface BlockEntry {
+  /** The type a layout names the block by. */
+  type: BlockType;
+  /** Built into SlotPilot, or of a plugin. */
+  kind: 'builtin' | 'plugin';
+  /** Its title in the palette and the editor, and the palette's note. */
+  names: { title: Label; note: Label };
+  group: BlockGroup;
+  icon: LucideIcon;
+  /** Its own settings, of the kinds a view may have too
+   * (`viewSettingKinds`). */
+  settings: FormDescription;
+  /** The smallest field it fits in, and the one it gets when placed. */
+  size: { min: CellSize; preferred: CellSize };
+  /** Whether it shows lanes, and so follows the lanes the display shows. */
+  lanes: boolean;
+  /** The commands it gives: none, chaos (anyone may), or race control's
+   * (with its login only). */
+  commands: 'none' | 'chaos' | 'race_control';
+  /** The id of the plugin's package, for a block of a plugin. */
+  plugin?: string;
+}
+
+/** The form of the type of a block built in. */
+export const BUILTIN_BLOCK_TYPE = /^[a-z][a-z0-9-]{0,39}$/;
+
+/** The form of the name of a plugin's block, after its package's id. */
+export const PLUGIN_BLOCK_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
+
+/** Whether `type` is of the form of a block built in: a plain name of
+ * `a-z 0-9 -`, starting with a letter, at most 40 characters. */
+export function isBuiltinBlockType(type: string): boolean {
+  return BUILTIN_BLOCK_TYPE.test(type);
+}
+
+/** The package and the name of a plugin's block type
+ * (`<package-id>.<name>`), the id of the form of a package's id (which may
+ * start with a digit); `null` for a type of another form. */
+export function pluginBlockType(type: string): { plugin: string; name: string } | null {
+  const dot = type.indexOf('.');
+  if (dot < 0) return null;
+  const plugin = type.slice(0, dot);
+  const name = type.slice(dot + 1);
+  return isValidId(plugin) && PLUGIN_BLOCK_NAME.test(name) ? { plugin, name } : null;
+}
+
+/** Whether `type` is of the form of a block's type, built in or of a
+ * plugin; whether there is such a block is `blockEntry`'s question. */
+export function isBlockType(type: unknown): type is BlockType {
+  return typeof type === 'string' && (isBuiltinBlockType(type) || pluginBlockType(type) !== null);
+}
+
+/** The blocks built in; the first come with the layouts of the views
+ * built in. */
+const builtinBlockEntries: readonly BlockEntry[] = [];
+
+/** Every block there is. */
+export function blockEntries(): readonly BlockEntry[] {
+  return builtinBlockEntries;
+}
+
+/** The block of `type`; `null` for one there is none of, which a layout
+ * shows as an empty field. */
+export function blockEntry(type: BlockType): BlockEntry | null {
+  return blockEntries().find((entry) => entry.type === type) ?? null;
+}

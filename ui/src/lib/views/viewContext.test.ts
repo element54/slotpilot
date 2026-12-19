@@ -291,6 +291,16 @@ describe('ViewContext', () => {
     });
   });
 
+  it('says what the frame is logged in as, for the views and blocks built in', () => {
+    const shown = frame();
+    const view = new ViewContext(sourcesOf(shown).sources);
+    expect(view.login).toBeNull();
+    shown.role = 'race_control';
+    expect(view.login).toBe('race_control');
+    shown.role = 'admin';
+    expect(view.login).toBe('admin');
+  });
+
   describe('commands', () => {
     /** A race in `state`, with a chaos switch on if `chaosOn`. */
     const race = (state: Snapshot['state'], chaosOn = false) =>

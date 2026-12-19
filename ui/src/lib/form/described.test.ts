@@ -29,6 +29,7 @@ import {
   type ImageField,
   type NumberField,
   type SecretField,
+  type SwitchField,
   type TextField,
   type FileValue,
   type FontValue,
@@ -65,6 +66,7 @@ const image: ImageField = {
   max_bytes: 1000,
 };
 const secret: SecretField = { key: 'token', type: 'secret', label: 'Token' };
+const toggle: SwitchField = { key: 'weather', type: 'switch', label: 'Weather' };
 
 const keep = { kind: 'keep' } as const;
 const noFile: FileValue = { saved: null, change: keep };
@@ -283,6 +285,35 @@ describe('formResult', () => {
     expect(formResult([image], { logo: removed })).toEqual({ logo: removed });
     const saved: FileValue = { saved: '/a.png', change: keep };
     expect(formResult([image], { logo: saved })).toEqual({ logo: saved });
+  });
+});
+
+describe('switches', () => {
+  it('are off without a default, else as their default says', () => {
+    expect(defaultValues([toggle])).toEqual({ weather: false });
+    expect(defaultValues([{ ...toggle, default: true }])).toEqual({ weather: true });
+  });
+
+  it('take a stored yes or no, the default for anything else', () => {
+    const on = { ...toggle, default: true };
+    expect(formValues([on], { weather: false })).toEqual({ weather: false });
+    expect(formValues([toggle], { weather: true })).toEqual({ weather: true });
+    for (const value of ['off', 0, null, 'true']) {
+      expect(formValues([on], { weather: value })).toEqual({ weather: true });
+    }
+  });
+
+  it('are never empty: off is a value, also where one is required', () => {
+    expect(fieldProblem(toggle, false)).toBeNull();
+    expect(fieldProblem({ ...toggle, required: true }, false)).toBeNull();
+    expect(fieldProblem(toggle, true)).toBeNull();
+    expect(fieldProblem(toggle, 'on' as unknown as boolean)).toEqual({ code: 'unknown_choice' });
+  });
+
+  it('give back on and off alike, so that off holds against a default of on', () => {
+    const on = { ...toggle, default: true };
+    expect(formResult([on], { weather: false })).toEqual({ weather: false });
+    expect(formResult([toggle], { weather: true })).toEqual({ weather: true });
   });
 });
 

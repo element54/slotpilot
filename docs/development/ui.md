@@ -962,6 +962,7 @@ A description (`FormDescription`) is a list of fields and groups (`{type: 'group
 | `font` | `FontValue` (`{family, file}`) or `null` | `files` (own file allowed, the default), `accept`, `max_bytes` | a select of the bundled fonts (`lib/bundledFonts.ts`) and the generic families, or an own file (`FilePicker`) with the name it goes by |
 | `image` | `FileValue` (`{saved, change}`) | `accept`, `max_bytes` | `ImageUpload` |
 | `secret` | a string, always empty at first | `max_length` | a password field |
+| `switch` | `true` or `false`, off unless `default` says otherwise | none | a checkbox with the role of a switch, its label after it (`label.check`) |
 
 ### Values, problems and the result
 
@@ -974,6 +975,7 @@ A description (`FormDescription`) is a list of fields and groups (`{type: 'group
   - a colour that is not `#rgb`, `#rrggbb` or, with `alpha`, `#rrggbbaa`;
   - a choice that is none of the options;
   - a font that is neither bundled nor generic, or an own font without a file or with a name other than letters, digits, spaces, `_` and `-` (at most 60).
+- A **switch** is never empty: off is a value, so `required` means nothing for it, and `formResult` gives it on and off alike (off must hold against a default of on). A stored value other than yes or no gives its default; a value other than `true` or `false` is a problem (`unknown_choice`). Links carry it as `on` or `off` ([views.md](views.md), "Own settings in links and presets").
 - `formResult(description, values)` gives the value of every field that holds one, the empty ones left out (so the default applies). An image is given whenever there is or was one, as its `FileValue`, so that the caller sends a new one or removes the stored one.
 
 ### Files
@@ -986,7 +988,7 @@ Images and font files are kept as drafts until the form is saved: a `FileValue` 
 
 ### The form
 
-`DescribedForm.svelte` takes `t`, `language`, `description`, `values` (bound; the caller's state), `stored` (the secrets stored), `showProblems`, `errors` (problems found elsewhere by key, e.g. a refusal of the service, shown at their field over its own) and `extra` (a snippet rendered below a field's control, e.g. a button that fills it). Every field has its label above it and its help below as a `.hint`, with the global classes of forms (`.form`, `.labelled`, `fieldset`, `legend`); an image field, being several controls, is a group named by its label. A field's problem shows as an `.error` once it was changed or left, or for all of them with `showProblems` (after Save was tried); the control is then `aria-invalid` and names the problem with `aria-describedby`. The caller asks `formProblems` whether it may save.
+`DescribedForm.svelte` takes `t`, `language`, `description`, `values` (bound; the caller's state), `stored` (the secrets stored), `showProblems`, `errors` (problems found elsewhere by key, e.g. a refusal of the service, shown at their field over its own) and `extra` (a snippet rendered below a field's control, e.g. a button that fills it). Every field has its label above it and its help below as a `.hint`, with the global classes of forms (`.form`, `.labelled`, `fieldset`, `legend`); an image field, being several controls, is a group named by its label, and a switch has its label after it on one line (`FieldFrame` with `check`). A field's problem shows as an `.error` once it was changed or left, or for all of them with `showProblems` (after Save was tried); the control is then `aria-invalid` and names the problem with `aria-describedby`. The caller asks `formProblems` whether it may save.
 
 ### The design values as a form
 
