@@ -631,6 +631,8 @@ const de = {
     'Plugin „{name}“ ist aus: Anzeigen zeigen seine Ansichten und Bausteine nicht mehr.',
   'plugins.uploaded_on': 'Seine Plugins sind freigegeben und laufen.',
   'plugins.uploaded_off': 'Seine Plugins laufen erst, wenn du sie freigibst.',
+  'plugins.uploaded_withdrawn':
+    'Diese Version verlangt mehr, als du freigegeben hast; seine Plugins laufen erst, wenn du sie wieder freigibst.',
   'plugins.settings': 'Einstellungen',
   'plugins.log': 'Log',
   'plugins.close': 'Schließen',
@@ -649,6 +651,10 @@ const de = {
   'plugins.approve_version': 'Version {version}',
   'plugins.approve_brings':
     'Du gibst alle Plugins des Pakets zugleich frei. Die eingeschalteten laufen; jedes schaltest du im Reiter Plugins ein und aus. Es enthält:',
+  'plugins.approve_withdrawn':
+    'Diese Version verlangt mehr, als du zuvor freigegeben hast: ein neues Plugin oder mehr Rechte, unten markiert. Seine Plugins laufen erst, wenn du sie wieder freigibst.',
+  'plugins.approve_new': 'Neu',
+  'plugins.approve_more_rights': 'Verlangt mehr Rechte',
   'plugins.approve_views': 'Rennansichten',
   'plugins.approve_blocks': 'Bausteine für Layouts',
   'plugins.approve_trust':

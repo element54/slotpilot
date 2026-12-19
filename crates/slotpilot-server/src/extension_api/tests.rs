@@ -680,7 +680,8 @@ async fn the_list_gives_the_parts_of_a_bundle_and_what_is_kept_of_it() {
         mine["parts"],
         json!([{"id": "mine/mine", "kind": "theme", "name": "Mine"}])
     );
-    // Uploaded again, it is no longer its own; an approval stays.
+    // Uploaded again, it is no longer its own; an approval stays for the
+    // same plugins.
     let export = f.get("/api/extensions/mine/export.zip").await;
     let reply = f
         .upload("/api/extensions?replace=true", export.bytes.to_vec())
@@ -813,6 +814,115 @@ async fn the_plugins_of_a_package_run_once_approved() {
         )
         .await;
     assert_problem(&reply, ErrorCode::Forbidden);
+}
+
+#[tokio::test]
+async fn a_replaced_package_whose_plugins_want_more_waits_for_approval() {
+    let f = fixture();
+    let reply = f
+        .upload("/api/extensions", zip_of(&bundle_files("club")))
+        .await;
+    assert_eq!(reply.status, StatusCode::CREATED, "{reply:?}");
+    let reply = f
+        .put_json(
+            "/api/extensions/club/approval",
+            Login::Cookie(&f.admin),
+            json!({"approved": true}),
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::OK, "{reply:?}");
+
+    // New code only: the approval stays, and the logs say so.
+    let mut files = bundle_files("club");
+    let wind = files
+        .iter_mut()
+        .find(|(path, _)| path == "web/wind.js")
+        .unwrap();
+    wind.1 = b"export function mount() { return 2; }".to_vec();
+    let reply = f
+        .upload("/api/extensions?replace=true", zip_of(&files))
+        .await;
+    assert_eq!(reply.status, StatusCode::CREATED, "{reply:?}");
+    let entry = reply.json();
+    crate::openapi::assert_matches(answer_schema("post", "/api/extensions", "201"), &entry);
+    assert_eq!(entry["plugins_approved"], true);
+    assert!(entry.get("approval_withdrawn").is_none(), "{entry}");
+    for plugin in ["club/wind", "club/rain"] {
+        let log = f.app.plugin_logs().after(plugin, 0);
+        assert_eq!(
+            log.last().unwrap().text,
+            "version 1.0.0 uploaded; still approved: no new plugin and no more rights",
+            "{plugin}"
+        );
+    }
+    let checksum = f.extensions.read("club").unwrap().checksum;
+    let file = format!("/api/extensions/club/v/{checksum}/web/wind.js");
+    assert_eq!(f.public(&file).await.status, StatusCode::OK);
+
+    // A new plugin: the approval is withdrawn until given again.
+    let mut manifest: Value = serde_json::from_slice(&files[0].1).unwrap();
+    manifest["version"] = json!("2.0.0");
+    manifest["plugins"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id": "sun", "name": "Sun",
+            "blocks": [{"name": "rays", "title": "Sun", "module": "web/wind.js"}]}));
+    files[0].1 = serde_json::to_vec(&manifest).unwrap();
+    let reply = f
+        .upload("/api/extensions?replace=true", zip_of(&files))
+        .await;
+    assert_eq!(reply.status, StatusCode::CREATED, "{reply:?}");
+    let entry = reply.json();
+    crate::openapi::assert_matches(answer_schema("post", "/api/extensions", "201"), &entry);
+    assert_eq!(entry["plugins_approved"], false);
+    assert_eq!(
+        entry["approval_withdrawn"],
+        json!({"new_plugins": ["club/sun"], "more_rights": []})
+    );
+    for plugin in ["club/wind", "club/rain", "club/sun"] {
+        let log = f.app.plugin_logs().after(plugin, 0);
+        assert_eq!(
+            log.last().unwrap().text,
+            "version 2.0.0 uploaded; approval withdrawn (new plugin: club/sun): \
+             its plugins run once the package is approved again",
+            "{plugin}"
+        );
+    }
+    let checksum = f.extensions.read("club").unwrap().checksum;
+    let file = format!("/api/extensions/club/v/{checksum}/web/wind.js");
+    assert_problem(&f.public(&file).await, ErrorCode::NotFound);
+    let list = f.get("/api/extensions").await.json();
+    assert_eq!(list["extensions"][0]["plugins_approved"], false);
+    assert!(list["extensions"][0].get("approval_withdrawn").is_none());
+}
+
+#[test]
+fn a_withdrawn_approval_says_why() {
+    use slotpilot_store::plugin_file::{MoreRights, Role as PluginRole};
+    let withdrawn = Withdrawn {
+        new_plugins: vec!["club/sun".into(), "club/moon".into()],
+        more_rights: vec![
+            (
+                "club/wind".into(),
+                MoreRights {
+                    role: Some(PluginRole::Admin),
+                    http: vec!["https://a.example/".into(), "https://b.example/".into()],
+                },
+            ),
+            (
+                "club/rain".into(),
+                MoreRights {
+                    role: None,
+                    http: vec!["https://c.example/".into()],
+                },
+            ),
+        ],
+    };
+    assert_eq!(
+        withdrawn_why(&withdrawn),
+        "new plugins: club/sun, club/moon; more rights: club/wind (role admin, \
+         HTTP https://a.example/, https://b.example/), club/rain (HTTP https://c.example/)"
+    );
 }
 
 #[tokio::test]

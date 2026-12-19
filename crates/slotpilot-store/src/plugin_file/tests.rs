@@ -393,3 +393,68 @@ fn the_files_a_plugin_may_hold_are_told_by_their_extension() {
         assert_eq!(file_kind_in(false, path), None, "{path}");
     }
 }
+
+#[test]
+fn the_rights_a_plugin_asks_for_are_read_leniently() {
+    assert_eq!(PluginRights::peek(&json!({})), PluginRights::default());
+    assert_eq!(
+        PluginRights::peek(&json!({
+            "role": "race_control",
+            "http": ["https://hooks.example.net/api/", "http://{lamp}/state"]
+        })),
+        PluginRights {
+            role: Role::RaceControl,
+            http: vec![
+                "https://hooks.example.net/api/".into(),
+                "http://{lamp}/state".into()
+            ],
+        }
+    );
+    // A role not known counts as the most; a target that is no text as
+    // its JSON; anything else as none.
+    for role in [json!("boss"), json!(3), json!(null)] {
+        assert_eq!(PluginRights::peek(&json!({"role": role})).role, Role::Admin);
+    }
+    assert_eq!(
+        PluginRights::peek(&json!({"http": [1, "https://a.example/"]})).http,
+        ["1", "https://a.example/"]
+    );
+    assert_eq!(PluginRights::peek(&json!({"http": "x"})).http, ["x"]);
+    assert_eq!(PluginRights::peek(&json!([1])), PluginRights::default());
+}
+
+#[test]
+fn rights_beyond_those_approved_are_a_higher_role_and_new_targets() {
+    let read = PluginRights::default();
+    let rights = |role: Role, http: &[&str]| PluginRights {
+        role,
+        http: http.iter().map(|text| text.to_string()).collect(),
+    };
+    assert_eq!(read.beyond(&read), None);
+    // Fewer or the same rights ask for nothing more.
+    let approved = rights(
+        Role::RaceControl,
+        &["https://a.example/", "https://b.example/"],
+    );
+    assert_eq!(read.beyond(&approved), None);
+    assert_eq!(
+        rights(Role::Read, &["https://b.example/"]).beyond(&approved),
+        None
+    );
+    assert_eq!(
+        rights(Role::Admin, &["https://a.example/", "https://c.example/"]).beyond(&approved),
+        Some(MoreRights {
+            role: Some(Role::Admin),
+            http: vec!["https://c.example/".into()],
+        })
+    );
+    assert_eq!(
+        rights(Role::RaceControl, &[]).beyond(&read),
+        Some(MoreRights {
+            role: Some(Role::RaceControl),
+            http: vec![],
+        })
+    );
+    // Roles go read, race control, admin.
+    assert!(Role::Read < Role::RaceControl && Role::RaceControl < Role::Admin);
+}

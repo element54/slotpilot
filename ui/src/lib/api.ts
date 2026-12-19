@@ -701,6 +701,13 @@ export type ExtensionList = Schemas['ExtensionList'];
  * editor made it (`own`), whether its plugins are approved, and `problem`
  * if it is not loaded. */
 export type Extension = Schemas['Extension'];
+/** A package as an upload took it: with `approval_withdrawn` if it
+ * replaced one whose plugins were approved and asks for more (a new
+ * plugin, more rights), so that its plugins wait for a new approval. */
+export type UploadedExtension = Schemas['UploadedExtension'];
+/** What a replaced package asks for beyond the approval it lost: its new
+ * plugins and those asking for more rights, by their ids. */
+export type ApprovalWithdrawn = Schemas['ApprovalWithdrawn'];
 /** Where a part made with an editor goes: a new package (`name`), or a
  * package made with an editor (`id`); neither is a new package named as
  * the part. */
@@ -1085,8 +1092,9 @@ export class Api {
 
   /** Uploads the package in the ZIP archive `file` (administrators); a
    * package with the same id is refused with `extension_exists` unless
-   * `replace`. */
-  uploadExtension(file: Blob, replace = false): Promise<Extension> {
+   * `replace`. A package replaced keeps its plugins' approval unless it
+   * asks for more (`approval_withdrawn`). */
+  uploadExtension(file: Blob, replace = false): Promise<UploadedExtension> {
     const query = replace ? '?replace=true' : '';
     return this.#send('POST', `/api/extensions${query}`, {
       headers: { 'Content-Type': 'application/zip' },

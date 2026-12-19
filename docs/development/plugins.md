@@ -9,7 +9,7 @@ The store reads, checks and lists plugins. The service:
 - serves the package's files by the checksum of its code;
 - gives the plugins that run to the displays and keeps a log of each.
 
-A new package's plugins are on but not approved ([extensions.md](extensions.md#on-and-off)): approving them, once for the whole package, is the administrator's confirmation that the code of its plugins may run in the browsers of the displays, with the login of whoever looks at them, which the UI says before. A plugin runs while it is on and its package's plugins are approved; the browser then loads its views and blocks ([views.md](views.md#views-and-blocks-of-plugins)).
+A new package's plugins are on but not approved ([extensions.md](extensions.md#on-and-off)): approving them, once for the whole package, is the administrator's confirmation that the code of its plugins may run in the browsers of the displays, with the login of whoever looks at them, which the UI says before. A new version uploaded over it keeps the approval only if it brings no new plugin and none asks for more rights ([extensions.md](extensions.md#approval-on-replace)). A plugin runs while it is on and its package's plugins are approved; the browser then loads its views and blocks ([views.md](views.md#views-and-blocks-of-plugins)).
 
 Where it lives:
 
@@ -180,7 +180,7 @@ The answer:
 
 `plugin_log.rs` keeps a log per plugin (by its id `<package>/<part>`) in memory (`PluginLogs`, in `App::plugin_logs`): the last `MAX_ENTRIES` (1000) entries `{n, at, level, text, file?, line?, column?}`, numbered from 1 per plugin, `at` in UTC; a text is cut after `MAX_TEXT_CHARS`, a file after `MAX_FILE_CHARS`. Every entry also goes to `tracing` (target `plugin`, with the field `plugin`). A restart starts every log empty; deleting a package forgets the logs of its plugins, and removing a plugin as a part forgets its log and its settings.
 
-The service writes when a plugin's package is uploaded (`version 1.0.0 uploaded`, with its problem if it has one) and its plugins approved or the approval taken back, when the plugin is switched on or off and its settings changed.
+The service writes when a plugin's package is uploaded (`version 1.0.0 uploaded`, with its problem if it has one; for a replaced package that was approved also `; still approved: no new plugin and no more rights` or `; approval withdrawn (new plugin: club/sun): its plugins run once the package is approved again`, [extensions.md](extensions.md#approval-on-replace)) and its plugins approved or the approval taken back, when the plugin is switched on or off and its settings changed.
 
 `POST /api/plugins/{package}/{part}/log` is for SlotPilot's own code in the browser: when a plugin's module fails to load, to mount or to unmount on the page of a logged-in administrator, `PluginModules` reports the error with its file and line, once per page ([views.md](views.md#views-and-blocks-of-plugins)). It takes only an administrator's login from the service's own pages (`same_origin_only`), so neither displays without a login nor pages of other sites write into it.
 

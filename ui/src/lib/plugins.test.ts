@@ -3,6 +3,7 @@ import {
   ApiError,
   type Extension,
   type ExtensionPart,
+  type UploadedExtension,
   type Plugin,
   type PluginLogEntry,
 } from './api';
@@ -14,6 +15,7 @@ import {
   LOG_ENTRIES,
   appendLog,
   approvalItems,
+  approvalNotice,
   brought,
   canSwitchOn,
   logAfter,
@@ -245,8 +247,23 @@ describe('approving the plugins of a package', () => {
         views: ['Rundentafel', 'Split board'],
         blocks: ['Letzte Runden'],
         role: 'read',
+        change: null,
       },
-      { name: 'broken', views: [], blocks: [], role: null },
+      { name: 'broken', views: [], blocks: [], role: null, change: null },
+    ]);
+  });
+
+  it('marks what a new version asks for beyond the approval it lost', () => {
+    const withdrawn = { new_plugins: ['club/sun'], more_rights: ['club/wind'] };
+    const items = approvalItems(
+      [plugin('club/board'), plugin('club/wind'), plugin('club/sun')],
+      'en',
+      withdrawn,
+    );
+    expect(items.map((item) => [item.name, item.change])).toEqual([
+      ['club/board', null],
+      ['club/wind', 'more_rights'],
+      ['club/sun', 'new'],
     ]);
   });
 });
@@ -277,6 +294,10 @@ describe('the offer to approve after an upload', () => {
   }
 
   const added = (extension: Extension): UploadOutcome => ({ kind: 'added', extension });
+  const replaced = (extension: UploadedExtension): UploadOutcome => ({
+    kind: 'replaced',
+    extension,
+  });
 
   it('asks about all plugins of the package and approves it on yes', async () => {
     const board = plugin('club/board');
@@ -286,7 +307,7 @@ describe('the offer to approve after an upload', () => {
     expect(await offerApproval(service, added(extension(['theme', 'plugin', 'plugin'])), ask)).toBe(
       'on',
     );
-    expect(ask).toHaveBeenCalledWith(extension(['theme', 'plugin', 'plugin']), [board, wind]);
+    expect(ask).toHaveBeenCalledWith(extension(['theme', 'plugin', 'plugin']), [board, wind], null);
     expect(service.setExtensionApproval).toHaveBeenCalledWith('club', true);
   });
 
@@ -296,6 +317,19 @@ describe('the offer to approve after an upload', () => {
       'off',
     );
     expect(service.setExtensionApproval).not.toHaveBeenCalled();
+  });
+
+  it('asks at once when a replaced package lost its approval, naming what is new', async () => {
+    const withdrawn = { new_plugins: ['club/plugin-1'], more_rights: [] };
+    const uploaded = {
+      ...extension(['plugin', 'plugin']),
+      approval_withdrawn: withdrawn,
+    };
+    const service = api([plugin('club/plugin-0'), plugin('club/plugin-1')]);
+    const ask = vi.fn(async () => true);
+    expect(await offerApproval(service, replaced(uploaded), ask)).toBe('on');
+    expect(ask).toHaveBeenCalledWith(uploaded, expect.any(Array), withdrawn);
+    expect(service.setExtensionApproval).toHaveBeenCalledWith('club', true);
   });
 
   it('asks nothing for a package without plugins, one approved already or none usable', async () => {
@@ -309,6 +343,42 @@ describe('the offer to approve after an upload', () => {
       'unusable',
     );
     expect(ask).not.toHaveBeenCalled();
+  });
+});
+
+describe('what the notice after an upload says of the plugins', () => {
+  const uploaded = (changes: Partial<UploadedExtension> = {}): UploadedExtension => ({
+    id: 'club',
+    name: 'Club',
+    version: '2.0.0',
+    author: null,
+    description: null,
+    api: 1,
+    size_bytes: 1,
+    parts: [{ id: 'club/sun', kind: 'plugin', name: 'Sun' }],
+    counts: { themes: 0, layouts: 0, certificates: 0, plugins: 1 },
+    own: false,
+    plugins_approved: false,
+    ...changes,
+  });
+  const withdrawn = { new_plugins: ['club/sun'], more_rights: [] };
+
+  it('says whether they run, and why they wait after a replace that asks for more', () => {
+    const replaced: UploadOutcome = { kind: 'replaced', extension: uploaded() };
+    expect(approvalNotice(replaced, 'on')).toBe('plugins.uploaded_on');
+    expect(approvalNotice(replaced, 'already')).toBe('plugins.uploaded_on');
+    expect(approvalNotice(replaced, 'off')).toBe('plugins.uploaded_off');
+    const more: UploadOutcome = {
+      kind: 'replaced',
+      extension: uploaded({ approval_withdrawn: withdrawn }),
+    };
+    expect(approvalNotice(more, 'off')).toBe('plugins.uploaded_withdrawn');
+    expect(approvalNotice(more, 'on')).toBe('plugins.uploaded_on');
+    expect(approvalNotice(more, 'unusable')).toBe('plugins.uploaded_withdrawn');
+    expect(approvalNotice(replaced, 'unusable')).toBeNull();
+    expect(approvalNotice(replaced, null)).toBeNull();
+    expect(approvalNotice({ kind: 'kept' }, null)).toBeNull();
+    expect(t('plugins.uploaded_withdrawn')).toContain('approve');
   });
 });
 

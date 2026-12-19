@@ -8,6 +8,8 @@ use tempfile::TempDir;
 use super::*;
 use crate::certificate_file::Page;
 use crate::certificates::CertificateDesign;
+use crate::extension_state::ApprovedPlugins;
+use crate::plugin_file::{MoreRights, PluginRights, Role};
 
 const SVG_LOGO: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#0ea5e9"/></svg>"##;
 
@@ -2344,10 +2346,11 @@ fn a_plugin_runs_once_its_package_is_approved_and_while_it_is_on() {
         ["lap-board/board"]
     );
     assert!(db.plugin_runs("lap-board/board").unwrap());
-    // Replaced by an upload, it stays approved.
-    extensions
-        .import(test_db(), &zip_of(&plugin_files("lap-board")), true)
+    // Replaced by an upload of the same plugins, it stays approved.
+    let uploaded = extensions
+        .upload(&db, &zip_of(&plugin_files("lap-board")), true)
         .unwrap();
+    assert_eq!(uploaded.approval, Some(ApprovalOnReplace::Kept));
     assert!(db.plugin_runs("lap-board/board").unwrap());
     assert_eq!(
         extensions
@@ -2860,4 +2863,304 @@ fn part_ids_have_the_package_in_front() {
     ] {
         assert_eq!(reader_field(field), back, "{field}");
     }
+}
+
+/// The files of the plugin package `id` with `change` done to its
+/// manifest and the code of its views `code`.
+fn plugin_files_with(
+    id: &str,
+    code: &str,
+    change: impl FnOnce(&mut Value),
+) -> Vec<(String, Vec<u8>)> {
+    let mut manifest = plugin_manifest(id);
+    change(&mut manifest);
+    let mut files = plugin_files(id);
+    files[0].1 = json_bytes(&manifest);
+    files[1].1 = code.as_bytes().to_vec();
+    files
+}
+
+/// Adds a second plugin, `clock`, to a manifest.
+fn add_clock(manifest: &mut Value) {
+    manifest["plugins"].as_array_mut().unwrap().push(json!({
+        "id": "clock",
+        "name": "Clock",
+        "blocks": [{"name": "time", "title": "Time", "module": "web/laps.mjs"}]
+    }));
+}
+
+fn read_only() -> ApprovedPlugins {
+    ApprovedPlugins::from([("board".to_owned(), PluginRights::default())])
+}
+
+#[test]
+fn approving_keeps_the_plugins_and_their_rights() {
+    let (_dir, extensions) = data_folder();
+    let db = db();
+    copy_in(
+        &extensions,
+        "lap-board",
+        &plugin_files_with("lap-board", "export function mount() {}", add_clock),
+    );
+    extensions
+        .set_plugins_approved(&db, "lap-board", true)
+        .unwrap();
+    assert_eq!(
+        db.approved_plugins("lap-board").unwrap(),
+        Some(ApprovedPlugins::from([
+            ("board".to_owned(), PluginRights::default()),
+            ("clock".to_owned(), PluginRights::default()),
+        ]))
+    );
+    extensions
+        .set_plugins_approved(&db, "lap-board", false)
+        .unwrap();
+    assert_eq!(db.approved_plugins("lap-board").unwrap(), None);
+}
+
+#[test]
+fn a_replaced_package_keeps_its_approval_for_new_code_or_fewer_plugins() {
+    let (_dir, extensions) = data_folder();
+    let db = db();
+    copy_in(
+        &extensions,
+        "lap-board",
+        &plugin_files_with("lap-board", "export function mount() {}", add_clock),
+    );
+    extensions
+        .set_plugins_approved(&db, "lap-board", true)
+        .unwrap();
+    let approved = db.approved_plugins("lap-board").unwrap();
+    // New code only.
+    let uploaded = extensions
+        .upload(
+            &db,
+            &zip_of(&plugin_files_with(
+                "lap-board",
+                "export function mount() { return 2; }",
+                add_clock,
+            )),
+            true,
+        )
+        .unwrap();
+    assert_eq!(uploaded.approval, Some(ApprovalOnReplace::Kept));
+    assert_eq!(uploaded.package.version.as_deref(), Some("1.0.0"));
+    assert!(db.plugin_runs("lap-board/clock").unwrap());
+    // A plugin fewer; what was approved stays as it was.
+    let uploaded = extensions
+        .upload(&db, &zip_of(&plugin_files("lap-board")), true)
+        .unwrap();
+    assert_eq!(uploaded.approval, Some(ApprovalOnReplace::Kept));
+    assert!(db.plugin_runs("lap-board/board").unwrap());
+    assert_eq!(db.approved_plugins("lap-board").unwrap(), approved);
+    // So the plugin that comes back is not new.
+    let uploaded = extensions
+        .upload(
+            &db,
+            &zip_of(&plugin_files_with(
+                "lap-board",
+                "export function mount() {}",
+                add_clock,
+            )),
+            true,
+        )
+        .unwrap();
+    assert_eq!(uploaded.approval, Some(ApprovalOnReplace::Kept));
+}
+
+#[test]
+fn a_replaced_package_with_a_new_plugin_waits_for_a_new_approval() {
+    let (_dir, extensions) = data_folder();
+    let db = db();
+    copy_in(&extensions, "lap-board", &plugin_files("lap-board"));
+    extensions
+        .set_plugins_approved(&db, "lap-board", true)
+        .unwrap();
+    extensions
+        .set_enabled(&db, "lap-board/board", false)
+        .unwrap();
+    let uploaded = extensions
+        .upload(
+            &db,
+            &zip_of(&plugin_files_with(
+                "lap-board",
+                "export function mount() {}",
+                add_clock,
+            )),
+            true,
+        )
+        .unwrap();
+    assert_eq!(
+        uploaded.approval,
+        Some(ApprovalOnReplace::Withdrawn(Withdrawn {
+            new_plugins: vec!["lap-board/clock".into()],
+            more_rights: vec![],
+        }))
+    );
+    assert!(!db.package_state("lap-board").unwrap().approved);
+    assert_eq!(db.approved_plugins("lap-board").unwrap(), None);
+    assert!(!db.plugin_runs("lap-board/clock").unwrap());
+    // Whether each is on stays.
+    assert!(
+        !db.extension_enabled("lap-board/board", Kind::Plugin)
+            .unwrap()
+    );
+    // Approved again, both are kept.
+    extensions
+        .set_plugins_approved(&db, "lap-board", true)
+        .unwrap();
+    assert!(db.plugin_runs("lap-board/clock").unwrap());
+    assert_eq!(
+        db.approved_plugins("lap-board")
+            .unwrap()
+            .map(|plugins| plugins.into_keys().collect::<Vec<_>>()),
+        Some(vec!["board".to_owned(), "clock".to_owned()])
+    );
+}
+
+#[test]
+fn a_package_not_approved_has_no_approval_to_keep() {
+    let (_dir, extensions) = data_folder();
+    let db = db();
+    let uploaded = extensions
+        .upload(&db, &zip_of(&plugin_files("lap-board")), false)
+        .unwrap();
+    assert_eq!(uploaded.approval, None);
+    let uploaded = extensions
+        .upload(
+            &db,
+            &zip_of(&plugin_files_with(
+                "lap-board",
+                "export function mount() {}",
+                add_clock,
+            )),
+            true,
+        )
+        .unwrap();
+    assert_eq!(uploaded.approval, None);
+    assert!(!db.package_state("lap-board").unwrap().approved);
+}
+
+#[test]
+fn an_approval_kept_before_counts_for_the_package_as_it_is() {
+    let (_dir, extensions) = data_folder();
+    let db = db();
+    copy_in(&extensions, "lap-board", &plugin_files("lap-board"));
+    // As an older version kept the approval: without its plugins.
+    db.conn()
+        .execute(
+            "INSERT INTO extension_state (id, kind, enabled, data)
+             VALUES ('lap-board', 'package', 1, '{\"own\":false}')",
+            [],
+        )
+        .unwrap();
+    assert_eq!(db.approved_plugins("lap-board").unwrap(), None);
+    let uploaded = extensions
+        .upload(
+            &db,
+            &zip_of(&plugin_files_with(
+                "lap-board",
+                "export function mount() { return 2; }",
+                |_| {},
+            )),
+            true,
+        )
+        .unwrap();
+    assert_eq!(uploaded.approval, Some(ApprovalOnReplace::Kept));
+    assert_eq!(db.approved_plugins("lap-board").unwrap(), Some(read_only()));
+    let uploaded = extensions
+        .upload(
+            &db,
+            &zip_of(&plugin_files_with(
+                "lap-board",
+                "export function mount() {}",
+                add_clock,
+            )),
+            true,
+        )
+        .unwrap();
+    assert!(matches!(
+        uploaded.approval,
+        Some(ApprovalOnReplace::Withdrawn(_))
+    ));
+}
+
+#[test]
+fn what_a_replaced_package_asks_for_beyond_its_approval() {
+    let approved = ApprovedPlugins::from([
+        ("board".to_owned(), PluginRights::default()),
+        (
+            "lamp".to_owned(),
+            PluginRights {
+                role: Role::RaceControl,
+                http: vec!["http://{lamp}/state".into()],
+            },
+        ),
+    ]);
+    assert!(Withdrawn::between("club", &approved, &approved).is_none());
+    assert!(Withdrawn::between("club", &approved, &read_only()).is_none());
+    let asked = ApprovedPlugins::from([
+        (
+            "board".to_owned(),
+            PluginRights {
+                role: Role::Admin,
+                http: vec![],
+            },
+        ),
+        (
+            "lamp".to_owned(),
+            PluginRights {
+                role: Role::Read,
+                http: vec!["http://{lamp}/state".into(), "https://a.example/".into()],
+            },
+        ),
+        ("clock".to_owned(), PluginRights::default()),
+    ]);
+    assert_eq!(
+        Withdrawn::between("club", &approved, &asked),
+        Some(Withdrawn {
+            new_plugins: vec!["club/clock".into()],
+            more_rights: vec![
+                (
+                    "club/board".into(),
+                    MoreRights {
+                        role: Some(Role::Admin),
+                        http: vec![],
+                    }
+                ),
+                (
+                    "club/lamp".into(),
+                    MoreRights {
+                        role: None,
+                        http: vec!["https://a.example/".into()],
+                    }
+                ),
+            ],
+        })
+    );
+}
+
+#[test]
+fn the_rights_of_a_manifest_are_read_leniently() {
+    let mut manifest = plugin_manifest("club");
+    add_clock(&mut manifest);
+    manifest["plugins"][1]["role"] = json!("admin");
+    manifest["plugins"]
+        .as_array_mut()
+        .unwrap()
+        .extend([json!({"id": "Bad"}), json!({"id": "clock", "role": "read"})]);
+    assert_eq!(
+        plugin_rights(&manifest),
+        ApprovedPlugins::from([
+            ("board".to_owned(), PluginRights::default()),
+            (
+                "clock".to_owned(),
+                PluginRights {
+                    role: Role::Admin,
+                    http: vec![],
+                }
+            ),
+        ])
+    );
+    assert!(plugin_rights(&json!({"plugins": 1})).is_empty());
 }

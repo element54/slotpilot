@@ -612,6 +612,8 @@ const en: Record<keyof typeof de, Message> = {
   'plugins.switched_off': 'Plugin “{name}” is off: displays no longer show its views and blocks.',
   'plugins.uploaded_on': 'Its plugins are approved and run.',
   'plugins.uploaded_off': 'Its plugins do not run until you approve them.',
+  'plugins.uploaded_withdrawn':
+    'This version asks for more than you approved, so its plugins do not run until you approve them again.',
   'plugins.settings': 'Settings',
   'plugins.log': 'Log',
   'plugins.close': 'Close',
@@ -630,6 +632,10 @@ const en: Record<keyof typeof de, Message> = {
   'plugins.approve_version': 'Version {version}',
   'plugins.approve_brings':
     'You approve every plugin of the package at once. Those that are on run; you switch each on and off on the Plugins tab. It holds:',
+  'plugins.approve_withdrawn':
+    'This version asks for more than you approved before: a new plugin or more rights, marked below. Its plugins do not run until you approve them again.',
+  'plugins.approve_new': 'New',
+  'plugins.approve_more_rights': 'Asks for more rights',
   'plugins.approve_views': 'Race views',
   'plugins.approve_blocks': 'Blocks for layouts',
   'plugins.approve_trust':

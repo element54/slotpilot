@@ -30,6 +30,7 @@
     ApiError,
     extensionExportUrl,
     type Api,
+    type ApprovalWithdrawn,
     type Appearance,
     type CertificateDesignSummary,
     type Extension,
@@ -49,7 +50,7 @@
   import { ownPackages } from './lib/packageChoice';
   import { ListPage } from './lib/listPage.svelte';
   import { extensionTabs, type Editor, type Tab } from './lib/menu';
-  import { offerApproval, type SwitchOnOutcome } from './lib/plugins';
+  import { approvalNotice, offerApproval, type SwitchOnOutcome } from './lib/plugins';
   import { downloadUrl } from './lib/transfer';
 
   interface Props {
@@ -124,13 +125,20 @@
 
   void lists.change();
 
-  /** Asks before the plugins of a package are approved, naming them all. */
-  function ask(extension: Pick<Extension, 'id' | 'name' | 'version'>, found: Plugin[]) {
+  /** Asks before the plugins of a package are approved, naming them all
+   * and marking what a replaced package asks for beyond its lost
+   * approval. */
+  function ask(
+    extension: Pick<Extension, 'id' | 'name' | 'version'>,
+    found: Plugin[],
+    withdrawn: ApprovalWithdrawn | null = null,
+  ) {
     return confirmApproval(
       t,
       language,
       { name: extension.name ?? extension.id, version: extension.version },
       found,
+      withdrawn,
     );
   }
 
@@ -150,9 +158,8 @@
     const text = t(outcome.kind === 'added' ? 'extensions.added' : 'extensions.replaced', {
       name,
     });
-    if (switched === 'on' || switched === 'already') return `${text} ${t('plugins.uploaded_on')}`;
-    if (switched === 'off') return `${text} ${t('plugins.uploaded_off')}`;
-    return text;
+    const notice = approvalNotice(outcome, switched);
+    return notice === null ? text : `${text} ${t(notice)}`;
   }
 
   /** Uploads a package; one with plugins is then offered to be approved. */

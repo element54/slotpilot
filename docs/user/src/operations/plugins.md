@@ -36,7 +36,7 @@ So install only plugins from people you trust, and only as many as you need. Slo
 2. SlotPilot checks the package. A plugin with a problem, or one that asks for something this version cannot do, is refused with the reason.
 3. SlotPilot asks whether to approve the plugins of the package (see [Approving a package's plugins](#approving-a-packages-plugins)). Click **Cancel** to keep them from running for now; you can approve them later.
 
-If a package with the same id is there already, SlotPilot asks before it replaces it. A package you replace keeps its approval, and its plugins keep their settings and stay on or off as they were: a plugin that runs runs its new code at once.
+If a package with the same id is there already, SlotPilot asks before it replaces it. Its plugins keep their settings and stay on or off as they were. Whether they stay approved depends on what the new version asks for (see [Replacing a package](#replacing-a-package)).
 
 You can also copy the plugin's folder into the folder `extensions` in the [data folder](installation.md#where-the-data-is), as for a theme (see [Adding a theme by hand](themes-and-extensions.md#adding-a-theme-by-hand)), and reload the **Extensions** page. Its plugins are not approved either.
 
@@ -44,7 +44,7 @@ You can also copy the plugin's folder into the folder `extensions` in the [data 
 
 A package may hold several plugins. None of them runs until you approve them, once for the whole package. SlotPilot asks:
 
-- right after you upload the package;
+- right after you upload the package, or a new version of it that asks for more (see [Replacing a package](#replacing-a-package));
 - when you click **Approve plugins …** in the package's details on the **Installed** tab (click its row);
 - when you switch on one of its plugins on the **Plugins** tab.
 
@@ -55,6 +55,13 @@ The question shows the package's name and version and, for each of its plugins, 
 Click **Approve** to let them run. Plugins of the package that are on run at once; a new plugin is on. Its views then appear on **Set up a display**, and its blocks in the layout editor; displays that are open take them up within moments.
 
 **Withdraw approval** in the package's details stops all its plugins at once, without asking; approving them again asks again. The **State** of a package on the **Installed** tab says **Plugins not approved** while they wait.
+
+### Replacing a package
+
+When you upload a new version of a package whose plugins are approved, SlotPilot compares it with what you approved:
+
+- **Nothing more asked:** no new plugin, and no plugin asks for more rights than before. The approval stays, and a plugin that runs runs its new code at once. Each plugin's log says that the approval stayed.
+- **More asked:** a new plugin, or a plugin that asks for more rights than before. The approval is withdrawn, and none of the package's plugins runs until you approve them again. SlotPilot asks at once; the question marks each new plugin with **New** and each plugin that wants more with **Asks for more rights**. Click **Cancel** to approve them later.
 
 ## The Plugins tab
 
@@ -89,7 +96,7 @@ Every display gets the settings with the plugin, so do not put a password or any
 
 The log button of a row opens the plugin's log below the list. It shows, with the time:
 
-- when the plugin's package was uploaded and its plugins approved, when the plugin was switched on or off and its settings changed;
+- when the plugin's package was uploaded (with a new version, whether the approval stayed or was withdrawn) and its plugins approved, when the plugin was switched on or off and its settings changed;
 - errors of its code: when a view or block of the plugin fails on a page where an administrator is signed in, the error is written here, with the file and the line in the plugin where it happened.
 
 ![The log of the plugin Pit timer below the list of plugins: the lines of its upload and of its switching on, and an error of its view with the file and the line in the plugin where it happened.](../images/operations/plugin-log.png)

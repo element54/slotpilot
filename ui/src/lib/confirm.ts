@@ -3,7 +3,7 @@
 import { mount, unmount } from 'svelte';
 import ConfirmDialog from '../ConfirmDialog.svelte';
 import PluginApproval from '../PluginApproval.svelte';
-import type { Plugin } from './api';
+import type { ApprovalWithdrawn, Plugin } from './api';
 import { deleteQuestion } from './deleteQuestion';
 import type { MessageKey, Params } from './i18n';
 import { mayLeave } from './leaveGuard';
@@ -64,12 +64,14 @@ export function confirmLeaving(t: (key: MessageKey, params?: Params) => string):
 /** Asks before the plugins of the package `name` (`version`) are
  * approved, naming each of `plugins` with what it brings and the rights it
  * asks for, and that their code runs with the login of whoever looks at
- * it; true if the administrator approves them. */
+ * it, marking what a replaced package asks for beyond the approval it lost
+ * (`withdrawn`); true if the administrator approves them. */
 export function confirmApproval(
   t: (key: MessageKey, params?: Params) => string,
   language: string,
   { name, version }: { name: string; version: string | null },
   plugins: Plugin[],
+  withdrawn: ApprovalWithdrawn | null = null,
 ): Promise<boolean> {
   return new Promise((resolve) => {
     const dialog = mount(PluginApproval, {
@@ -80,6 +82,7 @@ export function confirmApproval(
         name,
         version,
         plugins,
+        withdrawn,
         onanswer: (yes: boolean) => {
           void unmount(dialog);
           resolve(yes);

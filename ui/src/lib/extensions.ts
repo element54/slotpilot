@@ -21,6 +21,7 @@ import {
   type Plugin,
   type ProblemDetails,
   type ThemeSummary,
+  type UploadedExtension,
 } from './api';
 import { STANDARD_THEME } from './appearance/state.svelte';
 import { isBuiltinDesign } from './certificates';
@@ -123,7 +124,8 @@ export function extensionErrorText(error: unknown, t: Translate): string {
 
 /** What an upload did: added a package, replaced one with the same id
  * (after asking), or kept the one there. */
-export type UploadOutcome = { kind: 'added' | 'replaced'; extension: Extension } | { kind: 'kept' };
+export type UploadOutcome =
+  { kind: 'added' | 'replaced'; extension: UploadedExtension } | { kind: 'kept' };
 
 /** Uploads the package `file`; if one with its id is there already,
  * replaces it only once `askReplace` says yes. Other refusals are thrown. */

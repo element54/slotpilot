@@ -1105,6 +1105,30 @@
         ],
         "type": "object"
       },
+      "ApprovalWithdrawn": {
+        "description": "Why the approval of a replaced package's plugins was withdrawn.",
+        "properties": {
+          "more_rights": {
+            "description": "The plugins approved before that ask for more rights now (a higher\nrole, an HTTP target not approved), by their ids.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "new_plugins": {
+            "description": "The plugins not approved before, by their ids `<package>/<part>`.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "new_plugins",
+          "more_rights"
+        ],
+        "type": "object"
+      },
       "Assignment": {
         "description": "Where a result is assigned.",
         "properties": {
@@ -10314,7 +10338,7 @@
         "type": "object"
       },
       "PluginRole": {
-        "description": "The rights a plugin asks for, as an API token has them.",
+        "description": "The rights a plugin asks for, as an API token has them, from the least\nto the most.",
         "enum": [
           "read",
           "race_control",
@@ -20147,6 +20171,23 @@
         ],
         "type": "string"
       },
+      "UploadedExtension": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Extension"
+          },
+          {
+            "properties": {
+              "approval_withdrawn": {
+                "$ref": "#/components/schemas/ApprovalWithdrawn",
+                "description": "Set when the package replaced one whose plugins were approved, and\nit brings a plugin not approved or one asks for more rights than\napproved: the approval was withdrawn, and its plugins do not run\nuntil an administrator approves the package again. Missing\notherwise: a replaced package with no new plugin and no more rights\n(new code only) keeps its approval."
+              }
+            },
+            "type": "object"
+          }
+        ],
+        "description": "An extension package as an upload took it, and whether the approval of\nits plugins was withdrawn."
+      },
       "UsbDevice": {
         "description": "The USB device behind a serial port, as its descriptors say (read\nwithout opening the port). It names the chip the port is on, which need\nnot be the board's own, so it never tells which OSRP device answers\nthere.",
         "properties": {
@@ -29946,7 +29987,7 @@
         "x-stability": "experimental"
       },
       "post": {
-        "description": "The request body is the package as a ZIP archive, at most 20 MiB: its\nfiles, maybe in one folder at the top. It is checked completely before\nit goes in; SVG images are stored with only their harmless parts. A\npackage with the same id is replaced only with `replace=true`; it keeps\nwhether its parts are on and its plugins approved, but is no longer one\nan editor made (its parts can then only be copied).\n\nRole: administrator.",
+        "description": "The request body is the package as a ZIP archive, at most 20 MiB: its\nfiles, maybe in one folder at the top. It is checked completely before\nit goes in; SVG images are stored with only their harmless parts. A\npackage with the same id is replaced only with `replace=true`; it keeps\nwhether its parts are on, but is no longer one an editor made (its\nparts can then only be copied). Its plugins stay approved if no plugin\nis new (by its id) and none asks for more rights than approved (a\nhigher role, an HTTP target not approved): new code only. Else the\napproval is withdrawn (`approval_withdrawn`), and the plugins do not run\nuntil an administrator approves the package again. Writes into the log\nof each of its plugins, with what became of the approval.\n\nRole: administrator.",
         "operationId": "uploadExtension",
         "parameters": [
           {
@@ -29970,7 +30011,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Extension"
+                  "$ref": "#/components/schemas/UploadedExtension"
                 }
               }
             },
@@ -30256,7 +30297,7 @@
     },
     "/api/extensions/{id}/approval": {
       "put": {
-        "description": "The plugins of a package are approved together, once: the\nadministrator's confirmation that their code may run in the browsers\nof the displays, with the login of whoever looks at them, which the UI\nasks for, saying so. A new package's plugins are not approved; each of\nthem is on, so all run once approved, and each can be switched off on\nits own (`PUT /api/extensions/{id}/parts/{part}/enabled`). The approval\nstays when the package is replaced by an upload, and it is forgotten\nwhen the package is deleted. Also a package with a problem, as far as\nits manifest can be read. Changes the revision of the views in the\nstatus and writes into the log of each of its plugins.\n\nRole: administrator.",
+        "description": "The plugins of a package are approved together, once: the\nadministrator's confirmation that their code may run in the browsers\nof the displays, with the login of whoever looks at them, which the UI\nasks for, saying so. A new package's plugins are not approved; each of\nthem is on, so all run once approved, and each can be switched off on\nits own (`PUT /api/extensions/{id}/parts/{part}/enabled`). The approval\nkeeps the plugins and the rights each asks for: it stays when the\npackage is replaced by an upload with no new plugin and no more rights,\nis withdrawn when the new version asks for more\n(`POST /api/extensions`), and is forgotten when the package is deleted.\nAlso a package with a problem, as far as its manifest can be read.\nChanges the revision of the views in the status and writes into the log\nof each of its plugins.\n\nRole: administrator.",
         "operationId": "setExtensionApproval",
         "parameters": [
           {

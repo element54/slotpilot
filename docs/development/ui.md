@@ -891,7 +891,7 @@ Without a build (as with `pnpm dev`) that part shows no list.
 
 The extensions page (`/extensions`, `ui/src/ExtensionsPage.svelte`) is for administrators (`manage_settings`): **Admin** → **Appearance & output** → **Extensions**. Its logic is in `ui/src/lib/extensions.ts`; the service's side is in [extensions.md](extensions.md#the-http-api).
 
-- **Upload** of a package as a ZIP (`FilePicker` in the toolbar of the Installed tab): `uploadPackage` sends it without `replace`, and on `extension_exists` asks (`confirmDialog`) before sending it again with `replace`. A package with plugins added or replaced is offered to be approved (`offerApproval`, see "Approving the plugins of a package" below); the notice says whether they run.
+- **Upload** of a package as a ZIP (`FilePicker` in the toolbar of the Installed tab): `uploadPackage` sends it without `replace`, and on `extension_exists` asks (`confirmDialog`) before sending it again with `replace`. A package with plugins added or replaced is offered to be approved (`offerApproval`, see "Approving the plugins of a package" below); the notice says whether they run, or that they wait because the new version asks for more (`approvalNotice`).
 - **Refusals** are readable: `extensionErrorText` adds to the code's text the reason (`extensions.reason.<reason>`, one text per reason the service names, `PROBLEM_REASONS`, which fails to compile when the API's list has one more), the file and the value, and for a refused choice the area. A reason this UI does not know shows the code's text alone, a problem in a list the service's English `detail`. The same texts (`problemText`) say why a listed package or theme is not loaded.
 - **Ids.** Every list names parts by `<package>/<part>`. Export and delete go by package and are on the Installed tab only, as does removing a part; the tabs of the kinds choose, edit, copy, make and switch parts. Editing is offered for parts of packages made with the editors (`own`), copying for every part without a problem.
 - **Packages of one's own.** Whatever makes a theme, a layout or a certificate design first asks where it goes: Save of a new one or a copy in an editor, the layouts tab's New, Copy and templates, and **Copy as own design**.
@@ -961,7 +961,7 @@ The Installed tab (texts `installed.*`) lists every package; its logic is in `ui
 The plugins of a package are approved together: one question names them all. `confirmApproval` (`lib/confirm.ts`) mounts `ui/src/PluginApproval.svelte` on the app's dialog. The question:
 
 - names the package with its name and version;
-- lists each plugin of it (`approvalItems`: its race views and blocks in the page's language and the rights it asks for, `plugins.role.<role>`);
+- lists each plugin of it (`approvalItems`: its race views and blocks in the page's language and the rights it asks for, `plugins.role.<role>`); after a replace that withdrew the approval it says so and marks each plugin the upload answer names (`approval_withdrawn`) as **New** or **Asks for more rights** (`change`);
 - says that those that are on run and each is switched on its tab;
 - warns that their code runs in the browser of every display and page that shows them, with the login of whoever is signed in there, so only trusted plugins should be approved (cancel has the focus).
 
@@ -969,7 +969,7 @@ The page asks it (`askApproval`, with the plugins of the package from `GET /api/
 
 - the Installed tab's details (**Approve plugins …**), which then sends `PUT /api/extensions/{id}/approval`;
 - the plugins tab, when a plugin of a package not approved is switched on (`letRun`: approves the package, then switches the plugin on if it is off; the package's other plugins that are on run as well, as the question named them);
-- after an upload (`offerApproval`): for a package with plugins that is not approved already (a replaced package keeps its approval) and has a plugin that can be used (`canSwitchOn`); a new plugin is on, so on yes they run.
+- after an upload (`offerApproval`): for a package with plugins that is not approved already and has a plugin that can be used (`canSwitchOn`); a new plugin is on, so on yes they run. A replaced package keeps its approval unless the new version brings a new plugin or asks for more rights; then the service withdrew it, and the question comes at once with `approval_withdrawn` to mark the plugins.
 
 ### The layouts tab
 

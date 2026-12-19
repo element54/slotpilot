@@ -34,9 +34,9 @@ use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use slotpilot_store::extensions::MAX_ARCHIVE_BYTES;
 use slotpilot_store::{
-    EXTENSION_API, ExtensionError, ExtensionInvalid, ExtensionKind, ExtensionReason, Extensions,
-    FileKind, ImageType, Package, PackageFile, PackageState, PackageTarget, RemovedPart, Role,
-    part_id,
+    ApprovalOnReplace, EXTENSION_API, ExtensionError, ExtensionInvalid, ExtensionKind,
+    ExtensionReason, Extensions, FileKind, ImageType, Package, PackageFile, PackageState,
+    PackageTarget, RemovedPart, Role, Withdrawn, part_id,
 };
 use utoipa::ToSchema;
 use utoipa::openapi::schema::{Object, ObjectBuilder, Type};
@@ -408,6 +408,77 @@ async fn list(
     .await
 }
 
+/// An extension package as an upload took it, and whether the approval of
+/// its plugins was withdrawn.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = UploadedExtension)]
+struct UploadedDto {
+    #[serde(flatten)]
+    extension: ExtensionEntry,
+    /// Set when the package replaced one whose plugins were approved, and
+    /// it brings a plugin not approved or one asks for more rights than
+    /// approved: the approval was withdrawn, and its plugins do not run
+    /// until an administrator approves the package again. Missing
+    /// otherwise: a replaced package with no new plugin and no more rights
+    /// (new code only) keeps its approval.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false, nullable = false)]
+    approval_withdrawn: Option<WithdrawnDto>,
+}
+
+/// Why the approval of a replaced package's plugins was withdrawn.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = ApprovalWithdrawn)]
+struct WithdrawnDto {
+    /// The plugins not approved before, by their ids `<package>/<part>`.
+    new_plugins: Vec<String>,
+    /// The plugins approved before that ask for more rights now (a higher
+    /// role, an HTTP target not approved), by their ids.
+    more_rights: Vec<String>,
+}
+
+impl From<&Withdrawn> for WithdrawnDto {
+    fn from(withdrawn: &Withdrawn) -> Self {
+        WithdrawnDto {
+            new_plugins: withdrawn.new_plugins.clone(),
+            more_rights: withdrawn
+                .more_rights
+                .iter()
+                .map(|(plugin, _)| plugin.clone())
+                .collect(),
+        }
+    }
+}
+
+/// Why the approval was withdrawn, for the plugins' logs: the new plugins
+/// and those that ask for more, with what more.
+fn withdrawn_why(withdrawn: &Withdrawn) -> String {
+    let mut why = Vec::new();
+    match withdrawn.new_plugins.as_slice() {
+        [] => {}
+        [plugin] => why.push(format!("new plugin: {plugin}")),
+        plugins => why.push(format!("new plugins: {}", plugins.join(", "))),
+    }
+    if !withdrawn.more_rights.is_empty() {
+        let more: Vec<String> = withdrawn
+            .more_rights
+            .iter()
+            .map(|(plugin, more)| {
+                let mut asks = Vec::new();
+                if let Some(role) = more.role {
+                    asks.push(format!("role {}", role.as_str()));
+                }
+                if !more.http.is_empty() {
+                    asks.push(format!("HTTP {}", more.http.join(", ")));
+                }
+                format!("{plugin} ({})", asks.join(", "))
+            })
+            .collect();
+        why.push(format!("more rights: {}", more.join(", ")));
+    }
+    why.join("; ")
+}
+
 #[derive(Debug, Deserialize)]
 struct UploadQuery {
     #[serde(default)]
@@ -420,8 +491,13 @@ struct UploadQuery {
 /// files, maybe in one folder at the top. It is checked completely before
 /// it goes in; SVG images are stored with only their harmless parts. A
 /// package with the same id is replaced only with `replace=true`; it keeps
-/// whether its parts are on and its plugins approved, but is no longer one
-/// an editor made (its parts can then only be copied).
+/// whether its parts are on, but is no longer one an editor made (its
+/// parts can then only be copied). Its plugins stay approved if no plugin
+/// is new (by its id) and none asks for more rights than approved (a
+/// higher role, an HTTP target not approved): new code only. Else the
+/// approval is withdrawn (`approval_withdrawn`), and the plugins do not run
+/// until an administrator approves the package again. Writes into the log
+/// of each of its plugins, with what became of the approval.
 ///
 /// Role: administrator.
 #[utoipa::path(
@@ -434,7 +510,7 @@ struct UploadQuery {
             description = "Whether a package with the same id is replaced")),
     request_body(description = "The package", content(("application/zip"))),
     responses(
-        (status = CREATED, description = "Taken", body = ExtensionEntry),
+        (status = CREATED, description = "Taken", body = UploadedDto),
         (status = BAD_REQUEST, description = "The upload broke off (`bad_request`), the \
                                               package breaks a rule (`extension_invalid`, with \
                                               `reason` and maybe `file` and `field`), or it \
@@ -451,7 +527,7 @@ async fn upload(
     headers: HeaderMap,
     Query(query): Query<UploadQuery>,
     body: Body,
-) -> ApiResult<(StatusCode, Json<ExtensionEntry>)> {
+) -> ApiResult<(StatusCode, Json<UploadedDto>)> {
     // Refuse early, before a large upload is read.
     admin(&state, &headers, |_| Ok(())).await?;
     let limit = state.max_upload_bytes;
@@ -474,17 +550,30 @@ async fn upload(
     }
     let entry = admin(&state, &headers, move |state| {
         let db = state.app.roster().db();
-        let package = state
+        let uploaded = state
             .extensions()
-            .import(&db, &archive, query.replace)
+            .upload(&db, &archive, query.replace)
             .map_err(refusal)?;
         state.app.themes_changed();
         state.app.views_changed();
+        let package = uploaded.package;
         let version = package.version.as_deref().unwrap_or("?");
-        let text = match &package.problem {
+        let mut text = match &package.problem {
             None => format!("version {version} uploaded"),
             Some(problem) => format!("version {version} uploaded with a problem: {problem}"),
         };
+        match &uploaded.approval {
+            None => {}
+            Some(ApprovalOnReplace::Kept) => {
+                text.push_str("; still approved: no new plugin and no more rights");
+            }
+            Some(ApprovalOnReplace::Withdrawn(withdrawn)) => {
+                text.push_str(&format!(
+                    "; approval withdrawn ({}): its plugins run once the package is approved again",
+                    withdrawn_why(withdrawn)
+                ));
+            }
+        }
         for plugin in package.parts_of(ExtensionKind::Plugin) {
             state.app.plugin_logs().write(
                 &part_id(&package.id, &plugin.id),
@@ -493,7 +582,14 @@ async fn upload(
             );
         }
         let kept = db.package_state(&package.id).map_err(internal)?;
-        Ok(ExtensionEntry::of(package, kept))
+        let approval_withdrawn = match &uploaded.approval {
+            Some(ApprovalOnReplace::Withdrawn(withdrawn)) => Some(WithdrawnDto::from(withdrawn)),
+            _ => None,
+        };
+        Ok(UploadedDto {
+            extension: ExtensionEntry::of(package, kept),
+            approval_withdrawn,
+        })
     })
     .await?;
     Ok((StatusCode::CREATED, Json(entry)))
@@ -773,10 +869,13 @@ struct ApprovalDto {
 /// asks for, saying so. A new package's plugins are not approved; each of
 /// them is on, so all run once approved, and each can be switched off on
 /// its own (`PUT /api/extensions/{id}/parts/{part}/enabled`). The approval
-/// stays when the package is replaced by an upload, and it is forgotten
-/// when the package is deleted. Also a package with a problem, as far as
-/// its manifest can be read. Changes the revision of the views in the
-/// status and writes into the log of each of its plugins.
+/// keeps the plugins and the rights each asks for: it stays when the
+/// package is replaced by an upload with no new plugin and no more rights,
+/// is withdrawn when the new version asks for more
+/// (`POST /api/extensions`), and is forgotten when the package is deleted.
+/// Also a package with a problem, as far as its manifest can be read.
+/// Changes the revision of the views in the status and writes into the log
+/// of each of its plugins.
 ///
 /// Role: administrator.
 #[utoipa::path(

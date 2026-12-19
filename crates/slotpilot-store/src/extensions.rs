@@ -53,7 +53,10 @@
 //! ([`crate::extension_state`]): a layout or a plugin can be switched off
 //! and on ([`Extensions::set_enabled`]), the plugins of a package are
 //! approved together ([`Extensions::set_plugins_approved`]), and deleting
-//! a package removes what is kept of it ([`Extensions::delete`]).
+//! a package removes what is kept of it ([`Extensions::delete`]). A
+//! package replaced by an upload keeps its plugins' approval only if it
+//! brings no new plugin and none asks for more rights than approved
+//! ([`Extensions::upload`], [`Withdrawn`]).
 //!
 //! The themes a user can choose ([`Extensions::themes`]) are the standard
 //! ([`STANDARD_THEME`], no package: the base itself), those built into the
@@ -87,10 +90,11 @@ use crate::backup::{STALE_AFTER, remove_left_behind};
 use crate::builtin_themes::{self, BuiltinTheme};
 use crate::certificate_file::{self, CertificateFile, Page};
 use crate::db::{Database, DbError};
+use crate::extension_state::ApprovedPlugins;
 use crate::layout_file::{self, LayoutFile};
 use crate::melodies::AudioType;
 use crate::photos::ImageType;
-use crate::plugin_file::{self, PluginFile};
+use crate::plugin_file::{self, MoreRights, PluginFile, PluginRights};
 use crate::theme::{self, FileUse, ThemeFile};
 use crate::zip_paths::safe_path;
 
@@ -776,6 +780,102 @@ impl Header {
             parts,
         }
     }
+}
+
+/// The rights each plugin of the manifest `manifest` asks for, by its id
+/// within the package, read leniently ([`PluginRights::peek`]), so that a
+/// package with a problem has them as far as its manifest can be read: of
+/// a plugin whose id is given twice, the first.
+pub fn plugin_rights(manifest: &Value) -> ApprovedPlugins {
+    let mut rights = ApprovedPlugins::new();
+    for plugin in manifest
+        .get(Kind::Plugin.list())
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let Some(id) = plugin
+            .get("id")
+            .and_then(Value::as_str)
+            .filter(|id| is_valid_id(id))
+        else {
+            continue;
+        };
+        rights
+            .entry(id.to_owned())
+            .or_insert_with(|| PluginRights::peek(plugin));
+    }
+    rights
+}
+
+/// Why a package replaced by an upload lost its plugins' approval: what it
+/// asks for beyond what was approved ([`Withdrawn::between`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Withdrawn {
+    /// The plugins not approved before, by their ids `<package>/<part>`.
+    pub new_plugins: Vec<String>,
+    /// The plugins approved before that ask for more rights now, by their
+    /// ids, with what more.
+    pub more_rights: Vec<(String, MoreRights)>,
+}
+
+impl Withdrawn {
+    /// What the plugins of the package `id`, asking for `asked`, ask for
+    /// beyond those `approved`; `None` if nothing, so that the approval
+    /// stays (a change of code only, or fewer plugins or rights).
+    pub fn between(
+        id: &str,
+        approved: &ApprovedPlugins,
+        asked: &ApprovedPlugins,
+    ) -> Option<Withdrawn> {
+        let mut withdrawn = Withdrawn {
+            new_plugins: Vec::new(),
+            more_rights: Vec::new(),
+        };
+        for (part, rights) in asked {
+            match approved.get(part) {
+                None => withdrawn.new_plugins.push(part_id(id, part)),
+                Some(before) => {
+                    if let Some(more) = rights.beyond(before) {
+                        withdrawn.more_rights.push((part_id(id, part), more));
+                    }
+                }
+            }
+        }
+        (!withdrawn.new_plugins.is_empty() || !withdrawn.more_rights.is_empty())
+            .then_some(withdrawn)
+    }
+}
+
+/// What became of the approval of the plugins of a package replaced by an
+/// upload whose plugins were approved ([`Uploaded::approval`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ApprovalOnReplace {
+    /// It stays: no plugin is new and none asks for more rights.
+    Kept,
+    /// It was taken back: the plugins do not run until an administrator
+    /// approves them again.
+    Withdrawn(Withdrawn),
+}
+
+/// A package uploaded ([`Extensions::upload`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Uploaded {
+    pub package: Package,
+    /// What became of its plugins' approval, for a package replaced whose
+    /// plugins were approved; `None` for any other.
+    pub approval: Option<ApprovalOnReplace>,
+}
+
+/// The manifest of the package in the folder `path` as JSON, read
+/// leniently: `None` if it cannot be read.
+fn manifest_value(path: &Path) -> Option<Value> {
+    let file = File::open(path.join(MANIFEST_FILE)).ok()?;
+    let mut text = String::new();
+    file.take(MAX_MANIFEST_BYTES)
+        .read_to_string(&mut text)
+        .ok()?;
+    serde_json::from_str(&text).ok()
 }
 
 /// Whether `id` has the form of a package's id: 1 to [`MAX_ID_CHARS`] of
@@ -2657,16 +2757,7 @@ impl Extensions {
                 .map(|metadata| metadata.len())
                 .sum();
         }
-        let header = File::open(path.join(MANIFEST_FILE))
-            .ok()
-            .and_then(|file| {
-                let mut text = String::new();
-                file.take(MAX_MANIFEST_BYTES)
-                    .read_to_string(&mut text)
-                    .ok()
-                    .map(|_| text)
-            })
-            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        let header = manifest_value(&path)
             .map(|value| Header::peek(&value))
             .unwrap_or_default();
         package.name = header.name;
@@ -2691,14 +2782,33 @@ impl Extensions {
     /// `replace`, else [`ExtensionError::Exists`]. Nothing changes unless
     /// the package keeps every rule; SVG images are stored with only their
     /// harmless parts. A package replaced keeps what `db` keeps of it
-    /// (whether its parts are on, whether its plugins are approved), but is
-    /// no longer one of the editors' own: its parts came from outside.
+    /// (whether its parts are on, and its plugins' approval unless they ask
+    /// for more: [`upload`](Self::upload)), but is no longer one of the
+    /// editors' own: its parts came from outside.
     pub fn import(
         &self,
         db: &Database,
         archive: &[u8],
         replace: bool,
     ) -> Result<Package, ExtensionError> {
+        Ok(self.upload(db, archive, replace)?.package)
+    }
+
+    /// Imports a package as [`import`](Self::import) does, telling what
+    /// became of its plugins' approval. A package replaced whose plugins
+    /// were approved keeps the approval if no plugin is new (by its id)
+    /// and none asks for more rights than approved (a higher role, an HTTP
+    /// target not approved): a change of its code only. Else the approval
+    /// is taken back ([`ApprovalOnReplace::Withdrawn`]), and its plugins do
+    /// not run until an administrator approves them again. An approval
+    /// kept by an older version, which names no plugins, counts for the
+    /// package as it was before the upload, and is kept so from then on.
+    pub fn upload(
+        &self,
+        db: &Database,
+        archive: &[u8],
+        replace: bool,
+    ) -> Result<Uploaded, ExtensionError> {
         self.import_with(db, archive, replace, |from, to| fs::rename(from, to))
     }
 
@@ -2708,7 +2818,7 @@ impl Extensions {
         archive: &[u8],
         replace: bool,
         rename: impl Fn(&Path, &Path) -> io::Result<()>,
-    ) -> Result<Package, ExtensionError> {
+    ) -> Result<Uploaded, ExtensionError> {
         if archive.len() as u64 > MAX_ARCHIVE_BYTES {
             return Err(ExtensionError::TooLarge);
         }
@@ -2745,6 +2855,9 @@ impl Extensions {
             )
         })?;
         let manifest = Manifest::from_json(&text).map_err(refused)?;
+        let asked = serde_json::from_str::<Value>(&text)
+            .map(|value| plugin_rights(&value))
+            .unwrap_or_default();
         let mut total = 0u64;
         for entry in &entries {
             let kind = file_kind_in(manifest.has_plugins(), &entry.path)
@@ -2797,6 +2910,17 @@ impl Extensions {
         if there && !replace {
             return Err(ExtensionError::Exists(id));
         }
+        // What was approved of the package there, before it goes.
+        let approved = if there && db.package_state(&id)?.approved {
+            Some(match db.approved_plugins(&id)? {
+                Some(approved) => approved,
+                None => manifest_value(&target)
+                    .map(|value| plugin_rights(&value))
+                    .unwrap_or_default(),
+            })
+        } else {
+            None
+        };
         let staged = staging.keep();
         self.forget(&id);
         let put = self.put_in(&staged, &target, &id, there, &rename);
@@ -2805,8 +2929,26 @@ impl Extensions {
             remove_folder(&staged);
             return Err(error.into());
         }
-        db.set_package_own(&id, false)?;
-        Ok(self.inspect(&id))
+        let approval = db.atomically(|db| -> Result<_, DbError> {
+            db.set_package_own(&id, false)?;
+            let Some(approved) = approved else {
+                return Ok(None);
+            };
+            Ok(Some(match Withdrawn::between(&id, &approved, &asked) {
+                None => {
+                    db.set_plugins_approved(&id, Some(&approved))?;
+                    ApprovalOnReplace::Kept
+                }
+                Some(withdrawn) => {
+                    db.set_plugins_approved(&id, None)?;
+                    ApprovalOnReplace::Withdrawn(withdrawn)
+                }
+            }))
+        })?;
+        Ok(Uploaded {
+            package: self.inspect(&id),
+            approval,
+        })
     }
 
     /// Moves `staged` to `target`; a package there is moved aside first and
@@ -2952,7 +3094,10 @@ impl Extensions {
     /// Approves the plugins of the package `id` or takes the approval back,
     /// keeping it in `db` ([`crate::extension_state`]): the
     /// administrator's confirmation that the code of all its plugins may
-    /// run in the browsers of the displays. A plugin runs only while its
+    /// run in the browsers of the displays. An approval keeps the plugins
+    /// and the rights each asks for ([`crate::extension_state`]), so that a
+    /// later version that asks for more needs a new one
+    /// ([`upload`](Self::upload)). A plugin runs only while its
     /// package's plugins are approved and it is on. Also a package with a
     /// problem, as far as its manifest can be read. A package without a
     /// plugin is [`ExtensionError::NotSwitchable`]; one not in the data
@@ -2968,7 +3113,13 @@ impl Extensions {
         if !package.has_plugins() {
             return Err(ExtensionError::NotSwitchable(id.to_owned()));
         }
-        db.set_plugins_approved(id, approved)?;
+        let path = self.package_folder(id)?;
+        let plugins = approved.then(|| {
+            manifest_value(&path)
+                .map(|value| plugin_rights(&value))
+                .unwrap_or_default()
+        });
+        db.set_plugins_approved(id, plugins.as_ref())?;
         Ok(package
             .parts_of(Kind::Plugin)
             .map(|part| part_id(id, &part.id))

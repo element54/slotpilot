@@ -98,8 +98,9 @@ const BLOCK_KEYS: [&str; 7] = [
     "name", "title", "note", "module", "size", "lanes", "settings",
 ];
 
-/// The rights a plugin asks for, as an API token has them.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize)]
+/// The rights a plugin asks for, as an API token has them, from the least
+/// to the most.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "openapi", schema(as = PluginRole))]
 #[serde(rename_all = "snake_case")]
@@ -257,6 +258,65 @@ pub struct PluginFile {
     /// The addresses it sends HTTP requests to: none in this version.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub http: Vec<HttpTarget>,
+}
+
+/// The rights a plugin asks for, as an administrator approves them with
+/// its package ([`crate::extension_state`]): its role and the addresses it
+/// sends HTTP requests to, as written. A later version of the package that
+/// asks for more ([`beyond`](Self::beyond)) needs a new approval.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct PluginRights {
+    pub role: Role,
+    pub http: Vec<String>,
+}
+
+/// What a plugin asks for beyond the rights approved
+/// ([`PluginRights::beyond`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MoreRights {
+    /// Its role, if higher than the one approved.
+    pub role: Option<Role>,
+    /// Its HTTP targets that were not approved.
+    pub http: Vec<String>,
+}
+
+impl PluginRights {
+    /// The rights the `plugin` of a manifest (or as they are kept) asks
+    /// for, read leniently, so that a plugin with a problem has them too:
+    /// no role is `read`, a role not known counts as the most
+    /// ([`Role::Admin`]); an HTTP target that is no text counts as its
+    /// JSON, and `http` that is no list as one target.
+    pub fn peek(plugin: &Value) -> PluginRights {
+        let role = match plugin.get("role") {
+            None => Role::default(),
+            Some(role) => role.as_str().and_then(Role::parse).unwrap_or(Role::Admin),
+        };
+        let text = |value: &Value| match value {
+            Value::String(text) => text.clone(),
+            other => other.to_string(),
+        };
+        let http = match plugin.get("http") {
+            None => Vec::new(),
+            Some(Value::Array(targets)) => targets.iter().map(text).collect(),
+            Some(other) => vec![text(other)],
+        };
+        PluginRights { role, http }
+    }
+
+    /// What these rights ask for beyond `approved`: a higher role, HTTP
+    /// targets it did not have; `None` if nothing.
+    pub fn beyond(&self, approved: &PluginRights) -> Option<MoreRights> {
+        let more = MoreRights {
+            role: (self.role > approved.role).then_some(self.role),
+            http: self
+                .http
+                .iter()
+                .filter(|target| !approved.http.contains(target))
+                .cloned()
+                .collect(),
+        };
+        (more.role.is_some() || !more.http.is_empty()).then_some(more)
+    }
 }
 
 /// Brings the `plugin` of a manifest written for an older `api` up to the

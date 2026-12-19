@@ -1580,8 +1580,13 @@ export interface paths {
      *     files, maybe in one folder at the top. It is checked completely before
      *     it goes in; SVG images are stored with only their harmless parts. A
      *     package with the same id is replaced only with `replace=true`; it keeps
-     *     whether its parts are on and its plugins approved, but is no longer one
-     *     an editor made (its parts can then only be copied).
+     *     whether its parts are on, but is no longer one an editor made (its
+     *     parts can then only be copied). Its plugins stay approved if no plugin
+     *     is new (by its id) and none asks for more rights than approved (a
+     *     higher role, an HTTP target not approved): new code only. Else the
+     *     approval is withdrawn (`approval_withdrawn`), and the plugins do not run
+     *     until an administrator approves the package again. Writes into the log
+     *     of each of its plugins, with what became of the approval.
      *
      *     Role: administrator.
      */
@@ -1634,10 +1639,13 @@ export interface paths {
      *     asks for, saying so. A new package's plugins are not approved; each of
      *     them is on, so all run once approved, and each can be switched off on
      *     its own (`PUT /api/extensions/{id}/parts/{part}/enabled`). The approval
-     *     stays when the package is replaced by an upload, and it is forgotten
-     *     when the package is deleted. Also a package with a problem, as far as
-     *     its manifest can be read. Changes the revision of the views in the
-     *     status and writes into the log of each of its plugins.
+     *     keeps the plugins and the rights each asks for: it stays when the
+     *     package is replaced by an upload with no new plugin and no more rights,
+     *     is withdrawn when the new version asks for more
+     *     (`POST /api/extensions`), and is forgotten when the package is deleted.
+     *     Also a package with a problem, as far as its manifest can be read.
+     *     Changes the revision of the views in the status and writes into the log
+     *     of each of its plugins.
      *
      *     Role: administrator.
      */
@@ -5109,6 +5117,16 @@ export interface components {
        *     different, not larger.
        */
       revision: number;
+    };
+    /** @description Why the approval of a replaced package's plugins was withdrawn. */
+    ApprovalWithdrawn: {
+      /**
+       * @description The plugins approved before that ask for more rights now (a higher
+       *     role, an HTTP target not approved), by their ids.
+       */
+      more_rights: string[];
+      /** @description The plugins not approved before, by their ids `<package>/<part>`. */
+      new_plugins: string[];
     };
     /** @description Where a result is assigned. */
     Assignment: {
@@ -9180,7 +9198,8 @@ export interface components {
       views: components['schemas']['PluginViewEntry'][];
     };
     /**
-     * @description The rights a plugin asks for, as an API token has them.
+     * @description The rights a plugin asks for, as an API token has them, from the least
+     *     to the most.
      * @enum {string}
      */
     PluginRole: 'read' | 'race_control' | 'admin';
@@ -12972,6 +12991,21 @@ export interface components {
      * @enum {string}
      */
     UpdateState: 'idle' | 'running' | 'confirming' | 'done' | 'failed';
+    /**
+     * @description An extension package as an upload took it, and whether the approval of
+     *     its plugins was withdrawn.
+     */
+    UploadedExtension: components['schemas']['Extension'] & {
+      /**
+       * @description Set when the package replaced one whose plugins were approved, and
+       *     it brings a plugin not approved or one asks for more rights than
+       *     approved: the approval was withdrawn, and its plugins do not run
+       *     until an administrator approves the package again. Missing
+       *     otherwise: a replaced package with no new plugin and no more rights
+       *     (new code only) keeps its approval.
+       */
+      approval_withdrawn?: components['schemas']['ApprovalWithdrawn'];
+    };
     /**
      * @description The USB device behind a serial port, as its descriptors say (read
      *     without opening the port). It names the chip the port is on, which need
@@ -18436,7 +18470,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Extension'];
+          'application/json': components['schemas']['UploadedExtension'];
         };
       };
       /** @description The upload broke off (`bad_request`), the package breaks a rule (`extension_invalid`, with `reason` and maybe `file` and `field`), or it holds parts of a kind this version does not know (`extension_kind_unsupported`) */

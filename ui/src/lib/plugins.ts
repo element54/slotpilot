@@ -6,12 +6,14 @@
 // page's language) and the rights it asks for, its settings as a form and
 // what saving them sends, a refusal of a value told at its field, the log as
 // it grows while it is open, letting a plugin run, and the offer to approve
-// the plugins of a package just uploaded. See docs/development/ui.md, "The
-// plugins tab".
+// the plugins of a package just uploaded (marking, after a replace that
+// withdrew the approval, what the new version asks for beyond it). See
+// docs/development/ui.md, "The plugins tab".
 
 import {
   ApiError,
   type Api,
+  type ApprovalWithdrawn,
   type Plugin,
   type Extension,
   type PluginLogEntry,
@@ -29,7 +31,7 @@ import {
   type FormValues,
   type ProblemCode,
 } from './form/described';
-import type { Translate } from './i18n';
+import type { MessageKey, Translate } from './i18n';
 import { canEditAt } from './layoutEditor';
 
 /** How often an open log asks for new entries, in ms. */
@@ -199,23 +201,41 @@ export function logPlace(entry: Pick<PluginLogEntry, 'file' | 'line' | 'column'>
   return `${entry.file}:${entry.line}:${entry.column}`;
 }
 
+/** What a plugin asks for beyond the approval its package lost when it
+ * was replaced: it is new, or it asks for more rights. */
+export type ApprovalChange = 'new' | 'more_rights';
+
 /** A plugin as the question before its package is approved names it:
- * its name, the titles of its views and blocks in `language`, and the
- * rights it asks for (`null` for one the service cannot read). */
+ * its name, the titles of its views and blocks in `language`, the rights
+ * it asks for (`null` for one the service cannot read) and what it asks
+ * for beyond a withdrawn approval (`null` for nothing, or none
+ * withdrawn). */
 export interface ApprovalItem {
   name: string;
   views: string[];
   blocks: string[];
   role: PluginRole | null;
+  change: ApprovalChange | null;
 }
 
 /** The plugins of a package as the question before it is approved names
- * them, in the order given. */
-export function approvalItems(plugins: readonly Plugin[], language: string): ApprovalItem[] {
+ * them, in the order given, marked by `withdrawn` (what the upload that
+ * withdrew the approval named). */
+export function approvalItems(
+  plugins: readonly Plugin[],
+  language: string,
+  withdrawn: ApprovalWithdrawn | null = null,
+): ApprovalItem[] {
+  const changeOf = (id: string): ApprovalChange | null => {
+    if (withdrawn?.new_plugins.includes(id)) return 'new';
+    if (withdrawn?.more_rights.includes(id)) return 'more_rights';
+    return null;
+  };
   return plugins.map((plugin) => ({
     name: plugin.name,
     ...brought(plugin, language),
     role: plugin.plugin?.role ?? null,
+    change: changeOf(plugin.id),
   }));
 }
 
@@ -245,11 +265,17 @@ export type SwitchOnOutcome = 'on' | 'off' | 'already' | 'unusable';
  * replaced: asks (`ask`, the question with every plugin of the package,
  * what it brings and the hint that its code runs with the login of whoever
  * looks) and approves them only on yes. A new plugin is on, so it then
- * runs. `null` for an upload that brought no plugin. */
+ * runs. A replaced package keeps its approval unless it asks for more;
+ * then the service withdrew it, and `ask` gets what it named, to mark the
+ * plugins. `null` for an upload that brought no plugin. */
 export async function offerApproval(
   api: Pick<Api, 'plugins' | 'setExtensionApproval'>,
   outcome: UploadOutcome,
-  ask: (extension: Extension, plugins: Plugin[]) => Promise<boolean>,
+  ask: (
+    extension: Extension,
+    plugins: Plugin[],
+    withdrawn: ApprovalWithdrawn | null,
+  ) => Promise<boolean>,
 ): Promise<SwitchOnOutcome | null> {
   if (outcome.kind === 'kept') return null;
   const { extension } = outcome;
@@ -257,7 +283,25 @@ export async function offerApproval(
   if (extension.plugins_approved) return 'already';
   const plugins = (await api.plugins()).filter((plugin) => plugin.package === extension.id);
   if (!plugins.some(canSwitchOn)) return 'unusable';
-  if (!(await ask(extension, plugins))) return 'off';
+  if (!(await ask(extension, plugins, extension.approval_withdrawn ?? null))) return 'off';
   await api.setExtensionApproval(extension.id, true);
   return 'on';
+}
+
+/** What the notice after an upload adds about the package's plugins:
+ * that they run, that they wait for approval, or that they wait because
+ * the new version asks for more than was approved (the service withdrew
+ * the approval); `null` for nothing to say. */
+export function approvalNotice(
+  outcome: UploadOutcome,
+  switched: SwitchOnOutcome | null,
+): MessageKey | null {
+  if (outcome.kind === 'kept') return null;
+  if (switched === 'on' || switched === 'already') return 'plugins.uploaded_on';
+  const withdrawn = outcome.extension.approval_withdrawn !== undefined;
+  if (withdrawn && (switched === 'off' || switched === 'unusable')) {
+    return 'plugins.uploaded_withdrawn';
+  }
+  if (switched === 'off') return 'plugins.uploaded_off';
+  return null;
 }

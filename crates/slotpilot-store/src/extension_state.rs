@@ -8,9 +8,12 @@
 //!   A row belongs to a part by its id and kind; one of another kind has
 //!   no effect on it, and is replaced once the part is switched.
 //! - **of a package** (by its id, of the kind `package`,
-//!   [`PackageState`]): whether its plugins are approved (`enabled`) and
-//!   whether an editor made it (`data.own`). A package without a row is
-//!   neither.
+//!   [`PackageState`]): whether its plugins are approved (`enabled`), the
+//!   plugins approved with the rights each asked for then
+//!   (`data.approved_plugins`, [`ApprovedPlugins`]), and whether an editor
+//!   made it (`data.own`). A package without a row is neither. An approval
+//!   kept by an older version names no plugins; it counts for the package
+//!   as it is when it is next replaced ([`crate::Extensions::upload`]).
 //!
 //! The rows are removed only when their package is deleted through the
 //! service ([`crate::Extensions::delete`]), or a part's when the part is
@@ -28,12 +31,20 @@ use serde_json::{Map, Value};
 
 use crate::db::{Database, DbError};
 use crate::extensions::{Kind, split_part_id};
+use crate::plugin_file::PluginRights;
 
 /// The kind of the row of a package.
 const PACKAGE: &str = "package";
 
 /// The key of `data` that marks a package an editor made.
 const OWN: &str = "own";
+
+/// The key of `data` that holds the plugins approved.
+const APPROVED_PLUGINS: &str = "approved_plugins";
+
+/// The plugins of a package an administrator approved, by their ids within
+/// the package, each with the rights it asked for then.
+pub type ApprovedPlugins = BTreeMap<String, PluginRights>;
 
 /// What is kept of one part.
 #[derive(Debug, Clone, PartialEq)]
@@ -247,9 +258,9 @@ impl Database {
         Ok(())
     }
 
-    /// Writes what is kept of the package `id`.
-    fn put_package_state(&self, id: &str, state: PackageState) -> Result<(), DbError> {
-        let mut data = self
+    /// The data of the row of the package `id`; empty without one.
+    fn package_data(&self, id: &str) -> Result<Map<String, Value>, DbError> {
+        Ok(self
             .conn()
             .query_row(
                 "SELECT data FROM extension_state WHERE id = ?1 AND kind = ?2",
@@ -258,7 +269,16 @@ impl Database {
             )
             .optional()?
             .map(|data| data_of(&data))
-            .unwrap_or_default();
+            .unwrap_or_default())
+    }
+
+    /// Writes what is kept of the package `id`, with `data`.
+    fn put_package_state(
+        &self,
+        id: &str,
+        state: PackageState,
+        mut data: Map<String, Value>,
+    ) -> Result<(), DbError> {
         data.insert(OWN.to_owned(), Value::Bool(state.own));
         self.conn().execute(
             "INSERT INTO extension_state (id, kind, enabled, data) VALUES (?1, ?2, ?3, ?4)
@@ -269,13 +289,52 @@ impl Database {
         Ok(())
     }
 
-    /// Keeps whether the plugins of the package `id` are approved. Whether
+    /// The plugins approved of the package `id`, with the rights each
+    /// asked for then; `None` if its plugins are not approved, or approved
+    /// by an older version that kept no plugins (or kept them
+    /// unreadably).
+    pub fn approved_plugins(&self, id: &str) -> Result<Option<ApprovedPlugins>, DbError> {
+        if !self.package_state(id)?.approved {
+            return Ok(None);
+        }
+        let data = self.package_data(id)?;
+        let Some(Value::Object(plugins)) = data.get(APPROVED_PLUGINS) else {
+            return Ok(None);
+        };
+        Ok(Some(
+            plugins
+                .iter()
+                .map(|(part, rights)| (part.clone(), PluginRights::peek(rights)))
+                .collect(),
+        ))
+    }
+
+    /// Approves the plugins `approved` of the package `id`, keeping the
+    /// rights each asks for, or takes the approval back (`None`). Whether
     /// the package is there and holds plugins is the caller's affair
     /// ([`crate::Extensions::set_plugins_approved`]).
-    pub(crate) fn set_plugins_approved(&self, id: &str, approved: bool) -> Result<(), DbError> {
+    pub(crate) fn set_plugins_approved(
+        &self,
+        id: &str,
+        approved: Option<&ApprovedPlugins>,
+    ) -> Result<(), DbError> {
         self.atomically(|db| {
             let state = db.package_state(id)?;
-            db.put_package_state(id, PackageState { approved, ..state })
+            let mut data = db.package_data(id)?;
+            match approved {
+                Some(plugins) => {
+                    let plugins = serde_json::to_value(plugins).expect("rights are JSON");
+                    data.insert(APPROVED_PLUGINS.to_owned(), plugins);
+                }
+                None => {
+                    data.remove(APPROVED_PLUGINS);
+                }
+            }
+            let state = PackageState {
+                approved: approved.is_some(),
+                ..state
+            };
+            db.put_package_state(id, state, data)
         })
     }
 
@@ -287,7 +346,8 @@ impl Database {
             if state.own == own {
                 return Ok(());
             }
-            db.put_package_state(id, PackageState { own, ..state })
+            let data = db.package_data(id)?;
+            db.put_package_state(id, PackageState { own, ..state }, data)
         })
     }
 
@@ -345,9 +405,17 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::plugin_file::Role;
 
     fn db() -> Database {
         Database::open_in_memory().unwrap()
+    }
+
+    /// Approves the plugins of the package `id`, a plugin `wind` that
+    /// reads.
+    fn approve(db: &Database, id: &str) {
+        let plugins = ApprovedPlugins::from([("wind".to_owned(), PluginRights::default())]);
+        db.set_plugins_approved(id, Some(&plugins)).unwrap();
     }
 
     /// A row as a later kind may write it, with data of its own.
@@ -402,7 +470,7 @@ mod tests {
     #[test]
     fn a_plugin_runs_while_it_is_on_and_its_package_approved() {
         let db = db();
-        db.set_plugins_approved("club", true).unwrap();
+        approve(&db, "club");
         assert!(db.plugin_runs("club/wind").unwrap());
         assert!(db.extension_states().unwrap().plugin_runs("club/rain"));
         db.set_extension_enabled("club/wind", Kind::Plugin, false)
@@ -411,7 +479,7 @@ mod tests {
         assert!(db.plugin_runs("club/rain").unwrap());
         // Another package's approval is its own.
         assert!(!db.plugin_runs("other/wind").unwrap());
-        db.set_plugins_approved("club", false).unwrap();
+        db.set_plugins_approved("club", None).unwrap();
         let states = db.extension_states().unwrap();
         assert!(!states.plugin_runs("club/rain"));
         assert_eq!(states.package("club"), PackageState::default());
@@ -423,7 +491,7 @@ mod tests {
     fn approval_and_own_are_kept_apart() {
         let db = db();
         db.set_package_own("club", true).unwrap();
-        db.set_plugins_approved("club", true).unwrap();
+        approve(&db, "club");
         assert_eq!(
             db.package_state("club").unwrap(),
             PackageState {
@@ -457,7 +525,7 @@ mod tests {
     #[test]
     fn rows_of_parts_and_of_packages_do_not_meet() {
         let db = db();
-        db.set_plugins_approved("club", true).unwrap();
+        approve(&db, "club");
         assert_eq!(db.extension_state("club").unwrap(), None);
         let states = db.extension_states().unwrap();
         assert_eq!(states.len(), 0);
@@ -521,14 +589,14 @@ mod tests {
     #[test]
     fn forgetting_removes_the_rows_of_the_package_and_its_parts_only() {
         let db = db();
-        db.set_plugins_approved("a", true).unwrap();
+        approve(&db, "a");
         db.set_extension_enabled("a/tv", Kind::Layout, false)
             .unwrap();
         db.set_extension_enabled("a/wind", Kind::Plugin, false)
             .unwrap();
         db.set_extension_enabled("ab/tv", Kind::Layout, false)
             .unwrap();
-        db.set_plugins_approved("ab", true).unwrap();
+        approve(&db, "ab");
         db.forget_extension_state("a").unwrap();
         db.forget_extension_state("nobody").unwrap();
         let states = db.extension_states().unwrap();
@@ -598,5 +666,93 @@ mod tests {
                 own: false
             }
         );
+    }
+
+    #[test]
+    fn an_approval_keeps_what_was_approved_and_taking_it_back_forgets_it() {
+        let db = db();
+        db.set_package_own("club", true).unwrap();
+        assert_eq!(db.approved_plugins("club").unwrap(), None);
+        let plugins = ApprovedPlugins::from([
+            ("wind".to_owned(), PluginRights::default()),
+            (
+                "lamp".to_owned(),
+                PluginRights {
+                    role: Role::RaceControl,
+                    http: vec!["http://{lamp}/state".into()],
+                },
+            ),
+        ]);
+        db.set_plugins_approved("club", Some(&plugins)).unwrap();
+        assert_eq!(db.approved_plugins("club").unwrap(), Some(plugins.clone()));
+        assert_eq!(
+            db.package_state("club").unwrap(),
+            PackageState {
+                approved: true,
+                own: true
+            }
+        );
+        let data: String = db
+            .conn()
+            .query_row(
+                "SELECT data FROM extension_state WHERE id = 'club'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            serde_json::from_str::<Value>(&data).unwrap(),
+            json!({
+                "own": true,
+                "approved_plugins": {
+                    "lamp": {"role": "race_control", "http": ["http://{lamp}/state"]},
+                    "wind": {"role": "read", "http": []}
+                }
+            })
+        );
+        // Being own again keeps them.
+        db.set_package_own("club", false).unwrap();
+        assert_eq!(db.approved_plugins("club").unwrap(), Some(plugins));
+        db.set_plugins_approved("club", None).unwrap();
+        assert_eq!(db.approved_plugins("club").unwrap(), None);
+        assert!(!db.package_state("club").unwrap().approved);
+    }
+
+    #[test]
+    fn an_approval_kept_before_names_no_plugins() {
+        let db = db();
+        // As an older version kept an approval.
+        put_row(&db, "club", "package", true, r#"{"own":false}"#);
+        assert!(db.package_state("club").unwrap().approved);
+        assert_eq!(db.approved_plugins("club").unwrap(), None);
+        // Unreadable ones count as none; a role not known as the most.
+        put_row(&db, "other", "package", true, r#"{"approved_plugins":[1]}"#);
+        assert_eq!(db.approved_plugins("other").unwrap(), None);
+        put_row(
+            &db,
+            "third",
+            "package",
+            true,
+            r#"{"approved_plugins":{"wind":{"role":"boss"}}}"#,
+        );
+        assert_eq!(
+            db.approved_plugins("third").unwrap(),
+            Some(ApprovedPlugins::from([(
+                "wind".to_owned(),
+                PluginRights {
+                    role: Role::Admin,
+                    http: vec![]
+                }
+            )]))
+        );
+        // Not approved: none.
+        put_row(
+            &db,
+            "fourth",
+            "package",
+            false,
+            r#"{"approved_plugins":{"wind":{}}}"#,
+        );
+        assert_eq!(db.approved_plugins("fourth").unwrap(), None);
     }
 }
