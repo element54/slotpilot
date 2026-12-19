@@ -191,10 +191,54 @@ describe('the layout of the cockpit in columns', () => {
   });
 });
 
+describe('the layout of the sport dials', () => {
+  const sport = builtinLayout('sport')!;
+
+  it('is a layout without problems, of blocks built in, as the service would keep it', () => {
+    expect(layoutProblems(sport.layout)).toEqual([]);
+    expect(readLayout(sport.layout)).toEqual(sport.layout);
+    for (const { variant } of presentVariants(sport.layout)) {
+      for (const block of variant.blocks) {
+        expect(blockEntry(block.block), block.block).toMatchObject({ kind: 'builtin' });
+      }
+    }
+  });
+
+  it("is drawn as the stack of its head and its dials in the view's old root", () => {
+    expect(sport.arrangement).toBe('stack');
+    expect(sport.root).toBe('sport');
+    expect(presentVariants(sport.layout).map(({ name }) => name)).toEqual(['wide']);
+    for (const area of [
+      { width: 1920, height: 1080 },
+      { width: 1080, height: 1920 },
+      { width: 390, height: 844 },
+    ]) {
+      const drawing = layoutDrawing(sport, area);
+      expect(drawing.arrangement).toBe('stack');
+      expect(drawing.root).toBe('sport');
+      expect(drawing.cells.map((cell) => cell.block.block)).toEqual([
+        'sport-header',
+        'sport-dials',
+      ]);
+    }
+  });
+
+  it("is copied as a grid of the view's measures: the head its height, the dials the rest", () => {
+    const wide = layoutToCopy(sport).variants.wide;
+    expect(wide).toMatchObject({ columns: 12, rows: 12, padding: [28, 40], gap: 20 });
+    expect(wide.fit_rows).toEqual([0]);
+    expect(wide.fit_columns).toEqual([]);
+    expect(wide.blocks).toEqual([
+      { block: 'sport-header', x: 0, y: 0, w: 12, h: 1 },
+      { block: 'sport-dials', x: 0, y: 1, w: 12, h: 11 },
+    ]);
+  });
+});
+
 describe('the views built in', () => {
-  it('are made of blocks: so far the TV big screen, the timing tower, the driver cockpit and the cockpit in columns', () => {
+  it('are made of blocks: so far the TV big screen, the timing tower, the driver cockpit, the cockpit in columns and the sport dials', () => {
     const made = builtinViewNames.filter((name) => builtinLayout(name) !== null);
-    expect(made).toEqual(['tv', 'tower', 'cockpit', 'columns']);
+    expect(made).toEqual(['tv', 'tower', 'cockpit', 'columns', 'sport']);
   });
 });
 

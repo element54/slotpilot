@@ -1725,6 +1725,12 @@ const en: Record<keyof typeof de, Message> = {
   'blocks.track_power.title': 'Track power',
   'blocks.track_power.note':
     'A bar with the track power (on or off) and the state of the run, as below the columns of the driver cockpit in columns.',
+  'blocks.sport_header.title': 'Head of the sports gauges',
+  'blocks.sport_header.note':
+    'The logos and the session, the weather, the state (while the run is not running) and the race clock, a little smaller than on the TV big screen, as at the top of the sports gauges.',
+  'blocks.sport_dials.title': 'Sports gauges',
+  'blocks.sport_dials.note':
+    'A card per lane the display shows with a large dial of the last lap time (the best marked), the fuel gauge and the lap count on flip digits, as on the sports gauges; all dials on one scale.',
   'blocks.clock.title': 'Race clock',
   'blocks.clock.note':
     'The time left where the run has a time limit, else the time driven so far, with a bar of the time done.',

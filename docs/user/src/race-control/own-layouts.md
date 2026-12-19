@@ -89,7 +89,7 @@ After saving, every display that shows the layout takes the change at once.
 
 ## Copying a race view of SlotPilot
 
-The **Layouts** tab lists under **Views to copy** the race views that come with SlotPilot and are made of blocks, so far the **TV big screen**, the **Timing tower**, the **Driver cockpit** and **Driver cockpit: columns**. **Copy as own layout** makes a layout of your own from one and opens the editor: a good start if you only want to add a logo or a sponsor, or leave something out.
+The **Layouts** tab lists under **Views to copy** the race views that come with SlotPilot and are made of blocks, so far the **TV big screen**, the **Timing tower**, the **Driver cockpit**, **Driver cockpit: columns** and **Analog: sports gauges**. **Copy as own layout** makes a layout of your own from one and opens the editor: a good start if you only want to add a logo or a sponsor, or leave something out.
 
 The copy is drawn on its grid, like any layout. It looks like the race view it was copied from, though not to the pixel: a copy of the timing tower is a little smaller than the tower and may leave out the interval column sooner, and the margin of a copy of either driver cockpit differs a little on screens of another shape than 16:9.
 
@@ -147,6 +147,8 @@ Each block fills the rectangle of cells the layout gives it and sizes its conten
 | `cockpit-cards` | The cards of the driver cockpit, one per lane the display shows, side by side and in rows as they fit: the lane, the driver, the lap and the place on top, the last lap in large digits with the difference to the driver's own best, the latest laps, the tank, the gap to the car ahead and the track power. With **Ghost lap** on, the ghost bar under the last lap. | none |
 | `cockpit-columns` | The columns of **Driver cockpit: columns**, one per lane the display shows, side by side (in two rows from nine lanes): the lane, the place, the driver and the lap on top, the last lap with the difference to the driver's own best, the latest laps newest first, the tank and the gap to the car ahead. With **Ghost lap** on, the ghost bar under the last lap. | none |
 | `track-power` | The bar below the columns of **Driver cockpit: columns**: whether the track has power and the state of the run. | none |
+| `sport-header` | The head of **Analog: sports gauges**: as the head of the TV big screen, a little smaller, the state only while the race is not running. | none |
+| `sport-dials` | The cards of **Analog: sports gauges**, one per lane the display shows, side by side and in rows as they fit: a large dial of the last lap time with the best lap marked, all dials on one scale, the fuel gauge and the lap count on flip digits, with the best lap and the gap below. | none |
 
 ### Blocks of times and analysis
 

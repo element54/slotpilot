@@ -26,7 +26,6 @@ import ChaosView from './ChaosView.svelte';
 import ChronoView from './ChronoView.svelte';
 import LayoutView from './LayoutView.svelte';
 import PhoneView from './PhoneView.svelte';
-import SportView from './SportView.svelte';
 import VintageView from './VintageView.svelte';
 
 /** A built-in view as a module: it mounts with what only built-in views
@@ -69,7 +68,7 @@ export function builtinModules(svelte?: SvelteMounting): ReadonlyMap<ViewId, Bui
     tower: madeOfBlocks('tower'),
     cockpit: madeOfBlocks('cockpit'),
     columns: madeOfBlocks('columns'),
-    sport: svelteView(SportView, (view) => getters(withTrackLogo(view)), svelte),
+    sport: madeOfBlocks('sport'),
     chrono: svelteView(ChronoView, (view) => getters(withTrackLogo(view)), svelte),
     vintage: svelteView(VintageView, (view) => getters(withTrackLogo(view)), svelte),
     // Chaos for everyone, pause and resume for race control, and the

@@ -1,22 +1,20 @@
 <script lang="ts">
-  // The analog view with sports gauges: per lane a large dial whose needle
-  // shows the last lap time (the personal best marked, good and slow laps
-  // as coloured bands), a fuel gauge and the lap count on flip digits.
-  // Sizes follow the 1600 × 900 draft; the cards scale with their own size,
-  // so that 1 to 16 lanes fit: beside the dial in a wide card, in the corners
-  // below it in one about as high as wide, in a row below it in a tall one.
-  // All dials share one scale, so that their needles compare.
-  import Logo from '../Logo.svelte';
-  import TrackLogo from '../TrackLogo.svelte';
-  import WeatherBanner from '../WeatherBanner.svelte';
-  import { formatLapTime } from '../lib/format';
-  import { laneName } from '../lib/lanes';
-  import type { ViewProps } from '../lib/views/props';
-  import { sessionTitle } from '../lib/session';
-  import { clockText, raceClock } from '../lib/views/clock';
-  import { lapTarget } from '../lib/views/cockpit';
-  import { arcPath, dialPoint, ticksPath } from '../lib/views/dial';
-  import { gridColumns } from '../lib/views/layout';
+  // The dials of the sport dials: per lane a large dial whose needle shows
+  // the last lap time (the personal best marked, good and slow laps as
+  // coloured bands), a fuel gauge and the lap count on flip digits, in a
+  // grid that takes the room left in its field. Sizes follow the
+  // 1600 × 900 draft; the cards scale with their own size, so that 1 to
+  // 16 lanes fit: beside the dial in a wide card, in the corners below it
+  // in one about as high as wide, in a row below it in a tall one. All
+  // dials share one scale, so that their needles compare. The block
+  // `sport-dials`, the second part of the sport dials; their head is
+  // `sport-header` (SportHeader.svelte).
+  import { formatLapTime } from '../../lib/format';
+  import { laneName } from '../../lib/lanes';
+  import type { ViewProps } from '../../lib/views/props';
+  import { lapTarget } from '../../lib/views/cockpit';
+  import { arcPath, dialPoint, ticksPath } from '../../lib/views/dial';
+  import { gridColumns } from '../../lib/views/layout';
   import {
     DIAL_END,
     DIAL_START,
@@ -29,21 +27,21 @@
     scaleLabels,
     slowBand,
     type Band,
-  } from '../lib/views/sport';
-  import { laneViewName } from '../lib/views/names';
-  import { formatSpeed, lapSpeeds } from '../lib/views/speed';
-  import { fastestLap, raceGapText, viewRows } from '../lib/views/standings';
-  import DriverName from './DriverName.svelte';
-  import FinishMark from './FinishMark.svelte';
-  import LaneStartMark from './LaneStartMark.svelte';
-  import { raceMark } from '../lib/knockout';
-  import { laneStart } from '../lib/startLights';
+  } from '../../lib/views/sport';
+  import { laneViewName } from '../../lib/views/names';
+  import { formatSpeed, lapSpeeds } from '../../lib/views/speed';
+  import { fastestLap, raceGapText, viewRows } from '../../lib/views/standings';
+  import DriverName from '../DriverName.svelte';
+  import FinishMark from '../FinishMark.svelte';
+  import LaneStartMark from '../LaneStartMark.svelte';
+  import { raceMark } from '../../lib/knockout';
+  import { laneStart } from '../../lib/startLights';
 
-  let { snapshot, lanes, speed, trackLogo = null, t }: ViewProps = $props();
+  let { snapshot, lanes, speed, t }: Pick<ViewProps, 'snapshot' | 'lanes' | 'speed' | 't'> =
+    $props();
 
   const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
   const row = (lane: number) => rows.find((entry) => entry.lane === lane);
-  const clock = $derived(raceClock(snapshot));
   const target = $derived(
     lapTarget(snapshot.kind, snapshot.mode, snapshot.qualifying.length, snapshot.knockout),
   );
@@ -74,174 +72,136 @@
   const fuelTicks = ticksPath(FX, FY, 84, 96, -90, 90, 4);
 </script>
 
-<div class="sport">
-  <header class="view-head">
-    <div class="title">
-      <Logo height="calc(44 * var(--v))" />
-      <TrackLogo src={trackLogo} name={snapshot.track.name} height="calc(44 * var(--v))" />
-      <div class="session">
-        {sessionTitle(snapshot, t)}
-      </div>
-    </div>
-    <div class="title">
-      <WeatherBanner weather={snapshot.weather} {t} />
-      {#if snapshot.state !== 'running'}
-        <div class="state-badge" class:paused={snapshot.state === 'paused'}>
-          {t(`status.${snapshot.state}`)}
-        </div>
-      {/if}
-      <div class="clock mono">
-        {clockText(clock)}
-      </div>
-    </div>
-  </header>
-
-  <div class="cards" style:--columns={columns}>
-    {#each lanes as lane (lane)}
-      {@const entry = row(lane)}
-      {@const info = snapshot.track.lanes[lane]}
-      {@const best = entry?.best_lap_ms ?? null}
-      {@const fuel = entry?.fuel ?? null}
-      {@const last = formatLapTime(entry?.last_lap_ms ?? null)}
-      {@const digits = lapDigits(entry?.laps ?? 0, target)}
-      {@const speeds = lapSpeeds(snapshot, lane, entry, speed)}
-      {@const start = laneStart(snapshot, lane)}
-      <div class="slot">
-        <section class="card" style:--lane-color={info.color}>
-          {#if entry && raceMark(entry)}<div class="finish">
-              <FinishMark mark={raceMark(entry) ?? undefined} {t} />
-            </div>{:else if start}<div class="finish">
-              <LaneStartMark {start} {t} />
-            </div>{/if}
-          <div class="top">
-            <div class="who">
-              <span class="swatch"></span>
-              <span class="name"><DriverName name={laneViewName(snapshot, lane, t)} /></span>
-              {#if info.driver}
-                <span class="lane">{laneName(snapshot.track.lanes, lane, t)}</span>
-              {/if}
-            </div>
-            {#if ranked && entry}
-              <span class="position mono" class:leader={entry.position === 1}>
-                P{entry.position}
-              </span>
+<div class="cards" style:--columns={columns}>
+  {#each lanes as lane (lane)}
+    {@const entry = row(lane)}
+    {@const info = snapshot.track.lanes[lane]}
+    {@const best = entry?.best_lap_ms ?? null}
+    {@const fuel = entry?.fuel ?? null}
+    {@const last = formatLapTime(entry?.last_lap_ms ?? null)}
+    {@const digits = lapDigits(entry?.laps ?? 0, target)}
+    {@const speeds = lapSpeeds(snapshot, lane, entry, speed)}
+    {@const start = laneStart(snapshot, lane)}
+    <div class="slot">
+      <section class="card" style:--lane-color={info.color}>
+        {#if entry && raceMark(entry)}<div class="finish">
+            <FinishMark mark={raceMark(entry) ?? undefined} {t} />
+          </div>{:else if start}<div class="finish">
+            <LaneStartMark {start} {t} />
+          </div>{/if}
+        <div class="top">
+          <div class="who">
+            <span class="swatch"></span>
+            <span class="name"><DriverName name={laneViewName(snapshot, lane, t)} /></span>
+            {#if info.driver}
+              <span class="lane">{laneName(snapshot.track.lanes, lane, t)}</span>
             {/if}
           </div>
+          {#if ranked && entry}
+            <span class="position mono" class:leader={entry.position === 1}>
+              P{entry.position}
+            </span>
+          {/if}
+        </div>
 
-          <div class="instruments">
-            <svg class="dial" viewBox="0 0 460 460" role="img" aria-label={t('view.last_lap')}>
-              <circle class="face" cx={C} cy={C} r="224" />
-              <path class="good" d={bandPath(goodBand(best))} />
-              <path class="bad" d={bandPath(slowBand(best, scale))} />
-              <path class="minor" d={minorTicks} />
-              <path class="major" d={majorTicks} />
-              {#each labels as label (label.text)}
-                <text class="scale mono" x={label.x} y={label.y}>{label.text}</text>
-              {/each}
-              <text class="caption" x={C} y="322">{t('sport.lap_time')}</text>
-              <text class="readout mono" x={C} y="380" font-size={readoutSize(last)}>{last}</text>
-              {#if speeds}
-                <text class="speed mono" x={C} y="426">
-                  {formatSpeed(speeds.last)}
-                  {t('view.kmh')}
-                </text>
-              {/if}
-              {#if best !== null}
-                <line
-                  class="best-mark"
-                  x1={C}
-                  y1={C - 178}
-                  x2={C}
-                  y2={C - 212}
-                  style:transform="rotate({lapAngle(best, scale)}deg)"
-                />
-              {/if}
+        <div class="instruments">
+          <svg class="dial" viewBox="0 0 460 460" role="img" aria-label={t('view.last_lap')}>
+            <circle class="face" cx={C} cy={C} r="224" />
+            <path class="good" d={bandPath(goodBand(best))} />
+            <path class="bad" d={bandPath(slowBand(best, scale))} />
+            <path class="minor" d={minorTicks} />
+            <path class="major" d={majorTicks} />
+            {#each labels as label (label.text)}
+              <text class="scale mono" x={label.x} y={label.y}>{label.text}</text>
+            {/each}
+            <text class="caption" x={C} y="322">{t('sport.lap_time')}</text>
+            <text class="readout mono" x={C} y="380" font-size={readoutSize(last)}>{last}</text>
+            {#if speeds}
+              <text class="speed mono" x={C} y="426">
+                {formatSpeed(speeds.last)}
+                {t('view.kmh')}
+              </text>
+            {/if}
+            {#if best !== null}
               <line
-                class="needle"
+                class="best-mark"
                 x1={C}
-                y1={C}
+                y1={C - 178}
                 x2={C}
-                y2={C - 190}
-                style:transform="rotate({lapAngle(entry?.last_lap_ms ?? null, scale)}deg)"
+                y2={C - 212}
+                style:transform="rotate({lapAngle(best, scale)}deg)"
               />
-              <circle class="hub" cx={C} cy={C} r="22" />
-            </svg>
+            {/if}
+            <line
+              class="needle"
+              x1={C}
+              y1={C}
+              x2={C}
+              y2={C - 190}
+              style:transform="rotate({lapAngle(entry?.last_lap_ms ?? null, scale)}deg)"
+            />
+            <circle class="hub" cx={C} cy={C} r="22" />
+          </svg>
 
-            <div class="side">
-              {#if fuel}
-                <svg
-                  class="tank"
-                  class:refuelling={fuel.refuelling}
-                  viewBox="0 -14 230 164"
-                  role="meter"
-                  aria-valuemin="0"
-                  aria-valuemax="100"
-                  aria-valuenow={fuel.percent}
-                  aria-label={t('sport.fuel')}
-                >
-                  <text class="caption" x={FX} y="0">{t('sport.fuel')}</text>
-                  <path class="track" d={fuelArc} />
-                  <path class="reserve" d={arcPath(FX, FY, 100, -90, fuelAngle(fuel.low_level))} />
-                  <path class="fuel-ticks" d={fuelTicks} />
-                  <line
-                    class="fuel-needle"
-                    x1={FX}
-                    y1={FY}
-                    x2={FX}
-                    y2={FY - 88}
-                    style:transform="rotate({fuelAngle(fuel.percent)}deg)"
-                  />
-                  <circle class="hub" cx={FX} cy={FY} r="10" />
-                  <text class="end empty" x="8" y="140">{t('sport.empty')}</text>
-                  <text class="end" x="222" y="140">{t('sport.full')}</text>
-                </svg>
-              {/if}
+          <div class="side">
+            {#if fuel}
+              <svg
+                class="tank"
+                class:refuelling={fuel.refuelling}
+                viewBox="0 -14 230 164"
+                role="meter"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow={fuel.percent}
+                aria-label={t('sport.fuel')}
+              >
+                <text class="caption" x={FX} y="0">{t('sport.fuel')}</text>
+                <path class="track" d={fuelArc} />
+                <path class="reserve" d={arcPath(FX, FY, 100, -90, fuelAngle(fuel.low_level))} />
+                <path class="fuel-ticks" d={fuelTicks} />
+                <line
+                  class="fuel-needle"
+                  x1={FX}
+                  y1={FY}
+                  x2={FX}
+                  y2={FY - 88}
+                  style:transform="rotate({fuelAngle(fuel.percent)}deg)"
+                />
+                <circle class="hub" cx={FX} cy={FY} r="10" />
+                <text class="end empty" x="8" y="140">{t('sport.empty')}</text>
+                <text class="end" x="222" y="140">{t('sport.full')}</text>
+              </svg>
+            {/if}
 
-              <div class="counter">
-                <div class="small-label">
-                  {t('sport.lap')}{#if target !== null}<span class="of mono">/{target}</span>{/if}
-                </div>
-                <div class="digits" style:--count={digits.length}>
-                  {#each digits as digit, index (index)}
-                    <span class="digit mono">{digit}</span>
-                  {/each}
-                  {#if target !== null}
-                    <span class="target mono">/{target}</span>
-                  {/if}
-                </div>
+            <div class="counter">
+              <div class="small-label">
+                {t('sport.lap')}{#if target !== null}<span class="of mono">/{target}</span>{/if}
               </div>
-
-              <div class="foot">
-                <span>
-                  {t('sport.best')}
-                  <b class="mono best">{formatLapTime(best)}</b>
-                </span>
-                <span>{entry ? raceGapText(snapshot.kind, entry, t) : ''}</span>
+              <div class="digits" style:--count={digits.length}>
+                {#each digits as digit, index (index)}
+                  <span class="digit mono">{digit}</span>
+                {/each}
+                {#if target !== null}
+                  <span class="target mono">/{target}</span>
+                {/if}
               </div>
             </div>
+
+            <div class="foot">
+              <span>
+                {t('sport.best')}
+                <b class="mono best">{formatLapTime(best)}</b>
+              </span>
+              <span>{entry ? raceGapText(snapshot.kind, entry, t) : ''}</span>
+            </div>
           </div>
-        </section>
-      </div>
-    {/each}
-  </div>
+        </div>
+      </section>
+    </div>
+  {/each}
 </div>
 
 <style>
-  .sport {
-    /* One pixel of the 1600 × 900 draft. */
-    --v: min(100vw / 1600, 100vh / 900);
-    width: 100vw;
-    height: 100vh;
-    box-sizing: border-box;
-    padding: calc(28 * var(--v)) calc(40 * var(--v));
-    display: flex;
-    flex-direction: column;
-    gap: calc(20 * var(--v));
-    font-family: var(--font-view);
-    background: var(--page-bg);
-    color: var(--fg);
-  }
-
   .cards {
     flex: 1;
     min-height: 0;

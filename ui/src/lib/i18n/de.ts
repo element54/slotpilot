@@ -1749,6 +1749,12 @@ const de = {
   'blocks.track_power.title': 'Fahrstrom',
   'blocks.track_power.note':
     'Eine Leiste mit dem Fahrstrom (an oder aus) und dem Stand des Laufs, wie unter den Spalten des Fahrer-Cockpits in Spalten.',
+  'blocks.sport_header.title': 'Kopf der Sportinstrumente',
+  'blocks.sport_header.note':
+    'Die Logos und die Sitzung, das Wetter, der Zustand (solange der Lauf nicht läuft) und die Rennuhr, etwas kleiner als auf dem TV-Großbild, wie oben auf den Sportinstrumenten.',
+  'blocks.sport_dials.title': 'Sportinstrumente',
+  'blocks.sport_dials.note':
+    'Eine Karte je Spur der Anzeige mit einem großen Zeigerinstrument der letzten Rundenzeit (die beste markiert), der Tankanzeige und der Rundenzahl auf Klappziffern, wie auf den Sportinstrumenten; alle Instrumente mit derselben Skala.',
   'blocks.clock.title': 'Rennuhr',
   'blocks.clock.note':
     'Die Restzeit, wenn der Lauf ein Zeitlimit hat, sonst die gefahrene Zeit, mit einem Balken der abgelaufenen Zeit.',

@@ -52,6 +52,23 @@
   color: var(--fg);
 }
 
+/* The sport dials: the whole window as a column of their head and their
+   dials (which take the room left). */
+.sport {
+  /* One pixel of the 1600 × 900 draft. */
+  --v: min(100vw / 1600, 100vh / 900);
+  width: 100vw;
+  height: 100vh;
+  box-sizing: border-box;
+  padding: calc(28 * var(--v)) calc(40 * var(--v));
+  display: flex;
+  flex-direction: column;
+  gap: calc(20 * var(--v));
+  font-family: var(--font-view);
+  background: var(--page-bg);
+  color: var(--fg);
+}
+
 /* The timing tower: the whole window as a row of its board (which takes
    the room left) and the column beside it. */
 .tower {

@@ -13,6 +13,7 @@ import Award from '@lucide/svelte/icons/award';
 import CalendarDays from '@lucide/svelte/icons/calendar-days';
 import ChartLine from '@lucide/svelte/icons/chart-line';
 import CircleDot from '@lucide/svelte/icons/circle-dot';
+import CircleGauge from '@lucide/svelte/icons/circle-gauge';
 import Clock from '@lucide/svelte/icons/clock';
 import ClockArrowDown from '@lucide/svelte/icons/clock-arrow-down';
 import Columns3 from '@lucide/svelte/icons/columns-3';
@@ -240,6 +241,31 @@ const builtinBlockEntries: readonly BlockEntry[] = [
     icon: Zap,
     size: { min: [3, 1], preferred: [12, 1] },
     lanes: false,
+  },
+  // The two parts of the sport dials.
+  {
+    ...builtin,
+    type: 'sport-header',
+    names: {
+      title: { key: 'blocks.sport_header.title' },
+      note: { key: 'blocks.sport_header.note' },
+    },
+    group: 'race',
+    icon: PanelTop,
+    size: { min: [6, 1], preferred: [12, 1] },
+    lanes: false,
+  },
+  {
+    ...builtin,
+    type: 'sport-dials',
+    names: {
+      title: { key: 'blocks.sport_dials.title' },
+      note: { key: 'blocks.sport_dials.note' },
+    },
+    group: 'race',
+    icon: CircleGauge,
+    size: { min: [4, 4], preferred: [12, 11] },
+    lanes: true,
   },
   // The blocks of the race.
   {

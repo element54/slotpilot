@@ -39,6 +39,8 @@ import LogoBlock from './blocks/LogoBlock.svelte';
 import SectorsBlock from './blocks/SectorsBlock.svelte';
 import SeriesBlock from './blocks/SeriesBlock.svelte';
 import SignupQrBlock from './blocks/SignupQrBlock.svelte';
+import SportDials from './blocks/SportDials.svelte';
+import SportHeader from './blocks/SportHeader.svelte';
 import StandingsBlock from './blocks/StandingsBlock.svelte';
 import StartLightsBlock from './blocks/StartLightsBlock.svelte';
 import StatusBlock from './blocks/StatusBlock.svelte';
@@ -187,6 +189,29 @@ export function builtinBlocks(
       (block: BuiltinBlockApi) =>
         getters({
           snapshot: () => block.snapshot,
+          t: () => block.t,
+        }),
+      svelte,
+    ),
+    // The two parts of the sport dials, with the props they had as the
+    // view's children: their head with the track logo, and the dials.
+    'sport-header': svelteView(
+      SportHeader,
+      (block: BuiltinBlockApi) =>
+        getters({
+          snapshot: () => block.snapshot,
+          trackLogo: () => block.look.trackLogo,
+          t: () => block.t,
+        }),
+      svelte,
+    ),
+    'sport-dials': svelteView(
+      SportDials,
+      (block: BuiltinBlockApi) =>
+        getters({
+          snapshot: () => block.snapshot,
+          lanes: () => block.lanes.shown as number[],
+          speed: () => block.speed,
           t: () => block.t,
         }),
       svelte,

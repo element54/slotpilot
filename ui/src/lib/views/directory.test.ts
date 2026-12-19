@@ -246,7 +246,10 @@ describe('the directory', () => {
     const columns = viewEntry(builtinViewId('columns'))!;
     expect(columns.layout).not.toBeNull();
     expect(layoutProblems(layoutToCopy(columns.layout!))).toEqual([]);
-    expect(viewEntry(builtinViewId('sport'))!.layout).toBeNull();
+    const sport = viewEntry(builtinViewId('sport'))!;
+    expect(sport.layout).not.toBeNull();
+    expect(layoutProblems(layoutToCopy(sport.layout!))).toEqual([]);
+    expect(viewEntry(builtinViewId('chrono'))!.layout).toBeNull();
   });
 
   it('takes own settings of text, numbers, choices, colours and switches under plain keys', () => {

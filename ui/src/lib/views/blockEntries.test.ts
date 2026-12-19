@@ -134,6 +134,22 @@ describe('the directory of the blocks', () => {
     expect(columnsParts.filter((type) => blockEntry(type)?.lanes)).toEqual(['cockpit-columns']);
   });
 
+  it('has the two parts of the sport dials as blocks of the race, the dials with lanes', () => {
+    const sportParts = ['sport-header', 'sport-dials'];
+    for (const type of sportParts) {
+      const entry = blockEntry(type);
+      expect(entry, type).toMatchObject({
+        kind: 'builtin',
+        group: 'race',
+        commands: 'none',
+        settings: [],
+      });
+      expect(entry?.names.title, type).toHaveProperty('key');
+      expect(entry?.names.note, type).toHaveProperty('key');
+    }
+    expect(sportParts.filter((type) => blockEntry(type)?.lanes)).toEqual(['sport-dials']);
+  });
+
   it('has the blocks of the race, those with lanes following the display', () => {
     const race = ['clock', 'laps', 'standings', 'lane-cards', 'start-lights', 'status'];
     for (const type of race) {

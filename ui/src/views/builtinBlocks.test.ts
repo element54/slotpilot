@@ -26,6 +26,8 @@ import LastLapsBlock from './blocks/LastLapsBlock.svelte';
 import SectorsBlock from './blocks/SectorsBlock.svelte';
 import SeriesBlock from './blocks/SeriesBlock.svelte';
 import SignupQrBlock from './blocks/SignupQrBlock.svelte';
+import SportDials from './blocks/SportDials.svelte';
+import SportHeader from './blocks/SportHeader.svelte';
 import TextBlock from './blocks/TextBlock.svelte';
 import TickerBlock from './blocks/TickerBlock.svelte';
 import TimeOfDayBlock from './blocks/TimeOfDayBlock.svelte';
@@ -297,6 +299,42 @@ describe('the parts of the cockpit in columns', () => {
     expect(t('power.on')).toBe(translate('de', 'power.on'));
     const columnsT = columns.t as (key: MessageKey) => string;
     expect(columnsT('view.last_lap')).toBe(translate('de', 'view.last_lap'));
+  });
+});
+
+describe('the parts of the sport dials', () => {
+  it('gives them the props they read as its children, the track logo to the head', () => {
+    const { svelte, mounted } = fakeSvelte();
+    const shown = frame();
+    const blocks = builtinBlocks(svelte);
+    blocks.get('sport-header')!.mount(target, blockOf(shown, 'sport-header'));
+    blocks.get('sport-dials')!.mount(target, blockOf(shown, 'sport-dials'));
+    const [{ component: first, props: head }, { component: second, props: dials }] = mounted;
+    expect(first).toBe(SportHeader);
+    expect(second).toBe(SportDials);
+    expect(Object.keys(head).sort()).toEqual(['snapshot', 't', 'trackLogo']);
+    expect(Object.keys(dials).sort()).toEqual(['lanes', 'snapshot', 'speed', 't']);
+    expect(head.snapshot).toBe(shown.snapshot);
+    expect(head.trackLogo).toBe('/api/track/logo');
+    expect(dials.snapshot).toBe(shown.snapshot);
+    expect(dials.lanes).toBe(shown.lanes);
+    expect(dials.speed).toBe('scale');
+
+    shown.snapshot = snapshot(4_000);
+    shown.lanes = [2];
+    shown.speed = 'off';
+    shown.trackLogo = null;
+    shown.language = 'de';
+
+    expect(head.snapshot).toBe(shown.snapshot);
+    expect(head.trackLogo).toBeNull();
+    expect(dials.snapshot).toBe(shown.snapshot);
+    expect(dials.lanes).toBe(shown.lanes);
+    expect(dials.speed).toBe('off');
+    const t = head.t as (key: MessageKey) => string;
+    expect(t('sport.lap')).toBe(translate('de', 'sport.lap'));
+    const dialsT = dials.t as (key: MessageKey) => string;
+    expect(dialsT('sport.fuel')).toBe(translate('de', 'sport.fuel'));
   });
 });
 

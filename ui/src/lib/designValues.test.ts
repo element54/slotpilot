@@ -424,7 +424,7 @@ describe('the race views', () => {
     // their own.
     for (const name of [
       'blocks/LaneCards',
-      'SportView',
+      'blocks/SportDials',
       'PhoneView',
       'blocks/CockpitCards',
       'blocks/CockpitColumns',
