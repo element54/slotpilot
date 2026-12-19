@@ -6403,7 +6403,7 @@ export interface components {
      *     - `no_wifi` (404): No Wi-Fi is set for the sign-up.
      *     - `extension_exists` (409): An extension package with this id is in the data folder already; upload it with `replace` to replace it.
      *     - `extension_invalid` (400): The extension package breaks a rule of the package format: `reason` says which, `file` the file of the package and `field` the value of the manifest, where known.
-     *     - `extension_kind_unsupported` (400): An extension package of a kind this version of SlotPilot does not load (`layout`, `plugin`).
+     *     - `extension_kind_unsupported` (400): An extension package of a kind this version of SlotPilot does not load (`plugin`).
      *     - `unknown_extension` (404): No extension package with that id in the data folder.
      *     - `builtin_theme` (409): The standard theme and the themes built into SlotPilot can be neither changed nor deleted; copy one to change it.
      *     - `unknown_theme` (404): No theme with that id: neither the standard, nor one built into SlotPilot, nor an extension package of the kind `theme`.

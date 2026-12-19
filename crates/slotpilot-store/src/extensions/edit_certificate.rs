@@ -77,6 +77,7 @@ impl Extensions {
             description: source.as_ref().and_then(|m| m.description.clone()),
             license: source.as_ref().and_then(|m| m.license.clone()),
             theme: None,
+            layout: None,
             certificate: Some(
                 source
                     .and_then(|m| m.certificate)

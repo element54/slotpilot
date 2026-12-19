@@ -207,9 +207,9 @@ export function deleteConsequence(t: Translate, used: readonly Area[]): string |
   return t(used.length > 1 ? 'themes.delete_used.both' : `themes.delete_used.${used[0]}`);
 }
 
-/** The packages that are no theme or certificate design of the lists: of
- * kinds this version does not load, unreadable ones and ones under an id
- * of SlotPilot's. */
+/** The packages that are no theme or certificate design of the lists:
+ * layouts, packages of kinds this version does not load, unreadable ones
+ * and ones under an id of SlotPilot's. */
 export function otherPackages(
   extensions: readonly Extension[],
   themes: readonly ThemeSummary[],

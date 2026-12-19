@@ -34,8 +34,9 @@
 //!   ([`Database::write_journal`]);
 //! - extension packages in `extensions/`, such as themes, imported from
 //!   and exported to ZIP archives ([`extensions`], [`theme`]), beside the
-//!   themes built into the program ([`builtin_themes`]), and the format of
-//!   certificate designs ([`certificate_file`]);
+//!   themes built into the program ([`builtin_themes`]), and the formats of
+//!   layouts of race views ([`layout_file`]) and certificate designs
+//!   ([`certificate_file`]);
 //! - a backup of all of it in one ZIP file, and restoring one ([`backup`]),
 //!   also made by the service itself on a schedule ([`auto_backup`]).
 
@@ -58,6 +59,7 @@ pub mod evening_overview;
 pub mod extensions;
 pub mod journal;
 pub mod lanes;
+pub mod layout_file;
 pub mod melodies;
 pub mod photo_image;
 pub mod photos;

@@ -632,49 +632,48 @@ fn an_svg_image_with_a_script_is_stored_without_it() {
 }
 
 #[test]
-fn themes_and_certificate_designs_are_the_kinds_loaded() {
+fn themes_layouts_and_certificate_designs_are_the_kinds_loaded() {
     let loaded: Vec<Kind> = Kind::ALL
         .into_iter()
         .filter(|kind| kind.is_supported())
         .collect();
-    assert_eq!(loaded, [Kind::Theme, Kind::Certificate]);
+    assert_eq!(loaded, [Kind::Theme, Kind::Layout, Kind::Certificate]);
 }
 
 #[test]
-fn layouts_and_plugins_are_listed_as_unsupported_and_refused_on_import() {
-    for kind in [Kind::Layout, Kind::Plugin] {
-        let manifest = json!({
-            "format": "slotpilot.extension",
-            "api": 1,
-            "kind": kind.as_str(),
-            "id": "club",
-            "name": "Club",
-            "version": "1.0.0",
-            "something": {"of": "its own"}
-        });
-        let files = vec![
-            (MANIFEST_FILE.to_owned(), json_bytes(&manifest)),
-            ("main.js".to_owned(), b"export default {}".to_vec()),
-        ];
-        let (_dir, extensions) = data_folder();
-        match extensions.import(&zip_of(&files), false) {
-            Err(ExtensionError::KindUnsupported(named)) => assert_eq!(named, kind.as_str()),
-            other => panic!("{kind:?}: {other:?}"),
-        }
-        assert_eq!(names_in(&extensions), Vec::<String>::new());
-        copy_in(&extensions, "club", &files);
-        let listed = &extensions.list().unwrap()[0];
-        assert_eq!(listed.kind, Some(kind));
-        assert_eq!(listed.name.as_deref(), Some("Club"));
-        assert_eq!(
-            listed.problem.as_ref().unwrap().reason,
-            Reason::KindUnsupported
-        );
-        assert!(matches!(
-            extensions.read("club"),
-            Err(ExtensionError::KindUnsupported(named)) if named == kind.as_str()
-        ));
+fn plugins_are_listed_as_unsupported_and_refused_on_import() {
+    let kind = Kind::Plugin;
+    let manifest = json!({
+        "format": "slotpilot.extension",
+        "api": 1,
+        "kind": kind.as_str(),
+        "id": "club",
+        "name": "Club",
+        "version": "1.0.0",
+        "something": {"of": "its own"}
+    });
+    let files = vec![
+        (MANIFEST_FILE.to_owned(), json_bytes(&manifest)),
+        ("main.js".to_owned(), b"export default {}".to_vec()),
+    ];
+    let (_dir, extensions) = data_folder();
+    match extensions.import(&zip_of(&files), false) {
+        Err(ExtensionError::KindUnsupported(named)) => assert_eq!(named, kind.as_str()),
+        other => panic!("{kind:?}: {other:?}"),
     }
+    assert_eq!(names_in(&extensions), Vec::<String>::new());
+    copy_in(&extensions, "club", &files);
+    let listed = &extensions.list().unwrap()[0];
+    assert_eq!(listed.kind, Some(kind));
+    assert_eq!(listed.name.as_deref(), Some("Club"));
+    assert_eq!(
+        listed.problem.as_ref().unwrap().reason,
+        Reason::KindUnsupported
+    );
+    assert!(matches!(
+        extensions.read("club"),
+        Err(ExtensionError::KindUnsupported(named)) if named == kind.as_str()
+    ));
 }
 
 #[test]
@@ -1709,4 +1708,273 @@ fn a_certificate_design_serves_its_fonts_and_images() {
         extensions.package_file("club-frame", MANIFEST_FILE),
         Err(ExtensionError::UnknownFile)
     ));
+}
+
+/// The manifest of a valid layout `id`: two variants, an image of its own
+/// on the logo, a block of a plugin and settings.
+fn layout_manifest(id: &str) -> Value {
+    json!({
+        "format": "slotpilot.extension",
+        "api": 1,
+        "kind": "layout",
+        "id": id,
+        "name": "Club TV",
+        "version": "1.0.0",
+        "layout": {"variants": {
+            "wide": {"columns": 12, "rows": 12, "fit_rows": [0], "padding": [32, 40], "gap": 24,
+                "blocks": [
+                    {"block": "header", "x": 0, "y": 0, "w": 9, "h": 1, "settings": {"weather": true}},
+                    {"block": "logo", "x": 9, "y": 0, "w": 3, "h": 1, "image": "images/club.svg"},
+                    {"block": "lane-cards", "x": 0, "y": 1, "w": 12, "h": 10},
+                    {"block": "3d-board.wind", "x": 0, "y": 11, "w": 12, "h": 1}
+                ]},
+            "phone": {"columns": 1, "rows": 3,
+                "blocks": [{"block": "clock", "x": 0, "y": 0, "w": 1, "h": 1},
+                           {"block": "image", "x": 0, "y": 1, "w": 1, "h": 2, "image": "images/sponsor.png"}]}
+        }}
+    })
+}
+
+/// The files of a valid layout `id`.
+fn layout_files(id: &str) -> Vec<(String, Vec<u8>)> {
+    vec![
+        (MANIFEST_FILE.into(), json_bytes(&layout_manifest(id))),
+        ("images/club.svg".into(), SVG_LOGO.to_vec()),
+        ("images/sponsor.png".into(), png(4, 3)),
+    ]
+}
+
+#[test]
+fn a_layout_is_imported_listed_exported_and_imported_again() {
+    let (_dir, extensions) = data_folder();
+    let package = extensions
+        .import(&zip_of(&layout_files("club-tv")), false)
+        .unwrap();
+    assert_eq!(package.kind, Some(Kind::Layout));
+    assert_eq!(package.problem, None);
+    let manifest = &package.checked.as_ref().unwrap().manifest;
+    assert_eq!((&manifest.theme, &manifest.certificate), (&None, &None));
+    let layout = manifest.layout.as_ref().unwrap();
+    assert_eq!(layout.variants.wide.blocks.len(), 4);
+    assert!(layout.variants.tall.is_none());
+    assert_eq!(layout.variants.phone.as_ref().unwrap().rows, 3);
+
+    let layouts = extensions.layouts().unwrap();
+    assert_eq!(layouts.len(), 1);
+    let entry = &layouts[0];
+    assert_eq!(entry.id, "club-tv");
+    assert_eq!(entry.name, "Club TV");
+    assert_eq!(entry.version.as_deref(), Some("1.0.0"));
+    assert_eq!(entry.problem, None);
+    assert_eq!(entry.layout(), Some(layout));
+    assert_eq!(extensions.layout("club-tv").unwrap().as_ref(), Some(entry));
+
+    let before = contents(&extensions.folder().join("club-tv"));
+    let exported = extensions.export("club-tv").unwrap();
+    extensions.delete("club-tv").unwrap();
+    assert!(extensions.layouts().unwrap().is_empty());
+    extensions.import(&exported, false).unwrap();
+    assert_eq!(contents(&extensions.folder().join("club-tv")), before);
+    assert!(extensions.read("club-tv").is_ok());
+}
+
+#[test]
+fn a_layout_written_back_reads_the_same() {
+    let text = json_bytes(&layout_manifest("club-tv"));
+    let manifest = Manifest::from_json(std::str::from_utf8(&text).unwrap()).unwrap();
+    assert_eq!(Manifest::from_json(&manifest.to_json()).unwrap(), manifest);
+    let written: Value = serde_json::from_str(&manifest.to_json()).unwrap();
+    assert_eq!(written["kind"], "layout");
+    assert!(written.get("theme").is_none() && written.get("certificate").is_none());
+}
+
+#[test]
+fn a_layout_takes_only_its_own_part() {
+    let mut no_layout = layout_manifest("club");
+    no_layout.as_object_mut().unwrap().remove("layout");
+    assert_eq!(
+        manifest_error(&no_layout),
+        (Reason::BadManifest, Some("layout".into()))
+    );
+    let mut with_theme = layout_manifest("club");
+    with_theme["theme"] = json!({});
+    assert_eq!(
+        manifest_error(&with_theme),
+        (Reason::UnknownValue, Some("theme".into()))
+    );
+    let mut theme_with_layout = manifest_value("club");
+    theme_with_layout["layout"] = layout_manifest("club")["layout"].clone();
+    assert_eq!(
+        manifest_error(&theme_with_layout),
+        (Reason::UnknownValue, Some("layout".into()))
+    );
+    let mut bad_block = layout_manifest("club");
+    bad_block["layout"]["variants"]["wide"]["blocks"][2]["w"] = json!(13);
+    assert_eq!(
+        manifest_error(&bad_block),
+        (
+            Reason::BadValue,
+            Some("layout.variants.wide.blocks[2].w".into())
+        )
+    );
+}
+
+#[test]
+fn the_ids_reserved_for_every_package_hold_for_layouts() {
+    for id in ["standard", "new", "copy", "tv", "tower", "slotpilot-tv"] {
+        assert!(is_reserved_for(Kind::Layout, id), "{id}");
+        assert_eq!(reason_of(&layout_files(id)), Reason::ReservedId, "{id}");
+    }
+    // The names of the certificate designs built in are free for layouts.
+    assert!(!is_reserved_for(Kind::Layout, "classic"));
+    let (_dir, extensions) = data_folder();
+    let package = extensions
+        .import(&zip_of(&layout_files("classic")), false)
+        .unwrap();
+    assert_eq!(package.problem, None);
+}
+
+#[test]
+fn an_image_the_layout_names_must_be_there_and_be_an_image() {
+    let without_sponsor: Vec<(String, Vec<u8>)> = layout_files("club")
+        .into_iter()
+        .filter(|(name, _)| name != "images/sponsor.png")
+        .collect();
+    let (_dir, extensions) = data_folder();
+    let refused = invalid(extensions.import(&zip_of(&without_sponsor), false));
+    assert_eq!(refused.reason, Reason::MissingFile);
+    assert_eq!(refused.file.as_deref(), Some("images/sponsor.png"));
+    assert_eq!(
+        refused.field.as_deref(),
+        Some("layout.variants.phone.blocks[1].image")
+    );
+
+    // A font where an image belongs.
+    let mut manifest = layout_manifest("club");
+    manifest["layout"]["variants"]["wide"]["blocks"][1]["image"] = json!("fonts/club.woff2");
+    let mut files = layout_files("club");
+    files[0].1 = json_bytes(&manifest);
+    files.push(("fonts/club.woff2".into(), woff2()));
+    let refused = invalid(extensions.import(&zip_of(&files), false));
+    assert_eq!(refused.reason, Reason::WrongFileKind);
+    assert_eq!(
+        refused.field.as_deref(),
+        Some("layout.variants.wide.blocks[1].image")
+    );
+
+    // An image that is none.
+    let mut files = layout_files("club");
+    files[2].1 = b"not an image".to_vec();
+    let refused = invalid(extensions.import(&zip_of(&files), false));
+    assert_eq!(refused.reason, Reason::TypeMismatch);
+    assert_eq!(refused.file.as_deref(), Some("images/sponsor.png"));
+
+    // Code is no file of a layout.
+    let refused = invalid(extensions.import(
+        &zip_of(&with_file(layout_files("club"), "board.js", b"x")),
+        false,
+    ));
+    assert_eq!(refused.reason, Reason::ForbiddenFile);
+    assert!(extensions.list().unwrap().is_empty());
+}
+
+#[test]
+fn a_layout_copied_in_by_hand_with_a_problem_is_listed_with_it() {
+    let (_dir, extensions) = data_folder();
+    let files: Vec<(String, Vec<u8>)> = layout_files("club")
+        .into_iter()
+        .filter(|(name, _)| name != "images/club.svg")
+        .collect();
+    copy_in(&extensions, "club", &files);
+    let layouts = extensions.layouts().unwrap();
+    assert_eq!(layouts.len(), 1);
+    let entry = &layouts[0];
+    assert_eq!(entry.name, "Club TV");
+    let problem = entry.problem.as_ref().unwrap();
+    assert_eq!(problem.reason, Reason::MissingFile);
+    assert_eq!(
+        problem.field.as_deref(),
+        Some("layout.variants.wide.blocks[1].image")
+    );
+    assert_eq!(entry.layout(), None);
+    assert!(matches!(
+        extensions.package_file("club", "images/sponsor.png"),
+        Err(ExtensionError::UnknownFile)
+    ));
+}
+
+#[test]
+fn a_layout_copied_in_by_hand_before_loads_now() {
+    // An older version listed it as a kind not supported; nothing on disk
+    // changes, it is read as a layout.
+    let (_dir, extensions) = data_folder();
+    copy_in(&extensions, "club-tv", &layout_files("club-tv"));
+    let before = contents(&extensions.folder().join("club-tv"));
+    let listed = &extensions.list().unwrap()[0];
+    assert_eq!(listed.kind, Some(Kind::Layout));
+    assert_eq!(listed.problem, None);
+    let entry = extensions.layout("club-tv").unwrap().unwrap();
+    assert_eq!(entry.problem, None);
+    assert!(entry.layout().is_some());
+    assert_eq!(contents(&extensions.folder().join("club-tv")), before);
+}
+
+#[test]
+fn themes_layouts_and_certificate_designs_are_listed_apart() {
+    let (_dir, extensions) = data_folder();
+    extensions
+        .import(&zip_of(&theme_files("club")), false)
+        .unwrap();
+    extensions
+        .import(&zip_of(&certificate_files("club-frame")), false)
+        .unwrap();
+    for id in ["club-tv", "a-board"] {
+        extensions
+            .import(&zip_of(&layout_files(id)), false)
+            .unwrap();
+    }
+    let layouts: Vec<String> = extensions
+        .layouts()
+        .unwrap()
+        .into_iter()
+        .map(|layout| layout.id)
+        .collect();
+    assert_eq!(layouts, ["a-board", "club-tv"]);
+    for id in ["club", "club-frame", "unknown", "../x", "slotpilot-neon"] {
+        assert_eq!(extensions.layout(id).unwrap(), None, "{id}");
+    }
+    assert_eq!(extensions.theme("club-tv").unwrap(), None);
+    assert_eq!(extensions.certificate_design("club-tv").unwrap(), None);
+    assert!(
+        !extensions
+            .themes()
+            .unwrap()
+            .iter()
+            .any(|theme| theme.id == "club-tv")
+    );
+}
+
+#[test]
+fn a_layout_serves_its_images() {
+    let (_dir, extensions) = data_folder();
+    extensions
+        .import(&zip_of(&layout_files("club-tv")), false)
+        .unwrap();
+    for (path, kind) in [
+        ("images/club.svg", "image/svg+xml"),
+        ("images/sponsor.png", "image/png"),
+    ] {
+        let image = extensions.package_file("club-tv", path).unwrap();
+        assert_eq!(image.kind.content_type(), Some(kind), "{path}");
+    }
+}
+
+#[test]
+fn the_starter_layout_makes_a_package_without_files() {
+    let mut manifest = layout_manifest("starter");
+    manifest["layout"] = serde_json::to_value(crate::layout_file::starter_layout()).unwrap();
+    let files = vec![(MANIFEST_FILE.to_owned(), json_bytes(&manifest))];
+    let (_dir, extensions) = data_folder();
+    let package = extensions.import(&zip_of(&files), false).unwrap();
+    assert_eq!(package.problem, None);
 }

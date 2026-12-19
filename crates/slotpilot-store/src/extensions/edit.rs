@@ -401,6 +401,7 @@ impl Extensions {
             description: source.as_ref().and_then(|m| m.description.clone()),
             license: source.as_ref().and_then(|m| m.license.clone()),
             theme: Some(source.and_then(|m| m.theme).unwrap_or_default()),
+            layout: None,
             certificate: None,
         };
         self.add_package(&manifest, &files)?;

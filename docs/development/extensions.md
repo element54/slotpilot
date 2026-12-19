@@ -5,7 +5,7 @@ How the UI's look is named so that it can be changed, and how themes change it: 
 ## Overview
 
 - **Design values** are the named colours, fonts and images of the UI, with base values per colour scheme and per area (display or interface). A theme sets the public ones.
-- **Extension packages** carry themes and certificate designs: a folder with a manifest and its files. The store checks every package in `extensions/` of the data folder, beside the three themes built into the program.
+- **Extension packages** carry themes, layouts of race views and certificate designs: a folder with a manifest and its files. The store checks every package in `extensions/` of the data folder, beside the three themes built into the program.
 - **The service** keeps the theme chosen for each area, tells pages when the look changes (a revision in the status), and serves themes; administrators make and change themes through it.
 - **The browser** turns a theme into CSS before a page's first frame, and switches it live.
 - **Previews** show real pages in a frame with a theme, also one not saved yet; the extensions page and the theme editor use them.
@@ -17,7 +17,7 @@ Where it lives:
 - `ui/src/app.css`: the base values themselves, the stylesheet every page loads;
 - `ui/src/lib/designValues.ts` and `ui/src/lib/bundledFonts.ts`: both lists for the UI, typed, with a check of each file; their tests hold the lists, `app.css`, the font stylesheets and the font files in step;
 - `schemas/slotpilot.extension.v1.schema.json`: the manifest of an extension package, with valid and invalid examples in `schemas/examples/extension.v1.*.json`;
-- `crates/slotpilot-store/src/extensions.rs`: the packages in the data folder (checking, listing, import, export, delete, serving their files), the list of themes and the list of certificate designs; beside it `theme.rs` (what a theme sets and the rules of its values), `certificate_file.rs` (the format of certificate designs and its rules), `extensions/edit.rs` (making and changing themes) and `extensions/edit_certificate.rs` (making and changing certificate designs);
+- `crates/slotpilot-store/src/extensions.rs`: the packages in the data folder (checking, listing, import, export, delete, serving their files), the list of themes, the list of layouts and the list of certificate designs; beside it `theme.rs` (what a theme sets and the rules of its values), `layout_file.rs` (the format of layouts and its rules), `certificate_file.rs` (the format of certificate designs and its rules), `extensions/edit.rs` (making and changing themes) and `extensions/edit_certificate.rs` (making and changing certificate designs);
 - `crates/slotpilot-store/src/settings.rs`: the theme chosen per area (`Appearance`);
 - `builtin/extensions/<id>/`: the themes built into the program, which `crates/slotpilot-store/src/builtin_themes.rs` carries inside it;
 - `crates/slotpilot-server/src/extension_api.rs`, `theme_api.rs` and `preview_api.rs`: the HTTP APIs of packages, themes and previews; `sample.rs`: the sample race; `app.rs`: the choice per area and the revision of the look;
@@ -35,6 +35,7 @@ Sections:
 - [Extension packages](#extension-packages): the manifest, the extensions folder, rules and limits, import and export, the write lock, the HTTP API.
 - [Built-in themes](#built-in-themes) and how to add one.
 - [Themes in the service](#themes-in-the-service): the theme of each area, the status and the revision, the theme API, making and changing themes.
+- [Layouts](#layouts): the format of a package of the kind `layout`, its variants, grid and blocks, limits and checks, the starter layout, the layouts in the store.
 - [Certificate designs](#certificate-designs): the format of a package of the kind `certificate`, its fields, limits and checks, the designs in the store, making and changing them.
 - [Applying a theme](#applying-a-theme) in the browser: the CSS, no flicker, the live switch, a view's own theme, the logo.
 - [Previews](#previews): the preview frame, race views as previews, the sample page, the messages.
@@ -154,13 +155,14 @@ A theme may name any of these families without files of its own. `bundledFonts.t
 
 ## Extension packages
 
-A theme travels as an extension package: a folder with a manifest, `extension.json`, and the files it names. The same format will carry the other kinds of packages, so it exists once:
+A theme travels as an extension package: a folder with a manifest, `extension.json`, and the files it names. The same format carries the other kinds of packages, so it exists once:
 
 - `theme`: colours, fonts, a logo and a background image; loaded.
+- `layout`: a race view of one's own, blocks placed on a grid ([Layouts](#layouts)); loaded.
 - `certificate`: a certificate design, one A4 page with fields placed on it ([Certificate designs](#certificate-designs)); loaded.
-- `layout`, `plugin`: recognised and listed, but not loaded by this version ("not supported"); an import refuses them.
+- `plugin`: recognised and listed, but not loaded by this version ("not supported"); an import refuses it.
 
-`Kind::is_supported` says which kinds are loaded. A manifest carries the part of its kind only: `theme` for a theme, `certificate` for a certificate design (missing: `bad_manifest` with that field); the other one is refused as `unknown_value`. `Manifest::files()` lists the files either part names (`FileUse`).
+`Kind::is_supported` says which kinds are loaded. A manifest carries the part of its kind only: `theme` for a theme, `layout` for a layout, `certificate` for a certificate design (missing: `bad_manifest` with that field); another kind's part is refused as `unknown_value`. `Manifest::files()` lists the files the part names (`FileUse`).
 
 The manifest, as `slotpilot.extension.v1.schema.json` describes it:
 
@@ -187,7 +189,7 @@ The manifest, as `slotpilot.extension.v1.schema.json` describes it:
 }
 ```
 
-- `api` is the version of the extension interface (`EXTENSION_API`, also the `api` of `slotpilot.design-values.json`): the package format, the public design values and the view interface (`VIEW_API`, which a race view reads as `view.api`; [views.md](views.md#the-version)). A package for a newer one is not loaded (`api_too_new`). One for an older one is brought up to date as it is read (`theme::migrate`, `certificate_file::migrate`; at version 1 there is nothing to do). Once a version with themes is released, each new public design value raises it.
+- `api` is the version of the extension interface (`EXTENSION_API`, also the `api` of `slotpilot.design-values.json`): the package format, the public design values and the view interface (`VIEW_API`, which a race view reads as `view.api`; [views.md](views.md#the-version)). A package for a newer one is not loaded (`api_too_new`). One for an older one is brought up to date as it is read (`theme::migrate`, `layout_file::migrate`, `certificate_file::migrate`; at version 1 there is nothing to do). Once a version with themes is released, each new public design value raises it.
 - `id`: 1 to 40 of `a-z 0-9 -`, not starting with `-`, and equal to the folder's name (`id_mismatch` otherwise). Packages in the data folder may not take the ids `standard`, `new`, `copy`, `light`, `dark`, the old names of the built-in race views (`tv`, `tower`, `cockpit`, `columns`, `phone`, `sport`, `chrono`, `vintage`, `bracket`, `chaos`), which links and presets still take as aliases of their ids ([views.md](views.md#ids-and-aliases)), or any starting with `slotpilot-`, which belongs to the themes and race views built into the program (`RESERVED_IDS`, `BUILTIN_PREFIX`, `is_reserved_id`; refused as `reserved_id`; see "Built-in themes"). A certificate design may also not take the name of a design built into the UI (`classic`, `motorsport`, `minimal`, `retro`, `kids`: `CertificateDesign::NAMES`), so that the chosen design is never ambiguous; a theme may (`is_reserved_for(kind, id)`).
 - `format` must be `slotpilot.extension` (`wrong_format`).
 - `name` (1 to 60 characters, not blank) and `version` (`A-Z a-z 0-9 . + -`, up to 40, starting with a letter or digit) are required. `author` and `license` (up to 100 characters, `MAX_AUTHOR_CHARS`) and `description` (up to 500, `MAX_DESCRIPTION_CHARS`) are optional texts.
@@ -197,7 +199,7 @@ The manifest, as `slotpilot.extension.v1.schema.json` describes it:
   - `logo` and `background`: an image of the package per colour scheme; if only one is given it holds for both, so a theme with one logo never shows the SlotPilot logo in the other scheme. `background.fit` is `cover` (the default), `contain` or `tile`; the background shows only in the display area.
 - Any other key, in the manifest or the theme, is refused (`unknown_value` with the field, e.g. `dark.lamp-red`).
 
-The schema and the parser are kept in step by `crates/slotpilot-store/tests/schema.rs`: every example under `schemas/examples/extension.v1.*.json` (`invalid-*` ones are refused) and a list of variations are judged alike by both, and the schema's list of colours, font slots, bundled families and limits is compared with the code's. The schema describes every kind; only the parser knows which kinds this version loads. What the schema cannot say of a certificate design is listed under its [limits and checks](#limits-and-checks).
+The schema and the parser are kept in step by `crates/slotpilot-store/tests/schema.rs`: every example under `schemas/examples/extension.v1.*.json` (`invalid-*` ones are refused) and a list of variations are judged alike by both, and the schema's list of colours, font slots, bundled families and limits is compared with the code's. The schema describes every kind; only the parser knows which kinds this version loads. What the schema cannot say of a layout or a certificate design is listed under their limits and checks ([layouts](#limits-and-checks-of-a-layout), [certificate designs](#limits-and-checks)).
 
 ### The extensions folder
 
@@ -232,7 +234,7 @@ Checking a package reads all its files (the manifest parsed, every file's first 
 - Each file's first bytes must fit its extension (`type_mismatch`): `wOF2`, `wOFF`, `\0\1\0\0`/`OTTO`/`true` for fonts, `ImageType::detect` for images, UTF-8 for texts. Fonts are not parsed further (the browser checks them itself); raster images are kept as they are, so an export gives back the same bytes.
 - SVG images are written again with only their harmless parts (`svg::sanitize`) when imported, and again when served, which covers packages copied in by hand.
 - Leftovers of macOS (`__MACOSX/`, `.DS_Store`) are passed over silently; a ZIP of one folder has that folder taken off.
-- Every file the theme or the certificate design names (`Manifest::files()`) must be in the package (`missing_file`) and be a font or an image as its place wants (`wrong_file_kind`, told as the manifest is read, by the file's extension; its content must fit that extension, `type_mismatch`).
+- Every file the theme, the layout or the certificate design names (`Manifest::files()`) must be in the package (`missing_file`) and be a font or an image as its place wants (`wrong_file_kind`, told as the manifest is read, by the file's extension; its content must fit that extension, `type_mismatch`).
 
 The reasons, as `Reason::code` gives them: `not_a_zip`, `too_many_entries`, `unpacked_too_large`, `file_too_large`, `image_too_large`, `unsafe_path`, `bad_path`, `duplicate_path`, `forbidden_file`, `type_mismatch`, `no_manifest`, `bad_manifest`, `wrong_format`, `api_too_new`, `kind_unsupported`, `bad_id`, `id_mismatch`, `reserved_id`, `unknown_value`, `bad_color`, `bad_family`, `unknown_family`, `bad_value`, `missing_file`, `wrong_file_kind`, `unreadable`.
 
@@ -386,6 +388,76 @@ Administrators make and change themes of their own through the service; the stor
 - Two changes at once run one after the other: none loses what the other wrote, and values are never mixed from two bodies.
 
 The theme editor ([ui.md](ui.md#the-theme-editor)) puts the files first and then the values: a font of its own goes in with `PUT …/files/font-text-0?family=…` and is then described by the values. `ui/src/lib/api.ts` has `createTheme(name, copyOf?)`, `updateTheme(id, change)`, `putThemeFile(id, slot, file, {family?, weight?, style?})` and `deleteThemeFile(id, slot)`, each answering the `Theme`, with the types `NewTheme`, `ThemeChange`, `ThemeFontChange`, `ThemeFontStyle`, `ThemeSlot`, `ThemeFontSlot` and `ThemeFontUpload`.
+
+## Layouts
+
+A layout is a package of the kind `layout`: a race view of one's own, made of blocks (small views such as the clock, the standings or the lane cards; [views.md](views.md#blocks)) placed on a grid. Its manifest has the common part and the key `layout`, read by `LayoutFile::from_value` in `crates/slotpilot-store/src/layout_file.rs` (it reuses the rules of `theme.rs` for paths and images). The schema describes it in `$defs/layout`, `layout_variant` and `layout_block`; the examples are `extension.v1.layout.json` (every variant, an image, a plugin's block, settings of each form), `extension.v1.layout-starter.json` (the starter layout, below) and `extension.v1.invalid-layout-*.json` (one per rule).
+
+```json
+{
+  "format": "slotpilot.extension", "api": 1, "kind": "layout",
+  "id": "club-tv", "name": "Club TV", "version": "1.0.0",
+  "layout": { "variants": {
+    "wide": { "columns": 12, "rows": 12, "fit_rows": [0, 11], "fit_columns": [], "padding": [32, 40], "gap": 24,
+      "blocks": [
+        { "block": "header", "x": 0, "y": 0, "w": 12, "h": 1, "settings": { "weather": true } },
+        { "block": "lane-cards", "x": 0, "y": 1, "w": 12, "h": 10 },
+        { "block": "image", "x": 9, "y": 11, "w": 3, "h": 1, "image": "images/sponsor.png", "settings": { "fit": "contain" } },
+        { "block": "3d-board.wind", "x": 0, "y": 11, "w": 9, "h": 1 } ] },
+    "tall": { "columns": 6, "rows": 16, "blocks": [ … ] },
+    "phone": { "columns": 1, "rows": 4, "blocks": [ … ] } } }
+}
+```
+
+### Variants
+
+`variants` holds up to three variants by the shape of the screen (`VariantName`): `wide` (required) for screens at least as wide as high, made for 1600 × 900 design pixels; `tall` for higher ones, 900 × 1600; `phone` for higher ones under 600 pixels wide, 390 × 844 (`VariantName::reference_size`). A design pixel is drawn as large as the screen allows (`min(100vw / W, 100vh / H)`); a layout always fills a whole page. A variant left out falls back to `tall`, then `wide`; the UI picks the variant, the store only reads them (`Variants::get`, `Variants::present`).
+
+### The grid
+
+A variant (`Variant`) is a grid:
+
+- `columns`, `rows` (required): 1 to 24 (`MAX_GRID`).
+- `fit_rows`, `fit_columns`: rows and columns, counted from 0, that take the size of their content (`auto`); each one of the grid and named once. The others share the room left equally (`minmax(0, 1fr)`). None if left out.
+- `padding`: the room around the grid in design pixels, `[top and bottom, left and right]` as CSS writes two values, each 0 to 200 (`MAX_SPACING`); `[0, 0]` if left out.
+- `gap`: the room between two cells, 0 to 200; 0 if left out.
+- `blocks` (required): up to 40 (`MAX_BLOCKS`), drawn in their order, so a later block lies over an earlier one where they overlap (allowed).
+
+### Blocks
+
+A placed block (`PlacedBlock`):
+
+- `block`: its type, one built in (`clock`) or one of a plugin (`<package id>.<name>`), by the same forms as the UI's directory of blocks (`is_block_type`; [views.md](views.md#blocks), where a test of `layout_file.rs` holds the two in step). A type no block has, such as a plugin's that is not there, is no error: the UI leaves its cells empty.
+- `x`, `y`: its first column and row, from 0; `w`, `h`: how many it spans, at least 1. The block must lie wholly on the grid (`x + w ≤ columns`, `y + h ≤ rows`).
+- `image`: only for the blocks `image` and `logo` (`IMAGE_BLOCKS`; on another block `unknown_value`), an image of the package; optional.
+- `settings`: the block's own, up to 32 (`MAX_SETTINGS`), keys of a lowercase letter and up to 31 of `a-z 0-9 _` (`MAX_SETTING_KEY_CHARS`), each value a text of up to 500 characters (`MAX_SETTING_TEXT_CHARS`), a number or `true`/`false` (`SettingValue`). Which settings a block takes, and their ranges, is the block's affair: the UI passes over a key it does not know and gives a value of the wrong form its default.
+
+Everything left out gets its default as the layout is read, so a `LayoutFile` is written back with every value of the grid (`Serialize`, in the manifest's form, which reads back the same); a block's `image` and empty `settings` are left out.
+
+Whether a race view built into the UI is drawn as a stack of its old parts is an internal mark of the UI's built-in layouts and never part of a package: a package's layout is always drawn as a grid.
+
+### Limits and checks of a layout
+
+- Any key the format does not know, in the layout, a variant or a block, also a variant of another name, is refused as `unknown_value`. The first rule broken is told with its field, named as in the manifest: `layout.variants.wide.blocks[3].x`, `layout.variants.tall.fit_rows[1]`, `layout.variants.wide.blocks[0].settings.weather`.
+- `bad_manifest`: `layout` is not an object. `bad_value`: `variants` or `wide` missing, a variant or block not an object; a number not a whole one of its range; a row or column of `fit_rows`/`fit_columns` not of the grid or named twice; `padding` not two spacings; more blocks than allowed; a block's type not of the forms; a block past the grid's edge (told at `x` or `y`); `settings` not an object, too many, a key not of the form, a value neither a text of its length, a number nor `true`/`false`. `bad_path`, `unsafe_path`, `wrong_file_kind`: an image's path against the rules or not an image.
+- The images it names, with their place, come from `LayoutFile::files()` (`FileUse`); whether they are in the package is checked with the package. Besides the manifest a layout holds the files any package may (code is refused, `forbidden_file`).
+- The schema says all of this but what compares values with each other: that a row or column of `fit_rows`/`fit_columns` is one of the grid and that a block lies wholly on it (it knows only the largest grid). `tests/schema.rs` lists the examples relying on it (`PARSER_ONLY`) and holds the schema's limits, variants, the pattern of a block's type, the settings and `IMAGE_BLOCKS` in step with the code's. The unit tests of `layout_file.rs` hold a table of every rule with its reason and field, for the UI to mirror.
+- `layout_file::migrate(api, value)` brings a layout of an older `api` up to date; at version 1 there is nothing to do. The extension interface keeps its major version while layouts gain additions (a new block or setting is no breaking change).
+
+### The starter layout
+
+`starter_layout()` is the layout a new one starts with: the logo, the clock, the lane cards and the standings, in all three variants, without files. It is read from `schemas/examples/extension.v1.layout-starter.json` (`include_str!`), the one source for the service and the UI, which imports the same file; a test holds that it is that example.
+
+### Layouts in the store
+
+Layouts are packages like themes and certificate designs and go the same ways: import (also replacing), export, delete, serving their images (`package_file`), the stamp cache, the write lock and the staging folders. A layout copied in by hand is checked by the same rules; one an older version listed as not supported loads as it is, nothing on disk changes. The race views built into the UI are no packages; ids already reserved (`RESERVED_IDS`, `BUILTIN_PREFIX`) hold for layouts too, so a layout's id never meets a built-in view's id or alias.
+
+- `Extensions::layouts()` lists the packages of the kind `layout` in the data folder, sorted by id, with their problems (`LayoutEntry {id, name, version, problem, checked}`; the folder's name stands in for a name it cannot read). A package whose manifest cannot be read has no kind and is no layout (it is in `list`).
+- `Extensions::layout(id)` is one of them, `None` if there is no package of the kind `layout` with this id.
+- `LayoutEntry::layout()` is the checked `LayoutFile`, `None` for a layout with a problem.
+- Neither the themes nor the certificate designs hold layouts, and the editors of either change none.
+
+The handbook describes the format for clubs in `docs/user/src/reference/layout-format.md`; keep it in step with this section.
 
 ## Certificate designs
 

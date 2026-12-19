@@ -2,9 +2,9 @@
 //! its manifest `extension.json` ([`Manifest`]) and the files it names.
 //!
 //! A package has a kind ([`Kind`]). This version loads themes
-//! ([`crate::theme`]) and certificate designs ([`crate::certificate_file`]);
-//! layouts and plugins are recognised and listed, but not loaded, and
-//! refused on import.
+//! ([`crate::theme`]), layouts ([`crate::layout_file`]) and certificate
+//! designs ([`crate::certificate_file`]); plugins are recognised and
+//! listed, but not loaded, and refused on import.
 //!
 //! Every package is checked by the same rules wherever it comes from
 //! ([`check_package`]): a ZIP archive imported, a folder copied in by hand
@@ -50,6 +50,10 @@
 //! the files of a theme take a built-in one from the program; one can be
 //! neither changed nor deleted ([`Extensions::check_changeable`]).
 //!
+//! The layouts ([`Extensions::layouts`]) are the packages of the kind
+//! `layout` in the data folder; the race views built into the UI are no
+//! packages.
+//!
 //! The certificate designs ([`Extensions::certificate_designs`]) are the
 //! packages of the kind `certificate` in the data folder; the designs built
 //! into the UI are no packages.
@@ -74,6 +78,7 @@ use crate::backup::{STALE_AFTER, remove_left_behind};
 use crate::builtin_themes::{self, BuiltinTheme};
 use crate::certificate_file::{self, CertificateFile, Page};
 use crate::certificates::CertificateDesign;
+use crate::layout_file::{self, LayoutFile};
 use crate::photos::ImageType;
 use crate::theme::{self, FileUse, ThemeFile};
 use crate::zip_paths::safe_path;
@@ -219,7 +224,7 @@ fn holding_write_lock() -> bool {
 pub enum Kind {
     /// Colours, fonts, a logo and a background image; loaded.
     Theme,
-    /// A race view of its own; not supported by this version.
+    /// A race view of its own: blocks placed on a grid; loaded.
     Layout,
     /// Code of its own; not supported by this version.
     Plugin,
@@ -245,7 +250,7 @@ impl Kind {
 
     /// Whether this version loads packages of this kind.
     pub fn is_supported(self) -> bool {
-        matches!(self, Kind::Theme | Kind::Certificate)
+        matches!(self, Kind::Theme | Kind::Layout | Kind::Certificate)
     }
 
     /// The key of the manifest that holds what a package of the kind
@@ -253,8 +258,9 @@ impl Kind {
     fn part(self) -> Option<&'static str> {
         match self {
             Kind::Theme => Some("theme"),
+            Kind::Layout => Some("layout"),
             Kind::Certificate => Some("certificate"),
-            Kind::Layout | Kind::Plugin => None,
+            Kind::Plugin => None,
         }
     }
 }
@@ -439,8 +445,8 @@ pub enum ExtensionError {
     /// The theme (named) is the standard or built into the program, which
     /// can be neither changed nor deleted.
     Builtin(String),
-    /// The theme or certificate design has a problem, so it can be neither
-    /// changed nor copied.
+    /// The theme, layout or certificate design has a problem, so it can be
+    /// neither changed nor copied.
     Unusable(Invalid),
     /// No such file in the package, or not one that is served (a package
     /// with a problem serves none).
@@ -522,6 +528,9 @@ pub struct Manifest {
     /// What a package of the kind `theme` sets.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub theme: Option<ThemeFile>,
+    /// The race view a package of the kind `layout` carries.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub layout: Option<LayoutFile>,
     /// The design a package of the kind `certificate` carries.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub certificate: Option<CertificateFile>,
@@ -676,6 +685,9 @@ impl Manifest {
         if let Some(theme) = map.remove("theme") {
             map.insert("theme".into(), theme::migrate(api, theme));
         }
+        if let Some(layout) = map.remove("layout") {
+            map.insert("layout".into(), layout_file::migrate(api, layout));
+        }
         if let Some(certificate) = map.remove("certificate") {
             map.insert(
                 "certificate".into(),
@@ -728,10 +740,12 @@ impl Manifest {
         let author = text_field(&map, "author", MAX_AUTHOR_CHARS, false)?;
         let description = text_field(&map, "description", MAX_DESCRIPTION_CHARS, false)?;
         let license = text_field(&map, "license", MAX_AUTHOR_CHARS, false)?;
-        let (theme, certificate) = match kind {
-            Kind::Certificate => (None, Some(CertificateFile::from_value(carried)?)),
-            _ => (Some(ThemeFile::from_value(carried)?), None),
-        };
+        let (mut theme, mut layout, mut certificate) = (None, None, None);
+        match kind {
+            Kind::Layout => layout = Some(LayoutFile::from_value(carried)?),
+            Kind::Certificate => certificate = Some(CertificateFile::from_value(carried)?),
+            _ => theme = Some(ThemeFile::from_value(carried)?),
+        }
         Ok(Manifest {
             api: EXTENSION_API,
             kind,
@@ -742,18 +756,22 @@ impl Manifest {
             description,
             license,
             theme,
+            layout,
             certificate,
         })
     }
 
-    /// The files the theme or the design names, each with its field and
-    /// whether it must be a font (else an image).
+    /// The files the theme, the layout or the design names, each with its
+    /// field and whether it must be a font (else an image).
     pub fn files(&self) -> Vec<FileUse> {
         let mut uses = self
             .theme
             .as_ref()
             .map(ThemeFile::files)
             .unwrap_or_default();
+        if let Some(layout) = &self.layout {
+            uses.extend(layout.files());
+        }
         if let Some(certificate) = &self.certificate {
             uses.extend(certificate.files());
         }
@@ -1461,6 +1479,39 @@ impl CertificateEntry {
     }
 }
 
+/// A layout in the data folder as the list of layouts has it: a package of
+/// the kind `layout`, with its problem if it has one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LayoutEntry {
+    pub id: String,
+    /// Its manifest's name (the folder's name if it has none it can read).
+    pub name: String,
+    pub version: Option<String>,
+    /// Why it is not loaded; `None` for a layout that is.
+    pub problem: Option<Invalid>,
+    /// The checked package; `None` for a layout with a problem.
+    pub checked: Option<CheckedPackage>,
+}
+
+impl LayoutEntry {
+    /// The package in the data folder as a layout; `None` unless it is of
+    /// the kind `layout`.
+    fn of_package(package: Package) -> Option<LayoutEntry> {
+        (package.kind == Some(Kind::Layout)).then(|| LayoutEntry {
+            name: package.name.unwrap_or_else(|| package.id.clone()),
+            id: package.id,
+            version: package.version,
+            problem: package.problem,
+            checked: package.checked,
+        })
+    }
+
+    /// The checked layout; `None` for one with a problem.
+    pub fn layout(&self) -> Option<&LayoutFile> {
+        self.checked.as_ref()?.manifest.layout.as_ref()
+    }
+}
+
 /// The id a built-in theme is exported under: without [`BUILTIN_PREFIX`],
 /// so that the package imports as a theme of the user's own.
 fn export_id(id: &str) -> String {
@@ -1753,6 +1804,28 @@ impl Extensions {
         }
         match self.get(id) {
             Ok(package) => Ok(ThemeEntry::of_package(package)),
+            Err(ExtensionError::Io(error)) => Err(error),
+            Err(_) => Ok(None),
+        }
+    }
+
+    /// The layouts: the packages of the kind `layout` in the data folder,
+    /// with their problems, sorted by id. One whose manifest cannot be read
+    /// is no layout (it is in [`list`](Self::list)).
+    pub fn layouts(&self) -> io::Result<Vec<LayoutEntry>> {
+        Ok(self
+            .list()?
+            .into_iter()
+            .filter_map(LayoutEntry::of_package)
+            .collect())
+    }
+
+    /// The layout `id` as [`layouts`](Self::layouts) lists it, with its
+    /// problem; `None` if there is no package of the kind `layout` with
+    /// this id.
+    pub fn layout(&self, id: &str) -> io::Result<Option<LayoutEntry>> {
+        match self.get(id) {
+            Ok(package) => Ok(LayoutEntry::of_package(package)),
             Err(ExtensionError::Io(error)) => Err(error),
             Err(_) => Ok(None),
         }
@@ -2313,6 +2386,7 @@ fn export_standard() -> io::Result<Vec<u8>> {
         ),
         license: None,
         theme: Some(theme::standard_theme()),
+        layout: None,
         certificate: None,
     };
     let json = manifest.to_json().into_bytes();

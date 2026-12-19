@@ -18,9 +18,10 @@
 //! characters when uppercased.
 //!
 //! For extension manifests, the schema describes every kind, but the
-//! parser loads only themes and certificate designs (a layout or plugin is
-//! refused as not supported); whether the files a theme or a design names
-//! are in the package and fit their type, only the package's check knows.
+//! parser loads only themes, layouts and certificate designs (a plugin is
+//! refused as not supported); whether the files a theme, a layout or a
+//! design names are in the package and fit their type, only the package's
+//! check knows.
 //! A font family's name is checked by the Unicode categories of letters
 //! and digits in the schema, by alphabetic and numeric characters in the
 //! parser, which also take a few combining marks; no sample here relies on
@@ -29,7 +30,11 @@
 //! height; the schema knows only each value's own bounds per page), that
 //! its `min_size` is not more than its `size`, that its font's family is
 //! bundled, generic or one of the design's `fonts`, and that those name
-//! each family once (`PARSER_ONLY` lists the examples that rely on it).
+//! each family once. Of a layout, likewise only the parser compares values
+//! with each other: that a row or column of `fit_rows` or `fit_columns` is
+//! one of the grid and that a block lies wholly on it (x + w, y + h; the
+//! schema knows only the largest grid). `PARSER_ONLY` lists the examples
+//! that rely on either.
 
 use std::fs;
 
@@ -40,6 +45,10 @@ use slotpilot_store::certificate_file::{
 };
 use slotpilot_store::extensions::{
     MAX_AUTHOR_CHARS, MAX_DESCRIPTION_CHARS, MAX_NAME_CHARS, MAX_PATH_CHARS,
+};
+use slotpilot_store::layout_file::{
+    self, IMAGE_BLOCKS, LayoutFile, MAX_BLOCK_TYPE_CHARS, MAX_BLOCKS, MAX_GRID,
+    MAX_SETTING_KEY_CHARS, MAX_SETTING_TEXT_CHARS, MAX_SETTINGS, MAX_SPACING, VariantName,
 };
 use slotpilot_store::{
     EXTENSION_API, ExtensionKind, ExtensionManifest, ExtensionReason, LED_BAUDS, LED_BRIGHTNESS,
@@ -3034,12 +3043,15 @@ const EXTENSION_SCHEMA: &str = include_str!("../../../schemas/slotpilot.extensio
 const EXTENSION_EXAMPLE: &str = include_str!("../../../schemas/examples/extension.v1.full.json");
 const CERTIFICATE_EXAMPLE: &str =
     include_str!("../../../schemas/examples/extension.v1.certificate.json");
+const LAYOUT_EXAMPLE: &str = include_str!("../../../schemas/examples/extension.v1.layout.json");
 
 /// The examples the schema takes and only the parser refuses, because
 /// they compare values with each other.
-const PARSER_ONLY: [&str; 2] = [
+const PARSER_ONLY: [&str; 4] = [
     "extension.v1.invalid-certificate-min-size.json",
     "extension.v1.invalid-certificate-unknown-family.json",
+    "extension.v1.invalid-layout-fit-row.json",
+    "extension.v1.invalid-layout-outside.json",
 ];
 
 fn extension() -> Kind {
@@ -3350,6 +3362,14 @@ fn schema_and_parser_agree_on_extension_manifests() {
                 &full,
                 "certificate",
                 json!({"page": "portrait", "fields": []}),
+            ),
+            false,
+        ),
+        (
+            set(
+                &full,
+                "layout",
+                json!({"variants": {"wide": {"columns": 1, "rows": 1, "blocks": []}}}),
             ),
             false,
         ),
@@ -3850,4 +3870,397 @@ fn the_extension_schema_states_the_parsers_limits() {
         .map(|kind| kind.as_str().unwrap())
         .collect();
     assert_eq!(kinds, ExtensionKind::ALL.map(|kind| kind.as_str()).to_vec());
+}
+
+#[test]
+fn each_invalid_layout_example_is_refused_for_its_rule() {
+    let examples = extension_examples();
+    let at = "layout.variants";
+    let block = format!("{at}.wide.blocks[0]");
+    let expected = [
+        (
+            "block-type",
+            ExtensionReason::BadValue,
+            format!("{block}.block"),
+        ),
+        (
+            "fit-row",
+            ExtensionReason::BadValue,
+            format!("{at}.wide.fit_rows[0]"),
+        ),
+        (
+            "grid",
+            ExtensionReason::BadValue,
+            format!("{at}.wide.columns"),
+        ),
+        (
+            "image",
+            ExtensionReason::UnknownValue,
+            format!("{block}.image"),
+        ),
+        ("no-wide", ExtensionReason::BadValue, format!("{at}.wide")),
+        ("none", ExtensionReason::BadManifest, "layout".to_owned()),
+        ("outside", ExtensionReason::BadValue, format!("{block}.x")),
+        (
+            "setting",
+            ExtensionReason::BadValue,
+            format!("{block}.settings.seconds"),
+        ),
+        (
+            "too-many-blocks",
+            ExtensionReason::BadValue,
+            format!("{at}.wide.blocks"),
+        ),
+        (
+            "unknown-value",
+            ExtensionReason::UnknownValue,
+            format!("{block}.rotate"),
+        ),
+        (
+            "variant",
+            ExtensionReason::UnknownValue,
+            format!("{at}.square"),
+        ),
+    ];
+    let mut names: Vec<&str> = examples
+        .iter()
+        .filter_map(|(name, _, _)| {
+            name.strip_prefix("extension.v1.invalid-layout-")?
+                .strip_suffix(".json")
+        })
+        .collect();
+    names.sort_unstable();
+    assert_eq!(
+        names,
+        expected
+            .iter()
+            .map(|(name, _, _)| *name)
+            .collect::<Vec<_>>()
+    );
+    for (name, reason, field) in expected {
+        let file = format!("extension.v1.invalid-layout-{name}.json");
+        let (_, example, _) = examples.iter().find(|(n, _, _)| *n == file).unwrap();
+        let error = ExtensionManifest::from_json(&example.to_string()).unwrap_err();
+        assert_eq!((error.reason, error.field), (reason, Some(field)), "{name}");
+    }
+}
+
+#[test]
+fn schema_and_parser_agree_on_layouts() {
+    let full: Value = serde_json::from_str(LAYOUT_EXAMPLE).unwrap();
+    let kind = extension();
+    let variants = "layout/variants";
+    let wide = "layout/variants/wide";
+    let block = "layout/variants/wide/blocks/0";
+    let clock = json!({"block": "clock", "x": 0, "y": 0, "w": 1, "h": 1});
+    let forty = "a".repeat(40);
+    for (sample, expected) in [
+        (without(&full, "layout"), false),
+        (set(&full, "layout", json!([])), false),
+        (set(&full, "theme", json!({})), false),
+        (set(&full, "layout/grid", json!(12)), false),
+        (without(&full, variants), false),
+        (set(&full, variants, json!([])), false),
+        (without(&full, &format!("{variants}/tall")), true),
+        (without(&full, &format!("{variants}/phone")), true),
+        (without(&full, wide), false),
+        (set(&full, &format!("{variants}/square"), json!({})), false),
+        (set(&full, &format!("{variants}/tall"), json!({})), false),
+        (set(&full, &format!("{wide}/areas"), json!([])), false),
+        (without(&full, &format!("{wide}/columns")), false),
+        (without(&full, &format!("{wide}/rows")), false),
+        (set(&full, &format!("{wide}/columns"), json!(0)), false),
+        (set(&full, &format!("{wide}/columns"), json!(24)), true),
+        (set(&full, &format!("{wide}/columns"), json!(25)), false),
+        (set(&full, &format!("{wide}/rows"), json!(0)), false),
+        (set(&full, &format!("{wide}/rows"), json!(12.5)), false),
+        (set(&full, &format!("{wide}/rows"), json!("12")), false),
+        (without(&full, &format!("{wide}/fit_rows")), true),
+        (without(&full, &format!("{wide}/fit_columns")), true),
+        (set(&full, &format!("{wide}/fit_rows"), json!([])), true),
+        (set(&full, &format!("{wide}/fit_rows"), json!(0)), false),
+        (
+            set(&full, &format!("{wide}/fit_rows"), json!([3, 3])),
+            false,
+        ),
+        (set(&full, &format!("{wide}/fit_rows"), json!([-1])), false),
+        (
+            set(&full, &format!("{wide}/fit_columns"), json!([11, 0])),
+            true,
+        ),
+        (
+            set(&full, &format!("{wide}/fit_columns"), json!([24])),
+            false,
+        ),
+        (without(&full, &format!("{wide}/padding")), true),
+        (
+            set(&full, &format!("{wide}/padding"), json!([0, 200])),
+            true,
+        ),
+        (
+            set(&full, &format!("{wide}/padding"), json!([0, 201])),
+            false,
+        ),
+        (set(&full, &format!("{wide}/padding"), json!([8])), false),
+        (
+            set(&full, &format!("{wide}/padding"), json!([8, 8, 8])),
+            false,
+        ),
+        (set(&full, &format!("{wide}/padding"), json!(8)), false),
+        (without(&full, &format!("{wide}/gap")), true),
+        (set(&full, &format!("{wide}/gap"), json!(200)), true),
+        (set(&full, &format!("{wide}/gap"), json!(-1)), false),
+        (without(&full, &format!("{wide}/blocks")), false),
+        (set(&full, &format!("{wide}/blocks"), json!([])), true),
+        (
+            set(
+                &full,
+                &format!("{wide}/blocks"),
+                json!(vec![clock.clone(); MAX_BLOCKS]),
+            ),
+            true,
+        ),
+        (
+            set(
+                &full,
+                &format!("{wide}/blocks"),
+                json!(vec![clock.clone(); MAX_BLOCKS + 1]),
+            ),
+            false,
+        ),
+        (set(&full, block, json!("clock")), false),
+        (without(&full, &format!("{block}/block")), false),
+        (
+            set(&full, &format!("{block}/block"), json!("Header")),
+            false,
+        ),
+        (set(&full, &format!("{block}/block"), json!("3d")), false),
+        (set(&full, &format!("{block}/block"), json!(forty)), true),
+        (
+            set(&full, &format!("{block}/block"), json!(format!("{forty}a"))),
+            false,
+        ),
+        (set(&full, &format!("{block}/block"), json!("9.9")), true),
+        (
+            set(
+                &full,
+                &format!("{block}/block"),
+                json!(format!("{forty}.{forty}")),
+            ),
+            true,
+        ),
+        (set(&full, &format!("{block}/block"), json!("club.")), false),
+        (set(&full, &format!("{block}/block"), json!("a.b.c")), false),
+        (set(&full, &format!("{block}/block"), json!("-a.b")), false),
+        (set(&full, &format!("{block}/rotate"), json!(90)), false),
+        (without(&full, &format!("{block}/x")), false),
+        (without(&full, &format!("{block}/h")), false),
+        (set(&full, &format!("{block}/y"), json!(-1)), false),
+        (set(&full, &format!("{block}/w"), json!(0)), false),
+        (set(&full, &format!("{block}/h"), json!(25)), false),
+        (
+            set(&full, &format!("{block}/image"), json!("images/a.png")),
+            false,
+        ),
+        (
+            set(&full, "layout/variants/wide/blocks/2/image", json!("a.gif")),
+            false,
+        ),
+        (
+            set(
+                &full,
+                "layout/variants/wide/blocks/2/image",
+                json!("../a.png"),
+            ),
+            false,
+        ),
+        (without(&full, "layout/variants/wide/blocks/2/image"), true),
+        (
+            set(&full, "layout/variants/wide/blocks/2/block", json!("logo")),
+            true,
+        ),
+        (set(&full, &format!("{block}/settings"), json!({})), true),
+        (set(&full, &format!("{block}/settings"), json!([])), false),
+        (
+            set(&full, &format!("{block}/settings/Weather"), json!(true)),
+            false,
+        ),
+        (
+            set(&full, &format!("{block}/settings/1st"), json!(true)),
+            false,
+        ),
+        (
+            set(
+                &full,
+                &format!(
+                    "{block}/settings/a{}",
+                    "_".repeat(MAX_SETTING_KEY_CHARS - 1)
+                ),
+                json!(1),
+            ),
+            true,
+        ),
+        (
+            set(
+                &full,
+                &format!("{block}/settings/a{}", "_".repeat(MAX_SETTING_KEY_CHARS)),
+                json!(1),
+            ),
+            false,
+        ),
+        (
+            set(&full, &format!("{block}/settings/level"), json!(-2.5)),
+            true,
+        ),
+        (
+            set(
+                &full,
+                &format!("{block}/settings/title"),
+                json!("x".repeat(MAX_SETTING_TEXT_CHARS)),
+            ),
+            true,
+        ),
+        (
+            set(
+                &full,
+                &format!("{block}/settings/title"),
+                json!("x".repeat(MAX_SETTING_TEXT_CHARS + 1)),
+            ),
+            false,
+        ),
+        (
+            set(&full, &format!("{block}/settings/weather"), json!(null)),
+            false,
+        ),
+        (
+            set(&full, &format!("{block}/settings/weather"), json!([true])),
+            false,
+        ),
+        (
+            set(
+                &full,
+                &format!("{block}/settings"),
+                json!(
+                    (0..MAX_SETTINGS)
+                        .map(|n| (format!("s{n}"), json!(n)))
+                        .collect::<serde_json::Map<_, _>>()
+                ),
+            ),
+            true,
+        ),
+        (
+            set(
+                &full,
+                &format!("{block}/settings"),
+                json!(
+                    (0..=MAX_SETTINGS)
+                        .map(|n| (format!("s{n}"), json!(n)))
+                        .collect::<serde_json::Map<_, _>>()
+                ),
+            ),
+            false,
+        ),
+        // Blocks may overlap.
+        (
+            set(
+                &full,
+                "layout/variants/wide/blocks/1",
+                json!({"block": "clock", "x": 0, "y": 0, "w": 12, "h": 12}),
+            ),
+            true,
+        ),
+    ] {
+        kind.agree(&sample, expected);
+    }
+}
+
+#[test]
+fn only_the_parser_compares_a_layouts_values() {
+    let full: Value = serde_json::from_str(LAYOUT_EXAMPLE).unwrap();
+    let kind = extension();
+    let wide = "layout/variants/wide";
+    for sample in [
+        // On the grid by each value, past its edge together.
+        set(&full, &format!("{wide}/blocks/0/x"), json!(1)),
+        set(&full, &format!("{wide}/blocks/1/y"), json!(3)),
+        // Within the largest grid, but not this one.
+        set(&full, &format!("{wide}/blocks/0/x"), json!(12)),
+        set(&full, &format!("{wide}/blocks/1/h"), json!(13)),
+        set(&full, &format!("{wide}/fit_rows"), json!([12])),
+        set(&full, &format!("{wide}/fit_columns"), json!([23])),
+    ] {
+        assert!(kind.validator.is_valid(&sample), "{sample:#}");
+        assert!(!(kind.parse)(&sample.to_string()), "{sample:#}");
+    }
+}
+
+#[test]
+fn a_written_layout_matches_the_schema() {
+    let full: Value = serde_json::from_str(LAYOUT_EXAMPLE).unwrap();
+    let kind = extension();
+    for layout in [
+        LayoutFile::from_value(&full["layout"]).unwrap(),
+        layout_file::starter_layout(),
+    ] {
+        let written = set(&full, "layout", serde_json::to_value(&layout).unwrap());
+        kind.agree(&written, true);
+    }
+    let manifest = ExtensionManifest::from_json(LAYOUT_EXAMPLE).unwrap();
+    let written: Value = serde_json::from_str(&manifest.to_json()).unwrap();
+    kind.agree(&written, true);
+}
+
+#[test]
+fn the_extension_schema_states_the_layout_rules() {
+    let schema: Value = serde_json::from_str(EXTENSION_SCHEMA).unwrap();
+    let defs = &schema["$defs"];
+    let variant = &defs["layout_variant"]["properties"];
+    let block = &defs["layout_block"];
+    let names: Vec<&str> = defs["layout"]["properties"]["variants"]["properties"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    let mut known: Vec<&str> = VariantName::ALL.map(VariantName::as_str).to_vec();
+    let mut stated = names.clone();
+    known.sort_unstable();
+    stated.sort_unstable();
+    assert_eq!(stated, known);
+    for size in ["columns", "rows"] {
+        assert_eq!(variant[size]["minimum"], 1);
+        assert_eq!(variant[size]["maximum"], MAX_GRID);
+    }
+    for fitted in ["fit_rows", "fit_columns"] {
+        assert_eq!(variant[fitted]["items"]["maximum"], MAX_GRID - 1);
+    }
+    assert_eq!(variant["gap"]["maximum"], MAX_SPACING);
+    assert_eq!(variant["padding"]["items"]["maximum"], MAX_SPACING);
+    assert_eq!(variant["blocks"]["maxItems"], MAX_BLOCKS);
+    let cells = &block["properties"];
+    for edge in ["x", "y"] {
+        assert_eq!(cells[edge]["maximum"], MAX_GRID - 1);
+    }
+    for span in ["w", "h"] {
+        assert_eq!(cells[span]["maximum"], MAX_GRID);
+    }
+    let pattern = cells["block"]["pattern"].as_str().unwrap();
+    assert!(pattern.contains(&format!("{{0,{}}}", MAX_BLOCK_TYPE_CHARS - 1)));
+    let settings = &cells["settings"];
+    assert_eq!(settings["maxProperties"], MAX_SETTINGS);
+    assert_eq!(
+        settings["propertyNames"]["pattern"],
+        format!("^[a-z][a-z0-9_]{{0,{}}}$", MAX_SETTING_KEY_CHARS - 1)
+    );
+    assert_eq!(
+        settings["additionalProperties"]["anyOf"][0]["maxLength"],
+        MAX_SETTING_TEXT_CHARS
+    );
+    let images: Vec<&str> = block["if"]["properties"]["block"]["enum"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|name| name.as_str().unwrap())
+        .collect();
+    assert_eq!(images, IMAGE_BLOCKS);
 }

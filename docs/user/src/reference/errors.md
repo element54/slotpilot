@@ -102,13 +102,13 @@ Each code with its HTTP status and what it means, in alphabetical order. Each op
 - the archive: `not_a_zip`, `too_many_entries`, `unpacked_too_large`;
 - a file: `file_too_large`, `image_too_large`, `unsafe_path` (a path that leaves the package, or a link), `bad_path`, `duplicate_path` (two paths that differ only in case), `forbidden_file` (a type no package may hold, such as `.js`), `type_mismatch` (content that does not fit the extension), `unreadable`;
 - the manifest: `no_manifest`, `bad_manifest`, `wrong_format`, `api_too_new` (made for a newer SlotPilot), `kind_unsupported`, `bad_id`, `id_mismatch`, `reserved_id` (an id that belongs to SlotPilot, such as `standard` or one starting with `slotpilot-`);
-- the theme: `unknown_value`, `bad_color` (colours only in hex), `bad_family`, `unknown_family`, `bad_value`, `missing_file`, `wrong_file_kind`.
+- the theme, layout or certificate design: `unknown_value`, `bad_color` (colours only in hex), `bad_family`, `unknown_family`, `bad_value`, `missing_file`, `wrong_file_kind` (see [Theme format](theme-format.md#checks), [Layout format](layout-format.md#checks) and [Certificate format](certificate-format.md#checks)).
 
 The same reasons are the `code` of a package's `problem` in the list of packages.
 
 ### extension_kind_unsupported
 
-**400 Bad Request.** An extension package of a kind this version of SlotPilot does not load (`layout`, `plugin`).
+**400 Bad Request.** An extension package of a kind this version of SlotPilot does not load (`plugin`).
 
 ### firmware_on_trial
 

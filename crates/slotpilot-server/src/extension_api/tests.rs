@@ -302,11 +302,11 @@ async fn a_refused_upload_says_why_with_the_file_and_the_field() {
     let reply = f.upload("/api/extensions", b"not a zip".to_vec()).await;
     assert_eq!(reply.json()["reason"], "not_a_zip");
 
-    let mut layout = manifest("grid");
-    layout["kind"] = json!("layout");
+    let mut plugin = manifest("grid");
+    plugin["kind"] = json!("plugin");
     let files = vec![(
         "extension.json".to_owned(),
-        serde_json::to_vec(&layout).unwrap(),
+        serde_json::to_vec(&plugin).unwrap(),
     )];
     let reply = f.upload("/api/extensions", zip_of(&files)).await;
     assert_problem(&reply, ErrorCode::ExtensionKindUnsupported);

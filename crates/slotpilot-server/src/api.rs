@@ -571,7 +571,7 @@ error_codes! {
     /// the manifest, where known.
     ExtensionInvalid = (BAD_REQUEST, "Invalid extension"),
     /// An extension package of a kind this version of SlotPilot does not
-    /// load (`layout`, `plugin`).
+    /// load (`plugin`).
     ExtensionKindUnsupported = (BAD_REQUEST, "Extension kind unsupported"),
     /// No extension package with that id in the data folder.
     UnknownExtension = (NOT_FOUND, "Unknown extension"),

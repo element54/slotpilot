@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "SlotPilot extension package manifest, extension interface 1",
-  "description": "extension.json at the top of an extension package: what the package is and, for a theme or a certificate design, what it sets. api is the version of the extension interface (package format and public design values) the package was made for; a SlotPilot loads packages up to its own and brings older ones up to date. This version loads the kinds theme and certificate; layout and plugin are recognised but not loaded, so for them only the common part is described. Paths name files in the package: parts of A-Z, a-z, 0-9, ., _ and -, none starting with a dot, at most 4 parts and 120 characters, extensions in lower case. Which files a package may hold, and how large, is described on the handbook's page Theme format (https://element54.github.io/slotpilot/dev/reference/theme-format.html) and in docs/development/extensions.md.",
+  "description": "extension.json at the top of an extension package: what the package is and, for a theme, a layout or a certificate design, what it sets. api is the version of the extension interface (package format and public design values) the package was made for; a SlotPilot loads packages up to its own and brings older ones up to date. This version loads the kinds theme, layout and certificate; plugin is recognised but not loaded, so for it only the common part is described. Paths name files in the package: parts of A-Z, a-z, 0-9, ., _ and -, none starting with a dot, at most 4 parts and 120 characters, extensions in lower case. Which files a package may hold, and how large, is described on the handbook's page Theme format (https://element54.github.io/slotpilot/dev/reference/theme-format.html) and in docs/development/extensions.md.",
   "type": "object",
   "required": [
     "format",
@@ -60,6 +60,9 @@
     "theme": {
       "$ref": "#/$defs/theme"
     },
+    "layout": {
+      "$ref": "#/$defs/layout"
+    },
     "certificate": {
       "$ref": "#/$defs/certificate"
     }
@@ -89,6 +92,34 @@
             "description",
             "license",
             "theme"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "layout"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "layout"
+        ],
+        "propertyNames": {
+          "enum": [
+            "format",
+            "api",
+            "kind",
+            "id",
+            "name",
+            "version",
+            "author",
+            "description",
+            "license",
+            "layout"
           ]
         }
       }
@@ -421,6 +452,188 @@
           "pattern": "\\.(png|jpg|jpeg|webp|svg)$"
         }
       ]
+    },
+    "layout": {
+      "description": "A race view of one's own: blocks placed on a grid, in up to three variants by the shape of the screen. Only the parser compares values with each other: that a row or column of fit_rows or fit_columns is one of the grid, and that a block lies wholly on it (x + w, y + h).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "variants"
+      ],
+      "properties": {
+        "variants": {
+          "description": "wide is drawn on screens at least as wide as high (made for 1600 × 900 design pixels), tall on higher ones (900 × 1600) and phone on higher ones under 600 pixels wide (390 × 844); a variant left out falls back to tall, then wide.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "wide"
+          ],
+          "properties": {
+            "wide": {
+              "$ref": "#/$defs/layout_variant"
+            },
+            "tall": {
+              "$ref": "#/$defs/layout_variant"
+            },
+            "phone": {
+              "$ref": "#/$defs/layout_variant"
+            }
+          }
+        }
+      }
+    },
+    "layout_variant": {
+      "description": "A grid of columns × rows cells, each row and column sharing the room left equally, but those of fit_rows and fit_columns, which take the size of their content; with padding around it and gap between cells, in design pixels.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "columns",
+        "rows",
+        "blocks"
+      ],
+      "properties": {
+        "columns": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 24
+        },
+        "rows": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 24
+        },
+        "fit_rows": {
+          "description": "Rows, counted from 0, that take the height of their content; none if not given.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 23
+          }
+        },
+        "fit_columns": {
+          "description": "Columns, counted from 0, that take the width of their content; none if not given.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 23
+          }
+        },
+        "padding": {
+          "description": "Room around the grid, top and bottom, then left and right; [0, 0] if not given.",
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "description": "Design pixels.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 200
+          }
+        },
+        "gap": {
+          "description": "Room between two cells; 0 if not given.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 200
+        },
+        "blocks": {
+          "description": "Drawn in their order, so a later block lies over an earlier one where they overlap.",
+          "type": "array",
+          "maxItems": 40,
+          "items": {
+            "$ref": "#/$defs/layout_block"
+          }
+        }
+      }
+    },
+    "layout_block": {
+      "description": "A block and the cells it covers: x and y its first column and row, counted from 0, w and h how many it spans. A block a SlotPilot does not know, such as one of a plugin that is not there, leaves its cells empty.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "block",
+        "x",
+        "y",
+        "w",
+        "h"
+      ],
+      "properties": {
+        "block": {
+          "description": "A block built in (clock, standings, lane-cards …) or one of a plugin, <package id>.<name>.",
+          "type": "string",
+          "pattern": "^([a-z][a-z0-9-]{0,39}|[a-z0-9][a-z0-9-]{0,39}\\.[a-z0-9][a-z0-9-]{0,39})$"
+        },
+        "x": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 23
+        },
+        "y": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 23
+        },
+        "w": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 24
+        },
+        "h": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 24
+        },
+        "image": {
+          "description": "Only for the blocks image and logo: an image of the package.",
+          "$ref": "#/$defs/image_path"
+        },
+        "settings": {
+          "description": "The block's own settings; which it takes is the block's affair: one it does not know is passed over, one of the wrong form gets its default.",
+          "type": "object",
+          "maxProperties": 32,
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_]{0,31}$"
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          }
+        }
+      },
+      "if": {
+        "required": [
+          "block"
+        ],
+        "properties": {
+          "block": {
+            "enum": [
+              "image",
+              "logo"
+            ]
+          }
+        }
+      },
+      "else": {
+        "not": {
+          "required": [
+            "image"
+          ]
+        }
+      }
     },
     "certificate": {
       "description": "A certificate design: one A4 page with a paper colour, a background image that covers it, a logo and fonts of its own, and fields placed on the page in mm from its top left corner, drawn in their order. Lengths and sizes have at most one decimal. A field must lie wholly on the page (x + width, y + height), its min_size must not be more than its size, and a family of a field's font must be bundled, generic or one of fonts, each named once there; only the parser checks those.",

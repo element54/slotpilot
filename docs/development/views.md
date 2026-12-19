@@ -233,6 +233,8 @@ The types have two forms that never meet, since only a plugin's has a dot:
 
 `isBlockType` holds for both forms; whether there is such a block is `blockEntry`'s question. There are no blocks built in yet: the first come with the layout of the TV big screen.
 
+The service checks the same forms in a layout package (`layout_file::is_block_type`, [extensions.md](extensions.md#layouts)); a test there reads `BUILTIN_BLOCK_TYPE` and `PLUGIN_BLOCK_NAME` from this file, so the two stay in step.
+
 ## Mounting
 
 `ViewPage.svelte` shows a view mounted through its interface in `ui/src/views/ViewHost.svelte`, in the place of the view in the frame's screens:
