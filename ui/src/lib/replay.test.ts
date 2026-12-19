@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Replay, Snapshot } from './protocol';
+import { translate } from './i18n';
 import {
   replayControl,
   replayLink,
@@ -12,9 +13,13 @@ import {
   replaySocketQuery,
   replaySounds,
   replayTime,
+  replayTitle,
   sliderAt,
   sliderRelease,
 } from './replay';
+
+const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
+  translate('en', key, params);
 
 const replay = (change: Partial<Replay> = {}): Replay =>
   ({
@@ -136,5 +141,15 @@ describe('replays', () => {
     expect(sliderRelease(250, 100)).toEqual(replayControl({ atMs: 100 }));
     // Not moved, or let go already.
     expect(sliderRelease(null, 100)).toBeNull();
+  });
+
+  it('are titled by the kind of run and the track, after the name of the run', () => {
+    const snapshot = {
+      kind: 'race',
+      meeting: null,
+      track: { name: 'Home' },
+    } as unknown as Snapshot;
+    expect(replayTitle(replay({ snapshot, name: null }), t)).toBe('Race · Home');
+    expect(replayTitle(replay({ snapshot, name: 'Club race' }), t)).toBe('Club race · Race · Home');
   });
 });

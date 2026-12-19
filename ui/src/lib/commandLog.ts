@@ -12,7 +12,7 @@ import { correctionText } from './corrections';
 import type { Translate } from './i18n';
 import { laneNumber } from './lanes';
 import { resultPenaltyText } from './penalties';
-import { raceProfileName, resultTitle } from './results';
+import { raceProfileName, resultTitle, withName } from './results';
 
 /** Who gave a command, API tokens marked as such; empty without a login. */
 export function giverText(by: CommandGiver | null | undefined, t: Translate): string {
@@ -20,17 +20,23 @@ export function giverText(by: CommandGiver | null | undefined, t: Translate): st
   return by.token ? t('command_log.token', { name: by.name }) : by.name;
 }
 
-/** The run a command was about, e.g. "Race in heats: heat 2 · Ten laps". */
+/** The run a command was about, e.g. "Race in heats: heat 2 · Ten laps",
+ * after its name if it has one: "Club race · Heat 2 · Ten laps". */
 export function commandRun(run: CommandRun, t: Translate): string {
-  const title =
-    run.heat !== null && !run.mini
-      ? t('results.kind.heat', { number: run.heat })
-      : resultTitle({ kind: run.kind, mini: run.mini, heat: null }, t);
+  const kind = { kind: run.kind, mini: run.mini, heat: null };
+  const number = run.mini ? null : run.heat;
+  const title = number === null ? resultTitle(kind, t) : t('results.kind.heat', { number });
+  const named =
+    run.name === null
+      ? title
+      : number === null
+        ? resultTitle(kind, t, run.name)
+        : withName(run.name, t('results.part.heat', { number }), t);
   const profile = raceProfileName(
     { mini: run.mini, race_profile: { id: '', name: run.race_profile } },
     t,
   );
-  return profile === '' || profile === title ? title : `${title} · ${profile}`;
+  return profile === '' || profile === title ? named : `${named} · ${profile}`;
 }
 
 /** The lane, team and driver a command was about; empty for the run. */

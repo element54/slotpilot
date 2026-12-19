@@ -4,11 +4,15 @@ import type { EntryConsistency, ResultEntry, ResultLength, ResultSummary } from 
 import { formatClock, formatSeconds } from './format';
 import type { Translate } from './i18n';
 
-/** What a result is of, e.g. "Race in heats: heat 3". */
+/** What a result is of, e.g. "Race in heats: heat 3"; with the name race
+ * control gave its run (`name`, the result's or summary's own `name`, not
+ * the document's) first and the heat short, e.g. "Club race · Heat 3". */
 export function resultTitle(
   result: Pick<ResultSummary, 'kind' | 'heat' | 'mini'>,
   t: Translate,
+  name: string | null = null,
 ): string {
+  if (name) return withName(name, namedPart(result, t), t);
   if (result.mini) return t('kind.mini');
   switch (result.kind) {
     case 'heat': {
@@ -22,6 +26,29 @@ export function resultTitle(
     default:
       return t(`kind.${result.kind}`);
   }
+}
+
+/** What a result of a named run is, after the name: the heat short. */
+function namedPart(result: Pick<ResultSummary, 'kind' | 'heat' | 'mini'>, t: Translate): string {
+  if (result.mini) return t('kind.mini');
+  switch (result.kind) {
+    case 'heat': {
+      const number = result.heat?.number ?? 0;
+      return result.heat?.round === 'final'
+        ? t('results.part.final', { number })
+        : t('results.part.heat', { number });
+    }
+    case 'meeting':
+      return t('results.part.meeting');
+    default:
+      return t(`kind.${result.kind}`);
+  }
+}
+
+/** `title` after the name of its run, e.g. "Club race · Race result";
+ * `title` alone without a name. */
+export function withName(name: string | null | undefined, title: string, t: Translate): string {
+  return name ? t('results.title_named', { name, title }) : title;
 }
 
 /** The race profile a result was driven under; a mini race has none. */

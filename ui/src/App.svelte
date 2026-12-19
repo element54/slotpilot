@@ -7,6 +7,7 @@
     blockedBy,
     giveCommand,
     inHeats,
+    nameAfter,
     offeredCommands,
     sensorBounceNotices,
   } from './lib/raceControl';
@@ -127,6 +128,7 @@
     usesFuel,
     type Announcement,
     type ClientMessage,
+    type RaceCommand,
     type SessionKind,
     type Snapshot,
   } from './lib/protocol';
@@ -546,6 +548,36 @@
   const simKeys = new SimKeys();
   const send = (message: ClientMessage) => connection.send(message);
 
+  /** The name race control gives the run a start begins, as the field in
+   * setup has it: kept for a restart, emptied once the next run is set up
+   * (`nameAfter`). */
+  let runName = $state('');
+  const given = (command: RaceCommand) => (runName = nameAfter(command, runName));
+  /** The name of the run under way, for race control's bar; read again
+   * whenever the state of the run changes. */
+  let liveName = $state<string | null>(null);
+  const liveState = $derived(
+    controls && snapshot && snapshot.state !== 'setup' ? snapshot.state : null,
+  );
+  $effect(() => {
+    if (liveState === null) {
+      liveName = null;
+      return;
+    }
+    let current = true;
+    api.run().then(
+      (live) => {
+        if (current) liveName = live.name;
+      },
+      () => {
+        if (current) liveName = null;
+      },
+    );
+    return () => {
+      current = false;
+    };
+  });
+
   /** The list of keyboard shortcuts, opened with `?`. */
   let helpOpen = $state(false);
 
@@ -568,7 +600,10 @@
     if (shortcut === null) return;
     event.preventDefault();
     if (shortcut === 'help') helpOpen = true;
-    else void giveCommand(shortcut, kind, send, t);
+    else
+      void giveCommand(shortcut, kind, send, t, runName).then((sent) => {
+        if (sent) given(shortcut);
+      });
   }
 </script>
 
@@ -668,9 +703,12 @@
         <div class="now">
           {@render state(snapshot)}
           {@render clock(snapshot)}
+          {#if liveName}
+            <span class="run-name" title={t('setup.run_name')}>{liveName}</span>
+          {/if}
           <WeatherBanner weather={snapshot.weather} {t} />
         </div>
-        <RaceCommands {snapshot} {devices} {send} {t}>
+        <RaceCommands {snapshot} {devices} {send} {t} startName={runName} ongiven={given}>
           <button
             class="shortcuts-button"
             title={t('shortcuts.title')}
@@ -1039,6 +1077,17 @@
               onfailed={(text) => (seriesNotice = text)}
               onloginchange={recheckLogin}
             />
+          {/if}
+          {#if can(role, 'name_runs')}
+            <label>
+              <span>{t('setup.run_name')}</span>
+              <input
+                class="run-name-field"
+                bind:value={runName}
+                maxlength="60"
+                placeholder={t('setup.run_name_placeholder')}
+              />
+            </label>
           {/if}
           <button onclick={() => connection.send({ type: 'reload_profiles' })}>
             <RefreshCw />{t('action.reload_profiles')}
@@ -1418,7 +1467,8 @@
     flex-wrap: wrap;
   }
 
-  .setup select {
+  .setup select,
+  .setup .run-name-field {
     min-width: 220px;
     font-size: var(--text-xl);
   }
@@ -1665,6 +1715,15 @@
     display: flex;
     align-items: center;
     gap: 16px;
+  }
+
+  /* The name of the run under way; a long one is cut short. */
+  .run-name {
+    font-weight: 600;
+    max-width: 20em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .controls > :global(.commands) {

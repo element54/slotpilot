@@ -72,6 +72,7 @@
   import ScrollText from '@lucide/svelte/icons/scroll-text';
   import Trash from '@lucide/svelte/icons/trash';
   import Plus from '@lucide/svelte/icons/plus';
+  import Check from '@lucide/svelte/icons/check';
   import X from '@lucide/svelte/icons/x';
   import Tv from '@lucide/svelte/icons/tv';
   import MonitorPlay from '@lucide/svelte/icons/monitor-play';
@@ -129,7 +130,11 @@
       sort: (row) => row.ended_at,
       text: (row) => formatWhen(row.ended_at, language),
     },
-    { id: 'title', label: t('results.column.run'), text: (row) => resultTitle(row, t) },
+    {
+      id: 'title',
+      label: t('results.column.run'),
+      text: (row) => resultTitle(row, t, row.name),
+    },
     {
       id: 'track',
       label: t('results.track'),
@@ -168,6 +173,7 @@
     entryNameOf(open?.result.entries.find((entry) => entry.lane === lane + 1)) ??
     laneNumber(t, lane + 1);
   const mayDelete = $derived(can(role, 'delete_results'));
+  const mayName = $derived(can(role, 'name_runs'));
   const mayPenalize = $derived(can(role, 'give_penalties'));
   const mayCorrect = $derived(can(role, 'correct_laps'));
 
@@ -335,6 +341,28 @@
     }
   }
 
+  // The name of the result's run, which all its results share: as the
+  // field shows it, again when another result comes or after a save.
+  let runName = $state('');
+  $effect(() => {
+    runName = open?.name ?? '';
+  });
+  const nameChanged = $derived(open !== null && runName.trim() !== (open.name ?? ''));
+
+  async function saveName(event: SubmitEvent) {
+    event.preventDefault();
+    if (!open) return;
+    const id = open.id;
+    error = null;
+    try {
+      const named = await api.setRunName(open.run, runName.trim() || null);
+      if (open?.id === id) open = { ...open, name: named.name };
+      void load();
+    } catch (problem) {
+      failed(problem);
+    }
+  }
+
   async function load() {
     error = null;
     try {
@@ -490,7 +518,7 @@
           appearance.logo('display', 'light'),
         )}
       />
-      <h2>{resultTitle(result, t)}</h2>
+      <h2>{resultTitle(result, t, open.name)}</h2>
       <dl class="facts">
         <dt>{t('results.when')}</dt>
         <dd>{formatWhen(result.started_at, language)} – {formatWhen(result.ended_at, language)}</dd>
@@ -530,6 +558,21 @@
           </dd>
         {/if}
       </dl>
+      {#if mayName}
+        <form class="fields assign no-print" onsubmit={saveName}>
+          <label>
+            {t('results.run_name')}
+            <input
+              bind:value={runName}
+              maxlength="60"
+              placeholder={resultTitle(result, t)}
+              aria-describedby="run-name-hint"
+            />
+          </label>
+          <button type="submit" disabled={!nameChanged}><Check />{t('action.save')}</button>
+          <span id="run-name-hint" class="hint">{t('results.run_name_hint')}</span>
+        </form>
+      {/if}
       {#if mayAssign && slot !== null}
         <div class="fields assign no-print">
           {#if openSeries.length === 0}
@@ -950,7 +993,7 @@
                 onopen({ kind: 'view', id: String(result.id) });
               }}
             >
-              {resultTitle(result, t)}
+              {resultTitle(result, t, result.name)}
             </a>
           {:else if column.id === 'when'}
             <span class="muted">{formatWhen(result.ended_at, language)}</span>

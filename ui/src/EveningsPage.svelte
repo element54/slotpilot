@@ -39,6 +39,7 @@
   import { can } from './lib/permissions';
   import type { Profile, RaceFile } from './lib/profiles';
   import type { Column } from './lib/table';
+  import { withName } from './lib/results';
   import CertificatePrint from './CertificatePrint.svelte';
   import PrintHeader from './PrintHeader.svelte';
   import { appearance } from './lib/appearance/state.svelte';
@@ -564,7 +565,7 @@
             </span>
             {#if section.result !== null}
               <a class="title" href={resultHref(section.result)}>
-                {formatWhen(section.started_at ?? '', language)}
+                {withName(section.name, formatWhen(section.started_at ?? '', language), t)}
               </a>
             {:else if section.status === 'done'}
               <span class="muted">{t('evening.result_gone')}</span>

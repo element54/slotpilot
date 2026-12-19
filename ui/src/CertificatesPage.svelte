@@ -71,7 +71,7 @@
   {t}
   {language}
   {role}
-  title={resultTitle(saved.result, t)}
+  title={resultTitle(saved.result, t, saved.name)}
   {certificates}
   podium={() => preselected(saved.result)}
   key={saved.id}

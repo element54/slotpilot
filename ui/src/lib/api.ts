@@ -570,6 +570,7 @@ export type LiveRun = Schemas['LiveRun'];
 /** A result as the list shows it. */
 export type ResultSummary = Schemas['ResultSummary'];
 export type SavedResult = Schemas['SavedResult'];
+export type RunName = Schemas['RunName'];
 /** How evenly an entry of a saved result lapped, in the order of its
  * entries. */
 export type EntryConsistency = Schemas['EntryConsistency'];
@@ -1543,6 +1544,12 @@ export class Api {
   /** Race control and administrators only. */
   deleteResult(id: number): Promise<void> {
     return this.#request('DELETE', `/api/results/${id}`);
+  }
+
+  /** Names run `run` (all its results), or takes the name away with an
+   * empty name or `null`; race control and administrators. */
+  setRunName(run: string, name: string | null): Promise<RunName> {
+    return this.#request('PUT', `/api/runs/${encodeURIComponent(run)}/name`, { name });
   }
 
   /** Gives a penalty in saved result `id`, which is classified again; not

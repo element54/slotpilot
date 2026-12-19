@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { DeviceStatus, Snapshot, StartLights } from './protocol';
 import { translate } from './i18n';
-import { blockedBy, offeredCommands, sensorBounceNotices, weatherCall } from './raceControl';
+import {
+  blockedBy,
+  commandMessage,
+  giveCommand,
+  nameAfter,
+  offeredCommands,
+  sensorBounceNotices,
+  weatherCall,
+} from './raceControl';
+import type { ClientMessage } from './protocol';
 
 const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
   translate('en', key, params);
@@ -104,5 +113,29 @@ describe('sensorBounceNotices', () => {
       'Lane 1 sensor bounces: raise the minimum lap time or check the sensor.',
       'Lane 3 sensor bounces: raise the minimum lap time or check the sensor.',
     ]);
+  });
+});
+
+describe('naming a run at its start', () => {
+  it('sends the name with the start only', () => {
+    expect(commandMessage('start', '  Club race ')).toEqual({ type: 'start', name: 'Club race' });
+    expect(commandMessage('start', '  ')).toEqual({ type: 'start' });
+    expect(commandMessage('start')).toEqual({ type: 'start' });
+    expect(commandMessage('pause', 'Club race')).toEqual({ type: 'pause' });
+  });
+
+  it('gives the start with the name', async () => {
+    const sent: ClientMessage[] = [];
+    expect(await giveCommand('start', 'race', (message) => sent.push(message), t, 'Final')).toBe(
+      true,
+    );
+    expect(sent).toEqual([{ type: 'start', name: 'Final' }]);
+  });
+
+  it('keeps the name for a restart, not for the next run set up', () => {
+    expect(nameAfter('restart', 'Club race')).toBe('Club race');
+    expect(nameAfter('discard', 'Club race')).toBe('Club race');
+    expect(nameAfter('start', 'Club race')).toBe('Club race');
+    expect(nameAfter('back_to_setup', 'Club race')).toBe('');
   });
 });

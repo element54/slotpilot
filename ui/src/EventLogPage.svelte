@@ -39,6 +39,8 @@
   let { api, t, language, snapshot, resultId }: Props = $props();
 
   let result = $state<RaceResult | null>(null);
+  /** The name race control gave the run, if any. */
+  let name = $state<string | null>(null);
   /** Why there is nothing to show: nothing runs, or the request failed. */
   let problem = $state<string | null>(null);
   let loaded = $state(false);
@@ -48,8 +50,9 @@
   let device = $state<string | null>(null);
   let uncountedOnly = $state(false);
 
-  function show(next: RaceResult) {
+  function show(next: RaceResult, named: string | null) {
     result = next;
+    name = named;
     problem = null;
     loaded = true;
   }
@@ -66,7 +69,7 @@
   // A saved result is read once.
   $effect(() => {
     if (resultId === null) return;
-    api.result(resultId).then((saved) => show(saved.result), fail);
+    api.result(resultId).then((saved) => show(saved.result, saved.name), fail);
   });
 
   // The run under way is read again after every lap, pause or new run,
@@ -83,7 +86,7 @@
     fetching = true;
     api
       .run()
-      .then((live) => show(live.result), fail)
+      .then((live) => show(live.result, live.name), fail)
       .finally(() => {
         fetching = false;
         if (again) {
@@ -193,7 +196,7 @@
 <section class="log">
   {#if result}
     <header>
-      <h2>{t('log.title')}: {resultTitle(result, t)}</h2>
+      <h2>{t('log.title')}: {resultTitle(result, t, name)}</h2>
       <p class="muted">
         {#if resultId === null}
           {t('log.live')} ·

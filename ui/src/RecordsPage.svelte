@@ -115,7 +115,8 @@
       id: 'run',
       label: t('records.column.run'),
       sort: (row) => row.lap.started_at,
-      text: (row) => `${resultTitle(row.lap, t)} ${formatWhen(row.lap.started_at, language)}`,
+      text: (row) =>
+        `${resultTitle(row.lap, t, row.lap.name)} ${formatWhen(row.lap.started_at, language)}`,
     },
   ]);
 </script>
@@ -193,7 +194,7 @@
             {:else if column.id === 'lane'}
               {row.lap.lane ?? ''}
             {:else if column.id === 'run'}
-              <a href={analysisUrl(row.lap.result)}>{resultTitle(row.lap, t)}</a>
+              <a href={analysisUrl(row.lap.result)}>{resultTitle(row.lap, t, row.lap.name)}</a>
               <span class="muted">
                 · {formatWhen(row.lap.started_at, language)} · {t('records.lap', {
                   lap: row.lap.lap,

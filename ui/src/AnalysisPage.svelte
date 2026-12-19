@@ -49,6 +49,8 @@
     t: (key: MessageKey, params?: Params) => string;
   } = $props();
   let result = $state<SavedResult['result'] | null>(null);
+  /** The name race control gave the run, if any. */
+  let name = $state<string | null>(null);
   /** The service's consistency rating, in the order of the entries. */
   let consistency = $state<EntryConsistency[]>([]);
   /** Why there is nothing to show: the request failed. */
@@ -57,6 +59,7 @@
 
   function show(saved: SavedResult) {
     result = saved.result;
+    name = saved.name;
     consistency = saved.consistency;
     problem = null;
     loaded = true;
@@ -138,7 +141,7 @@
   {:else}
     <header>
       <div class="titles">
-        <h1>{resultTitle(result, t)} · {t('analysis.lap_times')}</h1>
+        <h1>{resultTitle(result, t, name)} · {t('analysis.lap_times')}</h1>
         <div class="subtitle">{subtitle}</div>
       </div>
       <div class="legend">

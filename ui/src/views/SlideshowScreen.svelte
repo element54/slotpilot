@@ -11,7 +11,7 @@
   import type { MessageKey, Params } from '../lib/i18n';
   import { laneNumber } from '../lib/lanes';
   import type { Snapshot } from '../lib/protocol';
-  import { resultTitle } from '../lib/results';
+  import { resultTitle, withName } from '../lib/results';
   import { highlightPeriod, SERIES_ROWS, type Slide } from '../lib/views/slideshow';
   import ResultFrame from './ResultFrame.svelte';
   import SignupPoster from '../SignupPoster.svelte';
@@ -67,8 +67,8 @@
 
   const runTitle = (result: RecentResult) =>
     result.mini || result.kind !== 'race'
-      ? resultTitle({ ...result, heat: null }, t)
-      : result.race_profile.name;
+      ? resultTitle({ ...result, heat: null }, t, result.name)
+      : withName(result.name, result.race_profile.name, t);
 </script>
 
 <ResultFrame

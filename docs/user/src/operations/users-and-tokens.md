@@ -14,7 +14,7 @@ Every user has one of two roles, **Race control** or **Administrator**:
 | Who | What they may do |
 |---|---|
 | Everyone, without a login | Watch the race, open race views, the phone view and the chaos button, call chaos, and read results, records, statistics, series, race evenings and the event log. Guests sign themselves up while the sign-up is open. |
-| **Race control** | Everything above, plus: set up and run races (choose profiles, start, pause, resume, end, discard and restart), simulated passes, penalties and lap corrections, **Drivers**, **Teams** and **Cars**, **Sign-up**, **Race profiles**, **Slide show**, presets, race series and race evenings, deleting results, the texts on certificates, replaying a run on every display, and the **Race control log**. |
+| **Race control** | Everything above, plus: set up and run races (choose profiles, start, pause, resume, end, discard and restart), simulated passes, penalties and lap corrections, **Drivers**, **Teams** and **Cars**, **Sign-up**, **Race profiles**, **Slide show**, presets, race series and race evenings, naming runs, deleting results, the texts on certificates, replaying a run on every display, and the **Race control log**. |
 | **Administrator** | Everything race control may, plus the **Admin** section: **Track profiles**, **Users**, every page under **Settings** (**Login**, **Browser settings**, **Network**, **Speech output**, **Results**, **Extensions**, **API tokens**), the tools (**Test track profile**, **Test connector**, **OSRP devices**, **Backup**, **Service**), the Wi-Fi of the guest sign-up and how long the race control log keeps its entries. |
 
 The menu shows each user only the pages their role may open.

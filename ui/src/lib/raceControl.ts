@@ -73,13 +73,32 @@ const confirmations: Partial<Record<RaceCommand, MessageKey>> = {
   restart: 'confirm.restart',
 };
 
-/** Gives `command`, after asking where it cannot be undone. */
+/** The message of `command`; a start carries the name race control gave
+ * the run (`name`, trimmed), if any. The service takes it only where a
+ * new run begins, not for the next run or heat. */
+export function commandMessage(command: RaceCommand, name = ''): ClientMessage {
+  const trimmed = name.trim();
+  return command === 'start' && trimmed !== ''
+    ? { type: 'start', name: trimmed }
+    : { type: command };
+}
+
+/** The name for the next start after `command` was given: kept, so a
+ * restart (or a start called off, or a run discarded) is named again;
+ * emptied once race control sets up the next run. */
+export function nameAfter(command: RaceCommand, name: string): string {
+  return command === 'back_to_setup' ? '' : name;
+}
+
+/** Gives `command`, after asking where it cannot be undone; a start with
+ * the run's `name`. Whether it was given. */
 export async function giveCommand(
   command: RaceCommand,
   kind: Snapshot['kind'],
   send: (message: ClientMessage) => void,
   t: Translate,
-): Promise<void> {
+  name = '',
+): Promise<boolean> {
   const question = confirmations[command];
   if (
     question &&
@@ -88,8 +107,9 @@ export async function giveCommand(
       danger: true,
     }))
   )
-    return;
-  send({ type: command });
+    return false;
+  send(commandMessage(command, name));
+  return true;
 }
 
 /** What race control is told of lanes whose start/finish sensor bounces

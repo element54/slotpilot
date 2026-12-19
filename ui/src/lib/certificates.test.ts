@@ -348,6 +348,17 @@ describe('certificates', () => {
     });
     expect(textsOf(saved(kept), 'en', t)).toEqual(kept);
     expect(textsOf(saved(null), 'en', t).event).toBe('Long lap race');
+    // The name of the run is the event, until texts are kept.
+    const named = { ...saved(null), name: 'Club race December' };
+    expect(textsOf(named, 'en', t).event).toBe('Club race December');
+    expect(textsOf({ ...named, certificate: kept }, 'en', t)).toEqual(kept);
+  });
+
+  it('fills in the name of the run as the event', () => {
+    expect(defaultTexts(result({}), 'en', t, 'Club race December').event).toBe(
+      'Club race December',
+    );
+    expect(defaultTexts(result({}), 'en', t, null).event).toBe('Long lap race');
   });
 
   it('names the run below the event unless it repeats it', () => {

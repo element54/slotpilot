@@ -137,6 +137,16 @@ describe('Api', () => {
     expect(resultExportUrl(4, 'csv')).toBe('/api/results/4/export.csv');
   });
 
+  it('names a run', async () => {
+    const { api, calls } = fakeApi(() => json(200, { run: 'a1/b', name: 'Club race' }));
+    expect(await api.setRunName('a1/b', 'Club race')).toEqual({ run: 'a1/b', name: 'Club race' });
+    await api.setRunName('a1/b', null);
+    expect(calls.map((c) => `${c.init.method} ${c.url} ${String(c.init.body)}`)).toEqual([
+      'PUT /api/runs/a1%2Fb/name {"name":"Club race"}',
+      'PUT /api/runs/a1%2Fb/name {"name":null}',
+    ]);
+  });
+
   it('gives and takes back penalties in saved results', async () => {
     const { api, calls } = fakeApi(() => json(200, { id: 4, run: 'r', result: {} }));
     await api.givePenalty(4, {

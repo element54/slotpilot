@@ -148,7 +148,7 @@ The **Texts** are filled in from the result:
 
 | Field | Filled in with |
 |---|---|
-| **Event** | The name of the race profile. |
+| **Event** | The name race control gave the run (see [Naming a run](practice-qualifying-race.md#naming-a-run)), else the name of the race profile. |
 | **Place** | The name of the track. |
 | **Date** | The day the run was driven. |
 | **Under the signature** | "Race control". |

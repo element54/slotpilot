@@ -7,6 +7,7 @@ import {
   raceProfileName,
   resultLength,
   resultTitle,
+  withName,
   markedLapTimes,
   bestReaction,
   formatReaction,
@@ -48,6 +49,28 @@ describe('results', () => {
     ).toBe('Race in heats: final (heat 4)');
     expect(resultTitle(summary(1, 'a', { kind: 'meeting' }), t)).toBe('Race in heats: overall');
     expect(resultTitle(summary(1, 'a', { mini: true }), t)).toBe('Mini race');
+  });
+
+  it('puts the name of the run first, with the heat short', () => {
+    const named = (extra: Partial<ResultSummary>) =>
+      resultTitle(summary(1, 'a', extra), t, 'Club race');
+    expect(named({})).toBe('Club race · Race');
+    expect(named({ kind: 'qualifying' })).toBe('Club race · Qualifying');
+    expect(named({ kind: 'heat', heat: { number: 3, round: 'heats' } })).toBe('Club race · Heat 3');
+    expect(named({ kind: 'heat', heat: { number: 4, round: 'final' } })).toBe(
+      'Club race · Final (heat 4)',
+    );
+    expect(named({ kind: 'meeting' })).toBe('Club race · Overall');
+    expect(named({ mini: true })).toBe('Club race · Mini race');
+    // Without a name, as before; a name in the summary is not read by itself.
+    expect(resultTitle(summary(1, 'a', { name: 'Club race' }), t, null)).toBe('Race');
+    expect(resultTitle(summary(1, 'a'), t, '')).toBe('Race');
+  });
+
+  it('puts a name before any title', () => {
+    expect(withName('Club race', 'Race result', t)).toBe('Club race · Race result');
+    expect(withName(null, 'Race result', t)).toBe('Race result');
+    expect(withName(undefined, 'Race result', t)).toBe('Race result');
   });
 
   it('names the race profile, or none for a mini race', () => {

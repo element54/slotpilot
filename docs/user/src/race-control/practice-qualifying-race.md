@@ -32,11 +32,22 @@ The header also shows **Track power on** or **Track power off** when the track h
 4. Choose the **Race profile** (see [Race profiles](race-profiles.md)). A mini race has a few fields of its own instead (see [Mini races](#mini-races)).
 5. For a qualifying or a race, choose the **Series** and **Round** the result should count for, or **No series** (see [Race series](series.md)).
 6. Under **Drivers and cars**, choose a driver and a car for each lane (see [Drivers, cars and teams](drivers-cars-teams.md)). A race in heats has a list of **Drivers in the race** instead (see [Races in heats](heats.md)).
-7. Click **Start**.
+7. Optionally, give the run a name under **Name of the race**, e.g. "Club race December" (at most 60 characters).
+8. Click **Start**.
 
 If you changed a profile file by hand, click **Reload profiles** to read the profiles again.
 
 SlotPilot keeps what you chose in setup, also over a restart of the service: the profiles, what runs, the drivers and cars, the start order and the series.
+
+### Naming a run
+
+The **Name of the race** goes with the start and names the run once it begins, after the start lights. Every result of the run shares it, such as the heats of a race in heats and the overall result. The results list, the result and its printout, the certificates, the exports, the analysis, the event log and the replay show it before the kind of run, e.g. "Club race December · Heat 3"; so do the slide show, race series, race evenings, records and the log of commands. Without a name a result is titled by the kind of run, as before.
+
+- While the run is under way, the command bar shows its name beside the race clock.
+- **Next run** and **Next heat** do not change the name: the run goes on.
+- The field keeps its text, so after **Restart** the next **Start** names the run again. **Set up next** empties it for the next run.
+- The field is on the **Race** page only: a start from the buttons over a race view names nothing.
+- Name or rename a run later on its result (see [A result](results-and-analysis.md#a-result)).
 
 > **Note:** A lane without a driver is not waited for. Its car may still drive, but the race ends once every lane with a driver has finished. A qualifying likewise only qualifies the lanes with a driver. With no driver on any lane, every lane counts.
 

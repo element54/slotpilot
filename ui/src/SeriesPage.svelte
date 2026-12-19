@@ -41,6 +41,7 @@
   } from './lib/series';
   import { seriesCertificatesOf, seriesPodiumIndices, seriesTexts } from './lib/certificates';
   import type { Column } from './lib/table';
+  import { withName } from './lib/results';
   import type { CertificateTexts } from './lib/api';
   import CertificatePrint from './CertificatePrint.svelte';
   import PrintHeader from './PrintHeader.svelte';
@@ -762,7 +763,8 @@
                 <span class="slots">
                   {#if race}
                     <a class="title" href={resultHref(race.id)}>
-                      {t('series.race_result')} · {formatWhen(race.started_at, language)}
+                      {withName(race.name, t('series.race_result'), t)} ·
+                      {formatWhen(race.started_at, language)}
                     </a>
                     {#if race.imported}<span class="muted">({t('series.imported')})</span>{/if}
                     {#if editable}
@@ -777,7 +779,7 @@
                   {/if}
                   {#if qualifying}
                     <a class="title" href={resultHref(qualifying.id)}>
-                      {t('series.qualifying_result')}
+                      {withName(qualifying.name, t('series.qualifying_result'), t)}
                     </a>
                     {#if editable}
                       <IconButton
@@ -856,7 +858,11 @@
           </div>
         {:else}
           <p>
-            {preview.slot === 'race' ? t('series.race_result') : t('series.qualifying_result')} ·
+            {withName(
+              preview.name,
+              preview.slot === 'race' ? t('series.race_result') : t('series.qualifying_result'),
+              t,
+            )} ·
             {preview.track.name} ·
             {formatWhen(preview.started_at, language)}
           </p>

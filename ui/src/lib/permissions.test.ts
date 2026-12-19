@@ -19,6 +19,7 @@ describe('can', () => {
     expect(can(null, 'call_chaos')).toBe(true);
     expect(can(null, 'manage_controller')).toBe(false);
     expect(can(null, 'manage_presets')).toBe(false);
+    expect(can(null, 'name_runs')).toBe(false);
   });
 
   it('lets race control run races but not manage users', () => {
@@ -38,6 +39,7 @@ describe('can', () => {
     expect(can('race_control', 'edit_certificates')).toBe(true);
     expect(can('race_control', 'manage_controller')).toBe(false);
     expect(can('race_control', 'manage_presets')).toBe(true);
+    expect(can('race_control', 'name_runs')).toBe(true);
   });
 
   it('lets administrators do everything', () => {

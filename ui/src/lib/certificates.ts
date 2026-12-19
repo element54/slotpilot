@@ -305,16 +305,18 @@ export function preselected(
   return chosen;
 }
 
-/** The texts filled in from the result: the race profile's name (or
- * "Mini race") as the event, the track profile's name as the place, the
- * day of the run, and race control under the signature. */
+/** The texts filled in from the result: the name race control gave the
+ * run (`name`), else the race profile's name (or "Mini race"), as the
+ * event, the track profile's name as the place, the day of the run, and
+ * race control under the signature. */
 export function defaultTexts(
   result: RaceResult,
   language: Language,
   t: Translate,
+  name: string | null = null,
 ): CertificateTexts {
   return {
-    event: raceProfileName(result, t),
+    event: name || raceProfileName(result, t),
     location: result.track.name,
     date: formatDate(result.started_at, language, 'long'),
     signature: t('certificate.signature'),
@@ -324,7 +326,7 @@ export function defaultTexts(
 /** The texts to print: those race control kept with the result, else the
  * ones filled in. */
 export function textsOf(saved: SavedResult, language: Language, t: Translate): CertificateTexts {
-  return saved.certificate ?? defaultTexts(saved.result, language, t);
+  return saved.certificate ?? defaultTexts(saved.result, language, t, saved.name);
 }
 
 /** What the run was, printed below the event; nothing if it would only

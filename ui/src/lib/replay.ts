@@ -10,6 +10,7 @@
 import type { ClientMessage, Replay, Snapshot } from './protocol';
 import type { Translate } from './i18n';
 import { formatClock } from './format';
+import { withName } from './results';
 import { isCountingDown } from './startLights';
 
 /** The speeds a replay plays at. */
@@ -81,11 +82,12 @@ export function replayMayStart(snapshot: Pick<Snapshot, 'state' | 'start_lights'
   );
 }
 
-/** What a replay shows, for race control: the kind of run and the track. */
+/** What a replay shows, for race control: the kind of run and the track,
+ * after the name of the run if it has one. */
 export function replayTitle(replay: Replay, t: Translate): string {
   const shown = replay.snapshot;
   const kind = shown.meeting ? t('results.kind.meeting') : t(`kind.${shown.kind}`);
-  return `${kind} · ${shown.track.name}`;
+  return withName(replay.name, `${kind} · ${shown.track.name}`, t);
 }
 
 /** Whether a replay jumped between two of its messages, from `before` to

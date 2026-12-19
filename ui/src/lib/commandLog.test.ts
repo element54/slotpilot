@@ -67,6 +67,15 @@ describe('commandRun', () => {
     expect(commandRun({ ...run, kind: 'meeting' }, t)).toBe('Race in heats: overall · Ten laps');
     expect(commandRun({ ...run, mini: true, race_profile: '' }, t)).toBe('Mini race');
   });
+
+  it('puts the name of the run first', () => {
+    const run = { ...command().run, name: 'Club race' };
+    expect(commandRun(run, t)).toBe('Club race · Race · Ten laps');
+    expect(commandRun({ ...run, kind: 'meeting', heat: 2 }, t)).toBe(
+      'Club race · Heat 2 · Ten laps',
+    );
+    expect(commandRun({ ...run, mini: true, race_profile: '' }, t)).toBe('Club race · Mini race');
+  });
 });
 
 describe('commandSubject', () => {
