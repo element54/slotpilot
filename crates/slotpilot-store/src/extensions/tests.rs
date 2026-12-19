@@ -2252,6 +2252,113 @@ fn only_packages_of_a_kind_that_switches_are_switched() {
 }
 
 #[test]
+fn a_plugin_is_off_until_switched_on() {
+    let (_dir, extensions) = data_folder();
+    let db = db();
+    copy_in(&extensions, "lap-board", &plugin_files("lap-board"));
+    assert!(!db.extension_enabled("lap-board", Kind::Plugin).unwrap());
+    assert_eq!(
+        extensions.set_enabled(&db, "lap-board", true).unwrap(),
+        Kind::Plugin
+    );
+    assert!(db.extension_enabled("lap-board", Kind::Plugin).unwrap());
+    // Replaced by an upload, it stays on.
+    extensions
+        .import(&zip_of(&plugin_files("lap-board")), true)
+        .unwrap();
+    assert!(db.extension_enabled("lap-board", Kind::Plugin).unwrap());
+    extensions.set_enabled(&db, "lap-board", false).unwrap();
+    assert!(!db.extension_enabled("lap-board", Kind::Plugin).unwrap());
+}
+
+#[test]
+fn a_plugin_serves_its_files_by_its_checksum() {
+    let (_dir, extensions) = data_folder();
+    let files = plugin_files("lap-board");
+    copy_in(&extensions, "lap-board", &files);
+    let checksum = extensions.read("lap-board").unwrap().checksum;
+    for (path, kind) in [
+        ("web/board.js", FileKind::Script),
+        ("web/laps.mjs", FileKind::Script),
+        ("web/board.css", FileKind::Style),
+        ("sounds/go.ogg", FileKind::Sound(AudioType::Ogg)),
+        ("data/tracks.json", FileKind::Data),
+        ("images/icon.png", FileKind::Image(ImageType::Png)),
+    ] {
+        let file = extensions
+            .plugin_file("lap-board", &checksum, path)
+            .unwrap();
+        assert_eq!(file.kind, kind, "{path}");
+        let given = &files.iter().find(|(name, _)| name == path).unwrap().1;
+        assert_eq!(&file.bytes, given, "{path}");
+    }
+    let refused = |id: &str, checksum: &str, path: &str| {
+        matches!(
+            extensions.plugin_file(id, checksum, path),
+            Err(ExtensionError::UnknownFile)
+        )
+    };
+    // Not its manifest and texts, nothing outside, nothing at another
+    // checksum.
+    for path in [
+        MANIFEST_FILE,
+        "LICENSE",
+        "web/none.js",
+        "../lap-board/web/board.js",
+        "web/../web/board.js",
+    ] {
+        assert!(refused("lap-board", &checksum, path), "{path}");
+    }
+    assert!(refused("lap-board", &"0".repeat(64), "web/board.js"));
+    assert!(matches!(
+        extensions.plugin_file("nothing", &checksum, "web/board.js"),
+        Err(ExtensionError::Unknown(_))
+    ));
+    // A file changed by hand: the plugin has another checksum, and the old
+    // one names no file.
+    fs::write(
+        extensions.folder().join("lap-board/web/board.js"),
+        b"export function mount() { return 1; }\n",
+    )
+    .unwrap();
+    let changed = extensions.read("lap-board").unwrap().checksum;
+    assert_ne!(changed, checksum);
+    assert!(refused("lap-board", &checksum, "web/board.js"));
+    assert!(
+        extensions
+            .plugin_file("lap-board", &changed, "web/board.js")
+            .is_ok()
+    );
+    // A theme serves nothing this way, nor a plugin with a problem.
+    copy_in(&extensions, "club", &theme_files("club"));
+    let theme = extensions.read("club").unwrap().checksum;
+    assert!(refused("club", &theme, "images/logo.svg"));
+    copy_in(
+        &extensions,
+        "broken",
+        &with_file(plugin_files("broken"), "web/app.exe", b"x"),
+    );
+    assert!(refused("broken", &checksum, "web/board.js"));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_plugin_serves_nothing_through_a_link() {
+    let (_dir, extensions) = data_folder();
+    copy_in(&extensions, "lap-board", &plugin_files("lap-board"));
+    let checksum = extensions.read("lap-board").unwrap().checksum;
+    let outside = tempfile::tempdir().unwrap();
+    fs::write(outside.path().join("other.js"), b"export {}").unwrap();
+    let file = extensions.folder().join("lap-board/web/board.js");
+    fs::remove_file(&file).unwrap();
+    std::os::unix::fs::symlink(outside.path().join("other.js"), &file).unwrap();
+    assert!(matches!(
+        extensions.plugin_file("lap-board", &checksum, "web/board.js"),
+        Err(ExtensionError::UnknownFile)
+    ));
+}
+
+#[test]
 fn deleting_a_package_removes_what_is_kept_of_it() {
     let (_dir, extensions) = data_folder();
     let db = db();

@@ -278,6 +278,41 @@ describe('Api', () => {
     expect(bodies[9]).toEqual({ enabled: false });
   });
 
+  it('reads plugins, changes their settings and reads and writes their logs', async () => {
+    const { api, calls } = fakeApi((url) =>
+      url.includes('/log') && !url.endsWith('/log')
+        ? json(200, { entries: [{ n: 4, at: '2026-12-19T18:04:05Z', level: 'info', text: 'x' }] })
+        : url.endsWith('/log')
+          ? new Response(null, { status: 204 })
+          : json(200, {}),
+    );
+    await api.plugins();
+    await api.plugin('lap board');
+    await api.setPluginSettings('lap board', { club: 'SRC', laps: 4, dark: true });
+    const entries = await api.pluginLog('lap board', 3);
+    await api.reportPluginError('lap board', {
+      level: 'error',
+      text: 'TypeError',
+      file: 'web/board.js',
+      line: 3,
+    });
+    expect(calls.map((call) => `${call.init.method} ${call.url}`)).toEqual([
+      'GET /api/plugins',
+      'GET /api/plugins/lap%20board',
+      'PUT /api/plugins/lap%20board/settings',
+      'GET /api/plugins/lap%20board/log?after=3',
+      'POST /api/plugins/lap%20board/log',
+    ]);
+    expect(entries.map((entry) => entry.n)).toEqual([4]);
+    expect(JSON.parse(calls[2].init.body as string)).toEqual({ club: 'SRC', laps: 4, dark: true });
+    expect(JSON.parse(calls[4].init.body as string)).toEqual({
+      level: 'error',
+      text: 'TypeError',
+      file: 'web/board.js',
+      line: 3,
+    });
+  });
+
   it('gives layouts in the shape of the layout format', () => {
     // Checked by the compiler: what the service gives is a `LayoutFile`
     // of the UI, and a `LayoutFile` is what the service takes.

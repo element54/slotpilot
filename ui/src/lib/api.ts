@@ -239,6 +239,9 @@ const knownCodes: Record<ApiErrorCode, true> = {
   unknown_layout: true,
   layout_invalid: true,
   layout_unusable: true,
+  unknown_plugin: true,
+  plugin_unusable: true,
+  plugin_settings_invalid: true,
   extension_not_switchable: true,
   too_large: true,
   not_found: true,
@@ -620,6 +623,27 @@ export type LayoutVariantName = Schemas['LayoutVariantName'];
 export type ViewPackages = Schemas['ViewPackages'];
 /** Whether an extension package is on. */
 export type ExtensionEnabled = Schemas['ExtensionEnabled'];
+/** A plugin as administrators see it: whether it is on, the checksum of
+ * its files, what its manifest carries (`plugin`, every default filled
+ * in; `null` with a `problem`) and the values of its settings an
+ * administrator gave (`settings`; a field without one has its default).
+ * The forms in it have the shape of `FormDescription` in
+ * `form/described.ts`. */
+export type Plugin = Schemas['Plugin'];
+/** A race view of a plugin, with its `id` among the race views. */
+export type PluginViewEntry = Schemas['PluginViewEntry'];
+/** A block of a plugin, with its `type` as a layout names it. */
+export type PluginBlockEntry = Schemas['PluginBlockEntry'];
+/** A plugin as displays get it in `ViewPackages.plugins`: its views and
+ * blocks, where its files are served (`base`, by the checksum of its
+ * code) and the values of its settings in effect. */
+export type ViewPlugin = Schemas['ViewPlugin'];
+/** The values of a plugin's settings by key. */
+export type PluginSettingValues = Schemas['PluginSettingValues'];
+/** An entry of a plugin's log. */
+export type PluginLogEntry = Schemas['PluginLogEntry'];
+/** What went wrong with a plugin in a browser, for its log. */
+export type PluginLogReport = Schemas['PluginLogReport'];
 /** A layout to make: its name and, at most one of them, the id of a
  * layout to copy or a layout to start from (neither: the starter layout). */
 export type NewLayout = Omit<Schemas['NewLayout'], 'layout'> & { layout?: LayoutFile };
@@ -1044,7 +1068,8 @@ export class Api {
   }
 
   /** Switches the package `id` off or on (administrators); only a layout
-   * can be switched (`extension_not_switchable` otherwise). */
+   * or a plugin can be switched (`extension_not_switchable` otherwise).
+   * Switching a plugin on lets its code run on the displays: ask first. */
   setExtensionEnabled(id: string, enabled: boolean): Promise<ExtensionEnabled> {
     const body: ExtensionEnabled = { enabled };
     return this.#request('PUT', `/api/extensions/${encodeURIComponent(id)}/enabled`, body);
@@ -1632,9 +1657,48 @@ export class Api {
   }
 
   /** What displays need for the race views of packages (anyone): the
-   * layouts that are on and usable, with the revision of the views. */
+   * layouts and plugins that are on and usable, with the revision of the
+   * views. */
   viewPackages(): Promise<ViewPackages> {
     return this.#request('GET', '/api/views');
+  }
+
+  /** The plugins (administrators), sorted by id, those that are off or
+   * have a problem too. */
+  plugins(): Promise<Plugin[]> {
+    return this.#request('GET', '/api/plugins');
+  }
+
+  /** The plugin `id` (administrators); `unknown_plugin` if there is
+   * none. */
+  plugin(id: string): Promise<Plugin> {
+    return this.#request('GET', `/api/plugins/${encodeURIComponent(id)}`);
+  }
+
+  /** Replaces the values of the settings of the plugin `id`
+   * (administrators), all at once; one left out has its default.
+   * `plugin_settings_invalid` with `details.field` the key and
+   * `details.reason` a code of `form.problem.<code>` (or `wrong_type`,
+   * `unknown_key`) for a value not taken, `plugin_unusable` for a plugin
+   * with a problem. */
+  setPluginSettings(id: string, values: PluginSettingValues): Promise<Plugin> {
+    return this.#request('PUT', `/api/plugins/${encodeURIComponent(id)}/settings`, values);
+  }
+
+  /** The log of the plugin `id` (administrators), oldest first: only the
+   * entries after the number `after` if given. */
+  pluginLog(id: string, after?: number): Promise<PluginLogEntry[]> {
+    const query = after === undefined ? '' : `?after=${after}`;
+    return this.#request<{ entries: PluginLogEntry[] }>(
+      'GET',
+      `/api/plugins/${encodeURIComponent(id)}/log${query}`,
+    ).then((log) => log.entries);
+  }
+
+  /** Writes what went wrong with the plugin `id` in this browser into its
+   * log; only with an administrator's login. */
+  reportPluginError(id: string, report: PluginLogReport): Promise<void> {
+    return this.#request('POST', `/api/plugins/${encodeURIComponent(id)}/log`, report);
   }
 
   /** Makes a layout (administrators), on at once: the starter layout, a

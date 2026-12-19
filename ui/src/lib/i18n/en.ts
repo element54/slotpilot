@@ -3137,6 +3137,9 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.unknown_layout': 'This layout does not exist (any more).',
   'api_error.layout_unusable': 'This layout has a problem and cannot be used.',
   'api_error.layout_invalid': 'A value, the name or an image of the layout is not taken.',
+  'api_error.unknown_plugin': 'This plugin does not exist (any more).',
+  'api_error.plugin_unusable': 'This plugin has a problem; its settings cannot be changed.',
+  'api_error.plugin_settings_invalid': 'A value of the plugin settings is not taken.',
   'api_error.run_under_way':
     'The run is still in race control; give penalties and correct laps there.',
   'service.title': 'Service',

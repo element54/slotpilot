@@ -2,13 +2,15 @@
 
 A plugin is an extension package of the kind `plugin`: race views and blocks of its own, JavaScript modules of the package that the browser loads, and settings of its own that an administrator fills in. It shares the package format, the `extensions/` folder, the checks, import, export and delete with themes, layouts and certificate designs ([extensions.md](extensions.md#extension-packages)); this file describes what is its own.
 
-So far the store reads, checks and lists plugins. Approving and switching them, serving their files and loading their views and blocks in the browser follow; until then a plugin is listed among the packages and stays off (`Kind::on_by_default`, [extensions.md](extensions.md#on-and-off)).
+The store reads, checks and lists plugins; the service switches them on and off, keeps their settings, serves their files by the checksum of their code, gives the plugins that are on to the displays and keeps a log of each. A plugin comes in off (`Kind::on_by_default`, [extensions.md](extensions.md#on-and-off)): switching it on is the administrator's confirmation that its code may run in the browsers of the displays, with the login of whoever looks at them, which the UI says before. Loading its views and blocks in the browser follows.
 
 Where it lives:
 
 - `crates/slotpilot-store/src/plugin_file.rs`: what a plugin carries (`PluginFile`) and its rules, with `plugin_file/http_target.rs` (the HTTP targets) and the tests in `plugin_file/tests.rs`;
-- `crates/slotpilot-store/src/form.rs`: forms a package describes (`Form`), the settings of a plugin and those of its views and blocks; the UI's side is `ui/src/lib/form/described.ts` ([ui.md](ui.md), "Forms from a description");
-- `crates/slotpilot-store/src/extensions.rs`: the kind `plugin`, the files a plugin may hold (`file_kind_in`), the checksum of a package, `Extensions::plugins()` and `plugin(id)`;
+- `crates/slotpilot-store/src/form.rs`: forms a package describes (`Form`), the settings of a plugin and those of its views and blocks; the UI's side is `ui/src/lib/form/described.ts` ([ui.md](ui.md), "Forms from a description"); `form/values.rs` checks the values given for a form;
+- `crates/slotpilot-store/src/extensions.rs`: the kind `plugin`, the files a plugin may hold (`file_kind_in`), the checksum of a package, `Extensions::plugins()`, `plugin(id)` and `plugin_file(id, checksum, path)`;
+- `crates/slotpilot-store/src/extension_state.rs`: whether a plugin is on and its settings, in the database;
+- `crates/slotpilot-server/src/plugin_api.rs` (tests in `plugin_api/tests.rs`): the plugins for administrators, their settings and logs; `plugin_log.rs`: the logs; `extension_api.rs`: switching a plugin and serving its files; `views_api.rs`: the plugins displays get;
 - `schemas/slotpilot.extension.v1.schema.json` (`$defs/plugin` and the defs it uses) with the examples `schemas/examples/extension.v1.plugin*.json` and `extension.v1.invalid-plugin-*.json`;
 - the handbook's page `docs/user/src/reference/plugin-format.md`, kept in step with this file.
 
@@ -86,7 +88,46 @@ Every checked package has `CheckedPackage::checksum`, the SHA-256 over its files
 
 ## The files of a plugin
 
-Besides what any package may hold, a plugin may hold scripts (`.js`, `.mjs`) and stylesheets (`.css`), UTF-8, up to `MAX_CODE_BYTES`; sounds (`.ogg`, `.mp3`, `.wav`), beginning as their type (`AudioType::detect`), up to `MAX_SOUND_BYTES`; and data (`.json`), JSON, up to `MAX_DATA_BYTES` ([extensions.md](extensions.md#rules-and-limits)). No other kind of package may hold these. `Extensions::package_file` does not serve them yet.
+Besides what any package may hold, a plugin may hold scripts (`.js`, `.mjs`) and stylesheets (`.css`), UTF-8, up to `MAX_CODE_BYTES`; sounds (`.ogg`, `.mp3`, `.wav`), beginning as their type (`AudioType::detect`), up to `MAX_SOUND_BYTES`; and data (`.json`), JSON, up to `MAX_DATA_BYTES` ([extensions.md](extensions.md#rules-and-limits)). No other kind of package may hold these. `Extensions::package_file` serves none of them (it serves fonts and images of any package); a plugin's files are served by its checksum ([below](#serving-a-plugins-files)).
+
+## Settings
+
+A plugin's settings are a `Form` of its manifest (`plugin.settings`); an administrator fills them in, and every display gets the values with the plugin. They are kept in the database, in the plugin's row of `extension_state` under the key `settings` of `data` (`Database::put_extension_data`, which keeps whether the plugin is on), never in the package: an export carries none, and a package replaced by an upload keeps them.
+
+`Form::check_values(values)` (`form/values.rs`) checks the values given by key as the UI's `fieldProblem` does, with the same codes (a test compares them with `ProblemCode` in `described.ts`), and gives those to keep: a key the form has no field for is `unknown_key`; a value `null` or an empty text is none, so the field's default applies, and only a required field without a default must have one (`required`); a text is at most its `max_length` (or `MAX_LENGTH`) characters (`too_long`); a number keeps `min`, `max` and `step` (`not_a_number`, `below_min`, `above_max`, `step`); a choice is one of its options (`unknown_choice`); a colour is hex (`not_hex`), partly transparent only with `alpha` (`no_opacity`); a value of another JSON type than its field's is `wrong_type`. The first problem in the order of the fields is the error, as a `ValueProblem {key, code, detail}`.
+
+The form may change when the plugin is replaced, so what is stored is read through the form as it is now: `Form::kept_values(stored)` gives the stored values each field still takes (what administrators see and edit), `Form::values_in_effect(stored)` those with the defaults of the rest (what displays get; a switch without a default is off, a field with neither is left out). A value the form no longer takes stays stored, unused, until the settings are saved again, so a version that takes it again gives it again.
+
+A plugin of this version has no secret settings (a field of the kind `secret` is refused, [above](#what-a-later-version-runs)), so the values go to every display; a later version keeps secrets apart.
+
+## The plugins in the service
+
+`plugin_api.rs` (tag `plugins`, all `experimental`, administrators only, `same_origin_only`):
+
+| Endpoint | What it does |
+| --- | --- |
+| `GET /api/plugins` | `[Plugin]`: `Extensions::plugins()` with one read of `Database::extension_states()` |
+| `GET /api/plugins/{id}` | a `Plugin`; `unknown_plugin` (404) for no package of the kind `plugin` |
+| `PUT /api/plugins/{id}/settings` | the body is the values by key (`PluginSettingValues`): under the database's lock and the write lock, `check_values` against the plugin's form, then `put_extension_data`; a line in the log, `App::views_changed`; answers the `Plugin`. A `ValueProblem` is `plugin_settings_invalid` (400) with `reason` its code and `field` its key; a plugin with a problem `plugin_unusable` (409) with `reason` |
+| `GET /api/plugins/{id}/log[?after=n]` | `{entries}` (`PluginLog`): the entries after `n` (all without) |
+| `POST /api/plugins/{id}/log` | `{level, text, file?, line?, column?}` (`PluginLogReport`) into the log; 204 |
+
+- **A `Plugin`** (`PluginDto`) is `{id, name, version, enabled, checksum, problem?, plugin, settings}`: `checksum` `PluginEntry::checksum()`; `plugin` (`PluginPart`) what the manifest carries, every default filled in, `null` with a problem: `role`, `features`, `settings` (the form), `views` (each a `PluginView` with its `id`, `PluginView::view_id`) and `blocks` (each a `PluginBlock` with its `type`, `PluginBlock::block_type`); `settings` `kept_values` of the stored ones. The schemas of views and blocks come from the store's types (`PluginView`, `PluginBlock`, `PluginBlockSize`, `PluginViewShape`, `PluginRole`, `FormText`, behind the store's feature `openapi`); a form is `FormDescription`, a list of objects with `type` and `key` (written by hand in `form.rs`), which the UI reads as its `FormDescription` of `described.ts`.
+- **What displays get** is each plugin that is on and has no problem in `GET /api/views` (`views_api.rs`), sorted by id, as `ViewPlugin` (`plugin_api::view_plugin`): `{id, name, version, api, features, checksum, base, views, blocks, settings}`, `base` the address of its files (`/api/extensions/<id>/v/<checksum>/`), `settings` `values_in_effect`. Switching a plugin, uploading or deleting a package and changing settings raise the revision of the views (`App::views_changed`), so displays read again.
+
+## Serving a plugin's files
+
+`GET /api/extensions/{id}/v/{checksum}/{*path}` (`extension_api.rs`, public, in `PUBLIC_READS`) serves a file of a plugin that is on, by `Extensions::plugin_file(id, checksum, path)`: only of a plugin without a problem whose checksum is the one in the address, any file of it but the manifest and texts (`FileKind::content_type`), only by the path rules, with no link on the way and inside the package, and only while its content is the one checked (its SHA-256 starts with the file's `hash`). Then the service looks whether the plugin is on. Anything else is `not_found`, no package `unknown_extension`.
+
+- Its type is the file's: JavaScript modules `text/javascript; charset=utf-8`, so a browser imports them as modules; stylesheets, data, sounds, fonts and images as they are; an SVG image sanitised with the policy of photos. Every answer has `X-Content-Type-Options: nosniff` and `Cache-Control: public, max-age=31536000, immutable`: any change to the plugin's files changes its checksum, so an address never names other content, and one of an older version names nothing.
+- The checksum is part of the path, not a query, so relative imports between the plugin's modules (`import './rows.js'`) stay at the same version.
+- These headers belong to this route alone; the policy of the UI's pages does not touch it.
+
+## The log of a plugin
+
+`plugin_log.rs` keeps a log per plugin in memory (`PluginLogs`, in `App::plugin_logs`): the last `MAX_ENTRIES` (1000) entries `{n, at, level, text, file?, line?, column?}`, numbered from 1 per plugin, `at` in UTC; a text is cut after `MAX_TEXT_CHARS`, a file after `MAX_FILE_CHARS`. Every entry also goes to `tracing` (target `plugin`, with the field `plugin`). A restart starts every log empty; deleting a plugin forgets its log.
+
+The service writes when a plugin is uploaded (`version 1.0.0 uploaded`, with its problem if it has one), switched on or off and its settings changed. `POST /api/plugins/{id}/log` is for SlotPilot's own code in the browser: when a plugin's module fails to load or to mount on the page of a logged-in administrator, it reports the error with its file and line. It takes only an administrator's login from the service's own pages (`same_origin_only`), so neither displays without a login nor pages of other sites write into it.
 
 ## The schema
 

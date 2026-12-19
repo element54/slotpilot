@@ -100,6 +100,8 @@ const BLOCK_KEYS: [&str; 7] = [
 
 /// The rights a plugin asks for, as an API token has them.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "openapi", schema(as = PluginRole))]
 #[serde(rename_all = "snake_case")]
 pub enum Role {
     /// What anyone sees without a login: the race and its events.
@@ -130,6 +132,8 @@ impl Role {
 
 /// The shape of screen a view is made for.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "openapi", schema(as = PluginViewShape))]
 #[serde(rename_all = "snake_case")]
 pub enum Shape {
     /// A big screen across.
@@ -155,14 +159,18 @@ impl Shape {
 
 /// A race view of a plugin.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "openapi", schema(as = PluginView))]
 pub struct PluginView {
     /// Its name within the plugin; `None` for the plugin's one view named
     /// after the package. See [`view_id`](Self::view_id).
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "openapi", schema(required = false, nullable = false))]
     pub name: Option<String>,
     pub title: Text,
     /// A line on its tile in the chooser.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "openapi", schema(required = false, nullable = false))]
     pub note: Option<Text>,
     /// The JavaScript module of the package that mounts it.
     pub module: String,
@@ -186,10 +194,14 @@ impl PluginView {
 
 /// The size of a block in cells of a layout's grid, columns then rows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "openapi", schema(as = PluginBlockSize))]
 pub struct BlockSize {
     /// The smallest field it fits in.
+    #[cfg_attr(feature = "openapi", schema(schema_with = crate::layout_file::openapi::pair))]
     pub min: [u8; 2],
     /// The field it gets when placed.
+    #[cfg_attr(feature = "openapi", schema(schema_with = crate::layout_file::openapi::pair))]
     pub preferred: [u8; 2],
 }
 
@@ -204,12 +216,15 @@ impl Default for BlockSize {
 
 /// A block of a plugin, which a layout places by its type.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "openapi", schema(as = PluginBlock))]
 pub struct PluginBlock {
     /// Its name within the plugin. See [`block_type`](Self::block_type).
     pub name: String,
     pub title: Text,
     /// A line in the editor's palette.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "openapi", schema(required = false, nullable = false))]
     pub note: Option<Text>,
     /// The JavaScript module of the package that mounts it.
     pub module: String,

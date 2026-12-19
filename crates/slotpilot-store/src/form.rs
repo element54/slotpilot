@@ -27,6 +27,10 @@ use serde_json::{Map, Number, Value};
 use crate::extensions::{Invalid, Reason};
 use crate::theme::{is_color, only_keys};
 
+mod values;
+
+pub use values::{ProblemCode, ValueProblem};
+
 /// The most fields of a form, those of its groups included.
 pub const MAX_FIELDS: usize = 32;
 
@@ -121,6 +125,8 @@ impl FieldKind {
 /// (`{"de": "Tafel", "en": "Board"}`), shown in the UI's language, else in
 /// English, else in any.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "openapi", schema(as = FormText))]
 #[serde(untagged)]
 pub enum Text {
     One(String),
@@ -662,6 +668,52 @@ pub fn form(value: &Value, at: &str, kinds: &[FieldKind]) -> Result<Form, Invali
         return Err(bad(at, format!("{at} has more than {MAX_FIELDS} fields")));
     }
     Ok(Form(entries))
+}
+
+/// How the service's OpenAPI specification describes a form: a list of
+/// fields and groups as `described.ts` types them, which the UI takes as
+/// its `FormDescription`.
+#[cfg(feature = "openapi")]
+mod openapi {
+    use std::borrow::Cow;
+
+    use utoipa::openapi::RefOr;
+    use utoipa::openapi::schema::{ArrayBuilder, ObjectBuilder, Schema, Type};
+
+    use super::Form;
+
+    impl utoipa::PartialSchema for Form {
+        fn schema() -> RefOr<Schema> {
+            let entry = ObjectBuilder::new()
+                .schema_type(Type::Object)
+                .property("type", ObjectBuilder::new().schema_type(Type::String))
+                .required("type")
+                .property("key", ObjectBuilder::new().schema_type(Type::String))
+                .required("key")
+                .additional_properties(Some(
+                    utoipa::openapi::schema::AdditionalProperties::FreeForm(true),
+                ))
+                .description(Some(
+                    "A field (`type` its kind: `text`, `number`, `choice`, `color`, `switch`, \
+                     with `key`, `label` and the keys of its kind) or a group of fields \
+                     (`type` `group`, with `fields`)",
+                ))
+                .build();
+            ArrayBuilder::new()
+                .items(entry)
+                .description(Some(
+                    "A form a package describes: fields and groups of fields in their order, \
+                     as the handbook's page on the plugin format describes them",
+                ))
+                .into()
+        }
+    }
+
+    impl utoipa::ToSchema for Form {
+        fn name() -> Cow<'static, str> {
+            Cow::Borrowed("FormDescription")
+        }
+    }
 }
 
 #[cfg(test)]

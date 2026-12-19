@@ -4,11 +4,16 @@
 //! standard as a template) and delete one. The files of a package (its
 //! fonts and images) are served to anyone at
 //! `/api/extensions/{id}/files/{*path}`, from the program for a built-in
-//! theme. A layout is switched off and on with
-//! `PUT /api/extensions/{id}/enabled`. Uploading and deleting a package
-//! change the revision of the look and that of the views in the status,
-//! switching one that of the views, and deleting a theme chosen for an
-//! area gives that area the standard. `ui/src/lib/api.ts` mirrors it; the
+//! theme; those of a plugin that is on (its modules, stylesheets, sounds,
+//! data, fonts and images) at `/api/extensions/{id}/v/{checksum}/{*path}`,
+//! by the checksum of its code and cacheable for good. A layout or a
+//! plugin is switched off and on with `PUT /api/extensions/{id}/enabled`.
+//! Uploading and deleting a package change the revision of the look and
+//! that of the views in the status, switching one that of the views, and
+//! deleting a theme chosen for an area gives that area the standard.
+//! Uploading, switching and deleting a plugin are written into its log
+//! (`plugin_log.rs`), deleting it forgets that. `ui/src/lib/api.ts`
+//! mirrors it; the
 //! packages themselves are `slotpilot_store::extensions`, whether each is
 //! on `slotpilot_store::extension_state`.
 
@@ -35,6 +40,7 @@ use crate::api::{ApiError, ApiResult, ErrorCode, credential, same_origin_only};
 use crate::app::App;
 use crate::auth::Auth;
 use crate::openapi::NeedsLogin;
+use crate::plugin_log::{Level, NewEntry};
 use crate::roster_api::SVG_POLICY;
 
 #[derive(Clone)]
@@ -75,6 +81,7 @@ pub(crate) fn routes() -> OpenApiRouter<ExtensionState> {
         .routes(routes!(export))
         .routes(routes!(set_enabled))
         .routes(routes!(file))
+        .routes(routes!(versioned_file))
 }
 
 fn internal(error: impl std::fmt::Display) -> ApiError {
@@ -342,6 +349,17 @@ async fn upload(
             .map_err(refusal)?;
         state.app.themes_changed();
         state.app.views_changed();
+        if package.kind == Some(ExtensionKind::Plugin) {
+            let version = package.version.as_deref().unwrap_or("?");
+            let text = match &package.problem {
+                None => format!("version {version} uploaded"),
+                Some(problem) => format!("version {version} uploaded with a problem: {problem}"),
+            };
+            state
+                .app
+                .plugin_logs()
+                .write(&package.id, Level::Info, NewEntry::text(text));
+        }
         Ok(package)
     })
     .await?;
@@ -428,6 +446,7 @@ async fn delete(
             .delete(&id, &state.app.roster().db())
             .map_err(refusal)?;
         state.app.theme_deleted(&id).map_err(internal)?;
+        state.app.plugin_logs().forget(&id);
         state.app.views_changed();
         Ok(StatusCode::NO_CONTENT)
     })
@@ -438,17 +457,23 @@ async fn delete(
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 #[schema(as = ExtensionEnabled)]
 struct EnabledDto {
-    /// On: a layout is shown on displays (`GET /api/views`); off: it is
-    /// not, and a link to it is one to a view that is not there.
+    /// On: a layout is shown on displays, a plugin's views and blocks are
+    /// given to them (`GET /api/views`) and its files served; off: they
+    /// are not, and a link to one of them is one to a view that is not
+    /// there.
     enabled: bool,
 }
 
 /// Switch an extension package off or on
 ///
-/// Only a layout can be switched; a new layout is on. It stays as it is
-/// switched when it is changed or replaced by an upload, and it is
-/// forgotten when the package is deleted. Also a layout with a problem can
-/// be switched. Changes the revision of the views in the status.
+/// Only a layout or a plugin can be switched; a new layout is on, a new
+/// plugin off. Switching a plugin on is the administrator's confirmation
+/// that its code may run in the browsers of the displays, with the login
+/// of whoever looks at them: the UI asks before, saying so. A package
+/// stays as it is switched when it is changed or replaced by an upload,
+/// and it is forgotten when the package is deleted. Also a package with a
+/// problem can be switched. Changes the revision of the views in the
+/// status; for a plugin, writes into its log.
 ///
 /// Role: administrator.
 #[utoipa::path(
@@ -478,10 +503,21 @@ async fn set_enabled(
     let body = body.map(|Json(body)| body);
     admin(&state, &headers, move |state| {
         let enabled = body?.enabled;
-        state
+        let kind = state
             .extensions()
             .set_enabled(&state.app.roster().db(), &id, enabled)
             .map_err(refusal)?;
+        if kind == ExtensionKind::Plugin {
+            let text = if enabled {
+                "switched on"
+            } else {
+                "switched off"
+            };
+            state
+                .app
+                .plugin_logs()
+                .write(&id, Level::Info, NewEntry::text(text));
+        }
         state.app.views_changed();
         Ok(Json(EnabledDto { enabled }))
     })
@@ -527,26 +563,95 @@ async fn file(
 ) -> Response {
     let extensions = state.extensions().clone();
     match tokio::task::spawn_blocking(move || extensions.package_file(&id, &path)).await {
-        Ok(Ok(file)) => file_response(file),
+        Ok(Ok(file)) => file_response(file, FOR_A_DAY),
         Ok(Err(error)) => refusal(error).into_response(),
         Err(error) => internal(error).into_response(),
     }
 }
 
-/// A file of a package as the answer: with its type, cacheable, not to
-/// be sniffed; an SVG image with a policy that keeps it from running or
-/// loading anything.
-fn file_response(file: PackageFile) -> Response {
+/// How long a file of a package may be kept: a day, as the addresses a
+/// theme gives carry the version of each file.
+const FOR_A_DAY: &str = "public, max-age=86400";
+
+/// How long a file of a plugin by its checksum may be kept: for good, as
+/// the address changes with any change to the plugin's files.
+const FOR_GOOD: &str = "public, max-age=31536000, immutable";
+
+/// A file of a plugin, by the version of its code
+///
+/// A file of a plugin that is on and has no problem, by the checksum of
+/// its files (`checksum` of the plugin in `GET /api/views`): its modules
+/// (`.js`, `.mjs`, served as JavaScript, so a browser imports them),
+/// stylesheets, sounds, data, fonts and images; the manifest and texts
+/// are not served. Only while the plugin's checksum is the one in the
+/// address: an address of an older version of its code names no file. So
+/// the file never changes under its address, and it may be kept for good.
+/// Relative imports between the plugin's modules stay at its checksum.
+/// An SVG image is served with only its harmless parts and a
+/// `Content-Security-Policy` that keeps it from running or loading
+/// anything.
+///
+/// Role: none.
+#[utoipa::path(
+    get,
+    path = "/api/extensions/{id}/v/{checksum}/{*path}",
+    tag = "extensions",
+    operation_id = "getPluginFile",
+    extensions(("x-stability" = json!("experimental"))),
+    params(
+        ("id" = String, Path, description = "The plugin's id"),
+        ("checksum" = String, Path, description = "The checksum of the plugin's files"),
+        ("path" = String, Path, description = "The file's path in the package, e.g. \
+                                               `web/board.js`"),
+    ),
+    responses(
+        (status = OK, description = "The file",
+         content(("text/javascript"), ("text/css"), ("application/json"), ("audio/ogg"),
+                 ("audio/mpeg"), ("audio/wav"), ("font/woff2"), ("font/woff"), ("font/ttf"),
+                 ("font/otf"), ("image/jpeg"), ("image/png"), ("image/webp"),
+                 ("image/svg+xml"))),
+        (status = NOT_FOUND, description = "No such package (`unknown_extension`), or no such \
+                                            file to serve: not a plugin, one that is off or has \
+                                            a problem, another checksum than the plugin's, a \
+                                            manifest or a text, a path against the rules or a \
+                                            link (`not_found`)"),
+    )
+)]
+async fn versioned_file(
+    State(state): State<ExtensionState>,
+    Path((id, checksum, path)): Path<(String, String, String)>,
+) -> Response {
+    let app = state.app.clone();
+    let served = tokio::task::spawn_blocking(move || {
+        let file = app.extensions().plugin_file(&id, &checksum, &path)?;
+        if app
+            .roster()
+            .db()
+            .extension_enabled(&id, ExtensionKind::Plugin)?
+        {
+            Ok(file)
+        } else {
+            Err(ExtensionError::UnknownFile)
+        }
+    });
+    match served.await {
+        Ok(Ok(file)) => file_response(file, FOR_GOOD),
+        Ok(Err(error)) => refusal(error).into_response(),
+        Err(error) => internal(error).into_response(),
+    }
+}
+
+/// A file of a package as the answer: with its type, cacheable as `cache`
+/// says, not to be sniffed; an SVG image with a policy that keeps it from
+/// running or loading anything.
+fn file_response(file: PackageFile, cache: &'static str) -> Response {
     let Some(content_type) = file.kind.content_type() else {
         return ApiError::Code(ErrorCode::NotFound).into_response();
     };
     let mut response = (
         [
             (header::CONTENT_TYPE, HeaderValue::from_static(content_type)),
-            (
-                header::CACHE_CONTROL,
-                HeaderValue::from_static("public, max-age=86400"),
-            ),
+            (header::CACHE_CONTROL, HeaderValue::from_static(cache)),
             (
                 header::X_CONTENT_TYPE_OPTIONS,
                 HeaderValue::from_static("nosniff"),

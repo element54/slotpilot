@@ -1,7 +1,10 @@
 //! What displays need to show the race views of packages, read by anyone:
 //! `GET /api/views` gives every layout that is on and usable, as
-//! `GET /api/layouts/{id}` gives it (`layout_api.rs`), with the revision
-//! of the views the status carries (`Status.views_revision`). A display
+//! `GET /api/layouts/{id}` gives it (`layout_api.rs`), and every plugin
+//! that is on and usable with its views, its blocks, where its files are
+//! served and the values of its settings in effect (`plugin_api.rs`),
+//! with the revision of the views the status carries
+//! (`Status.views_revision`). A display
 //! loads it at its start and again whenever that revision changes. The
 //! race views built into the UI are no packages: the UI knows them.
 //! `ui/src/lib/api.ts` mirrors it.
@@ -17,11 +20,12 @@ use utoipa_axum::routes;
 use crate::api::{ApiError, ApiResult, ErrorCode};
 use crate::app::App;
 use crate::layout_api::{DetailDto, detail_dto, states};
+use crate::plugin_api::{ViewPluginDto, view_plugin};
 
 #[derive(Clone)]
 pub struct ViewsState {
-    /// The layouts (the app's extension packages), whether each is on and
-    /// the revision of the views.
+    /// The layouts and plugins (the app's extension packages), whether
+    /// each is on, the plugins' settings and the revision of the views.
     pub app: App,
 }
 
@@ -50,17 +54,24 @@ struct ViewsDto {
     /// The layouts that are on and have no problem, sorted by id, each as
     /// `GET /api/layouts/{id}` gives it.
     layouts: Vec<DetailDto>,
+    /// The plugins that are on and have no problem, sorted by id. The
+    /// values of their settings are given to every display: plugins of
+    /// this version have no secret settings.
+    plugins: Vec<ViewPluginDto>,
 }
 
 /// The race views of packages
 ///
 /// What a display needs to show the race views of packages besides those
 /// built into the UI: every layout that is on and has no problem, sorted
-/// by id, as `GET /api/layouts/{id}` gives it, and the revision of the
-/// views. A display reads it at its start and again whenever
-/// `status.views_revision` differs from `revision`. A layout that is off
-/// or has a problem is not given: a link to it is one to a view that is
-/// not there.
+/// by id, as `GET /api/layouts/{id}` gives it; every plugin that is on
+/// and has no problem, sorted by id, with its views and blocks, where its
+/// files are served (`base`, by the checksum of its code) and the values
+/// of its settings in effect; and the revision of the views. A display
+/// reads it at its start and again whenever `status.views_revision`
+/// differs from `revision`. A layout or plugin that is off or has a
+/// problem is not given: a link to one of its views is one to a view that
+/// is not there.
 ///
 /// Role: none.
 #[utoipa::path(
@@ -83,7 +94,17 @@ async fn views(State(state): State<ViewsState>) -> ApiResult<Json<ViewsDto>> {
             .filter(|entry| states.is_enabled(&entry.id, ExtensionKind::Layout))
             .filter_map(|entry| detail_dto(entry, true))
             .collect();
-        Ok(Json(ViewsDto { revision, layouts }))
+        let plugins = state.app.extensions().plugins().map_err(internal)?;
+        let plugins = plugins
+            .iter()
+            .filter(|entry| states.is_enabled(&entry.id, ExtensionKind::Plugin))
+            .filter_map(|entry| view_plugin(entry, &states))
+            .collect();
+        Ok(Json(ViewsDto {
+            revision,
+            layouts,
+            plugins,
+        }))
     })
     .await
     .unwrap_or_else(|error| Err(internal(error)))

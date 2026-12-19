@@ -18,6 +18,7 @@ const layoutDetail = (id: string, name = 'Club TV') =>
 const packages = (revision: number, ...layouts: LayoutDetail[]): ViewPackages => ({
   revision,
   layouts,
+  plugins: [],
 });
 
 /** A state whose loads answer from `answers` in turn (then never), putting

@@ -30,6 +30,7 @@ use crate::latency::{self, DisplayLatency, Latency, Measurement};
 use serde::Serialize;
 
 use crate::devices::{DeviceEvent, DeviceGroup, DeviceId, device_list, has_timing_inputs};
+use crate::plugin_log::PluginLogs;
 use crate::profile_api::track_logo_url;
 use crate::protocol::{
     AppearanceNotice, CarRef, ClientMessage, ControllerError, DeviceClock, DeviceDto, DeviceState,
@@ -104,6 +105,8 @@ pub struct App {
     /// The revision of the race views of packages, as the status tells
     /// every display ([`App::views_changed`]).
     views_revision: Arc<AtomicU64>,
+    /// The log of each plugin (`plugin_log.rs`).
+    plugin_logs: PluginLogs,
     /// The series table last worked out for the winner screen: of which
     /// run, at which results stamp.
     podium_series: Arc<Mutex<Option<KeptSeries>>>,
@@ -459,6 +462,7 @@ impl App {
                 ..AppearanceNotice::default()
             })),
             views_revision: Arc::new(AtomicU64::new(first_revision(SystemTime::now()))),
+            plugin_logs: PluginLogs::default(),
             podium_series: Arc::default(),
             evening: Arc::default(),
             replay: Arc::default(),
@@ -605,6 +609,11 @@ impl App {
     pub fn views_changed(&self) {
         self.views_revision.fetch_add(1, Ordering::SeqCst);
         self.publish_status();
+    }
+
+    /// The log of each plugin.
+    pub fn plugin_logs(&self) -> &PluginLogs {
+        &self.plugin_logs
     }
 
     /// Takes the setup choices kept from the last run of the service.

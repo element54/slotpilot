@@ -1617,10 +1617,14 @@ export interface paths {
     get?: never;
     /**
      * Switch an extension package off or on
-     * @description Only a layout can be switched; a new layout is on. It stays as it is
-     *     switched when it is changed or replaced by an upload, and it is
-     *     forgotten when the package is deleted. Also a layout with a problem can
-     *     be switched. Changes the revision of the views in the status.
+     * @description Only a layout or a plugin can be switched; a new layout is on, a new
+     *     plugin off. Switching a plugin on is the administrator's confirmation
+     *     that its code may run in the browsers of the displays, with the login
+     *     of whoever looks at them: the UI asks before, saying so. A package
+     *     stays as it is switched when it is changed or replaced by an upload,
+     *     and it is forgotten when the package is deleted. Also a package with a
+     *     problem can be switched. Changes the revision of the views in the
+     *     status; for a plugin, writes into its log.
      *
      *     Role: administrator.
      */
@@ -1678,6 +1682,38 @@ export interface paths {
      *     Role: none.
      */
     get: operations['getExtensionFile'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/extensions/{id}/v/{checksum}/{*path}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * A file of a plugin, by the version of its code
+     * @description A file of a plugin that is on and has no problem, by the checksum of
+     *     its files (`checksum` of the plugin in `GET /api/views`): its modules
+     *     (`.js`, `.mjs`, served as JavaScript, so a browser imports them),
+     *     stylesheets, sounds, data, fonts and images; the manifest and texts
+     *     are not served. Only while the plugin's checksum is the one in the
+     *     address: an address of an older version of its code names no file. So
+     *     the file never changes under its address, and it may be kept for good.
+     *     Relative imports between the plugin's modules stay at its checksum.
+     *     An SVG image is served with only its harmless parts and a
+     *     `Content-Security-Policy` that keeps it from running or loading
+     *     anything.
+     *
+     *     Role: none.
+     */
+    get: operations['getPluginFile'];
     put?: never;
     post?: never;
     delete?: never;
@@ -1881,6 +1917,117 @@ export interface paths {
      *     Role: any login.
      */
     put: operations['changeOwnPassword'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/plugins': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List the plugins
+     * @description The packages of the kind `plugin` in the data folder, sorted by id,
+     *     each with whether it is on, the checksum of its files, what its
+     *     manifest carries and the values of its settings; one with a problem
+     *     with its problem.
+     *
+     *     Role: administrator.
+     */
+    get: operations['listPlugins'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/plugins/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * A plugin
+     * @description The plugin `id` as the list gives it, also one with a problem.
+     *
+     *     Role: administrator.
+     */
+    get: operations['getPlugin'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/plugins/{id}/log': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The log of a plugin
+     * @description What happened to the plugin in the service (uploaded, switched on or
+     *     off, its settings changed) and what went wrong with it in a browser,
+     *     oldest first: the last 1000 entries since the service started, or
+     *     those after the number `after`.
+     *
+     *     Role: administrator.
+     */
+    get: operations['getPluginLog'];
+    put?: never;
+    /**
+     * Report a plugin's error in a browser
+     * @description Writes an entry into the plugin's log: what SlotPilot's own code in an
+     *     administrator's browser reports when a module of the plugin cannot be
+     *     loaded or fails while it mounts. Taken only with an administrator's
+     *     login from a page of the service itself.
+     *
+     *     Role: administrator.
+     */
+    post: operations['reportPluginError'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/plugins/{id}/settings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Change the settings of a plugin
+     * @description The body is the value of every setting by its key, all at once: a text,
+     *     a choice or a colour as a string, a number as a number, a switch as
+     *     `true` or `false`. A setting left out, `null` or an empty text has
+     *     none, so its default applies. Each value is checked against the form
+     *     the plugin's manifest describes; the values are kept in the database,
+     *     not in the package (an export carries none), and stay when the plugin
+     *     is replaced by an upload, as far as its new form takes them. Changes
+     *     the revision of the views in the status, as displays read the values
+     *     with the plugin.
+     *
+     *     Role: administrator.
+     */
+    put: operations['setPluginSettings'];
     post?: never;
     delete?: never;
     options?: never;
@@ -4457,11 +4604,14 @@ export interface paths {
      * The race views of packages
      * @description What a display needs to show the race views of packages besides those
      *     built into the UI: every layout that is on and has no problem, sorted
-     *     by id, as `GET /api/layouts/{id}` gives it, and the revision of the
-     *     views. A display reads it at its start and again whenever
-     *     `status.views_revision` differs from `revision`. A layout that is off
-     *     or has a problem is not given: a link to it is one to a view that is
-     *     not there.
+     *     by id, as `GET /api/layouts/{id}` gives it; every plugin that is on
+     *     and has no problem, sorted by id, with its views and blocks, where its
+     *     files are served (`base`, by the checksum of its code) and the values
+     *     of its settings in effect; and the revision of the views. A display
+     *     reads it at its start and again whenever `status.views_revision`
+     *     differs from `revision`. A layout or plugin that is off or has a
+     *     problem is not given: a link to one of its views is one to a view that
+     *     is not there.
      *
      *     Role: none.
      */
@@ -6596,7 +6746,7 @@ export interface components {
      *     - `extension_invalid` (400): The extension package breaks a rule of the package format: `reason` says which, `file` the file of the package and `field` the value of the manifest, where known.
      *     - `extension_kind_unsupported` (400): An extension package of a kind this version of SlotPilot does not know, e.g. one added by a later version.
      *     - `unknown_extension` (404): No extension package with that id in the data folder.
-     *     - `extension_not_switchable` (409): The extension package cannot be switched off and on: only layouts can, not themes or certificate designs, nor a package whose kind cannot be read.
+     *     - `extension_not_switchable` (409): The extension package cannot be switched off and on: only layouts and plugins can, not themes or certificate designs, nor a package whose kind cannot be read.
      *     - `builtin_theme` (409): The standard theme and the themes built into SlotPilot can be neither changed nor deleted; copy one to change it.
      *     - `unknown_theme` (404): No theme with that id: neither the standard, nor one built into SlotPilot, nor an extension package of the kind `theme`.
      *     - `theme_unusable` (409): The theme has a problem and cannot be used; `reason` says which, as the list of extensions does.
@@ -6607,6 +6757,9 @@ export interface components {
      *     - `unknown_layout` (404): No layout with that id: no extension package of the kind `layout` (the race views built into SlotPilot are no packages).
      *     - `layout_unusable` (409): The layout has a problem and can be neither shown, changed nor copied; `reason` says which, as the list of extensions does.
      *     - `layout_invalid` (400): The layout, its name or an image put into it is not taken: `field` names the value in the body (`layout.variants.wide.blocks[3].x`, `name`), `file` the file, and `reason` says why, as for `extension_invalid`.
+     *     - `unknown_plugin` (404): No plugin with that id: no extension package of the kind `plugin`.
+     *     - `plugin_unusable` (409): The plugin has a problem, so its settings cannot be changed; `reason` says which, as the list of extensions does.
+     *     - `plugin_settings_invalid` (400): A setting of the plugin is not taken: `field` names its key and `reason` says why (`required`, `too_long`, `not_a_number`, `below_min`, `above_max`, `step`, `not_hex`, `no_opacity`, `unknown_choice`, `wrong_type`, `unknown_key`).
      *     - `too_large` (413): The request body is larger than the service accepts.
      *     - `not_found` (404): No such endpoint.
      *     - `method_not_allowed` (405): The endpoint does not take this method; `Allow` lists those it takes.
@@ -6752,6 +6905,9 @@ export interface components {
       | 'unknown_layout'
       | 'layout_unusable'
       | 'layout_invalid'
+      | 'unknown_plugin'
+      | 'plugin_unusable'
+      | 'plugin_settings_invalid'
       | 'too_large'
       | 'not_found'
       | 'method_not_allowed'
@@ -6954,8 +7110,10 @@ export interface components {
     /** @description Whether an extension package is on. */
     ExtensionEnabled: {
       /**
-       * @description On: a layout is shown on displays (`GET /api/views`); off: it is
-       *     not, and a link to it is one to a view that is not there.
+       * @description On: a layout is shown on displays, a plugin's views and blocks are
+       *     given to them (`GET /api/views`) and its files served; off: they
+       *     are not, and a link to one of them is one to a view that is not
+       *     there.
        */
       enabled: boolean;
     };
@@ -7133,6 +7291,23 @@ export interface components {
        */
       warning: string | null;
     };
+    /** @description A form a package describes: fields and groups of fields in their order, as the handbook's page on the plugin format describes them */
+    FormDescription: ({
+      key: string;
+      type: string;
+    } & {
+      [key: string]: unknown;
+    })[];
+    /**
+     * @description A text for people: one for every language, or one per language code
+     *     (`{"de": "Tafel", "en": "Board"}`), shown in the UI's language, else in
+     *     English, else in any.
+     */
+    FormText:
+      | string
+      | {
+          [key: string]: string;
+        };
     /**
      * @description A configuration an OSRP device held that was not the one the track
      *     profile gives it.
@@ -8253,6 +8428,169 @@ export interface components {
       number: number;
       output: boolean;
     };
+    /** @description A plugin as administrators see it. */
+    Plugin: {
+      /**
+       * @description The SHA-256 of its files (64 hexadecimal digits), which names this
+       *     version of its code; `null` for a plugin with a problem.
+       */
+      checksum: string | null;
+      /**
+       * @description Whether it is on: only a plugin that is on is given to displays
+       *     (`GET /api/views`) and serves its files. A new plugin is off.
+       */
+      enabled: boolean;
+      id: string;
+      /**
+       * @description The name its manifest gives (the folder's name if the manifest
+       *     cannot say it).
+       */
+      name: string;
+      plugin: components['schemas']['PluginPart'] | null;
+      /** @description Why it cannot be used; missing for one that can. */
+      problem?: components['schemas']['ExtensionProblem'];
+      /**
+       * @description The values of its settings an administrator gave, by key, those its
+       *     form still takes; a field without one has its default.
+       */
+      settings: components['schemas']['PluginSettingValues'];
+      version: string | null;
+    };
+    /** @description A block of a plugin, which a layout places by its type. */
+    PluginBlock: {
+      /** @description Whether it shows lanes, and so follows the lanes a display shows. */
+      lanes: boolean;
+      /** @description The JavaScript module of the package that mounts it. */
+      module: string;
+      /** @description Its name within the plugin. See [`block_type`](Self::block_type). */
+      name: string;
+      /** @description A line in the editor's palette. */
+      note?: components['schemas']['FormText'];
+      /** @description Its own settings, as a layout gives them. */
+      settings: components['schemas']['FormDescription'];
+      size: components['schemas']['PluginBlockSize'];
+      title: components['schemas']['FormText'];
+    };
+    /** @description A block of a plugin, with its type. */
+    PluginBlockEntry: components['schemas']['PluginBlock'] & {
+      /** @description Its type, as a layout names it: `<plugin id>.<name>`. */
+      type: string;
+    };
+    /** @description The size of a block in cells of a layout's grid, columns then rows. */
+    PluginBlockSize: {
+      min: [number, number];
+      preferred: [number, number];
+    };
+    /** @description The entries of a plugin's log. */
+    PluginLog: {
+      /** @description Oldest first; at most the last 1000. */
+      entries: components['schemas']['PluginLogEntry'][];
+    };
+    /** @description An entry of a plugin's log. */
+    PluginLogEntry: {
+      /** @description When it was written, in UTC (`2026-12-19T18:04:05Z`). */
+      at: string;
+      /**
+       * Format: int32
+       * @description The column in `line`, from 1.
+       */
+      column?: number;
+      /** @description The file of the plugin it is about, as the browser names it. */
+      file?: string;
+      level: components['schemas']['PluginLogLevel'];
+      /**
+       * Format: int32
+       * @description The line in `file`, from 1.
+       */
+      line?: number;
+      /**
+       * Format: int64
+       * @description Its number in the plugin's log, from 1, one more than the entry
+       *     before.
+       */
+      n: number;
+      text: string;
+    };
+    /**
+     * @description How bad an entry is.
+     * @enum {string}
+     */
+    PluginLogLevel: 'info' | 'warn' | 'error';
+    /** @description What went wrong with a plugin in a browser. */
+    PluginLogReport: {
+      /**
+       * Format: int32
+       * @description The column in `line`, from 1.
+       */
+      column?: number | null;
+      /**
+       * @description The file of the plugin it happened in, as the browser names it;
+       *     cut after 300 characters.
+       */
+      file?: string | null;
+      level: components['schemas']['PluginLogLevel'];
+      /**
+       * Format: int32
+       * @description The line in `file`, from 1.
+       */
+      line?: number | null;
+      /**
+       * @description What went wrong, e.g. the message of the error thrown; cut after
+       *     2000 characters.
+       */
+      text: string;
+    };
+    /** @description What the manifest of a plugin carries, every default filled in. */
+    PluginPart: {
+      blocks: components['schemas']['PluginBlockEntry'][];
+      /** @description The additions to the interface it needs. */
+      features: string[];
+      /** @description The rights it asks for: `read` in this version. */
+      role: components['schemas']['PluginRole'];
+      /** @description Its own settings, which an administrator fills in. */
+      settings: components['schemas']['FormDescription'];
+      views: components['schemas']['PluginViewEntry'][];
+    };
+    /**
+     * @description The rights a plugin asks for, as an API token has them.
+     * @enum {string}
+     */
+    PluginRole: 'read' | 'race_control' | 'admin';
+    /** @description The values of a plugin's settings by key: a text, a choice or a colour as a string, a number as a number, a switch as `true` or `false` */
+    PluginSettingValues: {
+      [key: string]: string | number | boolean | null;
+    };
+    /** @description A race view of a plugin. */
+    PluginView: {
+      /** @description Whether it shows lanes, and so follows the lanes a display shows. */
+      lanes: boolean;
+      /** @description The JavaScript module of the package that mounts it. */
+      module: string;
+      /**
+       * @description Its name within the plugin; `None` for the plugin's one view named
+       *     after the package. See [`view_id`](Self::view_id).
+       */
+      name?: string;
+      /** @description A line on its tile in the chooser. */
+      note?: components['schemas']['FormText'];
+      /** @description Its own settings, as a link or a preset gives them. */
+      settings: components['schemas']['FormDescription'];
+      shape: components['schemas']['PluginViewShape'];
+      title: components['schemas']['FormText'];
+    };
+    /** @description A race view of a plugin, with its id among the race views. */
+    PluginViewEntry: components['schemas']['PluginView'] & {
+      /**
+       * @description Its id among the race views: the plugin's id, or the plugin's id
+       *     and its name (`lap-board.split`).
+       */
+      id: string;
+    };
+    /**
+     * @description The shape of screen a view is made for.
+     * @enum {string}
+     */
+    PluginViewShape: 'wide' | 'tall' | 'phone';
     /**
      * @description The classification of a run that is over, as the winner screen shows
      *     it, or of a heat.
@@ -8663,6 +9001,9 @@ export interface components {
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_layout'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#layout_unusable'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#layout_invalid'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_plugin'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#plugin_unusable'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#plugin_settings_invalid'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#too_large'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_found'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#method_not_allowed'
@@ -11968,12 +12309,50 @@ export interface components {
        */
       layouts: components['schemas']['LayoutDetail'][];
       /**
+       * @description The plugins that are on and have no problem, sorted by id. The
+       *     values of their settings are given to every display: plugins of
+       *     this version have no secret settings.
+       */
+      plugins: components['schemas']['ViewPlugin'][];
+      /**
        * Format: int64
        * @description The revision of the views when they were read, as
        *     `status.views_revision` carries it: when that differs from this,
        *     read them again.
        */
       revision: number;
+    };
+    /** @description A plugin as displays need it. */
+    ViewPlugin: {
+      /**
+       * Format: int32
+       * @description The version of the extension interface it was made for.
+       */
+      api: number;
+      /**
+       * @description Where its files are served, ending with `/`:
+       *     `/api/extensions/<id>/v/<checksum>/`. A module's path in the
+       *     package goes after it, and relative imports between its modules
+       *     stay within it.
+       */
+      base: string;
+      blocks: components['schemas']['PluginBlockEntry'][];
+      /** @description The SHA-256 of its files, which names this version of its code. */
+      checksum: string;
+      /** @description The additions to the interface it needs. */
+      features: string[];
+      id: string;
+      /** @description The name its manifest gives. */
+      name: string;
+      /**
+       * @description The values of its settings in effect, by key: those an
+       *     administrator gave, else the defaults; a field with neither is
+       *     left out.
+       */
+      settings: components['schemas']['PluginSettingValues'];
+      /** @description Its manifest's version. */
+      version: string;
+      views: components['schemas']['PluginViewEntry'][];
     };
     /** @description A voice that can speak. */
     Voice: {
@@ -17680,6 +18059,60 @@ export interface operations {
       };
     };
   };
+  getPluginFile: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The plugin's id */
+        id: string;
+        /** @description The checksum of the plugin's files */
+        checksum: string;
+        /** @description The file's path in the package, e.g. `web/board.js` */
+        path: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The file */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+          'audio/mpeg': unknown;
+          'audio/ogg': unknown;
+          'audio/wav': unknown;
+          'font/otf': unknown;
+          'font/ttf': unknown;
+          'font/woff': unknown;
+          'font/woff2': unknown;
+          'image/jpeg': unknown;
+          'image/png': unknown;
+          'image/svg+xml': unknown;
+          'image/webp': unknown;
+          'text/css': unknown;
+          'text/javascript': unknown;
+        };
+      };
+      /** @description No such package (`unknown_extension`), or no such file to serve: not a plugin, one that is off or has a problem, another checksum than the plugin's, a manifest or a text, a path against the rules or a link (`not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_extension'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_found';
+          };
+        };
+      };
+    };
+  };
   listLayouts: {
     parameters: {
       query?: never;
@@ -18326,6 +18759,361 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
             type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#too_many_attempts';
+          };
+        };
+      };
+    };
+  };
+  listPlugins: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The plugins */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Plugin'][];
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+    };
+  };
+  getPlugin: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The plugin's id */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The plugin */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Plugin'];
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description No such plugin (`unknown_plugin`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_plugin';
+          };
+        };
+      };
+    };
+  };
+  getPluginLog: {
+    parameters: {
+      query?: {
+        /** @description Only the entries after this number */
+        after?: number;
+      };
+      header?: never;
+      path: {
+        /** @description The plugin's id */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The entries */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PluginLog'];
+        };
+      };
+      /** @description `after` is no whole number (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description No such plugin (`unknown_plugin`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_plugin';
+          };
+        };
+      };
+    };
+  };
+  reportPluginError: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The plugin's id */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PluginLogReport'];
+      };
+    };
+    responses: {
+      /** @description Written */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not the expected JSON (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description No such plugin (`unknown_plugin`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_plugin';
+          };
+        };
+      };
+    };
+  };
+  setPluginSettings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The plugin's id */
+        id: string;
+      };
+      cookie?: never;
+    };
+    /** @description The value of every setting by its key */
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PluginSettingValues'];
+      };
+    };
+    responses: {
+      /** @description Changed */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Plugin'];
+        };
+      };
+      /** @description Not a JSON object (`bad_request`), or a value not taken (`plugin_settings_invalid`, with `field` the key and `reason` why) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#plugin_settings_invalid';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description No such plugin (`unknown_plugin`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_plugin';
+          };
+        };
+      };
+      /** @description The plugin has a problem (`plugin_unusable`, with `reason`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#plugin_unusable';
           };
         };
       };

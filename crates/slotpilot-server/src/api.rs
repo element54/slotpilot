@@ -576,8 +576,8 @@ error_codes! {
     /// No extension package with that id in the data folder.
     UnknownExtension = (NOT_FOUND, "Unknown extension"),
     /// The extension package cannot be switched off and on: only layouts
-    /// can, not themes or certificate designs, nor a package whose kind
-    /// cannot be read.
+    /// and plugins can, not themes or certificate designs, nor a package
+    /// whose kind cannot be read.
     ExtensionNotSwitchable = (CONFLICT, "Extension not switchable"),
     /// The standard theme and the themes built into SlotPilot can be
     /// neither changed nor deleted; copy one to change it.
@@ -615,6 +615,16 @@ error_codes! {
     /// `name`), `file` the file, and `reason` says why, as for
     /// `extension_invalid`.
     LayoutInvalid = (BAD_REQUEST, "Invalid layout"),
+    /// No plugin with that id: no extension package of the kind `plugin`.
+    UnknownPlugin = (NOT_FOUND, "Unknown plugin"),
+    /// The plugin has a problem, so its settings cannot be changed;
+    /// `reason` says which, as the list of extensions does.
+    PluginUnusable = (CONFLICT, "Plugin unusable"),
+    /// A setting of the plugin is not taken: `field` names its key and
+    /// `reason` says why (`required`, `too_long`, `not_a_number`,
+    /// `below_min`, `above_max`, `step`, `not_hex`, `no_opacity`,
+    /// `unknown_choice`, `wrong_type`, `unknown_key`).
+    PluginSettingsInvalid = (BAD_REQUEST, "Invalid plugin settings"),
     /// The request body is larger than the service accepts.
     TooLarge = (PAYLOAD_TOO_LARGE, "Request too large"),
     /// No such endpoint.

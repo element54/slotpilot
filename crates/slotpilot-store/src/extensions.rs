@@ -272,9 +272,9 @@ impl Kind {
     }
 
     /// Whether a package of the kind can be switched off and on
-    /// ([`Extensions::set_enabled`]): a layout.
+    /// ([`Extensions::set_enabled`]): a layout and a plugin.
     pub fn is_switchable(self) -> bool {
-        matches!(self, Kind::Layout)
+        matches!(self, Kind::Layout | Kind::Plugin)
     }
 
     /// Whether a package of the kind is on while the service keeps nothing
@@ -1778,12 +1778,10 @@ fn served(kind: FileKind, mut bytes: Vec<u8>) -> Result<PackageFile, ExtensionEr
     let fits = match kind {
         FileKind::Font(font) => font.fits(&bytes),
         FileKind::Image(image) => ImageType::detect(&bytes) == Some(image),
-        FileKind::Manifest
-        | FileKind::Text
-        | FileKind::Script
-        | FileKind::Style
-        | FileKind::Sound(_)
-        | FileKind::Data => false,
+        FileKind::Script | FileKind::Style => std::str::from_utf8(&bytes).is_ok(),
+        FileKind::Sound(sound) => AudioType::detect(&bytes) == Some(sound),
+        FileKind::Data => serde_json::from_slice::<Value>(&bytes).is_ok(),
+        FileKind::Manifest | FileKind::Text => false,
     };
     if !fits {
         return Err(ExtensionError::UnknownFile);
@@ -1794,13 +1792,40 @@ fn served(kind: FileKind, mut bytes: Vec<u8>) -> Result<PackageFile, ExtensionEr
     Ok(PackageFile { kind, bytes })
 }
 
-/// The kind of a file a package may serve at `path`: a font or an image,
-/// by the path rules. (A plugin's own files are not served yet.)
+/// The kind of a file a package may serve at `path` by
+/// [`Extensions::package_file`]: a font or an image, by the path rules. A
+/// plugin's other files are served by [`Extensions::plugin_file`].
 fn servable(path: &str) -> Result<FileKind, ExtensionError> {
     check_path(path).map_err(|_| ExtensionError::UnknownFile)?;
     kind_of(path)
         .filter(|kind| matches!(kind, FileKind::Font(_) | FileKind::Image(_)))
         .ok_or(ExtensionError::UnknownFile)
+}
+
+/// The bytes of the file `path` of the package folder `root`, at most one
+/// more than `max`: only if no part of the way is a link and it lies
+/// inside the folder.
+fn read_inside(root: &Path, path: &str, max: u64) -> Result<Vec<u8>, ExtensionError> {
+    let mut file = root.to_path_buf();
+    for part in path.split('/') {
+        file.push(part);
+        let metadata = file
+            .symlink_metadata()
+            .map_err(|_| ExtensionError::UnknownFile)?;
+        if metadata.is_symlink() {
+            return Err(ExtensionError::UnknownFile);
+        }
+    }
+    let inside = fs::canonicalize(&file)
+        .ok()
+        .zip(fs::canonicalize(root).ok())
+        .is_some_and(|(file, root)| file.starts_with(root));
+    if !inside {
+        return Err(ExtensionError::UnknownFile);
+    }
+    let mut bytes = Vec::new();
+    File::open(&file)?.take(max + 1).read_to_end(&mut bytes)?;
+    Ok(bytes)
 }
 
 /// What [`Extensions::remove_left_behind`] did.
@@ -2516,6 +2541,42 @@ impl Extensions {
         }
     }
 
+    /// The file `path` of the plugin `id` as it is at the version
+    /// `checksum` ([`CheckedPackage::checksum`]), for serving: any file of
+    /// a plugin without a problem but its manifest and texts, only while
+    /// its checksum is `checksum` (so an address names one version of the
+    /// plugin's code, and one of an older version is no file), only if no
+    /// part of the way is a link, it lies inside the package and its
+    /// content is still the one checked. Whether the plugin is on is the
+    /// caller's affair.
+    pub fn plugin_file(
+        &self,
+        id: &str,
+        checksum: &str,
+        path: &str,
+    ) -> Result<PackageFile, ExtensionError> {
+        let root = self.package_folder(id)?;
+        if !root.symlink_metadata().is_ok_and(|m| m.is_dir()) {
+            return Err(ExtensionError::Unknown(id.to_owned()));
+        }
+        check_path(path).map_err(|_| ExtensionError::UnknownFile)?;
+        let package = self.inspect(id);
+        let checked = package
+            .checked
+            .filter(|checked| package.kind == Some(Kind::Plugin) && checked.checksum == checksum)
+            .ok_or(ExtensionError::UnknownFile)?;
+        let entry = checked
+            .files
+            .get(path)
+            .filter(|entry| entry.kind.content_type().is_some())
+            .ok_or(ExtensionError::UnknownFile)?;
+        let bytes = read_inside(&root, path, entry.kind.max_bytes())?;
+        if !hex(&Sha256::digest(&bytes)).starts_with(&entry.hash) {
+            return Err(ExtensionError::UnknownFile);
+        }
+        served(entry.kind, bytes)
+    }
+
     /// The font or image `path` of the package `id`, for serving: only of
     /// a package without a problem, only by the path rules, only if no
     /// part of the way is a link and it lies inside the package. A theme
@@ -2548,28 +2609,7 @@ impl Extensions {
         if !checked.files.contains_key(path) {
             return Err(ExtensionError::UnknownFile);
         }
-        let mut file = root.clone();
-        for part in path.split('/') {
-            file.push(part);
-            let metadata = file
-                .symlink_metadata()
-                .map_err(|_| ExtensionError::UnknownFile)?;
-            if metadata.is_symlink() {
-                return Err(ExtensionError::UnknownFile);
-            }
-        }
-        let inside = fs::canonicalize(&file)
-            .ok()
-            .zip(fs::canonicalize(&root).ok())
-            .is_some_and(|(file, root)| file.starts_with(root));
-        if !inside {
-            return Err(ExtensionError::UnknownFile);
-        }
-        let mut bytes = Vec::new();
-        File::open(&file)?
-            .take(kind.max_bytes() + 1)
-            .read_to_end(&mut bytes)?;
-        served(kind, bytes)
+        served(kind, read_inside(&root, path, kind.max_bytes())?)
     }
 
     /// At the start: removes the hidden folders an import, a replace or a

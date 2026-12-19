@@ -176,6 +176,9 @@ pub const DOCS_PATH: &str = "/api/docs";
                                           them"),
         (name = "views", description = "What displays need to show the race views of \
                                         packages"),
+        (name = "plugins", description = "Plugins, race views and blocks of one's own in \
+                                          JavaScript: which there are, what each carries, their \
+                                          settings and their logs"),
         (name = "certificates", description = "Certificate designs of one's own: which there \
                                                are and what each shows, for printing \
                                                certificates"),
@@ -526,6 +529,7 @@ pub fn specification() -> serde_json::Value {
         crate::certificate_api::routes().into_openapi(),
         crate::layout_api::routes().into_openapi(),
         crate::views_api::routes().into_openapi(),
+        crate::plugin_api::routes().into_openapi(),
         crate::service_api::routes().into_openapi(),
     ] {
         spec.merge(module);

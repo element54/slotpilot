@@ -5476,7 +5476,7 @@
         "type": "object"
       },
       "ErrorCode": {
-        "description": "Why a request was refused: the part of a problem's `type` after `#` (`https://element54.github.io/slotpilot/latest/reference/errors.html#<code>`). Each code comes with one HTTP status:\n\n- `bad_request` (400): The request is not as expected: its body (e.g. not the expected JSON), a path or a query parameter.\n- `unauthorized` (401): No valid login.\n- `forbidden` (403): The role may not do this, or the request comes from another site.\n- `setup_done` (409): The first administrator exists already.\n- `wrong_credentials` (401): Wrong user name or password.\n- `too_many_attempts` (429): Too many failed logins; `retry_after_s` says when to try again.\n- `invalid_name` (400): The name of a user or API token must not be empty, longer than 40 characters or hold control characters.\n- `password_too_short` (400): The password is shorter than allowed.\n- `password_too_long` (400): The password is longer than allowed.\n- `name_taken` (409): A user of this name exists already.\n- `unknown_user` (404): No user with that id.\n- `last_admin` (409): The last administrator cannot be deleted or demoted.\n- `own_account` (409): Administrators cannot delete their own account.\n- `invalid_lifetime` (400): A login must last from 1 hour to 30 days, in whole hours.\n- `login_only` (403): Only a user's login may do this, not an API token.\n- `invalid_expiry` (400): An API token expires after 1 to 3650 days, or never.\n- `unknown_token` (404): No API token with that id.\n- `invalid_origin` (400): A web address must be `http://` or `https://`, a host and maybe a port, nothing else; at most 32.\n- `invalid_display_address` (400): An address for displays must be `http://` or `https://`, a host and maybe a port, nothing else.\n- `unknown_driver` (404): No driver with that id.\n- `unknown_car` (404): No car with that id.\n- `unknown_team` (404): No team with that id.\n- `driver_twice` (400): A driver is listed twice in a team or on a lane.\n- `empty_name` (400): A name must not be empty.\n- `invalid_short_name` (400): A short name has exactly 3 characters, without spaces.\n- `invalid_scale` (400): A car's scale is 1:1 to 1:1000.\n- `unsupported_photo` (415): Photos must be JPEG, PNG, WebP or SVG.\n- `invalid_svg` (415): An SVG image the service cannot read as SVG or make safe: not well-formed XML, no `svg` drawing, or a document type that declares entities.\n- `photo_too_large` (413): The photo is larger than the service accepts.\n- `unsupported_melody` (415): Winner melodies must be MP3, Ogg or WAV files.\n- `melody_too_large` (413): The melody is larger than the service accepts (2 MiB).\n- `unknown_slide_image` (404): No image of the slide show with that number.\n- `too_many_slide_images` (409): The slide show has as many own images as it may (50).\n- `invalid_slideshow` (400): Slide show settings with a kind of slide twice or a time out of range.\n- `unknown_profile` (404): No track or race profile with that id.\n- `invalid_profile` (400): The profile breaks a rule of its file format.\n- `profile_in_use` (409): The chosen profile cannot be deleted.\n- `last_profile` (409): The last track or race profile cannot be deleted.\n- `name_too_long` (400): A name is longer than allowed.\n- `unknown_preset` (404): No view preset with that slug.\n- `unknown_voice` (404): A voice that cannot speak the language it was chosen for.\n- `unknown_result` (404): No saved result with that id.\n- `unknown_series` (404): No race series with that id.\n- `unknown_round` (404): The series has no round with that id.\n- `unknown_scheme` (404): No saved points scheme with that id.\n- `series_closed` (409): The series is closed: open it again to change it.\n- `not_countable` (409): Practice, a heat or a mini race counts for no series.\n- `wrong_entrants` (409): A race with teams in a driver series, or one not of saved teams in a team series.\n- `invalid_scheme` (400): A points scheme gives points for at most 100 places, at most 10000 points each, bonuses too.\n- `invalid_series` (400): A series drops at most 100 results, and a round's date is `YYYY-MM-DD`.\n- `unknown_evening` (404): No race evening with that id.\n- `unknown_evening_template` (404): No evening template with that id.\n- `unknown_section` (404): The evening has no section with that index.\n- `evening_open` (409): Another race evening is open: finish it first.\n- `evening_finished` (409): The race evening is finished.\n- `evening_run_under_way` (409): A run of the race evening is under way.\n- `invalid_evening` (400): An evening has 1 to 40 sections, each with a race profile.\n- `invalid_result_file` (400): Not a valid `slotpilot.result` file.\n- `no_run` (404): Nothing runs: no live result.\n- `text_too_long` (400): The text to speak is longer than the service accepts.\n- `speech_unavailable` (503): No speech engine is installed.\n- `speech_busy` (503): Too many announcements wait to be spoken; try again later.\n- `not_in_setup` (409): Only in setup, not while a run is under way or offered for recovery.\n- `not_connected` (409): The track controller is not connected.\n- `not_allowed` (409): The command does not fit the state of the race now.\n- `no_profiles` (409): The profile folder has no usable track or race profile.\n- `no_entrants` (409): A race in heats needs at least one driver.\n- `not_simulated` (409): The simulator is not the track's controller.\n- `chaos_switch_on` (409): A chaos switch is on: nothing starts or resumes until it is off.\n- `invalid` (400): The settings do not make a valid race, e.g. a mini race of 0 laps.\n- `websocket_only` (400): The command is taken over the WebSocket only.\n- `unknown_lane` (404): The track has no such lane.\n- `no_relay` (409): The lane has no relay in the track profile.\n- `test_running` (409): A connector test runs already.\n- `test_not_running` (409): No connector test runs.\n- `unsupported` (409): The controller, or the connector under test, cannot do this.\n- `unknown_setting` (404): The OSRP device has no setting with that key.\n- `invalid_setting_value` (400): A value the device's setting does not take.\n- `invalid_device_name` (400): A name the OSRP device would not take: longer than 32 bytes, or with a quote, a backslash or a control character.\n- `serial_only` (409): Only over a serial link (USB): a firmware update.\n- `device_refused` (502): The device refused or did not answer.\n- `update_running` (409): A firmware update, or the upload of an image, runs already.\n- `old_firmware` (409): The OSRP device runs a firmware of an older OSRP, which SlotPilot no longer speaks: update it over USB with the firmware's own tool.\n- `foreign_configuration` (409): The OSRP device holds a configuration that is not SlotPilot's, e.g. of another program: it is left as it is.\n- `profile_device` (409): The OSRP device found is the one the chosen track profile uses: manage it as that one, never through a session of its own.\n- `no_osrp_device` (409): No OSRP device answers on the serial port opened: something else is plugged in there, or nothing that speaks OSRP yet.\n- `wrong_board` (409): The firmware image is made for another board.\n- `old_osrp_image` (409): The firmware image is one of an older OSRP, which SlotPilot no longer speaks.\n- `firmware_on_trial` (409): The OSRP device still runs the firmware of its last update on trial: it takes another only once it kept that one (or restarted).\n- `not_update_image` (409): The firmware image cannot be sent as an update, e.g. an image of the Arduino Due linked to be flashed by cable.\n- `image_too_large` (413): The firmware image is larger than the service or the device takes.\n- `invalid_backup` (400): The file is not a SlotPilot backup, or a broken one.\n- `backup_too_new` (409): The backup was made by a newer SlotPilot.\n- `backup_too_large` (413): The backup is larger than the service accepts.\n- `invalid_backup_settings` (400): The settings of automatic backups are not usable: a time that is not `HH:MM`, fewer than 1 or more than 1000 to keep, or a folder that is not an absolute path.\n- `unknown_backup` (404): No backup file of the service has this name.\n- `invalid_roster` (400): The file is not a roster file of drivers and cars, or a broken one.\n- `profile_exists` (409): A profile with this id exists already.\n- `unknown_entry` (404): The result has no such entry to penalise.\n- `unknown_penalty` (404): The result has no such penalty.\n- `penalty_revoked` (409): The penalty was already taken back.\n- `penalty_not_allowed` (409): This kind of penalty does not exist in this kind of result.\n- `unknown_correction` (404): The result has no such correction.\n- `correction_not_allowed` (409): This kind of result takes no corrections: practice and the overall result of a race in heats.\n- `no_such_lap` (409): The entry has no such lap to correct.\n- `invalid_lap_time` (409): The lap time must be above 0 and end before the next lap does.\n- `invalid_laps` (409): Laps to add or take off must not be 0 nor leave fewer than none.\n- `not_latest_correction` (409): Only the latest correction of an entry still in force can be taken back.\n- `run_under_way` (409): The result belongs to the run under way; race control changes it.\n- `catalog_unavailable` (502): The Piper voice catalogue on the internet cannot be read.\n- `voice_exists` (409): A voice of this name is installed already.\n- `download_running` (409): A voice download runs already.\n- `invalid_voice` (400): The uploaded files are no Piper voice (a `.onnx` model and its config).\n- `voice_too_large` (413): The voice is larger than the service accepts.\n- `shutting_down` (409): The service stops or restarts already.\n- `signup_closed` (410): Guests cannot sign up now: race control closed the sign-up, or the link is from an earlier opening.\n- `too_many_signups` (429): Too many sign-ups in the last hour, from this device or in all; try again later.\n- `invalid_signup` (400): What a guest entered is not taken: no first name, a name, maker or model over 40 characters (a spoken name over 60), control characters, or a new car without maker and model.\n- `unknown_signup` (404): No sign-up with that id or token (decided ones are kept a week).\n- `signup_decided` (409): The sign-up was accepted, merged or rejected already.\n- `invalid_wifi` (400): The Wi-Fi's name must have 1 to 32 bytes, its password 8 to 63 characters (or none for an open network), without control characters.\n- `invalid_signup_hours` (400): The sign-up opens for 1 to 72 hours.\n- `no_wifi` (404): No Wi-Fi is set for the sign-up.\n- `extension_exists` (409): An extension package with this id is in the data folder already; upload it with `replace` to replace it.\n- `extension_invalid` (400): The extension package breaks a rule of the package format: `reason` says which, `file` the file of the package and `field` the value of the manifest, where known.\n- `extension_kind_unsupported` (400): An extension package of a kind this version of SlotPilot does not know, e.g. one added by a later version.\n- `unknown_extension` (404): No extension package with that id in the data folder.\n- `extension_not_switchable` (409): The extension package cannot be switched off and on: only layouts can, not themes or certificate designs, nor a package whose kind cannot be read.\n- `builtin_theme` (409): The standard theme and the themes built into SlotPilot can be neither changed nor deleted; copy one to change it.\n- `unknown_theme` (404): No theme with that id: neither the standard, nor one built into SlotPilot, nor an extension package of the kind `theme`.\n- `theme_unusable` (409): The theme has a problem and cannot be used; `reason` says which, as the list of extensions does.\n- `theme_invalid` (400): A value of the theme, its name or a file put into it is not taken: `field` names it (`dark.accent`, `name`, `logo.light`) and `reason` says why, as for `extension_invalid`.\n- `unknown_certificate_design` (404): No certificate design of one's own with that id: no extension package of the kind `certificate` (the designs built into the UI are no packages).\n- `certificate_design_unusable` (409): The certificate design has a problem and can be neither chosen nor printed; `reason` says which, as the list of extensions does.\n- `certificate_design_invalid` (400): The certificate design, its name or a file put into it is not taken: `field` names the value in the body (`design.fields[3].x`, `name`), `file` the file, and `reason` says why, as for `extension_invalid`.\n- `unknown_layout` (404): No layout with that id: no extension package of the kind `layout` (the race views built into SlotPilot are no packages).\n- `layout_unusable` (409): The layout has a problem and can be neither shown, changed nor copied; `reason` says which, as the list of extensions does.\n- `layout_invalid` (400): The layout, its name or an image put into it is not taken: `field` names the value in the body (`layout.variants.wide.blocks[3].x`, `name`), `file` the file, and `reason` says why, as for `extension_invalid`.\n- `too_large` (413): The request body is larger than the service accepts.\n- `not_found` (404): No such endpoint.\n- `method_not_allowed` (405): The endpoint does not take this method; `Allow` lists those it takes.\n- `internal` (500): Something went wrong in the service; its log says what.",
+        "description": "Why a request was refused: the part of a problem's `type` after `#` (`https://element54.github.io/slotpilot/latest/reference/errors.html#<code>`). Each code comes with one HTTP status:\n\n- `bad_request` (400): The request is not as expected: its body (e.g. not the expected JSON), a path or a query parameter.\n- `unauthorized` (401): No valid login.\n- `forbidden` (403): The role may not do this, or the request comes from another site.\n- `setup_done` (409): The first administrator exists already.\n- `wrong_credentials` (401): Wrong user name or password.\n- `too_many_attempts` (429): Too many failed logins; `retry_after_s` says when to try again.\n- `invalid_name` (400): The name of a user or API token must not be empty, longer than 40 characters or hold control characters.\n- `password_too_short` (400): The password is shorter than allowed.\n- `password_too_long` (400): The password is longer than allowed.\n- `name_taken` (409): A user of this name exists already.\n- `unknown_user` (404): No user with that id.\n- `last_admin` (409): The last administrator cannot be deleted or demoted.\n- `own_account` (409): Administrators cannot delete their own account.\n- `invalid_lifetime` (400): A login must last from 1 hour to 30 days, in whole hours.\n- `login_only` (403): Only a user's login may do this, not an API token.\n- `invalid_expiry` (400): An API token expires after 1 to 3650 days, or never.\n- `unknown_token` (404): No API token with that id.\n- `invalid_origin` (400): A web address must be `http://` or `https://`, a host and maybe a port, nothing else; at most 32.\n- `invalid_display_address` (400): An address for displays must be `http://` or `https://`, a host and maybe a port, nothing else.\n- `unknown_driver` (404): No driver with that id.\n- `unknown_car` (404): No car with that id.\n- `unknown_team` (404): No team with that id.\n- `driver_twice` (400): A driver is listed twice in a team or on a lane.\n- `empty_name` (400): A name must not be empty.\n- `invalid_short_name` (400): A short name has exactly 3 characters, without spaces.\n- `invalid_scale` (400): A car's scale is 1:1 to 1:1000.\n- `unsupported_photo` (415): Photos must be JPEG, PNG, WebP or SVG.\n- `invalid_svg` (415): An SVG image the service cannot read as SVG or make safe: not well-formed XML, no `svg` drawing, or a document type that declares entities.\n- `photo_too_large` (413): The photo is larger than the service accepts.\n- `unsupported_melody` (415): Winner melodies must be MP3, Ogg or WAV files.\n- `melody_too_large` (413): The melody is larger than the service accepts (2 MiB).\n- `unknown_slide_image` (404): No image of the slide show with that number.\n- `too_many_slide_images` (409): The slide show has as many own images as it may (50).\n- `invalid_slideshow` (400): Slide show settings with a kind of slide twice or a time out of range.\n- `unknown_profile` (404): No track or race profile with that id.\n- `invalid_profile` (400): The profile breaks a rule of its file format.\n- `profile_in_use` (409): The chosen profile cannot be deleted.\n- `last_profile` (409): The last track or race profile cannot be deleted.\n- `name_too_long` (400): A name is longer than allowed.\n- `unknown_preset` (404): No view preset with that slug.\n- `unknown_voice` (404): A voice that cannot speak the language it was chosen for.\n- `unknown_result` (404): No saved result with that id.\n- `unknown_series` (404): No race series with that id.\n- `unknown_round` (404): The series has no round with that id.\n- `unknown_scheme` (404): No saved points scheme with that id.\n- `series_closed` (409): The series is closed: open it again to change it.\n- `not_countable` (409): Practice, a heat or a mini race counts for no series.\n- `wrong_entrants` (409): A race with teams in a driver series, or one not of saved teams in a team series.\n- `invalid_scheme` (400): A points scheme gives points for at most 100 places, at most 10000 points each, bonuses too.\n- `invalid_series` (400): A series drops at most 100 results, and a round's date is `YYYY-MM-DD`.\n- `unknown_evening` (404): No race evening with that id.\n- `unknown_evening_template` (404): No evening template with that id.\n- `unknown_section` (404): The evening has no section with that index.\n- `evening_open` (409): Another race evening is open: finish it first.\n- `evening_finished` (409): The race evening is finished.\n- `evening_run_under_way` (409): A run of the race evening is under way.\n- `invalid_evening` (400): An evening has 1 to 40 sections, each with a race profile.\n- `invalid_result_file` (400): Not a valid `slotpilot.result` file.\n- `no_run` (404): Nothing runs: no live result.\n- `text_too_long` (400): The text to speak is longer than the service accepts.\n- `speech_unavailable` (503): No speech engine is installed.\n- `speech_busy` (503): Too many announcements wait to be spoken; try again later.\n- `not_in_setup` (409): Only in setup, not while a run is under way or offered for recovery.\n- `not_connected` (409): The track controller is not connected.\n- `not_allowed` (409): The command does not fit the state of the race now.\n- `no_profiles` (409): The profile folder has no usable track or race profile.\n- `no_entrants` (409): A race in heats needs at least one driver.\n- `not_simulated` (409): The simulator is not the track's controller.\n- `chaos_switch_on` (409): A chaos switch is on: nothing starts or resumes until it is off.\n- `invalid` (400): The settings do not make a valid race, e.g. a mini race of 0 laps.\n- `websocket_only` (400): The command is taken over the WebSocket only.\n- `unknown_lane` (404): The track has no such lane.\n- `no_relay` (409): The lane has no relay in the track profile.\n- `test_running` (409): A connector test runs already.\n- `test_not_running` (409): No connector test runs.\n- `unsupported` (409): The controller, or the connector under test, cannot do this.\n- `unknown_setting` (404): The OSRP device has no setting with that key.\n- `invalid_setting_value` (400): A value the device's setting does not take.\n- `invalid_device_name` (400): A name the OSRP device would not take: longer than 32 bytes, or with a quote, a backslash or a control character.\n- `serial_only` (409): Only over a serial link (USB): a firmware update.\n- `device_refused` (502): The device refused or did not answer.\n- `update_running` (409): A firmware update, or the upload of an image, runs already.\n- `old_firmware` (409): The OSRP device runs a firmware of an older OSRP, which SlotPilot no longer speaks: update it over USB with the firmware's own tool.\n- `foreign_configuration` (409): The OSRP device holds a configuration that is not SlotPilot's, e.g. of another program: it is left as it is.\n- `profile_device` (409): The OSRP device found is the one the chosen track profile uses: manage it as that one, never through a session of its own.\n- `no_osrp_device` (409): No OSRP device answers on the serial port opened: something else is plugged in there, or nothing that speaks OSRP yet.\n- `wrong_board` (409): The firmware image is made for another board.\n- `old_osrp_image` (409): The firmware image is one of an older OSRP, which SlotPilot no longer speaks.\n- `firmware_on_trial` (409): The OSRP device still runs the firmware of its last update on trial: it takes another only once it kept that one (or restarted).\n- `not_update_image` (409): The firmware image cannot be sent as an update, e.g. an image of the Arduino Due linked to be flashed by cable.\n- `image_too_large` (413): The firmware image is larger than the service or the device takes.\n- `invalid_backup` (400): The file is not a SlotPilot backup, or a broken one.\n- `backup_too_new` (409): The backup was made by a newer SlotPilot.\n- `backup_too_large` (413): The backup is larger than the service accepts.\n- `invalid_backup_settings` (400): The settings of automatic backups are not usable: a time that is not `HH:MM`, fewer than 1 or more than 1000 to keep, or a folder that is not an absolute path.\n- `unknown_backup` (404): No backup file of the service has this name.\n- `invalid_roster` (400): The file is not a roster file of drivers and cars, or a broken one.\n- `profile_exists` (409): A profile with this id exists already.\n- `unknown_entry` (404): The result has no such entry to penalise.\n- `unknown_penalty` (404): The result has no such penalty.\n- `penalty_revoked` (409): The penalty was already taken back.\n- `penalty_not_allowed` (409): This kind of penalty does not exist in this kind of result.\n- `unknown_correction` (404): The result has no such correction.\n- `correction_not_allowed` (409): This kind of result takes no corrections: practice and the overall result of a race in heats.\n- `no_such_lap` (409): The entry has no such lap to correct.\n- `invalid_lap_time` (409): The lap time must be above 0 and end before the next lap does.\n- `invalid_laps` (409): Laps to add or take off must not be 0 nor leave fewer than none.\n- `not_latest_correction` (409): Only the latest correction of an entry still in force can be taken back.\n- `run_under_way` (409): The result belongs to the run under way; race control changes it.\n- `catalog_unavailable` (502): The Piper voice catalogue on the internet cannot be read.\n- `voice_exists` (409): A voice of this name is installed already.\n- `download_running` (409): A voice download runs already.\n- `invalid_voice` (400): The uploaded files are no Piper voice (a `.onnx` model and its config).\n- `voice_too_large` (413): The voice is larger than the service accepts.\n- `shutting_down` (409): The service stops or restarts already.\n- `signup_closed` (410): Guests cannot sign up now: race control closed the sign-up, or the link is from an earlier opening.\n- `too_many_signups` (429): Too many sign-ups in the last hour, from this device or in all; try again later.\n- `invalid_signup` (400): What a guest entered is not taken: no first name, a name, maker or model over 40 characters (a spoken name over 60), control characters, or a new car without maker and model.\n- `unknown_signup` (404): No sign-up with that id or token (decided ones are kept a week).\n- `signup_decided` (409): The sign-up was accepted, merged or rejected already.\n- `invalid_wifi` (400): The Wi-Fi's name must have 1 to 32 bytes, its password 8 to 63 characters (or none for an open network), without control characters.\n- `invalid_signup_hours` (400): The sign-up opens for 1 to 72 hours.\n- `no_wifi` (404): No Wi-Fi is set for the sign-up.\n- `extension_exists` (409): An extension package with this id is in the data folder already; upload it with `replace` to replace it.\n- `extension_invalid` (400): The extension package breaks a rule of the package format: `reason` says which, `file` the file of the package and `field` the value of the manifest, where known.\n- `extension_kind_unsupported` (400): An extension package of a kind this version of SlotPilot does not know, e.g. one added by a later version.\n- `unknown_extension` (404): No extension package with that id in the data folder.\n- `extension_not_switchable` (409): The extension package cannot be switched off and on: only layouts and plugins can, not themes or certificate designs, nor a package whose kind cannot be read.\n- `builtin_theme` (409): The standard theme and the themes built into SlotPilot can be neither changed nor deleted; copy one to change it.\n- `unknown_theme` (404): No theme with that id: neither the standard, nor one built into SlotPilot, nor an extension package of the kind `theme`.\n- `theme_unusable` (409): The theme has a problem and cannot be used; `reason` says which, as the list of extensions does.\n- `theme_invalid` (400): A value of the theme, its name or a file put into it is not taken: `field` names it (`dark.accent`, `name`, `logo.light`) and `reason` says why, as for `extension_invalid`.\n- `unknown_certificate_design` (404): No certificate design of one's own with that id: no extension package of the kind `certificate` (the designs built into the UI are no packages).\n- `certificate_design_unusable` (409): The certificate design has a problem and can be neither chosen nor printed; `reason` says which, as the list of extensions does.\n- `certificate_design_invalid` (400): The certificate design, its name or a file put into it is not taken: `field` names the value in the body (`design.fields[3].x`, `name`), `file` the file, and `reason` says why, as for `extension_invalid`.\n- `unknown_layout` (404): No layout with that id: no extension package of the kind `layout` (the race views built into SlotPilot are no packages).\n- `layout_unusable` (409): The layout has a problem and can be neither shown, changed nor copied; `reason` says which, as the list of extensions does.\n- `layout_invalid` (400): The layout, its name or an image put into it is not taken: `field` names the value in the body (`layout.variants.wide.blocks[3].x`, `name`), `file` the file, and `reason` says why, as for `extension_invalid`.\n- `unknown_plugin` (404): No plugin with that id: no extension package of the kind `plugin`.\n- `plugin_unusable` (409): The plugin has a problem, so its settings cannot be changed; `reason` says which, as the list of extensions does.\n- `plugin_settings_invalid` (400): A setting of the plugin is not taken: `field` names its key and `reason` says why (`required`, `too_long`, `not_a_number`, `below_min`, `above_max`, `step`, `not_hex`, `no_opacity`, `unknown_choice`, `wrong_type`, `unknown_key`).\n- `too_large` (413): The request body is larger than the service accepts.\n- `not_found` (404): No such endpoint.\n- `method_not_allowed` (405): The endpoint does not take this method; `Allow` lists those it takes.\n- `internal` (500): Something went wrong in the service; its log says what.",
         "enum": [
           "bad_request",
           "unauthorized",
@@ -5616,6 +5616,9 @@
           "unknown_layout",
           "layout_unusable",
           "layout_invalid",
+          "unknown_plugin",
+          "plugin_unusable",
+          "plugin_settings_invalid",
           "too_large",
           "not_found",
           "method_not_allowed",
@@ -6162,7 +6165,7 @@
         "description": "Whether an extension package is on.",
         "properties": {
           "enabled": {
-            "description": "On: a layout is shown on displays (`GET /api/views`); off: it is\nnot, and a link to it is one to a view that is not there.",
+            "description": "On: a layout is shown on displays, a plugin's views and blocks are\ngiven to them (`GET /api/views`) and its files served; off: they\nare not, and a link to one of them is one to a view that is not\nthere.",
             "type": "boolean"
           }
         },
@@ -6497,6 +6500,44 @@
           "detail"
         ],
         "type": "object"
+      },
+      "FormDescription": {
+        "description": "A form a package describes: fields and groups of fields in their order, as the handbook's page on the plugin format describes them",
+        "items": {
+          "additionalProperties": true,
+          "description": "A field (`type` its kind: `text`, `number`, `choice`, `color`, `switch`, with `key`, `label` and the keys of its kind) or a group of fields (`type` `group`, with `fields`)",
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "key"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "FormText": {
+        "description": "A text for people: one for every language, or one per language code\n(`{\"de\": \"Tafel\", \"en\": \"Board\"}`), shown in the UI's language, else in\nEnglish, else in any.",
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          }
+        ]
       },
       "FoundConfig": {
         "description": "A configuration an OSRP device held that was not the one the track\nprofile gives it.",
@@ -9251,6 +9292,414 @@
         ],
         "type": "object"
       },
+      "Plugin": {
+        "description": "A plugin as administrators see it.",
+        "properties": {
+          "checksum": {
+            "description": "The SHA-256 of its files (64 hexadecimal digits), which names this\nversion of its code; `null` for a plugin with a problem.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enabled": {
+            "description": "Whether it is on: only a plugin that is on is given to displays\n(`GET /api/views`) and serves its files. A new plugin is off.",
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "description": "The name its manifest gives (the folder's name if the manifest\ncannot say it).",
+            "type": "string"
+          },
+          "plugin": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PluginPart",
+                "description": "What its manifest carries; `null` for a plugin with a problem."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "problem": {
+            "$ref": "#/components/schemas/ExtensionProblem",
+            "description": "Why it cannot be used; missing for one that can."
+          },
+          "settings": {
+            "$ref": "#/components/schemas/PluginSettingValues",
+            "description": "The values of its settings an administrator gave, by key, those its\nform still takes; a field without one has its default."
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "version",
+          "enabled",
+          "checksum",
+          "plugin",
+          "settings"
+        ],
+        "type": "object"
+      },
+      "PluginBlock": {
+        "description": "A block of a plugin, which a layout places by its type.",
+        "properties": {
+          "lanes": {
+            "description": "Whether it shows lanes, and so follows the lanes a display shows.",
+            "type": "boolean"
+          },
+          "module": {
+            "description": "The JavaScript module of the package that mounts it.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Its name within the plugin. See [`block_type`](Self::block_type).",
+            "type": "string"
+          },
+          "note": {
+            "$ref": "#/components/schemas/FormText",
+            "description": "A line in the editor's palette."
+          },
+          "settings": {
+            "$ref": "#/components/schemas/FormDescription",
+            "description": "Its own settings, as a layout gives them."
+          },
+          "size": {
+            "$ref": "#/components/schemas/PluginBlockSize"
+          },
+          "title": {
+            "$ref": "#/components/schemas/FormText"
+          }
+        },
+        "required": [
+          "name",
+          "title",
+          "module",
+          "size",
+          "lanes",
+          "settings"
+        ],
+        "type": "object"
+      },
+      "PluginBlockEntry": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PluginBlock"
+          },
+          {
+            "properties": {
+              "type": {
+                "description": "Its type, as a layout names it: `<plugin id>.<name>`.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "A block of a plugin, with its type."
+      },
+      "PluginBlockSize": {
+        "description": "The size of a block in cells of a layout's grid, columns then rows.",
+        "properties": {
+          "min": {
+            "items": false,
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "minimum": 0,
+                "type": "integer"
+              }
+            ],
+            "type": "array"
+          },
+          "preferred": {
+            "items": false,
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "minimum": 0,
+                "type": "integer"
+              }
+            ],
+            "type": "array"
+          }
+        },
+        "required": [
+          "min",
+          "preferred"
+        ],
+        "type": "object"
+      },
+      "PluginLog": {
+        "description": "The entries of a plugin's log.",
+        "properties": {
+          "entries": {
+            "description": "Oldest first; at most the last 1000.",
+            "items": {
+              "$ref": "#/components/schemas/PluginLogEntry"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "entries"
+        ],
+        "type": "object"
+      },
+      "PluginLogEntry": {
+        "description": "An entry of a plugin's log.",
+        "properties": {
+          "at": {
+            "description": "When it was written, in UTC (`2026-12-19T18:04:05Z`).",
+            "type": "string"
+          },
+          "column": {
+            "description": "The column in `line`, from 1.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "file": {
+            "description": "The file of the plugin it is about, as the browser names it.",
+            "type": "string"
+          },
+          "level": {
+            "$ref": "#/components/schemas/PluginLogLevel"
+          },
+          "line": {
+            "description": "The line in `file`, from 1.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "n": {
+            "description": "Its number in the plugin's log, from 1, one more than the entry\nbefore.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "n",
+          "at",
+          "level",
+          "text"
+        ],
+        "type": "object"
+      },
+      "PluginLogLevel": {
+        "description": "How bad an entry is.",
+        "enum": [
+          "info",
+          "warn",
+          "error"
+        ],
+        "type": "string"
+      },
+      "PluginLogReport": {
+        "description": "What went wrong with a plugin in a browser.",
+        "properties": {
+          "column": {
+            "description": "The column in `line`, from 1.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "file": {
+            "description": "The file of the plugin it happened in, as the browser names it;\ncut after 300 characters.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "level": {
+            "$ref": "#/components/schemas/PluginLogLevel"
+          },
+          "line": {
+            "description": "The line in `file`, from 1.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "text": {
+            "description": "What went wrong, e.g. the message of the error thrown; cut after\n2000 characters.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "level",
+          "text"
+        ],
+        "type": "object"
+      },
+      "PluginPart": {
+        "description": "What the manifest of a plugin carries, every default filled in.",
+        "properties": {
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/PluginBlockEntry"
+            },
+            "type": "array"
+          },
+          "features": {
+            "description": "The additions to the interface it needs.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "role": {
+            "$ref": "#/components/schemas/PluginRole",
+            "description": "The rights it asks for: `read` in this version."
+          },
+          "settings": {
+            "$ref": "#/components/schemas/FormDescription",
+            "description": "Its own settings, which an administrator fills in."
+          },
+          "views": {
+            "items": {
+              "$ref": "#/components/schemas/PluginViewEntry"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "role",
+          "features",
+          "settings",
+          "views",
+          "blocks"
+        ],
+        "type": "object"
+      },
+      "PluginRole": {
+        "description": "The rights a plugin asks for, as an API token has them.",
+        "enum": [
+          "read",
+          "race_control",
+          "admin"
+        ],
+        "type": "string"
+      },
+      "PluginSettingValues": {
+        "additionalProperties": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "description": "The values of a plugin's settings by key: a text, a choice or a colour as a string, a number as a number, a switch as `true` or `false`",
+        "type": "object"
+      },
+      "PluginView": {
+        "description": "A race view of a plugin.",
+        "properties": {
+          "lanes": {
+            "description": "Whether it shows lanes, and so follows the lanes a display shows.",
+            "type": "boolean"
+          },
+          "module": {
+            "description": "The JavaScript module of the package that mounts it.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Its name within the plugin; `None` for the plugin's one view named\nafter the package. See [`view_id`](Self::view_id).",
+            "type": "string"
+          },
+          "note": {
+            "$ref": "#/components/schemas/FormText",
+            "description": "A line on its tile in the chooser."
+          },
+          "settings": {
+            "$ref": "#/components/schemas/FormDescription",
+            "description": "Its own settings, as a link or a preset gives them."
+          },
+          "shape": {
+            "$ref": "#/components/schemas/PluginViewShape"
+          },
+          "title": {
+            "$ref": "#/components/schemas/FormText"
+          }
+        },
+        "required": [
+          "title",
+          "module",
+          "shape",
+          "lanes",
+          "settings"
+        ],
+        "type": "object"
+      },
+      "PluginViewEntry": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PluginView"
+          },
+          {
+            "properties": {
+              "id": {
+                "description": "Its id among the race views: the plugin's id, or the plugin's id\nand its name (`lap-board.split`).",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "A race view of a plugin, with its id among the race views."
+      },
+      "PluginViewShape": {
+        "description": "The shape of screen a view is made for.",
+        "enum": [
+          "wide",
+          "tall",
+          "phone"
+        ],
+        "type": "string"
+      },
       "Podium": {
         "description": "The classification of a run that is over, as the winner screen shows\nit, or of a heat.",
         "properties": {
@@ -9973,6 +10422,9 @@
               "https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_layout",
               "https://element54.github.io/slotpilot/latest/reference/errors.html#layout_unusable",
               "https://element54.github.io/slotpilot/latest/reference/errors.html#layout_invalid",
+              "https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_plugin",
+              "https://element54.github.io/slotpilot/latest/reference/errors.html#plugin_unusable",
+              "https://element54.github.io/slotpilot/latest/reference/errors.html#plugin_settings_invalid",
               "https://element54.github.io/slotpilot/latest/reference/errors.html#too_large",
               "https://element54.github.io/slotpilot/latest/reference/errors.html#not_found",
               "https://element54.github.io/slotpilot/latest/reference/errors.html#method_not_allowed",
@@ -18922,6 +19374,13 @@
             },
             "type": "array"
           },
+          "plugins": {
+            "description": "The plugins that are on and have no problem, sorted by id. The\nvalues of their settings are given to every display: plugins of\nthis version have no secret settings.",
+            "items": {
+              "$ref": "#/components/schemas/ViewPlugin"
+            },
+            "type": "array"
+          },
           "revision": {
             "description": "The revision of the views when they were read, as\n`status.views_revision` carries it: when that differs from this,\nread them again.",
             "format": "int64",
@@ -18931,7 +19390,74 @@
         },
         "required": [
           "revision",
-          "layouts"
+          "layouts",
+          "plugins"
+        ],
+        "type": "object"
+      },
+      "ViewPlugin": {
+        "description": "A plugin as displays need it.",
+        "properties": {
+          "api": {
+            "description": "The version of the extension interface it was made for.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "base": {
+            "description": "Where its files are served, ending with `/`:\n`/api/extensions/<id>/v/<checksum>/`. A module's path in the\npackage goes after it, and relative imports between its modules\nstay within it.",
+            "type": "string"
+          },
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/PluginBlockEntry"
+            },
+            "type": "array"
+          },
+          "checksum": {
+            "description": "The SHA-256 of its files, which names this version of its code.",
+            "type": "string"
+          },
+          "features": {
+            "description": "The additions to the interface it needs.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "description": "The name its manifest gives.",
+            "type": "string"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/PluginSettingValues",
+            "description": "The values of its settings in effect, by key: those an\nadministrator gave, else the defaults; a field with neither is\nleft out."
+          },
+          "version": {
+            "description": "Its manifest's version.",
+            "type": "string"
+          },
+          "views": {
+            "items": {
+              "$ref": "#/components/schemas/PluginViewEntry"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "version",
+          "api",
+          "features",
+          "checksum",
+          "base",
+          "views",
+          "blocks",
+          "settings"
         ],
         "type": "object"
       },
@@ -28841,7 +29367,7 @@
     },
     "/api/extensions/{id}/enabled": {
       "put": {
-        "description": "Only a layout can be switched; a new layout is on. It stays as it is\nswitched when it is changed or replaced by an upload, and it is\nforgotten when the package is deleted. Also a layout with a problem can\nbe switched. Changes the revision of the views in the status.\n\nRole: administrator.",
+        "description": "Only a layout or a plugin can be switched; a new layout is on, a new\nplugin off. Switching a plugin on is the administrator's confirmation\nthat its code may run in the browsers of the displays, with the login\nof whoever looks at them: the UI asks before, saying so. A package\nstays as it is switched when it is changed or replaced by an upload,\nand it is forgotten when the package is deleted. Also a package with a\nproblem can be switched. Changes the revision of the views in the\nstatus; for a plugin, writes into its log.\n\nRole: administrator.",
         "operationId": "setExtensionEnabled",
         "parameters": [
           {
@@ -29212,6 +29738,93 @@
           }
         },
         "summary": "A file of an extension package",
+        "tags": [
+          "extensions"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/extensions/{id}/v/{checksum}/{*path}": {
+      "get": {
+        "description": "A file of a plugin that is on and has no problem, by the checksum of\nits files (`checksum` of the plugin in `GET /api/views`): its modules\n(`.js`, `.mjs`, served as JavaScript, so a browser imports them),\nstylesheets, sounds, data, fonts and images; the manifest and texts\nare not served. Only while the plugin's checksum is the one in the\naddress: an address of an older version of its code names no file. So\nthe file never changes under its address, and it may be kept for good.\nRelative imports between the plugin's modules stay at its checksum.\nAn SVG image is served with only its harmless parts and a\n`Content-Security-Policy` that keeps it from running or loading\nanything.\n\nRole: none.",
+        "operationId": "getPluginFile",
+        "parameters": [
+          {
+            "description": "The plugin's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The checksum of the plugin's files",
+            "in": "path",
+            "name": "checksum",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The file's path in the package, e.g. `web/board.js`",
+            "in": "path",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {},
+              "audio/mpeg": {},
+              "audio/ogg": {},
+              "audio/wav": {},
+              "font/otf": {},
+              "font/ttf": {},
+              "font/woff": {},
+              "font/woff2": {},
+              "image/jpeg": {},
+              "image/png": {},
+              "image/svg+xml": {},
+              "image/webp": {},
+              "text/css": {},
+              "text/javascript": {}
+            },
+            "description": "The file"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_extension",
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#not_found"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such package (`unknown_extension`), or no such file to serve: not a plugin, one that is off or has a problem, another checksum than the plugin's, a manifest or a text, a path against the rules or a link (`not_found`)"
+          }
+        },
+        "summary": "A file of a plugin, by the version of its code",
         "tags": [
           "extensions"
         ],
@@ -30431,6 +31044,682 @@
           "auth"
         ],
         "x-stability": "stable"
+      }
+    },
+    "/api/plugins": {
+      "get": {
+        "description": "The packages of the kind `plugin` in the data folder, sorted by id,\neach with whether it is on, the checksum of its files, what its\nmanifest carries and the values of its settings; one with a problem\nwith its problem.\n\nRole: administrator.",
+        "operationId": "listPlugins",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Plugin"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "The plugins"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List the plugins",
+        "tags": [
+          "plugins"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/plugins/{id}": {
+      "get": {
+        "description": "The plugin `id` as the list gives it, also one with a problem.\n\nRole: administrator.",
+        "operationId": "getPlugin",
+        "parameters": [
+          {
+            "description": "The plugin's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Plugin"
+                }
+              }
+            },
+            "description": "The plugin"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_plugin"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such plugin (`unknown_plugin`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "A plugin",
+        "tags": [
+          "plugins"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/plugins/{id}/log": {
+      "get": {
+        "description": "What happened to the plugin in the service (uploaded, switched on or\noff, its settings changed) and what went wrong with it in a browser,\noldest first: the last 1000 entries since the service started, or\nthose after the number `after`.\n\nRole: administrator.",
+        "operationId": "getPluginLog",
+        "parameters": [
+          {
+            "description": "The plugin's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only the entries after this number",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginLog"
+                }
+              }
+            },
+            "description": "The entries"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "`after` is no whole number (`bad_request`)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_plugin"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such plugin (`unknown_plugin`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "The log of a plugin",
+        "tags": [
+          "plugins"
+        ],
+        "x-stability": "experimental"
+      },
+      "post": {
+        "description": "Writes an entry into the plugin's log: what SlotPilot's own code in an\nadministrator's browser reports when a module of the plugin cannot be\nloaded or fails while it mounts. Taken only with an administrator's\nlogin from a page of the service itself.\n\nRole: administrator.",
+        "operationId": "reportPluginError",
+        "parameters": [
+          {
+            "description": "The plugin's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginLogReport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Written"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Not the expected JSON (`bad_request`)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_plugin"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such plugin (`unknown_plugin`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Report a plugin's error in a browser",
+        "tags": [
+          "plugins"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/plugins/{id}/settings": {
+      "put": {
+        "description": "The body is the value of every setting by its key, all at once: a text,\na choice or a colour as a string, a number as a number, a switch as\n`true` or `false`. A setting left out, `null` or an empty text has\nnone, so its default applies. Each value is checked against the form\nthe plugin's manifest describes; the values are kept in the database,\nnot in the package (an export carries none), and stay when the plugin\nis replaced by an upload, as far as its new form takes them. Changes\nthe revision of the views in the status, as displays read the values\nwith the plugin.\n\nRole: administrator.",
+        "operationId": "setPluginSettings",
+        "parameters": [
+          {
+            "description": "The plugin's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginSettingValues"
+              }
+            }
+          },
+          "description": "The value of every setting by its key",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Plugin"
+                }
+              }
+            },
+            "description": "Changed"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request",
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#plugin_settings_invalid"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Not a JSON object (`bad_request`), or a value not taken (`plugin_settings_invalid`, with `field` the key and `reason` why)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_plugin"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such plugin (`unknown_plugin`)"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#plugin_unusable"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The plugin has a problem (`plugin_unusable`, with `reason`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Change the settings of a plugin",
+        "tags": [
+          "plugins"
+        ],
+        "x-stability": "experimental"
       }
     },
     "/api/presets": {
@@ -46102,7 +47391,7 @@
     },
     "/api/views": {
       "get": {
-        "description": "What a display needs to show the race views of packages besides those\nbuilt into the UI: every layout that is on and has no problem, sorted\nby id, as `GET /api/layouts/{id}` gives it, and the revision of the\nviews. A display reads it at its start and again whenever\n`status.views_revision` differs from `revision`. A layout that is off\nor has a problem is not given: a link to it is one to a view that is\nnot there.\n\nRole: none.",
+        "description": "What a display needs to show the race views of packages besides those\nbuilt into the UI: every layout that is on and has no problem, sorted\nby id, as `GET /api/layouts/{id}` gives it; every plugin that is on\nand has no problem, sorted by id, with its views and blocks, where its\nfiles are served (`base`, by the checksum of its code) and the values\nof its settings in effect; and the revision of the views. A display\nreads it at its start and again whenever `status.views_revision`\ndiffers from `revision`. A layout or plugin that is off or has a\nproblem is not given: a link to one of its views is one to a view that\nis not there.\n\nRole: none.",
         "operationId": "getViewPackages",
         "responses": {
           "200": {
@@ -46232,6 +47521,10 @@
     {
       "description": "What displays need to show the race views of packages",
       "name": "views"
+    },
+    {
+      "description": "Plugins, race views and blocks of one's own in JavaScript: which there are, what each carries, their settings and their logs",
+      "name": "plugins"
     },
     {
       "description": "Certificate designs of one's own: which there are and what each shows, for printing certificates",

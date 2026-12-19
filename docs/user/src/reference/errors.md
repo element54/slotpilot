@@ -112,7 +112,7 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 ### extension_not_switchable
 
-**409 Conflict.** The extension package cannot be switched off and on: only layouts can, not themes or certificate designs, nor a package whose kind cannot be read.
+**409 Conflict.** The extension package cannot be switched off and on: only layouts and plugins can, not themes or certificate designs, nor a package whose kind cannot be read.
 
 ### firmware_on_trial
 
@@ -366,6 +366,14 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 **413 Content Too Large.** The photo is larger than the service accepts.
 
+### plugin_settings_invalid
+
+**400 Bad Request.** A value given for a setting of the plugin is not taken. `field` names its key and `reason` says why: `required` (a required setting without a default has no value), `too_long` (a text longer than its setting allows), `not_a_number`, `below_min`, `above_max`, `step` (a number that is not the setting's smallest value, or 0, plus a whole number of steps), `not_hex` (no colour in hex), `no_opacity` (a partly transparent colour where the setting takes none), `unknown_choice` (none of the options), `wrong_type` (a value of another kind than the setting's, such as a number for a text) and `unknown_key` (the plugin has no such setting).
+
+### plugin_unusable
+
+**409 Conflict.** The plugin has a problem, so its settings cannot be changed; `reason` says which, as the list of extensions does.
+
 ### profile_device
 
 **409 Conflict.** The OSRP device found is the one the chosen track profile uses: manage it as that one, never through a session of its own.
@@ -501,6 +509,10 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 ### unknown_penalty
 
 **404 Not Found.** The result has no such penalty.
+
+### unknown_plugin
+
+**404 Not Found.** No plugin with that id: no extension package of the kind `plugin`.
 
 ### unknown_preset
 

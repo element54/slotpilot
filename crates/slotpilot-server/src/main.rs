@@ -71,6 +71,8 @@ mod osrp_ble;
 mod osrp_devices;
 mod osrp_net;
 mod pit_stops;
+mod plugin_api;
+mod plugin_log;
 mod podium;
 mod preset_api;
 mod preview_api;
@@ -139,6 +141,7 @@ use crate::evening_api::EveningState;
 use crate::extension_api::ExtensionState;
 use crate::layout_api::LayoutState;
 use crate::logs::Logs;
+use crate::plugin_api::PluginState;
 use crate::preset_api::PresetState;
 use crate::print_api::PrintState;
 use crate::profile_api::ProfileState;
@@ -703,6 +706,10 @@ async fn serve(
             app: app.clone(),
         }))
         .merge(views_api::router(ViewsState { app: app.clone() }))
+        .merge(plugin_api::router(PluginState {
+            auth: auth.clone(),
+            app: app.clone(),
+        }))
         .merge(controller_api::router(
             controller_api::ControllerState::new(
                 auth.clone(),

@@ -56,6 +56,12 @@ impl ExtensionStates {
             .map_or(kind.on_by_default(), |state| state.enabled)
     }
 
+    /// The value under `key` in the data of the row of `id` if it was
+    /// written for a package of `kind`.
+    pub fn data_of(&self, id: &str, kind: Kind, key: &str) -> Option<&Value> {
+        self.of(id, kind)?.data.get(key)
+    }
+
     /// Every row, by id.
     pub fn iter(&self) -> impl Iterator<Item = &ExtensionState> {
         self.0.values()
@@ -147,6 +153,36 @@ impl Database {
             params![id, kind.as_str(), enabled],
         )?;
         Ok(())
+    }
+
+    /// Keeps `value` under `key` in the data of the package `id` of the
+    /// kind `kind`, the rest of its data and whether it is on as they are.
+    /// A package without a row gets one, as its kind starts
+    /// ([`Kind::on_by_default`]); a row written for another kind is
+    /// replaced, its data with it. Whether the package is there and what
+    /// its kind keeps is the caller's affair.
+    pub fn put_extension_data(
+        &self,
+        id: &str,
+        kind: Kind,
+        key: &str,
+        value: Value,
+    ) -> Result<(), DbError> {
+        self.atomically(|db| {
+            let (enabled, mut data) = match db.extension_state(id)? {
+                Some(state) if state.kind == kind => (state.enabled, state.data),
+                _ => (kind.on_by_default(), Map::new()),
+            };
+            data.insert(key.to_owned(), value);
+            let data = Value::Object(data).to_string();
+            db.conn().execute(
+                "INSERT INTO extension_state (id, kind, enabled, data) VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT (id) DO UPDATE SET
+                     kind = excluded.kind, enabled = excluded.enabled, data = excluded.data",
+                params![id, kind.as_str(), enabled, data],
+            )?;
+            Ok(())
+        })
     }
 
     /// Removes the row of the package `id`, if there is one: only for a
@@ -264,6 +300,44 @@ mod tests {
             .collect();
         assert_eq!(ids, ["b"]);
         assert!(db.extension_enabled("a", Kind::Layout).unwrap());
+    }
+
+    #[test]
+    fn data_is_put_by_its_key_keeping_the_rest() {
+        let db = db();
+        // A new row is as its kind starts.
+        db.put_extension_data("wind", Kind::Plugin, "settings", json!({"club": "SRC"}))
+            .unwrap();
+        let state = db.extension_state("wind").unwrap().unwrap();
+        assert!(!state.enabled);
+        assert_eq!(
+            Value::Object(state.data),
+            json!({"settings": {"club": "SRC"}})
+        );
+        // Whether it is on and the other data stay.
+        db.set_extension_enabled("wind", Kind::Plugin, true)
+            .unwrap();
+        db.put_extension_data("wind", Kind::Plugin, "later", json!(1))
+            .unwrap();
+        db.put_extension_data("wind", Kind::Plugin, "settings", json!({}))
+            .unwrap();
+        let states = db.extension_states().unwrap();
+        assert!(states.is_enabled("wind", Kind::Plugin));
+        assert_eq!(
+            states.data_of("wind", Kind::Plugin, "settings"),
+            Some(&json!({}))
+        );
+        assert_eq!(
+            states.data_of("wind", Kind::Plugin, "later"),
+            Some(&json!(1))
+        );
+        assert_eq!(states.data_of("wind", Kind::Layout, "later"), None);
+        // A row of another kind is replaced whole.
+        db.put_extension_data("wind", Kind::Layout, "other", json!(true))
+            .unwrap();
+        let state = db.extension_state("wind").unwrap().unwrap();
+        assert_eq!((state.kind, state.enabled), (Kind::Layout, true));
+        assert_eq!(Value::Object(state.data), json!({"other": true}));
     }
 
     #[test]

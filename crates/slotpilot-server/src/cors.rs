@@ -85,6 +85,7 @@ const PUBLIC_READS: &[&str] = &[
     "/api/presets/{slug}",
     "/api/preview/sample",
     "/api/extensions/{id}/files/{*path}",
+    "/api/extensions/{id}/v/{checksum}/{*path}",
     "/api/appearance",
     "/api/themes",
     "/api/themes/{id}",

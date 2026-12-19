@@ -3181,6 +3181,10 @@ const de = {
   'api_error.unknown_layout': 'Dieses Layout gibt es nicht (mehr).',
   'api_error.layout_unusable': 'Dieses Layout hat ein Problem und lässt sich nicht verwenden.',
   'api_error.layout_invalid': 'Ein Wert, der Name oder ein Bild des Layouts wird nicht angenommen.',
+  'api_error.unknown_plugin': 'Dieses Plugin gibt es nicht (mehr).',
+  'api_error.plugin_unusable':
+    'Dieses Plugin hat ein Problem; seine Einstellungen lassen sich nicht ändern.',
+  'api_error.plugin_settings_invalid': 'Ein Wert der Plugin-Einstellungen wird nicht angenommen.',
   'api_error.run_under_way': 'Der Lauf ist noch in der Rennleitung; Strafen und Korrekturen dort.',
   'service.title': 'Dienst',
   'service.status': 'Status',

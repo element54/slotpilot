@@ -547,7 +547,7 @@ pub fn starter_layout() -> LayoutFile {
 /// How the service's OpenAPI specification describes what serde alone
 /// cannot tell: a pair of numbers and a setting's value.
 #[cfg(feature = "openapi")]
-mod openapi {
+pub(crate) mod openapi {
     use std::borrow::Cow;
 
     use utoipa::openapi::schema::{
@@ -558,7 +558,7 @@ mod openapi {
     use super::SettingValue;
 
     /// Two whole numbers from 0, a list of exactly two.
-    pub(super) fn pair() -> Array {
+    pub(crate) fn pair() -> Array {
         let number = || {
             ObjectBuilder::new()
                 .schema_type(Type::Integer)
