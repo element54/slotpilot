@@ -1,6 +1,7 @@
 // What `viewshots.ts` takes and how it compares: the list of pictures of
-// the race views, their file names, and the comparison of two pictures
-// pixel by pixel. Plain functions, tested with Vitest
+// the race views and of the certificates, their file names, the sample
+// result the certificates show, and the comparison of two pictures pixel
+// by pixel. Plain functions, tested with Vitest
 // (`viewshots-lib.test.ts`) and run by the script under `node`, which
 // strips the types.
 //
@@ -58,7 +59,7 @@ export function viewSize(view: ViewName): Size {
 const showsLanes = (view: ViewName) => view !== 'chaos' && view !== 'bracket';
 
 /** The set a picture belongs to. */
-export type ShotSet = 'preview' | 'replay' | 'live';
+export type ShotSet = 'preview' | 'replay' | 'live' | 'certificate';
 
 /** A picture to take. */
 export interface Shot {
@@ -66,8 +67,9 @@ export interface Shot {
    * that runs compare across a change of the views' addresses. */
   file: string;
   set: ShotSet;
-  /** The view's short name, or `LAYOUT_NAME` for the seeded layout. */
-  view: ViewName | typeof LAYOUT_NAME;
+  /** The view's short name, `LAYOUT_NAME` for the seeded layout, or
+   * `CERTIFICATE_NAME` for a certificate. */
+  view: ViewName | typeof LAYOUT_NAME | typeof CERTIFICATE_NAME;
   /** The address opened, from the service's root. */
   path: string;
   /** The window. */
@@ -81,6 +83,10 @@ export interface Shot {
   /** Whether it is taken after the service stopped and the page's clock
    * ran on, so the page has noticed. The last picture; only one. */
   lost: boolean;
+  /** For a certificate: the design chosen in the print view (a name built
+   * in, or the id of a design of one's own) and which of the pages
+   * printed is taken, counting from 0. */
+  certificate?: { design: string; sheet: number };
 }
 
 /** A picture of a view built in. */
@@ -254,6 +260,212 @@ export function liveShots(): BuiltinShot[] {
  * layout (id `layoutId`) last, then sets B and C. */
 export function allShots(at: SceneTimes, layoutId: string): Shot[] {
   return [...previewShots(at), ...layoutShots(at, layoutId), ...replayShots(at), ...liveShots()];
+}
+
+// ---------------------------------------------------------------------------
+// Certificates
+
+/** What the pictures of certificates are named after, and their `view`. */
+export const CERTIFICATE_NAME = 'certificate';
+
+/** The certificate designs built in, in the order the print view offers
+ * them (`designs` in `src/lib/certificates.ts`, which does not run under
+ * plain Node). */
+export const certificateDesigns = ['classic', 'motorsport', 'minimal', 'retro', 'kids'] as const;
+
+/** The name the pictures of the starter design of one's own carry. */
+export const OWN_DESIGN_NAME = 'own';
+
+/** The window a certificate is taken in: A4 upright at 96 pixels an inch,
+ * the size of one printed page. */
+export const a4Size: Size = { width: 794, height: 1123 };
+
+/** What the run seeds for the certificates, after the pictures of the
+ * race views: the ids of the race on the seeded track (with its logo), the
+ * same race on a track profile that is gone (no track logo: the chain
+ * falls back to the theme's or SlotPilot's), the race of two saved teams,
+ * the driver series both races count in, and the starter design of one's
+ * own. */
+export interface CertificateSeed {
+  race: number;
+  otherTrack: number;
+  team: number;
+  series: number;
+  own: string;
+}
+
+/** A variant of the certificates: the print view it opens and which page
+ * printed it takes (places 1 to 3 are printed at first). */
+export interface CertificateVariant {
+  name: string;
+  path: (seed: CertificateSeed) => string;
+  sheet: number;
+}
+
+/** The variants each design is taken in: the winner of the race (with
+ * the driver's photo, the car's image and the track's logo), the third
+ * place (a long name), the winning team with its drivers, the leader of
+ * the series (points, wins and rounds), and the winner of the race on a
+ * track without a logo. */
+export const certificateVariants: readonly CertificateVariant[] = [
+  { name: 'race-1', path: (seed) => `/results/${seed.race}/certificates`, sheet: 0 },
+  { name: 'race-3', path: (seed) => `/results/${seed.race}/certificates`, sheet: 2 },
+  { name: 'team-1', path: (seed) => `/results/${seed.team}/certificates`, sheet: 0 },
+  { name: 'series-1', path: (seed) => `/series/${seed.series}/certificates`, sheet: 0 },
+  {
+    name: 'race-1-no-track-logo',
+    path: (seed) => `/results/${seed.otherTrack}/certificates`,
+    sheet: 0,
+  },
+];
+
+/** The set of certificates, taken after the others: each design built in
+ * and the starter design of one's own (`OWN_DESIGN_NAME`) in each variant,
+ * in the print view logged out (so choosing a design keeps nothing),
+ * light and as printed, one page at a time
+ * (`certificate-<design>-<variant>.png`). */
+export function certificateShots(seed: CertificateSeed): Shot[] {
+  const named = [
+    ...certificateDesigns.map((design) => ({ name: design as string, design: design as string })),
+    { name: OWN_DESIGN_NAME, design: seed.own },
+  ];
+  return named.flatMap(({ name, design }) =>
+    certificateVariants.map((variant) =>
+      shot({
+        file: `${CERTIFICATE_NAME}-${name}-${variant.name}.png`,
+        set: 'certificate',
+        view: CERTIFICATE_NAME,
+        path: variant.path(seed),
+        size: a4Size,
+        scheme: 'light',
+        certificate: { design, sheet: variant.sheet },
+      }),
+    ),
+  );
+}
+
+/** The drivers of the certificates, apart from those of the race views,
+ * whose photos they would change; the third has a long name. */
+export const certificateDrivers = [
+  { first_name: 'Sophie', last_name: 'Hartmann', short_name: 'SHA' },
+  { first_name: 'Lucas', last_name: 'Moreau', short_name: 'LMO' },
+  { first_name: 'Annika', last_name: 'Bergström-Villanueva', short_name: 'ABV' },
+  { first_name: 'Daniel', last_name: 'Weber', short_name: 'DWE' },
+];
+
+/** Their cars, one each, by the same order. */
+export const certificateCars = [
+  { name: 'Silver Falcon', maker: 'Acme', model: 'GT Coupé', class: 'GT3', scale: 32 },
+  { name: 'Night Runner', maker: 'Acme', model: 'LMP Prototype', class: 'LMP', scale: 32 },
+  { name: 'Copper Wasp', maker: 'Rapido', model: 'Touring 2000', class: 'Touring', scale: 24 },
+  { name: 'Ice Comet', maker: 'Rapido', model: 'GT Sport', class: 'GT3', scale: 32 },
+];
+
+/** Two saved teams of two of these drivers each (`members` by index). */
+export const certificateTeams = [
+  { name: 'Night Owls', short_name: 'OWL', members: [0, 1] },
+  { name: 'Rapid Foxes', short_name: 'FOX', members: [2, 3] },
+];
+
+/** The texts the certificates of the races are kept with. */
+export const certificateTexts = {
+  event: 'Summer Cup 2026',
+  location: 'Club track',
+  date: '13 June 2026',
+  signature: 'Race control',
+};
+
+/** A driver as a result file names them, by their id in the file. */
+interface FileDriver {
+  id: number;
+  name: string;
+  short_name: string;
+}
+
+/** An entry of a result file, as far as the certificates need it. */
+export interface FileEntry {
+  position: number;
+  lane: number;
+  driver: FileDriver | null;
+  car: { id: number; name: string } | null;
+  laps: number;
+  time_s: number | null;
+  best_lap_s: number | null;
+  penalty_s: number;
+  finished: boolean;
+  heats: null;
+  lap_times_s: number[];
+  scale: number;
+  team?: { id: number; name: string; short_name: string };
+  drivers?: FileDriver[];
+}
+
+const fileDriver = (index: number): FileDriver => {
+  const driver = certificateDrivers[index];
+  return {
+    id: index + 1,
+    name: `${driver.first_name} ${driver.last_name}`,
+    short_name: driver.short_name,
+  };
+};
+
+/** Ten laps around `base` seconds, the same each time. */
+const lapTimes = (base: number) =>
+  [0.42, 0.08, 0.05, 0.11, 0, 0.06, 0.03, 0.09, 0.02, 0.07].map(
+    (extra) => Math.round((base + extra) * 1000) / 1000,
+  );
+
+/** A `slotpilot.result` file of a race of ten laps on `track` (a profile
+ * as `{id, name}`), to import into a series: the four `certificateDrivers`
+ * in this order, each with their car on their lane; with `teams`, the two
+ * `certificateTeams` instead, each started by its first driver. */
+export function certificateResult(track: { id: string; name: string }, teams = false) {
+  const entrant = (position: number, base: number, car: number) => {
+    const laps = lapTimes(base);
+    const time = Math.round(laps.reduce((a, b) => a + b, 0) * 1000) / 1000;
+    const entry: FileEntry = {
+      position,
+      lane: position,
+      driver: null,
+      car: { id: car + 1, name: certificateCars[car].name },
+      laps: laps.length,
+      time_s: time,
+      best_lap_s: Math.min(...laps),
+      penalty_s: 0,
+      finished: true,
+      heats: null,
+      lap_times_s: laps,
+      scale: certificateCars[car].scale,
+    };
+    return entry;
+  };
+  const entries: FileEntry[] = teams
+    ? certificateTeams.map((team, i) => {
+        const drivers = team.members.map(fileDriver);
+        return {
+          ...entrant(i + 1, 4.1 + i * 0.15, team.members[0]),
+          driver: drivers[0],
+          team: { id: i + 1, name: team.name, short_name: team.short_name },
+          drivers,
+        };
+      })
+    : certificateDrivers.map((_, i) => ({
+        ...entrant(i + 1, 4.1 + i * 0.15, i),
+        driver: fileDriver(i),
+      }));
+  return {
+    format: 'slotpilot.result',
+    version: 1,
+    kind: 'race',
+    heat: null,
+    started_at: '2026-06-13T17:00:00Z',
+    ended_at: '2026-06-13T17:01:00Z',
+    track,
+    race_profile: { id: 'summer-cup', name: 'Summer Cup' },
+    length: { kind: 'laps', laps: 10 },
+    entries,
+    events: [],
+  };
 }
 
 // ---------------------------------------------------------------------------

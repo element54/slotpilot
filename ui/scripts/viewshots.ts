@@ -15,7 +15,10 @@
 // starter layout as a package, a race view of one's own) and takes the
 // pictures `viewshots-lib.ts` lists: the previews of the sample race (the
 // layout's last), the sample race replayed by each view on its own, and
-// each view live.
+// each view live. Then it seeds what certificates show (drivers with
+// photos, cars with images, two saved teams, races imported into a series,
+// the starter certificate design of one's own) and takes each certificate
+// design in the print view, one printed page at a time.
 // Each page runs on a stopped clock at a fixed time, with reduced motion
 // and without animations, and is taken twice: pixels that differ between
 // the two go into a mask beside the picture (`<name>.mask.png`). The folder
@@ -35,7 +38,13 @@ import { spawnSync, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { isAbsolute, join, relative, resolve } from 'node:path';
-import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
+import {
+  chromium,
+  type APIRequestContext,
+  type Browser,
+  type BrowserContext,
+  type Page,
+} from 'playwright';
 import {
   buildServer,
   call,
@@ -56,9 +65,16 @@ import {
 } from './service.ts';
 import {
   allShots,
+  certificateCars,
+  certificateDrivers,
+  certificateResult,
+  certificateShots,
+  certificateTeams,
+  certificateTexts,
   pictureFunctions,
   sceneNames,
   TOLERANCE,
+  type CertificateSeed,
   type SceneTimes,
   type Shot,
 } from './viewshots-lib.ts';
@@ -215,8 +231,8 @@ const layoutName = 'Club layout';
 
 /** The first administrator, race control's user, the club track with four
  * drivers on it, chosen, in setup, and the starter layout as a package
- * (before set A, which takes it): the times of the sample race's scenes
- * and the layout's id. */
+ * (before set A, which takes it): the times of the sample race's scenes,
+ * the layout's id and the track's. */
 async function seed(browser: Browser, base: string) {
   const context = await browser.newContext({ baseURL: base });
   const api = context.request;
@@ -249,7 +265,95 @@ async function seed(browser: Browser, base: string) {
     if (found === undefined) fail(`The sample race has no scene "${scene}".`);
     at[scene] = found.at_ms;
   }
-  return { at: at as SceneTimes, layoutId: layout.id };
+  return { at: at as SceneTimes, layoutId: layout.id, track: track.id };
+}
+
+/** A driver's photo of plain shapes, in `color`. */
+const driverPhoto = (
+  color: string,
+) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 100">
+<rect width="80" height="100" fill="${color}"/>
+<circle cx="40" cy="38" r="18" fill="#f1d3b3"/>
+<path d="M8 100 C10 70, 70 70, 72 100 Z" fill="#1f2937"/>
+</svg>`;
+
+/** A car's image of plain shapes, in `color`. */
+const carImage = (color: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 80">
+<rect width="160" height="80" fill="#e5e7eb"/>
+<path d="M14 52 L30 34 L70 26 L112 28 L146 44 L148 56 L14 58 Z" fill="${color}"/>
+<circle cx="44" cy="58" r="10" fill="#111827"/>
+<circle cx="120" cy="58" r="10" fill="#111827"/>
+</svg>`;
+
+const colors = ['#0ea5e9', '#a855f7', '#f97316', '#14b8a6'];
+
+/** PUTs `svg` as the image at `path`. */
+async function putSvg(api: APIRequestContext, path: string, svg: string) {
+  const response = await api.put(path, {
+    headers: { 'Content-Type': 'image/svg+xml' },
+    data: Buffer.from(svg),
+  });
+  if (!response.ok()) fail(`PUT ${path}: ${response.status()} ${await response.text()}`);
+}
+
+/** What the certificates show, seeded after the race views were taken, as
+ * it changes nothing they show: drivers of their own with photos and cars
+ * with images, two saved teams of them, a driver series with the race on
+ * `track` (the seeded track with its logo) and the same race on a track
+ * profile that is gone, a team series with the race of the teams, the
+ * races' certificate texts kept, and the starter certificate design of
+ * one's own. */
+async function seedCertificates(browser: Browser, base: string, track: string) {
+  const context = await browser.newContext({ baseURL: base });
+  const api = context.request;
+  await logIn(api, 'admin', password);
+  const driverIds: number[] = [];
+  for (const [i, driver] of certificateDrivers.entries()) {
+    const { id } = await call<{ id: number }>(api, 'POST', '/api/drivers', driver);
+    await putSvg(api, `/api/drivers/${id}/photo`, driverPhoto(colors[i]));
+    driverIds.push(id);
+  }
+  for (const [i, car] of certificateCars.entries()) {
+    const { id } = await call<{ id: number }>(api, 'POST', '/api/cars', car);
+    await putSvg(api, `/api/cars/${id}/photo`, carImage(colors[i]));
+  }
+  for (const team of certificateTeams) {
+    await call(api, 'POST', '/api/teams', {
+      name: team.name,
+      short_name: team.short_name,
+      members: team.members.map((member) => driverIds[member]),
+    });
+  }
+  const scheme = { points: [10, 8, 6, 5] };
+  const imported = async (series: number, file: unknown) => {
+    const { result } = await call<{ result: number }>(api, 'POST', `/api/series/${series}/import`, {
+      file,
+    });
+    await call(api, 'PUT', `/api/results/${result}/certificate`, certificateTexts);
+    return result;
+  };
+  const drivers = await call<{ id: number }>(api, 'POST', '/api/series', {
+    name: 'Summer Cup',
+    kind: 'drivers',
+    scheme,
+  });
+  const race = await imported(drivers.id, certificateResult({ id: track, name: 'Club track' }));
+  const otherTrack = await imported(
+    drivers.id,
+    certificateResult({ id: 'gone-track', name: 'Old track' }),
+  );
+  const teams = await call<{ id: number }>(api, 'POST', '/api/series', {
+    name: 'Team Cup',
+    kind: 'teams',
+    scheme,
+  });
+  const team = await imported(teams.id, certificateResult({ id: track, name: 'Club track' }, true));
+  const own = await call<{ id: string }>(api, 'POST', '/api/certificate-designs', {
+    name: 'Club starter',
+  });
+  await context.close();
+  const seed: CertificateSeed = { race, otherTrack, team, series: drivers.id, own: own.id };
+  return seed;
 }
 
 // ---------------------------------------------------------------------------
@@ -269,6 +373,45 @@ const readyScript = `(() => {
 /** How many entries of the race's log the TV big screen and the timing
  * tower show. */
 const logScript = `document.querySelectorAll('.tv .event, .events .event:not(.muted)').length`;
+
+/** Chooses the certificate design `design` in the print view, by a click
+ * event alone; true once it is chosen (a design of one's own is offered
+ * once it is read). */
+const chooseScript = (design: string) => `(() => {
+  const input = [...document.querySelectorAll('input[name="certificate-design"]')].find(
+    (input) => input.value === ${JSON.stringify(design)},
+  );
+  if (input === undefined) return false;
+  if (!input.checked) input.click();
+  return input.checked;
+})()`;
+
+/** How many pictures page `sheet` of the print view shows, all loaded;
+ * -1 while there is no such page, it shows none (every design shows a
+ * logo, which comes once it is known which of the chain loads) or one is
+ * still loading. */
+const sheetScript = (sheet: number) => `(() => {
+  const page = document.querySelectorAll('.sheets .sheet')[${sheet}];
+  if (page === undefined) return -1;
+  const images = [...page.querySelectorAll('img')];
+  return images.length > 0 && images.every((image) => image.complete) ? images.length : -1;
+})()`;
+
+/** Waits until page `sheet` of the print view shows its pictures and
+ * their number has not changed for half a second: the photos and the
+ * logo load one by one. */
+async function sheetReady(page: Page, sheet: number, timeoutMs = 20_000) {
+  const end = Date.now() + timeoutMs;
+  let last = -1;
+  let steady = 0;
+  while (steady < 10) {
+    if (Date.now() > end) fail(`${page.url()}: timed out waiting for certificate ${sheet + 1}.`);
+    const count = Number(await page.evaluate(sheetScript(sheet)));
+    steady = count > 0 && count === last ? steady + 1 : 0;
+    last = count;
+    await sleep(50);
+  }
+}
 
 async function until(page: Page, what: string, script: string, timeoutMs = 20_000) {
   const end = Date.now() + timeoutMs;
@@ -291,10 +434,17 @@ async function prepare(browser: Browser, base: string, shot: Shot) {
   });
   if (shot.login) await logIn(context.request, marshalName, password);
   const page = await context.newPage();
+  // A certificate as printed: only the pages, on white paper.
+  if (shot.certificate !== undefined) await page.emulateMedia({ media: 'print' });
   await page.clock.install({ time: fixedTime });
   await page.clock.pauseAt(fixedTime + 1000);
   await page.goto(shot.path);
   await until(page, 'the view', readyScript);
+  if (shot.certificate !== undefined) {
+    const { design, sheet } = shot.certificate;
+    await until(page, `the design ${design}`, chooseScript(design));
+    await sheetReady(page, sheet);
+  }
   if (shot.arm) {
     // Without moving the mouse, which would show the menu button.
     await page.locator('.arm-screen button').dispatchEvent('click');
@@ -309,9 +459,14 @@ async function take(page: Page, pictures: Page, folder: string, shot: Shot): Pro
   await page.evaluate('document.fonts.ready');
   await sleep(300);
   const options = { animations: 'disabled', caret: 'hide' } as const;
-  const first = await page.screenshot(options);
+  // A certificate: its printed page alone.
+  const capture = () =>
+    shot.certificate === undefined
+      ? page.screenshot(options)
+      : page.locator('.sheets .sheet').nth(shot.certificate.sheet).screenshot(options);
+  const first = await capture();
   await sleep(300);
-  const second = await page.screenshot(options);
+  const second = await capture();
   writeFileSync(join(folder, shot.file), first);
   if (first.equals(second)) return 0;
   const steady = (await pictures.evaluate(
@@ -414,11 +569,16 @@ async function run(folder: string, filter: string) {
     server = startServer(binary, port, dataDir);
     await waitForServer(base, server);
     browser = await chromium.launch({ executablePath });
-    const { at, layoutId } = await seed(browser, base);
+    const { at, layoutId, track } = await seed(browser, base);
     const pictures = await picturePage(browser);
     const shots = allShots(at, layoutId).filter((shot) => shot.file.includes(filter));
     const steady = shots.filter((shot) => !shot.lost);
     const taken = await pool(steady, (shot) => shoot(browser!, base, pictures, folder, shot));
+    // The certificates after the race views, as what they show is seeded
+    // only now; before the lost connection, which stops the service.
+    const certificates = await seedCertificates(browser, base, track);
+    const papers = certificateShots(certificates).filter((shot) => shot.file.includes(filter));
+    taken.push(...(await pool(papers, (shot) => shoot(browser!, base, pictures, folder, shot))));
     // Last, as the service stops for them: the page notices the lost
     // connection, and its clock runs on until it warns.
     for (const shot of shots.filter((shot) => shot.lost)) {
@@ -433,7 +593,7 @@ async function run(folder: string, filter: string) {
     }
     writeFileSync(
       join(folder, 'viewshots.json'),
-      `${JSON.stringify({ scenes: at, layout: layoutId, pictures: taken }, null, 2)}\n`,
+      `${JSON.stringify({ scenes: at, layout: layoutId, certificates, pictures: taken }, null, 2)}\n`,
     );
     const seconds = Math.round((Date.now() - started) / 1000);
     console.log(`\nTook ${taken.length} picture(s) into ${folder} in ${seconds} s.`);

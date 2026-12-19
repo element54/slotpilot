@@ -190,7 +190,7 @@ How to run each:
   SLOTPILOT_TEST_PIPER_VOICES=<voices-folder> cargo test -p slotpilot-server piper_speaks -- --ignored
   ```
 
-The race views are compared by pictures, not by tests: `pnpm viewshots` takes every view the same way each time and compares two runs pixel by pixel ([building.md](building.md#comparing-the-race-views)). Its list of pictures and its comparison are tested with Vitest (`ui/scripts/viewshots-lib.test.ts`).
+The race views and the certificate designs are compared by pictures, not by tests: `pnpm viewshots` takes every view and every design the same way each time and compares two runs pixel by pixel ([building.md](building.md#comparing-the-race-views)). Its list of pictures, the result file the certificates show and its comparison are tested with Vitest (`ui/scripts/viewshots-lib.test.ts`).
 
 `espeak_ng_speaks_a_wav_file` is not ignored: it runs eSpeak NG when it is installed and skips itself otherwise.
 

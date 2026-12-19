@@ -3,7 +3,16 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { builtinViewId, builtinViewNames } from '../src/lib/views/viewIds.ts';
 import {
+  a4Size,
   allShots,
+  CERTIFICATE_NAME,
+  certificateCars,
+  certificateDesigns,
+  certificateDrivers,
+  certificateResult,
+  certificateShots,
+  certificateTeams,
+  certificateVariants,
   comparePictures,
   LAYOUT_NAME,
   layoutShots,
@@ -19,6 +28,8 @@ import {
   viewSize,
   wideSize,
   TOLERANCE,
+  OWN_DESIGN_NAME,
+  type CertificateSeed,
   type Picture,
   type SceneTimes,
 } from './viewshots-lib.ts';
@@ -184,6 +195,144 @@ describe('the shots', () => {
     const files = allShots(at, 'club-layout').map((shot) => shot.file);
     expect(new Set(files).size).toBe(files.length);
     expect(files.every((file) => /^[a-z0-9_-]+\.png$/.test(file))).toBe(true);
+  });
+});
+
+/** The designs built in as the app lists them (`designs` in
+ * `src/lib/certificates.ts`), read from its source, as the module does not
+ * load under the scripts' types. */
+const designs = (() => {
+  const source = readFileSync(new URL('../src/lib/certificates.ts', import.meta.url), 'utf8');
+  const list = /export const designs[^=]*= \[([^\]]*)\]/.exec(source)?.[1] ?? '';
+  return [...list.matchAll(/'([a-z]+)'/g)].map((match) => match[1]);
+})();
+
+const seed: CertificateSeed = {
+  race: 3,
+  otherTrack: 4,
+  team: 5,
+  series: 2,
+  own: 'club-starter',
+};
+
+describe('the certificates', () => {
+  it('know the designs built in, in the order the print view offers them', () => {
+    expect(designs).toHaveLength(5);
+    expect(certificateDesigns).toEqual(designs);
+  });
+
+  it("take each design built in and the starter design of one's own in each variant", () => {
+    const files = certificateShots(seed).map((shot) => shot.file);
+    expect(certificateVariants.map(({ name }) => name)).toEqual([
+      'race-1',
+      'race-3',
+      'team-1',
+      'series-1',
+      'race-1-no-track-logo',
+    ]);
+    expect(files).toHaveLength((designs.length + 1) * certificateVariants.length);
+    for (const design of [...designs, OWN_DESIGN_NAME]) {
+      for (const { name } of certificateVariants) {
+        expect(files).toContain(`certificate-${design}-${name}.png`);
+      }
+    }
+  });
+
+  it('open the print view of the result, series or design, light, logged out, upright A4', () => {
+    const shots = certificateShots(seed);
+    const find = (file: string) => shots.find((shot) => shot.file === file);
+    expect(find('certificate-classic-race-1.png')).toMatchObject({
+      set: 'certificate',
+      view: CERTIFICATE_NAME,
+      path: '/results/3/certificates',
+      size: a4Size,
+      scheme: 'light',
+      login: false,
+      certificate: { design: 'classic', sheet: 0 },
+    });
+    expect(find('certificate-retro-race-3.png')?.certificate).toEqual({
+      design: 'retro',
+      sheet: 2,
+    });
+    expect(find('certificate-kids-team-1.png')?.path).toBe('/results/5/certificates');
+    expect(find('certificate-minimal-series-1.png')?.path).toBe('/series/2/certificates');
+    expect(find('certificate-motorsport-race-1-no-track-logo.png')?.path).toBe(
+      '/results/4/certificates',
+    );
+    expect(find('certificate-own-team-1.png')?.certificate).toEqual({
+      design: 'club-starter',
+      sheet: 0,
+    });
+    expect(a4Size).toEqual({ width: 794, height: 1123 });
+  });
+
+  it('give each picture a name of its own, apart from the race views', () => {
+    const files = [
+      ...allShots(at, 'club-layout').map((shot) => shot.file),
+      ...certificateShots(seed).map((shot) => shot.file),
+    ];
+    expect(new Set(files).size).toBe(files.length);
+    expect(files.every((file) => /^[a-z0-9_-]+\.png$/.test(file))).toBe(true);
+  });
+});
+
+describe('certificateResult', () => {
+  const track = { id: 'club-track', name: 'Club track' };
+
+  it('is a race of the four drivers in order, each with a car, on its lane, with 10 laps', () => {
+    const file = certificateResult(track);
+    expect(file).toMatchObject({
+      format: 'slotpilot.result',
+      version: 1,
+      kind: 'race',
+      heat: null,
+      track,
+      length: { kind: 'laps', laps: 10 },
+      events: [],
+    });
+    expect(file.entries.map((entry) => entry.position)).toEqual([1, 2, 3, 4]);
+    expect(file.entries.map((entry) => entry.driver?.name)).toEqual(
+      certificateDrivers.map((driver) => `${driver.first_name} ${driver.last_name}`),
+    );
+    expect(file.entries.map((entry) => entry.car?.name)).toEqual(
+      certificateCars.map((car) => car.name),
+    );
+    expect(file.entries.map((entry) => entry.lane)).toEqual([1, 2, 3, 4]);
+    expect(file.entries.every((entry) => entry.team === undefined)).toBe(true);
+  });
+
+  it('has lap times that add up to the time, the best the shortest, the winner first', () => {
+    const { entries } = certificateResult(track);
+    for (const entry of entries) {
+      expect(entry.lap_times_s).toHaveLength(entry.laps);
+      const sum = entry.lap_times_s.reduce((a, b) => a + b, 0);
+      expect(entry.time_s).toBeCloseTo(sum, 6);
+      expect(entry.best_lap_s).toBe(Math.min(...entry.lap_times_s));
+    }
+    const times = entries.map((entry) => entry.time_s ?? Infinity);
+    expect(times).toEqual([...times].sort((a, b) => a - b));
+  });
+
+  it('gives the third place a long name, to fit', () => {
+    const third = certificateResult(track).entries[2].driver?.name ?? '';
+    expect(third.length).toBeGreaterThan(25);
+  });
+
+  it('with teams: each saved team with its drivers, the first of them started', () => {
+    const { entries } = certificateResult(track, true);
+    expect(entries).toHaveLength(certificateTeams.length);
+    for (const [i, entry] of entries.entries()) {
+      const team = certificateTeams[i];
+      expect(entry.position).toBe(i + 1);
+      expect(entry.team).toMatchObject({ name: team.name, short_name: team.short_name });
+      expect(entry.team?.id).toBeTypeOf('number');
+      expect(entry.drivers?.map((driver) => driver.name)).toEqual(
+        team.members.map(
+          (m) => `${certificateDrivers[m].first_name} ${certificateDrivers[m].last_name}`,
+        ),
+      );
+      expect(entry.driver).toEqual(entry.drivers?.[0]);
+    }
   });
 });
 

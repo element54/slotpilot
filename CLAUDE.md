@@ -65,7 +65,7 @@ pnpm format                  # format with Prettier; `pnpm format:check` to veri
 pnpm gen:api                 # make src/lib/api-types.ts from ../schemas/openapi.json
 pnpm gen:plugin-types        # make public/slotpilot-plugin.d.ts, the type file for plugins, from the UI's code
 pnpm screenshots [<filter>]  # handbook and README pictures (builds the UI and the service, by hand only)
-pnpm viewshots <folder>      # pictures of every race view outside the repo; `pnpm viewshots compare <a> <b> <diff>` compares two runs
+pnpm viewshots <folder>      # pictures of every race view and certificate design outside the repo; `pnpm viewshots compare <a> <b> <diff>` compares two runs
 ```
 
 Handbook, from the repo root:
