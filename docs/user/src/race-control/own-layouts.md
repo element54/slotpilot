@@ -1,8 +1,130 @@
 # Own race views
 
-Besides the designs that come with SlotPilot ([Race views and presets](race-views.md)), a club can put together race views of its own: **layouts**. A layout places blocks, small views such as the race clock, the standings or the lane cards, on a grid, with a variant for wide screens and, if you like, for tall screens and phones. A layout is an extension package; its format is described in [Layout format](../reference/layout-format.md).
+In short: open **Admin** → **Extensions**, tab **Layouts**, and click **New layout**. In the editor, drag blocks such as the race clock or the standings onto the preview, place them, and click **Save**. The layout is then a race view like the others: choose it under **Own layouts** when you set up a display.
 
-> **Note:** This version shows a layout that is switched on as a race view: in the view chooser under **Own layouts**, its tile a sketch of where its blocks lie, and in the menu after the designs that come with SlotPilot. Administrators list, preview, make, edit, copy, switch on and off, export and delete layouts on the **Layouts** tab of the extensions page ([Layouts](../operations/themes-and-extensions.md#layouts)), the editor with the real race view as its preview; other programs can change them over the [API](../reference/api.md).
+This page shows how to make a layout, change it, use it on the displays and share it. The blocks you can use, and what each one can do, are listed at the end ([The blocks](#the-blocks)).
+
+## What a layout is
+
+A **layout** is a race view of your own. It is made of **blocks**: small parts such as the race clock, the standings, the lane cards, a text or your club's logo. The blocks lie on a **grid**, 12 columns by 12 rows unless you choose others; each block covers a rectangle of cells.
+
+A layout can have up to three **variants**, each with a grid and blocks of its own:
+
+- **Across** for screens wider than high, such as a TV or a projector. Every layout has it.
+- **Upright** for screens higher than wide, such as a monitor turned on its side.
+- **Phone** for phones held upright.
+
+A display shows the variant that fits its screen. Without an upright or phone variant, it shows the next one there is: upright, else across.
+
+<div class="gallery pairs">
+<figure><div class="pair"><a href="../images/race-control/own-layout-light.png"><img src="../images/race-control/own-layout-light.png" alt="A layout of a club's own, light colour scheme: the club's logo, the title Club Night Cup and the time of day on top; the standings of four lanes with the race clock and the lap counter beside them; the lap chart and the best laps; the race events and a sponsor's logo at the bottom." width="160"></a><a href="../images/race-control/own-layout-dark.png"><img src="../images/race-control/own-layout-dark.png" alt="The same layout in the dark colour scheme: the club's logo, the title and the time of day on top, the standings, the race clock, the lap counter, the lap chart, the best laps, the race events and a sponsor's logo." width="160"></a></div><figcaption><strong>A club's own layout</strong>: the club's logo, a title and the time on top, the standings, the race clock, the laps, the lap chart and the best laps, the race events and a sponsor at the bottom.</figcaption></figure>
+</div>
+
+A layout follows the display's settings like the designs that come with SlotPilot: its lanes, colour scheme, theme, language and sound. Its size follows the screen: a layout looks the same on a small and a large screen of the same shape.
+
+## Making a layout
+
+Only administrators make and change layouts, on a screen at least 900 pixels wide (on a phone you can only look at them, see [On a phone](#on-a-phone)).
+
+1. Open **Admin** → **Extensions** and click the tab **Layouts**.
+2. Click **New layout**. SlotPilot makes a layout named "New layout" with all three variants, each with the race clock, the lane cards and the standings, and across and upright the logo too, and opens the editor on it.
+3. Give it a **Name**, such as "Club night".
+4. Change, add and remove blocks as below.
+5. Click **Save**.
+
+The new layout is switched on at once: displays can show it as soon as it is made.
+
+Instead of starting anew you can copy a layout: **Copy** in a layout's row on the **Layouts** tab, or a race view that comes with SlotPilot (see [Copying the TV big screen](#copying-the-tv-big-screen)).
+
+## The editor
+
+![The layout editor: on the left the preview of the layout Club night across, at the scene Racing, with a dashed outline around each block and the title selected with its handles; on the right the name, the tabs Blocks and Grid, the palette of blocks in groups and the list of the layout's blocks, the text selected.](../images/operations/layout-editor.png)
+
+On the left is the preview: the real race view with your layout, at a scene of the sample race (**Start lights**, **Racing**, **Paused**, **Finish**) or **Live**. Above it you choose the variant you work on. On the right are the layout's **Name** and two tabs, **Blocks** and **Grid**.
+
+Nothing is kept until you click **Save**. **Back to the list** and **Cancel** ask first if you have changed something, and so does leaving the page.
+
+### Adding blocks
+
+The tab **Blocks** starts with the palette, **Add a block**, in groups: **Race**, **Times**, **Extras**, **Design** and **Commands**.
+
+- **Drag** a block onto the preview: it lands on the cell under the pointer.
+- Or **click** it: it goes onto the first free cells.
+
+A variant has at most 40 blocks.
+
+### Moving blocks and changing their size
+
+Click a block on the preview, or in the list **Blocks of the variant …**, to select it. A frame with handles shows around it.
+
+- **Drag** the block to move it, or a handle to make it larger or smaller. It snaps to the cells of the grid.
+- With the keyboard, **Tab** goes from block to block, the **arrow keys** move the selected block by a cell, **Shift** with an arrow key makes it wider or higher, **Delete** removes it and **Escape** ends a drag and puts it back.
+- Or type its **Column**, **Row**, **Width in columns** and **Height in rows** in the form below the list (counted from 1).
+
+Blocks may overlap. The list shows them in the order they are drawn: a block further down lies on top. Move a block up or down there with the arrows, or remove it.
+
+### A block's settings and images
+
+The form below the list shows the selected block: its place, and its **Settings**, such as which columns the standings show or the words of a text. Most settings are switches; what each block has is listed in [The blocks](#the-blocks).
+
+The blocks **Logo** and **Image** can have an **Image** of the layout's own: click **Choose image** and pick a PNG, JPEG, WebP or SVG file of at most 10 MB, such as the club's logo or a sponsor's. The image is saved in the layout and travels with it.
+
+### The grid
+
+The tab **Grid** sets the grid of the variant you work on:
+
+- **Columns** and **Rows**, 1 to 24 each. Fewer columns or rows keep the blocks on the grid.
+- **Space at the top and bottom**, **Space at the left and right** and **Space between cells**. They are in pixels of the size the variant is made for (across 1600 × 900, upright 900 × 1600, phone 390 × 844) and grow and shrink with the screen.
+- **Rows that fit their content** and **Columns that fit their content**: such a row is as high as its blocks need, and the other rows share the room left. This suits a row with a text. Most blocks have no size of their own, so a row that has only such blocks would have no height; the editor warns about it.
+
+### Variants
+
+Above the preview, **Across**, **Upright** and **Phone** switch between the variants. **Add …** adds a missing one as a copy of the one shown. The delete button beside them removes the variant shown, upright or phone; across always stays. The preview has the shape of the variant, so you see it as a screen of that shape shows it.
+
+### Saving
+
+**Save** checks the layout first. A value that breaks a rule, such as a block that reaches past the edge of the grid, is marked at its field, and the layout is not saved until you fix it. While the layout breaks a rule, the preview shows it as it was before.
+
+After saving, every display that shows the layout takes the change at once.
+
+## Copying the TV big screen
+
+The **Layouts** tab lists under **Views to copy** the race views that come with SlotPilot and are made of blocks, so far the **TV big screen**. **Copy as own layout** makes a layout of your own from it and opens the editor: a good start if you only want to add a logo or a sponsor, or leave something out.
+
+The copy is drawn on its grid, like any layout. It looks the same as the TV big screen, though not to the pixel.
+
+## Showing a layout on a display
+
+A layout that is on is a race view like the others:
+
+- On **Displays** → **Set up a display**, its tile is in the group **Own layouts**, with a sketch of where its blocks lie. Choose its lanes and settings, then open it, copy its link or show its QR code (see [Setting up a display](race-views.md#setting-up-a-display)).
+- The menu's **Displays** section lists it after the designs that come with SlotPilot.
+- Its link names its id, such as `/view/club-night`.
+- Save it as a **preset**, like any setup of a display (see [Presets](race-views.md#presets)).
+- The **slide show** shows between races over a layout too, if the display has **Slide show while idle** on (see [Slide show](slide-show.md)).
+- The arrow keys and swipes step through it as through the other designs.
+
+A layout with the block `ghost` or `phone` offers **Ghost lap** when you set up the display. A layout with blocks of commands may change where race control's buttons show (see [Blocks of commands](#blocks-of-commands)).
+
+To take a layout off the displays without deleting it, switch **On** off in its row on the **Layouts** tab. A display that shows it then shows **Set up a display**, and a preset its first view. Switch it on again and the links and presets work as before. Deleting a layout asks first; links and presets that name it act the same way afterwards.
+
+## When a block is missing
+
+A layout may name a block this SlotPilot does not have, for example a block of a plugin that is not installed, switched off or too old. The layout still works:
+
+- On the displays, the block's field stays empty. Only an administrator logged in on the display sees a small puzzle mark there, "Block missing: …", with the block's type.
+- On the **Layouts** tab, the sketch shows the block as a dashed outline.
+- In the editor, the block is marked in the list, and its form says that displays leave its field empty. You can keep it, for when the plugin comes back, or remove it.
+
+## On a phone
+
+On a screen narrower than 900 pixels, the **Layouts** tab only lets you look: you can preview layouts, switch them on and off and export them. Making, copying, editing and deleting need a wider screen; the tab says so.
+
+## Sharing a layout
+
+**Export** in a layout's row gives a ZIP file with the layout and its images. **Upload package …** on the **Extensions** page adds such a file on another SlotPilot (see [Importing and exporting](../operations/themes-and-extensions.md#importing-and-exporting)). Before you share a layout, make sure you may pass on its images.
+
+A layout can also be written by hand: its format is described in [Layout format](../reference/layout-format.md). Your layouts are part of every [backup](../operations/backup-and-restore.md), with whether each is on.
 
 ## The blocks
 
@@ -29,7 +151,7 @@ Each block fills the rectangle of cells the layout gives it and sizes its conten
 | `best-laps` | The best lap of each lane, fastest first, with its place among all lanes and the gap to the fastest lap. | `gap` (on) |
 | `lap-chart` | The lap times of each lane over the laps, a line per lane in its colour, as on the analysis page. It shows the laps since the display shows it, at most the latest 50, and starts again with a new run. | `axes` (the times and laps at the edges, on) |
 | `sectors` | In practice and qualifying, on a track with timing points: the sector times of each lane's lap under way, those not yet driven of the lap before faded, and below them those of the driver's best lap. A sector as fast as the best of all best laps shows in the fastest lap's colour, one as fast as the driver's own best lap in the personal best's. | `best` (the best lap's sectors, on) |
-| `ghost` | The ghost bar of each lane, as in the driver cockpit: the reference lap against the lap under way, in practice and qualifying. Switch **Ghost lap** on when setting up the display; a layout with this block offers it. | none |
+| `ghost` | The ghost bar of each lane, as in the driver cockpit: the reference lap against the lap under way, in practice and qualifying. A layout with this block offers **Ghost lap** on **Set up a display**; switch it on there. | none |
 | `best-notice` | A new track record or fastest lap, large, for ten seconds; in between the fastest lap of the run. | `personal` (personal bests too, off), `fastest` (the fastest lap in between, on) |
 
 ### Blocks of the kinds of race

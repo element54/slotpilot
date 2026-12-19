@@ -496,12 +496,14 @@ function numberField(
  * (pixels at the variant's size of reference). Labels in the UI
  * language. */
 export function gridForm(t: Translate): DescribedGroup[] {
-  const spacing = { unit: 'px', help: t('layout_editor.help.spacing') };
+  const spacing = { unit: 'px' };
   return [
     {
       type: 'group',
       key: 'grid',
       label: t('layout_editor.group.grid'),
+      // Once for the three spacings, not under each of them.
+      help: t('layout_editor.help.spacing'),
       fields: [
         numberField('columns', t, 1, MAX_GRID),
         numberField('rows', t, 1, MAX_GRID),

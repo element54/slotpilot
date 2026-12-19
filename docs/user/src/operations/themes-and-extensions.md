@@ -55,7 +55,7 @@ Administrators manage themes and other extensions under **Admin** → **Extensio
 - **Other packages**, only when there are some (see [Other packages](#other-packages));
 - a tab per kind of extension this version loads: **Themes** (`/extensions/themes`, below), **Certificates** (`/extensions/certificates`, see [Certificate designs](certificate-designs.md)) and **Layouts** (`/extensions/layouts`, see [Layouts](#layouts)).
 
-![The Extensions page: the Upload package button, the other packages (a layout this version does not load and a folder without a manifest), and the Themes tab, beside the Certificates tab, with the theme per area, the previews of the display and the interface, and the list of themes, one of them with a problem.](../images/operations/extensions.png)
+![The Extensions page: the Upload package button, the other packages (a plugin this version does not load and a folder without a manifest), and the Themes tab, beside the Certificates tab, with the theme per area, the previews of the display and the interface, and the list of themes, one of them with a problem.](../images/operations/extensions.png)
 
 ## Choosing a theme
 
@@ -134,11 +134,13 @@ The themes that come with SlotPilot cannot be replaced by an upload: their ids b
 
 ## Layouts
 
-The **Layouts** tab lists the race views of your own: layouts, made of blocks on a grid (see [Own race views](../race-control/own-layouts.md)). A layout that is on is offered as a race view in the view chooser and the menu, under **Own layouts**.
+The **Layouts** tab lists the race views of your own: layouts, made of blocks on a grid. How to make, edit and use one is described in [Own race views](../race-control/own-layouts.md). A layout that is on is offered as a race view in the view chooser and the menu, under **Own layouts**.
+
+![The Layouts tab of the Extensions page: four layouts with their sketches, one with a problem, one switched off and one whose block of a plugin is missing, drawn as a dashed outline; below the list the preview of the layout Club night with a sketch of each of its three variants and the race view at the scene Racing, and the views to copy.](../images/operations/extensions-layouts.png)
 
 Each layout in the list shows:
 
-- a **sketch** of where its blocks lie on a wide screen, each block in the colour of its kind; a block this SlotPilot does not have is a dashed outline;
+- a **sketch** of where its blocks lie on a wide screen, each block in the colour of its kind; a block this SlotPilot does not have is a dashed outline (see [When a block is missing](../race-control/own-layouts.md#when-a-block-is-missing));
 - its name, id, **Variants** (**Across**, **Upright**, **Phone**) and version;
 - **On**: switch it off to take it off the displays without deleting it. A display showing it then shows the view chooser, or a preset its first view;
 - **State**: for a layout with a problem, what is wrong and in which file or value;
@@ -146,15 +148,7 @@ Each layout in the list shows:
 
 **Preview** (the eye, or a click on the sketch) opens one layout below the list: a sketch of each of its variants and, for a layout that is on, the race view itself at a scene of the sample race or live, as in the theme previews. The preview shows the variant across; the sketches show the others. A layout that is off is shown once you switch it on.
 
-To make a layout:
-
-- **New layout** above the list makes one named "New layout" on the starter layout: the logo, the race clock, the lane cards and the standings, with variants for wide and tall screens and phones.
-- **Copy** in a row makes a copy of that layout with its images, named "… (copy)".
-- **Views to copy** below the list shows the race views that come with SlotPilot and are made of blocks (so far the TV big screen). **Copy as own layout** makes a layout of your own from one. The copy is drawn on its grid: it looks the same as the view, though not to the pixel.
-
-The new layout is on at once, and the editor opens on it.
-
-**Edit** (the pencil) opens the layout editor. On the left is the real race view with the layout as it is in the editor, at the size of the variant you edit (**Across**, **Upright** or **Phone** above it; add a missing one as a copy of the one shown, or remove upright or phone), at a scene of the sample race or live. Drag a block there to move it, or at its handles to resize it; it snaps to the cells of the grid. On the right are the layout's **Name** and two tabs: **Blocks**, with the palette (click a block to add it on the first free cells, or drag it onto the preview), the blocks of the variant in drawing order, and the place, image and settings of the block selected; and **Grid**, with the columns, rows and spacing and the rows and columns that fit their content. A block this SlotPilot does not have is marked. Changes apply once you **Save**; a problem shows at its field. Layouts are edited on a screen at least 900 pixels wide. You can also change a layout over the [API](../reference/api.md) or by editing its `extension.json` (see [Layout format](../reference/layout-format.md)).
+**New layout** above the list makes a layout on the starter layout and opens the editor on it; **Copy** in a row copies a layout with its images, named "… (copy)"; **Views to copy** below the list holds the race views that come with SlotPilot and are made of blocks, so far the TV big screen, each with **Copy as own layout**. **Edit** (the pencil) opens the layout editor (see [The editor](../race-control/own-layouts.md#the-editor)). You can also change a layout over the [API](../reference/api.md) or by editing its `extension.json` (see [Layout format](../reference/layout-format.md)).
 
 Deleting asks first. Presets and links that name the layout are not counted; after a delete they show the view chooser, or a preset its first view.
 
@@ -181,4 +175,4 @@ To change a theme by hand, edit its files in the folder. A page shows the change
 
 Do not put other files into the theme's folder: anything that is not a font, an image or a text (such as `.js` or `.css`) keeps the theme from loading.
 
-The themes in `extensions` are part of every [backup](backup-and-restore.md). Restoring a backup made by SlotPilot 0.1.0 or earlier removes them, and SlotPilot 0.1.0 and earlier cannot restore a backup with themes; see [Themes and backups](updates.md#themes-and-backups).
+The themes, layouts and other packages in `extensions` are part of every [backup](backup-and-restore.md). Restoring a backup made by SlotPilot 0.1.0 or earlier removes them, and SlotPilot 0.1.0 and earlier cannot restore a backup with packages; see [Themes and backups](updates.md#themes-and-backups).

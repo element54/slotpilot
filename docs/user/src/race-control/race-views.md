@@ -28,6 +28,8 @@ Race views need no login. Any browser on the same network opens them by link or 
 | **Tournament bracket** | Duels up to the final | The bracket of a race with one, with its results and the next pairings (see [Tournament brackets](brackets.md)). No lanes, sound or start lights. |
 | **Chaos button** | One big button for a phone | The state of the race and one big **Chaos** button (see [The chaos button](#the-chaos-button)). |
 
+Besides these, a club can make race views of its own from blocks such as the race clock, the standings and its logo: see [Own race views](own-layouts.md).
+
 What every design has in common:
 
 - A driver at the finish gets the same chequered-flag mark.
@@ -59,7 +61,7 @@ A theme gives the designs another look: [Themes and extensions](../operations/th
 
 ## Opening a view
 
-The menu's **Displays** section lists **Set up a display** and every design.
+The menu's **Displays** section lists **Set up a display**, every design and, after them, the [race views of your own](own-layouts.md) that are on.
 
 - Choosing a design there opens it at once with all lanes and the default settings.
 - To choose lanes and settings, use **Set up a display** (see below).
@@ -81,7 +83,7 @@ A line at the top says which address the links and QR codes use, or warns when p
 
 On the **Set up a view** tab, go through the numbered sections:
 
-1. **Design**: click a tile. The tiles come in groups, **Big screens**, **Drivers**, **Analog** and **Others**, each with a small sketch.
+1. **Design**: click a tile. The tiles come in groups, **Big screens**, **Drivers**, **Analog** and **Others**, each with a small sketch, and **Own layouts** for the [race views of your own](own-layouts.md).
 2. **Lanes**: **All lanes**, or tick the lanes this display shows.
 3. **Display**: colour scheme, theme, language and what the display shows (see the table below).
 4. **Sound**: whether the display speaks and beeps, and for which events (see [Sound on a display](#sound-on-a-display)).
@@ -109,7 +111,7 @@ Open the link on the display, send it, or scan the QR code with a phone. The lin
 | **Start lights on the display** | Shows the [start lights](#start-lights-on-the-displays) over the view. | on |
 | **Slide show while idle** | Shows the [slide show](slide-show.md) between races. Not on the phone. | on |
 | **Rain animation** | Lets it rain over the view while it rains in the race (see [Fuel and pit stops](fuel-and-pit-stops.md)). Not on the phone and the timing tower. | on |
-| **Ghost lap** | In the driver cockpits and the phone: a [ghost lap](#ghost-lap) to drive against, with **Drive against**. | off |
+| **Ghost lap** | In the driver cockpits, the phone and layouts with the block `ghost` or `phone`: a [ghost lap](#ghost-lap) to drive against, with **Drive against**. | off |
 | **Track logo** | The track profile's logo in the header (TV big screen, timing tower, the analog designs and the bracket) and on the winner screen. | on |
 
 The page offers only the settings the chosen design has.
@@ -232,7 +234,7 @@ When the lights count down, and lamps at the track, are set in the [race profile
 
 ## Ghost lap
 
-In practice and qualifying, the **Driver cockpit**, **Driver cockpit: columns** and **Phone** can show a ghost lap: under each driver a slim bar fills in the time of a reference lap, as if a ghost car drove it.
+In practice and qualifying, the **Driver cockpit**, **Driver cockpit: columns** and **Phone**, and layouts of your own with the block `ghost` or `phone`, can show a ghost lap: under each driver a slim bar fills in the time of a reference lap, as if a ghost car drove it.
 
 - It shows the gap to it at every timing point and at start/finish: green ahead, red behind.
 - Once the ghost has finished its lap, the bar shows how late the driver is.

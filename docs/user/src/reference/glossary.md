@@ -23,6 +23,7 @@ English terms as the handbook and the English UI use them, with the German UI te
 | **Backup** | Datensicherung | One ZIP file with everything in the data folder: database, profiles, photos, melodies, extensions and voices. See [Backup and restore](../operations/backup-and-restore.md). |
 | **Best start** | Bester Start | The fastest reaction time of a start: highlighted at its lane on the race views and announced as "Best start: …". See [Reaction times](../race-control/start-lights.md#reaction-times). |
 | **Between runs** | Zwischen den Läufen | The state of a run between the drivers' runs of a qualifying one at a time and between heats; **Next run** or **Next heat** starts the next. See [Race control's buttons](../race-control/practice-qualifying-race.md#race-controls-buttons). |
+| **Block** | Baustein | A small part of a layout, such as the race clock, the standings, the lane cards, a text or an image, placed on its grid. Most blocks come with SlotPilot; a block of a plugin that is not there leaves its field empty. See [The blocks](../race-control/own-layouts.md#the-blocks). |
 | **Bouncing sensor** | Prellende Sensoren | A sensor that reports passes sooner than the lane's minimum lap time. Race control is told when it happens too often. See [Sensor bounce](../race-control/practice-qualifying-race.md#sensor-bounce). |
 | **Bye** | Freilos | A way into the next round without a duel, given to the best seeds when a tournament bracket's field is not a power of two. See [How the bracket works](../race-control/brackets.md#how-the-bracket-works). |
 
@@ -71,7 +72,7 @@ English terms as the handbook and the English UI use them, with the German UI te
 |---|---|---|
 | **Event log** | Ereignisprotokoll | Everything that happened in a run, with the race clock: passes, commands, start lights, chaos, penalties, race events. Public like the result. See [Event log of a run](../race-control/results-and-analysis.md#event-log-of-a-run). |
 | **Everyone on every lane** | Jeder auf jeder Spur | A format for more drivers than lanes: every driver drives once on every lane, and the result adds up all heats. See [Formats](../race-control/heats.md#formats). |
-| **Extension** | Erweiterung | A package that changes or adds to SlotPilot: a folder in the data folder's `extensions`, or a ZIP file of it, with an `extension.json`. This version loads two kinds, themes and certificate designs. Managed under **Admin** → **Extensions**. See [Themes and extensions](../operations/themes-and-extensions.md). |
+| **Extension** | Erweiterung | A package that changes or adds to SlotPilot: a folder in the data folder's `extensions`, or a ZIP file of it, with an `extension.json`. This version loads three kinds: themes, certificate designs and layouts. Managed under **Admin** → **Extensions**. See [Themes and extensions](../operations/themes-and-extensions.md). |
 
 ## F
 
@@ -123,6 +124,7 @@ English terms as the handbook and the English UI use them, with the German UI te
 | **Lap length** | Bahnlänge | How long a lap on a lane is, in centimetres. The race views work out the speed of the last and best lap from it. See [Lanes](../race-control/track-profiles.md#lanes). |
 | **Lap race** | Rundenrennen | A race whose goal is a number of laps. See [Races](../race-control/practice-qualifying-race.md#races). |
 | **Laps deducted** | Rundenabzug | A penalty that takes laps off; in a qualifying it strikes the driver's best laps. See [Kinds of penalty](../race-control/penalties-and-corrections.md#kinds-of-penalty). |
+| **Layout** | Layout | A race view of your own, made of blocks on a grid, with a variant across and, if you like, upright and for phones. An extension package of the kind `layout`, made in the editor on the **Layouts** tab of **Admin** → **Extensions**; on the displays under **Own layouts**. See [Own race views](../race-control/own-layouts.md). |
 | **Le Mans start** | Le-Mans-Start | A start mode for races only: the drivers stand away from their controllers and run to them at the green, which comes after a random wait of 3 to 8 s with the track power off. See [Start modes](../race-control/start-lights.md#start-modes). |
 | **LED start light** | LED-Startampel | An LED strip or matrix that shows the start lights at the track, a device of its own spoken to over Adalight. See [Adalight start lights](../operations/hardware/adalight.md). |
 | **Legacy Arduino Due** | Legacy Arduino Due | A legacy controller on an Arduino Due with its original firmware, over USB serial: 32 inputs and 15 outputs, or 47 inputs. See [Legacy control units](../operations/hardware/legacy.md#variants). |
@@ -253,6 +255,12 @@ English terms as the handbook and the English UI use them, with the German UI te
 | Term | German UI term | Meaning |
 |---|---|---|
 | **uid** | uid | The fixed id of an OSRP device, by which a track profile knows it. See [Connections](../operations/hardware/osrp.md#connections). |
+
+## V
+
+| Term | German UI term | Meaning |
+|---|---|---|
+| **Variant** | Variante | One of the up to three forms of a layout, each with a grid and blocks of its own: **Across** (required), **Upright** and **Phone**. A display shows the one that fits its screen. See [What a layout is](../race-control/own-layouts.md#what-a-layout-is). |
 
 ## W
 

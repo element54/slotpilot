@@ -1952,7 +1952,7 @@ const de = {
   'layout_editor.value.w': 'Breite in Spalten',
   'layout_editor.value.h': 'Höhe in Zeilen',
   'layout_editor.help.spacing':
-    'In Pixeln der Größe, für die die Variante gemacht ist (1600 × 900 quer, 900 × 1600 hoch, 390 × 844 auf dem Handy); wächst und schrumpft mit dem Bildschirm.',
+    'Die Abstände sind in Pixeln der Größe, für die die Variante gemacht ist (quer 1600 × 900, hoch 900 × 1600, Handy 390 × 844), und wachsen und schrumpfen mit dem Bildschirm.',
   'view.no_lanes': 'Diese Strecke hat keine der gewählten Spuren.',
   'view.lap': 'Runde',
   'view.last_lap': 'Letzte Runde',

@@ -407,6 +407,9 @@ describe('the grid', () => {
     ]);
     expect(group.fields[0]).toMatchObject({ type: 'number', min: 1, max: 24, step: 1 });
     expect(group.fields[4]).toMatchObject({ min: 0, max: 200, unit: 'px' });
+    // What the pixels of the spacing are is said once, for the group.
+    expect(group.help).toBe(t('layout_editor.help.spacing'));
+    expect(group.fields.filter((field) => field.help !== undefined)).toEqual([]);
   });
 
   it('reads and sets the grid’s values by the form’s keys', () => {

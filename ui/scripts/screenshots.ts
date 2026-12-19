@@ -67,6 +67,12 @@ import {
   waitForServer,
 } from './service.ts';
 import { builtinViewId, type BuiltinViewName } from '../src/lib/views/viewIds.ts';
+import {
+  exampleImages,
+  exampleLayout,
+  missingBlockLayout,
+  type LayoutFile,
+} from './screenshotLayouts.ts';
 
 const handbookDir = join(repoDir, 'docs', 'user', 'src');
 const imagesDir = join(handbookDir, 'images');
@@ -1168,6 +1174,9 @@ async function endurance(
     fuel: { ...fuel, consumption_per_lap: 6, delay_s: 1, refuel: { mode: 'rate', per_second: 25 } },
   });
   await fourDrivers(seeded, race);
+  // The club's own race view, made of blocks, for the handbook's page of
+  // layouts; gone again after the race (`layoutPages` makes it anew).
+  const layoutId = await makeLayout(api, 'Club night', exampleLayout, exampleImages);
   const wide = { width: 1600, height: 900 };
   const displays = [
     await openDisplay(browser, base, `${viewPath('sport')}?mode=light`, wide),
@@ -1200,6 +1209,16 @@ async function endurance(
       if (design === 'chaos') await display.page.locator('.arm-screen button').click();
       designs.push({ file: `race-control/design-${design}-${mode}.png`, display });
     }
+  }
+  for (const mode of ['light', 'dark'] as const) {
+    const display = await openDisplay(
+      browser,
+      base,
+      `/view/${encodeURIComponent(layoutId)}?mode=${mode}`,
+      designSize,
+      { colorScheme: mode },
+    );
+    designs.push({ file: `race-control/own-layout-${mode}.png`, display });
   }
   // The TV big screen and the sports gauges in each built-in theme, light
   // and dark, chosen by the link as for one display; opened only if wanted.
@@ -1266,6 +1285,8 @@ async function endurance(
   ]) {
     await display.context.close();
   }
+  const deleted = await api.delete(`/api/extensions/${layoutId}`);
+  if (!deleted.ok()) fail(`DELETE /api/extensions/${layoutId}: ${deleted.status()}`);
   await backToSetup(api, watch);
   if (shots.length === 3) {
     const [light, dark, phone] = shots.map(
@@ -1647,6 +1668,7 @@ async function adminPages(camera: Camera, api: APIRequestContext, page: Page, da
 
   await extensionsPage(camera, api, page, dataDir);
   await certificateDesigns(camera, api, page, dataDir);
+  await layoutPages(camera, api, page, dataDir);
 
   await open(page, '/browser-settings');
   await camera.shot(page, 'operations/browser-settings.png', 'Browser settings page');
@@ -2106,10 +2128,21 @@ const poster = (from: string, to: string, title: string, line: string) =>
 <text x="800" y="490" text-anchor="middle" font-family="sans-serif" font-size="56" fill="#fff" fill-opacity="0.85">${line}</text>
 </svg>`;
 
-/** Race control's slide show page with two own images. */
+/** A package copied in by hand of a kind this version does not load, a
+ * plugin, which the Extensions page lists under its other packages. */
+const pluginByHand = 'lap-board';
+const pluginManifest = JSON.stringify({
+  format: 'slotpilot.extension',
+  api: 1,
+  kind: 'plugin',
+  id: pluginByHand,
+  name: 'Lap board',
+  version: '0.3.0',
+});
+
 /** The Extensions page as a club might see it after a while: a copy of a
  * built-in theme chosen for the display, a theme copied in by hand with a
- * problem, and two other packages copied in by hand, a layout this version
+ * problem, and two other packages copied in by hand, a plugin this version
  * does not load and a folder without a manifest. All are gone afterwards
  * and both areas show the standard look again. */
 async function extensionsPage(camera: Camera, api: APIRequestContext, page: Page, dataDir: string) {
@@ -2119,14 +2152,7 @@ async function extensionsPage(camera: Camera, api: APIRequestContext, page: Page
   });
   await call(api, 'PUT', '/api/settings/appearance', { display: theme.id, interface: null });
   const byHand = {
-    'big-screen-layout/extension.json': JSON.stringify({
-      format: 'slotpilot.extension',
-      api: 1,
-      kind: 'layout',
-      id: 'big-screen-layout',
-      name: 'Big screen layout',
-      version: '0.3.0',
-    }),
+    [`${pluginByHand}/extension.json`]: pluginManifest,
     'old-stuff/notes.txt': 'notes\n',
     'club-broken/extension.json': JSON.stringify({
       format: 'slotpilot.extension',
@@ -2161,7 +2187,7 @@ async function extensionsPage(camera: Camera, api: APIRequestContext, page: Page
     { ...wide, height },
   );
   await themeEditor(camera, api, page, theme.id);
-  for (const id of [theme.id, 'big-screen-layout', 'old-stuff', 'club-broken']) {
+  for (const id of [theme.id, pluginByHand, 'old-stuff', 'club-broken']) {
     const deleted = await api.delete(`/api/extensions/${id}`);
     if (!deleted.ok()) fail(`DELETE /api/extensions/${id}: ${deleted.status()}`);
   }
@@ -2273,14 +2299,7 @@ async function certificateDesigns(
   const id = await sampleCertificateDesign(api);
   await call(api, 'PUT', '/api/settings/certificates', { design: id });
   const byHand = {
-    'big-screen-layout/extension.json': JSON.stringify({
-      format: 'slotpilot.extension',
-      api: 1,
-      kind: 'layout',
-      id: 'big-screen-layout',
-      name: 'Big screen layout',
-      version: '0.3.0',
-    }),
+    [`${pluginByHand}/extension.json`]: pluginManifest,
     'winter-cup/extension.json': JSON.stringify({
       format: 'slotpilot.extension',
       api: 1,
@@ -2328,12 +2347,105 @@ async function certificateDesigns(
     'race-control/certificates-own.png',
     'the certificates of a race in a design of the club’s own, across, chosen beside the built-in ones',
   );
-  for (const each of [id, 'big-screen-layout', 'winter-cup']) {
+  for (const each of [id, pluginByHand, 'winter-cup']) {
     const deleted = await api.delete(`/api/extensions/${each}`);
     if (!deleted.ok()) fail(`DELETE /api/extensions/${each}: ${deleted.status()}`);
   }
   await call(api, 'PUT', '/api/settings/certificates', before);
   await setPrintLogo(api, false);
+}
+
+/** Makes the layout `layout` named `name` over the API, as the editor
+ * saves one: made, then its images, then the layout. Gives its id. */
+async function makeLayout(
+  api: APIRequestContext,
+  name: string,
+  layout: LayoutFile,
+  images: Record<string, string> = {},
+): Promise<string> {
+  const { id } = await call<{ id: string }>(api, 'POST', '/api/layouts', { name });
+  for (const [path, svg] of Object.entries(images)) {
+    const response = await api.put(`/api/layouts/${id}/files/${path}`, {
+      data: Buffer.from(svg),
+      headers: { 'content-type': 'image/svg+xml' },
+    });
+    if (!response.ok()) fail(`PUT /api/layouts/${id}/files/${path}: ${response.status()}`);
+  }
+  await call(api, 'PUT', `/api/layouts/${id}`, { name, layout });
+  return id;
+}
+
+/** The layouts tab of the Extensions page as a club might see it: the
+ * club's example with its preview open, a layout with a block of a plugin
+ * that is not installed, one on the starter layout switched off, and one
+ * copied in by hand without its layout, with a problem; then the editor on
+ * the example, its text selected, and the introduction's card of it. All
+ * are gone afterwards. */
+async function layoutPages(camera: Camera, api: APIRequestContext, page: Page, dataDir: string) {
+  const example = await makeLayout(api, 'Club night', exampleLayout, exampleImages);
+  const weather = await makeLayout(api, 'Weather wall', missingBlockLayout);
+  const off = await call<{ id: string }>(api, 'POST', '/api/layouts', { name: 'Pit wall' });
+  await call(api, 'PUT', `/api/extensions/${off.id}/enabled`, { enabled: false });
+  const broken = 'big-screen-layout';
+  const manifest = join(dataDir, 'extensions', broken, 'extension.json');
+  mkdirSync(dirname(manifest), { recursive: true });
+  writeFileSync(
+    manifest,
+    JSON.stringify({
+      format: 'slotpilot.extension',
+      api: 1,
+      kind: 'layout',
+      id: broken,
+      name: 'Big screen layout',
+      version: '0.3.0',
+    }),
+  );
+  const wide = { width: 1600, height: viewport.height };
+  await page.setViewportSize(wide);
+  await open(page, '/extensions/layouts');
+  await page
+    .getByRole('row', { name: /Club night/ })
+    .getByRole('button', { name: 'Preview' })
+    .click();
+  await page.frameLocator('.layout-preview iframe').locator('body').waitFor();
+  await sleep(2500);
+  // Down to the views to copy below the preview.
+  const templates = await page.locator('.templates').boundingBox();
+  if (templates === null) fail('No views to copy on the Layouts tab.');
+  const height = Math.ceil(templates.y + templates.height + 32);
+  await page.setViewportSize(viewport);
+  await camera.shot(
+    page,
+    'operations/extensions-layouts.png',
+    'Admin → Extensions, the Layouts tab with the list of layouts and the preview of one',
+    { ...wide, height },
+  );
+
+  // Tall enough for the palette and the list of blocks.
+  const editor = { width: 1600, height: 1250 };
+  await page.setViewportSize(editor);
+  await open(page, `/extensions/layouts/${example}/edit`);
+  await page.frameLocator('iframe').locator('body').waitFor();
+  await page.locator('.block-list .block-pick', { hasText: 'Text' }).first().click();
+  // The click scrolls the list into view; the picture starts at the top.
+  await page.evaluate('window.scrollTo(0, 0)');
+  await sleep(2500);
+  await page.setViewportSize(viewport);
+  await camera.shot(
+    page,
+    'operations/layout-editor.png',
+    'Admin → Extensions → a layout edited, the preview with the block selected beside the palette and the list of blocks',
+    editor,
+  );
+  await camera.intro(page, 'layouts', {
+    window: { width: 1600, height: 1000 },
+    around: ['.layout-stage'],
+    pad: 8,
+  });
+  for (const id of [example, weather, off.id, broken]) {
+    const deleted = await api.delete(`/api/extensions/${id}`);
+    if (!deleted.ok()) fail(`DELETE /api/extensions/${id}: ${deleted.status()}`);
+  }
 }
 
 /** The theme editor on the copy `id` of a built-in theme, with a logo of
@@ -2395,6 +2507,7 @@ async function setPrintLogo(api: APIRequestContext, on: boolean) {
   if (!response.ok()) fail(`${on ? 'PUT' : 'DELETE'} /api/print-logo: ${response.status()}`);
 }
 
+/** Race control's slide show page with two own images. */
 async function slideShow(camera: Camera, api: APIRequestContext, page: Page) {
   for (const image of [
     poster('#0f172a', '#1e3a8a', 'Club night', 'Every Thursday from 7 pm'),

@@ -94,14 +94,27 @@ SlotPilot 0.1.0 and earlier have no themes. In later versions, a race view's lin
 
 ## Themes and backups
 
-Since themes came, after SlotPilot 0.1.0, a backup holds the `extensions` folder of the data folder with your own themes and certificate designs (see [What a backup holds](backup-and-restore.md#what-a-backup-holds)).
+Since themes came, after SlotPilot 0.1.0, a backup holds the `extensions` folder of the data folder with your own themes, certificate designs and layouts (see [What a backup holds](backup-and-restore.md#what-a-backup-holds)).
 
 - **A backup made by SlotPilot 0.1.0 or earlier** holds no extensions: restoring it removes the extensions there are.
 - **Going back** to 0.1.0 or earlier: that version does not know themes and ignores them. The folder `extensions` stays in the data folder unused, and every page shows that version's look; the themes are there again when you update once more.
 - **Presets in a newer backup**: restored into 0.1.0 or earlier, every preset saved since the update opens there as the TV big screen, because that version does not know the new names of the race views (see [Links and presets from older versions](#links-and-presets-from-older-versions)).
-- **Restoring there**: if you have themes or certificate designs of your own or other packages, that version cannot restore a newer backup. It refuses it with "This file is not a usable SlotPilot backup." ([`invalid_backup`](../reference/errors.md#invalid_backup)). Restore the backup you made before the update instead.
+- **Restoring there**: if you have themes, certificate designs or layouts of your own or other packages, that version cannot restore a newer backup. It refuses it with "This file is not a usable SlotPilot backup." ([`invalid_backup`](../reference/errors.md#invalid_backup)). Restore the backup you made before the update instead.
 
-> **Tip:** To keep the data entered since the update, first export your themes, certificate designs and other packages, delete them on the **Extensions** page and make a new backup. That version can restore this one.
+> **Tip:** To keep the data entered since the update, first export your themes, certificate designs, layouts and other packages, delete them on the **Extensions** page and make a new backup. That version can restore this one.
+
+## Own race views
+
+After SlotPilot 0.1.0, a club can make race views of its own from blocks: layouts (see [Own race views](../race-control/own-layouts.md)). You don't need to do anything:
+
+- **What the update brings**: the **Layouts** tab on the **Extensions** page with the layout editor, and the group **Own layouts** on **Set up a display**. The race views that come with SlotPilot look as before; the TV big screen is now made of blocks, which you can copy as a layout of your own.
+- **The database** gets a table that keeps which layouts are switched off, at the first start, as every update brings the database up to the new version.
+- **Backups** hold your layouts with their images, and which of them are switched off (see [What a backup holds](backup-and-restore.md#what-a-backup-holds)). Restoring a backup made by SlotPilot 0.1.0 or earlier removes them.
+
+Older versions:
+
+- **Going back** to 0.1.0 or earlier: that version does not know layouts. Their folders stay in `extensions` unused, and they are there again when you update once more. A link or QR code to a layout opens the page **Set up a display** there, and a preset that shows a layout opens as the TV big screen.
+- **Restoring there**: a newer backup with layouts that version refuses, as one with themes (see [Themes and backups](#themes-and-backups)).
 
 ## Printouts and certificates
 

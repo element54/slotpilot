@@ -888,6 +888,7 @@
                           (value) => setGrid(key, value),
                         )}
                       {/each}
+                      {#if typeof group.help === 'string'}<p class="hint">{group.help}</p>{/if}
                     </fieldset>
                   {/each}
                   <p class="hint">{t('layout_editor.fit_help')}</p>

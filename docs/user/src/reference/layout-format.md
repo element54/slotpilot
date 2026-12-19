@@ -1,8 +1,8 @@
 # Layout format
 
-A layout is an extension package of the kind `layout`: a folder with a manifest, `extension.json`, and the images it names. It describes a race view of your own: blocks, small views such as the clock, the standings or the lane cards, placed on a grid. A layout can have three variants, for wide screens, for tall ones and for phones. This page describes what the manifest may hold, so that you can write a layout by hand or check one you were given.
+A layout is an extension package of the kind `layout`: a folder with a manifest, `extension.json`, and the images it names. It describes a race view of your own: blocks, small views such as the clock, the standings or the lane cards, placed on a grid. A layout can have three variants, for wide screens, for tall ones and for phones. The editor on the **Layouts** tab writes all of this for you (see [Own race views](../race-control/own-layouts.md)); this page describes what the manifest may hold, so that you can write a layout by hand or check one you were given.
 
-A layout is put on an installation the same way as a theme: uploaded as a ZIP file on the **Extensions** page, or its folder copied into `extensions` in the data folder (see [Themes and extensions](../operations/themes-and-extensions.md)). This version checks and keeps layouts, lists them on the **Layouts** tab of the extensions page ([Layouts](../operations/themes-and-extensions.md#layouts)) and shows each that is switched on as a race view (see [Own race views](../race-control/own-layouts.md)). Other programs can already read, make, change and switch layouts over the [API](api.md).
+A layout is put on an installation the same way as a theme: uploaded as a ZIP file on the **Extensions** page, or its folder copied into `extensions` in the data folder (see [Themes and extensions](../operations/themes-and-extensions.md)). SlotPilot lists layouts on the **Layouts** tab of the extensions page ([Layouts](../operations/themes-and-extensions.md#layouts)) and shows each that is switched on as a race view. Other programs can read, make, change and switch layouts over the [API](api.md).
 
 ## The folder
 

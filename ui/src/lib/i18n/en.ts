@@ -1924,7 +1924,7 @@ const en: Record<keyof typeof de, Message> = {
   'layout_editor.value.w': 'Width in columns',
   'layout_editor.value.h': 'Height in rows',
   'layout_editor.help.spacing':
-    'In pixels at the size the variant is made for (1600 × 900 across, 900 × 1600 upright, 390 × 844 on a phone); it grows and shrinks with the screen.',
+    'The spaces are in pixels of the size the variant is made for (across 1600 × 900, upright 900 × 1600, phone 390 × 844) and grow and shrink with the screen.',
   'view.no_lanes': 'This track has none of the chosen lanes.',
   'view.lap': 'Lap',
   'view.last_lap': 'Last lap',
