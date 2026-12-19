@@ -1833,6 +1833,15 @@ const en: Record<keyof typeof de, Message> = {
   'blocks.ticker.count': 'Race events',
   'blocks.ticker.move': 'Run across when too wide',
   'blocks.ticker.none': 'No race events yet.',
+  'blocks.chaos_button.title': 'Chaos button',
+  'blocks.chaos_button.note':
+    'The chaos button: anyone may call chaos; for race control its buttons take its place while nothing runs.',
+  'blocks.race_control.title': "Race control's buttons",
+  'blocks.race_control.note':
+    'Start, pause, resume and end, as on the race page; shown only with a login as race control.',
+  'blocks.phone.title': 'Phone',
+  'blocks.phone.note':
+    "The phone view: a card per lane, chaos for everyone, pause and resume with race control's login.",
   'layout_editor.copy_name': '{name} (copy)',
   'layout_editor.canvas.block': '{name}: column {column}, row {row}, {columns} × {rows} cells',
   'layout_editor.group.grid': 'Grid',

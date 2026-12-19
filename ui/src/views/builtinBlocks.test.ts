@@ -36,6 +36,11 @@ import StartLightsBlock from './blocks/StartLightsBlock.svelte';
 import StatusBlock from './blocks/StatusBlock.svelte';
 import TvFooter from './blocks/TvFooter.svelte';
 import TvHeader from './blocks/TvHeader.svelte';
+import RaceControlBlock from './blocks/RaceControlBlock.svelte';
+import ChaosView from './ChaosView.svelte';
+import PhoneView from './PhoneView.svelte';
+import type { ClientMessage } from '../lib/protocol';
+import type { RaceControl } from '../lib/views/viewContext.svelte';
 
 /** A snapshot told apart by its clock; it is handed on as it is. */
 const snapshot = (elapsed_ms: number) => ({ elapsed_ms }) as unknown as Snapshot;
@@ -422,5 +427,126 @@ describe('the blocks of design', () => {
     expect(qr.status).toBe(shown.status);
     expect(qr.preview).toBe(false);
     expect(qr.options).toEqual({ wifi: true });
+  });
+});
+
+describe('the blocks of commands', () => {
+  /** A race under way, with race control's buttons given and its login if
+   * `role`, a block of `type` in a layout whose view has race control's
+   * buttons at `controls`, and what it sent. */
+  function commandsOf(
+    type: string,
+    controls: 'overlay' | 'phone' | 'chaos' | 'block',
+    role: 'race_control' | null = 'race_control',
+  ) {
+    const sent: ClientMessage[] = [];
+    const buttons = (() => {}) as unknown as RaceControl;
+    const sources: ViewSources = {
+      id: () => 'own-layout',
+      snapshot: () =>
+        ({
+          state: 'running',
+          start_lights: null,
+          chaos_switches: [],
+          track: { lanes: [] },
+        }) as unknown as Snapshot,
+      status: () => null,
+      source: () => 'live',
+      preview: () => false,
+      connected: () => true,
+      area: () => ({ width: 390, height: 844 }),
+      lanes: () => [0],
+      canChoose: () => true,
+      chooseLanes: () => {},
+      log: () => [],
+      scheme: () => 'dark',
+      language: () => 'en',
+      revision: () => '',
+      logo: () => null,
+      trackLogo: () => null,
+      speed: () => 'scale',
+      ghost: () => null,
+      settings: () => [],
+      options: () => ({}),
+      t: (key: MessageKey) => translate('en', key),
+      computed: () => '',
+      commands: {
+        role: () => role,
+        raceControl: () => (role === null ? null : buttons),
+        error: () => null,
+        lost: () => false,
+        send: (message) => sent.push(message),
+      },
+    };
+    const block = new BlockContext(new ViewContext(sources), {
+      area: () => ({ width: 390, height: 844 }),
+      unit: () => 1,
+      settings: () => [],
+      options: () => ({}),
+      commands: () => blockEntry(type)!.commands,
+      controls: () => controls,
+    });
+    const { svelte, mounted } = fakeSvelte();
+    builtinBlocks(svelte).get(type)!.mount(target, block);
+    return { props: mounted[0].props, component: mounted[0].component, sent, buttons };
+  }
+
+  it('is the chaos view as a block: chaos for everyone, without a login', () => {
+    const { component, props, sent } = commandsOf('chaos-button', 'overlay', null);
+    expect(component).toBe(ChaosView);
+    expect(Object.keys(props).sort()).toEqual([
+      'block',
+      'commands',
+      'lost',
+      'onchaos',
+      'recovery',
+      'replay',
+      'snapshot',
+      't',
+    ]);
+    expect(props.block).toBe(true);
+    expect(props.commands).toBeUndefined();
+    (props.onchaos as () => void)();
+    expect(sent).toEqual([{ type: 'chaos' }]);
+  });
+
+  it("has race control's buttons in its place only where the layout has them there", () => {
+    expect(commandsOf('chaos-button', 'chaos').props.commands).toBeDefined();
+    expect(commandsOf('chaos-button', 'block').props.commands).toBeUndefined();
+  });
+
+  it("gives race control's bar its buttons, with the login and on a layout with that block", () => {
+    const own = commandsOf('race-control', 'block');
+    expect(own.component).toBe(RaceControlBlock);
+    expect(Object.keys(own.props)).toEqual(['commands']);
+    expect(own.props.commands).toBe(own.buttons);
+    expect(commandsOf('race-control', 'block', null).props.commands).toBeNull();
+    expect(commandsOf('race-control', 'overlay').props.commands).toBeNull();
+  });
+
+  it('is the phone view as a block, with its buttons and the lane choice of the interface', () => {
+    const { component, props, sent } = commandsOf('phone', 'phone');
+    expect(component).toBe(PhoneView);
+    expect(Object.keys(props).sort()).toEqual([
+      'block',
+      'buttons',
+      'error',
+      'ghost',
+      'lanes',
+      'onchangelanes',
+      'onchaos',
+      'ontoggle',
+      'snapshot',
+      'speed',
+      't',
+      'toggleHeld',
+    ]);
+    expect(props.block).toBe(true);
+    expect(props.buttons).toEqual({ chaos: true, toggle: 'pause' });
+    expect(props.onchangelanes).toBeTypeOf('function');
+    (props.ontoggle as () => void)();
+    (props.onchaos as () => void)();
+    expect(sent).toEqual([{ type: 'pause' }, { type: 'chaos' }]);
+    expect(commandsOf('phone', 'phone', null).props.buttons).toEqual({ chaos: true, toggle: null });
   });
 });

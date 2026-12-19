@@ -2,7 +2,8 @@
   // The phone view: one card per chosen lane with position, laps, last and
   // best lap and the tank, a notice when a tank runs low, and big buttons:
   // chaos for everyone, pause and resume for race control. Sizes follow the
-  // 390 × 844 draft; more lanes than fit scroll.
+  // 390 × 844 draft; more lanes than fit scroll. As the block `phone`
+  // (`block`) it fills its field and scrolls there.
   import { isRace, type ErrorCode } from '../lib/protocol';
   import Logo from '../Logo.svelte';
   import ConsumptionLine from '../ConsumptionLine.svelte';
@@ -40,6 +41,7 @@
     onchaos,
     ontoggle,
     onchangelanes,
+    block = false,
   }: ViewProps & {
     buttons: { chaos: boolean; toggle: 'pause' | 'resume' | null };
     /** Why pause or resume is held back now (a device missing, …). */
@@ -50,6 +52,8 @@
     ontoggle: () => void;
     /** Lets the driver choose other lanes; `null` if the link fixes them. */
     onchangelanes: (() => void) | null;
+    /** Shown as a block of a layout: it fills its field, not the screen. */
+    block?: boolean;
   } = $props();
 
   const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
@@ -58,7 +62,7 @@
   const warnings = $derived(fuelWarnings(rows));
 </script>
 
-<div class="phone">
+<div class="phone" class:as-block={block}>
   <header>
     <div>
       <div class="session">
@@ -229,6 +233,18 @@
     font-family: var(--font-view);
     background: var(--page-bg);
     color: var(--fg);
+  }
+
+  /* As a block: its field, on the layout's background, scrolling when its
+     lanes do not fit. */
+  .phone.as-block {
+    flex: 1;
+    max-width: none;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    background: none;
   }
 
   header {

@@ -180,6 +180,28 @@ describe('the directory of the blocks', () => {
     }
   });
 
+  it('has the blocks of commands: the chaos button, race control and the phone', () => {
+    expect(
+      blockEntries()
+        .filter((entry) => entry.group === 'commands')
+        .map((each) => [each.type, each.commands, each.lanes]),
+    ).toEqual([
+      ['chaos-button', 'chaos', false],
+      ['race-control', 'race_control', false],
+      ['phone', 'race_control', true],
+    ]);
+    for (const type of ['chaos-button', 'race-control', 'phone']) {
+      expect(blockEntry(type)?.kind, type).toBe('builtin');
+      expect(blockEntry(type)?.settings, type).toEqual([]);
+    }
+    // Every other block gives none.
+    expect(
+      blockEntries()
+        .filter((entry) => entry.commands !== 'none')
+        .map((entry) => entry.type),
+    ).toEqual(['chaos-button', 'race-control', 'phone']);
+  });
+
   it('gives the head and the foot a switch per part, all on as on the TV big screen', () => {
     for (const type of ['header', 'footer']) {
       const settings = blockEntry(type)!.settings;

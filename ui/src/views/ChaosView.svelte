@@ -6,7 +6,8 @@
   // once; the bar shows the pause once the service has it. For race control
   // its command buttons take the button's place while nothing runs. The
   // screen stays on while the view shows. While the page warns of a lost
-  // connection (`lost`, ViewPage) the button calls nothing.
+  // connection (`lost`, ViewPage) the button calls nothing. As the block
+  // `chaos-button` (`block`) it fills its field instead of the screen.
   import type { Snippet } from 'svelte';
   import type { MessageKey, Params } from '../lib/i18n';
   import { browserAwakeEnv, keepAwake } from '../lib/keepAwake';
@@ -30,9 +31,20 @@
     /** The page warns that the connection is lost: the button calls
      * nothing. */
     lost?: boolean;
+    /** Shown as a block of a layout: it fills its field, not the screen. */
+    block?: boolean;
   }
 
-  let { snapshot, t, onchaos, commands, recovery, replay = false, lost = false }: Props = $props();
+  let {
+    snapshot,
+    t,
+    onchaos,
+    commands,
+    recovery,
+    replay = false,
+    lost = false,
+    block = false,
+  }: Props = $props();
 
   /** How long the button flashes after a touch. */
   const FLASH_MS = 400;
@@ -73,7 +85,7 @@
   }
 </script>
 
-<div class="chaos-view">
+<div class="chaos-view" class:as-block={block}>
   <div
     class="status"
     class:running={snapshot.state === 'running'}
@@ -127,6 +139,21 @@
     touch-action: manipulation;
     user-select: none;
     -webkit-user-select: none;
+  }
+
+  /* As a block: its field, on the layout's background, the label as large
+     as the field's width and height allow. */
+  .chaos-view.as-block {
+    flex: 1;
+    height: auto;
+    min-height: 0;
+    padding: 0;
+    background: none;
+    container-type: size;
+  }
+
+  .as-block .label {
+    font-size: clamp(16px, min(18cqw, 30cqh), 140px);
   }
 
   .status {

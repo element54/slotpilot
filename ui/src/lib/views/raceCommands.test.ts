@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { LayoutDetail } from '../api';
+import { starterLayout } from '../blockLayouts/format';
 import type { Snapshot } from '../protocol';
 import { keyCommand, showsRaceCommands } from './raceCommands';
-import { viewEntries } from './directory';
+import { registerPackageEntries, viewEntries, viewEntry } from './directory';
 
 const snapshot = (state: string, red = 0) =>
   ({
@@ -99,5 +101,68 @@ describe('keyCommand', () => {
       expect(press(' ', 'paused', waiting)).toBeNull();
       expect(press(' ', 'running', waiting)).toBe('pause');
     }
+  });
+});
+
+/** A layout of a package whose one variant has `blocks` besides the
+ * starter's, as `GET /api/views` gives it. */
+function layoutWith(id: string, blocks: string[]): LayoutDetail {
+  const starter = starterLayout().variants.wide;
+  const wide = {
+    ...starter,
+    blocks: [...starter.blocks, ...blocks.map((block) => ({ block, x: 0, y: 0, w: 1, h: 1 }))],
+  };
+  return {
+    id,
+    name: id,
+    version: '1.0.0',
+    enabled: true,
+    layout: { variants: { wide } },
+    files: {},
+  } as LayoutDetail;
+}
+
+describe('race commands on a layout with blocks of commands', () => {
+  beforeEach(() =>
+    registerPackageEntries({
+      layouts: [
+        layoutWith('bar', ['race-control']),
+        layoutWith('marshal', ['chaos-button']),
+        layoutWith('driver', ['phone']),
+      ],
+    }),
+  );
+  afterEach(() => registerPackageEntries({ layouts: [] }));
+
+  it('takes the place of the commands from the blocks it has', () => {
+    expect(viewEntry('bar')?.controls).toBe('block');
+    expect(viewEntry('marshal')?.controls).toBe('chaos');
+    expect(viewEntry('driver')?.controls).toBe('phone');
+  });
+
+  it("shows race control's buttons in their block at any time, only with its login", () => {
+    for (const state of ['setup', 'running', 'paused', 'between_runs', 'over']) {
+      expect(showsRaceCommands('bar', snapshot(state), 'race_control'), state).toBe(true);
+      expect(showsRaceCommands('bar', snapshot(state), 'admin'), state).toBe(true);
+      expect(showsRaceCommands('bar', snapshot(state), null), state).toBe(false);
+    }
+    expect(showsRaceCommands('bar', snapshot('setup', 2), 'admin')).toBe(true);
+  });
+
+  it('shows them as the chaos button and the phone do', () => {
+    expect(showsRaceCommands('marshal', snapshot('setup'), 'admin')).toBe(true);
+    expect(showsRaceCommands('marshal', snapshot('running'), 'admin')).toBe(false);
+    expect(showsRaceCommands('marshal', snapshot('setup', 2), 'admin')).toBe(false);
+    expect(showsRaceCommands('driver', snapshot('setup'), 'admin')).toBe(true);
+    expect(showsRaceCommands('driver', snapshot('paused'), 'admin')).toBe(false);
+  });
+
+  it('takes the keys of race control, but not with the chaos button', () => {
+    const none = { asking: false, recovery: false };
+    expect(keyCommand('Enter', 'bar', snapshot('setup'), [], 'admin', none)).toBe('start');
+    expect(keyCommand(' ', 'bar', snapshot('running'), [], 'admin', none)).toBe('pause');
+    expect(keyCommand('Enter', 'bar', snapshot('setup'), [], null, none)).toBeNull();
+    expect(keyCommand('Enter', 'marshal', snapshot('setup'), [], 'admin', none)).toBeNull();
+    expect(keyCommand('Enter', 'driver', snapshot('setup'), [], 'admin', none)).toBe('start');
   });
 });

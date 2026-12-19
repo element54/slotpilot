@@ -16,6 +16,7 @@ import CircleDot from '@lucide/svelte/icons/circle-dot';
 import Clock from '@lucide/svelte/icons/clock';
 import ClockArrowDown from '@lucide/svelte/icons/clock-arrow-down';
 import Disc3 from '@lucide/svelte/icons/disc-3';
+import Flag from '@lucide/svelte/icons/flag';
 import Fuel from '@lucide/svelte/icons/fuel';
 import Ghost from '@lucide/svelte/icons/ghost';
 import GitFork from '@lucide/svelte/icons/git-fork';
@@ -30,6 +31,8 @@ import PanelBottom from '@lucide/svelte/icons/panel-bottom';
 import PanelTop from '@lucide/svelte/icons/panel-top';
 import QrCode from '@lucide/svelte/icons/qr-code';
 import Repeat from '@lucide/svelte/icons/repeat';
+import Siren from '@lucide/svelte/icons/siren';
+import Smartphone from '@lucide/svelte/icons/smartphone';
 import Sparkles from '@lucide/svelte/icons/sparkles';
 import Split from '@lucide/svelte/icons/split';
 import Timer from '@lucide/svelte/icons/timer';
@@ -90,11 +93,15 @@ export interface BlockEntry {
   /** Whether it shows lanes, and so follows the lanes the display shows. */
   lanes: boolean;
   /** The commands it gives: none, chaos (anyone may), or race control's
-   * (with its login only). */
-  commands: 'none' | 'chaos' | 'race_control';
+   * (with its login only; the phone's chaos too). */
+  commands: BlockCommandKind;
   /** The id of the plugin's package, for a block of a plugin. */
   plugin?: string;
 }
+
+/** The commands a block gives: none, chaos (anyone may), or race
+ * control's (with its login only). */
+export type BlockCommandKind = 'none' | 'chaos' | 'race_control';
 
 /** The form of the type of a block built in. */
 export const BUILTIN_BLOCK_TYPE = /^[a-z][a-z0-9-]{0,39}$/;
@@ -409,6 +416,45 @@ const builtinBlockEntries: readonly BlockEntry[] = [
     settings: tickerSettings,
     size: { min: [4, 1], preferred: [12, 1] },
     lanes: false,
+  },
+  // The blocks of commands: the chaos button and the phone are the views
+  // of the same names as blocks, race control's buttons a bar of their
+  // own. What they give needs the login it needs on every view.
+  {
+    ...builtin,
+    type: 'chaos-button',
+    names: {
+      title: { key: 'blocks.chaos_button.title' },
+      note: { key: 'blocks.chaos_button.note' },
+    },
+    group: 'commands',
+    icon: Siren,
+    size: { min: [2, 2], preferred: [4, 4] },
+    lanes: false,
+    commands: 'chaos',
+  },
+  {
+    ...builtin,
+    type: 'race-control',
+    names: {
+      title: { key: 'blocks.race_control.title' },
+      note: { key: 'blocks.race_control.note' },
+    },
+    group: 'commands',
+    icon: Flag,
+    size: { min: [4, 1], preferred: [12, 2] },
+    lanes: false,
+    commands: 'race_control',
+  },
+  {
+    ...builtin,
+    type: 'phone',
+    names: { title: { key: 'blocks.phone.title' }, note: { key: 'blocks.phone.note' } },
+    group: 'commands',
+    icon: Smartphone,
+    size: { min: [3, 4], preferred: [4, 12] },
+    lanes: true,
+    commands: 'race_control',
   },
 ];
 

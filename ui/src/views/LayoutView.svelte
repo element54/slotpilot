@@ -4,7 +4,8 @@
   // view built in so marked, as a stack of its blocks in the view's old
   // root, whose styles are global ones of its class (layoutRoots.css).
   // Each block is mounted in its own field (BlockHost.svelte); a block of
-  // another variant is unmounted when the screen turns. A package's files
+  // another variant is unmounted when the screen turns. Blocks of commands
+  // give them where the view's entry says race control's buttons are. A package's files
   // are where its blocks find the images it names. See docs/development/views.md,
   // "Drawing a layout".
   import {
@@ -14,6 +15,7 @@
     type LayoutFiles,
   } from '../lib/blockLayouts/hosting';
   import { blockEntry, type BlockType } from '../lib/views/blockEntries';
+  import { viewEntry } from '../lib/views/directory';
   import type { BuiltinViewApi } from '../lib/views/viewContext.svelte';
   import BlockHost from './BlockHost.svelte';
   import { builtinBlock } from './builtinBlocks';
@@ -35,6 +37,9 @@
   } = $props();
 
   const drawing = $derived(layoutDrawing(layout, view.area));
+  /** Where the view's entry has race control's buttons, as the frame shows
+   * them: its blocks of commands follow it. */
+  const controls = $derived(viewEntry(view.id)?.controls ?? 'overlay');
 </script>
 
 {#snippet fields(stack: boolean)}
@@ -45,6 +50,7 @@
       {stack}
       {files}
       unit={drawing.unit}
+      {controls}
       module={blocks(cell.block.block)}
       entry={blockEntry(cell.block.block)}
     />

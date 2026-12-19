@@ -5,7 +5,13 @@ import { translate, type MessageKey } from '../i18n';
 import type { Role } from '../api';
 import type { ClientMessage, DeviceStatus, ErrorCode, Snapshot, Status } from '../protocol';
 import { VIEW_API, type ViewAnnouncement, type ViewLogEntry } from './viewApi';
-import { ViewContext, type RaceControl, type ViewSources, type Watch } from './viewContext.svelte';
+import {
+  blockCommands,
+  ViewContext,
+  type RaceControl,
+  type ViewSources,
+  type Watch,
+} from './viewContext.svelte';
 
 /** A snapshot told apart by its clock; the view hands it on as it is. */
 const snapshot = (elapsed_ms: number) => ({ elapsed_ms }) as Snapshot;
@@ -422,5 +428,98 @@ describe('ViewContext', () => {
       shown.lost = true;
       expect(view.commands).toMatchObject({ error: 'not_allowed', recovery: true, lost: true });
     });
+  });
+});
+
+describe('blockCommands', () => {
+  /** A race in `state`. */
+  const race = (state: Snapshot['state']) =>
+    ({
+      elapsed_ms: 0,
+      state,
+      start_lights: null,
+      chaos_switches: [],
+      track: { lanes: [{ name: 'Inside' }] },
+    }) as unknown as Snapshot;
+  const buttons = (() => {}) as unknown as RaceControl;
+
+  /** A view logged in as race control during a run, with race control's
+   * buttons given, and the commands of a block in it. */
+  function setup(
+    gives: 'none' | 'chaos' | 'race_control',
+    controls: 'overlay' | 'phone' | 'footer' | 'chaos' | 'block' = 'block',
+  ) {
+    const shown = frame();
+    shown.snapshot = race('running');
+    shown.role = 'race_control';
+    shown.raceControl = buttons;
+    shown.error = 'not_allowed' as ErrorCode;
+    const { sources, sent } = sourcesOf(shown);
+    const view = new ViewContext(sources);
+    let layout: 'overlay' | 'phone' | 'footer' | 'chaos' | 'block' = controls;
+    const commands = blockCommands(
+      view.commands,
+      () => gives,
+      () => layout,
+    );
+    return { shown, sent, commands, controls: (next: typeof layout) => (layout = next) };
+  }
+
+  it('gives a block of no commands none, whatever the login', () => {
+    const { commands, sent } = setup('none');
+    expect(commands.raceControl).toBeNull();
+    expect(commands.buttons).toEqual({ chaos: false, toggle: null });
+    expect(commands.toggleHeld).toBeNull();
+    expect(commands.error).toBeNull();
+    commands.chaos();
+    commands.toggle();
+    expect(sent).toEqual([]);
+  });
+
+  it('gives the chaos button chaos only, and race control in its place on a chaos layout', () => {
+    const { commands, sent, controls } = setup('chaos', 'chaos');
+    expect(commands.buttons).toEqual({ chaos: true, toggle: null });
+    expect(commands.raceControl).toBe(buttons);
+    commands.chaos();
+    commands.toggle();
+    expect(sent).toEqual([{ type: 'chaos' }]);
+    expect(commands.error).toBe('not_allowed');
+    // Where race control has a block of its own, the button stays.
+    controls('block');
+    expect(commands.raceControl).toBeNull();
+    controls('overlay');
+    expect(commands.raceControl).toBeNull();
+  });
+
+  it("gives race control's blocks all, their buttons only where the layout has them in a block", () => {
+    const { commands, sent, controls } = setup('race_control');
+    expect(commands.raceControl).toBe(buttons);
+    expect(commands.buttons).toEqual({ chaos: true, toggle: 'pause' });
+    commands.toggle();
+    commands.chaos();
+    expect(sent).toEqual([{ type: 'pause' }, { type: 'chaos' }]);
+    // Over the layout, or beside the phone's own, they are the frame's.
+    for (const other of ['overlay', 'phone', 'chaos'] as const) {
+      controls(other);
+      expect(commands.raceControl, other).toBeNull();
+    }
+  });
+
+  it('leaves the rights to the login: without one, no pause and no buttons of race control', () => {
+    const { shown, commands, sent } = setup('race_control');
+    shown.role = null;
+    shown.raceControl = null;
+    expect(commands.buttons).toEqual({ chaos: true, toggle: null });
+    expect(commands.raceControl).toBeNull();
+    commands.toggle();
+    expect(sent).toEqual([]);
+  });
+
+  it('calls no chaos in a preview, whatever the block', () => {
+    const { shown, commands, sent } = setup('chaos', 'chaos');
+    shown.preview = true;
+    commands.chaos();
+    expect(commands.raceControl).toBeNull();
+    expect(sent).toEqual([]);
   });
 });

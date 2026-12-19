@@ -59,3 +59,20 @@ Blocks that have nothing to show now, such as the tank in a race without fuel or
 The QR codes of the block `signup-qr` show only while the sign-up is open and the slide **QR codes of the sign-up** of the [slide show](slide-show.md) is switched on: race control decides there whether displays show the codes. While the sign-up is closed, the block stays empty.
 
 The start lights over the whole screen show on every display while they count down, but not over a layout that has the block `start-lights` in each of its variants: there they show in the block. If only some variants have it, the start lights over the whole screen show on all of them; switch **Start lights on the display** off when setting up the display to show them only in the block.
+
+### Blocks of commands
+
+| Block | What it shows | Settings |
+|---|---|---|
+| `chaos-button` | The [chaos button](race-views.md#the-chaos-button) as a block: the race's state above one large button that calls chaos while something runs. Anyone may press it, also without a login. | none |
+| `race-control` | Race control's buttons, as over the race views: start, pause, resume, end, with the reason when a start is held back. | none |
+| `phone` | The [phone view](race-views.md#the-phone-view) as a block: a card per lane, with chaos for everyone and pause and resume for race control. | none |
+
+These blocks give only what the login of the browser allows, whatever the layout says: race control's buttons and the phone's pause and resume appear and work only when race control or an administrator is logged in on that display; without a login the block `race-control` stays empty. Chaos, as on the chaos button, anyone may call.
+
+Where race control's buttons show depends on the blocks every variant of the layout has:
+
+- With `race-control` in every variant, the buttons are in that block, also during a run, and never over the layout. Race control's keys (Enter, space, Escape) work as on the other race views.
+- With the phone in every variant, the layout acts as the phone view: race control's buttons over it while the phone has no pause or resume of its own, the lanes chosen on the display, and a warning tone when the connection is lost during a run.
+- With the chaos button in every variant, the layout acts as the chaos button: for race control its buttons take the chaos button's place while nothing runs, there are no keys, and a lost connection always sounds a warning.
+- Otherwise race control's buttons lie over the layout while the race does not run, as over the TV big screen; a block `race-control` in only some variants then stays empty.

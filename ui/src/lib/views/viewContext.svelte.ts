@@ -8,7 +8,8 @@
 // hears (`announce`), and a built-in view gets what is never published
 // (`BuiltinViewApi`): the texts, the login and race control's commands,
 // chaos for everyone among them; a built-in block the same
-// (`BuiltinBlockApi`, given by `BlockContext`). See
+// (`BuiltinBlockApi`, given by `BlockContext`), but of the commands only
+// those its entry says it gives (`blockCommands`). See
 // docs/development/views.md.
 
 import { untrack, type Snippet } from 'svelte';
@@ -24,6 +25,8 @@ import { phoneButtons, toggleHeldBy } from './phone';
 import { mayPressChaos } from './preview';
 import type { SpeedMode } from './speed';
 import type { BlockApi } from './blockApi';
+import type { BlockCommandKind } from './blockEntries';
+import type { ViewEntry } from './directory';
 import {
   VIEW_API,
   type ViewAnnouncement,
@@ -392,6 +395,61 @@ function builtinCommands(sources: ViewSources): BuiltinCommands {
     toggle() {
       const toggle = buttons().toggle;
       if (toggle !== null && held(toggle) === null) given.send({ type: toggle });
+    },
+  };
+}
+
+/** No buttons of the phone's. */
+const NO_BUTTONS = { chaos: false, toggle: null } as const;
+
+/** The commands a block of a layout gets of the view's `commands`: only
+ * those its entry says it gives (`gives`, `BlockEntry.commands`), each
+ * still as the login allows (a layout grants no right).
+ * - `none`: no commands at all;
+ * - `chaos` (the chaos button): chaos, and race control's buttons in its
+ *   place where the layout has them there (`controls` `chaos`, as the
+ *   chaos view);
+ * - `race_control` (race control's bar, the phone): every command, race
+ *   control's buttons where the layout has them in a block of their own
+ *   (`controls` `block`); elsewhere they are the frame's.
+ * Both are read anew at every access. */
+export function blockCommands(
+  commands: BuiltinCommands,
+  gives: () => BlockCommandKind,
+  controls: () => ViewEntry['controls'],
+): BuiltinCommands {
+  const may = (kind: Exclude<BlockCommandKind, 'none'>) => {
+    const given = gives();
+    return given === kind || given === 'race_control';
+  };
+  return {
+    get raceControl() {
+      const given = gives();
+      const place = given === 'chaos' ? 'chaos' : given === 'race_control' ? 'block' : null;
+      return place !== null && controls() === place ? commands.raceControl : null;
+    },
+    get buttons() {
+      if (!may('chaos')) return NO_BUTTONS;
+      const buttons = commands.buttons;
+      return may('race_control') ? buttons : { chaos: buttons.chaos, toggle: null };
+    },
+    get toggleHeld() {
+      return may('race_control') ? commands.toggleHeld : null;
+    },
+    get error() {
+      return may('chaos') ? commands.error : null;
+    },
+    get recovery() {
+      return may('chaos') && commands.recovery;
+    },
+    get lost() {
+      return commands.lost;
+    },
+    chaos() {
+      if (may('chaos')) commands.chaos();
+    },
+    toggle() {
+      if (may('race_control')) commands.toggle();
     },
   };
 }

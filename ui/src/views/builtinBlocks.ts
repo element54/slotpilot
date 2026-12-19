@@ -4,8 +4,11 @@
 // its props as getters over the block's interface, so it follows the
 // snapshot, the lanes, the log and the language as a view's child does.
 // Their entries, with names, sizes and settings, are in
-// lib/views/blockEntries.ts; a test holds the two to the same types. See docs/development/views.md, "Drawing a
-// layout".
+// lib/views/blockEntries.ts; a test holds the two to the same types. The
+// chaos button and the phone are the views of those names, filling their
+// field (`block`), with the commands their entries give
+// (`BuiltinBlockApi.commands`, `blockCommands`). See
+// docs/development/views.md, "Drawing a layout".
 
 import type { LogEntry } from '../lib/views/events';
 import type { BlockModuleOf } from '../lib/blockLayouts/hosting';
@@ -42,6 +45,9 @@ import TimeOfDayBlock from './blocks/TimeOfDayBlock.svelte';
 import TiresBlock from './blocks/TiresBlock.svelte';
 import TvFooter from './blocks/TvFooter.svelte';
 import TvHeader from './blocks/TvHeader.svelte';
+import RaceControlBlock from './blocks/RaceControlBlock.svelte';
+import ChaosView from './ChaosView.svelte';
+import PhoneView from './PhoneView.svelte';
 
 /** How the block `series` reads a series: from the service, without a
  * login. */
@@ -287,6 +293,49 @@ export function builtinBlocks(
           options: () => block.options,
           unit: () => block.unit,
           t: () => block.t,
+        }),
+      svelte,
+    ),
+    // The blocks of commands: what they give, as the login allows.
+    'chaos-button': svelteView(
+      ChaosView,
+      (block: BuiltinBlockApi) =>
+        getters({
+          snapshot: () => block.snapshot,
+          t: () => block.t,
+          replay: () => block.source !== 'live',
+          onchaos: () => block.commands.chaos,
+          // Race control's buttons in its place, where the layout has them
+          // there.
+          commands: () => block.commands.raceControl ?? undefined,
+          recovery: () => block.commands.recovery,
+          lost: () => block.commands.lost,
+          block: () => true,
+        }),
+      svelte,
+    ),
+    'race-control': svelteView(
+      RaceControlBlock,
+      (block: BuiltinBlockApi) => getters({ commands: () => block.commands.raceControl }),
+      svelte,
+    ),
+    phone: svelteView(
+      PhoneView,
+      (block: BuiltinBlockApi) =>
+        getters({
+          snapshot: () => block.snapshot,
+          lanes: () => block.lanes.shown as number[],
+          speed: () => block.speed,
+          t: () => block.t,
+          ghost: () => block.ghost,
+          buttons: () => block.commands.buttons,
+          toggleHeld: () => block.commands.toggleHeld,
+          error: () => block.commands.error,
+          onchaos: () => block.commands.chaos,
+          ontoggle: () => block.commands.toggle,
+          // The frame's lane choice, where the layout lets the driver pick.
+          onchangelanes: () => (block.lanes.canChoose ? block.lanes.choose : null),
+          block: () => true,
         }),
       svelte,
     ),

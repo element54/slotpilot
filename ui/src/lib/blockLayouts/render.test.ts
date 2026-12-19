@@ -104,6 +104,7 @@ describe('what a layout can do', () => {
   const entries: Record<string, BlockEntry> = {
     'chaos-button': entry('chaos-button', 'chaos'),
     'race-control': entry('race-control', 'race_control'),
+    phone: entry('phone', 'race_control'),
     clock: entry('clock', 'none'),
   };
   const lookup = (type: string) => entries[type] ?? null;
@@ -136,21 +137,61 @@ describe('what a layout can do', () => {
     );
   });
 
-  it("has race control's commands in a block of its own when it has a block of commands", () => {
-    expect(layoutCapabilities(only({ wide: withBlock('clock') }), lookup).controls).toBe('overlay');
-    expect(layoutCapabilities(only({ wide: withBlock('chaos-button') }), lookup).controls).toBe(
-      'block',
+  /** What `layoutCapabilities` says of a layout whose variants have the
+   * blocks given, one list per variant (wide, then tall). */
+  const withBlocks = (wideBlocks: string[], tallBlocks?: string[]) =>
+    layoutCapabilities(
+      only({
+        wide: wideBlocks.reduce((at, block) => withBlock(block, at), wide),
+        ...(tallBlocks && {
+          tall: tallBlocks.reduce((at, block) => withBlock(block, at), tall!),
+        }),
+      }),
+      lookup,
     );
-    expect(
-      layoutCapabilities(only({ wide, phone: withBlock('race-control', phone!) }), lookup).controls,
-    ).toBe('block');
+
+  it("has race control's buttons in a block of its own when every variant has that block", () => {
+    expect(withBlocks(['clock']).controls).toBe('overlay');
+    expect(withBlocks(['race-control']).controls).toBe('block');
+    expect(withBlocks(['race-control'], ['race-control']).controls).toBe('block');
+    // A variant without it would have none: they lie over the layout.
+    expect(withBlocks([], ['race-control']).controls).toBe('overlay');
+    // Before the phone's and the chaos button's.
+    expect(withBlocks(['race-control', 'phone', 'chaos-button']).controls).toBe('block');
   });
 
-  it('shows the ghost when it has a block of the ghost, in any variant', () => {
+  it('is the phone when every variant has the phone: its buttons, its lanes picked', () => {
+    const phoneLike = withBlocks(['phone'], ['phone', 'clock']);
+    expect(phoneLike).toMatchObject({
+      controls: 'phone',
+      laneChoice: 'pick',
+      lostConnection: 'during_run',
+      ghost: true,
+    });
+    expect(withBlocks(['phone', 'chaos-button']).controls).toBe('phone');
+    const some = withBlocks(['phone'], ['clock']);
+    expect(some).toMatchObject({ controls: 'overlay', laneChoice: 'link', lostConnection: 'none' });
+  });
+
+  it('is the chaos button when every variant has it, with no other block of commands', () => {
+    expect(withBlocks(['chaos-button'], ['chaos-button'])).toMatchObject({
+      controls: 'chaos',
+      lostConnection: 'always',
+      laneChoice: 'link',
+    });
+    expect(withBlocks(['chaos-button'], ['clock'])).toMatchObject({
+      controls: 'overlay',
+      lostConnection: 'none',
+    });
+    expect(withBlocks(['chaos-button', 'phone'])).toMatchObject({ lostConnection: 'always' });
+  });
+
+  it('shows the ghost when it has a block of the ghost or the phone, in any variant', () => {
     expect(layoutCapabilities(only({ wide }), lookup).ghost).toBe(false);
     expect(layoutCapabilities(only({ wide, tall: withBlock('ghost', tall!) }), lookup).ghost).toBe(
       true,
     );
+    expect(withBlocks(['clock'], ['phone']).ghost).toBe(true);
   });
 
   it('shows the start lights in its own block only when every variant has that block', () => {
@@ -168,5 +209,11 @@ describe('what a layout can do', () => {
     expect(layoutCapabilities(only({ wide: withBlock('club.wind') }), lookup)).toEqual(
       layoutCapabilities(only({ wide }), lookup),
     );
+    const none = () => null;
+    for (const type of ['race-control', 'phone', 'chaos-button']) {
+      expect(layoutCapabilities(only({ wide: withBlock(type) }), none), type).toEqual(
+        layoutCapabilities(only({ wide }), none),
+      );
+    }
   });
 });

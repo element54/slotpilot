@@ -184,7 +184,6 @@ describe('BlockContext', () => {
     expect(block.status).toBe(shown.status);
     expect(block.lanes).toBe(view.lanes);
     expect(block.look).toBe(view.look);
-    expect(block.commands).toBe(view.commands);
     expect(block).toMatchObject({
       source: 'live',
       preview: false,
@@ -194,6 +193,24 @@ describe('BlockContext', () => {
     });
     shown.language = 'de';
     expect(block.t('view.design.tv')).toBe(translate('de', 'view.design.tv'));
+  });
+
+  it('gives its block only the commands its entry gives, none unless given', () => {
+    const { shown, view } = setup();
+    shown.snapshot = { ...snapshot(0), state: 'running', start_lights: null } as Snapshot;
+    shown.role = 'admin';
+    expect(view.commands.buttons).toEqual({ chaos: true, toggle: 'pause' });
+    const bare = new BlockContext(view, blockSources(field(), []));
+    expect(bare.commands.buttons).toEqual({ chaos: false, toggle: null });
+    let gives: 'none' | 'chaos' | 'race_control' = 'chaos';
+    const chaos = new BlockContext(view, {
+      ...blockSources(field(), []),
+      commands: () => gives,
+      controls: () => 'chaos',
+    });
+    expect(chaos.commands.buttons).toEqual({ chaos: true, toggle: null });
+    gives = 'race_control';
+    expect(chaos.commands.buttons).toEqual({ chaos: true, toggle: 'pause' });
   });
 
   it('says what the display is logged in as', () => {

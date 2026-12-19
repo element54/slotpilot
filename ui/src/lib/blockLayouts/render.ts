@@ -24,6 +24,12 @@ export const PHONE_WIDTH = 600;
 const GHOST_BLOCK = 'ghost';
 /** The type of the block that shows the start lights. */
 const START_LIGHTS_BLOCK = 'start-lights';
+/** The block of race control's buttons. */
+export const RACE_CONTROL_BLOCK = 'race-control';
+/** The block of the phone view. */
+export const PHONE_BLOCK = 'phone';
+/** The block of the chaos button. */
+export const CHAOS_BUTTON_BLOCK = 'chaos-button';
 
 /** The variant `layout` shows on a screen of `area`, by its shape: `wide`
  * when it is at least as wide as high, otherwise `phone` under
@@ -75,44 +81,60 @@ export function cellStyle(block: PlacedBlock): string {
 
 /** What a layout can do as a race view: the fields of a view's entry in
  * the directory (`ViewEntry`) that say so. `controls` may be `block`: race
- * control's commands are in a block of the layout, not over it. */
+ * control's buttons are in a block of the layout, not over it. */
 export type LayoutCapabilities = Omit<
   ViewEntry,
   'id' | 'aliases' | 'kind' | 'names' | 'group' | 'icon' | 'settings' | 'layout' | 'layoutPackage'
 >;
 
-/** What `layout` can do: what the TV big screen can, but with race
- * control's commands in a block of its own (`controls: 'block'`, no
- * overlay) when a variant has a block that gives commands, the ghost
- * when a variant has the ghost's block, and the start lights in a block
- * of its own (`startLights: 'block'`, not the frame's over it) when every
- * variant has the block of the start lights. `entryOf` finds a block's entry
- * (`blockEntry`); a type there is none of counts as no block. */
+/** What `layout` can do: what the TV big screen can, but
+ * - race control's buttons in a block of its own (`controls: 'block'`, no
+ *   overlay) when every variant has the block `race-control`;
+ * - else, when every variant has the phone, what the phone view does: the
+ *   phone's own buttons (`controls: 'phone'`), its lanes picked on the
+ *   display and a warning of a lost connection during a run;
+ * - else, when every variant has the chaos button, what the chaos view
+ *   does: race control's buttons in its place (`controls: 'chaos'`, no
+ *   overlay, no keys);
+ * - a warning of a lost connection always when every variant has the chaos
+ *   button;
+ * - the ghost when a variant has the ghost's block or the phone;
+ * - the start lights in a block of its own (`startLights: 'block'`, not
+ *   the frame's over it) when every variant has the block of the start
+ *   lights.
+ * Only blocks in every variant count for the commands: a variant without
+ * them would otherwise leave race control without its buttons.
+ * `entryOf` finds a block's entry (`blockEntry`); a type there is none of
+ * counts as no block. */
 export function layoutCapabilities(
   layout: LayoutFile,
   entryOf: (type: string) => BlockEntry | null = blockEntry,
 ): LayoutCapabilities {
   const variants = presentVariants(layout);
   const blocks = variants.flatMap(({ variant }) => variant.blocks);
-  const ownLights = variants.every(({ variant }) =>
-    variant.blocks.some((block) => block.block === START_LIGHTS_BLOCK),
-  );
-  const commands = blocks.some((block) => (entryOf(block.block)?.commands ?? 'none') !== 'none');
+  const inAll = (type: string) =>
+    variants.every(({ variant }) => variant.blocks.some((block) => block.block === type));
+  const known = (type: string) => entryOf(type) !== null;
+  const anyHas = (type: string) => known(type) && blocks.some((block) => block.block === type);
+  const everyHas = (type: string) => known(type) && inAll(type);
+  const ownBar = everyHas(RACE_CONTROL_BLOCK);
+  const phone = everyHas(PHONE_BLOCK);
+  const chaos = everyHas(CHAOS_BUTTON_BLOCK);
   return {
     shape: 'wide',
     lanes: true,
     rotation: true,
-    ghost: blocks.some((block) => block.block === GHOST_BLOCK),
+    ghost: blocks.some((block) => block.block === GHOST_BLOCK) || anyHas(PHONE_BLOCK),
     rain: true,
     slideshow: true,
     trackLogo: true,
     resultLook: 'standard',
     covered: true,
-    lostConnection: 'none',
-    laneChoice: 'link',
-    controls: commands ? 'block' : 'overlay',
+    lostConnection: chaos ? 'always' : phone ? 'during_run' : 'none',
+    laneChoice: phone ? 'pick' : 'link',
+    controls: ownBar ? 'block' : phone ? 'phone' : chaos ? 'chaos' : 'overlay',
     arming: false,
-    startLights: ownLights ? 'block' : 'frame',
+    startLights: inAll(START_LIGHTS_BLOCK) ? 'block' : 'frame',
     hint: null,
   };
 }

@@ -426,6 +426,7 @@ Every design reads the theme's fonts, the leader's colour and the page backgroun
   - for race control its command buttons take the button's place while nothing runs (see [Race control's command buttons](#race-controls-command-buttons));
   - it opens with a screen to arm it and warns of a lost connection with tone and vibration (see [The warning of a lost connection](#the-warning-of-a-lost-connection));
   - it has no lanes, race sounds (announcements, signal tones, start light tones), start lights or winner screen, so the chooser hides those settings for it (`showsLanes` in `route.ts`);
+  - the same component is the block `chaos-button` of a layout (`block`: it fills its field), as `PhoneView.svelte` is the block `phone` ([views.md](views.md#the-blocks-of-commands));
   - the screen stays on (`ui/src/lib/keepAwake.ts`): through the Screen Wake Lock where the browser offers one (HTTPS or localhost only), else with a silent looping video (`ui/public/keep-awake.webm` and `keep-awake.mp4`).
 
 ### The warning of a lost connection
@@ -501,7 +502,7 @@ The arrow keys left/right and swipes step through the designs in a circle (`step
 
 ## Race control's command buttons
 
-Race control starts, pauses, resumes and ends runs with the same buttons on the race page, over the race views and on the chaos button's screen.
+Race control starts, pauses, resumes and ends runs with the same buttons on the race page, over the race views, on the chaos button's screen and in a block of a layout of one's own.
 
 `ui/src/RaceCommands.svelte` (which commands, what holds them back, the question before ending or discarding: `ui/src/lib/raceControl.ts` on `commands.ts`) stands in three places:
 
@@ -513,12 +514,13 @@ Race control starts, pauses, resumes and ends runs with the same buttons on the 
 - **`chaos`:** it takes the chaos button's place (`ui/src/views/ChaosCommands.svelte`, one button below the other, two columns on a phone on its side) while nothing runs.
   - Not during a run or any countdown, nor while a chaos switch is on (`showsRaceCommands`).
   - There everything, also the link to a run to recover, is locked for 3 seconds whenever it appears, so that hasty taps on chaos do not hit e.g. resume (`lockCommands` in `ui/src/lib/views/chaos.ts`; the component is made anew each time, so no snapshot begins the lock again).
+- **Layouts of one's own:** a layout with the block `race-control` in every variant has the buttons in that block (`RaceControlBlock.svelte`), at any time while race control is logged in, also during a run, and never over the layout; one with the phone or the chaos button in every variant has them as those views do; any other layout has them over it as the TV big screen. The blocks give commands only as the login allows ([views.md](views.md#the-blocks-of-commands)).
 
 In the views it says beside the buttons what the race page says in notices (why a start is held back, a command refused).
 
 While a run waits to be recovered, it links to the race page instead of offering a start, which would throw that run away.
 
-Race control's shortcuts Enter, space and Escape work in the views too, also during a run (`keyCommand`), but not on `chaos`; while a display still asks about its sound only a pause does.
+Race control's shortcuts Enter, space and Escape work in the views too, also during a run (`keyCommand`), but not on `chaos` nor on a layout that has race control's buttons in place of its chaos button; while a display still asks about its sound only a pause does.
 
 ### Keys on the race page
 

@@ -1,7 +1,7 @@
 // Race control's commands on the race views, so that one screen is enough
-// for a race: the buttons while the race does not run, the shortcuts
-// always, except on the chaos button. Displays without a login as race
-// control have neither.
+// for a race: the buttons while the race does not run (in a block of their
+// own on a layout at any time), the shortcuts always, except on the chaos
+// button. Displays without a login as race control have neither.
 
 import type { Role } from '../api';
 import { can } from '../permissions';
@@ -16,10 +16,12 @@ import { viewEntry, type ViewId } from './directory';
  * runs, nor over the phone's own buttons to pause and resume (`controls`
  * `phone` in the directory). On the chaos button (`chaos`) they take the
  * place of the button, so it stays also during a countdown, and while a
- * chaos switch is on. */
+ * chaos switch is on. A layout with a block of their own (`block`) has
+ * them there at any time, as the race page has them: they cover nothing. */
 export function showsRaceCommands(view: ViewId, snapshot: Snapshot, role: Role | null): boolean {
   if (!can(role, 'control_race')) return false;
   const controls = viewEntry(view)?.controls;
+  if (controls === 'block') return true;
   const countingDown = isCountingDown(snapshot.start_lights ?? null);
   if (controls === 'chaos' && (countingDown || snapshot.chaos_switches.length > 0)) return false;
   if (controls === 'phone' && phoneButtons(snapshot.state, role, countingDown).toggle !== null) {

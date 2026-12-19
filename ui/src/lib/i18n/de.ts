@@ -1860,6 +1860,15 @@ const de = {
   'blocks.ticker.count': 'Rennereignisse',
   'blocks.ticker.move': 'Laufen lassen, wenn zu breit',
   'blocks.ticker.none': 'Noch keine Rennereignisse.',
+  'blocks.chaos_button.title': 'Chaos-Taster',
+  'blocks.chaos_button.note':
+    'Der Chaos-Taster: Chaos darf jeder auslösen; für die Rennleitung stehen ihre Knöpfe an seiner Stelle, solange nichts läuft.',
+  'blocks.race_control.title': 'Knöpfe der Rennleitung',
+  'blocks.race_control.note':
+    'Starten, pausieren, fortsetzen und beenden wie auf der Rennseite; nur mit Anmeldung als Rennleitung zu sehen.',
+  'blocks.phone.title': 'Handy',
+  'blocks.phone.note':
+    'Die Handy-Ansicht: eine Karte je Spur, Chaos für alle, Pause und Weiter mit Anmeldung als Rennleitung.',
   'layout_editor.copy_name': '{name} (Kopie)',
   'layout_editor.canvas.block': '{name}: Spalte {column}, Zeile {row}, {columns} × {rows} Zellen',
   'layout_editor.group.grid': 'Raster',

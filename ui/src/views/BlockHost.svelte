@@ -7,7 +7,8 @@
   // block lays itself out as a child of the view's old root, as before. A
   // block that fails to mount, or that there is none of, leaves its field
   // empty; an administrator sees a small hint at a missing one. The image
-  // the layout gives the block is served from the package's files.
+  // the layout gives the block is served from the package's files. A block
+  // gets only the commands its entry gives (`blockCommands`).
   import { untrack } from 'svelte';
   import Puzzle from '@lucide/svelte/icons/puzzle';
   import {
@@ -22,6 +23,7 @@
   import { BlockContext } from '../lib/views/blockContext.svelte';
   import type { BlockEntry } from '../lib/views/blockEntries';
   import type { ViewArea } from '../lib/views/viewApi';
+  import type { ViewEntry } from '../lib/views/directory';
   import type { BuiltinViewApi } from '../lib/views/viewContext.svelte';
 
   let {
@@ -32,6 +34,7 @@
     module,
     entry,
     files,
+    controls,
   }: {
     view: BuiltinViewApi;
     cell: LayoutCell;
@@ -44,6 +47,8 @@
     entry: BlockEntry | null;
     /** Where the files of the layout's package are served, by path. */
     files: LayoutFiles;
+    /** Where the view has race control's buttons (`ViewEntry.controls`). */
+    controls: ViewEntry['controls'];
   } = $props();
 
   let field: HTMLElement | undefined = $state();
@@ -62,6 +67,9 @@
         settings: () => entry?.settings ?? [],
         options: () => cell.block.settings ?? {},
         image: () => blockImage(cell.block, files),
+        // Only the commands the block gives, as the login allows.
+        commands: () => entry?.commands ?? 'none',
+        controls: () => controls,
       }),
   );
 
