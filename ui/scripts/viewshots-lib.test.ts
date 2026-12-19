@@ -299,14 +299,14 @@ describe('the scripts that take pictures', () => {
         expect(source, file).not.toMatch(new RegExp(`/view/${name}\\b`));
       }
       // A view's address starts with `/view/` only where it is built from
-      // its id (`viewPath`), or from the id the service gave the seeded
-      // layout.
+      // its id (`viewPath`), or from the id of a package, encoded: one the
+      // service gave a seeded layout, or a plugin's.
       const written = source.match(/[`'"]\/view\/[^`'"]*/g) ?? [];
       expect(written, file).toEqual(
         written.filter(
           (path) =>
             path.startsWith('`/view/${builtinViewId(') ||
-            path.startsWith('`/view/${encodeURIComponent(layoutId)'),
+            path.startsWith('`/view/${encodeURIComponent('),
         ),
       );
     }

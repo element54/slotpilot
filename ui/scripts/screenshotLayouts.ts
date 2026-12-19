@@ -143,3 +143,20 @@ export const missingBlockLayout: LayoutFile = {
     ),
   },
 };
+
+/** The type of the block of the example plugin, `examples/plugins/board-view`,
+ * which the script installs for the pictures of plugins. */
+export const examplePluginBlock = 'board-view.news';
+
+/** A layout with the block of the example plugin, the latest race event,
+ * along the bottom, below the standings, the race clock and the laps. */
+export const pluginBlockLayout: LayoutFile = {
+  variants: {
+    wide: grid(12, 8, [
+      { block: 'standings', x: 0, y: 0, w: 8, h: 7 },
+      { block: 'clock', x: 8, y: 0, w: 4, h: 4 },
+      { block: 'laps', x: 8, y: 4, w: 4, h: 3 },
+      { block: examplePluginBlock, x: 0, y: 7, w: 12, h: 1 },
+    ]),
+  },
+};

@@ -1,6 +1,6 @@
 # Plugin format
 
-A plugin is an extension package of the kind `plugin`: a folder with a manifest, `extension.json`, and its files. It brings race views and blocks of its own, written in JavaScript that the browser loads, and settings of its own. A plugin view stands in the view chooser beside those that come with SlotPilot; a plugin block can be placed in a layout like the clock or the standings (see [Own race views](../race-control/own-layouts.md)). This page describes what the folder and the manifest may hold, so that you can write a plugin or check one you were given.
+A plugin is an extension package of the kind `plugin`: a folder with a manifest, `extension.json`, and its files. It brings race views and blocks of its own, written in JavaScript that the browser loads, and settings of its own. A plugin view stands in the view chooser beside those that come with SlotPilot; a plugin block can be placed in a layout like the clock or the standings (see [Own race views](../race-control/own-layouts.md)). This page describes what the folder and the manifest may hold, so that you can check a plugin you were given or look up a rule; [Writing plugins](writing-plugins.md) shows how to write one.
 
 A plugin is put on an installation the same way as a theme or a layout: uploaded as a ZIP file on the **Extensions** page, or its folder copied into `extensions` in the data folder. A new plugin starts switched off; an administrator switches it on, fills in its settings and reads its log on the **Plugins** tab (see [Plugins](../operations/plugins.md)).
 
@@ -18,7 +18,7 @@ A plugin shows: its views and blocks get the same live data of the race, the sam
 - secret settings, such as a password or a key (`secret`),
 - rights beyond reading (`role`: `race_control`, `admin`).
 
-A plugin that asks for any of these is refused with the reason `feature_missing`, with the value that asks for it. Until then, a program of your own can talk to SlotPilot over the [API](api.md) with an API token.
+A plugin that asks for any of these is refused with the reason `feature_missing`, with the value that asks for it. Until then, connections to other programs and devices go through a program of your own, which talks to SlotPilot over the [API](api.md) with an [API token](../operations/users-and-tokens.md#api-tokens) (see [Writing plugins](writing-plugins.md#what-a-plugin-can-do-and-what-not-yet)).
 
 ## The folder
 
@@ -142,17 +142,7 @@ When a module cannot be loaded, has no `mount`, takes longer than 5 seconds to l
 
 ### Writing the modules
 
-Two things help with writing a plugin's modules:
-
-- **The type file.** Every SlotPilot serves the TypeScript types of what a view and a block are given, and of the race data they read, at `/slotpilot-plugin.d.ts` (for example `http://192.168.1.20:8080/slotpilot-plugin.d.ts`): the file of its own version. Save it beside your plugin's folder, not in it (a plugin may not hold `.ts` files). An editor that knows TypeScript then completes and checks your JavaScript: start each module with `// @ts-check`, name the types in a comment, `/** @import { ViewApi, ViewHandle } from 'slotpilot-plugin' */`, and add a `jsconfig.json` beside the type file that maps that name to it:
-
-  ```json
-  { "compilerOptions": { "checkJs": true, "module": "esnext", "moduleResolution": "bundler",
-                         "paths": { "slotpilot-plugin": ["./slotpilot-plugin.d.ts"] } } }
-  ```
-
-  Nothing of this reaches the browser: the comment is no import. `tsc -p jsconfig.json --noEmit` checks every module at once.
-- **An example.** [`examples/plugins/board-view`](https://github.com/element54/slotpilot/tree/main/examples/plugins/board-view) in SlotPilot's repository is a plugin with a view, a lap board, and a block with the latest race event. It uses its settings, the live race, the race events and the theme's colours, loads a stylesheet of its own and takes away all it added when it is taken down. Zip its folder and upload it to try it. The `jsconfig.json` beside it does the same for the type file in the repository.
+[Writing plugins](writing-plugins.md) shows how to write the modules of a view and a block, step by step along an example: the type file that lets an editor check them, the race, the settings, the race events, the theme's colours, cleaning up, what a plugin may not do and how to find a mistake. The example, [`examples/plugins/board-view`](https://github.com/element54/slotpilot/tree/main/examples/plugins/board-view) in SlotPilot's repository, can be zipped and uploaded as it is.
 
 ## Settings
 

@@ -94,14 +94,14 @@ SlotPilot 0.1.0 and earlier have no themes. In later versions, a race view's lin
 
 ## Themes and backups
 
-Since themes came, after SlotPilot 0.1.0, a backup holds the `extensions` folder of the data folder with your own themes, certificate designs and layouts (see [What a backup holds](backup-and-restore.md#what-a-backup-holds)).
+Since themes came, after SlotPilot 0.1.0, a backup holds the `extensions` folder of the data folder with your own themes, certificate designs, layouts and plugins (see [What a backup holds](backup-and-restore.md#what-a-backup-holds)).
 
 - **A backup made by SlotPilot 0.1.0 or earlier** holds no extensions: restoring it removes the extensions there are.
 - **Going back** to 0.1.0 or earlier: that version does not know themes and ignores them. The folder `extensions` stays in the data folder unused, and every page shows that version's look; the themes are there again when you update once more.
 - **Presets in a newer backup**: restored into 0.1.0 or earlier, every preset saved since the update opens there as the TV big screen, because that version does not know the new names of the race views (see [Links and presets from older versions](#links-and-presets-from-older-versions)).
-- **Restoring there**: if you have themes, certificate designs or layouts of your own or other packages, that version cannot restore a newer backup. It refuses it with "This file is not a usable SlotPilot backup." ([`invalid_backup`](../reference/errors.md#invalid_backup)). Restore the backup you made before the update instead.
+- **Restoring there**: if you have themes, certificate designs, layouts or plugins of your own or other packages, that version cannot restore a newer backup. It refuses it with "This file is not a usable SlotPilot backup." ([`invalid_backup`](../reference/errors.md#invalid_backup)). Restore the backup you made before the update instead.
 
-> **Tip:** To keep the data entered since the update, first export your themes, certificate designs, layouts and other packages, delete them on the **Extensions** page and make a new backup. That version can restore this one.
+> **Tip:** To keep the data entered since the update, first export your themes, certificate designs, layouts, plugins and other packages, delete them on the **Extensions** page and make a new backup. That version can restore this one.
 
 ## Own race views
 
@@ -115,6 +115,21 @@ Older versions:
 
 - **Going back** to 0.1.0 or earlier: that version does not know layouts. Their folders stay in `extensions` unused, and they are there again when you update once more. A link or QR code to a layout opens the page **Set up a display** there, and a preset that shows a layout opens as the TV big screen.
 - **Restoring there**: a newer backup with layouts that version refuses, as one with themes (see [Themes and backups](#themes-and-backups)).
+
+## Plugins
+
+After SlotPilot 0.1.0, plugins can bring race views and blocks for layouts of their own (see [Plugins](plugins.md)). You don't need to do anything:
+
+- **What the update brings**: the **Plugins** tab on the **Extensions** page, the group **Plugins** on **Set up a display**, and the blocks of plugins in the palette of the layout editor. SlotPilot comes with no plugin: nothing changes until an administrator installs one.
+- **The rules**: a plugin comes in switched off, and SlotPilot asks before it is switched on, since its code runs in the browsers of the displays with the login of whoever looks at them; install only plugins you trust. A plugin is made for one version of SlotPilot's interface for plugins (`"api": 1`) and loads only on a SlotPilot of that version. Updates that only add to the interface keep the version, so plugins keep working; an update that raises it says so here, and a plugin made for the old version is then listed with its problem until its author brings out a new one (see [Versions](../reference/writing-plugins.md#versions)).
+- **In this version** plugins only show: connections to other programs, commands and race formats of their own come later (see [What a plugin is](plugins.md#what-a-plugin-is)).
+- **The pages** of SlotPilot now let in scripts, images, fonts and connections only from SlotPilot itself, which keeps a plugin from loading anything from the internet. Race views can still be shown in a frame of another page (see [Other programs and web pages](network.md#other-programs-and-web-pages)).
+- **Backups** hold your plugins, their settings and which of them are switched on (see [What a backup holds](backup-and-restore.md#what-a-backup-holds)). Restoring a backup made by SlotPilot 0.1.0 or earlier removes them.
+
+Older versions:
+
+- **Going back** to 0.1.0 or earlier: that version does not know plugins. Their folders stay in `extensions` unused, and they are there again when you update once more. A link or QR code to a plugin's race view opens the page **Set up a display** there, and a preset that shows one opens as the TV big screen.
+- **Restoring there**: a newer backup with plugins that version refuses, as one with themes (see [Themes and backups](#themes-and-backups)).
 
 ## Printouts and certificates
 

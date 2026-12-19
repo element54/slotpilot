@@ -55,7 +55,7 @@ Administrators manage themes and other extensions under **Admin** → **Extensio
 - **Other packages**, only when there are some (see [Other packages](#other-packages));
 - a tab per kind of extension this version loads: **Themes** (`/extensions/themes`, below), **Certificates** (`/extensions/certificates`, see [Certificate designs](certificate-designs.md)), **Layouts** (`/extensions/layouts`, see [Layouts](#layouts)) and **Plugins** (`/extensions/plugins`, see [Plugins](plugins.md)).
 
-![The Extensions page: the Upload package button, the other packages (a plugin this version does not load and a folder without a manifest), and the Themes tab, beside the Certificates tab, with the theme per area, the previews of the display and the interface, and the list of themes, one of them with a problem.](../images/operations/extensions.png)
+![The Extensions page: the Upload package button, the other packages (a folder without a manifest), and the Themes tab, beside the Certificates tab, with the theme per area, the previews of the display and the interface, and the list of themes, one of them with a problem.](../images/operations/extensions.png)
 
 ## Choosing a theme
 
@@ -136,7 +136,7 @@ The themes that come with SlotPilot cannot be replaced by an upload: their ids b
 
 The **Layouts** tab lists the race views of your own: layouts, made of blocks on a grid. How to make, edit and use one is described in [Own race views](../race-control/own-layouts.md). A layout that is on is offered as a race view in the view chooser and the menu, under **Own layouts**.
 
-![The Layouts tab of the Extensions page: four layouts with their sketches, one with a problem, one switched off and one whose block of a plugin is missing, drawn as a dashed outline; below the list the preview of the layout Club night with a sketch of each of its three variants and the race view at the scene Racing, and the views to copy.](../images/operations/extensions-layouts.png)
+![The Layouts tab of the Extensions page: four layouts with their sketches, one with a problem, one switched off and one whose block of a plugin is missing, drawn as a dashed outline; below the list the preview of the layout Club night with a sketch of each of its three variants and the race view at the scene Racing, and the seven race views to copy.](../images/operations/extensions-layouts.png)
 
 Each layout in the list shows:
 

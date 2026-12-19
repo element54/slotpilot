@@ -2,7 +2,7 @@
 
 In short: a plugin adds race views and blocks for layouts to SlotPilot. Upload it as a ZIP file under **Admin** → **Extensions**, read what it brings, and switch it on on the **Plugins** tab. **Only install plugins you trust.**
 
-This page shows how to install a plugin, switch it on, fill in its settings, read its log and remove it again. What a plugin may hold, for those who write one, is in [Plugin format](../reference/plugin-format.md).
+This page shows how to install a plugin, switch it on, fill in its settings, read its log and remove it again. For those who write one: [Writing plugins](../reference/writing-plugins.md) shows how, along an example, and [Plugin format](../reference/plugin-format.md) lists what a plugin may hold.
 
 ## What a plugin is
 
@@ -12,7 +12,15 @@ A plugin is an extension package of the kind `plugin`, made by someone outside S
 - **blocks**: small parts you place in a layout of your own beside the clock or the standings (see [Own race views](../race-control/own-layouts.md));
 - **settings**: values the plugin asks for, such as the name of your club.
 
-In this version, a plugin brings things to look at, nothing more: code that runs in the SlotPilot service and reacts to the race, race formats of its own and requests to other devices come in a later version. Until then, a program of your own can talk to SlotPilot over the [API](../reference/api.md) with an API token.
+![A plugin's race view on a display: the lap board of the example plugin during a race, with the club's name, the race clock, a row per lane and the latest race event.](../images/operations/plugin-board-view.png)
+
+In this version, a plugin brings things to look at, nothing more. These come in a later version:
+
+- connections to other programs and devices, such as a message to a webhook or a chat service when the race is over, lights of a home automation system, or an LED strip of WLED in the colours of the race;
+- commands, such as pausing the race or calling chaos;
+- race formats of their own.
+
+Until then, such a connection is a program of its own, which talks to SlotPilot over the [API](../reference/api.md) and logs in with an [API token](users-and-tokens.md#api-tokens) (see [What a plugin can do, and what not yet](../reference/writing-plugins.md#what-a-plugin-can-do-and-what-not-yet)).
 
 ## Trust
 
@@ -24,7 +32,7 @@ So install only plugins from people you trust, and only as many as you need. Slo
 
 1. Open **Admin** → **Extensions** and click **Upload package …** above the tabs, or **Upload plugin …** on the **Plugins** tab. Choose the plugin's ZIP file.
 2. SlotPilot checks the plugin. A plugin with a problem, or one that asks for something this version cannot do, is refused with the reason.
-3. The **Plugins** tab opens and SlotPilot asks whether to switch the plugin on (see below). Click **Cancel** to keep it off for now.
+3. The **Plugins** tab opens and SlotPilot asks whether to switch the plugin on (see [Switching a plugin on and off](#switching-a-plugin-on-and-off)). Click **Cancel** to keep it off for now.
 
 If a package with the same id is there already, SlotPilot asks before it replaces it. A plugin you replace keeps its settings and stays on or off as it was: a plugin that is on runs its new code at once.
 
@@ -43,6 +51,8 @@ The list shows every plugin:
 - **State**: for a plugin with a problem, what is wrong and in which file or value. Such a plugin cannot be switched on until it is fixed;
 - the buttons: its settings, its log, export and delete.
 
+![The Plugins tab of the Extensions page: three plugins, the example plugin Board view switched on with a view and a block, Pit timer switched on with a view, and Lap board with a problem, which cannot be switched on; below the list the settings of Board view with the club's name filled in.](../images/operations/plugins.png)
+
 ## Switching a plugin on and off
 
 Click the switch under **On**. Before a plugin is switched on, SlotPilot asks, and shows:
@@ -50,6 +60,8 @@ Click the switch under **On**. Before a plugin is switched on, SlotPilot asks, a
 - its name and version;
 - the race views and the blocks for layouts it brings;
 - the warning that its code runs with the login of whoever looks at it (see [Trust](#trust)).
+
+![The question before a plugin is switched on: Switch on "Board view"?, its version, the race view Lap board and the block Latest event it brings, the warning about its code, and the buttons Cancel and Switch on.](../images/operations/plugin-switch-on.png)
 
 Click **Switch on** to let it run. Its views then appear in the view chooser and the menu, and its blocks in the layout editor; displays that are open take them up within moments.
 
@@ -67,6 +79,8 @@ The log button of a row opens the plugin's log below the list. It shows, with th
 
 - when the plugin was uploaded, switched on or off and its settings changed;
 - errors of its code: when a view or block of the plugin fails on a page where an administrator is signed in, the error is written here, with the file and the line in the plugin where it happened.
+
+![The log of the plugin Pit timer below the list of plugins: the lines of its upload and of its switching on, and an error of its view with the file and the line in the plugin where it happened.](../images/operations/plugin-log.png)
 
 New lines come every two seconds while the log is open. The log starts empty whenever SlotPilot starts and keeps the last 1000 lines. If a view or block of a plugin stays empty on a display, open that display while signed in as an administrator, then look at the log: the error is a good thing to send to whoever wrote the plugin.
 

@@ -36,6 +36,7 @@
 
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -71,6 +72,7 @@ import {
   exampleImages,
   exampleLayout,
   missingBlockLayout,
+  pluginBlockLayout,
   type LayoutFile,
 } from './screenshotLayouts.ts';
 
@@ -694,7 +696,15 @@ async function tour(browser: Browser, base: string, camera: Camera, dataDir: str
 
   const watch = new RaceWatch(base);
   try {
-    await racing(browser, base, camera, { api, page, watch, driverIds, carIds, team: team.id });
+    await racing(browser, base, camera, {
+      api,
+      page,
+      dataDir,
+      watch,
+      driverIds,
+      carIds,
+      team: team.id,
+    });
   } finally {
     watch.close();
   }
@@ -705,6 +715,8 @@ async function tour(browser: Browser, base: string, camera: Camera, dataDir: str
 interface Seeded {
   api: APIRequestContext;
   page: Page;
+  /** The service's data folder, for packages copied in by hand. */
+  dataDir: string;
   watch: RaceWatch;
   driverIds: number[];
   carIds: number[];
@@ -1166,7 +1178,7 @@ async function endurance(
   camera: Camera,
   seeded: Seeded,
 ): Promise<number> {
-  const { api, watch } = seeded;
+  const { api, watch, dataDir } = seeded;
   const fuel = (await defaultProfile(api)).fuel as Record<string, unknown>;
   const race = await newRaceProfile(api, {
     name: 'Endurance',
@@ -1177,6 +1189,11 @@ async function endurance(
   // The club's own race view, made of blocks, for the handbook's page of
   // layouts; gone again after the race (`layoutPages` makes it anew).
   const layoutId = await makeLayout(api, 'Club night', exampleLayout, exampleImages);
+  // The example plugin, switched on, with its view and a layout with its
+  // block, for the handbook's pages of plugins; gone again after the race
+  // (`pluginPages` uploads it anew).
+  await installExamplePlugin(api, dataDir);
+  const pluginLayoutId = await makeLayout(api, 'Plugin example', pluginBlockLayout);
   const wide = { width: 1600, height: 900 };
   const displays = [
     await openDisplay(browser, base, `${viewPath('sport')}?mode=light`, wide),
@@ -1220,6 +1237,23 @@ async function endurance(
     );
     designs.push({ file: `race-control/own-layout-${mode}.png`, display });
   }
+  const pluginView = await openDisplay(
+    browser,
+    base,
+    `/view/${encodeURIComponent(examplePlugin)}?mode=dark`,
+    designSize,
+  );
+  designs.push({ file: 'operations/plugin-board-view.png', display: pluginView });
+  designs.push({
+    file: 'operations/plugin-news-block.png',
+    display: await openDisplay(
+      browser,
+      base,
+      `/view/${encodeURIComponent(pluginLayoutId)}?mode=light`,
+      designSize,
+      { colorScheme: 'light' },
+    ),
+  });
   // The TV big screen and the sports gauges in each built-in theme, light
   // and dark, chosen by the link as for one display; opened only if wanted.
   for (const theme of builtinThemes) {
@@ -1275,6 +1309,12 @@ async function endurance(
             around: ['.view-head .title', '.cards > :nth-child(1)'],
           });
         }
+        // The example plugin's lap board, whole, in the cards' shape.
+        await camera.intro(pluginView.page, 'plugins', {
+          window: { width: 1280, height: 800 },
+          around: ['.board-view'],
+          pad: 0,
+        });
       }
     },
   });
@@ -1285,8 +1325,10 @@ async function endurance(
   ]) {
     await display.context.close();
   }
-  const deleted = await api.delete(`/api/extensions/${layoutId}`);
-  if (!deleted.ok()) fail(`DELETE /api/extensions/${layoutId}: ${deleted.status()}`);
+  for (const id of [layoutId, pluginLayoutId, examplePlugin]) {
+    const deleted = await api.delete(`/api/extensions/${id}`);
+    if (!deleted.ok()) fail(`DELETE /api/extensions/${id}: ${deleted.status()}`);
+  }
   await backToSetup(api, watch);
   if (shots.length === 3) {
     const [light, dark, phone] = shots.map(
@@ -1669,6 +1711,7 @@ async function adminPages(camera: Camera, api: APIRequestContext, page: Page, da
   await extensionsPage(camera, api, page, dataDir);
   await certificateDesigns(camera, api, page, dataDir);
   await layoutPages(camera, api, page, dataDir);
+  await pluginPages(camera, api, page, dataDir);
 
   await open(page, '/browser-settings');
   await camera.shot(page, 'operations/browser-settings.png', 'Browser settings page');
@@ -2128,23 +2171,11 @@ const poster = (from: string, to: string, title: string, line: string) =>
 <text x="800" y="490" text-anchor="middle" font-family="sans-serif" font-size="56" fill="#fff" fill-opacity="0.85">${line}</text>
 </svg>`;
 
-/** A package copied in by hand of a kind this version does not load, a
- * plugin, which the Extensions page lists under its other packages. */
-const pluginByHand = 'lap-board';
-const pluginManifest = JSON.stringify({
-  format: 'slotpilot.extension',
-  api: 1,
-  kind: 'plugin',
-  id: pluginByHand,
-  name: 'Lap board',
-  version: '0.3.0',
-});
-
 /** The Extensions page as a club might see it after a while: a copy of a
  * built-in theme chosen for the display, a theme copied in by hand with a
- * problem, and two other packages copied in by hand, a plugin this version
- * does not load and a folder without a manifest. All are gone afterwards
- * and both areas show the standard look again. */
+ * problem, and a folder without a manifest, which the page lists under its
+ * other packages. All are gone afterwards and both areas show the standard
+ * look again. */
 async function extensionsPage(camera: Camera, api: APIRequestContext, page: Page, dataDir: string) {
   const theme = await call<{ id: string }>(api, 'POST', '/api/themes', {
     name: 'Club colours',
@@ -2152,7 +2183,6 @@ async function extensionsPage(camera: Camera, api: APIRequestContext, page: Page
   });
   await call(api, 'PUT', '/api/settings/appearance', { display: theme.id, interface: null });
   const byHand = {
-    [`${pluginByHand}/extension.json`]: pluginManifest,
     'old-stuff/notes.txt': 'notes\n',
     'club-broken/extension.json': JSON.stringify({
       format: 'slotpilot.extension',
@@ -2187,7 +2217,7 @@ async function extensionsPage(camera: Camera, api: APIRequestContext, page: Page
     { ...wide, height },
   );
   await themeEditor(camera, api, page, theme.id);
-  for (const id of [theme.id, pluginByHand, 'old-stuff', 'club-broken']) {
+  for (const id of [theme.id, 'old-stuff', 'club-broken']) {
     const deleted = await api.delete(`/api/extensions/${id}`);
     if (!deleted.ok()) fail(`DELETE /api/extensions/${id}: ${deleted.status()}`);
   }
@@ -2284,8 +2314,7 @@ async function sampleCertificateDesign(api: APIRequestContext): Promise<string> 
 }
 
 /** The certificates tab of the Extensions page: the sample design chosen
- * for certificates, beside a package of a kind this version does not load
- * and a design with a problem, with the preview of the sample design; then
+ * for certificates, beside a design with a problem, with the preview of the sample design; then
  * the editor on the sample design and the certificates of a race in it.
  * With the logo for printouts, which the design's logo field shows. */
 async function certificateDesigns(
@@ -2299,7 +2328,6 @@ async function certificateDesigns(
   const id = await sampleCertificateDesign(api);
   await call(api, 'PUT', '/api/settings/certificates', { design: id });
   const byHand = {
-    [`${pluginByHand}/extension.json`]: pluginManifest,
     'winter-cup/extension.json': JSON.stringify({
       format: 'slotpilot.extension',
       api: 1,
@@ -2347,7 +2375,7 @@ async function certificateDesigns(
     'race-control/certificates-own.png',
     'the certificates of a race in a design of the club’s own, across, chosen beside the built-in ones',
   );
-  for (const each of [id, pluginByHand, 'winter-cup']) {
+  for (const each of [id, 'winter-cup']) {
     const deleted = await api.delete(`/api/extensions/${each}`);
     if (!deleted.ok()) fail(`DELETE /api/extensions/${each}: ${deleted.status()}`);
   }
@@ -2443,6 +2471,192 @@ async function layoutPages(camera: Camera, api: APIRequestContext, page: Page, d
     pad: 8,
   });
   for (const id of [example, weather, off.id, broken]) {
+    const deleted = await api.delete(`/api/extensions/${id}`);
+    if (!deleted.ok()) fail(`DELETE /api/extensions/${id}: ${deleted.status()}`);
+  }
+}
+
+/** The example plugin of the repository, `examples/plugins/board-view`:
+ * a lap board as a race view, and a block with the latest race event. */
+const examplePlugin = 'board-view';
+const examplePluginDir = join(repoDir, 'examples', 'plugins', examplePlugin);
+/** The club's name the example shows, its plugin's setting. */
+const exampleClub = 'Northside Slot Club';
+
+/** Copies the example plugin into the data folder by hand, switches it on
+ * and gives it the club's name. */
+async function installExamplePlugin(api: APIRequestContext, dataDir: string) {
+  cpSync(examplePluginDir, join(dataDir, 'extensions', examplePlugin), { recursive: true });
+  await call(api, 'PUT', `/api/extensions/${examplePlugin}/enabled`, { enabled: true });
+  await call(api, 'PUT', `/api/plugins/${examplePlugin}/settings`, { club: exampleClub });
+}
+
+/** The package `id` as a ZIP file, as one uploads it: its files (by path,
+ * or the folder `from`) copied into the data folder by hand, exported over
+ * the API and deleted again. */
+async function packageZip(
+  api: APIRequestContext,
+  dataDir: string,
+  id: string,
+  from: string | Record<string, string>,
+): Promise<Buffer> {
+  const folder = join(dataDir, 'extensions', id);
+  if (typeof from === 'string') {
+    cpSync(from, folder, { recursive: true });
+  } else {
+    for (const [path, text] of Object.entries(from)) {
+      mkdirSync(dirname(join(folder, path)), { recursive: true });
+      writeFileSync(join(folder, path), text);
+    }
+  }
+  const exported = await api.get(`/api/extensions/${id}/export.zip`);
+  if (!exported.ok()) fail(`GET /api/extensions/${id}/export.zip: ${exported.status()}`);
+  const zip = await exported.body();
+  const deleted = await api.delete(`/api/extensions/${id}`);
+  if (!deleted.ok()) fail(`DELETE /api/extensions/${id}: ${deleted.status()}`);
+  return zip;
+}
+
+/** A plugin of a club with a mistake: its view looks for a lane the track
+ * does not have and fails when it is shown, which its log tells. */
+const buggyPlugin = 'pit-timer';
+const buggyPluginFiles = {
+  'extension.json': JSON.stringify({
+    format: 'slotpilot.extension',
+    api: 1,
+    kind: 'plugin',
+    id: buggyPlugin,
+    name: 'Pit timer',
+    version: '0.2.0',
+    plugin: {
+      views: [{ title: 'Pit timer', module: 'web/timer.js', lanes: true }],
+    },
+  }),
+  'web/timer.js': `// The pit timer: the laps of lane 8, large.
+export function mount(target, view) {
+  const root = target.ownerDocument.createElement('div');
+  target.append(root);
+  const draw = () => {
+    const lane = view.snapshot.standings.find((standing) => standing.lane === 7);
+    root.textContent = String(lane.laps);
+  };
+  draw();
+  const stop = view.subscribe(draw);
+  return {
+    unmount() {
+      stop();
+      root.remove();
+    },
+  };
+}
+`,
+};
+
+/** A plugin copied in by hand without its part `plugin`, which the
+ * Plugins tab lists with its problem. */
+const brokenPlugin = 'lap-board';
+const brokenPluginManifest = JSON.stringify({
+  format: 'slotpilot.extension',
+  api: 1,
+  kind: 'plugin',
+  id: brokenPlugin,
+  name: 'Lap board',
+  version: '0.3.0',
+});
+
+/** The plugins tab of the Extensions page as a club might see it: the
+ * example plugin uploaded on the tab, with the question before it is
+ * switched on and then its settings; a plugin with a mistake, whose view
+ * failed on a page of an administrator, with its log; and a plugin copied
+ * in by hand with a problem. All are gone afterwards. */
+async function pluginPages(camera: Camera, api: APIRequestContext, page: Page, dataDir: string) {
+  // The plugin with a mistake, uploaded and switched on over the API, and
+  // its view opened here, where an administrator is logged in, so that
+  // the error goes into its log.
+  const buggy = await packageZip(api, dataDir, buggyPlugin, buggyPluginFiles);
+  const uploaded = await api.post('/api/extensions', {
+    data: buggy,
+    headers: { 'content-type': 'application/zip' },
+  });
+  if (!uploaded.ok()) fail(`POST /api/extensions: ${uploaded.status()}`);
+  await call(api, 'PUT', `/api/extensions/${buggyPlugin}/enabled`, { enabled: true });
+  await open(page, `/view/${encodeURIComponent(buggyPlugin)}`);
+  const end = Date.now() + 15_000;
+  for (;;) {
+    const log = await call<{ entries: { level: string }[] }>(
+      api,
+      'GET',
+      `/api/plugins/${buggyPlugin}/log`,
+    );
+    if (log.entries.some((entry) => entry.level === 'error')) break;
+    if (Date.now() > end) fail(`No error in the log of ${buggyPlugin}.`);
+    await sleep(250);
+  }
+  const manifest = join(dataDir, 'extensions', brokenPlugin, 'extension.json');
+  mkdirSync(dirname(manifest), { recursive: true });
+  writeFileSync(manifest, brokenPluginManifest);
+
+  // The example, uploaded on the tab, which then asks to switch it on.
+  const example = await packageZip(api, dataDir, examplePlugin, examplePluginDir);
+  const wide = { width: 1600, height: viewport.height };
+  await page.setViewportSize(wide);
+  await open(page, '/extensions/plugins');
+  await page
+    .locator('input[type=file]')
+    .first()
+    .setInputFiles({
+      name: `${examplePlugin}.zip`,
+      mimeType: 'application/zip',
+      buffer: example,
+    });
+  const question = page.getByRole('dialog');
+  await question.getByRole('button', { name: 'Switch on' }).waitFor();
+  await sleep(500);
+  await camera.shot(
+    page,
+    'operations/plugin-switch-on.png',
+    'Admin → Extensions, the Plugins tab, the question before a plugin is switched on',
+  );
+  await question.getByRole('button', { name: 'Switch on' }).click();
+  await question.waitFor({ state: 'detached' });
+  await settle(page);
+
+  // Its settings, the club's name filled in and saved.
+  const row = (name: string) => page.getByRole('row', { name: new RegExp(name) });
+  await row('Board view').getByRole('button', { name: 'Settings' }).click();
+  await page.getByLabel('Club name').fill(exampleClub);
+  await page.getByRole('button', { name: 'Save' }).click();
+  await settle(page);
+  await sleep(1000);
+  // Down to the panel below the list, from the top of the page.
+  const downToPanel = async () => {
+    await page.setViewportSize({ ...wide, height: 1600 });
+    await page.evaluate('window.scrollTo(0, 0)');
+    const panel = await page.locator('.plugin-panel').boundingBox();
+    if (panel === null) fail('No panel below the list of plugins.');
+    await page.setViewportSize(viewport);
+    return { ...wide, height: Math.max(viewport.height, Math.ceil(panel.y + panel.height + 32)) };
+  };
+  await camera.shot(
+    page,
+    'operations/plugins.png',
+    'Admin → Extensions, the Plugins tab with the list of plugins and the settings of one',
+    await downToPanel(),
+  );
+
+  // The log of the plugin with the mistake.
+  await page.setViewportSize(wide);
+  await row('Pit timer').getByRole('button', { name: 'Log' }).click();
+  await page.locator('.log-line.level-error').first().waitFor();
+  await sleep(500);
+  await camera.shot(
+    page,
+    'operations/plugin-log.png',
+    'Admin → Extensions, the Plugins tab with the log of a plugin whose view failed',
+    await downToPanel(),
+  );
+
+  for (const id of [examplePlugin, buggyPlugin, brokenPlugin]) {
     const deleted = await api.delete(`/api/extensions/${id}`);
     if (!deleted.ok()) fail(`DELETE /api/extensions/${id}: ${deleted.status()}`);
   }

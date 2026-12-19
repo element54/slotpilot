@@ -83,7 +83,7 @@ A line at the top says which address the links and QR codes use, or warns when p
 
 On the **Set up a view** tab, go through the numbered sections:
 
-1. **Design**: click a tile. The tiles come in groups, **Big screens**, **Drivers**, **Analog** and **Others**, each with a small sketch, and **Own layouts** for the [race views of your own](own-layouts.md).
+1. **Design**: click a tile. The tiles come in groups, **Big screens**, **Drivers**, **Analog** and **Others**, each with a small sketch, **Own layouts** for the [race views of your own](own-layouts.md), and **Plugins** for the race views of [plugins](../operations/plugins.md).
 2. **Lanes**: **All lanes**, or tick the lanes this display shows.
 3. **Display**: colour scheme, theme, language and what the display shows (see the table below).
 4. **Sound**: whether the display speaks and beeps, and for which events (see [Sound on a display](#sound-on-a-display)).

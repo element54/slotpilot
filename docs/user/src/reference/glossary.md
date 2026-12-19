@@ -72,7 +72,7 @@ English terms as the handbook and the English UI use them, with the German UI te
 |---|---|---|
 | **Event log** | Ereignisprotokoll | Everything that happened in a run, with the race clock: passes, commands, start lights, chaos, penalties, race events. Public like the result. See [Event log of a run](../race-control/results-and-analysis.md#event-log-of-a-run). |
 | **Everyone on every lane** | Jeder auf jeder Spur | A format for more drivers than lanes: every driver drives once on every lane, and the result adds up all heats. See [Formats](../race-control/heats.md#formats). |
-| **Extension** | Erweiterung | A package that changes or adds to SlotPilot: a folder in the data folder's `extensions`, or a ZIP file of it, with an `extension.json`. This version loads three kinds: themes, certificate designs and layouts. Managed under **Admin** → **Extensions**. See [Themes and extensions](../operations/themes-and-extensions.md). |
+| **Extension** | Erweiterung | A package that changes or adds to SlotPilot: a folder in the data folder's `extensions`, or a ZIP file of it, with an `extension.json`. This version loads four kinds: themes, certificate designs, layouts and plugins. Managed under **Admin** → **Extensions**. See [Themes and extensions](../operations/themes-and-extensions.md). |
 
 ## F
 
@@ -161,6 +161,7 @@ English terms as the handbook and the English UI use them, with the German UI te
 | **Piper** | Piper | The offline voices the service speaks announcements with, installed on the **Install voices** tab; without one, eSpeak NG or the display's browser speaks. See [Installing voices](../race-control/announcements.md#installing-voices). |
 | **Pit stop** | Boxenstopp | A stop at the refuel point that lasts long enough, 1 s by default. A race profile can limit pit stops or require them. See [Pit stops](../race-control/fuel-and-pit-stops.md#pit-stops). |
 | **Planned changes** | Geplante Wechsel | The race profile's plan by which the service hands each team car to the next driver every so many minutes, warned and counted down. See [Driver changes in a run](../race-control/drivers-cars-teams.md#driver-changes-in-a-run). |
+| **Plugin** | Plugin | An extension package of the kind `plugin`, written by someone outside SlotPilot: race views and blocks for layouts of its own, in JavaScript that runs in the browser of the displays, with settings of its own. It shows things only; an administrator switches it on on the **Plugins** tab of **Admin** → **Extensions**. See [Plugins](../operations/plugins.md) and [Writing plugins](writing-plugins.md). |
 | **Points scheme** | Punkteschema | How a race series gives points: by place, plus bonuses for the fastest lap, the pole and taking part. See [Making a series](../race-control/series.md#making-a-series). |
 | **Pole position** | Pole-Position | The first place of a qualifying. See [Qualifying](../race-control/practice-qualifying-race.md#qualifying). |
 | **Practice** | Training | Free driving, ranked by the best lap or the most laps, with or without a time limit. See [Practice](../race-control/practice-qualifying-race.md#practice). |

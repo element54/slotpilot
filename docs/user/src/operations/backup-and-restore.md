@@ -16,7 +16,7 @@ A backup is one ZIP file with everything in the [data folder](installation.md#wh
 - the track profiles with their logos, and the race profiles;
 - the driver photos, car images, the slide show's own images and the [logo for printouts](../race-control/results-and-analysis.md#logo-for-printouts);
 - the winner melodies of drivers and teams;
-- the extensions: your own themes, [certificate designs](certificate-designs.md) and [layouts](../race-control/own-layouts.md) (made, copied or uploaded) and any other packages, with which of them are switched off;
+- the extensions: your own themes, [certificate designs](certificate-designs.md), [layouts](../race-control/own-layouts.md) (made, copied or uploaded), [plugins](plugins.md) with their settings, and any other packages, with which of them are switched off;
 - the speech voices (automatic backups only if you choose so, see below).
 
 It does not hold:
