@@ -5376,6 +5376,7 @@ impl Session {
             signups: Default::default(),
             appearance: Default::default(),
             views_revision: 0,
+            presets_revision: 0,
             speech,
             devices: crate::devices::device_list(&self.track, links, &self.devices),
             recovery: self.recovery.as_ref().map(|r| r.info.clone()),

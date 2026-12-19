@@ -69,7 +69,7 @@ export const viewSettingKinds = ['text', 'number', 'choice', 'color', 'switch'] 
 export const SETTING_KEY = /^[a-z][a-z0-9_]{0,31}$/;
 
 export interface ViewEntry {
-  /** The id links, presets and the menu name the view by. */
+  /** The id links and presets name the view by. */
   id: ViewId;
   /** Older names still understood in links and presets, never written;
    * they are never to be dropped. */
@@ -77,7 +77,7 @@ export interface ViewEntry {
   /** Built into SlotPilot, a layout of a package, or a view of a
    * plugin. */
   kind: 'builtin' | 'layout' | 'plugin';
-  /** Its names in the UI: in the menu and titles, on its tile in the
+  /** Its names in the UI: in titles, on its tile in the
    * chooser (without what its group already says), and the tile's note;
    * texts of SlotPilot by their keys, a layout's by its own name
    * (`labelText` in i18n.ts). */
@@ -458,7 +458,7 @@ export function registerPackageEntries(packages: {
   entriesRevision.current += 1;
 }
 
-/** Every view, in the order of the arrow keys and the menu: those built
+/** Every view, in the order of the arrow keys: those built
  * in, then those of packages. */
 export function viewEntries(): readonly ViewEntry[] {
   return current().entries;

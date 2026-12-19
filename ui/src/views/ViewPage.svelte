@@ -98,7 +98,7 @@
     type ViewSoundMakers,
   } from '../lib/views/announce';
   import { PHONE_LANES_KEY, lanesToPick, rememberedLanes } from '../lib/views/phone';
-  import { resolvePending, toggleLane, viewUrl, type ViewSettings } from '../lib/views/route';
+  import { resolvePending, toggleLane, type ViewSettings } from '../lib/views/route';
   import { viewPackages } from '../lib/views/packages.svelte';
   import { giveCommand } from '../lib/raceControl';
   import { resultScreen } from '../lib/views/heatScreen';
@@ -126,6 +126,7 @@
   import { layoutDraftModule, viewModule } from './builtinViews';
   import WinnerScreen from './WinnerScreen.svelte';
   import SideMenu from '../SideMenu.svelte';
+  import { menuPresets } from '../lib/menuPresets.svelte';
   import StartLightsPanel from '../StartLightsPanel.svelte';
   import { displayName } from '../lib/probe';
   import { can } from '../lib/permissions';
@@ -392,6 +393,7 @@
   // A layout made, changed, switched or deleted: the views of packages
   // are loaded again, and a layout shown is drawn anew.
   $effect(() => viewPackages.follow(connection.status?.views_revision));
+  $effect(() => menuPresets.follow(connection.status?.presets_revision));
   const recovery = $derived(connection.status?.recovery != null);
   const send = (message: ClientMessage) => connection.send(message);
 
@@ -976,15 +978,8 @@
     {t}
     {me}
     {role}
-    current={{ view: settings.design }}
+    current={{ path: window.location.pathname }}
     overlay
-    viewHref={(design) =>
-      viewUrl(
-        { ...$state.snapshot(settings), design, pending: false },
-        ownResult,
-        connection.replay,
-      )}
-    onview={showDesign}
     onclose={() => (menuOpen = false)}
     onlogout={logout}
     {language}

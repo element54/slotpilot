@@ -8774,6 +8774,11 @@ export interface components {
     };
     /** @description A preset of a race view, as the browsers see it. */
     Preset: {
+      /**
+       * @description Whether the menu of the app lists the preset under the displays.
+       *     Presets saved before the menu had them do not.
+       */
+      in_menu: boolean;
       name: string;
       /** @description What the view shows (lanes, design, colour scheme `mode`, display theme `theme`, language, sound, …), as the browser UI keeps it; the service stores it as it is. Presets saved before themes hold the colour scheme in `theme`. */
       settings: {
@@ -8787,6 +8792,11 @@ export interface components {
     };
     /** @description A preset to create, or a preset's new name and settings. */
     PresetInput: {
+      /**
+       * @description Whether the menu of the app lists the preset under the displays.
+       *     Missing: not for a new preset, unchanged for one changed.
+       */
+      in_menu?: boolean;
       /** @description Not empty, at most 60 characters. */
       name: string;
       /** @description What the view shows, as the browser UI keeps it; at most 8 KiB as JSON. */
@@ -11473,6 +11483,16 @@ export interface components {
        *     race profile, or a mini race's defaults.
        */
       penalty_rules: components['schemas']['PenaltyRules'];
+      /**
+       * Format: int64
+       * @description The revision of the presets of race views: every page with the menu
+       *     loads `GET /api/presets` again when it changes, for the presets
+       *     shown there. It changes whenever a preset is made, changed or
+       *     deleted, and when a backup is restored. It starts anew at each
+       *     start of the service, so compare it for being different, not
+       *     larger.
+       */
+      presets_revision: number;
       /** @description The profiles to choose from in setup. */
       profiles: components['schemas']['ProfileLists'];
       recovery: components['schemas']['Recovery'] | null;

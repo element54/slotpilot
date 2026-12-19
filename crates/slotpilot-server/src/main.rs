@@ -669,6 +669,10 @@ async fn serve(
         .merge(preset_api::router(PresetState {
             auth: auth.clone(),
             db: db.clone(),
+            changed: {
+                let app = app.clone();
+                Arc::new(move || app.presets_changed())
+            },
         }))
         .merge(speech_settings_api::router(SpeechSettingsState {
             auth: auth.clone(),

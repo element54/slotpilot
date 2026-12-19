@@ -1,6 +1,6 @@
 # Own race views
 
-In short: open **Admin** → **Extensions**, tab **Layouts**, and click **New layout**. In the editor, drag blocks such as the race clock or the standings onto the preview, place them, and click **Save**. The layout is then a race view like the others: choose it under **Own layouts** when you set up a display.
+In short: open **Admin** → **Settings** → **Extensions**, tab **Layouts**, and click **New layout**. In the editor, drag blocks such as the race clock or the standings onto the preview, place them, and click **Save**. The layout is then a race view like the others: choose it under **Own layouts** when you set up a display.
 
 This page shows how to make a layout, change it, use it on the displays and share it. The blocks you can use, and what each one can do, are listed at the end ([The blocks](#the-blocks)).
 
@@ -26,7 +26,7 @@ A layout follows the display's settings like the designs that come with SlotPilo
 
 Only administrators make and change layouts, on a screen at least 900 pixels wide (on a phone you can only look at them, see [On a phone](#on-a-phone)).
 
-1. Open **Admin** → **Extensions** and click the tab **Layouts**.
+1. Open **Admin** → **Settings** → **Extensions** and click the tab **Layouts**.
 2. Click **New layout**. SlotPilot makes a layout named "New layout" with all three variants, each with the race clock, the lane cards and the standings, and across and upright the logo too, and opens the editor on it.
 3. Give it a **Name**, such as "Club night".
 4. Change, add and remove blocks as below.
@@ -97,8 +97,8 @@ The copy is drawn on its grid, like any layout. It looks like the race view it w
 
 A layout that is on is a race view like the others:
 
-- On **Displays** → **Set up a display**, its tile is in the group **Own layouts**, with a sketch of where its blocks lie. Choose its lanes and settings, then open it, copy its link or show its QR code (see [Setting up a display](race-views.md#setting-up-a-display)).
-- The menu's **Displays** section lists it after the designs that come with SlotPilot.
+- On **Public** → **Set up a display**, its tile is in the group **Own layouts**, with a sketch of where its blocks lie. Choose its lanes and settings, then open it, copy its link or show its QR code (see [Setting up a display](race-views.md#setting-up-a-display)).
+- The menu's **Displays** section lists it once it is saved as a preset with **Show in menu** ticked.
 - Its link names its id, such as `/view/club-night`.
 - Save it as a **preset**, like any setup of a display (see [Presets](race-views.md#presets)).
 - The **slide show** shows between races over a layout too, if the display has **Slide show while idle** on (see [Slide show](slide-show.md)).

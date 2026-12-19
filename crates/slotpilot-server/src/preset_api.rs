@@ -2,7 +2,10 @@
 //! Race control and administrators create, change and delete them; listing
 //! them and `GET /api/presets/{slug}` are public, because displays open a
 //! preset by link or QR code and the view chooser lists them without a
-//! login (a preset holds only what a view shows, nothing secret). `ui/src/lib/api.ts` mirrors it.
+//! login (a preset holds only what a view shows, nothing secret). Each
+//! change raises the revision of the presets the status carries, so pages
+//! with the menu, which lists the presets marked for it, load them again.
+//! `ui/src/lib/api.ts` mirrors it.
 
 use std::sync::{Arc, Mutex};
 
@@ -24,10 +27,15 @@ use crate::api::{ApiError, ApiResult, ErrorCode, credential, same_origin_only};
 use crate::auth::Auth;
 use crate::openapi::NeedsLogin;
 
+/// Called after a preset was made, changed or deleted.
+pub type PresetsChanged = Arc<dyn Fn() + Send + Sync>;
+
 #[derive(Clone)]
 pub struct PresetState {
     pub auth: Auth,
     pub db: Arc<Mutex<Database>>,
+    /// Tells every page that the presets changed (`App::presets_changed`).
+    pub changed: PresetsChanged,
 }
 
 pub fn router(state: PresetState) -> OpenApiRouter {
@@ -81,6 +89,9 @@ struct PresetDto {
     /// colour scheme in `theme`.
     #[schema(schema_with = preset_settings)]
     settings: Map<String, Value>,
+    /// Whether the menu of the app lists the preset under the displays.
+    /// Presets saved before the menu had them do not.
+    in_menu: bool,
 }
 
 impl From<Preset> for PresetDto {
@@ -89,6 +100,7 @@ impl From<Preset> for PresetDto {
             slug: preset.slug,
             name: preset.name,
             settings: preset.settings,
+            in_menu: preset.in_menu,
         }
     }
 }
@@ -104,15 +116,34 @@ struct PresetBody {
     /// JSON.
     #[schema(schema_with = preset_input_settings)]
     settings: Map<String, Value>,
+    /// Whether the menu of the app lists the preset under the displays.
+    /// Missing: not for a new preset, unchanged for one changed.
+    #[serde(default)]
+    #[schema(required = false, nullable = false)]
+    in_menu: Option<bool>,
 }
 
-impl From<PresetBody> for PresetInput {
-    fn from(body: PresetBody) -> Self {
-        PresetInput {
-            name: body.name,
-            settings: body.settings,
-        }
+impl PresetBody {
+    /// The name and settings, and whether the preset shows in the menu if
+    /// the body says so.
+    fn split(self) -> (PresetInput, Option<bool>) {
+        let input = PresetInput {
+            name: self.name,
+            settings: self.settings,
+        };
+        (input, self.in_menu)
     }
+}
+
+/// Writes whether the preset shows in the menu, if `in_menu` says so, into
+/// `preset` as saved.
+fn put_in_menu(db: &Database, preset: &mut Preset, in_menu: Option<bool>) -> Result<(), ApiError> {
+    if let Some(in_menu) = in_menu {
+        db.set_preset_in_menu(&preset.slug, in_menu)
+            .map_err(record_error)?;
+        preset.in_menu = in_menu;
+    }
+    Ok(())
 }
 
 fn internal(error: impl std::fmt::Display) -> ApiError {
@@ -131,7 +162,8 @@ fn record_error(error: RecordError) -> ApiError {
 }
 
 /// Runs `work` on the database where it may block, after checking the
-/// login if `staff_only`: race control and administrators manage presets.
+/// login if `staff_only`: race control and administrators manage presets,
+/// and every page hears of what they changed.
 async fn with_db<T: Send + 'static>(
     state: &PresetState,
     headers: &HeaderMap,
@@ -141,12 +173,16 @@ async fn with_db<T: Send + 'static>(
     let auth = state.auth.clone();
     let db = state.db.clone();
     let token = credential(headers);
+    let changed = state.changed.clone();
     let result = tokio::task::spawn_blocking(move || {
         if staff_only {
             auth.require(token.as_deref())?;
         }
-        let db = db.lock_or_recover();
-        work(&db)
+        let done = work(&db.lock_or_recover());
+        if staff_only && done.is_ok() {
+            changed();
+        }
+        done
     })
     .await;
     result.unwrap_or_else(|error| Err(internal(error)))
@@ -233,8 +269,10 @@ async fn create(
     body: Result<Json<PresetBody>, JsonRejection>,
 ) -> ApiResult<(StatusCode, Json<PresetDto>)> {
     let Json(body) = body?;
+    let (input, in_menu) = body.split();
     with_db(&state, &headers, true, move |db| {
-        let preset = db.create_preset(&body.into()).map_err(record_error)?;
+        let mut preset = db.create_preset(&input).map_err(record_error)?;
+        put_in_menu(db, &mut preset, in_menu)?;
         Ok((StatusCode::CREATED, Json(preset.into())))
     })
     .await
@@ -269,10 +307,10 @@ async fn update(
     body: Result<Json<PresetBody>, JsonRejection>,
 ) -> ApiResult<Json<PresetDto>> {
     let Json(body) = body?;
+    let (input, in_menu) = body.split();
     with_db(&state, &headers, true, move |db| {
-        let preset = db
-            .update_preset(&slug, &body.into())
-            .map_err(record_error)?;
+        let mut preset = db.update_preset(&slug, &input).map_err(record_error)?;
+        put_in_menu(db, &mut preset, in_menu)?;
         Ok(Json(preset.into()))
     })
     .await
@@ -316,18 +354,30 @@ mod tests {
     use super::*;
     use crate::test_support;
 
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
     struct Fixture {
         service: Router,
         token: String,
+        /// How often the presets were said to have changed.
+        changes: Arc<AtomicUsize>,
     }
 
     fn fixture() -> Fixture {
         let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
         let auth = Auth::shared(db.clone());
         let token = auth.setup("Anna", "anna-password").unwrap().token;
+        let changes = Arc::new(AtomicUsize::new(0));
+        let counted = changes.clone();
+        let changed: PresetsChanged = Arc::new(move || {
+            counted.fetch_add(1, Ordering::SeqCst);
+        });
         Fixture {
-            service: router(PresetState { auth, db }).split_for_parts().0,
+            service: router(PresetState { auth, db, changed })
+                .split_for_parts()
+                .0,
             token,
+            changes,
         }
     }
 
@@ -370,7 +420,8 @@ mod tests {
         assert_eq!(
             created,
             json!({"slug": "tv", "name": "TV",
-                   "settings": {"design": "tv", "lanes": null, "sound": true}})
+                   "settings": {"design": "tv", "lanes": null, "sound": true},
+                   "in_menu": false})
         );
 
         let changed = json!({"name": "Big TV", "settings": {"design": "tower"}});
@@ -389,6 +440,67 @@ mod tests {
         let (status, body) = f.call(Method::DELETE, "/api/presets/tv", true, None).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
         assert_eq!(body, test_support::problem_named("unknown_preset"));
+    }
+
+    #[tokio::test]
+    async fn a_preset_shows_in_the_menu_when_staff_say_so() {
+        use crate::openapi::assert_matches;
+        let f = fixture();
+        let mut body = tv();
+        body["in_menu"] = json!(true);
+        assert_matches(json!({"$ref": "#/components/schemas/PresetInput"}), &body);
+        let (status, created) = f.call(Method::POST, "/api/presets", true, Some(body)).await;
+        assert_eq!(status, StatusCode::CREATED);
+        assert_eq!(created["in_menu"], true);
+        let (_, list) = f.call(Method::GET, "/api/presets", false, None).await;
+        assert_eq!(list[0]["in_menu"], true);
+
+        // Changed without saying: it stays in the menu.
+        let changed = json!({"name": "Big TV", "settings": {}});
+        let (_, updated) = f
+            .call(Method::PUT, "/api/presets/tv", true, Some(changed))
+            .await;
+        assert_eq!(updated["in_menu"], true);
+
+        let off = json!({"name": "Big TV", "settings": {}, "in_menu": false});
+        let (status, updated) = f
+            .call(Method::PUT, "/api/presets/tv", true, Some(off))
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(updated["in_menu"], false);
+        let (_, preset) = f.call(Method::GET, "/api/presets/tv", false, None).await;
+        assert_eq!(preset["in_menu"], false);
+
+        let (status, reply) = f
+            .call(
+                Method::POST,
+                "/api/presets",
+                true,
+                Some(json!({"name": "X", "settings": {}, "in_menu": "yes"})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(reply, test_support::problem_named("bad_request"));
+    }
+
+    #[tokio::test]
+    async fn every_change_of_the_presets_is_told() {
+        let f = fixture();
+        let told = || f.changes.load(Ordering::SeqCst);
+        f.call(Method::GET, "/api/presets", true, None).await;
+        f.call(Method::POST, "/api/presets", false, Some(tv()))
+            .await;
+        assert_eq!(told(), 0);
+        f.call(Method::POST, "/api/presets", true, Some(tv())).await;
+        assert_eq!(told(), 1);
+        f.call(Method::PUT, "/api/presets/tv", true, Some(tv()))
+            .await;
+        assert_eq!(told(), 2);
+        f.call(Method::PUT, "/api/presets/nope", true, Some(tv()))
+            .await;
+        assert_eq!(told(), 2);
+        f.call(Method::DELETE, "/api/presets/tv", true, None).await;
+        assert_eq!(told(), 3);
     }
 
     #[tokio::test]

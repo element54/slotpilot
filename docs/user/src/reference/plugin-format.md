@@ -4,7 +4,7 @@ A plugin is an extension package of the kind `plugin`: a folder with a manifest,
 
 A plugin is put on an installation the same way as a theme or a layout: uploaded as a ZIP file on the **Extensions** page, or its folder copied into `extensions` in the data folder. A new plugin starts switched off; an administrator switches it on, fills in its settings and reads its log on the **Plugins** tab (see [Plugins](../operations/plugins.md)).
 
-> **Plugins are new.** Once a plugin is switched on, its views stand in the view chooser under **Plugins** and in the menu, and its blocks in the palette of the layout editor (see [In the browser](#in-the-browser)).
+> **Plugins are new.** Once a plugin is switched on, its views stand in the view chooser under **Plugins**, and its blocks in the palette of the layout editor (see [In the browser](#in-the-browser)).
 
 > **Only install plugins you trust.** A plugin's code runs in the browser of every display and page that shows one of its views or blocks, with the login of whoever is signed in there.
 
@@ -109,7 +109,7 @@ A plugin brings at least one view or block. Nothing else may stand in `plugin`.
 | Key | What it holds |
 |---|---|
 | `name` | 1 to 40 of `a-z 0-9 -`, starting with a letter or digit. The view's id is the plugin's id, a dot and its name (`lap-board.split`). One view may have no name: its id is the plugin's id (`lap-board`) |
-| `title` | its name in the chooser and the menu, 1 to 60 characters, or one per language (see [Texts](#texts)); required |
+| `title` | its name in the chooser, 1 to 60 characters, or one per language (see [Texts](#texts)); required |
 | `note` | a line on its tile in the chooser, up to 200 characters; optional |
 | `module` | the JavaScript module of the package that draws it (`.js` or `.mjs`); required |
 | `shape` | the screen it is made for: `wide` (the default), `tall` or `phone` |

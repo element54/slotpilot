@@ -2557,6 +2557,7 @@ const en: Record<keyof typeof de, Message> = {
   'view.preset_save_as': 'Save as preset …',
   'view.preset_dialog_title': 'Save as preset',
   'view.preset_rename': 'Rename …',
+  'view.preset_in_menu': 'Show in menu',
   'view.preset_rename_title': 'Rename preset',
   'view.preset_save': 'Save as new preset …',
   'view.preset_update': 'Update “{name}”',

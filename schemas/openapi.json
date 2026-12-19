@@ -10152,6 +10152,10 @@
       "Preset": {
         "description": "A preset of a race view, as the browsers see it.",
         "properties": {
+          "in_menu": {
+            "description": "Whether the menu of the app lists the preset under the displays.\nPresets saved before the menu had them do not.",
+            "type": "boolean"
+          },
           "name": {
             "type": "string"
           },
@@ -10168,7 +10172,8 @@
         "required": [
           "slug",
           "name",
-          "settings"
+          "settings",
+          "in_menu"
         ],
         "type": "object"
       },
@@ -10176,6 +10181,10 @@
         "additionalProperties": false,
         "description": "A preset to create, or a preset's new name and settings.",
         "properties": {
+          "in_menu": {
+            "description": "Whether the menu of the app lists the preset under the displays.\nMissing: not for a new preset, unchanged for one changed.",
+            "type": "boolean"
+          },
           "name": {
             "description": "Not empty, at most 60 characters.",
             "type": "string"
@@ -16923,6 +16932,12 @@
             "$ref": "#/components/schemas/PenaltyRules",
             "description": "The penalty catalog and stop-and-go rules of what is chosen: the\nrace profile, or a mini race's defaults."
           },
+          "presets_revision": {
+            "description": "The revision of the presets of race views: every page with the menu\nloads `GET /api/presets` again when it changes, for the presets\nshown there. It changes whenever a preset is made, changed or\ndeleted, and when a backup is restored. It starts anew at each\nstart of the service, so compare it for being different, not\nlarger.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
           "profiles": {
             "$ref": "#/components/schemas/ProfileLists",
             "description": "The profiles to choose from in setup."
@@ -16963,7 +16978,8 @@
           "profiles",
           "signups",
           "appearance",
-          "views_revision"
+          "views_revision",
+          "presets_revision"
         ],
         "type": "object"
       },

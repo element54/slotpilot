@@ -749,6 +749,13 @@ pub struct Status {
     /// anew at each start of the service, so compare it for being
     /// different, not larger.
     pub views_revision: u64,
+    /// The revision of the presets of race views: every page with the menu
+    /// loads `GET /api/presets` again when it changes, for the presets
+    /// shown there. It changes whenever a preset is made, changed or
+    /// deleted, and when a backup is restored. It starts anew at each
+    /// start of the service, so compare it for being different, not
+    /// larger.
+    pub presets_revision: u64,
 }
 
 /// The theme chosen per area, as the status tells every page.
@@ -2815,6 +2822,7 @@ mod tests {
                 revision: 1_766_000_000_000,
             },
             views_revision: 1_766_000_000_007,
+            presets_revision: 1_766_000_000_009,
         };
         let value = serde_json::to_value(ServerMessage::Status(Box::new(status))).unwrap();
         assert_message(&value);
@@ -2888,6 +2896,7 @@ mod tests {
                 "appearance": {"display": "slotpilot-neon", "interface": null,
                                "revision": 1_766_000_000_000u64},
                 "views_revision": 1_766_000_000_007u64,
+                "presets_revision": 1_766_000_000_009u64,
             })
         );
     }

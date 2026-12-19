@@ -1,5 +1,6 @@
 //! Presets of race views: a named set of view settings (lanes, design,
-//! theme, language, sound) that any display opens by link or QR code.
+//! theme, language, sound) that any display opens by link or QR code, and
+//! whether the preset shows in the menu of the app.
 //!
 //! The settings belong to the browser UI. They are kept as a JSON object
 //! that the store does not interpret, so the UI can add settings later
@@ -28,6 +29,9 @@ pub struct Preset {
     pub slug: String,
     pub name: String,
     pub settings: Map<String, Value>,
+    /// Whether the menu of the app lists the preset under the displays;
+    /// a new preset does not.
+    pub in_menu: bool,
 }
 
 /// What the user enters to create or change a preset.
@@ -53,7 +57,7 @@ impl PresetInput {
     }
 }
 
-const COLUMNS: &str = "slug, name, settings";
+const COLUMNS: &str = "slug, name, settings, in_menu";
 
 fn from_row(row: &Row<'_>) -> rusqlite::Result<Preset> {
     let text: String = row.get(2)?;
@@ -67,6 +71,7 @@ fn from_row(row: &Row<'_>) -> rusqlite::Result<Preset> {
         slug: row.get(0)?,
         name: row.get(1)?,
         settings,
+        in_menu: row.get(3)?,
     })
 }
 
@@ -102,6 +107,7 @@ impl Database {
             slug,
             name,
             settings: input.settings.clone(),
+            in_menu: false,
         })
     }
 
@@ -128,21 +134,38 @@ impl Database {
         Ok(presets)
     }
 
-    /// Replaces the name and settings of a preset; the slug stays.
+    /// Replaces the name and settings of a preset; the slug and whether
+    /// it shows in the menu stay.
     pub fn update_preset(&self, slug: &str, input: &PresetInput) -> Result<Preset, RecordError> {
         let (name, settings) = input.checked()?;
-        let changed = self.conn().execute(
-            "UPDATE view_presets SET name = ?2, settings = ?3 WHERE slug = ?1",
-            params![slug, name, settings],
-        )?;
-        if changed == 0 {
-            return Err(RecordError::NotFound);
-        }
+        let in_menu = self
+            .conn()
+            .query_row(
+                "UPDATE view_presets SET name = ?2, settings = ?3 WHERE slug = ?1 \
+                 RETURNING in_menu",
+                params![slug, name, settings],
+                |row| row.get(0),
+            )
+            .optional()?
+            .ok_or(RecordError::NotFound)?;
         Ok(Preset {
             slug: slug.to_owned(),
             name,
             settings: input.settings.clone(),
+            in_menu,
         })
+    }
+
+    /// Lists the preset in the menu of the app under the displays, or not.
+    pub fn set_preset_in_menu(&self, slug: &str, in_menu: bool) -> Result<(), RecordError> {
+        if self.conn().execute(
+            "UPDATE view_presets SET in_menu = ?2 WHERE slug = ?1",
+            params![slug, in_menu],
+        )? == 0
+        {
+            return Err(RecordError::NotFound);
+        }
+        Ok(())
     }
 
     pub fn delete_preset(&self, slug: &str) -> Result<(), RecordError> {
@@ -260,6 +283,27 @@ mod tests {
     }
 
     #[test]
+    fn a_preset_shows_in_the_menu_only_when_asked_and_keeps_it() {
+        let db = Database::open_in_memory().unwrap();
+        let preset = db.create_preset(&input("TV", json!({}))).unwrap();
+        assert!(!preset.in_menu);
+        assert!(!db.preset("tv").unwrap().unwrap().in_menu);
+
+        db.set_preset_in_menu("tv", true).unwrap();
+        assert!(db.preset("tv").unwrap().unwrap().in_menu);
+        assert!(db.presets().unwrap()[0].in_menu);
+
+        let updated = db
+            .update_preset("tv", &input("Big TV", json!({"design": "tower"})))
+            .unwrap();
+        assert!(updated.in_menu);
+        assert!(db.preset("tv").unwrap().unwrap().in_menu);
+
+        db.set_preset_in_menu("tv", false).unwrap();
+        assert!(!db.preset("tv").unwrap().unwrap().in_menu);
+    }
+
+    #[test]
     fn missing_presets_are_not_found() {
         let db = Database::open_in_memory().unwrap();
         assert_eq!(db.preset("nope").unwrap(), None);
@@ -267,6 +311,10 @@ mod tests {
         assert!(matches!(result, Err(RecordError::NotFound)), "{result:?}");
         assert!(matches!(
             db.delete_preset("nope"),
+            Err(RecordError::NotFound)
+        ));
+        assert!(matches!(
+            db.set_preset_in_menu("nope", true),
             Err(RecordError::NotFound)
         ));
     }

@@ -1997,6 +1997,16 @@ export type Status = {
    *     race profile, or a mini race's defaults.
    */
   penalty_rules: PenaltyRules;
+  /**
+   * Format: int64
+   * @description The revision of the presets of race views: every page with the menu
+   *     loads `GET /api/presets` again when it changes, for the presets
+   *     shown there. It changes whenever a preset is made, changed or
+   *     deleted, and when a backup is restored. It starts anew at each
+   *     start of the service, so compare it for being different, not
+   *     larger.
+   */
+  presets_revision: number;
   /** @description The profiles to choose from in setup. */
   profiles: ProfileLists;
   recovery: Recovery | null;

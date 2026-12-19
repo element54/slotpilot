@@ -1256,7 +1256,7 @@ export class Api {
     return this.#request('DELETE', `/api/races/${encodeURIComponent(id)}`);
   }
 
-  /** Every preset, sorted by name (race control and administrators). */
+  /** Every preset, sorted by name; needs no login. */
   presets(): Promise<Preset[]> {
     return this.#request('GET', '/api/presets');
   }
@@ -1279,11 +1279,18 @@ export class Api {
     } satisfies Schemas['PresetInput']);
   }
 
-  /** Changes name and settings; the slug, and so the link, stays. */
-  updatePreset(slug: string, name: string, settings: Record<string, unknown>): Promise<Preset> {
+  /** Changes name and settings, and whether the menu lists the preset if
+   * `inMenu` is given (else that stays); the slug, and so the link, stays. */
+  updatePreset(
+    slug: string,
+    name: string,
+    settings: Record<string, unknown>,
+    inMenu?: boolean,
+  ): Promise<Preset> {
     return this.#request('PUT', `/api/presets/${encodeURIComponent(slug)}`, {
       name,
       settings,
+      ...(inMenu === undefined ? {} : { in_menu: inMenu }),
     } satisfies Schemas['PresetInput']);
   }
 

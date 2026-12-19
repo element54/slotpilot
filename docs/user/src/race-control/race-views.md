@@ -61,10 +61,9 @@ A theme gives the designs another look: [Themes and extensions](../operations/th
 
 ## Opening a view
 
-The menu's **Displays** section lists **Set up a display**, every design and, after them, the [race views of your own](own-layouts.md) that are on.
+Open **Public** → **Set up a display** in the menu: it shows every design and, after them, the [race views of your own](own-layouts.md) that are on. Choose one with its lanes and settings and open it, or open a [preset](#presets).
 
-- Choosing a design there opens it at once with all lanes and the default settings.
-- To choose lanes and settings, use **Set up a display** (see below).
+The menu's **Displays** section lists the presets marked **Show in menu**, sorted by name (see [The Presets tab](#the-presets-tab)). Choosing one opens it as **Open** on the **Presets** tab does. Without such a preset the section is not shown.
 
 A view's link names its design as `/view/slotpilot-…`, such as `/view/slotpilot-tv` for the TV big screen. Older links with the names from before, such as `/view/tv`, still work; the address bar then shows the new form.
 
@@ -75,7 +74,7 @@ On a race view:
 
 ## Setting up a display
 
-Open **Displays** → **Set up a display**. The page has two tabs, **Presets** (see [Presets](#presets)) and **Set up a view**.
+Open **Public** → **Set up a display**. The page has two tabs, **Presets** (see [Presets](#presets)) and **Set up a view**.
 
 A line at the top says which address the links and QR codes use, or warns when phones cannot reach them, with a link to the network settings.
 
@@ -162,7 +161,8 @@ The **Presets** tab lists every preset, for everyone without a login. Each row h
 
 - **Open**: opens the preset on this screen.
 - **QR code**: shows its QR code.
-- **Edit**, **Rename …** and **Delete** for race control. **Rename …** keeps the settings. **Delete** asks first; links and QR codes to it stop working.
+- **Show in menu** for race control: when ticked, the menu's **Displays** section lists the preset for everyone, on every screen with the menu. A new preset is not ticked, and neither are presets saved before this box was there.
+- **Edit**, **Rename …** and **Delete** for race control. **Rename …** and **Edit** keep **Show in menu**. **Delete** asks first; links and QR codes to it stop working, and it leaves the menu.
 
 ### QR codes
 

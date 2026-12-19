@@ -1,11 +1,11 @@
 // The side menu of race control and the race views: pages grouped by who
-// may open them, and the race views of the directory (`views/directory.ts`)
-// with the page that sets them up.
+// may open them, and the displays: the presets marked for the menu
+// (`menuPresets.svelte.ts`).
 
-import type { Role } from './api';
+import type { Preset, Role } from './api';
+import { menuPresets } from './menuPresets.svelte';
 import { can, type Action } from './permissions';
-import { viewEntries, type ViewId } from './views/directory';
-import { CHOOSER_URL } from './views/route';
+import { CHOOSER_URL, presetUrl } from './views/route';
 
 /** The pages of the race control app. */
 export const pages = [
@@ -53,8 +53,8 @@ type Group = 'settings' | 'tools';
 /** What can be folded away in the menu: a section or a group. */
 export type Fold = Section | Group;
 
-/** A menu entry: a page of the app or a race view, by its id. */
-export type Entry = { page: Page } | { view: ViewId };
+/** A menu entry: a page of the app or a preset of a race view. */
+export type Entry = { page: Page } | { preset: Preset };
 
 /** An item of a section: an entry, or a group of entries. */
 export type Item = Entry | { group: Group; entries: Entry[] };
@@ -99,8 +99,8 @@ const pageNeeds: Record<Exclude<Page, 'account' | 'login'>, Action | null> = {
   about: null,
 };
 
-/** The sections of the menu; the views section's items besides the
- * chooser are the directory's views, put in by `sections`. */
+/** The sections of the menu; the items of the displays are the presets
+ * marked for the menu, put in by `sections`. */
 const layout: MenuSection[] = [
   {
     section: 'public',
@@ -112,9 +112,10 @@ const layout: MenuSection[] = [
       { page: 'series' },
       { page: 'evenings' },
       { page: 'log' },
+      { page: 'view_chooser' },
     ],
   },
-  { section: 'views', items: [{ page: 'view_chooser' }] },
+  { section: 'views', items: [] },
   {
     section: 'race_control',
     items: [
@@ -132,8 +133,6 @@ const layout: MenuSection[] = [
     items: [
       { page: 'track_profiles' },
       { page: 'users' },
-      { page: 'api_tokens' },
-      { page: 'extensions' },
       {
         group: 'settings',
         entries: [
@@ -142,6 +141,8 @@ const layout: MenuSection[] = [
           { page: 'network_settings' },
           { page: 'speech_settings' },
           { page: 'result_settings' },
+          { page: 'extensions' },
+          { page: 'api_tokens' },
         ],
       },
       {
@@ -158,13 +159,12 @@ const layout: MenuSection[] = [
   },
 ];
 
-/** The sections with the views of the directory as it is now: those
- * built in, then the layouts of packages. It reads the directory's
- * revision as state, so a menu drawn from it follows a change. */
+/** The sections with the presets marked for the menu as they are now, by
+ * name. It reads them as state, so a menu drawn from it follows a change. */
 function sections(): MenuSection[] {
   return layout.map(({ section, items }) =>
     section === 'views'
-      ? { section, items: [...items, ...viewEntries().map((entry) => ({ view: entry.id }))] }
+      ? { section, items: [...items, ...menuPresets.shown.map((preset) => ({ preset }))] }
       : { section, items },
   );
 }
@@ -185,8 +185,9 @@ export function pageAllowed(page: Page, role: Role | null, loggedIn = role !== n
   return need === null || can(role, need);
 }
 
-/** The menu for `role`: public, views, race control, admin, each only with the
- * entries the role may open, and without empty sections or groups. */
+/** The menu for `role`: public, displays, race control, admin, each only
+ * with the entries the role may open, and without empty sections or
+ * groups: the displays show only with a preset marked for the menu. */
 export function menuFor(role: Role | null, loggedIn = role !== null): MenuSection[] {
   const allowed = (entry: Entry) => !('page' in entry) || pageAllowed(entry.page, role, loggedIn);
   return sections()
@@ -233,6 +234,12 @@ export function foldOpen(
   holdsCurrent: boolean,
 ): boolean {
   return holdsCurrent || (folds[fold] ?? !foldedByDefault.includes(fold));
+}
+
+/** The address an entry opens: the page's, or the preset's as the view
+ * chooser opens it. */
+export function entryUrl(entry: Entry): string {
+  return 'page' in entry ? pageUrl(entry.page) : presetUrl(entry.preset.slug);
 }
 
 /** The entries of `items`, those in groups included. */

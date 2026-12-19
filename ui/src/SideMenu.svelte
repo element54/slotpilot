@@ -1,14 +1,15 @@
 <script lang="ts">
   // The side menu shared by race control and the race views: the pages the
-  // role may open, the race views, the handbook (in a new tab), the login,
-  // language and colour scheme. Pages and views are links, so they also work from a
-  // page that is not race control; `onpage` and `onview` open them in place
-  // instead.
+  // role may open, the displays (the presets marked for the menu, each with
+  // the icon of its view), the handbook (in a new tab), the login, language
+  // and colour scheme. Pages and presets are links, so they also work from a
+  // page that is not race control; `onpage` opens pages in place instead.
   import { untrack } from 'svelte';
   import type { Me, Role } from './lib/api';
-  import { labelText, languages, type Language, type MessageKey, type Params } from './lib/i18n';
+  import { languages, type Language, type MessageKey, type Params } from './lib/i18n';
   import {
     entriesOf,
+    entryUrl,
     foldOpen,
     lastEntry,
     menuFor,
@@ -21,7 +22,8 @@
   } from './lib/menu';
   import type { ColorScheme } from './lib/theme';
   import { pageIcons } from './lib/icons';
-  import { viewEntry, type ViewId } from './lib/views/directory';
+  import { viewEntry } from './lib/views/directory';
+  import { viewFromPreset } from './lib/views/route';
   import { HANDBOOK_URL } from './lib/help';
   import BookOpen from '@lucide/svelte/icons/book-open';
   import LogOut from '@lucide/svelte/icons/log-out';
@@ -35,9 +37,7 @@
     role,
     current,
     overlay = false,
-    viewHref,
     onpage,
-    onview,
     onclose,
     onlogout,
     language,
@@ -48,16 +48,13 @@
     t: (key: MessageKey, params?: Params) => string;
     me: Me | null;
     role: Role | null;
-    /** The page or view shown. */
-    current: { page: Page } | { view: ViewId };
+    /** The page shown, or the path of a race view shown (a preset's is
+     * current while the address is the preset's). */
+    current: { page: Page } | { path: string };
     /** Whether the menu always lies over the page; else only on narrow
      * screens. */
     overlay?: boolean;
-    /** The link of a race view (`viewPath`, or one with the view's
-     * settings). */
-    viewHref: (view: ViewId) => string;
     onpage?: (page: Page) => void;
-    onview?: (view: ViewId) => void;
     onclose: () => void;
     onlogout: () => void;
     language: Language;
@@ -103,10 +100,11 @@
   };
 
   const isCurrent = (entry: Entry) =>
-    ('page' in entry && 'page' in current && entry.page === current.page) ||
-    ('view' in entry && 'view' in current && entry.view === current.view);
+    'page' in entry
+      ? 'page' in current && entry.page === current.page
+      : 'path' in current && entryUrl(entry) === current.path;
 
-  const keyOf = (entry: Entry) => ('page' in entry ? entry.page : `view:${entry.view}`);
+  const keyOf = (entry: Entry) => ('page' in entry ? entry.page : `preset:${entry.preset.slug}`);
 
   /** Where this browser keeps which sections and groups it opened. */
   const FOLDS_KEY = 'menu-folds';
@@ -149,7 +147,10 @@
   }
 
   const pageHandler = (page: Page) => (onpage ? () => onpage(page) : null);
-  const viewHandler = (view: ViewId) => (onview ? () => onview(view) : null);
+
+  /** The icon of the view a preset shows; the chooser's for one not known. */
+  const presetIcon = (settings: Record<string, unknown>) =>
+    viewEntry(viewFromPreset(settings).design)?.icon ?? pageIcons.view_chooser;
 </script>
 
 {#snippet link(entry: Entry)}
@@ -166,22 +167,12 @@
       {t(pageLabels[page])}
     </a>
   {:else}
-    {@const view = entry.view}
-    <!-- The views follow the directory (`menuFor`): a layout switched off
-         leaves the menu with it, and is never looked up after. -->
-    {@const shown = viewEntry(view)}
-    {#if shown !== null}
-      {@const Icon = shown.icon}
-      <a
-        class="entry"
-        href={viewHref(view)}
-        aria-current={isCurrent(entry) ? 'page' : undefined}
-        onclick={(event) => inPlace(event, viewHandler(view))}
-      >
-        <Icon />
-        {labelText(shown.names.title, t, language)}
-      </a>
-    {/if}
+    <!-- A preset opens as the view chooser opens it, as a page of its own. -->
+    {@const Icon = presetIcon(entry.preset.settings)}
+    <a class="entry" href={entryUrl(entry)} aria-current={isCurrent(entry) ? 'page' : undefined}>
+      <Icon />
+      {entry.preset.name}
+    </a>
   {/if}
 {/snippet}
 

@@ -1,6 +1,6 @@
 # Plugins
 
-In short: a plugin adds race views and blocks for layouts to SlotPilot. Upload it as a ZIP file under **Admin** → **Extensions**, read what it brings, and switch it on on the **Plugins** tab. **Only install plugins you trust.**
+In short: a plugin adds race views and blocks for layouts to SlotPilot. Upload it as a ZIP file under **Admin** → **Settings** → **Extensions**, read what it brings, and switch it on on the **Plugins** tab. **Only install plugins you trust.**
 
 This page shows how to install a plugin, switch it on, fill in its settings, read its log and remove it again. For those who write one: [Writing plugins](../reference/writing-plugins.md) shows how, along an example, and [Plugin format](../reference/plugin-format.md) lists what a plugin may hold.
 
@@ -8,7 +8,7 @@ This page shows how to install a plugin, switch it on, fill in its settings, rea
 
 A plugin is an extension package of the kind `plugin`, made by someone outside SlotPilot, for example by a member of your club. It can bring:
 
-- **race views**: they stand in the view chooser and the menu beside those that come with SlotPilot, and go on displays, into presets and into the slide show like them (see [Race views and presets](../race-control/race-views.md));
+- **race views**: they stand in the view chooser beside those that come with SlotPilot, and go on displays, into presets and into the slide show like them (see [Race views and presets](../race-control/race-views.md));
 - **blocks**: small parts you place in a layout of your own beside the clock or the standings (see [Own race views](../race-control/own-layouts.md));
 - **settings**: values the plugin asks for, such as the name of your club.
 
@@ -30,7 +30,7 @@ So install only plugins from people you trust, and only as many as you need. Slo
 
 ## Installing a plugin
 
-1. Open **Admin** → **Extensions** and click **Upload package …** above the tabs, or **Upload plugin …** on the **Plugins** tab. Choose the plugin's ZIP file.
+1. Open **Admin** → **Settings** → **Extensions** and click **Upload package …** above the tabs, or **Upload plugin …** on the **Plugins** tab. Choose the plugin's ZIP file.
 2. SlotPilot checks the plugin. A plugin with a problem, or one that asks for something this version cannot do, is refused with the reason.
 3. The **Plugins** tab opens and SlotPilot asks whether to switch the plugin on (see [Switching a plugin on and off](#switching-a-plugin-on-and-off)). Click **Cancel** to keep it off for now.
 
@@ -40,7 +40,7 @@ You can also copy the plugin's folder into the folder `extensions` in the [data 
 
 ## The Plugins tab
 
-Open **Admin** → **Extensions** and click the tab **Plugins** (`/extensions/plugins`). Only administrators see the page.
+Open **Admin** → **Settings** → **Extensions** and click the tab **Plugins** (`/extensions/plugins`). Only administrators see the page.
 
 The list shows every plugin:
 
@@ -63,7 +63,7 @@ Click the switch under **On**. Before a plugin is switched on, SlotPilot asks, a
 
 ![The question before a plugin is switched on: Switch on "Board view"?, its version, the race view Lap board and the block Latest event it brings, the warning about its code, and the buttons Cancel and Switch on.](../images/operations/plugin-switch-on.png)
 
-Click **Switch on** to let it run. Its views then appear in the view chooser and the menu, and its blocks in the layout editor; displays that are open take them up within moments.
+Click **Switch on** to let it run. Its views then appear in the view chooser, and its blocks in the layout editor; displays that are open take them up within moments.
 
 Switching a plugin off asks nothing. Its views go from the displays: a display showing one shows the view chooser instead, a preset its first view. Layouts with one of its blocks leave that field empty until the plugin is on again (see [When a block is missing](../race-control/own-layouts.md#when-a-block-is-missing)).
 

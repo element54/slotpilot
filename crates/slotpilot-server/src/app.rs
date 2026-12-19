@@ -105,6 +105,9 @@ pub struct App {
     /// The revision of the race views of packages, as the status tells
     /// every display ([`App::views_changed`]).
     views_revision: Arc<AtomicU64>,
+    /// The revision of the presets of race views, as the status tells
+    /// every page ([`App::presets_changed`]).
+    presets_revision: Arc<AtomicU64>,
     /// The log of each plugin (`plugin_log.rs`).
     plugin_logs: PluginLogs,
     /// The series table last worked out for the winner screen: of which
@@ -462,6 +465,7 @@ impl App {
                 ..AppearanceNotice::default()
             })),
             views_revision: Arc::new(AtomicU64::new(first_revision(SystemTime::now()))),
+            presets_revision: Arc::new(AtomicU64::new(first_revision(SystemTime::now()))),
             plugin_logs: PluginLogs::default(),
             podium_series: Arc::default(),
             evening: Arc::default(),
@@ -608,6 +612,19 @@ impl App {
     /// a backup restored. Every display loads them again.
     pub fn views_changed(&self) {
         self.views_revision.fetch_add(1, Ordering::SeqCst);
+        self.publish_status();
+    }
+
+    /// The revision of the presets of race views: what `GET /api/presets`
+    /// gives changes whenever it changes.
+    pub fn presets_revision(&self) -> u64 {
+        self.presets_revision.load(Ordering::SeqCst)
+    }
+
+    /// A preset was made, changed or deleted: every page with the menu
+    /// loads the presets again, for those shown there.
+    pub fn presets_changed(&self) {
+        self.presets_revision.fetch_add(1, Ordering::SeqCst);
         self.publish_status();
     }
 
@@ -895,6 +912,8 @@ impl App {
         self.load_evening();
         // The packages and whether each is on came with the backup.
         self.views_revision.fetch_add(1, Ordering::SeqCst);
+        // So are the presets.
+        self.presets_revision.fetch_add(1, Ordering::SeqCst);
         self.refresh_lanes();
         Ok(safety)
     }
@@ -1068,6 +1087,7 @@ impl App {
         status.signups = *self.signup_notice.lock_or_recover();
         status.appearance = self.appearance();
         status.views_revision = self.views_revision();
+        status.presets_revision = self.presets_revision();
         status
     }
 
@@ -3768,6 +3788,26 @@ pub(crate) mod tests {
         app.write_backup(std::io::Cursor::new(Vec::new()), SystemTime::now())
             .unwrap()
             .into_inner()
+    }
+
+    #[test]
+    fn the_status_tells_of_changed_presets_and_of_a_restore() {
+        let folder = tempfile::tempdir().unwrap();
+        let (app, _db) = app_with_db_file(&folder);
+        let first = app.presets_revision();
+        assert_eq!(status(&app)["presets_revision"], json!(first));
+        app.presets_changed();
+        let changed = app.presets_revision();
+        assert_ne!(changed, first);
+        assert_eq!(status(&app)["presets_revision"], json!(changed));
+        let saved = backup(&app);
+        app.restore(stage(&folder, saved), SystemTime::now())
+            .unwrap();
+        assert_ne!(app.presets_revision(), changed);
+        assert_eq!(
+            status(&app)["presets_revision"],
+            json!(app.presets_revision())
+        );
     }
 
     #[test]

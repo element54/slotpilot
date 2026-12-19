@@ -132,11 +132,11 @@ Each variant of `ClientMessage` ends its doc comment, which becomes its descript
 
 The race control app's pages sit in a collapsible side menu (`ui/src/SideMenu.svelte`, `ui/src/lib/menu.ts`) in four foldable sections, in this order:
 
-1. public;
-2. views (the view chooser and each design);
+1. public, the view chooser last;
+2. views, shown as "Displays": the presets marked for the menu (`in_menu`), by name, each a link to `/preset/<slug>` with the icon of its view; without one the section is left out ([ui.md](ui.md#presets-in-the-menu));
 3. race control;
-4. admin (track profiles, users, API tokens, extensions), with the groups
-   - settings: login, browser settings, network, speech output and results;
+4. admin (track profiles, users), with the groups
+   - settings: login, browser settings, network, speech output, results, extensions and API tokens;
    - tools: track test, connector test, OSRP devices, backup, service.
 
 Views, admin, settings and tools start folded.

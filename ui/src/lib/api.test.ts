@@ -59,19 +59,23 @@ const refusal = (status: number, code: string, more: Record<string, unknown> = {
 
 describe('Api', () => {
   it('uses the preset endpoints', async () => {
-    const preset = { slug: 'tv', name: 'TV', settings: { design: 'tv' } };
+    const preset = { slug: 'tv', name: 'TV', settings: { design: 'tv' }, in_menu: false };
     const { api, calls } = fakeApi(() => json(200, preset));
     expect(await api.preset('tv')).toEqual(preset);
     await api.createPreset('TV', { design: 'tv' });
     await api.updatePreset('a b', 'TV', { design: 'tower' });
+    await api.updatePreset('tv', 'TV', {}, true);
     await api.presets();
     expect(calls.map((c) => `${c.init.method} ${c.url}`)).toEqual([
       'GET /api/presets/tv',
       'POST /api/presets',
       'PUT /api/presets/a%20b',
+      'PUT /api/presets/tv',
       'GET /api/presets',
     ]);
+    // Without saying, whether it shows in the menu stays as it is.
     expect(calls[2].init.body).toBe(JSON.stringify({ name: 'TV', settings: { design: 'tower' } }));
+    expect(calls[3].init.body).toBe(JSON.stringify({ name: 'TV', settings: {}, in_menu: true }));
   });
 
   it('reads the sample race of the previews', async () => {

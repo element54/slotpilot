@@ -160,6 +160,15 @@ Older versions:
 - **Going back** to 0.1.0 or earlier: that version does not know plugins. Their folders stay in `extensions` unused, and they are there again when you update once more. A link or QR code to a plugin's race view opens the page **Set up a display** there, and a preset that shows one opens as the TV big screen.
 - **Restoring there**: a newer backup with plugins that version refuses, as one with themes (see [Themes and backups](#themes-and-backups)).
 
+## The menu
+
+After SlotPilot 0.1.0 the menu is ordered anew. You don't need to do anything:
+
+- **Set up a display** is in the section **Public**.
+- **Displays** lists only the presets marked **Show in menu** on the **Presets** tab of **Set up a display** (see [The Presets tab](../race-control/race-views.md#the-presets-tab)). The designs and your own race views are no longer listed there; choose them on **Set up a display**. Presets saved before the update are not marked, so the section is hidden until race control marks one.
+- **Extensions** and **API tokens** are in the group **Settings** of the section **Admin**.
+- **The database** gets the mark of each preset at the first start, as every update brings the database up to the new version. Backups hold it with the presets.
+
 ## Printouts and certificates
 
 After SlotPilot 0.1.0, printouts changed a little. You don't need to do anything:
@@ -180,4 +189,5 @@ Programs that talk to SlotPilot's [API](../reference/api.md), such as a stream o
 
 - **Errors** come as problems (`application/problem+json`). The code is the part of `type` after `#`. Programs that read `error` from an error answer need updating. See [Errors](../reference/errors.md#problems).
 - **Links** to race views name the colour scheme with `mode=`, no longer with `theme=` (see above), and the design by its new name, `/view/slotpilot-tv` (the old names still work).
+- **Presets** have `in_menu`, whether the menu lists them; a program that changes a preset and leaves it out keeps it as it is. The status has `presets_revision`, which changes with every preset made, changed or deleted.
 - **Presets** name their design in `design` by the new name, such as `slotpilot-tv`; presets saved before the update still have the old one (`tv`) until they are saved again. Read both.

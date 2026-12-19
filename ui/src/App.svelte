@@ -82,6 +82,7 @@
   import { Connection, serviceUrl } from './lib/connection.svelte';
   import { appearance } from './lib/appearance/state.svelte';
   import { viewPackages } from './lib/views/packages.svelte';
+  import { menuPresets } from './lib/menuPresets.svelte';
   import { formatLapTime, formatRaceClock, formatWhen } from './lib/format';
   import { translate, type Language, type MessageKey, type Params } from './lib/i18n';
   import { browserLanguage, browserScheme } from './lib/look';
@@ -131,7 +132,7 @@
   } from './lib/protocol';
   import type { ColorScheme } from './lib/theme';
   import { displayName } from './lib/probe';
-  import { chooserDraft, viewPath } from './lib/views/route';
+  import { chooserDraft } from './lib/views/route';
 
   const connection = new Connection(serviceUrl(window.location), displayName(null, null));
   connection.display = connection.page;
@@ -333,6 +334,7 @@
   // A layout made, changed, switched or deleted: the views of packages
   // are loaded again.
   $effect(() => viewPackages.follow(status?.views_revision));
+  $effect(() => menuPresets.follow(status?.presets_revision));
   /** The devices of the chosen track profile and how each is connected. */
   const devices = $derived(status?.devices ?? []);
   /** The main device, whose clock times the race: starting and simulated
@@ -603,7 +605,6 @@
       {me}
       {role}
       current={{ page }}
-      viewHref={viewPath}
       onpage={open}
       onclose={toggleMenu}
       onlogout={logout}

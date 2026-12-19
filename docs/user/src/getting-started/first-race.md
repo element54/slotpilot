@@ -107,7 +107,7 @@ Details: [Practice, qualifying and race](../race-control/practice-qualifying-rac
 Race views are the screens for the audience and the drivers. To see one next to race control:
 
 1. Open a second browser window.
-2. In the menu, open **Displays** and choose e.g. **TV big screen**.
+2. In the menu, open **Public** → **Set up a display**, on the tab **Set up a view** choose e.g. **TV big screen** and click **Open display**.
 
 Keep pressing the keys in the window with the **Race** page. When the race is over, the race view shows the winner screen with the podium until you click **Set up next** on the **Race** page.
 

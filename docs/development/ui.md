@@ -284,7 +284,9 @@ A preset stores the settings of a race view in the service so a display opens it
 - `presets.rs` in the store (settings kept as opaque JSON; the service never reads or converts them).
 - `preset_api.rs` under `/api/presets`:
   - creating, changing and deleting for race control and admins;
-  - listing them and `GET /api/presets/{slug}` are public, both in `PUBLIC_READS`, since the view chooser lists them without a login and a preset holds nothing secret.
+  - listing them and `GET /api/presets/{slug}` are public, both in `PUBLIC_READS`, since the view chooser lists them without a login and a preset holds nothing secret;
+  - `in_menu` beside the settings, a column of `view_presets` (0 for presets saved before it): whether the side menu lists the preset. A write without it leaves it as it is (`Database::set_preset_in_menu` only when the body has it); a new preset is not listed.
+- Every change through the API calls `PresetState.changed`, which is `App::presets_changed`: it raises the revision of the presets and sends the status, which carries it as `presets_revision`. Like the views' it starts at the time of the start in milliseconds, so compare it for being different; `App::restore` raises it too. It is a revision of its own, not `views_revision`, since a new revision of the views mounts a layout shown anew on every display.
 - `/preset/<slug>` opens one (`presetUrl`): `PresetView.svelte` loads it, then the theme it names (`openPreset` in `ui/src/lib/views/preset.ts`, with the deadline of the look), and mounts the view only after that.
 
 ### The stored form
@@ -295,13 +297,25 @@ Presets saved before themes held the colour scheme in `theme`. Reading is the mi
 
 ### View chooser
 
-The view chooser (`ui/src/views/ViewChooser.svelte`) is a page of the app with the side menu like any other (`/view`, the first entry of the menu's views section), not a race view. It has two tabs (`ui/src/lib/views/chooser.ts`).
+The view chooser (`ui/src/views/ViewChooser.svelte`) is a page of the app with the side menu like any other (`/view`, the last entry of the menu's public section), not a race view. It has two tabs (`ui/src/lib/views/chooser.ts`).
 
 The presets tab is shown first unless there are none or they cannot be loaded. Each row has open, QR code, and with `manage_presets`:
 
+- show in menu, a checkbox (`label.check`) that writes `in_menu` at once and loads the presets again;
 - edit, which loads it into the other tab to change and save again;
 - rename, which keeps its settings;
 - delete.
+
+Edit, rename and update leave `in_menu` out of their writes, so it stays.
+
+### Presets in the menu
+
+The side menu's views section ("Displays") is made of the presets marked for it (`menu.ts`, `sections()`), held by `menuPresets` in `ui/src/lib/menuPresets.svelte.ts`:
+
+- `presetsForMenu` keeps those with `in_menu`, by name ignoring case, then by slug, as the service lists them.
+- App.svelte and ViewPage.svelte pass each status's `presets_revision` to `follow`, which loads `GET /api/presets` when it differs from the one asked last (the first status gives the first load); once per revision, again after a load that failed, which leaves the menu as it was.
+- The view chooser puts in the presets it loaded after each of its changes (`put`), so the menu follows at once; a load answered after that is dropped.
+- `menuFor` reads `menuPresets.shown` as state, so the menu, drawn from it in the template, is drawn again. A preset entry links to `presetUrl(slug)` (`entryUrl`), as the presets tab's open does, a page of its own; it is current while the address is the preset's (`SideMenu`'s `current` is `{path}` on a race view).
 
 Setting up a view goes in numbered sections:
 

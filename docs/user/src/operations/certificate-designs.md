@@ -1,6 +1,6 @@
 # Certificate designs
 
-In short: certificate designs of your own are managed under **Admin** → **Extensions**, on the **Certificates** tab. Make one there in the editor, by dragging fields on the page, or upload one as a ZIP file; export it to share it, and choose it when you print certificates, beside the five designs that come with SlotPilot.
+In short: certificate designs of your own are managed under **Admin** → **Settings** → **Extensions**, on the **Certificates** tab. Make one there in the editor, by dragging fields on the page, or upload one as a ZIP file; export it to share it, and choose it when you print certificates, beside the five designs that come with SlotPilot.
 
 This page shows the tab, the editor, how designs come and go, and how a design is chosen for printing. What a design may hold, so that you can write one by hand, is in [Certificate format](../reference/certificate-format.md).
 
@@ -12,7 +12,7 @@ The five designs that come with SlotPilot (**Classic**, **Motorsport**, **Minima
 
 ## The Certificates tab
 
-Open **Admin** → **Extensions** and click the tab **Certificates** (`/extensions/certificates`). Only administrators see the page.
+Open **Admin** → **Settings** → **Extensions** and click the tab **Certificates** (`/extensions/certificates`). Only administrators see the page.
 
 ![The Certificates tab of the Extensions page: the design chosen for printing named above the list; the list with a design across marked as chosen and a design with a problem; beside it the preview of the chosen design with a winner's certificate.](../images/operations/extensions-certificates.png)
 

@@ -1,7 +1,8 @@
 <script lang="ts">
   // The page that sets up race views, a page of the app (`/view`). Two
   // tabs: the presets, listed for everyone to open or show
-  // as a QR code (race control also edits, renames and deletes them), and
+  // as a QR code (race control also edits, renames and deletes them, and
+  // chooses which the side menu lists under the displays), and
   // setting up a view in numbered sections: the view from tiles, the
   // lanes, the display options, the view's own settings and the sound
   // (DesignTiles.svelte, DescribedForm.svelte, SoundSettings.svelte), each
@@ -39,6 +40,7 @@
   import { linkBase } from '../lib/displayAddress';
   import { noticeOf } from '../lib/notice';
   import { pageUrl, type Page } from '../lib/menu';
+  import { menuPresets } from '../lib/menuPresets.svelte';
   import { can, roleOf } from '../lib/permissions';
   import { untrack } from 'svelte';
   import {
@@ -267,10 +269,11 @@
 
   refreshPresets().then((loaded) => (tab = initialTab(loaded ? presets : null)));
 
-  /** Loads the presets again; false if that failed. */
+  /** Loads the presets again, for the menu too; false if that failed. */
   async function refreshPresets(): Promise<boolean> {
     try {
       presets = await api.presets();
+      menuPresets.put(presets);
       return true;
     } catch (error) {
       presetError = apiErrorText(error, t);
@@ -367,6 +370,19 @@
     }
   }
 
+  /** Lists `preset` in the side menu under the displays, or not. */
+  async function showInMenu(preset: Preset, inMenu: boolean) {
+    presetError = null;
+    try {
+      const changed = await api.updatePreset(preset.slug, preset.name, preset.settings, inMenu);
+      if (current?.slug === changed.slug) current = changed;
+    } catch (error) {
+      presetError = apiErrorText(error, t);
+    }
+    // Also after a failure: the box shows what the service has.
+    await refreshPresets();
+  }
+
   async function deletePreset(preset: Preset) {
     const consequence = t('view.preset_delete_consequence');
     if (!(await confirmDelete(t, preset.name, consequence))) return;
@@ -423,6 +439,14 @@
                     {t('view.preset_qr')}
                   </button>
                   {#if mayManage}
+                    <label class="check">
+                      <input
+                        type="checkbox"
+                        checked={preset.in_menu}
+                        onchange={(event) => showInMenu(preset, event.currentTarget.checked)}
+                      />
+                      {t('view.preset_in_menu')}
+                    </label>
                     <button onclick={() => editPreset(preset)}>{t('view.preset_edit')}</button>
                     <button onclick={() => (renaming = preset)}>{t('view.preset_rename')}</button>
                     <button onclick={() => deletePreset(preset)}>{t('view.preset_delete')}</button>

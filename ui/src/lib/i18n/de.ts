@@ -2591,6 +2591,7 @@ const de = {
   'view.preset_save_as': 'Als Preset speichern …',
   'view.preset_dialog_title': 'Als Preset speichern',
   'view.preset_rename': 'Umbenennen …',
+  'view.preset_in_menu': 'Im Menü zeigen',
   'view.preset_rename_title': 'Preset umbenennen',
   'view.preset_save': 'Als neues Preset speichern …',
   'view.preset_update': '„{name}“ aktualisieren',

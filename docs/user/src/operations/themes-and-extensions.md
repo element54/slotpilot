@@ -1,6 +1,6 @@
 # Themes and extensions
 
-In short: open **Admin** → **Extensions**, choose a theme for the **Display** (the race views) and the **Interface** (the other pages) under **Theme per area**, and click **Save**. To make a theme of your own, click **New theme** or **Copy**.
+In short: open **Admin** → **Settings** → **Extensions**, choose a theme for the **Display** (the race views) and the **Interface** (the other pages) under **Theme per area**, and click **Save**. To make a theme of your own, click **New theme** or **Copy**.
 
 This page shows what a theme changes, which themes come with SlotPilot, and how to choose, make, share and delete themes.
 
@@ -48,7 +48,7 @@ The gallery shows each of them on the TV big screen and the sports gauges at one
 
 ## The extensions page
 
-Administrators manage themes and other extensions under **Admin** → **Extensions** (`/extensions`). The page has, from the top:
+Administrators manage themes and other extensions under **Admin** → **Settings** → **Extensions** (`/extensions`). The page has, from the top:
 
 - the version of the extension interface this SlotPilot loads packages for;
 - **Upload package …**, to add a package as a ZIP file (see [Importing and exporting](#importing-and-exporting));
@@ -65,7 +65,7 @@ Every open page takes the new look at once, without reloading: race control, and
 
 One display can have a theme of its own:
 
-- On **Displays** → **Set up a display**, under **Display**, choose it under **Theme** (see [Display settings](../race-control/race-views.md#display-settings)). The link or preset keeps it.
+- On **Public** → **Set up a display**, under **Display**, choose it under **Theme** (see [Display settings](../race-control/race-views.md#display-settings)). The link or preset keeps it.
 - **As set: …** follows the choice made here. A display with a theme of its own keeps it when you change the choice here.
 - If its theme is gone or has a problem, it shows the theme set here.
 

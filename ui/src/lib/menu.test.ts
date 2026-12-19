@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import type { LayoutDetail } from './api';
+import type { LayoutDetail, Preset } from './api';
 import { starterLayout } from './blockLayouts/format';
 import {
   entriesOf,
+  entryUrl,
   extensionTabs,
   foldOpen,
   initialMenuOpen,
@@ -18,9 +19,10 @@ import {
   storeFold,
   type Entry,
 } from './menu';
-import { registerPackageEntries, viewEntries } from './views/directory';
+import { menuPresets } from './menuPresets.svelte';
+import { registerPackageEntries } from './views/directory';
 
-const nameOf = (entry: Entry) => ('page' in entry ? entry.page : `view:${entry.view}`);
+const nameOf = (entry: Entry) => ('page' in entry ? entry.page : `preset:${entry.preset.slug}`);
 
 /** The sections and their pages, as plain names; a group as
  * `[group, [pages]]`. */
@@ -34,46 +36,20 @@ function outline(role: Parameters<typeof menuFor>[0]) {
 }
 
 describe('menuFor', () => {
-  it('shows spectators only the public pages and the views', () => {
+  it('shows spectators only the public pages, the view chooser with them', () => {
     expect(outline(null)).toEqual([
-      ['public', ['race', 'results', 'records', 'statistics', 'series', 'evenings', 'log']],
       [
-        'views',
-        [
-          'view_chooser',
-          'view:slotpilot-tv',
-          'view:slotpilot-tower',
-          'view:slotpilot-cockpit',
-          'view:slotpilot-columns',
-          'view:slotpilot-phone',
-          'view:slotpilot-sport',
-          'view:slotpilot-chrono',
-          'view:slotpilot-vintage',
-          'view:slotpilot-bracket',
-          'view:slotpilot-chaos',
-        ],
+        'public',
+        ['race', 'results', 'records', 'statistics', 'series', 'evenings', 'log', 'view_chooser'],
       ],
     ]);
   });
 
   it('adds the race control section for race control', () => {
     expect(outline('race_control')).toEqual([
-      ['public', ['race', 'results', 'records', 'statistics', 'series', 'evenings', 'log']],
       [
-        'views',
-        [
-          'view_chooser',
-          'view:slotpilot-tv',
-          'view:slotpilot-tower',
-          'view:slotpilot-cockpit',
-          'view:slotpilot-columns',
-          'view:slotpilot-phone',
-          'view:slotpilot-sport',
-          'view:slotpilot-chrono',
-          'view:slotpilot-vintage',
-          'view:slotpilot-bracket',
-          'view:slotpilot-chaos',
-        ],
+        'public',
+        ['race', 'results', 'records', 'statistics', 'series', 'evenings', 'log', 'view_chooser'],
       ],
       // The OSRP devices page is for administrators only: race control sees
       // no admin section.
@@ -84,24 +60,11 @@ describe('menuFor', () => {
     ]);
   });
 
-  it('shows administrators all sections, in order, with the tools as a group', () => {
+  it('shows administrators all sections, in order, with settings and tools as groups', () => {
     expect(outline('admin')).toEqual([
-      ['public', ['race', 'results', 'records', 'statistics', 'series', 'evenings', 'log']],
       [
-        'views',
-        [
-          'view_chooser',
-          'view:slotpilot-tv',
-          'view:slotpilot-tower',
-          'view:slotpilot-cockpit',
-          'view:slotpilot-columns',
-          'view:slotpilot-phone',
-          'view:slotpilot-sport',
-          'view:slotpilot-chrono',
-          'view:slotpilot-vintage',
-          'view:slotpilot-bracket',
-          'view:slotpilot-chaos',
-        ],
+        'public',
+        ['race', 'results', 'records', 'statistics', 'series', 'evenings', 'log', 'view_chooser'],
       ],
       [
         'race_control',
@@ -112,8 +75,6 @@ describe('menuFor', () => {
         [
           'track_profiles',
           'users',
-          'api_tokens',
-          'extensions',
           [
             'settings',
             [
@@ -122,6 +83,8 @@ describe('menuFor', () => {
               'network_settings',
               'speech_settings',
               'result_settings',
+              'extensions',
+              'api_tokens',
             ],
           ],
           ['tools', ['track_test', 'connector_test', 'osrp_devices', 'backup', 'service']],
@@ -131,31 +94,72 @@ describe('menuFor', () => {
   });
 });
 
-describe('the views of packages in the menu', () => {
-  afterEach(() => registerPackageEntries({ layouts: [] }));
-
-  const layout = (id: string) =>
-    ({
-      id,
-      name: id,
-      version: '1.0.0',
-      enabled: true,
-      layout: starterLayout(),
-      files: {},
-    }) as LayoutDetail;
-  const views = () =>
-    entriesOf(menuFor(null).find((section) => section.section === 'views')!.items).map(nameOf);
-
-  it('follow the views built in, and change with the directory', () => {
-    const builtin = views();
-    registerPackageEntries({ layouts: [layout('club-tv'), layout('board')] });
-    expect(views()).toEqual([...builtin, 'view:club-tv', 'view:board']);
-    registerPackageEntries({ layouts: [layout('board')] });
-    expect(views()).toEqual([...builtin, 'view:board']);
+describe('the displays in the menu', () => {
+  afterEach(() => {
+    menuPresets.put([]);
     registerPackageEntries({ layouts: [] });
-    expect(views()).toEqual(builtin);
+  });
+
+  const preset = (slug: string, name: string, inMenu: boolean): Preset => ({
+    slug,
+    name,
+    settings: { design: 'slotpilot-tv' },
+    in_menu: inMenu,
+  });
+  const displays = (role: Parameters<typeof menuFor>[0] = null) =>
+    menuFor(role)
+      .filter((section) => section.section === 'views')
+      .flatMap((section) => entriesOf(section.items).map(nameOf));
+
+  it('are the presets marked for it, by name, for everyone', () => {
+    menuPresets.put([
+      preset('tv', 'TV', true),
+      preset('hall', 'hall', true),
+      preset('phone', 'Phone', false),
+      preset('big', 'Big screen', true),
+    ]);
+    const expected = ['preset:big', 'preset:hall', 'preset:tv'];
+    expect(displays()).toEqual(expected);
+    expect(displays('admin')).toEqual(expected);
+    expect(outline(null).map(([section]) => section)).toEqual(['public', 'views']);
+  });
+
+  it('are hidden without a preset marked for the menu', () => {
+    menuPresets.put([preset('tv', 'TV', false)]);
+    expect(menuFor('admin').map((section) => section.section)).not.toContain('views');
+  });
+
+  it('follow the presets as they change', () => {
+    menuPresets.put([preset('tv', 'TV', true)]);
+    expect(displays()).toEqual(['preset:tv']);
+    menuPresets.put([preset('tv', 'TV', false), preset('hall', 'Hall', true)]);
+    expect(displays()).toEqual(['preset:hall']);
+  });
+
+  it('do not list the views built in or those of packages', () => {
+    registerPackageEntries({ layouts: [layout('club-tv')] });
+    const names = menuFor('admin').flatMap((section) => entriesOf(section.items).map(nameOf));
+    expect(names.filter((name) => name.startsWith('view:'))).toEqual([]);
+    expect(names).not.toContain('preset:club-tv');
+  });
+
+  it('link to the preset as the view chooser opens it', () => {
+    menuPresets.put([preset('tv wohnzimmer', 'TV', true)]);
+    const [entry] = entriesOf(menuFor(null).find((s) => s.section === 'views')!.items);
+    expect(entryUrl(entry)).toBe('/preset/tv%20wohnzimmer');
+    expect(entryUrl({ page: 'results' })).toBe('/results');
   });
 });
+
+const layout = (id: string) =>
+  ({
+    id,
+    name: id,
+    version: '1.0.0',
+    enabled: true,
+    layout: starterLayout(),
+    files: {},
+  }) as LayoutDetail;
 
 describe('menu entries', () => {
   it('does not list the analysis: it opens from the results', () => {
@@ -295,13 +299,13 @@ describe('entriesOf', () => {
     expect(entriesOf(admin.items).map(nameOf)).toEqual([
       'track_profiles',
       'users',
-      'api_tokens',
-      'extensions',
       'login_settings',
       'browser_settings',
       'network_settings',
       'speech_settings',
       'result_settings',
+      'extensions',
+      'api_tokens',
       'track_test',
       'connector_test',
       'osrp_devices',
@@ -365,14 +369,6 @@ describe('placeFromPath of a page', () => {
     expect(placeFromPath('/records').page).toBe('records');
     expect(placeFromPath('/login').page).toBe('login');
     expect(placeFromPath('/race-profiles/').page).toBe('race_profiles');
-  });
-
-  it('lists the views of the directory, in its order, after their chooser', () => {
-    const views = menuFor(null).find((section) => section.section === 'views')!;
-    expect(views.items).toEqual([
-      { page: 'view_chooser' },
-      ...viewEntries().map((entry) => ({ view: entry.id })),
-    ]);
   });
 
   it('opens the view chooser at /view and for a design it does not know', () => {

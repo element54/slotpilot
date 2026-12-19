@@ -175,6 +175,7 @@ const MIGRATIONS: &[Migration] = &[
     Migration::sql(EVENINGS),
     Migration::sql(SIGNUPS),
     Migration::sql(EXTENSION_STATE),
+    Migration::sql(PRESETS_IN_MENU),
 ];
 
 /// Which device each device of a track profile connected to last.
@@ -320,6 +321,13 @@ CREATE TABLE extension_state (
     enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),
     data TEXT NOT NULL DEFAULT '{}'
 ) STRICT;
+";
+
+/// Whether a preset shows in the menu of the app, under the displays;
+/// presets saved before do not.
+const PRESETS_IN_MENU: &str = "
+ALTER TABLE view_presets
+    ADD COLUMN in_menu INTEGER NOT NULL DEFAULT 0 CHECK (in_menu IN (0, 1));
 ";
 
 /// Splits the names that were one text.
@@ -734,7 +742,7 @@ mod tests {
     fn a_database_of_before_the_state_of_extensions_keeps_its_data() {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join(FILE_NAME);
-        let before = MIGRATIONS.len() - 1;
+        let before = migration_of(EXTENSION_STATE);
         {
             let conn = Connection::open(&path).unwrap();
             for migration in &MIGRATIONS[..before] {
@@ -756,6 +764,35 @@ mod tests {
             db.extension_enabled("club-tv", crate::ExtensionKind::Layout)
                 .unwrap()
         );
+    }
+
+    /// The place of the migration `sql` in the list.
+    fn migration_of(sql: &str) -> usize {
+        MIGRATIONS.iter().position(|m| m.sql == sql).unwrap()
+    }
+
+    #[test]
+    fn presets_of_before_the_menu_do_not_show_in_it() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join(FILE_NAME);
+        let before = migration_of(PRESETS_IN_MENU);
+        {
+            let conn = Connection::open(&path).unwrap();
+            for migration in &MIGRATIONS[..before] {
+                conn.execute_batch(migration.sql).unwrap();
+            }
+            conn.pragma_update(None, "user_version", before as i64)
+                .unwrap();
+            conn.execute(
+                "INSERT INTO view_presets (slug, name, settings) VALUES ('tv', 'TV', '{}')",
+                [],
+            )
+            .unwrap();
+        }
+        let db = Database::open(&path).unwrap();
+        let presets = db.presets().unwrap();
+        assert_eq!(presets[0].name, "TV");
+        assert!(!presets[0].in_menu);
     }
 
     #[test]

@@ -36,7 +36,7 @@ Race views, the phone view and the chaos button open by link or QR code, without
 
 To open a view on a display or phone:
 
-1. Open **Displays** → **Set up a display** in the menu.
+1. Open **Public** → **Set up a display** in the menu.
 2. Choose lanes and a design, or a preset.
 3. Open the link on the display, or scan its QR code with the phone.
 
@@ -84,7 +84,7 @@ Web pages from other addresses, such as a stream overlay running in a browser, m
 
 To let a page of another address do more, an administrator allows its address:
 
-1. Open **Admin** → **API tokens**.
+1. Open **Admin** → **Settings** → **API tokens**.
 2. Under **Allowed web addresses**, enter the address of the page, e.g. `http://overlay.local:3000`.
 3. Click **Allow**.
 
