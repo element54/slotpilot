@@ -2206,21 +2206,26 @@ async function extensionsPage(camera: Camera, api: APIRequestContext, page: Page
     mkdirSync(dirname(join(folder, path)), { recursive: true });
     writeFileSync(join(folder, path), text);
   }
-  await open(page, '/extensions');
-  // Wide enough for the head in one line, and tall enough for the list of
-  // themes below the previews.
+  await open(page, '/extensions/themes');
+  // Wide enough for the head in one line and the preview beside the list,
+  // and tall enough for both.
   const wide = { width: 1600, height: viewport.height };
   await page.setViewportSize(wide);
+  // The preview of the theme copied: a click on its row.
+  await page.locator('tr', { hasText: 'Club colours' }).locator('td').first().click();
   await page.frameLocator('iframe').first().locator('body').waitFor();
   await sleep(2000);
+  await page.evaluate('window.scrollTo(0, 0)');
   const list = await page.locator('table').last().boundingBox();
-  if (list === null) fail('No list of themes on the Extensions page.');
-  const height = Math.ceil(list.y + list.height + 32);
+  const preview = await page.locator('.theme-preview').boundingBox();
+  if (list === null || preview === null) fail('No list of themes on the Extensions page.');
+  const bottom = Math.max(list.y + list.height, preview.y + preview.height);
+  const height = Math.ceil(bottom + 32);
   await page.setViewportSize(viewport);
   await camera.shot(
     page,
     'operations/extensions.png',
-    'Admin → Extensions, the Themes tab with the theme per area and the list of themes',
+    'Admin → Extensions, the Themes tab with the theme per area, the list of themes in groups and the preview of one',
     { ...wide, height },
   );
   await themeEditor(camera, api, page, theme.id);

@@ -1,33 +1,30 @@
 <script lang="ts">
-  // The themes tab of the extensions page: the theme of each area (the
-  // standard, built-in themes and own ones without a problem), with a
-  // warning where the chosen one does not apply, and the list of themes
-  // with their problems, export, a race view showing one, and deleting own
-  // ones, with buttons to make a theme, to copy any theme without a
-  // problem and to edit one's own (ThemeEditor.svelte, opened by the
-  // address). Between them a preview per area shows the theme chosen in the
-  // form before it is saved: the display on a race view at a scene of the
-  // sample race or live, the interface on its sample page
-  // (PreviewFrame.svelte, lib/preview.ts). The logic is in
-  // lib/extensions.ts.
+  // The themes tab of the extensions page. At the top, in one line, the
+  // theme of each area (the standard, built-in themes and those without a
+  // problem), saved as soon as one is picked, with a warning where the
+  // chosen one does not apply. Below it the list in groups: built in (the
+  // standard first), one's own and those of uploaded packages, each theme
+  // with the areas that use it and its problem; a button to make a new
+  // theme sits at the head of one's own. A click on a row (or its eye)
+  // opens the preview beside the list (below it on narrow screens, scrolled
+  // into sight): the real page in one frame (PreviewFrame.svelte,
+  // lib/preview.ts), the display on a race view at a scene of the sample
+  // race or live, or the interface on its sample page, light or dark; with
+  // buttons to use the theme for an area, edit it (one's own), copy it
+  // (ThemeEditor.svelte, opened by the address) and open a race view with
+  // it. Export and delete are on the tab of the packages. The logic is in
+  // lib/themesTab.ts and lib/extensions.ts.
+  import { tick } from 'svelte';
   import DataTable from './DataTable.svelte';
-  import DeleteButton from './DeleteButton.svelte';
+  import HelpTip from './HelpTip.svelte';
   import IconButton from './IconButton.svelte';
   import PreviewFrame from './PreviewFrame.svelte';
-  import SettingsForm from './SettingsForm.svelte';
   import type { Api, Appearance, PreviewScene, Theme, ThemeSummary } from './lib/api';
-  import { confirmDelete } from './lib/confirm';
-  import { areas, type Area } from './lib/designValues';
-  import { EditorForm } from './lib/editorForm.svelte';
   import { STANDARD_THEME } from './lib/appearance/state.svelte';
+  import { areas, type Area } from './lib/designValues';
   import {
     areasUsing,
     choiceOf,
-    chosenOf,
-    deleteConsequence,
-    mayDelete,
-    mayEdit,
-    packageOf,
     problemText,
     themeChoices,
     themeDisplayUrl,
@@ -39,19 +36,21 @@
   import { sampleScenes, type PreviewTarget } from './lib/preview';
   import type { Column } from './lib/table';
   import type { ColorScheme } from './lib/theme';
+  import { choiceWith, previewArea, themeActions, themeGroups } from './lib/themesTab';
   import { replayEntries, type ViewId } from './lib/views/directory';
   import Copy from '@lucide/svelte/icons/copy';
-  import Download from '@lucide/svelte/icons/download';
+  import Eye from '@lucide/svelte/icons/eye';
+  import MonitorPlay from '@lucide/svelte/icons/monitor-play';
   import Palette from '@lucide/svelte/icons/palette';
   import Pencil from '@lucide/svelte/icons/pencil';
-  import MonitorPlay from '@lucide/svelte/icons/monitor-play';
+  import X from '@lucide/svelte/icons/x';
 
   interface Props {
     api: Api;
     t: (key: MessageKey, params?: Params) => string;
     /** The language of the page. */
     language: Language;
-    /** The themes as listed: the standard, built-in ones, own ones. */
+    /** The themes as listed: the standard, built-in ones, those of packages. */
     themes: ThemeSummary[];
     /** The look as it applies, with the choice stored; `null` until loaded. */
     appearance: Appearance | null;
@@ -59,14 +58,10 @@
     loading: boolean;
     /** Runs a change, then loads the page's lists again; true if it worked. */
     change: (work: () => Promise<unknown>) => Promise<boolean>;
-    /** The text of a refusal. */
-    failed: (problem: unknown) => string;
     /** Says what a change did, above the page. */
     notify: (text: string) => void;
     /** The look after a new choice. */
     onappearance: (appearance: Appearance) => void;
-    /** Downloads a theme as a package. */
-    onexport: (id: string) => void;
     /** Opens the editor: a new theme, or one to edit or copy. */
     onopen: (editor: Editor) => void;
   }
@@ -79,46 +74,80 @@
     appearance,
     loading,
     change,
-    failed,
     notify,
     onappearance,
-    onexport,
     onopen,
   }: Props = $props();
 
-  /** The theme per area as chosen in the form. */
-  let choice = $state<Record<Area, string>>({
-    display: STANDARD_THEME,
-    interface: STANDARD_THEME,
-  });
-  const form = new EditorForm(() => choice);
-
   const choices = $derived(themeChoices(themes));
+  const groups = $derived(themeGroups(themes));
   const unapplied = $derived(appearance === null ? [] : unappliedAreas(appearance));
   const chosen = $derived(appearance?.chosen ?? { display: null, interface: null });
+  /** The theme that applies per area. */
+  const applied = $derived<Record<Area, string>>(
+    appearance === null
+      ? { display: STANDARD_THEME, interface: STANDARD_THEME }
+      : choiceOf(appearance),
+  );
 
-  async function load() {
-    choice = choiceOf(await api.appearance());
+  /** The name of the theme `id`, as listed; the id if it is not. */
+  function nameOf(id: string): string {
+    const theme = themes.find((theme) => theme.id === id);
+    return theme === undefined ? id : themeName(theme, t);
   }
 
-  $effect(() => {
-    // The look changed by a change on the page (a theme deleted or
-    // replaced): show it, unless the form holds changes of its own.
-    if (appearance === null) return;
-    const next = choiceOf(appearance);
-    if (form.dirty) return;
-    choice = next;
-    void form.filled();
-  });
-
-  async function save() {
-    onappearance(await api.setAppearance(chosenOf(choice)));
+  /** Gives `area` the theme `id` at once; true if it worked. */
+  async function use(area: Area, id: string): Promise<boolean> {
+    if (appearance === null) return false;
+    const look = appearance;
+    const done = await change(async () => {
+      onappearance(await api.setAppearance(choiceWith(look, area, id)));
+    });
+    if (done) notify(t(`themes.now_used.${area}`, { name: nameOf(id) }));
+    return done;
   }
 
-  // The previews: what each shows, and the theme chosen in the form.
+  /** A theme picked in the choice at the top; put back if refused. */
+  async function picked(area: Area, select: HTMLSelectElement) {
+    const before = applied[area];
+    if (!(await use(area, select.value))) select.value = before;
+  }
+
+  const columns = $derived<Column<ThemeSummary>[]>([
+    { id: 'name', label: t('themes.name'), sort: (row) => themeName(row, t) },
+    {
+      id: 'used',
+      label: t('themes.used'),
+      sort: (row) => areasUsing(row.id, chosen).join(',') || null,
+    },
+    { id: 'state', label: t('themes.state') },
+    { id: 'actions', label: '' },
+  ]);
+
+  // The preview: the theme clicked, while it is listed.
+  let shownId = $state<string | null>(null);
+  const shown = $derived(themes.find((theme) => theme.id === shownId) ?? null);
+  const usable = $derived(shown !== null && !shown.problem);
+  let area = $state<Area>('display');
+  let mode = $state<ColorScheme>(
+    document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
+  );
+
+  let panel = $state<HTMLElement | null>(null);
+
+  async function open(theme: ThemeSummary) {
+    shownId = theme.id;
+    area = previewArea(theme.id, chosen);
+    await tick();
+    panel?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  }
+
   /** The scenes of the sample race; none while unknown (only live). */
   let scenes = $state<PreviewScene[]>([]);
+  let loadedScenes = false;
   $effect(() => {
+    if (shownId === null || loadedScenes) return;
+    loadedScenes = true;
     api.previewSample().then(
       (sample) => (scenes = sampleScenes(sample)),
       () => (scene = 'live'),
@@ -128,125 +157,157 @@
   let view = $state<ViewId>(replayEntries()[0].id);
   /** The scene shown on the display: one of the sample race, or `live`. */
   let scene = $state<string>('racing');
-  const pageScheme: ColorScheme =
-    document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
-  let modes = $state<Record<Area, ColorScheme>>({ display: pageScheme, interface: pageScheme });
-  /** The theme each preview shows; `undefined` while it loads. */
-  let shown = $state<Record<Area, Theme | null | undefined>>({
-    display: undefined,
-    interface: undefined,
-  });
 
-  const targets = $derived<Record<Area, PreviewTarget>>({
-    display: {
-      area: 'display',
-      view,
-      scene: scenes.find((each) => each.scene === scene) ?? null,
-    },
-    interface: { area: 'interface' },
-  });
-
-  /** Loads the theme chosen for `area` whenever the choice changes. */
-  function followChoice(area: Area) {
-    $effect(() => {
-      const id = choice[area];
-      if (id === STANDARD_THEME) {
-        shown[area] = null;
-        return;
-      }
-      let current = true;
-      api.theme(id).then(
-        (theme) => {
-          if (current) shown[area] = theme;
-        },
-        () => {
-          if (current) shown[area] = undefined;
-        },
-      );
-      return () => {
-        current = false;
-      };
-    });
-  }
-  followChoice('display');
-  followChoice('interface');
-
-  /** The name of the theme `id`, as listed; the id if it is not. */
-  function nameOf(id: string): string {
-    const theme = themes.find((theme) => theme.id === id);
-    return theme === undefined ? id : themeName(theme, t);
-  }
-
-  const usedText = (theme: ThemeSummary) =>
-    areasUsing(theme.id, chosen)
-      .map((area) => t(`themes.area.${area}`))
-      .join(', ');
-
-  const stateText = (theme: ThemeSummary) =>
-    theme.problem
-      ? problemText(theme.problem, t)
-      : theme.id === STANDARD_THEME
-        ? t('themes.default')
-        : theme.builtin
-          ? t('themes.built_in')
-          : '';
-
-  const columns = $derived<Column<ThemeSummary>[]>([
-    { id: 'name', label: t('themes.name'), sort: (row) => themeName(row, t) },
-    { id: 'id', label: t('themes.id'), sort: (row) => row.id },
-    { id: 'version', label: t('themes.version'), sort: (row) => row.version },
-    { id: 'used', label: t('themes.used'), sort: (row) => usedText(row) || null },
-    { id: 'state', label: t('themes.state'), sort: (row) => stateText(row) || null },
-    { id: 'actions', label: '' },
-  ]);
-
-  async function remove(theme: ThemeSummary) {
-    const name = themeName(theme, t);
-    const consequence = deleteConsequence(t, areasUsing(theme.id, chosen));
-    if (!(await confirmDelete(t, name, consequence))) return;
-    if (await change(() => api.deleteExtension(packageOf(theme.id)))) {
-      notify(t('themes.deleted', { name }));
+  /** The theme of the preview (`null`: the standard); `undefined` while it
+   * loads or when it cannot. */
+  let theme = $state<Theme | null | undefined>(undefined);
+  $effect(() => {
+    const id = shownId;
+    if (id === null || !usable) {
+      theme = undefined;
+      return;
     }
-  }
+    if (id === STANDARD_THEME) {
+      theme = null;
+      return;
+    }
+    theme = undefined;
+    let current = true;
+    api.theme(id).then(
+      (loaded) => {
+        if (current) theme = loaded;
+      },
+      () => {
+        if (current) theme = undefined;
+      },
+    );
+    return () => {
+      current = false;
+    };
+  });
+
+  const target = $derived<PreviewTarget>(
+    area === 'display'
+      ? { area, view, scene: scenes.find((each) => each.scene === scene) ?? null }
+      : { area },
+  );
+  const actions = $derived(shown === null ? [] : themeActions(shown, applied));
 </script>
 
-<SettingsForm
-  {t}
-  title={t('themes.choice_title')}
-  help={t('themes.choice_help')}
-  sub
-  {load}
-  onsave={save}
-  {failed}
-  {form}
->
-  {#each areas as area (area)}
-    <label>
-      <span>{t(`themes.area.${area}`)}</span>
-      <select bind:value={choice[area]}>
-        {#each choices as theme (theme.id)}
-          <option value={theme.id}>{themeName(theme, t)}</option>
-        {/each}
-      </select>
-    </label>
-  {/each}
+<section class="theme-choice" aria-labelledby="theme-choice-title">
+  <div class="fields choice-row">
+    <h3 class="subhead" id="theme-choice-title">
+      {t('themes.choice_title')}<HelpTip
+        {t}
+        topic={t('themes.choice_title')}
+        text={t('themes.choice_help')}
+      />
+    </h3>
+    {#each areas as each (each)}
+      <label>
+        <span>{t(`themes.area.${each}`)}</span>
+        <select
+          value={applied[each]}
+          disabled={appearance === null}
+          onchange={(event) => void picked(each, event.currentTarget)}
+        >
+          {#each choices as choice (choice.id)}
+            <option value={choice.id}>{themeName(choice, t)}</option>
+          {/each}
+        </select>
+      </label>
+    {/each}
+  </div>
   {#if unapplied.length > 0}
     <ul class="warning" role="status">
-      {#each unapplied as area (area)}
-        <li>{t(`themes.not_applied.${area}`, { name: nameOf(chosen[area] ?? '') })}</li>
+      {#each unapplied as each (each)}
+        <li>{t(`themes.not_applied.${each}`, { name: nameOf(chosen[each] ?? '') })}</li>
       {/each}
     </ul>
   {/if}
-</SettingsForm>
+</section>
 
-<section class="panel wide previews" aria-labelledby="theme-previews-title">
-  <h3 id="theme-previews-title">{t('preview.title')}</h3>
-  <p class="hint">{t('preview.help')}</p>
-  <div class="preview-areas">
-    {#each areas as area (area)}
-      <section class="preview-area" aria-label={t(`themes.area.${area}`)}>
+<div class="themes" class:previewing={shown !== null}>
+  <div class="theme-groups" aria-label={t('themes.list')} role="group">
+    {#if groups.length === 0}
+      <p class="muted" role={loading ? 'status' : undefined}>
+        {loading ? t('state.loading') : t('themes.none')}
+      </p>
+    {/if}
+    {#each groups as { group, themes: rows } (group)}
+      <section class="theme-group" aria-labelledby={`themes-group-${group}`}>
+        <div class="group-head">
+          <h3 class="subhead" id={`themes-group-${group}`}>{t(`themes.group.${group}`)}</h3>
+          {#if group === 'own'}
+            <button class="primary" onclick={() => onopen({ kind: 'new' })}>
+              <Palette />{t('themes.new')}
+            </button>
+          {/if}
+        </div>
+        <DataTable
+          {rows}
+          {columns}
+          key={(row) => row.id}
+          {t}
+          label={t(`themes.group.${group}`)}
+          empty={t('themes.own_none')}
+          search={false}
+          rowOpen={(row) => void open(row)}
+          rowClass={(row) => (row.id === shownId ? 'picked' : '')}
+        >
+          {#snippet cell(row, column)}
+            {#if column.id === 'name'}
+              <strong>{themeName(row, t)}</strong>
+            {:else if column.id === 'used'}
+              <span class="badges">
+                {#each areasUsing(row.id, chosen) as used (used)}
+                  <span class="state-badge">{t(`themes.area.${used}`)}</span>
+                {/each}
+              </span>
+            {:else if column.id === 'state'}
+              {#if row.problem}
+                <span class="warning">{problemText(row.problem, t)}</span>
+              {:else if row.id === STANDARD_THEME}
+                <span class="state-badge">{t('themes.default')}</span>
+              {/if}
+            {:else}
+              <div class="row-actions nowrap">
+                <IconButton icon={Eye} label={t('themes.preview')} onclick={() => void open(row)} />
+              </div>
+            {/if}
+          {/snippet}
+        </DataTable>
+      </section>
+    {/each}
+  </div>
+
+  {#if shown !== null}
+    <section class="panel theme-preview" aria-labelledby="theme-preview-title" bind:this={panel}>
+      <div class="preview-head">
+        <h3 id="theme-preview-title">
+          {t('themes.preview_title', { name: themeName(shown, t) })}
+        </h3>
+        <IconButton icon={X} label={t('themes.preview_close')} onclick={() => (shownId = null)} />
+      </div>
+      {#if shown.problem}
+        <p class="warning">{problemText(shown.problem, t)}</p>
+      {:else}
         <div class="fields preview-choice">
-          <strong>{t(`themes.area.${area}`)}</strong>
+          <label>
+            <span>{t('themes.preview_area')}</span>
+            <select bind:value={area}>
+              {#each areas as each (each)}
+                <option value={each}>{t(`themes.area.${each}`)}</option>
+              {/each}
+            </select>
+          </label>
+          <label>
+            <span>{t('view.mode')}</span>
+            <select bind:value={mode}>
+              <option value="light">{t('settings.theme.light')}</option>
+              <option value="dark">{t('settings.theme.dark')}</option>
+            </select>
+          </label>
           {#if area === 'display'}
             <label>
               <span>{t('preview.design')}</span>
@@ -266,109 +327,168 @@
               </select>
             </label>
           {/if}
-          <label>
-            <span>{t('view.mode')}</span>
-            <select bind:value={modes[area]}>
-              <option value="light">{t('settings.theme.light')}</option>
-              <option value="dark">{t('settings.theme.dark')}</option>
-            </select>
-          </label>
         </div>
-        <PreviewFrame
-          target={targets[area]}
-          mode={modes[area]}
-          theme={shown[area]}
-          title={t('preview.frame', { area: t(`themes.area.${area}`) })}
-        />
-      </section>
-    {/each}
-  </div>
-</section>
-
-{#snippet tools()}
-  <button class="primary" onclick={() => onopen({ kind: 'new' })}>
-    <Palette />{t('themes.new')}
-  </button>
-{/snippet}
-
-<DataTable
-  rows={themes}
-  {columns}
-  key={(row) => row.id}
-  {t}
-  label={t('themes.list')}
-  empty={t('themes.none')}
-  {loading}
-  toolbar={tools}
->
-  {#snippet cell(theme, column)}
-    {#if column.id === 'name'}
-      <strong>{themeName(theme, t)}</strong>
-    {:else if column.id === 'id'}
-      <code>{theme.id}</code>
-    {:else if column.id === 'version'}
-      {theme.version ?? ''}
-    {:else if column.id === 'used'}
-      {usedText(theme)}
-    {:else if column.id === 'state'}
-      {#if theme.problem}
-        <span class="warning">{problemText(theme.problem, t)}</span>
-      {:else if theme.builtin}
-        <span class="state-badge">{stateText(theme)}</span>
+        {#if theme === undefined}
+          <p class="hint" role="status">{t('state.loading')}</p>
+        {:else}
+          <PreviewFrame
+            {target}
+            {mode}
+            {theme}
+            title={t('themes.preview_frame', {
+              name: themeName(shown, t),
+              area: t(`themes.area.${area}`),
+            })}
+          />
+        {/if}
+        <p class="hint">{t('themes.preview_help')}</p>
+        <div class="preview-actions">
+          {#each actions as action (action)}
+            {#if action === 'use_display' || action === 'use_interface'}
+              {@const to = action === 'use_display' ? 'display' : 'interface'}
+              <button onclick={() => void use(to, shown.id)}>{t(`themes.use.${to}`)}</button>
+            {:else if action === 'edit'}
+              <button onclick={() => onopen({ kind: 'edit', id: shown.id })}>
+                <Pencil />{t('themes.edit')}
+              </button>
+            {:else if action === 'copy'}
+              <button onclick={() => onopen({ kind: 'copy', id: shown.id })}>
+                <Copy />{t('themes.copy')}
+              </button>
+            {:else}
+              <a
+                class="button"
+                href={themeDisplayUrl(shown.id)}
+                target="_blank"
+                rel="noopener"
+                title={t('themes.open_display')}
+              >
+                <MonitorPlay />{t('themes.open')}
+              </a>
+            {/if}
+          {/each}
+        </div>
       {/if}
-    {:else}
-      <div class="row-actions nowrap">
-        {#if !theme.problem}
-          <a
-            class="button icon-only"
-            href={themeDisplayUrl(theme.id)}
-            target="_blank"
-            rel="noopener"
-            title={t('themes.open_display')}
-            aria-label={t('themes.open_display')}
-          >
-            <MonitorPlay />
-          </a>
-        {/if}
-        {#if mayEdit(theme)}
-          <IconButton
-            icon={Pencil}
-            label={t('themes.edit')}
-            onclick={() => onopen({ kind: 'edit', id: theme.id })}
-          />
-        {/if}
-        {#if !theme.problem}
-          <IconButton
-            icon={Copy}
-            label={t('themes.copy')}
-            onclick={() => onopen({ kind: 'copy', id: theme.id })}
-          />
-        {/if}
-        <IconButton
-          icon={Download}
-          label={t('themes.export')}
-          onclick={() => onexport(packageOf(theme.id))}
-        />
-        {#if mayDelete(theme)}
-          <DeleteButton label={t('themes.delete')} onclick={() => void remove(theme)} />
-        {/if}
-      </div>
-    {/if}
-  {/snippet}
-</DataTable>
+    </section>
+  {/if}
+</div>
 
 <style>
-  .preview-areas {
+  .theme-choice {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  /* The choice per area in one line: the heading, then a select per area. */
+  .choice-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 8px 16px;
+  }
+
+  .choice-row .subhead {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin: 0;
+    align-self: center;
+  }
+
+  .theme-choice ul.warning {
+    margin: 0;
+  }
+
+  /* The list, and the preview beside it once a theme is clicked; below it
+     on narrow screens. */
+  .themes {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
     gap: 20px;
   }
 
-  .preview-area {
+  .themes.previewing {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 480px);
+  }
+
+  @media (max-width: 1100px) {
+    .themes.previewing {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .theme-groups {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+  }
+
+  .theme-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .group-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .theme-group .subhead {
+    margin: 0;
+  }
+
+  /* The columns line up from one group to the next. */
+  .theme-group :global(table) {
+    table-layout: fixed;
+  }
+
+  .theme-group :global(th:nth-child(2)) {
+    width: 25%;
+  }
+
+  .theme-group :global(th:nth-child(3)) {
+    width: 25%;
+  }
+
+  .theme-group :global(th:last-child) {
+    width: 72px;
+  }
+
+  .badges {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  /* The row whose preview shows. */
+  .theme-group :global(tr.picked > td) {
+    background: var(--row-hover);
+  }
+
+  .theme-preview {
     display: flex;
     flex-direction: column;
     gap: 10px;
     min-width: 0;
+    margin-inline: 0;
+  }
+
+  .preview-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .theme-preview h3 {
+    margin: 0;
   }
 
   .preview-choice {
@@ -378,11 +498,9 @@
     gap: 12px;
   }
 
-  .preview-choice strong {
-    flex-basis: 100%;
-  }
-
-  .previews h3 {
-    margin: 0;
+  .preview-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
   }
 </style>

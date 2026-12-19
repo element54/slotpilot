@@ -26,7 +26,7 @@ Where it lives:
 - `ui/src/lib/appearance/`: applying a theme in the browser: the CSS generator, the mirror of the service's rules, the look each page shows;
 - `ui/src/Logo.svelte`: the logo of the page's area;
 - `ui/src/lib/preview.ts`, `ui/src/PreviewFrame.svelte`, `ui/src/lib/views/preview.ts` and `ui/src/DesignSamplePage.svelte`: previews of pages in a frame;
-- `ui/src/ExtensionsPage.svelte`, `ThemesTab.svelte`, `ThemeEditor.svelte`, `ui/src/lib/extensions.ts`, `lib/themeEditor.ts` and `lib/contrast.ts`: the extensions page and the theme editor (see [ui.md](ui.md#extensions-page)).
+- `ui/src/ExtensionsPage.svelte`, `ThemesTab.svelte`, `ThemeEditor.svelte`, `ui/src/lib/extensions.ts`, `lib/themesTab.ts`, `lib/themeEditor.ts` and `lib/contrast.ts`: the extensions page and the theme editor (see [ui.md](ui.md#extensions-page)).
 
 The design values and the bundled fonts are JSON, so that the service can read them too (to check a theme) and the UI imports them (for the editor and for the CSS a theme makes).
 

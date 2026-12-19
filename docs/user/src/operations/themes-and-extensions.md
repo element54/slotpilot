@@ -1,6 +1,6 @@
 # Themes and extensions
 
-In short: open **Admin** → **Settings** → **Extensions**, choose a theme for the **Display** (the race views) and the **Interface** (the other pages) under **Theme per area**, and click **Save**. To make a theme of your own, click **New theme** or **Copy**.
+In short: open **Admin** → **Settings** → **Extensions**, and on the **Themes** tab choose a theme for the **Display** (the race views) and the **Interface** (the other pages) under **Theme per area**: it applies at once. Click a theme in the list to preview it. To make a theme of your own, click **New theme**, or **Copy** in a theme's preview.
 
 This page shows what a theme changes, which themes come with SlotPilot, and how to choose, make, share and delete themes.
 
@@ -55,11 +55,11 @@ Administrators manage themes and other extensions under **Admin** → **Settings
 - **Other packages**, only when there are some (see [Other packages](#other-packages));
 - a tab per kind of extension this version loads: **Themes** (`/extensions/themes`, below), **Certificates** (`/extensions/certificates`, see [Certificate designs](certificate-designs.md)), **Layouts** (`/extensions/layouts`, see [Layouts](#layouts)) and **Plugins** (`/extensions/plugins`, see [Plugins](plugins.md)).
 
-![The Extensions page: the Upload package button, the other packages (a folder without a manifest), and the Themes tab, beside the Certificates tab, with the theme per area, the previews of the display and the interface, and the list of themes, one of them with a problem.](../images/operations/extensions.png)
+![The Extensions page: the Upload package button, the other packages (a folder without a manifest), and the Themes tab, beside the Certificates tab, with the theme per area at the top, the list of themes in groups (built in, own themes, from packages, one of them with a problem), and beside it the preview of the theme Club colours on a race view.](../images/operations/extensions.png)
 
 ## Choosing a theme
 
-On the **Themes** tab, **Theme per area** has a choice for the **Display** and one for the **Interface**: **Standard**, the themes that come with SlotPilot, and your own themes that have no problem. **Save** applies it.
+On the **Themes** tab, **Theme per area** at the top has a choice for the **Display** and one for the **Interface**: **Standard**, the themes that come with SlotPilot, and the themes of packages that have no problem. A theme picked there applies at once; there is nothing to save.
 
 Every open page takes the new look at once, without reloading: race control, and the race views on the screens and phones, except displays that chose a theme of their own.
 
@@ -69,34 +69,40 @@ One display can have a theme of its own:
 - **As set: …** follows the choice made here. A display with a theme of its own keeps it when you change the choice here.
 - If its theme is gone or has a problem, it shows the theme set here.
 
-If the chosen theme is deleted by hand, or has a problem, the area shows the standard look until the theme is back and works. The tab then warns, naming the theme, and the choice shows **Standard**, which is what applies.
+If the chosen theme is deleted by hand, or has a problem, the area shows the standard look until the theme is back and works. The tab then warns below the choice, naming the theme, and the choice shows **Standard**, which is what applies.
 
-Below the choice, **Preview** shows each area with the theme chosen above, already before you save it, in the colour scheme you pick for it:
+Below the choice, the list shows every theme in three groups:
 
-- **Display**: a race view (the designs with lanes) at a **Scene** of a sample race that comes with SlotPilot (**Start lights**, **Racing**, **Paused**, **Finish**), the same on every installation, or **Live**, with the race as it is now;
+- **Built in**: **Standard** first, marked as the default, then the themes that come with SlotPilot;
+- **Own themes**: the themes you made here, with **New theme**, which starts an empty theme of your own (see [Making and editing a theme](#making-and-editing-a-theme));
+- **From packages**: the themes of packages you uploaded or copied into the data folder, shown only when there are some.
+
+Each theme shows **Used for**, the areas that have it chosen, and its **State**: for a theme with a problem, what is wrong and in which file or value; such a theme cannot be chosen until you fix it.
+
+Click a theme (anywhere in its row, or its eye) to open its **Preview** beside the list (below it on a narrow screen). It shows the theme on the real page, made smaller, in the **Area** and **Colour scheme** you pick:
+
+- **Display**: a **Race view** (the designs with lanes) at a **Scene** of a sample race that comes with SlotPilot (**Start lights**, **Racing**, **Paused**, **Finish**), the same on every installation, or **Live**, with the race as it is now;
 - **Interface**: a sample page with the typical parts of the interface: buttons, a form, tabs, a table of lap times with the colours of the best times, messages and the logo.
 
-The previews show the real pages, made smaller. Keys, clicks and swipes in a preview do nothing: Enter there does not start a race, and the chaos button calls no chaos, although you are logged in.
+The preview opens on the area that uses the theme, else on the display. Keys, clicks and swipes in the preview do nothing: Enter there does not start a race, and the chaos button calls no chaos, although you are logged in.
 
-Below the previews, the list shows every theme:
+Below the preview are the buttons:
 
-- **Standard** marked as the default, the themes that come with SlotPilot as built in;
-- **Used by**: the areas that have it chosen;
-- **State**: for a theme with a problem, what is wrong and in which file or value; such a theme cannot be chosen until you fix it;
-- the buttons: open a race view with the theme in a new tab (the TV big screen), edit it (only themes you made here), copy it, export its package, and delete its package.
+- **Use for the display** and **Use for the interface**, for an area that does not show the theme yet: it applies at once, as the choice at the top does;
+- **Edit**, only for themes you made here;
+- **Copy**, which starts a theme of your own from it;
+- **Open on a display**: the TV big screen with the theme, in a new tab.
 
-**New theme** above the list starts an empty theme of your own (see [Making and editing a theme](#making-and-editing-a-theme)).
+A theme with a problem shows only what is wrong.
 
-Deleting asks first and names the areas that use the theme; those areas show the standard look afterwards. The standard and the themes that come with SlotPilot cannot be deleted.
-
-**Used by** and the question before deleting name only the areas. Presets and links that chose the theme are not counted; after a delete they show the theme set for all displays (see [Display settings](../race-control/race-views.md#display-settings)).
+Exporting and deleting a theme's package are on the **Installed** tab. Deleting a package whose theme an area uses gives that area the standard look; presets and links that chose the theme then show the theme set for all displays (see [Display settings](../race-control/race-views.md#display-settings)).
 
 ## Making and editing a theme
 
 You make a theme of your own on the **Themes** tab:
 
 - **New theme** starts an empty one: every value is the standard's until you set it.
-- **Copy** in a theme's row starts a copy of it, named "… (copy)": of a theme that comes with SlotPilot with all its colours, fonts, logos and background images, of **Standard** empty.
+- **Copy** in a theme's preview starts a copy of it, named "… (copy)": of a theme that comes with SlotPilot with all its colours, fonts, logos and background images, of **Standard** empty.
 - **Edit** opens a theme you made here. The themes that come with SlotPilot and those of packages you uploaded cannot be edited; copy one instead, which makes a theme of your own.
 
 Nothing is made or changed until you press **Save**. **Back to the list** and **Cancel** ask first if you have changed something, and so does leaving the page.

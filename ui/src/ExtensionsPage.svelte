@@ -309,10 +309,8 @@
             {appearance}
             loading={!lists.loaded && lists.error === null}
             {change}
-            {failed}
             notify={(text) => (lists.notice = text)}
             onappearance={(next) => (appearance = next)}
-            onexport={exportPackage}
             {onopen}
           />
         {:else if tab === 'certificates'}
