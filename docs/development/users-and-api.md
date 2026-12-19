@@ -120,6 +120,7 @@ The login settings (`/api/settings`, `open_race_control`, kept as the `open_race
   - or the session cookie only from pages of the service.
 - It is checked again for each message (`app.rs` gets the caller's role; refused messages get the error `unauthorized`).
 - After login or logout the UI opens a new WebSocket.
+- Pages of other sites may show the app's pages in a frame: their content security policy has no `frame-ancestors` and there is no `X-Frame-Options` ([architecture.md](architecture.md#the-content-security-policy-of-the-pages)). The session cookie is `SameSite=Strict`, so a page framed by another site has no login: it shows what everyone may see.
 
 ### Roles
 

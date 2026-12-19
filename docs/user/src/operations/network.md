@@ -5,7 +5,7 @@ This page helps you make SlotPilot reachable for the displays, phones and other 
 - [Where the service listens](#where-the-service-listens): its address and port
 - [Phones and displays](#phones-and-displays): opening a view by link or QR code
 - [The address for displays](#the-address-for-displays): the address in links and QR codes
-- [Other programs and web pages](#other-programs-and-web-pages): the API and stream overlays
+- [Other programs and web pages](#other-programs-and-web-pages): the API, stream overlays and race views in frames of other pages
 
 ## Where the service listens
 
@@ -97,3 +97,5 @@ Pages from an allowed address may call every part of the API in the browser, but
 > - An address is `http://` or `https://`, a host name and maybe a port, nothing else.
 > - You can allow at most 32 addresses.
 > - Only an administrator logged in as a user can change this list, not a program with a token.
+
+Another page may also show SlotPilot's pages in a frame, for example a race view on the club's own page; that needs no setting. SlotPilot's pages themselves load everything only from SlotPilot: scripts, styles, fonts, images and sounds from other addresses are refused by the browser.

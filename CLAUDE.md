@@ -97,7 +97,7 @@ How the code works is described per area in `docs/development/` (for people and 
 
 The areas:
 
-- `docs/development/architecture.md`: the decided architecture and the crates, the constraints that shape the code, and how the core and the server fit together (connections, the session, commands, setup choices, crash recovery, latency, chaos, serving the UI and the handbook).
+- `docs/development/architecture.md`: the decided architecture and the crates, the constraints that shape the code, and how the core and the server fit together (connections, the session, commands, setup choices, crash recovery, latency, chaos, serving the UI and the handbook, the content security policy of the pages).
 - `docs/development/users-and-api.md`: users, logins and roles, the first administrator, the HTTP API, its OpenAPI description and its errors (RFC 9457 problems), the UI's generated types, API tokens.
 - `docs/development/drivers-cars-teams.md`: drivers, cars, lane assignments, teams and the guests' sign-up by QR code.
 - `docs/development/profiles.md`: track and race profiles as files and their editing.

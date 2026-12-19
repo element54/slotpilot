@@ -14,7 +14,7 @@
 
 use axum::Router;
 use axum::extract::Request;
-use axum::http::{HeaderMap, Method, StatusCode, Uri};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use rust_embed::RustEmbed;
@@ -69,7 +69,81 @@ pub fn router<E: RustEmbed + Send + Sync + 'static>(source: Source) -> Router {
         Source::Embedded => Router::new().fallback(embedded::<E>),
         Source::Missing => Router::new().fallback(|| async { assets::missing(MISSING_TEXT) }),
     };
-    ui.layer(middleware::from_fn(no_api))
+    ui.layer(middleware::from_fn(with_policy))
+        .layer(middleware::from_fn(no_api))
+}
+
+/// The content security policy of the app's pages up to its `connect-src`:
+/// everything comes from the service itself, the files of packages and
+/// the modules of plugins included, which it serves from their packages.
+///
+/// - `'wasm-unsafe-eval'`: the HEIC decoder compiles its WebAssembly.
+/// - Inline styles: Svelte and the layouts set `style` attributes, the
+///   theme's CSS and the fonts of certificate designs are `<style>`
+///   elements the app writes.
+/// - `data:` and `blob:`: files chosen but not saved yet (images, fonts,
+///   sounds, speech), and pictures the app draws.
+/// - `frame-src 'self'`: the previews of race views, themes, layouts and
+///   certificates.
+///
+/// No `frame-ancestors`: pages of other sites may show the race views in a
+/// frame.
+const POLICY_BEFORE_CONNECT: &str = "default-src 'self'; \
+     script-src 'self' 'wasm-unsafe-eval'; \
+     style-src 'self' 'unsafe-inline'; \
+     img-src 'self' data: blob:; \
+     font-src 'self' data: blob:; \
+     media-src 'self' data: blob:; \
+     connect-src 'self'";
+
+/// The rest of the policy after `connect-src`.
+const POLICY_AFTER_CONNECT: &str = "; frame-src 'self'; \
+     worker-src 'self' blob:; \
+     object-src 'none'; \
+     base-uri 'self'";
+
+/// The content security policy of a page asked for at `host` (the `Host`
+/// header). The live connection's `ws:` and `wss:` addresses are named,
+/// as older WebKit versions do not count them as `'self'`; a host that is
+/// not a host name, an address and maybe a port is left out.
+fn page_policy(host: Option<&str>) -> String {
+    let sockets = match host {
+        Some(host) if is_host(host) => format!(" ws://{host} wss://{host}"),
+        _ => String::new(),
+    };
+    format!("{POLICY_BEFORE_CONNECT}{sockets}{POLICY_AFTER_CONNECT}")
+}
+
+/// Whether `host` is a host name or an address (IPv6 in brackets) with
+/// maybe a port: nothing that could add to the policy.
+fn is_host(host: &str) -> bool {
+    !host.is_empty()
+        && host.len() <= 300
+        && host
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b".-:[]".contains(&byte))
+}
+
+/// Gives the app's pages (`index.html` under whatever path) their content
+/// security policy; files, the handbook and the API docs get none.
+async fn with_policy(request: Request, next: Next) -> Response {
+    let path = request.uri().path();
+    let page = is_page(path) || path == "/index.html";
+    let policy = page.then(|| {
+        page_policy(
+            request
+                .headers()
+                .get(header::HOST)
+                .and_then(|value| value.to_str().ok()),
+        )
+    });
+    let mut response = next.run(request).await;
+    if let Some(value) = policy.and_then(|policy| HeaderValue::from_str(&policy).ok()) {
+        response
+            .headers_mut()
+            .insert(header::CONTENT_SECURITY_POLICY, value);
+    }
+    response
 }
 
 /// Answers a path under `/api/` that no route took: no such endpoint.
@@ -110,8 +184,6 @@ async fn embedded<E: RustEmbed + Send + Sync + 'static>(
 #[cfg(test)]
 mod tests {
     use axum::body::Body;
-
-    use axum::http::header;
 
     use super::*;
     use crate::test_support;
@@ -251,6 +323,106 @@ mod tests {
         assert_eq!(reply.status, StatusCode::NOT_FOUND);
         let reply = get(router, "/api/nothing", &[]).await;
         assert_eq!(reply.status, StatusCode::NOT_FOUND);
+    }
+
+    /// The policy `reply` carries, or `""` without one.
+    fn policy(reply: &Reply) -> &str {
+        reply
+            .headers
+            .get(header::CONTENT_SECURITY_POLICY)
+            .map_or("", |value| value.to_str().unwrap())
+    }
+
+    #[tokio::test]
+    async fn the_pages_of_the_app_carry_a_content_security_policy() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("index.html"), "<title>from disk").unwrap();
+        for source in [Source::Embedded, Source::Dir(dir.path().into())] {
+            let router = router::<TestUi>(source.clone());
+            for path in [
+                "/",
+                "/index.html",
+                "/view/slotpilot-tv?lanes=1,3",
+                "/preset/tv-wohnzimmer",
+                "/extensions",
+                "/extensions/layouts/new",
+                "/results",
+            ] {
+                let reply = get(router.clone(), path, &[("host", "track.local:8080")]).await;
+                assert_eq!(reply.status, StatusCode::OK, "{source:?} {path}");
+                assert_eq!(
+                    policy(&reply),
+                    "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; \
+                     style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; \
+                     font-src 'self' data: blob:; media-src 'self' data: blob:; \
+                     connect-src 'self' ws://track.local:8080 wss://track.local:8080; \
+                     frame-src 'self'; worker-src 'self' blob:; object-src 'none'; \
+                     base-uri 'self'",
+                    "{source:?} {path}"
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn the_live_connection_is_allowed_to_the_host_the_page_came_from() {
+        let router = router::<TestUi>(Source::Embedded);
+        for (host, sockets) in [
+            ("localhost", " ws://localhost wss://localhost;"),
+            (
+                "192.168.1.20:8080",
+                " ws://192.168.1.20:8080 wss://192.168.1.20:8080;",
+            ),
+            ("[::1]:8080", " ws://[::1]:8080 wss://[::1]:8080;"),
+            (
+                "Track-PC.home.arpa",
+                " ws://Track-PC.home.arpa wss://Track-PC.home.arpa;",
+            ),
+        ] {
+            let reply = get(router.clone(), "/", &[("host", host)]).await;
+            assert!(
+                policy(&reply).contains(&format!("; connect-src 'self'{sockets} frame-src")),
+                "{host}: {}",
+                policy(&reply)
+            );
+        }
+        // A host that is no host name gets only `'self'`, which covers the
+        // connection in current browsers; nothing of it gets into the policy.
+        for host in [
+            "evil; script-src *",
+            "track.local:8080 https://elsewhere.example",
+            "*",
+            "track/../x",
+            "",
+        ] {
+            let reply = get(router.clone(), "/", &[("host", host)]).await;
+            assert!(
+                policy(&reply).contains("; connect-src 'self'; frame-src"),
+                "{host:?}: {}",
+                policy(&reply)
+            );
+            assert!(!policy(&reply).contains("evil"));
+        }
+        let reply = get(router, "/", &[]).await;
+        assert!(policy(&reply).contains("; connect-src 'self'; frame-src"));
+    }
+
+    #[tokio::test]
+    async fn the_policy_lets_other_sites_embed_the_pages() {
+        let router = router::<TestUi>(Source::Embedded);
+        let reply = get(router, "/view/slotpilot-tv", &[("host", "track.local")]).await;
+        assert!(!policy(&reply).is_empty());
+        assert!(!policy(&reply).contains("frame-ancestors"));
+        assert!(!reply.headers.contains_key(header::X_FRAME_OPTIONS));
+    }
+
+    #[tokio::test]
+    async fn files_and_answers_outside_the_pages_carry_no_policy() {
+        let router = router::<TestUi>(Source::Embedded);
+        for path in ["/assets/app-1a2b.js", "/assets/missing.js", "/api/nothing"] {
+            let reply = get(router.clone(), path, &[("host", "track.local")]).await;
+            assert_eq!(policy(&reply), "", "{path}");
+        }
     }
 
     #[tokio::test]

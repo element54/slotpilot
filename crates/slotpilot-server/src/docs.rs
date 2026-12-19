@@ -306,6 +306,15 @@ mod tests {
                 "no-cache",
                 "{how}"
             );
+            // The app's content security policy is not the handbook's.
+            for path in ["/docs/", "/docs/introduction.html"] {
+                let reply = get(&service, path, &[]).await;
+                assert_eq!(
+                    header(&reply.headers, header::CONTENT_SECURITY_POLICY),
+                    "",
+                    "{how} {path}"
+                );
+            }
         }
     }
 

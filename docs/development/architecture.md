@@ -551,6 +551,26 @@ The service serves the built browser UI and the handbook itself, beside the API.
 
 Tests use the fake book in `crates/slotpilot-server/test-docs/` (embedded) and copies of it in a temporary folder.
 
+### The content security policy of the pages
+
+Every page of the app (`index.html` under any path `is_page` takes, and `/index.html`) carries a `Content-Security-Policy` header, set by `with_policy` in `ui.rs` (`page_policy`):
+
+```text
+default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline';
+img-src 'self' data: blob:; font-src 'self' data: blob:; media-src 'self' data: blob:;
+connect-src 'self' ws://<host> wss://<host>; frame-src 'self'; worker-src 'self' blob:;
+object-src 'none'; base-uri 'self'
+```
+
+- Everything a page loads comes from the service itself: the app's files, the files of packages (`/api/extensions/…`), and later the modules of plugins, which the service serves from their packages. Nothing from other sites, so code in the browser cannot send data elsewhere either.
+- `'wasm-unsafe-eval'`: the HEIC decoder (`lib/photo.ts`) compiles its WebAssembly. No `'unsafe-eval'` and no inline scripts: the built `index.html` loads one module.
+- `style-src 'unsafe-inline'`: Svelte's `style=` attributes, the CSS of the grid of layouts, and the `<style>` elements the app writes (the theme's CSS from the generator, the fonts of certificate designs).
+- `data:` and `blob:` for images, fonts and sounds: files chosen and not saved yet (photos, the converted HEIC, images of layouts and themes, fonts of themes, winner melodies), speech, and pictures the app draws.
+- `frame-src 'self'`: the previews of race views, themes, layouts and certificates in a frame.
+- `connect-src` names the WebSocket at `<host>`, the request's `Host` header, as older WebKit versions do not count `ws:` as `'self'`. A host that is not a host name or address with a port (`is_host`: letters, digits, `.-:[]`) is left out, so nothing a request sends gets into the policy; `'self'` then covers the connection in current browsers.
+- **No `frame-ancestors`** (and no `X-Frame-Options`): pages of other sites may show the race views in a frame.
+- The handbook (`/docs`), the API description (`/api/docs`), the files and the API get no such policy; SVG images keep their own strict one (`SVG_POLICY`).
+
 ### Compression
 
 Answers over HTTP (the UI and the API, not the WebSocket) are compressed with gzip or Brotli, as the browser accepts (`compression.rs`, `tower-http`, level 4, which stays quick on a Raspberry Pi). Images (but SVG), event streams, ZIP files and answers under 32 bytes are sent as they are.

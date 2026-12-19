@@ -679,6 +679,8 @@ mod tests {
                 .unwrap()
                 .starts_with("text/html")
         );
+        // The app's content security policy is not the API description's.
+        assert!(!page.headers().contains_key(header::CONTENT_SECURITY_POLICY));
         let page = text(page).await;
         assert!(page.contains("swagger-ui"), "{page}");
         assert!(!page.contains("<title>SlotPilot</title>"));
