@@ -107,6 +107,32 @@ describe('the directory of the blocks', () => {
     expect(blockEntry('logo')?.group).toBe('design');
   });
 
+  it('has the blocks of times and analysis, and the extras of the kinds of race', () => {
+    const times = ['last-laps', 'best-laps', 'lap-chart', 'sectors', 'ghost', 'best-notice'];
+    const extras = ['fuel', 'tires', 'heat-plan', 'bracket', 'evening', 'series'];
+    for (const [group, types] of [
+      ['times', times],
+      ['extras', extras],
+    ] as const) {
+      for (const type of types) {
+        const entry = blockEntry(type);
+        expect(entry?.kind, type).toBe('builtin');
+        expect(entry?.group, type).toBe(group);
+        expect(entry?.commands, type).toBe('none');
+      }
+    }
+    // Those that show lanes follow the lanes of the display.
+    expect([...times, ...extras].filter((type) => blockEntry(type)?.lanes)).toEqual([
+      'last-laps',
+      'best-laps',
+      'lap-chart',
+      'sectors',
+      'ghost',
+      'fuel',
+      'tires',
+    ]);
+  });
+
   it('has every block the starter layout names', () => {
     const named = new Set(
       presentVariants(starterLayout()).flatMap(({ variant }) =>

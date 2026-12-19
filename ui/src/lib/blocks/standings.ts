@@ -1,12 +1,12 @@
 // The block `standings`: the standings as a list, leader first, of the
 // lanes the display shows (`viewRows`, lib/views/standings.ts): the place,
 // the lane's colour and the driver, then the columns its settings choose.
-// The list is sized to its field: so many lines high and so many letters
-// wide, in `em` of its text, which the component fits into the field.
+// The list is sized to its field as every list of a block is (`list.ts`).
 
 import type { FormDescription, FormValues } from '../form/described';
 import type { MessageKey } from '../i18n';
 import { isRace, type SessionKind } from '../protocol';
+import { LANE_EM, LAPS_EM, PLACE_EM, TIME_EM, type ListColumn } from './list';
 import { isOn, switchSetting } from './settings';
 
 /** The columns a setting switches, in their order. */
@@ -21,20 +21,13 @@ export const standingsSettings: FormDescription = [
   switchSetting('gap', 'blocks.standings.gap'),
 ];
 
-/** The width of each column in `em` of the list's text; the name takes
- * what is left, at least `NAME`. */
-const WIDTHS: Record<'place' | 'lane' | StandingsColumn, number> = {
-  place: 2,
-  lane: 0.35,
-  laps: 2.8,
-  last: 4.6,
-  best: 4.6,
+/** The width of each column in `em` of the list's text. */
+const WIDTHS: Record<StandingsColumn, number> = {
+  laps: LAPS_EM,
+  last: TIME_EM,
+  best: TIME_EM,
   gap: 5.4,
 };
-const NAME = 7;
-/** Between the columns, and the height of a line, in `em`. */
-const GAP = 0.6;
-const LINE = 1.7;
 
 /** The columns switched on, of those the run has: the gap only in a
  * race. */
@@ -44,30 +37,10 @@ export function shownColumns(options: Readonly<FormValues>, kind: SessionKind): 
   );
 }
 
-/** The CSS columns of a line of the list: the place, the lane's colour,
- * the name and `columns`. */
-export function columnTemplate(columns: readonly StandingsColumn[]): string {
-  const fixed = (width: number) => `${width}em`;
-  return [
-    fixed(WIDTHS.place),
-    fixed(WIDTHS.lane),
-    'minmax(0, 1fr)',
-    ...columns.map((column) => fixed(WIDTHS[column])),
-  ].join(' ');
-}
-
-/** How large the list is in `em` of its text with `columns` and `rows`
- * lines below its heading: so many wide with the name at its least, so
- * many high. */
-export function listSize(
-  columns: readonly StandingsColumn[],
-  rows: number,
-): { width: number; height: number } {
-  const widths = [WIDTHS.place, WIDTHS.lane, NAME, ...columns.map((column) => WIDTHS[column])];
-  return {
-    width: widths.reduce((sum, width) => sum + width, 0) + (widths.length - 1) * GAP,
-    height: (Math.max(1, rows) + 1) * LINE,
-  };
+/** The columns of a line of the list (`list.ts`): the place, the lane's
+ * colour, the name and `columns`. */
+export function listColumns(columns: readonly StandingsColumn[]): ListColumn[] {
+  return [PLACE_EM, LANE_EM, 'name', ...columns.map((column) => WIDTHS[column])];
 }
 
 /** The heading of each column switched on; the gap's is the spread in a

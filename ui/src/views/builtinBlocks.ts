@@ -11,20 +11,59 @@ import type { LogEntry } from '../lib/views/events';
 import type { BlockModuleOf } from '../lib/blockLayouts/hosting';
 import type { BlockType } from '../lib/views/blockApi';
 import type { BuiltinBlockApi } from '../lib/views/viewContext.svelte';
+import { Api, type SeriesDetail } from '../lib/api';
 import { laneCardParts } from '../lib/blocks/laneCards';
+import type { ViewAnnouncement } from '../lib/views/viewApi';
 import { getters, svelteView, type SvelteMounting } from './mounting';
+import BestLapsBlock from './blocks/BestLapsBlock.svelte';
+import BestNoticeBlock from './blocks/BestNoticeBlock.svelte';
+import BracketBlock from './blocks/BracketBlock.svelte';
 import ClockBlock from './blocks/ClockBlock.svelte';
+import EveningBlock from './blocks/EveningBlock.svelte';
+import FuelBlock from './blocks/FuelBlock.svelte';
+import GhostBlock from './blocks/GhostBlock.svelte';
+import HeatPlanBlock from './blocks/HeatPlanBlock.svelte';
 import LaneCards from './blocks/LaneCards.svelte';
+import LapChartBlock from './blocks/LapChartBlock.svelte';
 import LapsBlock from './blocks/LapsBlock.svelte';
+import LastLapsBlock from './blocks/LastLapsBlock.svelte';
 import LogoBlock from './blocks/LogoBlock.svelte';
+import SectorsBlock from './blocks/SectorsBlock.svelte';
+import SeriesBlock from './blocks/SeriesBlock.svelte';
 import StandingsBlock from './blocks/StandingsBlock.svelte';
 import StartLightsBlock from './blocks/StartLightsBlock.svelte';
 import StatusBlock from './blocks/StatusBlock.svelte';
+import TiresBlock from './blocks/TiresBlock.svelte';
 import TvFooter from './blocks/TvFooter.svelte';
 import TvHeader from './blocks/TvHeader.svelte';
 
-/** The blocks built in, by type; `svelte` mounts them. */
-export function builtinBlocks(svelte?: SvelteMounting): ReadonlyMap<BlockType, BlockModuleOf> {
+/** How the block `series` reads a series: from the service, without a
+ * login. */
+export type SeriesReader = (id: number) => Promise<SeriesDetail>;
+
+const api = new Api();
+const readSeries: SeriesReader = (id) => api.series(id);
+
+/** The blocks built in, by type; `svelte` mounts them, `series` reads a
+ * series for the block `series`. */
+export function builtinBlocks(
+  svelte?: SvelteMounting,
+  series: SeriesReader = readSeries,
+): ReadonlyMap<BlockType, BlockModuleOf> {
+  /** The snapshot, the lanes shown, the block's own settings and `t`: what
+   * most blocks of a list read. */
+  const listed = (block: BuiltinBlockApi) => ({
+    snapshot: () => block.snapshot,
+    lanes: () => block.lanes.shown as number[],
+    options: () => block.options,
+    t: () => block.t,
+  });
+  /** The snapshot, the block's own settings and `t`. */
+  const plain = (block: BuiltinBlockApi) => ({
+    snapshot: () => block.snapshot,
+    options: () => block.options,
+    t: () => block.t,
+  });
   const byType: Record<BlockType, BlockModuleOf> = {
     // The three parts of the TV big screen, with the props they have as
     // the view's children.
@@ -123,6 +162,69 @@ export function builtinBlocks(svelte?: SvelteMounting): ReadonlyMap<BlockType, B
           trackLogo: () => block.look.trackLogo,
           options: () => block.options,
         }),
+      svelte,
+    ),
+    // The blocks of times and analysis.
+    'last-laps': svelteView(
+      LastLapsBlock,
+      (block: BuiltinBlockApi) =>
+        getters({ ...listed(block), area: () => block.area, unit: () => block.unit }),
+      svelte,
+    ),
+    'best-laps': svelteView(
+      BestLapsBlock,
+      (block: BuiltinBlockApi) => getters(listed(block)),
+      svelte,
+    ),
+    'lap-chart': svelteView(
+      LapChartBlock,
+      (block: BuiltinBlockApi) => getters(listed(block)),
+      svelte,
+    ),
+    sectors: svelteView(SectorsBlock, (block: BuiltinBlockApi) => getters(listed(block)), svelte),
+    ghost: svelteView(
+      GhostBlock,
+      (block: BuiltinBlockApi) =>
+        getters({
+          snapshot: () => block.snapshot,
+          lanes: () => block.lanes.shown as number[],
+          ghost: () => block.ghost,
+          t: () => block.t,
+        }),
+      svelte,
+    ),
+    'best-notice': svelteView(
+      BestNoticeBlock,
+      (block: BuiltinBlockApi) =>
+        getters({
+          ...plain(block),
+          // The race events the view hears, as they come.
+          heard: () => (listener: (announcement: ViewAnnouncement) => void) =>
+            block.onAnnouncement(listener),
+        }),
+      svelte,
+    ),
+    // The extras of the kinds of race.
+    fuel: svelteView(FuelBlock, (block: BuiltinBlockApi) => getters(listed(block)), svelte),
+    tires: svelteView(TiresBlock, (block: BuiltinBlockApi) => getters(listed(block)), svelte),
+    'heat-plan': svelteView(
+      HeatPlanBlock,
+      (block: BuiltinBlockApi) => getters(plain(block)),
+      svelte,
+    ),
+    bracket: svelteView(
+      BracketBlock,
+      (block: BuiltinBlockApi) =>
+        getters({
+          snapshot: () => block.snapshot,
+          t: () => block.t,
+        }),
+      svelte,
+    ),
+    evening: svelteView(EveningBlock, (block: BuiltinBlockApi) => getters(plain(block)), svelte),
+    series: svelteView(
+      SeriesBlock,
+      (block: BuiltinBlockApi) => getters({ ...listed(block), load: () => series }),
       svelte,
     ),
   };

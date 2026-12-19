@@ -318,7 +318,7 @@ The server keeps the facts (`StatisticsState`) until the store's `results_stamp`
 - The development of the best lap in `BestLapDevelopment.svelte`:
   - track and lane picked there;
   - per race day the best lap as a line and the best so far, `runningBest`, as a step line;
-  - on `StatisticsChart.svelte` (built as the analysis chart, values over local days, `niceScale` from `analysis.ts` with finer steps).
+  - on `StatisticsChart.svelte` (built as the analysis chart, values over local days, `niceScale` from `lapTimeChart.ts` with finer steps).
 - Logic in `ui/src/lib/statistics.ts`.
 - The drivers, cars and teams pages link each row to its statistics.
 
@@ -415,6 +415,7 @@ Setup's choice is kept in the session and in the setup choices, never journaled,
   - the form with templates;
   - the page with the table, calendar, exports, print, import.
 - `ui/src/SeriesSetup.svelte` in setup (not for practice or mini races).
+- The block `series` of a layout shows the table of the series of setup's choice, read from `GET /api/series/{id}` without a login whenever the choice or the race's state changes ([views.md](views.md#the-blocks-of-times-and-of-the-kinds-of-race)).
 - Assigning on the results page.
 - Logic in `ui/src/lib/series.ts`; certificates of places 1–3 from `seriesCertificatesOf` in `ui/src/lib/certificates.ts`; `manage_series` in `permissions.ts`.
 

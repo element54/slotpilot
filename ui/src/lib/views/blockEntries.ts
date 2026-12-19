@@ -10,20 +10,42 @@
 import type { LucideIcon } from '@lucide/svelte';
 import Activity from '@lucide/svelte/icons/activity';
 import Award from '@lucide/svelte/icons/award';
+import CalendarDays from '@lucide/svelte/icons/calendar-days';
+import ChartLine from '@lucide/svelte/icons/chart-line';
 import CircleDot from '@lucide/svelte/icons/circle-dot';
+import ClockArrowDown from '@lucide/svelte/icons/clock-arrow-down';
+import Disc3 from '@lucide/svelte/icons/disc-3';
+import Fuel from '@lucide/svelte/icons/fuel';
+import Ghost from '@lucide/svelte/icons/ghost';
+import GitFork from '@lucide/svelte/icons/git-fork';
 import LayoutGrid from '@lucide/svelte/icons/layout-grid';
 import ListOrdered from '@lucide/svelte/icons/list-ordered';
+import Medal from '@lucide/svelte/icons/medal';
+import Milestone from '@lucide/svelte/icons/milestone';
+import MoonStar from '@lucide/svelte/icons/moon-star';
 import PanelBottom from '@lucide/svelte/icons/panel-bottom';
 import PanelTop from '@lucide/svelte/icons/panel-top';
 import Repeat from '@lucide/svelte/icons/repeat';
+import Sparkles from '@lucide/svelte/icons/sparkles';
+import Split from '@lucide/svelte/icons/split';
 import Timer from '@lucide/svelte/icons/timer';
 import { isValidId } from '../appearance/validate';
+import { bestLapsSettings } from '../blocks/bestLaps';
+import { bestNoticeSettings } from '../blocks/bestNotice';
 import { clockSettings } from '../blocks/clock';
+import { eveningSettings } from '../blocks/evening';
+import { fuelSettings } from '../blocks/fuel';
+import { heatPlanSettings } from '../blocks/heatPlan';
 import { laneCardsSettings } from '../blocks/laneCards';
+import { lapChartSettings } from '../blocks/lapChart';
 import { lapsSettings } from '../blocks/laps';
+import { lastLapsSettings } from '../blocks/lastLaps';
 import { logoSettings } from '../blocks/logo';
+import { sectorsSettings } from '../blocks/sectors';
+import { seriesSettings } from '../blocks/series';
 import { standingsSettings } from '../blocks/standings';
 import { startLightsSettings } from '../blocks/startLights';
+import { tiresSettings } from '../blocks/tires';
 import type { FormDescription } from '../form/described';
 import type { Label } from '../i18n';
 import type { BlockType } from './blockApi';
@@ -181,6 +203,129 @@ const builtinBlockEntries: readonly BlockEntry[] = [
     group: 'race',
     icon: Activity,
     size: { min: [2, 1], preferred: [3, 1] },
+    lanes: false,
+  },
+  // The blocks of times and analysis.
+  {
+    ...builtin,
+    type: 'last-laps',
+    names: { title: { key: 'blocks.last_laps.title' }, note: { key: 'blocks.last_laps.note' } },
+    group: 'times',
+    icon: ClockArrowDown,
+    settings: lastLapsSettings,
+    size: { min: [3, 2], preferred: [6, 4] },
+    lanes: true,
+  },
+  {
+    ...builtin,
+    type: 'best-laps',
+    names: { title: { key: 'blocks.best_laps.title' }, note: { key: 'blocks.best_laps.note' } },
+    group: 'times',
+    icon: Medal,
+    settings: bestLapsSettings,
+    size: { min: [3, 2], preferred: [4, 4] },
+    lanes: true,
+  },
+  {
+    ...builtin,
+    type: 'lap-chart',
+    names: { title: { key: 'blocks.lap_chart.title' }, note: { key: 'blocks.lap_chart.note' } },
+    group: 'times',
+    icon: ChartLine,
+    settings: lapChartSettings,
+    size: { min: [3, 2], preferred: [6, 4] },
+    lanes: true,
+  },
+  {
+    ...builtin,
+    type: 'sectors',
+    names: { title: { key: 'blocks.sectors.title' }, note: { key: 'blocks.sectors.note' } },
+    group: 'times',
+    icon: Split,
+    settings: sectorsSettings,
+    size: { min: [3, 2], preferred: [6, 4] },
+    lanes: true,
+  },
+  {
+    ...builtin,
+    type: 'ghost',
+    names: { title: { key: 'blocks.ghost.title' }, note: { key: 'blocks.ghost.note' } },
+    group: 'times',
+    icon: Ghost,
+    size: { min: [3, 1], preferred: [6, 3] },
+    lanes: true,
+  },
+  {
+    ...builtin,
+    type: 'best-notice',
+    names: {
+      title: { key: 'blocks.best_notice.title' },
+      note: { key: 'blocks.best_notice.note' },
+    },
+    group: 'times',
+    icon: Sparkles,
+    settings: bestNoticeSettings,
+    size: { min: [2, 1], preferred: [4, 2] },
+    lanes: false,
+  },
+  // The extras of the kinds of race.
+  {
+    ...builtin,
+    type: 'fuel',
+    names: { title: { key: 'blocks.fuel.title' }, note: { key: 'blocks.fuel.note' } },
+    group: 'extras',
+    icon: Fuel,
+    settings: fuelSettings,
+    size: { min: [3, 2], preferred: [5, 4] },
+    lanes: true,
+  },
+  {
+    ...builtin,
+    type: 'tires',
+    names: { title: { key: 'blocks.tires.title' }, note: { key: 'blocks.tires.note' } },
+    group: 'extras',
+    icon: Disc3,
+    settings: tiresSettings,
+    size: { min: [3, 2], preferred: [4, 4] },
+    lanes: true,
+  },
+  {
+    ...builtin,
+    type: 'heat-plan',
+    names: { title: { key: 'blocks.heat_plan.title' }, note: { key: 'blocks.heat_plan.note' } },
+    group: 'extras',
+    icon: CalendarDays,
+    settings: heatPlanSettings,
+    size: { min: [4, 2], preferred: [8, 4] },
+    lanes: false,
+  },
+  {
+    ...builtin,
+    type: 'bracket',
+    names: { title: { key: 'blocks.bracket.title' }, note: { key: 'blocks.bracket.note' } },
+    group: 'extras',
+    icon: GitFork,
+    size: { min: [4, 3], preferred: [12, 8] },
+    lanes: false,
+  },
+  {
+    ...builtin,
+    type: 'evening',
+    names: { title: { key: 'blocks.evening.title' }, note: { key: 'blocks.evening.note' } },
+    group: 'extras',
+    icon: MoonStar,
+    settings: eveningSettings,
+    size: { min: [3, 2], preferred: [4, 5] },
+    lanes: false,
+  },
+  {
+    ...builtin,
+    type: 'series',
+    names: { title: { key: 'blocks.series.title' }, note: { key: 'blocks.series.note' } },
+    group: 'extras',
+    icon: Milestone,
+    settings: seriesSettings,
+    size: { min: [3, 2], preferred: [4, 6] },
     lanes: false,
   },
   // The logo, for the starter layout here; the other blocks of design

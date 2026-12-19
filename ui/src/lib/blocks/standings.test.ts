@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { columnHeading, columnTemplate, listSize, shownColumns } from './standings';
+import { listSize, listTemplate } from './list';
+import { columnHeading, listColumns, shownColumns } from './standings';
+
+const columnTemplate = (columns: Parameters<typeof listColumns>[0]) =>
+  listTemplate(listColumns(columns));
+const sizeOf = (columns: Parameters<typeof listColumns>[0], rows: number) =>
+  listSize(listColumns(columns), rows);
 
 describe('the block standings', () => {
   it('shows every column by default, the gap only in a race', () => {
@@ -20,13 +26,13 @@ describe('the block standings', () => {
   });
 
   it('is as wide as its columns and as high as its lines with the heading', () => {
-    const narrow = listSize([], 2);
-    const wide = listSize(['laps', 'last', 'best', 'gap'], 2);
+    const narrow = sizeOf([], 2);
+    const wide = sizeOf(['laps', 'last', 'best', 'gap'], 2);
     expect(wide.width).toBeCloseTo(narrow.width + 2.8 + 4.6 + 4.6 + 5.4 + 4 * 0.6);
     expect(narrow.height).toBeCloseTo(3 * 1.7);
-    expect(listSize([], 8).height).toBeCloseTo(9 * 1.7);
+    expect(sizeOf([], 8).height).toBeCloseTo(9 * 1.7);
     // A list without lanes keeps room for a line.
-    expect(listSize([], 0).height).toBeCloseTo(2 * 1.7);
+    expect(sizeOf([], 0).height).toBeCloseTo(2 * 1.7);
   });
 
   it('heads the gap as the spread in a consistency race', () => {

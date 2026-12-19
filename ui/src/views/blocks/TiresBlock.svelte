@@ -1,0 +1,75 @@
+<script lang="ts">
+  // The block `tires`: the tires of each lane the display shows, in the
+  // order of the race, as the lane cards show them (TireBar.svelte), and
+  // above them, if wished, the weather as the TV's head shows it
+  // (WeatherBanner.svelte), as a list of a block (BlockList.svelte;
+  // lib/blocks/tires.ts). A run without tire wear says so.
+  import TireBar from '../../TireBar.svelte';
+  import WeatherBanner from '../../WeatherBanner.svelte';
+  import type { FormValues } from '../../lib/form/described';
+  import { LANE_EM, type ListColumn } from '../../lib/blocks/list';
+  import { isOn } from '../../lib/blocks/settings';
+  import { tireRows } from '../../lib/blocks/tires';
+  import { weatherBanner } from '../../lib/tires';
+  import { laneViewName } from '../../lib/views/names';
+  import type { ViewProps } from '../../lib/views/props';
+  import DriverName from '../DriverName.svelte';
+  import BlockBox from './BlockBox.svelte';
+  import BlockList from './BlockList.svelte';
+
+  let {
+    snapshot,
+    lanes,
+    options,
+    t,
+  }: Pick<ViewProps, 'snapshot' | 'lanes' | 't'> & { options: Readonly<FormValues> } = $props();
+
+  const rows = $derived(tireRows(snapshot, lanes));
+  const weather = $derived(isOn(options, 'weather') && weatherBanner(snapshot.weather) !== null);
+  const columns: ListColumn[] = [LANE_EM, 'name', 13];
+</script>
+
+{#if rows.length === 0}
+  <BlockBox><p class="block-note">{t('blocks.tires.none')}</p></BlockBox>
+{:else}
+  <BlockList {columns} lines={rows.length + (weather ? 1 : 0)}>
+    <div class="list-line list-heading">
+      <span></span><span class="caption">{t('view.driver')}</span>
+      <span class="caption">{t('tires.label')}</span>
+    </div>
+    {#if weather}
+      <div class="list-line weather">
+        <span class="banner"><WeatherBanner weather={snapshot.weather} {t} /></span>
+      </div>
+    {/if}
+    {#each rows as row (row.lane)}
+      <div class="list-line">
+        <span class="lane" style:background={snapshot.track.lanes[row.lane]?.color}></span>
+        <span class="name">
+          <DriverName name={laneViewName(snapshot, row.lane, t)} lines={1} />
+        </span>
+        <span class="tires">
+          {#if row.tires}<TireBar tires={row.tires} rules={snapshot.tires} {t} />{/if}
+        </span>
+      </div>
+    {/each}
+  </BlockList>
+{/if}
+
+<style>
+  .tires {
+    min-width: 0;
+    --fuel-bar-min: 4em;
+  }
+
+  .banner {
+    grid-column: 1 / -1;
+    min-width: 0;
+    font-size: 0.8em;
+  }
+
+  /* The pill on the box's surface: on the page's colour. */
+  .banner :global(.state-badge) {
+    background: var(--bg);
+  }
+</style>

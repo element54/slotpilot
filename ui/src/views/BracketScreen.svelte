@@ -4,9 +4,8 @@
   // design. In the look of the winner screen (`ResultFrame.svelte`).
   import type { Snippet } from 'svelte';
   import BracketTree from '../BracketTree.svelte';
-  import { bracketColumns, liveBracket } from '../lib/bracket';
+  import { bracketOf } from '../lib/blocks/bracket';
   import type { MessageKey, Params } from '../lib/i18n';
-  import { entrantName, entrantOf } from '../lib/meeting';
   import type { Snapshot } from '../lib/protocol';
   import { sessionLabel } from '../lib/session';
   import ResultFrame from './ResultFrame.svelte';
@@ -23,13 +22,7 @@
 
   let { snapshot, vintage = false, trackLogo = null, footer, t }: Props = $props();
 
-  const meeting = $derived(snapshot.meeting);
-  const name = (driver: number) => {
-    const entrant = meeting ? entrantOf(meeting, driver) : undefined;
-    return entrant ? entrantName(entrant) : '–';
-  };
-  const bracket = $derived(meeting ? liveBracket(meeting, snapshot.state, name) : null);
-  const columns = $derived(bracket ? bracketColumns(bracket.rounds, bracket.duels) : []);
+  const columns = $derived(bracketOf(snapshot));
 </script>
 
 <ResultFrame
@@ -41,7 +34,7 @@
   trackName={snapshot.track.name}
   {footer}
 >
-  {#if bracket}
+  {#if columns}
     <BracketTree {columns} display {t} />
   {:else}
     <p class="none">{t('bracket.none')}</p>

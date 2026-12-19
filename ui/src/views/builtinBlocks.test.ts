@@ -4,11 +4,25 @@ import type { Snapshot } from '../lib/protocol';
 import { blockEntries, blockEntry } from '../lib/views/blockEntries';
 import { BlockContext } from '../lib/views/blockContext.svelte';
 import type { LogEntry } from '../lib/views/events';
+import type { GhostSetup } from '../lib/views/ghost';
+import type { ViewAnnouncement } from '../lib/views/viewApi';
 import { ViewContext, type ViewSources } from '../lib/views/viewContext.svelte';
 import { builtinBlock, builtinBlocks } from './builtinBlocks';
 import type { SvelteMounting } from './mounting';
 import { allCardParts } from '../lib/blocks/laneCards';
+import BestLapsBlock from './blocks/BestLapsBlock.svelte';
+import BestNoticeBlock from './blocks/BestNoticeBlock.svelte';
+import BracketBlock from './blocks/BracketBlock.svelte';
 import ClockBlock from './blocks/ClockBlock.svelte';
+import EveningBlock from './blocks/EveningBlock.svelte';
+import FuelBlock from './blocks/FuelBlock.svelte';
+import GhostBlock from './blocks/GhostBlock.svelte';
+import HeatPlanBlock from './blocks/HeatPlanBlock.svelte';
+import LapChartBlock from './blocks/LapChartBlock.svelte';
+import LastLapsBlock from './blocks/LastLapsBlock.svelte';
+import SectorsBlock from './blocks/SectorsBlock.svelte';
+import SeriesBlock from './blocks/SeriesBlock.svelte';
+import TiresBlock from './blocks/TiresBlock.svelte';
 import LaneCards from './blocks/LaneCards.svelte';
 import LapsBlock from './blocks/LapsBlock.svelte';
 import LogoBlock from './blocks/LogoBlock.svelte';
@@ -30,14 +44,17 @@ function frame() {
     language: 'en' as 'de' | 'en',
     trackLogo: '/api/track/logo' as string | null,
     speed: 'scale' as 'off' | 'real' | 'scale',
+    ghost: null as GhostSetup | null,
   };
 }
 
-/** A block's interface in a layout over `shown`, as the frame makes it. */
+/** A block's interface in a layout over `shown`, as the frame makes it;
+ * `view` gets the view's context. */
 function blockOf(
   shown: ReturnType<typeof frame>,
   type = 'lane-cards',
   options: () => Readonly<Record<string, unknown>> = () => ({}),
+  view: (context: ViewContext) => void = () => {},
 ) {
   const sources: ViewSources = {
     id: () => 'own-layout',
@@ -57,7 +74,7 @@ function blockOf(
     logo: () => null,
     trackLogo: () => shown.trackLogo,
     speed: () => shown.speed,
-    ghost: () => null,
+    ghost: () => shown.ghost,
     settings: () => [],
     options: () => ({}),
     t: (key: MessageKey) => translate(shown.language, key),
@@ -70,7 +87,9 @@ function blockOf(
       send: () => {},
     },
   };
-  return new BlockContext(new ViewContext(sources), {
+  const context = new ViewContext(sources);
+  view(context);
+  return new BlockContext(context, {
     area: () => ({ width: 640, height: 360 }),
     unit: () => 0.4,
     settings: () => blockEntry(type)?.settings ?? [],
@@ -193,5 +212,110 @@ describe('the blocks of the race', () => {
     expect(cards.parts).toEqual({ pictures: true, tiles: false, gauges: true });
     expect(standings.options).toEqual({ laps: true, last: true, best: true, gap: true });
     expect(standings.lanes).toBe(shown.lanes);
+  });
+});
+
+describe('the blocks of times and of the kinds of race', () => {
+  it('gives each its props over the interface', () => {
+    const { svelte, mounted } = fakeSvelte();
+    const modules = builtinBlocks(svelte);
+    const types = [
+      'last-laps',
+      'best-laps',
+      'lap-chart',
+      'sectors',
+      'ghost',
+      'best-notice',
+      'fuel',
+      'tires',
+      'heat-plan',
+      'bracket',
+      'evening',
+      'series',
+    ];
+    for (const type of types) modules.get(type)!.mount(target, blockOf(frame(), type));
+    expect(mounted.map((each) => each.component)).toEqual([
+      LastLapsBlock,
+      BestLapsBlock,
+      LapChartBlock,
+      SectorsBlock,
+      GhostBlock,
+      BestNoticeBlock,
+      FuelBlock,
+      TiresBlock,
+      HeatPlanBlock,
+      BracketBlock,
+      EveningBlock,
+      SeriesBlock,
+    ]);
+    const listed = ['lanes', 'options', 'snapshot', 't'];
+    expect(mounted.map((each) => Object.keys(each.props).sort())).toEqual([
+      ['area', 'lanes', 'options', 'snapshot', 't', 'unit'],
+      listed,
+      listed,
+      listed,
+      ['ghost', 'lanes', 'snapshot', 't'],
+      ['heard', 'options', 'snapshot', 't'],
+      listed,
+      listed,
+      ['options', 'snapshot', 't'],
+      ['snapshot', 't'],
+      ['options', 'snapshot', 't'],
+      ['lanes', 'load', 'options', 'snapshot', 't'],
+    ]);
+  });
+
+  it('hands the last laps the area of their field and its unit', () => {
+    const { svelte, mounted } = fakeSvelte();
+    builtinBlocks(svelte).get('last-laps')!.mount(target, blockOf(frame(), 'last-laps'));
+    const [laps] = mounted.map((each) => each.props);
+    expect(laps.area).toEqual({ width: 640, height: 360 });
+    expect(laps.unit).toBe(0.4);
+  });
+
+  it("hands the ghost the display's setup and the lanes shown", () => {
+    const { svelte, mounted } = fakeSvelte();
+    const shown = frame();
+    builtinBlocks(svelte).get('ghost')!.mount(target, blockOf(shown, 'ghost'));
+    const [ghost] = mounted.map((each) => each.props);
+    expect(ghost.ghost).toBeNull();
+    shown.ghost = { source: 'run', laps: null };
+    expect(ghost.ghost).toBe(shown.ghost);
+    expect(ghost.lanes).toBe(shown.lanes);
+  });
+
+  it('hands the best lap notice the race events the view hears', () => {
+    const { svelte, mounted } = fakeSvelte();
+    let view: ViewContext | null = null;
+    const block = blockOf(frame(), 'best-notice', undefined, (context) => (view = context));
+    builtinBlocks(svelte).get('best-notice')!.mount(target, block);
+    const [notice] = mounted.map((each) => each.props);
+    const heard: ViewAnnouncement[] = [];
+    const heardBy = notice.heard as (listener: (a: ViewAnnouncement) => void) => () => void;
+    const stop = heardBy((announcement) => heard.push(announcement));
+    const fastest = {
+      event: { kind: 'fastest_lap', lane: 0, time_ms: 4_800 },
+      text: 'Fastest lap',
+      at_ms: 1_000,
+    } as ViewAnnouncement;
+    view!.announce([fastest]);
+    stop();
+    view!.announce([fastest]);
+    expect(heard).toEqual([fastest]);
+    expect(notice.options).toEqual({ personal: false, fastest: true });
+  });
+
+  it('reads a series for the block series as it is given', async () => {
+    const { svelte, mounted } = fakeSvelte();
+    const read: number[] = [];
+    const reader = (id: number) => {
+      read.push(id);
+      return Promise.reject(new Error('none'));
+    };
+    builtinBlocks(svelte, reader).get('series')!.mount(target, blockOf(frame(), 'series'));
+    const [series] = mounted.map((each) => each.props);
+    const load = series.load as (id: number) => Promise<unknown>;
+    await expect(load(4)).rejects.toThrow('none');
+    expect(read).toEqual([4]);
   });
 });
