@@ -7,6 +7,7 @@
 // copy is drawn as a grid. See docs/development/views.md, "The layout
 // format in the UI".
 
+import type { BuiltinViewName } from '../views/viewIds';
 import type { LayoutFile } from './format';
 
 /** How a layout built in is drawn: as a grid, or as a stack of its blocks
@@ -25,4 +26,40 @@ export interface BuiltinLayout {
  * layout alone, as a copy of its own. */
 export function layoutToCopy(builtin: BuiltinLayout): LayoutFile {
   return { variants: structuredClone(builtin.layout.variants) };
+}
+
+/** The TV big screen: its head, the lane cards and its foot, drawn as the
+ * stack of its three parts in its old root, `.tv` (its styles are in
+ * views/layoutRoots.css). Copied, it is a grid of the view's measures in
+ * design pixels: the head and the foot in rows of their own height, the
+ * cards in the rows between. */
+const TV_LAYOUT: BuiltinLayout = {
+  layout: {
+    variants: {
+      wide: {
+        columns: 12,
+        rows: 12,
+        fit_rows: [0, 11],
+        fit_columns: [],
+        padding: [32, 40],
+        gap: 24,
+        blocks: [
+          { block: 'header', x: 0, y: 0, w: 12, h: 1 },
+          { block: 'lane-cards', x: 0, y: 1, w: 12, h: 10 },
+          { block: 'footer', x: 0, y: 11, w: 12, h: 1 },
+        ],
+      },
+    },
+  },
+  arrangement: 'stack',
+  root: 'tv',
+};
+
+/** The layouts of the views built in that are made of blocks. */
+const layouts: Partial<Record<BuiltinViewName, BuiltinLayout>> = { tv: TV_LAYOUT };
+
+/** The layout of the view built in named `name` (its short name), `null`
+ * for one that is not made of blocks. */
+export function builtinLayout(name: BuiltinViewName): BuiltinLayout | null {
+  return layouts[name] ?? null;
 }

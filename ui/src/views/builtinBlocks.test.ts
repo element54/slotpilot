@@ -6,7 +6,7 @@ import { BlockContext } from '../lib/views/blockContext.svelte';
 import type { LogEntry } from '../lib/views/events';
 import { ViewContext, type ViewSources } from '../lib/views/viewContext.svelte';
 import { builtinBlock, builtinBlocks } from './builtinBlocks';
-import type { SvelteMounting } from './builtinViews';
+import type { SvelteMounting } from './mounting';
 import LaneCards from './blocks/LaneCards.svelte';
 import TvFooter from './blocks/TvFooter.svelte';
 import TvHeader from './blocks/TvHeader.svelte';

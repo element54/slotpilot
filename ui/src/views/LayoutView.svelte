@@ -2,15 +2,16 @@
   // A layout drawn as a race view: the variant for the screen's shape, as a
   // grid of fields filling the page (every layout of a package), or, for a
   // view built in so marked, as a stack of its blocks in the view's old
-  // root, whose styles are global ones of its class. Each block is mounted
-  // in its own field (BlockHost.svelte); a block of another variant is
-  // unmounted when the screen turns. See docs/development/views.md,
+  // root, whose styles are global ones of its class (layoutRoots.css).
+  // Each block is mounted in its own field (BlockHost.svelte); a block of
+  // another variant is unmounted when the screen turns. See docs/development/views.md,
   // "Drawing a layout".
   import { layoutDrawing, type BlockModuleOf, type DrawnLayout } from '../lib/blockLayouts/hosting';
   import { blockEntry, type BlockType } from '../lib/views/blockEntries';
   import type { BuiltinViewApi } from '../lib/views/viewContext.svelte';
   import BlockHost from './BlockHost.svelte';
   import { builtinBlock } from './builtinBlocks';
+  import './layoutRoots.css';
 
   let {
     layout,

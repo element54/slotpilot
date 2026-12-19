@@ -1,17 +1,17 @@
 // The blocks built into SlotPilot as block modules (blockApi.ts): each
 // component behind a small adapter, as the views built in are
-// (builtinViews.ts), mounted with Svelte and handed its props as getters
-// over the block's interface, so it follows the snapshot, the lanes, the
-// log and the language as a view's child does. Their entries, with names,
-// sizes and settings, are in lib/views/blockEntries.ts; a test holds the
-// two to the same types. See docs/development/views.md, "Drawing a
+// (builtinViews.ts, both with mounting.ts), mounted with Svelte and handed
+// its props as getters over the block's interface, so it follows the
+// snapshot, the lanes, the log and the language as a view's child does.
+// Their entries, with names, sizes and settings, are in
+// lib/views/blockEntries.ts; a test holds the two to the same types. See docs/development/views.md, "Drawing a
 // layout".
 
 import type { LogEntry } from '../lib/views/events';
 import type { BlockModuleOf } from '../lib/blockLayouts/hosting';
 import type { BlockType } from '../lib/views/blockApi';
 import type { BuiltinBlockApi } from '../lib/views/viewContext.svelte';
-import { getters, svelteView, type SvelteMounting } from './builtinViews';
+import { getters, svelteView, type SvelteMounting } from './mounting';
 import LaneCards from './blocks/LaneCards.svelte';
 import TvFooter from './blocks/TvFooter.svelte';
 import TvHeader from './blocks/TvHeader.svelte';

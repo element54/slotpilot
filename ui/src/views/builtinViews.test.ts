@@ -3,6 +3,9 @@ import type { Component } from 'svelte';
 import { translate, type MessageKey } from '../lib/i18n';
 import type { Role } from '../lib/api';
 import type { Announcement, ClientMessage, Snapshot } from '../lib/protocol';
+import { builtinLayout } from '../lib/blockLayouts/builtin';
+import { BlockContext } from '../lib/views/blockContext.svelte';
+import { viewEntry } from '../lib/views/directory';
 import { heardEvents } from '../lib/views/announce';
 import type { LogEntry } from '../lib/views/events';
 import type { GhostSetup } from '../lib/views/ghost';
@@ -10,17 +13,15 @@ import { heardLog } from '../lib/views/host';
 import type { ViewArea } from '../lib/views/viewApi';
 import { ViewContext, type RaceControl, type ViewSources } from '../lib/views/viewContext.svelte';
 import { builtinViewId, builtinViewNames, type BuiltinViewName } from '../lib/views/viewIds';
-import {
-  builtinModules,
-  builtinView,
-  getters,
-  svelteView,
-  type SvelteMounting,
-} from './builtinViews';
+import { builtinModules, builtinView } from './builtinViews';
+import { getters, svelteView, type SvelteMounting } from './mounting';
 import BracketScreen from './BracketScreen.svelte';
 import ChaosView from './ChaosView.svelte';
+import LayoutView from './LayoutView.svelte';
 import PhoneView from './PhoneView.svelte';
-import TvView from './TvView.svelte';
+import TowerView from './TowerView.svelte';
+import { builtinBlocks } from './builtinBlocks';
+import TvFooter from './blocks/TvFooter.svelte';
 
 /** A snapshot told apart by its clock, of a race that runs; it is handed
  * on as it is. */
@@ -118,7 +119,8 @@ const target = {} as HTMLElement;
 
 /** The props each design read as a child of the frame. */
 const propsOf: Record<BuiltinViewName, string[]> = {
-  tv: ['snapshot', 'lanes', 'speed', 't', 'trackLogo', 'log'],
+  // Its layout and the view's interface: its blocks have their props.
+  tv: ['layout', 'view'],
   tower: ['snapshot', 'lanes', 'speed', 't', 'trackLogo', 'log'],
   cockpit: ['snapshot', 'lanes', 'speed', 't', 'ghost'],
   columns: ['snapshot', 'lanes', 'speed', 't', 'ghost'],
@@ -189,7 +191,7 @@ describe('the built-in views', () => {
       expect(Object.keys(mounted.at(-1)!.props).sort(), name).toEqual([...props].sort());
     }
     expect(mounted.map((each) => each.component)).toEqual(
-      expect.arrayContaining([TvView, PhoneView, ChaosView, BracketScreen]),
+      expect.arrayContaining([LayoutView, PhoneView, ChaosView, BracketScreen]),
     );
   });
 
@@ -198,15 +200,15 @@ describe('the built-in views', () => {
     const modules = builtinModules(svelte);
     const shown = frame();
     const view = contextOf(shown);
-    modules.get(builtinViewId('tv'))!.mount(target, view);
+    modules.get(builtinViewId('tower'))!.mount(target, view);
     modules.get(builtinViewId('cockpit'))!.mount(target, view);
-    const [tv, cockpit] = mounted.map((each) => each.props);
-    expect(tv.snapshot).toBe(shown.snapshot);
-    expect(tv.lanes).toBe(shown.lanes);
-    expect(tv.trackLogo).toBe('/api/track/logo');
-    expect(tv.speed).toBe('scale');
+    const [tower, cockpit] = mounted.map((each) => each.props);
+    expect(tower.snapshot).toBe(shown.snapshot);
+    expect(tower.lanes).toBe(shown.lanes);
+    expect(tower.trackLogo).toBe('/api/track/logo');
+    expect(tower.speed).toBe('scale');
     expect(cockpit.ghost).toBeNull();
-    const t = tv.t as (key: MessageKey) => string;
+    const t = tower.t as (key: MessageKey) => string;
     expect(t('view.design.tv')).toBe(translate('en', 'view.design.tv'));
 
     shown.snapshot = snapshot(4_000);
@@ -217,18 +219,29 @@ describe('the built-in views', () => {
     shown.ghost = { source: 'record', laps: null } as GhostSetup;
     shown.language = 'de';
 
-    expect(tv.snapshot).toBe(shown.snapshot);
-    expect(tv.lanes).toBe(shown.lanes);
-    expect(tv.log).toBe(shown.log);
-    expect(tv.trackLogo).toBeNull();
-    expect(tv.speed).toBe('off');
+    expect(tower.snapshot).toBe(shown.snapshot);
+    expect(tower.lanes).toBe(shown.lanes);
+    expect(tower.log).toBe(shown.log);
+    expect(tower.trackLogo).toBeNull();
+    expect(tower.speed).toBe('off');
     expect(cockpit.ghost).toBe(shown.ghost);
     // The same function, which reads the language at each call.
-    expect(tv.t).toBe(t);
+    expect(tower.t).toBe(t);
     expect(t('view.design.tv')).toBe(translate('de', 'view.design.tv'));
   });
 
-  it('shows in the log of the TV and the tower the race events the frame heard', () => {
+  it('draws the TV big screen as its layout from the directory, with the interface it is given', () => {
+    const { svelte, mounted } = fakeSvelte();
+    const view = contextOf(frame());
+    builtinModules(svelte).get(builtinViewId('tv'))!.mount(target, view);
+    const [{ component, props }] = mounted;
+    expect(component).toBe(LayoutView);
+    expect(props.layout).toBe(builtinLayout('tv'));
+    expect(props.layout).toBe(viewEntry(builtinViewId('tv'))!.layout);
+    expect(props.view).toBe(view);
+  });
+
+  it("shows in the log of the TV big screen's foot and the tower the race events the frame heard", () => {
     const { svelte, mounted } = fakeSvelte();
     const modules = builtinModules(svelte);
     const shown = frame();
@@ -237,7 +250,18 @@ describe('the built-in views', () => {
     view.onAnnouncement((each) => announced.push(`${each.event.kind} ${each.text}`));
     modules.get(builtinViewId('tv'))!.mount(target, view);
     modules.get(builtinViewId('tower'))!.mount(target, view);
-    const [tv, tower] = mounted.map((each) => each.props);
+    // The TV's foot, mounted as its layout mounts it, over the interface
+    // the TV was given.
+    const drawn = mounted[0].props as { view: typeof view };
+    const foot = new BlockContext(drawn.view, {
+      area: () => drawn.view.area,
+      unit: () => 1.2,
+      settings: () => [],
+      options: () => ({}),
+    });
+    builtinBlocks(svelte).get('footer')!.mount(target, foot);
+    expect(mounted.map((each) => each.component)).toEqual([LayoutView, TowerView, TvFooter]);
+    const [tower, tv] = [mounted[1].props, mounted[2].props];
 
     // As the frame hears race events: its log, then the view's listeners.
     let next = 0;

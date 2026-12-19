@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { layoutToCopy, type BuiltinLayout } from './builtin';
-import { starterLayout } from './format';
+import { blockEntry } from '../views/blockEntries';
+import { builtinViewNames } from '../views/viewIds';
+import { builtinLayout, layoutToCopy, type BuiltinLayout } from './builtin';
+import { presentVariants, starterLayout } from './format';
+import { layoutDrawing } from './hosting';
 import { layoutProblems, readLayout } from './validate';
 
 const stack: BuiltinLayout = { layout: starterLayout(), arrangement: 'stack', root: 'tv' };
@@ -17,6 +20,58 @@ describe('a layout built in', () => {
     const copy = layoutToCopy(stack) as { variants: { wide: { gap: number } } };
     copy.variants.wide.gap = 0;
     expect(stack.layout.variants.wide.gap).toBe(24);
+  });
+});
+
+describe('the layout of the TV big screen', () => {
+  const tv = builtinLayout('tv')!;
+
+  it('is a layout without problems, of blocks built in, as the service would keep it', () => {
+    expect(layoutProblems(tv.layout)).toEqual([]);
+    expect(readLayout(tv.layout)).toEqual(tv.layout);
+    for (const { variant } of presentVariants(tv.layout)) {
+      for (const block of variant.blocks) {
+        expect(blockEntry(block.block), block.block).toMatchObject({ kind: 'builtin' });
+      }
+    }
+  });
+
+  it("is drawn as the stack of its three parts in the view's old root", () => {
+    expect(tv.arrangement).toBe('stack');
+    expect(tv.root).toBe('tv');
+    expect(presentVariants(tv.layout).map(({ name }) => name)).toEqual(['wide']);
+    for (const area of [
+      { width: 1920, height: 1080 },
+      { width: 900, height: 1600 },
+      { width: 390, height: 844 },
+    ]) {
+      const drawing = layoutDrawing(tv, area);
+      expect(drawing.arrangement).toBe('stack');
+      expect(drawing.root).toBe('tv');
+      expect(drawing.cells.map((cell) => cell.block.block)).toEqual([
+        'header',
+        'lane-cards',
+        'footer',
+      ]);
+    }
+  });
+
+  it("is copied as a grid of the view's own measures: the head and foot their height, the cards the rest", () => {
+    const wide = layoutToCopy(tv).variants.wide;
+    expect(wide).toMatchObject({ columns: 12, rows: 12, padding: [32, 40], gap: 24 });
+    expect(wide.fit_rows).toEqual([0, 11]);
+    expect(wide.blocks).toEqual([
+      { block: 'header', x: 0, y: 0, w: 12, h: 1 },
+      { block: 'lane-cards', x: 0, y: 1, w: 12, h: 10 },
+      { block: 'footer', x: 0, y: 11, w: 12, h: 1 },
+    ]);
+  });
+});
+
+describe('the views built in', () => {
+  it('are made of blocks: so far the TV big screen alone', () => {
+    const made = builtinViewNames.filter((name) => builtinLayout(name) !== null);
+    expect(made).toEqual(['tv']);
   });
 });
 

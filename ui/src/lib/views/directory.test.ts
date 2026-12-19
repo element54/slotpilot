@@ -7,6 +7,8 @@ import en from '../i18n/en';
 import { BUILTIN_PREFIX, isReservedId, isValidId, RESERVED_IDS } from '../appearance/validate';
 import type { Snapshot } from '../protocol';
 import { previewSize } from '../preview';
+import { builtinLayout, layoutToCopy } from '../blockLayouts/builtin';
+import { layoutProblems } from '../blockLayouts/validate';
 import { alarmAudible, warnsOfLostConnection } from './connectionAlarm';
 import { hasGhost } from './ghost';
 import { keyCommand, showsRaceCommands } from './raceCommands';
@@ -26,7 +28,7 @@ import {
   viewGroupIds,
   viewGroups,
 } from './directory';
-import { builtinViewId, builtinViewNames, shortName } from './viewIds';
+import { builtinViewId, builtinViewNames, shortName, type BuiltinViewName } from './viewIds';
 
 /** What each built-in view can do, as the views behaved before there was a
  * directory: its group in the chooser, its shape, and its capabilities. */
@@ -208,6 +210,17 @@ describe('the directory', () => {
       expect(entry.settings).toEqual([]);
       expect(settingsFit(entry.settings)).toBe(true);
     }
+  });
+
+  it('has the layout of each view made of blocks, to be copied as a layout of its own', () => {
+    for (const entry of viewEntries()) {
+      const name = shortName(entry.id) as BuiltinViewName;
+      expect(entry.layout, name).toBe(builtinLayout(name));
+    }
+    const tv = viewEntry(builtinViewId('tv'))!;
+    expect(tv.layout).not.toBeNull();
+    expect(layoutProblems(layoutToCopy(tv.layout!))).toEqual([]);
+    expect(viewEntry(builtinViewId('tower'))!.layout).toBeNull();
   });
 
   it('takes own settings of text, numbers, choices, colours and switches under plain keys', () => {

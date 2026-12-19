@@ -1,0 +1,23 @@
+/* The roots of the race views built in that are drawn as the stack of
+   their blocks (lib/blockLayouts/builtin.ts, `root`): each view's old root
+   element with its old styles, as global rules of its class, so that the
+   page has the same elements and styles as when the view was one
+   component. LayoutView.svelte loads them. See
+   docs/development/views.md, "Drawing a layout". */
+
+/* The TV big screen: the whole window as a column of its head, its lane
+   cards (which take the room left) and its foot. */
+.tv {
+  /* One pixel of the 1600 × 900 draft. */
+  --v: min(100vw / 1600, 100vh / 900);
+  width: 100vw;
+  height: 100vh;
+  box-sizing: border-box;
+  padding: calc(32 * var(--v)) calc(40 * var(--v));
+  display: flex;
+  flex-direction: column;
+  gap: calc(24 * var(--v));
+  font-family: var(--font-view);
+  background: var(--page-bg);
+  color: var(--fg);
+}

@@ -76,7 +76,7 @@ export function cellStyle(block: PlacedBlock): string {
  * control's commands are in a block of the layout, not over it. */
 export type LayoutCapabilities = Omit<
   ViewEntry,
-  'id' | 'aliases' | 'kind' | 'names' | 'group' | 'icon' | 'settings' | 'controls'
+  'id' | 'aliases' | 'kind' | 'names' | 'group' | 'icon' | 'settings' | 'layout' | 'controls'
 > & { controls: ViewEntry['controls'] | 'block' };
 
 /** What `layout` can do: what the TV big screen can, but with race

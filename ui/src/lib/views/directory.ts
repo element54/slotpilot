@@ -19,6 +19,7 @@ import Siren from '@lucide/svelte/icons/siren';
 import Smartphone from '@lucide/svelte/icons/smartphone';
 import Timer from '@lucide/svelte/icons/timer';
 import Tv from '@lucide/svelte/icons/tv';
+import { builtinLayout, type BuiltinLayout } from '../blockLayouts/builtin';
 import type { FormDescription } from '../form/described';
 import type { MessageKey } from '../i18n';
 import type { ViewId } from './viewApi';
@@ -88,6 +89,10 @@ export interface ViewEntry {
   hint: MessageKey | null;
   /** Its own settings; none for those built in. */
   settings: FormDescription;
+  /** The layout of a view built in that is made of blocks, which it is
+   * drawn as, and which can be copied as a layout of one's own; `null`
+   * for the others. */
+  layout: BuiltinLayout | null;
 }
 
 /** The groups' views in the order of their tiles in the chooser; each
@@ -104,7 +109,10 @@ type Ungrouped = Exclude<BuiltinViewName, (typeof groupTiles)[ViewGroup][number]
 const allGrouped: [Ungrouped] extends [never] ? true : Ungrouped = true;
 void allGrouped;
 
-type Capabilities = Omit<ViewEntry, 'id' | 'aliases' | 'kind' | 'names' | 'group' | 'settings'>;
+type Capabilities = Omit<
+  ViewEntry,
+  'id' | 'aliases' | 'kind' | 'names' | 'group' | 'settings' | 'layout'
+>;
 
 /** A view with lanes and none of the extras. */
 const withLanes = {
@@ -193,6 +201,7 @@ const entries: readonly ViewEntry[] = builtinViewNames.map((name) => ({
   group: groupOf(name),
   ...builtins[name],
   settings: [],
+  layout: builtinLayout(name),
 }));
 
 const byId = new Map(entries.map((entry) => [entry.id, entry]));

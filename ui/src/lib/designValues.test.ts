@@ -12,6 +12,7 @@ import {
   publicDesignValues,
   type Area,
 } from './designValues';
+import { viewEntries } from './views/directory';
 
 // The root rules of app.css, read just far enough to tell which value a
 // custom property has on <html> with a given `data-area` and `data-theme`:
@@ -304,6 +305,10 @@ const views = import.meta.glob<string>('../views/**/*.{svelte,ts}', {
   eager: true,
 });
 
+/** The global styles of the roots of the views drawn as the stack of
+ * their blocks. */
+const layoutRoots = readFileSync(new URL('../views/layoutRoots.css', import.meta.url), 'utf8');
+
 const FIXED_COLOUR = /'?(?:#[0-9a-fA-F]{3,8}\b|(?:rgba?|hsla?)\([^)]*\))'?/g;
 
 describe('the race views', () => {
@@ -314,6 +319,7 @@ describe('the race views', () => {
       const colours = [...source.matchAll(FIXED_COLOUR)].map((match) => match[0]);
       if (colours.length > 0) found[path.split('/').pop()!] = colours;
     }
+    expect(layoutRoots.match(FIXED_COLOUR)).toBeNull();
     expect(found).toEqual(allowed);
   });
 });
@@ -375,6 +381,17 @@ describe('the race views', () => {
       if (!rule) wrong.push(`${name}: no rule for .${root}`);
       else if (!rule.body.includes('background: var(--page-bg)') || rule.body.includes('var(--bg)'))
         wrong.push(`${name}: .${root} {${rule.body}}`);
+    }
+    // The views drawn as the stack of their blocks: their roots' styles
+    // are global ones.
+    const roots = allRules(layoutRoots);
+    for (const { id, layout } of viewEntries()) {
+      if (layout?.arrangement !== 'stack') continue;
+      checked += 1;
+      const rule = roots.find(({ selector }) => selector === `.${layout.root}`);
+      if (!rule) wrong.push(`${id}: no rule for .${layout.root}`);
+      else if (!rule.body.includes('background: var(--page-bg)') || rule.body.includes('var(--bg)'))
+        wrong.push(`${id}: .${layout.root} {${rule.body}}`);
     }
     expect(checked).toBeGreaterThanOrEqual(10);
     expect(wrong).toEqual([]);

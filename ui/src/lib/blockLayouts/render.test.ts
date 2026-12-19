@@ -119,7 +119,10 @@ describe('what a layout can do', () => {
     expect(Object.keys(capabilities).sort()).toEqual(
       Object.keys(tv)
         .filter(
-          (key) => !['id', 'aliases', 'kind', 'names', 'group', 'icon', 'settings'].includes(key),
+          (key) =>
+            !['id', 'aliases', 'kind', 'names', 'group', 'icon', 'settings', 'layout'].includes(
+              key,
+            ),
         )
         .sort(),
     );
