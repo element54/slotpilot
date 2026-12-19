@@ -6,15 +6,18 @@
   // with `--v` in pixels; in a stack it is `display: contents`, so the
   // block lays itself out as a child of the view's old root, as before. A
   // block that fails to mount, or that there is none of, leaves its field
-  // empty; an administrator sees a small hint at a missing one.
+  // empty; an administrator sees a small hint at a missing one. The image
+  // the layout gives the block is served from the package's files.
   import { untrack } from 'svelte';
   import Puzzle from '@lucide/svelte/icons/puzzle';
   import {
     BlockHosting,
+    blockImage,
     missingHint,
     type BlockModuleOf,
     type BlockState,
     type LayoutCell,
+    type LayoutFiles,
   } from '../lib/blockLayouts/hosting';
   import { BlockContext } from '../lib/views/blockContext.svelte';
   import type { BlockEntry } from '../lib/views/blockEntries';
@@ -28,6 +31,7 @@
     stack,
     module,
     entry,
+    files,
   }: {
     view: BuiltinViewApi;
     cell: LayoutCell;
@@ -38,6 +42,8 @@
     /** The block's module and entry; `null`: there is no such block. */
     module: BlockModuleOf | null;
     entry: BlockEntry | null;
+    /** Where the files of the layout's package are served, by path. */
+    files: LayoutFiles;
   } = $props();
 
   let field: HTMLElement | undefined = $state();
@@ -55,6 +61,7 @@
         unit: () => unit,
         settings: () => entry?.settings ?? [],
         options: () => cell.block.settings ?? {},
+        image: () => blockImage(cell.block, files),
       }),
   );
 

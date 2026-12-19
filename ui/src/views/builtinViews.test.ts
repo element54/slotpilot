@@ -250,8 +250,8 @@ describe('the built-in views', () => {
       version: '1.0.0',
       enabled: true,
       layout: starterLayout(),
-      files: {},
-    } as LayoutDetail;
+      files: { 'images/club.svg': '/api/extensions/club-tv/files/images/club.svg?v=1' },
+    } as unknown as LayoutDetail;
     registerPackageEntries({ layouts: [detail] });
     try {
       const entry = viewEntry('club-tv')!;
@@ -262,6 +262,7 @@ describe('the built-in views', () => {
       expect(component).toBe(LayoutView);
       expect(props.layout).toEqual(starterLayout());
       expect(props.layout).toBe(entry.layoutPackage!.layout);
+      expect(props.files).toBe(entry.layoutPackage!.files);
       expect(props.view).toBe(view);
       expect(viewModule(viewEntry(builtinViewId('tower'))!)).toBe(
         builtinView(builtinViewId('tower')),

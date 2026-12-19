@@ -3,9 +3,10 @@
 // built in, its cells, each with a key of its own, and the CSS pixels of a
 // design pixel (`layoutDrawing`); the mounting of a block in its field,
 // which leaves the field empty for a block that fails or that there is
-// none of (`BlockHosting`, which views/BlockHost.svelte drives); and
-// whether a missing block is hinted at (`missingHint`). Pure TypeScript,
-// tested without a DOM. See docs/development/views.md, "Drawing a layout"
+// none of (`BlockHosting`, which views/BlockHost.svelte drives); whether
+// a missing block is hinted at (`missingHint`); and where the image a
+// block names is served (`blockImage`). Pure TypeScript, tested without a
+// DOM. See docs/development/views.md, "Drawing a layout"
 // and "Missing blocks".
 
 import type { Role } from '../api';
@@ -76,6 +77,21 @@ export function layoutDrawing(layout: DrawnLayout, area: ViewArea): LayoutDrawin
       style: stack ? '' : cellStyle(block),
     })),
   };
+}
+
+/** The files of a layout's package by their path in it, each with the
+ * address it is served at (`LayoutDetail.files`); none for a layout built
+ * in. */
+export type LayoutFiles = Readonly<Record<string, string>>;
+
+/** Where the image `block` names is served, by the files of its layout's
+ * package (`files`); `null` for a block without an image, or one whose
+ * image the package does not serve. Only the blocks `image` and `logo` may
+ * name one (the format's rule). */
+export function blockImage(block: PlacedBlock, files: LayoutFiles): string | null {
+  const path = block.image;
+  if (path === undefined) return null;
+  return Object.hasOwn(files, path) ? files[path] : null;
 }
 
 /** A module of a block as the frame mounts it: one built in, with what

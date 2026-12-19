@@ -1,15 +1,28 @@
 <script lang="ts">
   // The foot of the TV big screen: the fastest lap, the newest race event
-  // for a while, and the track's name.
+  // for a while, and the track's name. As the block `footer`, each part can
+  // be switched off (lib/blocks/footer.ts); all show by default, as on the
+  // TV big screen.
+  import { footerParts } from '../../lib/blocks/footer';
+  import type { FormValues } from '../../lib/form/described';
   import { formatLapTime } from '../../lib/format';
   import { laneLabel } from '../../lib/lanes';
   import type { LogViewProps } from '../../lib/views/props';
   import type { LogEntry } from '../../lib/views/events';
   import { fastestLap } from '../../lib/views/standings';
 
-  let { snapshot, log, t }: Pick<LogViewProps, 'snapshot' | 'log' | 't'> = $props();
+  let {
+    snapshot,
+    log,
+    options = {},
+    t,
+  }: Pick<LogViewProps, 'snapshot' | 'log' | 't'> & {
+    /** The block's own settings: the parts shown. */
+    options?: Readonly<FormValues>;
+  } = $props();
 
-  const fastest = $derived(fastestLap(snapshot.standings));
+  const parts = $derived(footerParts(options));
+  const fastest = $derived(parts.fastest ? fastestLap(snapshot.standings) : null);
 
   /** The newest race event, shown for a while. */
   const EVENT_SHOWN_MS = 10_000;
@@ -32,10 +45,10 @@
       </b>
     </span>
   {/if}
-  {#if latest}
+  {#if latest && parts.event}
     <span class="event">{latest.text}</span>
   {/if}
-  <span class="track">{snapshot.track.name}</span>
+  {#if parts.track}<span class="track">{snapshot.track.name}</span>{/if}
 </footer>
 
 <style>

@@ -142,7 +142,8 @@ export function builtinView(id: ViewId): BuiltinViewModule | null {
 const packageModules = new WeakMap<ViewEntry, BuiltinViewModule>();
 
 /** The module of the view of `entry`: the one built in, or for a layout of
- * a package its layout drawn by `LayoutView`; `null` for none. `svelte`
+ * a package its layout drawn by `LayoutView` with the package's files;
+ * `null` for none. `svelte`
  * mounts it. */
 export function viewModule(entry: ViewEntry, svelte?: SvelteMounting): BuiltinViewModule | null {
   if (entry.kind === 'builtin') return builtinView(entry.id);
@@ -152,7 +153,7 @@ export function viewModule(entry: ViewEntry, svelte?: SvelteMounting): BuiltinVi
   if (module === undefined) {
     module = svelteView(
       LayoutView,
-      (view) => getters({ layout: () => shown.layout, view: () => view }),
+      (view) => getters({ layout: () => shown.layout, files: () => shown.files, view: () => view }),
       svelte,
     );
     if (svelte === undefined) packageModules.set(entry, module);

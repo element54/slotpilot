@@ -458,6 +458,9 @@ export type SlideshowSettings = Schemas['SlideshowSettings'];
 export type SlideKind = Schemas['SlideKind'];
 export type SlideChoice = Schemas['SlideChoice'];
 export type SlideImage = Schemas['SlideImage'];
+/** The guests' sign-up as the slide show has it: the key of the opening
+ * and the Wi-Fi's name, while it is open and its slide is on. */
+export type SignupSlide = Schemas['SignupSlide'];
 /** One of the latest races, with its podium and best lap. */
 export type RecentResult = Schemas['RecentResult'];
 export type PodiumPlace = Schemas['PodiumPlace'];

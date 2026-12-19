@@ -13,29 +13,37 @@ import Award from '@lucide/svelte/icons/award';
 import CalendarDays from '@lucide/svelte/icons/calendar-days';
 import ChartLine from '@lucide/svelte/icons/chart-line';
 import CircleDot from '@lucide/svelte/icons/circle-dot';
+import Clock from '@lucide/svelte/icons/clock';
 import ClockArrowDown from '@lucide/svelte/icons/clock-arrow-down';
 import Disc3 from '@lucide/svelte/icons/disc-3';
 import Fuel from '@lucide/svelte/icons/fuel';
 import Ghost from '@lucide/svelte/icons/ghost';
 import GitFork from '@lucide/svelte/icons/git-fork';
+import Image from '@lucide/svelte/icons/image';
 import LayoutGrid from '@lucide/svelte/icons/layout-grid';
 import ListOrdered from '@lucide/svelte/icons/list-ordered';
 import Medal from '@lucide/svelte/icons/medal';
+import Megaphone from '@lucide/svelte/icons/megaphone';
 import Milestone from '@lucide/svelte/icons/milestone';
 import MoonStar from '@lucide/svelte/icons/moon-star';
 import PanelBottom from '@lucide/svelte/icons/panel-bottom';
 import PanelTop from '@lucide/svelte/icons/panel-top';
+import QrCode from '@lucide/svelte/icons/qr-code';
 import Repeat from '@lucide/svelte/icons/repeat';
 import Sparkles from '@lucide/svelte/icons/sparkles';
 import Split from '@lucide/svelte/icons/split';
 import Timer from '@lucide/svelte/icons/timer';
+import Type from '@lucide/svelte/icons/type';
 import { isValidId } from '../appearance/validate';
 import { bestLapsSettings } from '../blocks/bestLaps';
 import { bestNoticeSettings } from '../blocks/bestNotice';
 import { clockSettings } from '../blocks/clock';
 import { eveningSettings } from '../blocks/evening';
+import { footerSettings } from '../blocks/footer';
 import { fuelSettings } from '../blocks/fuel';
+import { headerSettings } from '../blocks/header';
 import { heatPlanSettings } from '../blocks/heatPlan';
+import { imageSettings } from '../blocks/image';
 import { laneCardsSettings } from '../blocks/laneCards';
 import { lapChartSettings } from '../blocks/lapChart';
 import { lapsSettings } from '../blocks/laps';
@@ -43,8 +51,12 @@ import { lastLapsSettings } from '../blocks/lastLaps';
 import { logoSettings } from '../blocks/logo';
 import { sectorsSettings } from '../blocks/sectors';
 import { seriesSettings } from '../blocks/series';
+import { signupQrSettings } from '../blocks/signupQr';
 import { standingsSettings } from '../blocks/standings';
 import { startLightsSettings } from '../blocks/startLights';
+import { textSettings } from '../blocks/text';
+import { tickerSettings } from '../blocks/ticker';
+import { timeOfDaySettings } from '../blocks/timeOfDay';
 import { tiresSettings } from '../blocks/tires';
 import type { FormDescription } from '../form/described';
 import type { Label } from '../i18n';
@@ -127,6 +139,7 @@ const builtinBlockEntries: readonly BlockEntry[] = [
     names: { title: { key: 'blocks.header.title' }, note: { key: 'blocks.header.note' } },
     group: 'race',
     icon: PanelTop,
+    settings: headerSettings,
     size: { min: [6, 1], preferred: [12, 1] },
     lanes: false,
   },
@@ -149,6 +162,7 @@ const builtinBlockEntries: readonly BlockEntry[] = [
     names: { title: { key: 'blocks.footer.title' }, note: { key: 'blocks.footer.note' } },
     group: 'race',
     icon: PanelBottom,
+    settings: footerSettings,
     size: { min: [6, 1], preferred: [12, 1] },
     lanes: false,
   },
@@ -328,8 +342,8 @@ const builtinBlockEntries: readonly BlockEntry[] = [
     size: { min: [3, 2], preferred: [4, 6] },
     lanes: false,
   },
-  // The logo, for the starter layout here; the other blocks of design
-  // follow.
+  // The blocks of design: the logo, the club's own words and images, the
+  // time of day, the sign-up's codes and a band of race events.
   {
     ...builtin,
     type: 'logo',
@@ -338,6 +352,62 @@ const builtinBlockEntries: readonly BlockEntry[] = [
     icon: Award,
     settings: logoSettings,
     size: { min: [2, 1], preferred: [3, 2] },
+    lanes: false,
+  },
+  {
+    ...builtin,
+    type: 'text',
+    names: { title: { key: 'blocks.text.title' }, note: { key: 'blocks.text.note' } },
+    group: 'design',
+    icon: Type,
+    settings: textSettings,
+    size: { min: [2, 1], preferred: [6, 1] },
+    lanes: false,
+  },
+  {
+    ...builtin,
+    type: 'image',
+    names: { title: { key: 'blocks.image.title' }, note: { key: 'blocks.image.note' } },
+    group: 'design',
+    icon: Image,
+    settings: imageSettings,
+    size: { min: [1, 1], preferred: [3, 2] },
+    lanes: false,
+  },
+  {
+    ...builtin,
+    type: 'time-of-day',
+    names: {
+      title: { key: 'blocks.time_of_day.title' },
+      note: { key: 'blocks.time_of_day.note' },
+    },
+    group: 'design',
+    icon: Clock,
+    settings: timeOfDaySettings,
+    size: { min: [2, 1], preferred: [3, 2] },
+    lanes: false,
+  },
+  {
+    ...builtin,
+    type: 'signup-qr',
+    names: {
+      title: { key: 'blocks.signup_qr.title' },
+      note: { key: 'blocks.signup_qr.note' },
+    },
+    group: 'design',
+    icon: QrCode,
+    settings: signupQrSettings,
+    size: { min: [2, 2], preferred: [4, 4] },
+    lanes: false,
+  },
+  {
+    ...builtin,
+    type: 'ticker',
+    names: { title: { key: 'blocks.ticker.title' }, note: { key: 'blocks.ticker.note' } },
+    group: 'design',
+    icon: Megaphone,
+    settings: tickerSettings,
+    size: { min: [4, 1], preferred: [12, 1] },
     lanes: false,
   },
 ];

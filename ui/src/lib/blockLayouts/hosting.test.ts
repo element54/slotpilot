@@ -4,7 +4,13 @@ import type { ViewHandle } from '../views/viewApi';
 import type { BuiltinBlockApi } from '../views/viewContext.svelte';
 import type { BuiltinLayout } from './builtin';
 import { starterLayout, type LayoutFile, type Variant } from './format';
-import { BlockHosting, layoutDrawing, missingHint, type BlockModuleOf } from './hosting';
+import {
+  BlockHosting,
+  blockImage,
+  layoutDrawing,
+  missingHint,
+  type BlockModuleOf,
+} from './hosting';
 import { cellStyle, gridStyle } from './render';
 
 /** A grid of `blocks`, every other value as `readLayout` gives it. */
@@ -241,5 +247,23 @@ describe('the hint of a missing block', () => {
 
   it('never shows in a preview, where the editor marks the block', () => {
     for (const login of logins) expect(missingHint('missing', login, true)).toBe(false);
+  });
+});
+
+describe('the image of a block', () => {
+  const files = { 'images/club.svg': '/api/extensions/club/files/images/club.svg?v=1' };
+
+  it("is served where the layout's package serves it", () => {
+    const logo = { block: 'logo', x: 0, y: 0, w: 2, h: 1, image: 'images/club.svg' };
+    expect(blockImage(logo, files)).toBe(files['images/club.svg']);
+  });
+
+  it('is none for a block without one, or one the package does not serve', () => {
+    expect(blockImage({ block: 'logo', x: 0, y: 0, w: 2, h: 1 }, files)).toBeNull();
+    const gone = { block: 'image', x: 0, y: 0, w: 2, h: 1, image: 'images/gone.png' };
+    expect(blockImage(gone, files)).toBeNull();
+    expect(blockImage(gone, {})).toBeNull();
+    const odd = { block: 'image', x: 0, y: 0, w: 2, h: 1, image: 'toString' };
+    expect(blockImage(odd, {})).toBeNull();
   });
 });

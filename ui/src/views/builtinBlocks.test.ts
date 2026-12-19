@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { translate, type MessageKey } from '../lib/i18n';
-import type { Snapshot } from '../lib/protocol';
+import type { Snapshot, Status } from '../lib/protocol';
 import { blockEntries, blockEntry } from '../lib/views/blockEntries';
 import { BlockContext } from '../lib/views/blockContext.svelte';
 import type { LogEntry } from '../lib/views/events';
@@ -18,10 +18,15 @@ import EveningBlock from './blocks/EveningBlock.svelte';
 import FuelBlock from './blocks/FuelBlock.svelte';
 import GhostBlock from './blocks/GhostBlock.svelte';
 import HeatPlanBlock from './blocks/HeatPlanBlock.svelte';
+import ImageBlock from './blocks/ImageBlock.svelte';
 import LapChartBlock from './blocks/LapChartBlock.svelte';
 import LastLapsBlock from './blocks/LastLapsBlock.svelte';
 import SectorsBlock from './blocks/SectorsBlock.svelte';
 import SeriesBlock from './blocks/SeriesBlock.svelte';
+import SignupQrBlock from './blocks/SignupQrBlock.svelte';
+import TextBlock from './blocks/TextBlock.svelte';
+import TickerBlock from './blocks/TickerBlock.svelte';
+import TimeOfDayBlock from './blocks/TimeOfDayBlock.svelte';
 import TiresBlock from './blocks/TiresBlock.svelte';
 import LaneCards from './blocks/LaneCards.svelte';
 import LapsBlock from './blocks/LapsBlock.svelte';
@@ -45,6 +50,9 @@ function frame() {
     trackLogo: '/api/track/logo' as string | null,
     speed: 'scale' as 'off' | 'real' | 'scale',
     ghost: null as GhostSetup | null,
+    image: null as string | null,
+    status: null as Status | null,
+    preview: false,
   };
 }
 
@@ -59,9 +67,9 @@ function blockOf(
   const sources: ViewSources = {
     id: () => 'own-layout',
     snapshot: () => shown.snapshot,
-    status: () => null,
+    status: () => shown.status,
     source: () => 'live',
-    preview: () => false,
+    preview: () => shown.preview,
     connected: () => true,
     area: () => ({ width: 1280, height: 720 }),
     lanes: () => shown.lanes,
@@ -94,6 +102,7 @@ function blockOf(
     unit: () => 0.4,
     settings: () => blockEntry(type)?.settings ?? [],
     options,
+    image: () => shown.image,
   });
 }
 
@@ -131,9 +140,9 @@ describe('the blocks built in', () => {
     for (const type of ['header', 'lane-cards', 'footer']) modules.get(type)!.mount(target, block);
     expect(mounted.map((each) => each.component)).toEqual([TvHeader, LaneCards, TvFooter]);
     expect(mounted.map((each) => Object.keys(each.props).sort())).toEqual([
-      ['snapshot', 't', 'trackLogo'],
+      ['options', 'snapshot', 't', 'trackLogo'],
       ['lanes', 'parts', 'snapshot', 'speed', 't'],
-      ['log', 'snapshot', 't'],
+      ['log', 'options', 'snapshot', 't'],
     ]);
   });
 
@@ -141,8 +150,9 @@ describe('the blocks built in', () => {
     const { svelte, mounted } = fakeSvelte();
     const modules = builtinBlocks(svelte);
     const shown = frame();
-    const block = blockOf(shown);
-    for (const type of ['header', 'lane-cards', 'footer']) modules.get(type)!.mount(target, block);
+    for (const type of ['header', 'lane-cards', 'footer']) {
+      modules.get(type)!.mount(target, blockOf(shown, type));
+    }
     const [header, cards, footer] = mounted.map((each) => each.props);
     expect(header.snapshot).toBe(shown.snapshot);
     expect(header.trackLogo).toBe('/api/track/logo');
@@ -150,6 +160,15 @@ describe('the blocks built in', () => {
     expect(cards.speed).toBe('scale');
     expect(cards.parts).toEqual(allCardParts);
     expect(footer.log).toBe(shown.log);
+    // Without settings, as the TV's layout gives them, every part shows.
+    expect(header.options).toEqual({
+      logos: true,
+      session: true,
+      weather: true,
+      state: true,
+      clock: true,
+    });
+    expect(footer.options).toEqual({ fastest: true, event: true, track: true });
 
     shown.snapshot = snapshot(4_000);
     shown.lanes = [2];
@@ -188,7 +207,7 @@ describe('the blocks of the race', () => {
       ['lanes', 'options', 'snapshot', 't'],
       ['lanes', 'options', 'snapshot', 't'],
       ['snapshot', 't'],
-      ['options', 'snapshot', 'trackLogo'],
+      ['image', 'options', 'snapshot', 'trackLogo'],
     ]);
   });
 
@@ -317,5 +336,91 @@ describe('the blocks of times and of the kinds of race', () => {
     const load = series.load as (id: number) => Promise<unknown>;
     await expect(load(4)).rejects.toThrow('none');
     expect(read).toEqual([4]);
+  });
+});
+
+describe('the blocks of design', () => {
+  it('gives each its props over the interface', () => {
+    const { svelte, mounted } = fakeSvelte();
+    const modules = builtinBlocks(svelte);
+    const types = ['text', 'image', 'time-of-day', 'signup-qr', 'ticker'];
+    for (const type of types) modules.get(type)!.mount(target, blockOf(frame(), type));
+    expect(mounted.map((each) => each.component)).toEqual([
+      TextBlock,
+      ImageBlock,
+      TimeOfDayBlock,
+      SignupQrBlock,
+      TickerBlock,
+    ]);
+    expect(mounted.map((each) => Object.keys(each.props).sort())).toEqual([
+      ['language', 'options'],
+      ['image', 'options'],
+      ['language', 'options'],
+      ['load', 'options', 'preview', 'status', 't'],
+      ['log', 'options', 't', 'unit'],
+    ]);
+  });
+
+  it('hands the image and the logo the image the layout gives them, as the frame serves it', () => {
+    const { svelte, mounted } = fakeSvelte();
+    const modules = builtinBlocks(svelte);
+    const shown = frame();
+    modules.get('image')!.mount(target, blockOf(shown, 'image'));
+    modules.get('logo')!.mount(target, blockOf(shown, 'logo'));
+    const [image, logo] = mounted.map((each) => each.props);
+    expect(image.image).toBeNull();
+    expect(image.options).toEqual({ fit: 'contain' });
+    shown.image = '/api/extensions/club/files/images/sponsor.png?v=1';
+    expect(image.image).toBe(shown.image);
+    expect(logo.image).toBe(shown.image);
+  });
+
+  it("hands the text and the time of day the display's language", () => {
+    const { svelte, mounted } = fakeSvelte();
+    const shown = frame();
+    builtinBlocks(svelte)
+      .get('text')!
+      .mount(
+        target,
+        blockOf(shown, 'text', () => ({ text: 'Hi' })),
+      );
+    const [text] = mounted.map((each) => each.props);
+    expect(text.language).toBe('en');
+    expect(text.options).toMatchObject({ text: 'Hi', size: 'title', align: 'left', box: false });
+    shown.language = 'de';
+    expect(text.language).toBe('de');
+  });
+
+  it('hands the ticker the log as it is and the unit of its field', () => {
+    const { svelte, mounted } = fakeSvelte();
+    const shown = frame();
+    builtinBlocks(svelte).get('ticker')!.mount(target, blockOf(shown, 'ticker'));
+    const [ticker] = mounted.map((each) => each.props);
+    expect(ticker.log).toBe(shown.log);
+    expect(ticker.unit).toBe(0.4);
+    expect(ticker.options).toEqual({ count: 5, move: true });
+  });
+
+  it('reads the sign-up for the block signup-qr as it is given, with the status and preview', async () => {
+    const { svelte, mounted } = fakeSvelte();
+    const shown = frame();
+    const sight = { signup: { key: 'k3y', wifi_name: null }, origin: 'http://192.168.1.2:8080' };
+    let reads = 0;
+    const reader = () => {
+      reads += 1;
+      return Promise.resolve(sight);
+    };
+    const series = () => Promise.reject(new Error('none'));
+    builtinBlocks(svelte, series, reader)
+      .get('signup-qr')!
+      .mount(target, blockOf(shown, 'signup-qr'));
+    const [qr] = mounted.map((each) => each.props);
+    await expect((qr.load as () => Promise<unknown>)()).resolves.toBe(sight);
+    expect(reads).toBe(1);
+    expect(qr.status).toBeNull();
+    shown.status = { signups: { open: true, pending: 0 } } as Status;
+    expect(qr.status).toBe(shown.status);
+    expect(qr.preview).toBe(false);
+    expect(qr.options).toEqual({ wifi: true });
   });
 });

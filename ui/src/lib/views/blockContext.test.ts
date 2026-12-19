@@ -78,6 +78,7 @@ function field() {
     ] as FormDescription,
     options: { laps: 9, weather: false, other: 'x' } as Record<string, unknown>,
     pluginData: null as unknown,
+    image: null as string | null,
   };
 }
 
@@ -94,6 +95,7 @@ function blockSources(given: ReturnType<typeof field>, reads: string[]): BlockSo
     settings: read('settings'),
     options: read('options'),
     pluginData: read('pluginData'),
+    image: read('image'),
   };
 }
 
@@ -158,6 +160,15 @@ describe('BlockContext', () => {
     expect(block.pluginData).toBe(given.pluginData);
     const bare = new BlockContext(view, { ...blockSources(field(), []), pluginData: undefined });
     expect(bare.pluginData).toBeNull();
+  });
+
+  it("has the image its layout gives it, served from the layout's package, none unless given", () => {
+    const { given, block, view } = setup();
+    expect(block.image).toBeNull();
+    given.image = '/api/extensions/club/files/images/club.svg?v=1';
+    expect(block.image).toBe(given.image);
+    const bare = new BlockContext(view, { ...blockSources(field(), []), image: undefined });
+    expect(bare.image).toBeNull();
   });
 
   it('hands on all else of the view as it is, without a copy', () => {

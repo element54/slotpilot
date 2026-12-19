@@ -4,9 +4,15 @@
   // view built in so marked, as a stack of its blocks in the view's old
   // root, whose styles are global ones of its class (layoutRoots.css).
   // Each block is mounted in its own field (BlockHost.svelte); a block of
-  // another variant is unmounted when the screen turns. See docs/development/views.md,
+  // another variant is unmounted when the screen turns. A package's files
+  // are where its blocks find the images it names. See docs/development/views.md,
   // "Drawing a layout".
-  import { layoutDrawing, type BlockModuleOf, type DrawnLayout } from '../lib/blockLayouts/hosting';
+  import {
+    layoutDrawing,
+    type BlockModuleOf,
+    type DrawnLayout,
+    type LayoutFiles,
+  } from '../lib/blockLayouts/hosting';
   import { blockEntry, type BlockType } from '../lib/views/blockEntries';
   import type { BuiltinViewApi } from '../lib/views/viewContext.svelte';
   import BlockHost from './BlockHost.svelte';
@@ -16,10 +22,14 @@
   let {
     layout,
     view,
+    files = {},
     blocks = builtinBlock,
   }: {
     layout: DrawnLayout;
     view: BuiltinViewApi;
+    /** Where the files of a package's layout are served, by path
+     * (`LayoutDetail.files`); none for a layout built in. */
+    files?: LayoutFiles;
     /** The module of a block by its type; `null`: there is none. */
     blocks?: (type: BlockType) => BlockModuleOf | null;
   } = $props();
@@ -33,6 +43,7 @@
       {view}
       {cell}
       {stack}
+      {files}
       unit={drawing.unit}
       module={blocks(cell.block.block)}
       entry={blockEntry(cell.block.block)}

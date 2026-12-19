@@ -55,7 +55,12 @@ export interface BuiltinViewApi extends ViewApi, BuiltinExtras {
 }
 
 /** What a built-in block gets besides the interface; never published. */
-export interface BuiltinBlockApi extends BlockApi, BuiltinExtras {}
+export interface BuiltinBlockApi extends BlockApi, BuiltinExtras {
+  /** Where the image the layout gives the block is served (`image` of the
+   * blocks `image` and `logo`, an image of the layout's package); `null`:
+   * none. */
+  readonly image: string | null;
+}
 
 /** Race control's command buttons as the frame renders them; `locked`:
  * none can be pressed yet. */

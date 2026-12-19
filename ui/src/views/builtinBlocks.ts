@@ -11,7 +11,8 @@ import type { LogEntry } from '../lib/views/events';
 import type { BlockModuleOf } from '../lib/blockLayouts/hosting';
 import type { BlockType } from '../lib/views/blockApi';
 import type { BuiltinBlockApi } from '../lib/views/viewContext.svelte';
-import { Api, type SeriesDetail } from '../lib/api';
+import { Api, type SeriesDetail, type SignupSlide } from '../lib/api';
+import { linkBase } from '../lib/displayAddress';
 import { laneCardParts } from '../lib/blocks/laneCards';
 import type { ViewAnnouncement } from '../lib/views/viewApi';
 import { getters, svelteView, type SvelteMounting } from './mounting';
@@ -23,6 +24,7 @@ import EveningBlock from './blocks/EveningBlock.svelte';
 import FuelBlock from './blocks/FuelBlock.svelte';
 import GhostBlock from './blocks/GhostBlock.svelte';
 import HeatPlanBlock from './blocks/HeatPlanBlock.svelte';
+import ImageBlock from './blocks/ImageBlock.svelte';
 import LaneCards from './blocks/LaneCards.svelte';
 import LapChartBlock from './blocks/LapChartBlock.svelte';
 import LapsBlock from './blocks/LapsBlock.svelte';
@@ -30,9 +32,13 @@ import LastLapsBlock from './blocks/LastLapsBlock.svelte';
 import LogoBlock from './blocks/LogoBlock.svelte';
 import SectorsBlock from './blocks/SectorsBlock.svelte';
 import SeriesBlock from './blocks/SeriesBlock.svelte';
+import SignupQrBlock from './blocks/SignupQrBlock.svelte';
 import StandingsBlock from './blocks/StandingsBlock.svelte';
 import StartLightsBlock from './blocks/StartLightsBlock.svelte';
 import StatusBlock from './blocks/StatusBlock.svelte';
+import TextBlock from './blocks/TextBlock.svelte';
+import TickerBlock from './blocks/TickerBlock.svelte';
+import TimeOfDayBlock from './blocks/TimeOfDayBlock.svelte';
 import TiresBlock from './blocks/TiresBlock.svelte';
 import TvFooter from './blocks/TvFooter.svelte';
 import TvHeader from './blocks/TvHeader.svelte';
@@ -41,14 +47,26 @@ import TvHeader from './blocks/TvHeader.svelte';
  * login. */
 export type SeriesReader = (id: number) => Promise<SeriesDetail>;
 
+/** How the block `signup-qr` reads the guests' sign-up: the opening as
+ * the slide show has it, and where phones reach the service. */
+export type SignupReader = () => Promise<{ signup: SignupSlide | null; origin: string }>;
+
 const api = new Api();
 const readSeries: SeriesReader = (id) => api.series(id);
+const readSignup: SignupReader = async () => {
+  const [show, display] = await Promise.all([
+    api.slideshow(),
+    api.displayAddress().catch(() => null),
+  ]);
+  return { signup: show.signup, origin: linkBase(window.location, display).origin };
+};
 
 /** The blocks built in, by type; `svelte` mounts them, `series` reads a
- * series for the block `series`. */
+ * series for the block `series`, `signup` the sign-up for `signup-qr`. */
 export function builtinBlocks(
   svelte?: SvelteMounting,
   series: SeriesReader = readSeries,
+  signup: SignupReader = readSignup,
 ): ReadonlyMap<BlockType, BlockModuleOf> {
   /** The snapshot, the lanes shown, the block's own settings and `t`: what
    * most blocks of a list read. */
@@ -73,6 +91,7 @@ export function builtinBlocks(
         getters({
           snapshot: () => block.snapshot,
           trackLogo: () => block.look.trackLogo,
+          options: () => block.options,
           t: () => block.t,
         }),
       svelte,
@@ -97,6 +116,7 @@ export function builtinBlocks(
         getters({
           snapshot: () => block.snapshot,
           log: () => block.log as LogEntry[],
+          options: () => block.options,
           t: () => block.t,
         }),
       svelte,
@@ -160,6 +180,7 @@ export function builtinBlocks(
         getters({
           snapshot: () => block.snapshot,
           trackLogo: () => block.look.trackLogo,
+          image: () => block.image,
           options: () => block.options,
         }),
       svelte,
@@ -225,6 +246,48 @@ export function builtinBlocks(
     series: svelteView(
       SeriesBlock,
       (block: BuiltinBlockApi) => getters({ ...listed(block), load: () => series }),
+      svelte,
+    ),
+    // The blocks of design.
+    text: svelteView(
+      TextBlock,
+      (block: BuiltinBlockApi) =>
+        getters({ options: () => block.options, language: () => block.look.language }),
+      svelte,
+    ),
+    image: svelteView(
+      ImageBlock,
+      (block: BuiltinBlockApi) =>
+        getters({ image: () => block.image, options: () => block.options }),
+      svelte,
+    ),
+    'time-of-day': svelteView(
+      TimeOfDayBlock,
+      (block: BuiltinBlockApi) =>
+        getters({ options: () => block.options, language: () => block.look.language }),
+      svelte,
+    ),
+    'signup-qr': svelteView(
+      SignupQrBlock,
+      (block: BuiltinBlockApi) =>
+        getters({
+          status: () => block.status,
+          preview: () => block.preview,
+          options: () => block.options,
+          load: () => signup,
+          t: () => block.t,
+        }),
+      svelte,
+    ),
+    ticker: svelteView(
+      TickerBlock,
+      (block: BuiltinBlockApi) =>
+        getters({
+          log: () => block.log,
+          options: () => block.options,
+          unit: () => block.unit,
+          t: () => block.t,
+        }),
       svelte,
     ),
   };

@@ -6,7 +6,7 @@ Besides the designs that come with SlotPilot ([Race views and presets](race-view
 
 ## The blocks
 
-Each block fills the rectangle of cells the layout gives it and sizes its content to it. The blocks that show lanes show those the display shows. A block's settings are written in the layout's `settings`, all of them `true` or `false`; one that is left out has the default given here.
+Each block fills the rectangle of cells the layout gives it and sizes its content to it. The blocks that show lanes show those the display shows. A block's settings are written in the layout's `settings`: most of them `true` or `false`, some a text, a number or one of a few words, as the tables say; one that is left out, or has a value the block cannot use, has the default given here.
 
 ### Blocks of the race
 
@@ -18,7 +18,8 @@ Each block fills the rectangle of cells the layout gives it and sizes its conten
 | `lane-cards` | The cards of the TV big screen, one per lane. | `pictures` (photo of the driver and image of the car), `tiles` (best lap and gap, with penalties and pit stops), `gauges` (tank and tires), all on |
 | `start-lights` | The start lights of the start mode, as large as the block, and below them the start marks of the lanes: false start, the countdown to a lane's own green in a pursuit race, the reaction time. | `dark` (show the lights while nothing is lit, on), `marks` (the lanes' start marks, on) |
 | `status` | The race's state as on the TV big screen: ready, running, paused, a chaos switch on, the finish once the first driver has it, over. | none |
-| `header`, `footer` | The head and the foot of the TV big screen: the logos, the session, the weather, the state and the clock; the fastest lap, the newest race event and the track. | none |
+| `header` | The head of the TV big screen: the logos, the session, the weather, the state and the race clock. | `logos` (the display's and the track's logos), `session`, `weather`, `state`, `clock`, all on |
+| `footer` | The foot of the TV big screen: the fastest lap, the newest race event for ten seconds and the track's name. | `fastest`, `event`, `track`, all on |
 
 ### Blocks of times and analysis
 
@@ -48,6 +49,13 @@ Blocks that have nothing to show now, such as the tank in a race without fuel or
 
 | Block | What it shows | Settings |
 |---|---|---|
-| `logo` | The logo of the display's theme, and the track's logo beside it. | `display` (the theme's logo, on), `track` (the track's logo, on) |
+| `logo` | The logo of the display's theme, and the track's logo beside it. With an image of the layout's own (`"image": "images/club.svg"`), the block shows that image in place of the theme's logo. | `display` (the theme's logo or the layout's image, on), `track` (the track's logo, on) |
+| `text` | A title or a few lines of your own, in the middle of the block's height. Several lines are kept as written. For displays in another language you can give the text once more in that language; a display shows the text of its language, else `text`. | `text` (the words, at most 500 characters), `text_de` and `text_en` (the words for displays in German or English, empty), `size` (`small`, `text`, `title` or `large`; `title`), `align` (`left`, `center` or `right`; `left`), `box` (on a background like the foot of the TV big screen, off) |
+| `image` | An image of the layout's own, such as a sponsor's logo (`"image": "images/sponsor.png"`), as large as the block. In a row that takes its content's height (`fit_rows`) the image takes the height the other blocks give it. | `fit` (`contain`: the whole image; `cover`: it fills the block and is cut at the edges; `contain`) |
+| `time-of-day` | The time on the display's clock, as large as the block, written as the display's language writes it. | `seconds` (off), `date` (the date above the time, off) |
+| `signup-qr` | The QR codes of the [guests' sign-up](guest-sign-up.md) as the slide show shows them: the Wi-Fi's code first if a Wi-Fi is set, then the code of the sign-up page. | `wifi` (the Wi-Fi's code too, on) |
+| `ticker` | A band of the newest race events, newest first, as the log of the race views says them. When they do not fit, they run across the band from right to left (not on devices set to reduce motion). | `count` (how many race events, 1 to 12; 5), `move` (run across when too wide, on) |
+
+The QR codes of the block `signup-qr` show only while the sign-up is open and the slide **QR codes of the sign-up** of the [slide show](slide-show.md) is switched on: race control decides there whether displays show the codes. While the sign-up is closed, the block stays empty.
 
 The start lights over the whole screen show on every display while they count down, but not over a layout that has the block `start-lights` in each of its variants: there they show in the block. If only some variants have it, the start lights over the whole screen show on all of them; switch **Start lights on the display** off when setting up the display to show them only in the block.

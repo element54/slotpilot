@@ -1,10 +1,11 @@
 // The frame's side of the block interface (blockApi.ts): a `BlockContext`
 // per block of a layout gives it what belongs to its field (the area, the
 // unit of the design pixels, its own settings in the layout, its plugin's
-// data) and hands on all else of the view's `ViewContext` as it is,
-// without a copy: the snapshot, the log, the lanes, the look, the texts and
-// the commands are the view's own. Its `subscribe` watches the view's
-// sources and its own in one watch. See docs/development/views.md,
+// data, and to a block built in the image the layout gives it) and hands
+// on all else of the view's `ViewContext` as it is, without a copy: the
+// snapshot, the log, the lanes, the look, the texts and the commands are
+// the view's own. Its `subscribe` watches the view's sources and its own
+// in one watch. See docs/development/views.md,
 // "Blocks".
 
 import type { Role } from '../api';
@@ -46,6 +47,8 @@ export interface BlockSources {
   /** What the service part of its plugin published last; none unless
    * given. */
   pluginData?: () => unknown;
+  /** Where the image the layout gives it is served; none unless given. */
+  image?: () => string | null;
 }
 
 /** What the frame gives one block of a layout. */
@@ -83,6 +86,10 @@ export class BlockContext implements BuiltinBlockApi {
 
   get pluginData(): unknown {
     return this.#sources.pluginData?.() ?? null;
+  }
+
+  get image(): string | null {
+    return this.#sources.image?.() ?? null;
   }
 
   get api(): number {
@@ -145,6 +152,7 @@ export class BlockContext implements BuiltinBlockApi {
     sources.settings();
     sources.options();
     sources.pluginData?.();
+    sources.image?.();
   }
 
   subscribe(listener: () => void): () => void {

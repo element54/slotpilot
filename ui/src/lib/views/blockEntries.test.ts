@@ -142,13 +142,50 @@ describe('the directory of the blocks', () => {
     for (const type of named) expect(blockEntry(type), type).not.toBeNull();
   });
 
-  it('labels the settings of the blocks built in in every language, all switches', () => {
+  it('labels the settings of the blocks built in in every language, their options too', () => {
+    const everyLanguage = [...languages].sort();
     for (const entry of blockEntries().filter((each) => each.kind === 'builtin')) {
       for (const field of entry.settings) {
+        const at = `${entry.type}.${field.key}`;
+        expect(Object.keys(field.label as object).sort(), at).toEqual(everyLanguage);
+        if (field.type === 'choice') {
+          for (const option of field.options) {
+            expect(Object.keys(option.label as object).sort(), at).toEqual(everyLanguage);
+          }
+        }
+      }
+    }
+  });
+
+  it('has switches only for the blocks of the race, of times and of the extras', () => {
+    for (const entry of blockEntries().filter((each) => each.group !== 'design')) {
+      for (const field of entry.settings) {
         expect(field.type, `${entry.type}.${field.key}`).toBe('switch');
-        expect(Object.keys(field.label as object).sort(), entry.type).toEqual(
-          [...languages].sort(),
-        );
+      }
+    }
+  });
+
+  it('has the blocks of design, none showing lanes', () => {
+    const design = ['logo', 'text', 'image', 'time-of-day', 'signup-qr', 'ticker'];
+    expect(
+      blockEntries()
+        .filter((entry) => entry.group === 'design')
+        .map((each) => each.type),
+    ).toEqual(design);
+    for (const type of design) {
+      const entry = blockEntry(type)!;
+      expect(entry.kind, type).toBe('builtin');
+      expect(entry.commands, type).toBe('none');
+      expect(entry.lanes, type).toBe(false);
+    }
+  });
+
+  it('gives the head and the foot a switch per part, all on as on the TV big screen', () => {
+    for (const type of ['header', 'footer']) {
+      const settings = blockEntry(type)!.settings;
+      expect(settings.length, type).toBeGreaterThan(0);
+      for (const field of settings) {
+        expect(field, `${type}.${field.key}`).toMatchObject({ type: 'switch', default: true });
       }
     }
   });

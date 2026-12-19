@@ -37,7 +37,7 @@ The page now says **Sign-up open** and until when, and shows:
 - the **Link of the sign-up page**, to copy and send;
 - **Print a notice**: an A4 page with both codes, the network's name and password and until when the sign-up is open. Above the title stands the logo for printouts (see [Result settings](results-and-analysis.md#result-settings)), else the logo of the chosen track profile, else none. Click **Print**, or **Back** to return. The notice prints light, also in dark mode; a theme does not print.
 
-While the sign-up is open, the slide show of the race views also shows the two codes, unless its slide is switched off (see [Slide show](slide-show.md)).
+While the sign-up is open, the slide show of the race views also shows the two codes, unless its slide is switched off (see [Slide show](slide-show.md)). A race view of your own can show them too, with the block `signup-qr` (see [Own race views](own-layouts.md)); it follows the same slide.
 
 The sign-up closes by itself when its time is up.
 
