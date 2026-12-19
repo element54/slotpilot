@@ -24,7 +24,7 @@ A fresh installation has the track profile **2 lanes** on the simulator (see [Yo
 
 ## Managing track profiles
 
-Only administrators edit track profiles, under **Admin** → **Track profiles**. The list shows each profile's logo, lane colours, **Name**, **File**, **Lanes** and **Devices**.
+Only administrators edit track profiles, under **Admin** → **Track & devices** → **Track profiles**. The list shows each profile's logo, lane colours, **Name**, **File**, **Lanes** and **Devices**.
 
 | Button | What it does |
 |---|---|

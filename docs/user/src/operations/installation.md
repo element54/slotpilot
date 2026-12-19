@@ -56,7 +56,7 @@ To open it, use **Open data folder** in the tray's menu. The **Service** page in
 
 The environment variable `SLOTPILOT_DATA_DIR` sets another folder. Set it before you start the tray or the service; the tray hands it on to the service.
 
-> **Note:** To move SlotPilot to another computer, or from the desktop to the system service, make a backup on **Admin** → **Tools** → **Backup** and restore it there. Do not copy the folder by hand. See [Moving to another computer](backup-and-restore.md#moving-to-another-computer).
+> **Note:** To move SlotPilot to another computer, or from the desktop to the system service, make a backup on **Admin** → **System** → **Backup** and restore it there. Do not copy the folder by hand. See [Moving to another computer](backup-and-restore.md#moving-to-another-computer).
 
 ## Uninstalling
 

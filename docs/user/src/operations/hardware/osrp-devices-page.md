@@ -2,7 +2,7 @@
 
 This page shows how you look after an OSRP device on the **OSRP devices** page: its name, its [settings](#settings-on-the-device) and its [firmware](#firmware-update).
 
-Open **Admin** → **Tools** → **OSRP devices** (`/osrp-devices`, administrators only). The page lists every OSRP device:
+Open **Admin** → **Track & devices** → **OSRP devices** (`/osrp-devices`, administrators only). The page lists every OSRP device:
 
 1. the chosen track profile's devices first, marked as the track profile's device;
 2. the devices found: USB serial ports, devices on the network and those of the last Bluetooth search (**Bluetooth search** starts one, **Search again** refreshes the list);

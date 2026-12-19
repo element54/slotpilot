@@ -1581,10 +1581,14 @@ const de = {
   'nav.section.views': 'Anzeigen',
   'nav.section.race_control': 'Rennleitung',
   'nav.section.admin': 'Admin',
-  'nav.group.settings': 'Einstellungen',
-  'nav.group.tools': 'Tools',
+  'nav.group.evaluation': 'Auswertung',
+  'nav.group.competitions': 'Wettbewerbe',
+  'nav.group.track_devices': 'Bahn & Geräte',
+  'nav.group.access': 'Zugang',
+  'nav.group.output': 'Darstellung & Ausgabe',
+  'nav.group.system': 'System',
   'nav.handbook': 'Handbuch',
-  'result_settings.title': 'Ergebnisse',
+  'result_settings.title': 'Ergebnisse & Druck',
   'result_settings.outlier_percent':
     'Ausreißer in der Wertung der Gleichmäßigkeit ab (% langsamer als der Median)',
   'result_settings.outlier_hint':

@@ -1,6 +1,6 @@
 # Plugins
 
-In short: a plugin adds race views and blocks for layouts to SlotPilot. Upload its package as a ZIP file on the **Installed** tab under **Admin** → **Settings** → **Extensions**, read what its plugins bring and approve them. Switch each on and off on the **Plugins** tab. **Only install plugins you trust.**
+In short: a plugin adds race views and blocks for layouts to SlotPilot. Upload its package as a ZIP file on the **Installed** tab under **Admin** → **Appearance & output** → **Extensions**, read what its plugins bring and approve them. Switch each on and off on the **Plugins** tab. **Only install plugins you trust.**
 
 This page shows how to install a plugin, approve it, switch it on and off, fill in its settings, read its log and remove it again. For those who write one: [Writing plugins](../reference/writing-plugins.md) shows how, along an example, and [Plugin format](../reference/plugin-format.md) lists what a plugin may hold.
 
@@ -30,7 +30,7 @@ So install only plugins from people you trust, and only as many as you need. Slo
 
 ## Installing a plugin
 
-1. Open **Admin** → **Settings** → **Extensions**. On the **Installed** tab, click **Upload package …** and choose the plugin's ZIP file.
+1. Open **Admin** → **Appearance & output** → **Extensions**. On the **Installed** tab, click **Upload package …** and choose the plugin's ZIP file.
 2. SlotPilot checks the package. A plugin with a problem, or one that asks for something this version cannot do, is refused with the reason.
 3. SlotPilot asks whether to approve the plugins of the package (see [Approving a package's plugins](#approving-a-packages-plugins)). Click **Cancel** to keep them from running for now; you can approve them later.
 
@@ -56,7 +56,7 @@ Click **Approve** to let them run. Plugins of the package that are on run at onc
 
 ## The Plugins tab
 
-Open **Admin** → **Settings** → **Extensions** and click the tab **Plugins** (`/extensions/plugins`). Only administrators see the page.
+Open **Admin** → **Appearance & output** → **Extensions** and click the tab **Plugins** (`/extensions/plugins`). Only administrators see the page.
 
 The list shows every plugin:
 

@@ -1,6 +1,6 @@
 # Own race views
 
-In short: open **Admin** → **Settings** → **Extensions**, tab **Layouts**, and click **New layout**. In the editor, drag blocks such as the race clock or the standings onto the preview, place them, and click **Save**. The layout is then a race view like the others: choose it under **Own layouts** when you set up a display.
+In short: open **Admin** → **Appearance & output** → **Extensions**, tab **Layouts**, and click **New layout**. In the editor, drag blocks such as the race clock or the standings onto the preview, place them, and click **Save**. The layout is then a race view like the others: choose it under **Own layouts** when you set up a display.
 
 This page shows how to make a layout, change it, use it on the displays and share it. The blocks you can use, and what each one can do, are listed at the end ([The blocks](#the-blocks)).
 
@@ -26,7 +26,7 @@ A layout follows the display's settings like the designs that come with SlotPilo
 
 Only administrators make and change layouts, on a screen at least 900 pixels wide (on a phone you can only look at them, see [On a phone](#on-a-phone)).
 
-1. Open **Admin** → **Settings** → **Extensions** and click the tab **Layouts**.
+1. Open **Admin** → **Appearance & output** → **Extensions** and click the tab **Layouts**.
 2. Click **New layout** and choose the package it goes into: a new one, or one made here (see [Packages made here](../operations/themes-and-extensions.md#packages-made-here)). SlotPilot makes a layout named "New layout" with all three variants, each with the race clock, the lane cards and the standings, and across and upright the logo too, and opens the editor on it.
 3. Give it a **Name**, such as "Club night".
 4. Change, add and remove blocks as below.

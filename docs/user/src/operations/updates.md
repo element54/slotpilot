@@ -9,7 +9,7 @@ New versions are on the [releases](https://github.com/element54/slotpilot/releas
 ## Before you update
 
 1. **Pick a moment between races.** No package ends a race under way, but the new version only starts with the next start of the service.
-2. **Make a backup.** On **Admin** → **Tools** → **Backup**, click **Back up now** on the **Automatic backups** tab, or **Download backup** on the **Back up** tab. See [Backup and restore](backup-and-restore.md).
+2. **Make a backup.** On **Admin** → **System** → **Backup**, click **Back up now** on the **Automatic backups** tab, or **Download backup** on the **Back up** tab. See [Backup and restore](backup-and-restore.md).
 
 > **Note:** SlotPilot also backs up by itself when the new version first starts, before it changes the database (see [The backup before an update](#the-backup-before-an-update)). A backup of your own, made before you install, also keeps what an update cannot: for instance if the computer fails on the way.
 
@@ -165,9 +165,9 @@ Older versions:
 
 After SlotPilot 0.1.0 the menu is ordered anew. You don't need to do anything:
 
-- **Set up a display** is in the section **Public**.
+- **Set up a display** is in the section **Public**, below **Race**.
+- **Pages are grouped by task.** In **Public**, **Results**, **Records**, **Statistics** and **Event log** are in the group **Evaluation**, **Series** and **Race evenings** in **Competitions**. **Admin** has only groups: **Track & devices**, **Access**, **Appearance & output** and **System**. The groups **Settings** and **Tools** are gone, and the settings page **Results** is now **Results & printing**. The admin groups start folded; which sections were open stays as it was.
 - **Displays** lists only the presets marked **Show in menu** on the **Presets** tab of **Set up a display** (see [The Presets tab](../race-control/race-views.md#the-presets-tab)). The designs and your own race views are no longer listed there; choose them on **Set up a display**. Presets saved before the update are not marked, so the section is hidden until race control marks one.
-- **Extensions** and **API tokens** are in the group **Settings** of the section **Admin**.
 - **The database** gets the mark of each preset at the first start, as every update brings the database up to the new version. Backups hold it with the presets.
 
 ## Printouts and certificates

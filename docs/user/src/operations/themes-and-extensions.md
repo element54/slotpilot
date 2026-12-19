@@ -1,6 +1,6 @@
 # Themes and extensions
 
-In short: open **Admin** → **Settings** → **Extensions**, and on the **Themes** tab choose a theme for the **Display** (the race views) and the **Interface** (the other pages) under **Theme per area**: it applies at once. Click a theme in the list to preview it. To make a theme of your own, click **New theme**, or **Copy** in a theme's preview.
+In short: open **Admin** → **Appearance & output** → **Extensions**, and on the **Themes** tab choose a theme for the **Display** (the race views) and the **Interface** (the other pages) under **Theme per area**: it applies at once. Click a theme in the list to preview it. To make a theme of your own, click **New theme**, or **Copy** in a theme's preview.
 
 This page shows what a theme changes, which themes come with SlotPilot, and how to choose, make, share and delete themes.
 
@@ -48,7 +48,7 @@ The gallery shows each of them on the TV big screen and the sports gauges at one
 
 ## The extensions page
 
-Administrators manage themes and other extensions under **Admin** → **Settings** → **Extensions** (`/extensions`). Extensions come in packages: a package may hold one theme or several, and layouts, certificate designs and plugins beside them; each of these parts shows on the tab of its kind. You upload, export and delete whole packages on the **Installed** tab, and remove single parts of packages made here; on the other tabs you choose, edit, copy, make and switch the parts. The page has, from the top:
+Administrators manage themes and other extensions under **Admin** → **Appearance & output** → **Extensions** (`/extensions`). Extensions come in packages: a package may hold one theme or several, and layouts, certificate designs and plugins beside them; each of these parts shows on the tab of its kind. You upload, export and delete whole packages on the **Installed** tab, and remove single parts of packages made here; on the other tabs you choose, edit, copy, make and switch the parts. The page has, from the top:
 
 - the version of the extension interface this SlotPilot loads packages for;
 - the tabs: **Installed** (`/extensions/installed`, the first, which `/extensions` opens; see [The Installed tab](#the-installed-tab)), then one per kind of part this version loads: **Themes** (`/extensions/themes`, below), **Certificates** (`/extensions/certificates`, see [Certificate designs](certificate-designs.md)), **Layouts** (`/extensions/layouts`, see [Layouts](#layouts)) and **Plugins** (`/extensions/plugins`, see [Plugins](plugins.md)).

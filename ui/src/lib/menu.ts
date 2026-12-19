@@ -1,6 +1,6 @@
-// The side menu of race control and the race views: pages grouped by who
-// may open them, and the displays: the presets marked for the menu
-// (`menuPresets.svelte.ts`).
+// The side menu of race control and the race views: pages in sections by
+// who may open them, within a section in groups by task, and the displays:
+// the presets marked for the menu (`menuPresets.svelte.ts`).
 
 import type { Preset, Role } from './api';
 import { menuPresets } from './menuPresets.svelte';
@@ -45,13 +45,24 @@ export const pages = [
 ] as const;
 export type Page = (typeof pages)[number];
 
-type Section = 'public' | 'views' | 'race_control' | 'admin';
+const sectionNames = ['public', 'views', 'race_control', 'admin'] as const;
+type Section = (typeof sectionNames)[number];
 
-/** A group of entries within a section. */
-type Group = 'settings' | 'tools';
+/** The groups of entries within the sections, by task. */
+const groupNames = [
+  'evaluation',
+  'competitions',
+  'track_devices',
+  'access',
+  'output',
+  'system',
+] as const;
+type Group = (typeof groupNames)[number];
 
 /** What can be folded away in the menu: a section or a group. */
 export type Fold = Section | Group;
+
+const folds: readonly string[] = [...sectionNames, ...groupNames];
 
 /** A menu entry: a page of the app or a preset of a race view. */
 export type Entry = { page: Page } | { preset: Preset };
@@ -100,19 +111,25 @@ const pageNeeds: Record<Exclude<Page, 'account' | 'login'>, Action | null> = {
 };
 
 /** The sections of the menu; the items of the displays are the presets
- * marked for the menu, put in by `sections`. */
+ * marked for the menu, put in by `sections`. In each section the loose
+ * entries come first, then the groups, so an entry after a group never
+ * looks as if it belonged to it. */
 const layout: MenuSection[] = [
   {
     section: 'public',
     items: [
       { page: 'race' },
-      { page: 'results' },
-      { page: 'records' },
-      { page: 'statistics' },
-      { page: 'series' },
-      { page: 'evenings' },
-      { page: 'log' },
       { page: 'view_chooser' },
+      {
+        group: 'evaluation',
+        entries: [
+          { page: 'results' },
+          { page: 'records' },
+          { page: 'statistics' },
+          { page: 'log' },
+        ],
+      },
+      { group: 'competitions', entries: [{ page: 'series' }, { page: 'evenings' }] },
     ],
   },
   { section: 'views', items: [] },
@@ -131,26 +148,28 @@ const layout: MenuSection[] = [
   {
     section: 'admin',
     items: [
-      { page: 'track_profiles' },
-      { page: 'users' },
       {
-        group: 'settings',
+        group: 'track_devices',
         entries: [
-          { page: 'login_settings' },
-          { page: 'browser_settings' },
-          { page: 'network_settings' },
-          { page: 'speech_settings' },
-          { page: 'result_settings' },
-          { page: 'extensions' },
-          { page: 'api_tokens' },
+          { page: 'track_profiles' },
+          { page: 'osrp_devices' },
+          { page: 'track_test' },
+          { page: 'connector_test' },
         ],
       },
       {
-        group: 'tools',
+        group: 'access',
+        entries: [{ page: 'users' }, { page: 'login_settings' }, { page: 'api_tokens' }],
+      },
+      {
+        group: 'output',
+        entries: [{ page: 'extensions' }, { page: 'result_settings' }, { page: 'speech_settings' }],
+      },
+      {
+        group: 'system',
         entries: [
-          { page: 'track_test' },
-          { page: 'connector_test' },
-          { page: 'osrp_devices' },
+          { page: 'network_settings' },
+          { page: 'browser_settings' },
           { page: 'backup' },
           { page: 'service' },
         ],
@@ -172,8 +191,17 @@ function sections(): MenuSection[] {
 /** The entry below all sections, for everyone. */
 export const lastEntry: Entry = { page: 'about' };
 
-/** The sections and groups folded away until this browser opens them. */
-const foldedByDefault: readonly Fold[] = ['views', 'admin', 'settings', 'tools'];
+/** The sections and groups folded away until this browser opens them: the
+ * displays, admin and its groups; the groups of the public section stay
+ * open, as everyone uses them. */
+const foldedByDefault: readonly Fold[] = [
+  'views',
+  'admin',
+  'track_devices',
+  'access',
+  'output',
+  'system',
+];
 
 /** Whether a user with `role` (`null`: none) may open `page`; `loggedIn`
  * tells a login from race control open to everyone without one, which
@@ -203,13 +231,17 @@ export function menuFor(role: Role | null, loggedIn = role !== null): MenuSectio
 }
 
 /** The folds this browser opened (`true`) or closed (`false`), as stored
- * by `storeFold`; anything unreadable counts as never touched. */
+ * by `storeFold`; anything unreadable counts as never touched, and folds
+ * the menu no longer has (such as the groups of older versions) are left
+ * out, so storing a fold again drops them. */
 export function parseFolds(stored: string | null): Partial<Record<Fold, boolean>> {
   try {
     const value: unknown = JSON.parse(stored ?? '');
     if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
     return Object.fromEntries(
-      Object.entries(value).filter(([, open]) => typeof open === 'boolean'),
+      Object.entries(value).filter(
+        ([fold, open]) => folds.includes(fold) && typeof open === 'boolean',
+      ),
     ) as Partial<Record<Fold, boolean>>;
   } catch {
     return {};
@@ -226,8 +258,7 @@ export function storeFold(
 }
 
 /** Whether `fold` starts open: always if it holds the page shown, else as
- * this browser left it, else as by default (views, admin, settings and
- * tools folded). */
+ * this browser left it, else as by default (`foldedByDefault`). */
 export function foldOpen(
   fold: Fold,
   folds: Partial<Record<Fold, boolean>>,

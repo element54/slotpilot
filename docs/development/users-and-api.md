@@ -130,18 +130,22 @@ Each variant of `ClientMessage` ends its doc comment, which becomes its descript
 
 ### Side menu
 
-The race control app's pages sit in a collapsible side menu (`ui/src/SideMenu.svelte`, `ui/src/lib/menu.ts`) in four foldable sections, in this order:
+The race control app's pages sit in a collapsible side menu (`ui/src/SideMenu.svelte`, `ui/src/lib/menu.ts`) in four foldable sections, in this order, each with foldable groups by task (`layout` in `menu.ts`):
 
-1. public, the view chooser last;
+1. public: race and the view chooser, then the groups evaluation (results, records, statistics, event log) and competitions (series, race evenings);
 2. views, shown as "Displays": the presets marked for the menu (`in_menu`), by name, each a link to `/preset/<slug>` with the icon of its view; without one the section is left out ([ui.md](ui.md#presets-in-the-menu));
-3. race control;
-4. admin (track profiles, users), with the groups
-   - settings: login, browser settings, network, speech output, results, extensions and API tokens;
-   - tools: track test, connector test, OSRP devices, backup, service.
+3. race control, flat: drivers, teams, cars, sign-up, race profiles, slide show, race control log;
+4. admin, only in groups:
+   - track and devices: track profiles, OSRP devices, track test, connector test;
+   - access: users, login, API tokens;
+   - output, shown as "Appearance & output": extensions, results and printing (`result_settings`), speech output;
+   - system: network, browser settings, backup, service.
 
-Views, admin, settings and tools start folded.
+In every section the loose entries come before the groups, so an entry is never read as part of the group above it (a test holds every section to it). Section titles are in capitals; a group's title is written as is, and its entries are indented with a thin line on the left (`SideMenu.svelte`). Both fold as `details.fold` (`app.css`).
 
-- The browser keeps what was opened or closed (`menu-folds` in `localStorage`), and whatever holds the page shown opens on load.
+Views, admin and the admin groups start folded (`foldedByDefault`); the public groups start open.
+
+- The browser keeps what was opened or closed (`menu-folds` in `localStorage`), and whatever holds the page shown opens on load. `parseFolds` drops folds the menu no longer has (the groups `settings` and `tools` of older versions), so the next fold stored leaves them out.
 - Each role sees only the pages it may open.
 
 ### The analysis page

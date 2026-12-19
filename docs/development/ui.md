@@ -297,7 +297,7 @@ Presets saved before themes held the colour scheme in `theme`. Reading is the mi
 
 ### View chooser
 
-The view chooser (`ui/src/views/ViewChooser.svelte`) is a page of the app with the side menu like any other (`/view`, the last entry of the menu's public section), not a race view. It has two tabs (`ui/src/lib/views/chooser.ts`).
+The view chooser (`ui/src/views/ViewChooser.svelte`) is a page of the app with the side menu like any other (`/view`, in the menu's public section below the race), not a race view. It has two tabs (`ui/src/lib/views/chooser.ts`).
 
 The presets tab is shown first unless there are none or they cannot be loaded. Each row has open, QR code, and with `manage_presets`:
 
@@ -839,7 +839,7 @@ Without a build (as with `pnpm dev`) that part shows no list.
 
 ## Extensions page
 
-The extensions page (`/extensions`, `ui/src/ExtensionsPage.svelte`) is for administrators (`manage_settings`), in the Admin section after API tokens. Its logic is in `ui/src/lib/extensions.ts`; the service's side is in [extensions.md](extensions.md#the-http-api).
+The extensions page (`/extensions`, `ui/src/ExtensionsPage.svelte`) is for administrators (`manage_settings`), in the Admin section's group appearance and output. Its logic is in `ui/src/lib/extensions.ts`; the service's side is in [extensions.md](extensions.md#the-http-api).
 
 - **Upload** of a package as a ZIP (`FilePicker` in the toolbar of the Installed tab): `uploadPackage` sends it without `replace`, and on `extension_exists` asks (`confirmDialog`) before sending it again with `replace`. A package with plugins added or replaced is offered to be approved (`offerApproval`, see "Approving the plugins of a package" below); the notice says whether they run.
 - **Refusals** are readable: `extensionErrorText` adds to the code's text the reason (`extensions.reason.<reason>`, one text per reason the service names, `PROBLEM_REASONS`, which fails to compile when the API's list has one more), the file and the value, and for a refused choice the area. A reason this UI does not know shows the code's text alone, a problem in a list the service's English `detail`. The same texts (`problemText`) say why a listed package or theme is not loaded.
@@ -1033,7 +1033,7 @@ Playwright's `page.emulateMedia({ media: 'print' })` applies the print styles bu
 
 ### The logo for printouts
 
-Administrators set the logo for printouts on the result settings page, `ui/src/ResultSettingsPage.svelte`, below the outlier threshold (the service's side: [results.md](results.md#printouts)):
+Administrators set the logo for printouts on the result settings page ("Results & printing"), `ui/src/ResultSettingsPage.svelte`, below the outlier threshold (the service's side: [results.md](results.md#printouts)):
 
 - **Picking.** `ImageUpload` prepares the image as for a track profile's logo and the form keeps it as an `ImageChange` (`ui/src/lib/imageChange.ts`) with its `blob:` address, released when replaced or when the page goes; nothing is sent before Save, which waits while an image is prepared.
 - **Saving.** `saveResultSettings` in `ui/src/lib/resultSettings.ts` sends the threshold first and then the logo (`putPrintLogo` for a new one, `deletePrintLogo` for one removed, nothing for one kept), so a threshold refused sends no logo. The answer, `PrintSettings`, is the new saved address.

@@ -51,7 +51,7 @@ The tray's menu shows the same address as "Address for phones: …". A click on 
 
 Links and QR codes need an address that phones and displays can reach. `localhost` only works on the service's own computer, so SlotPilot needs to know its address on the network.
 
-Administrators set it under **Admin** → **Settings** → **Network**, in **Address for displays and phones**, and click **Save** to keep the choice:
+Administrators set it under **Admin** → **System** → **Network**, in **Address for displays and phones**, and click **Save** to keep the choice:
 
 - **Automatic** (the default): the service works out its address on the local network. It looks again each time, so a changed network shows at once.
 - **Fixed address**: always used. Enter it in **Address**, e.g. `http://192.168.1.20:8080`, or a host name in your home network such as `http://slotpilot.local:8080`.
@@ -84,7 +84,7 @@ Web pages from other addresses, such as a stream overlay running in a browser, m
 
 To let a page of another address do more, an administrator allows its address:
 
-1. Open **Admin** → **Settings** → **API tokens**.
+1. Open **Admin** → **Access** → **API tokens**.
 2. Under **Allowed web addresses**, enter the address of the page, e.g. `http://overlay.local:3000`.
 3. Click **Allow**.
 

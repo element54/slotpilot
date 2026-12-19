@@ -75,7 +75,7 @@ At login the tray starts the service as usual, and the service opens the browser
 
 Once the service has started, it can open race control and race views in a browser on the computer it runs on. Administrators choose what it opens:
 
-1. Open **Admin** → **Settings** → **Browser settings**.
+1. Open **Admin** → **System** → **Browser settings**.
 2. Under **Open on this machine after the service starts**, tick what is to open:
    - **Start page** (ticked by default), and
    - any number of presets, one box each (**Preset “…”**). Presets are saved under **Set up a display**.
@@ -97,7 +97,7 @@ Each ticked page opens once in the default browser of the computer the service r
 
 ## The Service page
 
-Administrators see how the service runs, read its log and restart or stop it on **Admin** → **Tools** → **Service**.
+Administrators see how the service runs, read its log and restart or stop it on **Admin** → **System** → **Service**.
 
 ![The service page: the status with version, start, running time, address, data folder, system and memory, the Restart and Stop buttons, and the start of the log.](../images/operations/service-page.png)
 

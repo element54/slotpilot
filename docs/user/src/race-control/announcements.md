@@ -14,7 +14,7 @@ The voices are made offline by the service with Piper or eSpeak NG, or by the di
 
 ## Speech output settings
 
-Administrators set the speech output for every display under **Admin** → **Settings** → **Speech output**. Its tabs are **General**, **Events**, **Piper**, **Pronunciation**, **Install voices** and **Test**. Click **Save** to keep changes on the first four.
+Administrators set the speech output for every display under **Admin** → **Appearance & output** → **Speech output**. Its tabs are **General**, **Events**, **Piper**, **Pronunciation**, **Install voices** and **Test**. Click **Save** to keep changes on the first four.
 
 ![The General tab of the speech output settings: who speaks the announcements, the cache with the announcements kept and prepared ahead, and Piper and eSpeak NG found by the service.](../images/race-control/speech-settings.png)
 

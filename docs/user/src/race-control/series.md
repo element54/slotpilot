@@ -4,7 +4,7 @@ This page helps you count races over a season in a race series: its points schem
 
 A race series counts the results of several races, the rounds, by a points scheme and shows a table.
 
-Series are on the **Series** page (**Public** → **Series**). Everyone can see them; race control makes and changes them.
+Series are on the **Series** page (**Public** → **Competitions** → **Series**). Everyone can see them; race control makes and changes them.
 
 1. [Make a series](#making-a-series) with its points scheme.
 2. [Plan its rounds](#planning-rounds), if you like.
@@ -13,7 +13,7 @@ Series are on the **Series** page (**Public** → **Series**). Everyone can see 
 
 ## Making a series
 
-1. Open **Public** → **Series** and click **New series**.
+1. Open **Public** → **Competitions** → **Series** and click **New series**.
 2. Enter the **Name** and choose the **Kind**:
    - **Driver series**: takes races without teams.
    - **Team series**: takes only races of saved teams, whose drivers may change from round to round.

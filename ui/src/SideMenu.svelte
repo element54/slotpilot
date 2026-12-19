@@ -1,9 +1,10 @@
 <script lang="ts">
   // The side menu shared by race control and the race views: the pages the
-  // role may open, the displays (the presets marked for the menu, each with
-  // the icon of its view), the handbook (in a new tab), the login, language
-  // and colour scheme. Pages and presets are links, so they also work from a
-  // page that is not race control; `onpage` opens pages in place instead.
+  // role may open, in sections with groups by task, the displays (the
+  // presets marked for the menu, each with the icon of its view), the
+  // handbook (in a new tab), the login, language and colour scheme. Pages
+  // and presets are links, so they also work from a page that is not race
+  // control; `onpage` opens pages in place instead.
   import { untrack } from 'svelte';
   import type { Me, Role } from './lib/api';
   import { languages, type Language, type MessageKey, type Params } from './lib/i18n';
@@ -325,21 +326,26 @@
     margin: 0;
     font-size: var(--text-sm);
     font-weight: 700;
+  }
+
+  /* A section's title in capitals; a group's within it written as is, so
+     the two do not look alike. */
+  .menu h2 {
     letter-spacing: 0.06em;
     text-transform: uppercase;
   }
 
   .menu h3 {
+    font-size: var(--text-md);
     font-weight: 600;
-    letter-spacing: 0.04em;
   }
 
   .group {
     margin-top: 4px;
   }
 
-  .group > ul {
-    padding-left: 12px;
+  .group[open] > summary {
+    margin-bottom: 2px;
   }
 
   .menu ul {
@@ -349,6 +355,19 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
+  }
+
+  /* A group's entries indented, with a fine line down from its arrow; a
+     little less room around an entry's name, so the longer ones still
+     fit on one line. */
+  .menu .group > ul {
+    margin-left: 12px;
+    border-left: 1px solid var(--border);
+  }
+
+  .group .entry {
+    gap: 8px;
+    padding-inline: 6px;
   }
 
   .entry {

@@ -303,11 +303,11 @@ Two more workflows test what CI does not:
 
 Automated tests never touch real hardware. To check a controller, a sensor or a new firmware, use the service's own tools, logged in as an administrator, in setup:
 
-- **Test connector** (Admin → Tools) connects one device with settings you type in: Legacy Arduino Due, Legacy USB-Box, an OSRP device on a port, the network or Bluetooth LE, the Raspberry Pi's GPIO pins, or a simulator.
+- **Test connector** (Admin → Track & devices) connects one device with settings you type in: Legacy Arduino Due, Legacy USB-Box, an OSRP device on a port, the network or Bluetooth LE, the Raspberry Pi's GPIO pins, or a simulator.
   - It logs every input change with the device's time, and the raw bytes if you want them.
   - It lets you switch outputs and set up pins.
   - Use it to find out which input a sensor is on before you write a track profile.
-- **Test track profile** (Admin → Tools) shows the chosen track profile's wiring live, device by device and lane by lane, switches the relays by hand and measures how long a pass takes to reach each display.
+- **Test track profile** (Admin → Track & devices) shows the chosen track profile's wiring live, device by device and lane by lane, switches the relays by hand and measures how long a pass takes to reach each display.
 
 How to use them is in the handbook, [Testing the wiring](../user/src/operations/hardware.md#testing-the-wiring); how they work is in [controllers.md](controllers.md#testing-the-wiring).
 

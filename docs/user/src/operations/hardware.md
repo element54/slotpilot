@@ -40,7 +40,7 @@ Lap times come from the device's own timestamps, to the millisecond, never from 
 
 Only administrators edit track profiles.
 
-1. Open **Admin** → **Track profiles** and open the track profile.
+1. Open **Admin** → **Track & devices** → **Track profiles** and open the track profile.
 2. Go to the **Devices** tab.
 3. Under **Add device**, choose the **Kind of the new device**, type a **Name of the new device** (e.g. `Due` or `Relays`) and click **Add device**.
 4. Click the settings button of the device's row (**Show the settings of …**). Fill in its connection: the port, the box number, the network address or the uid, as its kind asks.
@@ -84,7 +84,7 @@ The Raspberry Pi's pins and Bluetooth LE need groups of their own: see [Raspberr
 
 ## Testing the wiring
 
-Two pages under **Admin** → **Tools** let administrators check the hardware before a race:
+Two pages under **Admin** → **Track & devices** let administrators check the hardware before a race:
 
 - **Test track profile** shows the wiring of the chosen track profile live.
 - **Test connector** connects a single device by hand.
@@ -123,7 +123,7 @@ This page connects one device with settings you type in and logs every change of
 
 It works in setup only. Passes and chaos buttons are tested on **Test track profile**, since this page knows no lanes.
 
-1. Open **Admin** → **Tools** → **Test connector**. Or click the test button (**Test …**) in a device's row on the track profile's **Devices** tab: it opens the page in a new tab with that device's settings.
+1. Open **Admin** → **Track & devices** → **Test connector**. Or click the test button (**Test …**) in a device's row on the track profile's **Devices** tab: it opens the page in a new tab with that device's settings.
 2. Choose the **Connector** and fill in its fields.
 3. Tick **Log raw bytes** if you want the bytes in the log too.
 4. Click **Connect**.

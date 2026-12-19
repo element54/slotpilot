@@ -15,7 +15,7 @@ Every user has one of two roles, **Race control** or **Administrator**:
 |---|---|
 | Everyone, without a login | Watch the race, open race views, the phone view and the chaos button, call chaos, and read results, records, statistics, series, race evenings and the event log. Guests sign themselves up while the sign-up is open. |
 | **Race control** | Everything above, plus: set up and run races (choose profiles, start, pause, resume, end, discard and restart), simulated passes, penalties and lap corrections, **Drivers**, **Teams** and **Cars**, **Sign-up**, **Race profiles**, **Slide show**, presets, race series and race evenings, naming runs, deleting results, the texts on certificates, replaying a run on every display, and the **Race control log**. |
-| **Administrator** | Everything race control may, plus the **Admin** section: **Track profiles**, **Users**, every page under **Settings** (**Login**, **Browser settings**, **Network**, **Speech output**, **Results**, **Extensions**, **API tokens**), the tools (**Test track profile**, **Test connector**, **OSRP devices**, **Backup**, **Service**), the Wi-Fi of the guest sign-up and how long the race control log keeps its entries. |
+| **Administrator** | Everything race control may, plus the **Admin** section with its groups **Track & devices** (**Track profiles**, **OSRP devices**, **Test track profile**, **Test connector**), **Access** (**Users**, **Login**, **API tokens**), **Appearance & output** (**Extensions**, **Results & printing**, **Speech output**) and **System** (**Network**, **Browser settings**, **Backup**, **Service**), the Wi-Fi of the guest sign-up and how long the race control log keeps its entries. |
 
 The menu shows each user only the pages their role may open.
 
@@ -53,7 +53,7 @@ SlotPilot keeps no password itself, only a hash of it made with Argon2id.
 
 ## Managing users
 
-Administrators manage users under **Admin** → **Users**.
+Administrators manage users under **Admin** → **Access** → **Users**.
 
 ![The Users page listing an administrator and a race control user, each with a role selection, and for the other user the buttons to set a new password and to delete.](../images/operations/users.png)
 
@@ -68,7 +68,7 @@ Administrators manage users under **Admin** → **Users**.
 
 ## Login settings
 
-Administrators set how logins work under **Admin** → **Settings** → **Login**:
+Administrators set how logins work under **Admin** → **Access** → **Login**:
 
 | Setting | What it does | Default |
 |---|---|---|
@@ -87,7 +87,7 @@ While race control is open:
 
 ## Forgotten password
 
-If a race control user forgets their password, an administrator sets a new one under **Admin** → **Users** (see [Managing users](#managing-users)).
+If a race control user forgets their password, an administrator sets a new one under **Admin** → **Access** → **Users** (see [Managing users](#managing-users)).
 
 If no administrator can log in any more, reset a password on the computer the service runs on. Run the program `slotpilot-server` with `reset-password` and the user name:
 
@@ -117,7 +117,7 @@ A token has a role, like a user. It counts with that role for every call of the 
 
 ### Creating a token
 
-1. Open **Admin** → **Settings** → **API tokens** and click **Create token**.
+1. Open **Admin** → **Access** → **API tokens** and click **Create token**.
 2. Enter a **Name** that says which program uses it.
 3. Choose the **Role**: **Race control** (the default) or **Administrator**. Give a program no more than it needs.
 4. Choose when it **Expires**: **never** (the default), or after 7, 30, 90 or 365 days.

@@ -115,7 +115,7 @@ More views and how to set up a display: [Race views and presets](../race-control
 
 ## Look at the results
 
-1. In the menu, open **Results**. Every finished run is saved there, your practice too.
+1. In the menu, open **Public** → **Evaluation** → **Results**. Every finished run is saved there, your practice too.
 2. Open the race. You see the places, laps, times and every lap time of each driver.
 
 From a result you can open its **Analysis** and **Event log**, print it (**Print / PDF**), export it as **JSON** or **CSV**, and print **Certificates**. See [Results and analysis](../race-control/results-and-analysis.md).

@@ -29,7 +29,7 @@ Records, statistics, race series and race evenings are all worked out from the s
 
 ## The results page
 
-Open **Public** → **Results**. The list shows every saved result, newest first, with the columns **Driven**, **Run**, **Track**, **Race profile**, **Winner** and **Entries**. **Run** names the run, after its name if race control gave it one (see [Naming a run](practice-qualifying-race.md#naming-a-run)).
+Open **Public** → **Evaluation** → **Results**. The list shows every saved result, newest first, with the columns **Driven**, **Run**, **Track**, **Race profile**, **Winner** and **Entries**. **Run** names the run, after its name if race control gave it one (see [Naming a run](practice-qualifying-race.md#naming-a-run)).
 
 - The results of one run stay together, e.g. the heats of a race in heats and its overall result.
 - Type into the search field to find a driver, a track or a race profile.
@@ -115,7 +115,7 @@ In a consistency race the drivers are placed by a spread of their own, shown in 
 
 ### Result settings
 
-Administrators set the outlier threshold and the logo for printouts under **Admin** → **Settings** → **Results**:
+Administrators set the outlier threshold and the logo for printouts under **Admin** → **Appearance & output** → **Results & printing**:
 
 ![The result settings with the outlier threshold and its example, and below it the logo for printouts with its preview and the buttons to choose and remove it.](../images/race-control/result-settings.png)
 
@@ -174,7 +174,7 @@ What happened before the start, such as the countdown of the start lights or a f
 
 To open it:
 
-- for the run under way: **Public** → **Event log**. It follows the run live. Outside a run it says so; open saved runs from the results.
+- for the run under way: **Public** → **Evaluation** → **Event log**. It follows the run live. Outside a run it says so; open saved runs from the results.
 - for a saved run: **Event log** on its result, or **Full event log** in its analysis.
 
 ![The event log of a saved race filtered to passes that were not counted, showing one pass rejected as under the minimum lap time.](../images/race-control/results-event-log.png)

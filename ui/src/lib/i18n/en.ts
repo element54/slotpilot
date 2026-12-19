@@ -1557,10 +1557,14 @@ const en: Record<keyof typeof de, Message> = {
   'nav.section.views': 'Displays',
   'nav.section.race_control': 'Race control',
   'nav.section.admin': 'Admin',
-  'nav.group.settings': 'Settings',
-  'nav.group.tools': 'Tools',
+  'nav.group.evaluation': 'Evaluation',
+  'nav.group.competitions': 'Competitions',
+  'nav.group.track_devices': 'Track & devices',
+  'nav.group.access': 'Access',
+  'nav.group.output': 'Appearance & output',
+  'nav.group.system': 'System',
   'nav.handbook': 'Handbook',
-  'result_settings.title': 'Results',
+  'result_settings.title': 'Results & printing',
   'result_settings.outlier_percent':
     'Outliers in the consistency rating from (% slower than the median)',
   'result_settings.outlier_hint':

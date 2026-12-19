@@ -35,62 +35,71 @@ function outline(role: Parameters<typeof menuFor>[0]) {
   ]);
 }
 
+/** The public section as everyone sees it. */
+const publicSection = [
+  'public',
+  [
+    'race',
+    'view_chooser',
+    ['evaluation', ['results', 'records', 'statistics', 'log']],
+    ['competitions', ['series', 'evenings']],
+  ],
+];
+
+/** The race control section, flat, as race control and administrators see it. */
+const raceControlSection = [
+  'race_control',
+  ['drivers', 'teams', 'cars', 'signups', 'race_profiles', 'slideshow', 'command_log'],
+];
+
 describe('menuFor', () => {
-  it('shows spectators only the public pages, the view chooser with them', () => {
-    expect(outline(null)).toEqual([
-      [
-        'public',
-        ['race', 'results', 'records', 'statistics', 'series', 'evenings', 'log', 'view_chooser'],
-      ],
-    ]);
+  it('shows spectators only the public pages, grouped by task', () => {
+    expect(outline(null)).toEqual([publicSection]);
   });
 
-  it('adds the race control section for race control', () => {
-    expect(outline('race_control')).toEqual([
-      [
-        'public',
-        ['race', 'results', 'records', 'statistics', 'series', 'evenings', 'log', 'view_chooser'],
-      ],
-      // The OSRP devices page is for administrators only: race control sees
-      // no admin section.
-      [
-        'race_control',
-        ['drivers', 'teams', 'cars', 'signups', 'race_profiles', 'slideshow', 'command_log'],
-      ],
-    ]);
+  it('adds the race control section for race control, without groups', () => {
+    // The OSRP devices page is for administrators only: race control sees
+    // no admin section.
+    expect(outline('race_control')).toEqual([publicSection, raceControlSection]);
   });
 
-  it('shows administrators all sections, in order, with settings and tools as groups', () => {
+  it('shows administrators all sections, in order, the admin pages only in groups', () => {
     expect(outline('admin')).toEqual([
-      [
-        'public',
-        ['race', 'results', 'records', 'statistics', 'series', 'evenings', 'log', 'view_chooser'],
-      ],
-      [
-        'race_control',
-        ['drivers', 'teams', 'cars', 'signups', 'race_profiles', 'slideshow', 'command_log'],
-      ],
+      publicSection,
+      raceControlSection,
       [
         'admin',
         [
-          'track_profiles',
-          'users',
-          [
-            'settings',
-            [
-              'login_settings',
-              'browser_settings',
-              'network_settings',
-              'speech_settings',
-              'result_settings',
-              'extensions',
-              'api_tokens',
-            ],
-          ],
-          ['tools', ['track_test', 'connector_test', 'osrp_devices', 'backup', 'service']],
+          ['track_devices', ['track_profiles', 'osrp_devices', 'track_test', 'connector_test']],
+          ['access', ['users', 'login_settings', 'api_tokens']],
+          ['output', ['extensions', 'result_settings', 'speech_settings']],
+          ['system', ['network_settings', 'browser_settings', 'backup', 'service']],
         ],
       ],
     ]);
+  });
+
+  it('puts the loose entries of every section before its groups', () => {
+    menuPresets.put([
+      { slug: 'tv', name: 'TV', settings: { design: 'slotpilot-tv' }, in_menu: true },
+    ]);
+    try {
+      for (const role of [null, 'race_control', 'admin'] as const) {
+        for (const { items } of menuFor(role)) {
+          const firstGroup = items.findIndex((item) => 'group' in item);
+          if (firstGroup < 0) continue;
+          expect(items.slice(firstGroup).every((item) => 'group' in item)).toBe(true);
+        }
+      }
+    } finally {
+      menuPresets.put([]);
+    }
+  });
+
+  it('lists every page of the app once, but the analysis and those outside the sections', () => {
+    const names = menuFor('admin').flatMap((section) => entriesOf(section.items).map(nameOf));
+    const outside = ['analysis', 'about', 'account', 'login'];
+    expect([...names].sort()).toEqual(pages.filter((page) => !outside.includes(page)).sort());
   });
 });
 
@@ -295,45 +304,48 @@ describe('initialMenuOpen', () => {
 
 describe('entriesOf', () => {
   it('lists the entries of groups in their place', () => {
-    const admin = menuFor('admin').find((section) => section.section === 'admin')!;
-    expect(entriesOf(admin.items).map(nameOf)).toEqual([
-      'track_profiles',
-      'users',
-      'login_settings',
-      'browser_settings',
-      'network_settings',
-      'speech_settings',
-      'result_settings',
-      'extensions',
-      'api_tokens',
-      'track_test',
-      'connector_test',
-      'osrp_devices',
-      'backup',
-      'service',
+    const public_ = menuFor(null).find((section) => section.section === 'public')!;
+    expect(entriesOf(public_.items).map(nameOf)).toEqual([
+      'race',
+      'view_chooser',
+      'results',
+      'records',
+      'statistics',
+      'log',
+      'series',
+      'evenings',
     ]);
   });
 });
 
 describe('foldOpen', () => {
-  it('folds the views, admin, settings and tools by default', () => {
+  it('folds the views, admin and the groups of admin by default', () => {
     expect(foldOpen('public', {}, false)).toBe(true);
     expect(foldOpen('race_control', {}, false)).toBe(true);
     expect(foldOpen('views', {}, false)).toBe(false);
     expect(foldOpen('admin', {}, false)).toBe(false);
-    expect(foldOpen('settings', {}, false)).toBe(false);
-    expect(foldOpen('tools', {}, false)).toBe(false);
+    expect(foldOpen('evaluation', {}, false)).toBe(true);
+    expect(foldOpen('competitions', {}, false)).toBe(true);
+    for (const group of ['track_devices', 'access', 'output', 'system'] as const) {
+      expect(foldOpen(group, {}, false)).toBe(false);
+    }
   });
 
   it('keeps what this browser opened or closed', () => {
     const folds = parseFolds(storeFold(parseFolds(storeFold({}, 'admin', true)), 'public', false));
     expect(foldOpen('admin', folds, false)).toBe(true);
     expect(foldOpen('public', folds, false)).toBe(false);
-    expect(foldOpen('tools', folds, false)).toBe(false);
+    expect(foldOpen('system', folds, false)).toBe(false);
+    const groups = parseFolds(
+      storeFold(parseFolds(storeFold({}, 'evaluation', false)), 'system', true),
+    );
+    expect(foldOpen('evaluation', groups, false)).toBe(false);
+    expect(foldOpen('system', groups, false)).toBe(true);
   });
 
   it('opens what holds the page shown', () => {
-    expect(foldOpen('tools', { tools: false }, true)).toBe(true);
+    expect(foldOpen('system', { system: false }, true)).toBe(true);
+    expect(foldOpen('access', {}, true)).toBe(true);
   });
 });
 
@@ -342,7 +354,17 @@ describe('parseFolds', () => {
     expect(parseFolds(null)).toEqual({});
     expect(parseFolds('nonsense')).toEqual({});
     expect(parseFolds('[true]')).toEqual({});
-    expect(parseFolds('{"admin": "yes", "tools": true}')).toEqual({ tools: true });
+    expect(parseFolds('{"admin": "yes", "system": true}')).toEqual({ system: true });
+  });
+
+  it('drops folds the menu no longer has, such as the old settings and tools groups', () => {
+    expect(parseFolds('{"admin": true, "settings": true, "tools": false}')).toEqual({
+      admin: true,
+    });
+    // Storing a fold again leaves them out.
+    expect(JSON.parse(storeFold(parseFolds('{"tools": true}'), 'access', true))).toEqual({
+      access: true,
+    });
   });
 });
 

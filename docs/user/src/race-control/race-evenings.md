@@ -4,7 +4,7 @@ This page helps you run a whole race evening or a tournament as a plan of sectio
 
 A race evening runs sections from a template: practice, qualifying and races of any format, each under a race profile of its own. SlotPilot sets up each section for you. Race control still starts each one and may skip, repeat or finish early.
 
-Race evenings are on the **Race evenings** page (**Public** → **Race evenings**). Everyone can see them; race control makes templates and runs evenings.
+Race evenings are on the **Race evenings** page (**Public** → **Competitions** → **Race evenings**). Everyone can see them; race control makes templates and runs evenings.
 
 1. [Make a template](#making-a-template) once: the plan of the evening.
 2. [Begin an evening](#beginning-an-evening) from it on the **Race** page.
@@ -15,7 +15,7 @@ Race evenings are on the **Race evenings** page (**Public** → **Race evenings*
 
 A template is the plan of an evening. Make it once and use it for every evening of that kind.
 
-1. Open **Public** → **Race evenings** and click **New template**.
+1. Open **Public** → **Competitions** → **Race evenings** and click **New template**.
 2. Enter the **Name**.
 3. For each section, choose the **Kind** (**Practice**, **Qualifying** or **Race**) and the **Race profile**. Click **Add section** for the next one.
 4. Put the sections in order with **Move up** and **Move down**; **Remove section** takes one out.
@@ -85,7 +85,7 @@ An evening is kept in the database.
 
 ## The overview
 
-Open **Public** → **Race evenings** and click an evening in the list (or **Show evening** beside it). Its **Overview** has a row per driver or team:
+Open **Public** → **Competitions** → **Race evenings** and click an evening in the list (or **Show evening** beside it). Its **Overview** has a row per driver or team:
 
 - **Place**: the place in the final race, the last race of the evening not skipped. Until it is driven, the places are those of the last race driven so far.
 - **A column per section**: the place and best time of a qualifying, the best lap of a practice, the place of a race. "–" means not driven in that section, "DSQ" disqualified.

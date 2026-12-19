@@ -5,7 +5,7 @@ This page helps you find out what the service did and why something went wrong. 
 | Log | What it holds | Where |
 |---|---|---|
 | [Console log](#console-log) | Warnings, errors and, with `-v`, what happens | The console, the journal or `service-errors.txt` |
-| [Log on the Service page](#log-on-the-service-page) | The last 200 lines of the console | **Admin** → **Tools** → **Service** |
+| [Log on the Service page](#log-on-the-service-page) | The last 200 lines of the console | **Admin** → **System** → **Service** |
 | [Log files](#log-files) | The service's log, a file per day | A folder you choose, or the tray's `logs` folder |
 | [Connector log](#connector-log) | Everything said with the track's devices | A folder you choose, or the tray's `logs` folder |
 | [Race control log](#race-control-log) | Who started, ended or corrected what | **Race control log** in the menu |
@@ -35,7 +35,7 @@ Where you find the console:
 
 ## Log on the Service page
 
-Administrators see the last 200 lines of the console on **Admin** → **Tools** → **Service**, under **Log**.
+Administrators see the last 200 lines of the console on **Admin** → **System** → **Service**, under **Log**.
 
 - With **Follow** ticked (the default), the box keeps the newest line in view.
 - **Download log** saves the lines as a text file.

@@ -43,7 +43,7 @@ board-view/
     └── board.css      their look
 ```
 
-**To try it**, download the folder, pack it into a ZIP file, upload it under **Admin** → **Settings** → **Extensions** → **Plugins** and let it run (see [Installing a plugin](../operations/plugins.md#installing-a-plugin)). The lap board is then in the view chooser under **Plugins**, and the block **Latest event** in the palette of the layout editor.
+**To try it**, download the folder, pack it into a ZIP file, upload it under **Admin** → **Appearance & output** → **Extensions** → **Plugins** and let it run (see [Installing a plugin](../operations/plugins.md#installing-a-plugin)). The lap board is then in the view chooser under **Plugins**, and the block **Latest event** in the palette of the layout editor.
 
 ## The manifest
 
@@ -359,7 +359,7 @@ When a module cannot be loaded, has no `mount`, takes longer than 5 seconds to l
 The error goes into the **plugin's log**, with the file and the line where it happened, when an administrator is logged in on that display. So, to find a mistake:
 
 1. Log in as an administrator in your browser and open the view, or a layout with the block.
-2. Open **Admin** → **Settings** → **Extensions** → **Plugins** and click the log button of the plugin (see [The log](../operations/plugins.md#the-log)).
+2. Open **Admin** → **Appearance & output** → **Extensions** → **Plugins** and click the log button of the plugin (see [The log](../operations/plugins.md#the-log)).
 3. The browser's developer tools (usually opened with F12) show the error in their console too, with the whole way the code took to it.
 
 While you work on a plugin, you need not upload it after each change: copy its folder into `extensions` in the [data folder](../operations/installation.md#where-the-data-is), let it run once on the **Plugins** tab, then change its files there and reload the page in the browser. Open displays keep the old code until they are reloaded. Pack it into a ZIP file once it is done, to hand it on.

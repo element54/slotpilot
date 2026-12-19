@@ -2,7 +2,7 @@
 
 This page helps you keep a copy of everything SlotPilot holds, have the service back up by itself, and bring a backup back, also on another computer.
 
-Everything is on **Admin** → **Tools** → **Backup**, for administrators. It has three tabs:
+Everything is on **Admin** → **System** → **Backup**, for administrators. It has three tabs:
 
 - **Automatic backups**: see [Automatic backups](#automatic-backups);
 - **Back up**: see [Backing up by hand](#backing-up-by-hand);
@@ -29,7 +29,7 @@ It does not hold:
 
 ## Backing up by hand
 
-1. Open **Admin** → **Tools** → **Backup** and the **Back up** tab.
+1. Open **Admin** → **System** → **Backup** and the **Back up** tab.
 2. Click **Download backup**.
 
 The browser saves the file, named after when it was made, e.g. `slotpilot-backup-20261206T183000Z.zip` (the time in UTC). Keep it somewhere other than the computer the service runs on.
@@ -89,7 +89,7 @@ A restore replaces everything – database, profiles, photos, melodies, extensio
 
 To restore a file you have:
 
-1. Open **Admin** → **Tools** → **Backup** and the **Restore** tab.
+1. Open **Admin** → **System** → **Backup** and the **Restore** tab.
 2. Click **Choose backup file (ZIP) …** and pick the file.
 3. Tick **I understand that everything here will be replaced.**
 4. Click **Restore** and confirm.

@@ -14,7 +14,7 @@ Both pages are public, so drivers can look themselves up without a login.
 
 ### The records page
 
-Open **Public** → **Records**. It shows the records of one track profile, at first the one chosen in race control. With results on several tracks, choose another under **Track**.
+Open **Public** → **Evaluation** → **Records**. It shows the records of one track profile, at first the one chosen in race control. With results on several tracks, choose another under **Track**.
 
 ![The Records page with the track record at the top and the best lap of each driver on the Drivers tab.](../images/race-control/records.png)
 
@@ -57,7 +57,7 @@ Other programs get the same laps from `GET /api/records/ghosts?track=<id>`: the 
 
 ## Statistics
 
-Open **Public** → **Statistics**. It counts what drivers, cars and saved teams achieved in the saved results.
+Open **Public** → **Evaluation** → **Statistics**. It counts what drivers, cars and saved teams achieved in the saved results.
 
 ![The Statistics page on the Drivers tab, with the period and track filters at the top and a table of the teams below the drivers.](../images/race-control/statistics.png)
 
@@ -111,7 +111,7 @@ Certificates print one A4 page per driver or team of a saved result, ready for t
 
 ### Printing certificates
 
-1. Open the result on **Public** → **Results** and click **Certificates**, or click the certificate icon in the result's row of the list.
+1. Open the result on **Public** → **Evaluation** → **Results** and click **Certificates**, or click the certificate icon in the result's row of the list.
 2. Choose a **Design**.
 3. Check the **Texts** (see below).
 4. Under **For whom**, tick the drivers or teams that get one. **All**, **Places 1–3** and **None** tick or untick them all at once.
@@ -123,7 +123,7 @@ At first places 1 to 3 are ticked (1 to 4 in a tournament bracket), without disq
 
 ### Designs
 
-Five designs are built in: **Classic**, **Motorsport**, **Minimal**, **Retro** and **Kids**. After them come your club's own certificate designs, sorted by name: extension packages uploaded on **Admin** → **Settings** → **Extensions**, tab **Certificates** (see [Certificate designs](../operations/certificate-designs.md) and the [Certificate format](../reference/certificate-format.md)). Each design shows a small preview: upright, or on its side for a design of your own in landscape. Pointing at the preview of a design of your own tells which it is. A design of your own with a problem is not offered.
+Five designs are built in: **Classic**, **Motorsport**, **Minimal**, **Retro** and **Kids**. After them come your club's own certificate designs, sorted by name: extension packages uploaded on **Admin** → **Appearance & output** → **Extensions**, tab **Certificates** (see [Certificate designs](../operations/certificate-designs.md) and the [Certificate format](../reference/certificate-format.md)). Each design shows a small preview: upright, or on its side for a design of your own in landscape. Pointing at the preview of a design of your own tells which it is. A design of your own with a problem is not offered.
 
 ![The certificates of a race printed in a design of the club's own, across, with the design chosen among the previews of the five built-in designs.](../images/race-control/certificates-own.png)
 
