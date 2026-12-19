@@ -1,5 +1,5 @@
 // Asking before something that cannot be undone (ConfirmDialog.svelte),
-// and before a plugin is switched on (PluginApproval.svelte).
+// and before the plugins of a package are approved (PluginApproval.svelte).
 import { mount, unmount } from 'svelte';
 import ConfirmDialog from '../ConfirmDialog.svelte';
 import PluginApproval from '../PluginApproval.svelte';
@@ -61,13 +61,15 @@ export function confirmLeaving(t: (key: MessageKey, params?: Params) => string):
   return mayLeave((question) => confirmDialog(t, question.text, question));
 }
 
-/** Asks before the plugin `plugin` is switched on, naming what it brings
- * and that its code runs with the login of whoever looks at it; true if
- * the administrator switches it on. */
-export function confirmPlugin(
+/** Asks before the plugins of the package `name` (`version`) are
+ * approved, naming each of `plugins` with what it brings and the rights it
+ * asks for, and that their code runs with the login of whoever looks at
+ * it; true if the administrator approves them. */
+export function confirmApproval(
   t: (key: MessageKey, params?: Params) => string,
   language: string,
-  plugin: Plugin,
+  { name, version }: { name: string; version: string | null },
+  plugins: Plugin[],
 ): Promise<boolean> {
   return new Promise((resolve) => {
     const dialog = mount(PluginApproval, {
@@ -75,7 +77,9 @@ export function confirmPlugin(
       props: {
         t,
         language,
-        plugin,
+        name,
+        version,
+        plugins,
         onanswer: (yes: boolean) => {
           void unmount(dialog);
           resolve(yes);

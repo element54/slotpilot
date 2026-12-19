@@ -2,11 +2,11 @@
   // The layouts tab of the extensions page: the layouts of one's own
   // (packages of the kind `layout`, race views made of blocks), each with a
   // sketch of where its blocks lie, its variants, version and problem, a
-  // switch on and off, a preview on click, export, and on wide screens a
-  // copy and delete (asking first); above the list a button to make a new
-  // layout on the starter layout, below it the views built in that are made
-  // of blocks, to copy as a layout of one's own. A phone only looks: the
-  // list, a preview, on and off and export, with a hint. Edit shows where
+  // switch on and off, a preview on click, and on wide screens a copy
+  // (export and delete are on the Installed tab); above the list a button
+  // to make a new layout on the starter layout, below it the views built in
+  // that are made of blocks, to copy as a layout of one's own. A phone only
+  // looks: the list, a preview and on and off, with a hint. Edit shows where
   // the page gives `onedit`, the editor (LayoutEditor.svelte), which also
   // opens on a layout just made or copied. The preview is the real race
   // view in a frame (PreviewFrame.svelte) at a scene of the sample race or
@@ -14,7 +14,6 @@
   // tiles per row would cost every row a page. The logic is in
   // lib/blockLayouts/tab.ts.
   import DataTable from './DataTable.svelte';
-  import DeleteButton from './DeleteButton.svelte';
   import IconButton from './IconButton.svelte';
   import PreviewFrame from './PreviewFrame.svelte';
   import type { Api, LayoutDetail, NewLayout, PreviewScene } from './lib/api';
@@ -28,8 +27,7 @@
     templateCopy,
     type ListedLayout,
   } from './lib/blockLayouts/tab';
-  import { confirmDelete } from './lib/confirm';
-  import { packageOf, problemText } from './lib/extensions';
+  import { problemText } from './lib/extensions';
   import { labelText, type Language, type MessageKey, type Params } from './lib/i18n';
   import { EDIT_MIN_WIDTH } from './lib/layoutEditor';
   import { sampleScenes, type PreviewTarget } from './lib/preview';
@@ -38,7 +36,6 @@
   import LayoutSketch from './views/LayoutSketch.svelte';
   import Copy from '@lucide/svelte/icons/copy';
   import CopyPlus from '@lucide/svelte/icons/copy-plus';
-  import Download from '@lucide/svelte/icons/download';
   import Eye from '@lucide/svelte/icons/eye';
   import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
   import Pencil from '@lucide/svelte/icons/pencil';
@@ -56,13 +53,11 @@
     change: (work: () => Promise<unknown>) => Promise<boolean>;
     /** Says what a change did, above the page. */
     notify: (text: string) => void;
-    /** Downloads a layout as a package. */
-    onexport: (id: string) => void;
     /** Opens the editor on the layout `id`; without it, no editing. */
     onedit?: (id: string) => void;
   }
 
-  let { api, t, language, layouts, loading, change, notify, onexport, onedit }: Props = $props();
+  let { api, t, language, layouts, loading, change, notify, onedit }: Props = $props();
 
   let width = $state(window.innerWidth);
   const making = $derived(mayMakeAt(width));
@@ -103,13 +98,6 @@
       notify(t(on ? 'layouts.switched_on' : 'layouts.switched_off', { name: layout.name }));
     } else {
       input.checked = layout.enabled;
-    }
-  }
-
-  async function remove(layout: ListedLayout) {
-    if (!(await confirmDelete(t, layout.name))) return;
-    if (await change(() => api.deleteExtension(packageOf(layout.id)))) {
-      notify(t('layouts.deleted', { name: layout.name }));
     }
   }
 
@@ -222,20 +210,12 @@
               label={t('layouts.edit')}
               onclick={() => onedit?.(layout.id)}
             />
-          {:else if action === 'copy'}
+          {:else}
             <IconButton
               icon={Copy}
               label={t('layouts.copy')}
               onclick={() => void make(copyOfLayout(t, layout))}
             />
-          {:else if action === 'export'}
-            <IconButton
-              icon={Download}
-              label={t('layouts.export')}
-              onclick={() => onexport(packageOf(layout.id))}
-            />
-          {:else}
-            <DeleteButton label={t('layouts.delete')} onclick={() => void remove(layout)} />
           {/if}
         {/each}
       </div>

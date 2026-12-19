@@ -25,7 +25,7 @@ The list shows every design of the packages in the data folder:
 - **Version**;
 - **Used**: **Chosen** for the design certificates are printed with;
 - **State**: for a design with a problem, what is wrong and in which file or value (the same texts as for any package; see [extension_invalid](../reference/errors.md#extension_invalid)). Such a design cannot be chosen or printed until you fix it;
-- the buttons: edit the design (only one made here) and copy it (both not for a design with a problem), export its package and delete its package. A design of a package you uploaded cannot be edited: copy it to change it.
+- the buttons: edit the design (only one made here) and copy it (both not for a design with a problem). A design of a package you uploaded cannot be edited: copy it to change it. Export and delete its package on the [Installed](themes-and-extensions.md#the-installed-tab) tab.
 
 **New design** above the list opens the editor on a new design (see [Making a design](#making-a-design)).
 
@@ -102,8 +102,8 @@ The warnings do not keep you from saving.
 
 A certificate design travels as a ZIP file of its folder, with its images and fonts.
 
-- **Upload package …** at the top of the **Extensions** page takes such a ZIP file, for every kind of package. If a package with the same id is there already, the page asks before it replaces it. If SlotPilot refuses the package, the page says why, with the file and value where it found the problem.
-- **Export** in a design's row gives that ZIP file, also of a design with a problem, so you can fix it and upload it again.
+- **Upload package …** on the **Installed** tab of the **Extensions** page takes such a ZIP file, for every kind of package. If a package with the same id is there already, the page asks before it replaces it. If SlotPilot refuses the package, the page says why, with the file and value where it found the problem.
+- **Export** in the package's row on the **Installed** tab gives that ZIP file, also of a package with a problem, so you can fix it and upload it again.
 
 Before you share a design, make sure you may pass on its fonts and images: fonts in particular come with licences, and the licence of an uploaded font is not checked.
 
@@ -113,7 +113,7 @@ A design may not take the name of a design that comes with SlotPilot (`classic`,
 
 ## Deleting a design
 
-The delete button in a design's row asks first. If it is the design certificates are printed with, the question says so: afterwards the print view offers **Classic** first until race control chooses another design.
+Delete the design's package on the [Installed](themes-and-extensions.md#the-installed-tab) tab; the delete button there asks first. If it is the design certificates are printed with, the question says so: afterwards the print view offers **Classic** first until race control chooses another design.
 
 ## Choosing a design for printing
 

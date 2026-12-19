@@ -11,18 +11,14 @@ import {
 import {
   PROBLEM_REASONS,
   areasUsing,
-  certificateDeleteConsequence,
   certificateDesignName,
   choiceOf,
   chosenOf,
-  deleteConsequence,
   extensionErrorText,
   languageOf,
-  mayDelete,
   mayEdit,
   otherPackages,
   packageOf,
-  partKinds,
   previewDesign,
   problemText,
   reasonOnlyText,
@@ -322,14 +318,7 @@ describe('choosing a theme per area', () => {
   });
 });
 
-describe('deleting a theme', () => {
-  it('is not offered for the standard and the built-in themes', () => {
-    expect(themes.filter(mayDelete).map((theme) => theme.id)).toEqual([
-      'club/colours',
-      'broken/theme',
-    ]);
-  });
-
+describe('a theme of a package', () => {
   it('edits only own themes without a problem', () => {
     expect(themes.filter(mayEdit).map((theme) => theme.id)).toEqual(['club/colours']);
     // A theme of an uploaded package is copied, not edited.
@@ -348,16 +337,6 @@ describe('deleting a theme', () => {
       'interface',
     ]);
     expect(areasUsing('club', { display: null, interface: 'other' })).toEqual([]);
-  });
-
-  it('says what follows for those areas', () => {
-    expect(deleteConsequence(t, [])).toBeUndefined();
-    expect(deleteConsequence(t, ['interface'])).toBe(
-      'The interface uses it and shows the standard look afterwards.',
-    );
-    expect(deleteConsequence(t, ['display', 'interface'])).toBe(
-      'The display and the interface use it and show the standard look afterwards.',
-    );
   });
 });
 
@@ -404,33 +383,7 @@ describe('otherPackages', () => {
   });
 });
 
-describe('partKinds', () => {
-  it('names each kind of the parts of a package once, in the order of its lists', () => {
-    const bundle = extension('club', 'theme', {
-      parts: [
-        { id: 'club/colours', kind: 'theme', name: 'Colours' },
-        { id: 'club/tv', kind: 'layout', name: 'TV' },
-        { id: 'club/tower', kind: 'layout', name: 'Tower' },
-        { id: 'club/board', kind: 'plugin', name: 'Board' },
-      ],
-    });
-    expect(partKinds(bundle)).toEqual(['theme', 'layout', 'plugin']);
-    expect(partKinds(extension('mess', null))).toEqual([]);
-  });
-});
-
 describe('certificate designs', () => {
-  it('says when the design deleted is the one chosen for certificates', () => {
-    expect(certificateDeleteConsequence(t, 'club-frame/frame', 'classic')).toBeUndefined();
-    expect(certificateDeleteConsequence(t, 'club-frame/frame', null)).toBeUndefined();
-    expect(certificateDeleteConsequence(t, 'club-frame/frame', 'club-frame/frame')).toBe(
-      'It is the design chosen for certificates; afterwards they are offered in Classic.',
-    );
-    expect(certificateDeleteConsequence(tIn('de'), 'club-frame/frame', 'club-frame/frame')).toBe(
-      'Es ist das gewählte Design für Urkunden; danach werden sie in Klassisch angeboten.',
-    );
-  });
-
   it('names the design chosen: a built-in one in the UI language, an own one as listed', () => {
     expect(certificateDesignName('retro', certificateDesigns, t)).toBe('Retro');
     expect(certificateDesignName('kids', certificateDesigns, tIn('de'))).toBe('Kinder');

@@ -1,8 +1,8 @@
 # Plugins
 
-In short: a plugin adds race views and blocks for layouts to SlotPilot. Upload it as a ZIP file under **Admin** → **Settings** → **Extensions**, read what it brings, and switch it on on the **Plugins** tab. **Only install plugins you trust.**
+In short: a plugin adds race views and blocks for layouts to SlotPilot. Upload its package as a ZIP file on the **Installed** tab under **Admin** → **Settings** → **Extensions**, read what its plugins bring and approve them. Switch each on and off on the **Plugins** tab. **Only install plugins you trust.**
 
-This page shows how to install a plugin, switch it on, fill in its settings, read its log and remove it again. For those who write one: [Writing plugins](../reference/writing-plugins.md) shows how, along an example, and [Plugin format](../reference/plugin-format.md) lists what a plugin may hold.
+This page shows how to install a plugin, approve it, switch it on and off, fill in its settings, read its log and remove it again. For those who write one: [Writing plugins](../reference/writing-plugins.md) shows how, along an example, and [Plugin format](../reference/plugin-format.md) lists what a plugin may hold.
 
 ## What a plugin is
 
@@ -26,17 +26,33 @@ Until then, such a connection is a program of its own, which talks to SlotPilot 
 
 A plugin's views and blocks are code, written in JavaScript, that runs in the browser of every display and page that shows them. That code runs with the login of whoever is signed in on that browser: on a page where an administrator is signed in, it can do anything an administrator may do in SlotPilot, such as delete results or change users.
 
-So install only plugins from people you trust, and only as many as you need. SlotPilot asks before the plugins of a package may run for the first time and says this again.
+So install only plugins from people you trust, and only as many as you need. SlotPilot asks before the plugins of a package may run for the first time and says this again (see [Approving a package's plugins](#approving-a-packages-plugins)).
 
 ## Installing a plugin
 
-1. Open **Admin** → **Settings** → **Extensions** and click **Upload package …** above the tabs, or **Upload plugin …** on the **Plugins** tab. Choose the plugin's ZIP file.
-2. SlotPilot checks the plugin. A plugin with a problem, or one that asks for something this version cannot do, is refused with the reason.
-3. The **Plugins** tab opens and SlotPilot asks whether to switch the plugin on (see [Switching a plugin on and off](#switching-a-plugin-on-and-off)). Click **Cancel** to keep it off for now.
+1. Open **Admin** → **Settings** → **Extensions**. On the **Installed** tab, click **Upload package …** and choose the plugin's ZIP file.
+2. SlotPilot checks the package. A plugin with a problem, or one that asks for something this version cannot do, is refused with the reason.
+3. SlotPilot asks whether to approve the plugins of the package (see [Approving a package's plugins](#approving-a-packages-plugins)). Click **Cancel** to keep them from running for now; you can approve them later.
 
-If a package with the same id is there already, SlotPilot asks before it replaces it. A plugin you replace keeps its settings and stays on or off as it was: a plugin that is on runs its new code at once.
+If a package with the same id is there already, SlotPilot asks before it replaces it. A package you replace keeps its approval, and its plugins keep their settings and stay on or off as they were: a plugin that runs runs its new code at once.
 
-You can also copy the plugin's folder into the folder `extensions` in the [data folder](installation.md#where-the-data-is), as for a theme (see [Adding a theme by hand](themes-and-extensions.md#adding-a-theme-by-hand)), and reload the **Extensions** page. A plugin copied in this way is off too.
+You can also copy the plugin's folder into the folder `extensions` in the [data folder](installation.md#where-the-data-is), as for a theme (see [Adding a theme by hand](themes-and-extensions.md#adding-a-theme-by-hand)), and reload the **Extensions** page. Its plugins are not approved either.
+
+## Approving a package's plugins
+
+A package may hold several plugins. None of them runs until you approve them, once for the whole package. SlotPilot asks:
+
+- right after you upload the package;
+- when you click **Approve plugins …** in the package's details on the **Installed** tab (click its row);
+- when you switch on one of its plugins on the **Plugins** tab.
+
+The question shows the package's name and version and, for each of its plugins, the race views and the blocks for layouts it brings and the rights it asks for (in this version only reading what anyone sees without a login), with the warning that their code runs with the login of whoever looks at it (see [Trust](#trust)).
+
+![The question before the plugins of a package are approved: the package's name and version, its plugin Board view with the race view Lap board, the block Latest event and its rights, the warning about their code, and the buttons Cancel and Approve.](../images/operations/plugin-switch-on.png)
+
+Click **Approve** to let them run. Plugins of the package that are on run at once; a new plugin is on. Its views then appear in the view chooser, and its blocks in the layout editor; displays that are open take them up within moments.
+
+**Withdraw approval** in the package's details stops all its plugins at once, without asking; approving them again asks again. The **State** of a package on the **Installed** tab says **Plugins not approved** while they wait.
 
 ## The Plugins tab
 
@@ -47,23 +63,17 @@ The list shows every plugin:
 - **Name**, with its id below it;
 - **Version**;
 - **Brings**: the names of its views and blocks;
-- **On**: whether displays show it;
+- **On**: whether displays show it: it is on and its package's plugins are approved;
 - **State**: for a plugin with a problem, what is wrong and in which file or value. Such a plugin cannot be switched on until it is fixed;
-- the buttons: its settings, its log, export and delete.
+- the buttons: its settings and its log.
+
+Upload, export and delete packages on the **Installed** tab.
 
 ![The Plugins tab of the Extensions page: three plugins, the example plugin Board view switched on with a view and a block, Pit timer switched on with a view, and Lap board with a problem, which cannot be switched on; below the list the settings of Board view with the club's name filled in.](../images/operations/plugins.png)
 
 ## Switching a plugin on and off
 
-Click the switch under **On**. A package may hold several plugins. Before the first of them runs, SlotPilot asks, and shows:
-
-- its name and version;
-- the race views and the blocks for layouts it brings;
-- the warning that its code runs with the login of whoever looks at it (see [Trust](#trust)).
-
-![The question before a plugin is switched on: Switch on "Board view"?, its version, the race view Lap board and the block Latest event it brings, the warning about its code, and the buttons Cancel and Switch on.](../images/operations/plugin-switch-on.png)
-
-Click **Switch on** to let it run. Your answer approves the plugins of its package: other plugins of the same package that were not asked about are switched off, and you can switch each on later without being asked again. Its views then appear in the view chooser, and its blocks in the layout editor; displays that are open take them up within moments.
+Click the switch under **On**. If the plugins of its package are not approved yet, SlotPilot first asks about all of them (see [Approving a package's plugins](#approving-a-packages-plugins)); on **Approve** the plugin is switched on, and the other plugins of the package that are on run as well. A plugin of an approved package is switched on without a question. Its views then appear in the view chooser, and its blocks in the layout editor; displays that are open take them up within moments.
 
 Switching a plugin off asks nothing. Its views go from the displays: a display showing one shows the view chooser instead, a preset its first view. Layouts with one of its blocks leave that field empty until the plugin is on again (see [When a block is missing](../race-control/own-layouts.md#when-a-block-is-missing)).
 
@@ -86,10 +96,10 @@ New lines come every two seconds while the log is open. The log starts empty whe
 
 ## Removing a plugin
 
-- **Switch it off** to take it off the displays and keep it, with its settings, for later.
-- **Export** (the download button) saves the plugin's package as a ZIP file, to keep it or to install it elsewhere. The settings are not part of it.
-- **Delete** (the bin) removes the plugin's whole package, with everything else it holds, the settings and the logs, after asking. Presets that name one of its views show their first view instead.
+- **Switch it off** to take it off the displays and keep it, with its settings, for later. **Withdraw approval** in its package's details on the **Installed** tab stops all plugins of the package at once.
+- **Export** (the download button) of its package on the **Installed** tab saves the package as a ZIP file, to keep it or to install it elsewhere. The settings are not part of it.
+- **Delete** (the bin) of its package on the **Installed** tab removes the whole package, with everything else it holds, the settings and the logs, after asking. Presets that name one of its views show their first view instead.
 
 ## On a phone
 
-On a screen narrower than 900 pixels, such as a phone, the tab only shows the plugins: you can switch them on and off, read their logs and export them. Uploading on the tab, the settings and deleting need a wider screen; the tab says so.
+On a screen narrower than 900 pixels, such as a phone, the tab only shows the plugins: you can switch them on and off and read their logs. The settings need a wider screen; the tab says so.

@@ -1,15 +1,14 @@
 <script lang="ts">
   // The certificates tab of the extensions page: the certificate designs
   // of one's own (packages of the kind `certificate`) with their page,
-  // version and problem, which one certificates are printed with, export
-  // and delete (asking first, and saying so for the design chosen), with
-  // buttons to make a design, and to copy and edit one without a problem
-  // (CertificateEditor.svelte, opened by the address); beside the list a
+  // version and problem, which one certificates are printed with, with
+  // buttons to make a design, to copy one without a problem and to edit
+  // such a one of one's own (CertificateEditor.svelte, opened by the
+  // address; export and delete are on the Installed tab); beside the list a
   // small preview of one design without a problem, drawn as printed
   // (certificates/OwnDesign.svelte) with sample data and the logo a
   // certificate would show. The logic is in lib/extensions.ts.
   import DataTable from './DataTable.svelte';
-  import DeleteButton from './DeleteButton.svelte';
   import IconButton from './IconButton.svelte';
   import OwnDesign from './certificates/OwnDesign.svelte';
   import type {
@@ -20,14 +19,7 @@
   } from './lib/api';
   import { designLogo } from './lib/certificateDesign/render';
   import { pageSize } from './lib/certificateDesign/validate';
-  import { confirmDelete } from './lib/confirm';
-  import {
-    certificateDeleteConsequence,
-    certificateDesignName,
-    packageOf,
-    previewDesign,
-    problemText,
-  } from './lib/extensions';
+  import { certificateDesignName, previewDesign, problemText } from './lib/extensions';
   import type { Language, MessageKey, Params } from './lib/i18n';
   import { sampleCertificate } from './lib/certificateEditor';
   import { certificateLogos, loadPrintSettings } from './lib/printLogo';
@@ -37,7 +29,6 @@
   import type { Column } from './lib/table';
   import Award from '@lucide/svelte/icons/award';
   import Copy from '@lucide/svelte/icons/copy';
-  import Download from '@lucide/svelte/icons/download';
   import Pencil from '@lucide/svelte/icons/pencil';
 
   interface Props {
@@ -51,18 +42,11 @@
     chosen: string | null;
     /** The lists are still being loaded. */
     loading: boolean;
-    /** Runs a change, then loads the page's lists again; true if it worked. */
-    change: (work: () => Promise<unknown>) => Promise<boolean>;
-    /** Says what a change did, above the page. */
-    notify: (text: string) => void;
-    /** Downloads a design as a package. */
-    onexport: (id: string) => void;
     /** Opens the editor: a new design, or one to edit or copy. */
     onopen: (editor: Editor) => void;
   }
 
-  let { api, t, language, designs, chosen, loading, change, notify, onexport, onopen }: Props =
-    $props();
+  let { api, t, language, designs, chosen, loading, onopen }: Props = $props();
 
   // The preview: the design picked, else the one chosen, else the first.
   let picked = $state<string | null>(null);
@@ -135,14 +119,6 @@
     { id: 'state', label: t('certificate_designs.state'), sort: (row) => stateText(row) || null },
     { id: 'actions', label: '' },
   ]);
-
-  async function remove(design: CertificateDesignSummary) {
-    const consequence = certificateDeleteConsequence(t, design.id, chosen);
-    if (!(await confirmDelete(t, design.name, consequence))) return;
-    if (await change(() => api.deleteExtension(packageOf(design.id)))) {
-      notify(t('certificate_designs.deleted', { name: design.name }));
-    }
-  }
 </script>
 
 <div class="certificate-intro">
@@ -209,15 +185,6 @@
               onclick={() => onopen({ kind: 'copy', id: design.id })}
             />
           {/if}
-          <IconButton
-            icon={Download}
-            label={t('certificate_designs.export')}
-            onclick={() => onexport(packageOf(design.id))}
-          />
-          <DeleteButton
-            label={t('certificate_designs.delete')}
-            onclick={() => void remove(design)}
-          />
         </div>
       {/if}
     {/snippet}

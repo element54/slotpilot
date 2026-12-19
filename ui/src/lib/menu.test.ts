@@ -395,13 +395,24 @@ describe('placeFromPath of a page', () => {
 });
 
 describe('tab paths', () => {
-  it('opens the first tab of the extensions at /extensions', () => {
+  it('opens the first tab of the extensions, the installed packages, at /extensions', () => {
     expect(pageUrl('extensions')).toBe('/extensions');
     expect(placeFromPath('/extensions')).toEqual({
       page: 'extensions',
       editor: null,
-      tab: 'themes',
+      tab: 'installed',
     });
+    expect(pageUrl('extensions', null, 'installed')).toBe('/extensions/installed');
+  });
+
+  it('has no forms in the path of the installed packages', () => {
+    for (const path of [
+      '/extensions/installed',
+      '/extensions/installed/new',
+      '/extensions/installed/club/edit',
+    ]) {
+      expect(placeFromPath(path)).toEqual({ page: 'extensions', editor: null, tab: 'installed' });
+    }
   });
 
   it('puts the tab into the path, before its forms', () => {
@@ -410,7 +421,7 @@ describe('tab paths', () => {
     expect(pageUrl('extensions', { kind: 'edit', id: 'club.v2' }, 'themes')).toBe(
       '/extensions/themes/club.v2/edit',
     );
-    expect(pageUrl('extensions', { kind: 'copy', id: 'slotpilot-neon' })).toBe(
+    expect(pageUrl('extensions', { kind: 'copy', id: 'slotpilot-neon' }, 'themes')).toBe(
       '/extensions/themes/slotpilot-neon/copy',
     );
     expect(placeFromPath('/extensions/themes/')).toEqual({
@@ -426,7 +437,7 @@ describe('tab paths', () => {
   });
 
   it('has a tab for the certificate designs, with the same forms', () => {
-    expect(extensionTabs).toEqual(['themes', 'certificates', 'layouts', 'plugins']);
+    expect(extensionTabs).toEqual(['installed', 'themes', 'certificates', 'layouts', 'plugins']);
     expect(pageUrl('extensions', null, 'certificates')).toBe('/extensions/certificates');
     expect(pageUrl('extensions', { kind: 'new' }, 'certificates')).toBe(
       '/extensions/certificates/new',
@@ -490,6 +501,7 @@ describe('tab paths', () => {
 
   it('reads back every tab and form it writes', () => {
     const places = [
+      { page: 'extensions', editor: null, tab: 'installed' },
       { page: 'extensions', editor: null, tab: 'themes' },
       { page: 'extensions', editor: { kind: 'new' }, tab: 'themes' },
       { page: 'extensions', editor: { kind: 'edit', id: 'club' }, tab: 'themes' },
@@ -507,9 +519,13 @@ describe('tab paths', () => {
     }
   });
 
-  it('shows the first tab for a tab or form it does not know', () => {
+  it('shows the first tab for a tab it does not know, the table for a form', () => {
+    expect(placeFromPath('/extensions/wizards')).toEqual({
+      page: 'extensions',
+      editor: null,
+      tab: 'installed',
+    });
     for (const path of [
-      '/extensions/wizards',
       '/extensions/themes/club',
       '/extensions/themes/club/password',
       '/extensions/themes/%E0/edit',

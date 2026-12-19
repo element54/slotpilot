@@ -1,23 +1,20 @@
 <script lang="ts">
-  // The plugins tab of the extensions page: the plugins (packages of the
-  // kind `plugin`, race views and blocks of their own in JavaScript), each
-  // with what it brings, its version and problem, a switch on and off that
-  // asks first before switching one on (PluginApproval.svelte, with the
-  // hint that its code runs with the login of whoever looks at it), its
-  // settings, its log, export and delete (asking first); above the list a
-  // button to upload one, which the page then offers to switch on. The
-  // settings are a form made from the plugin's description
-  // (DescribedForm.svelte) and the log, which asks for new lines every two
-  // seconds while it is open, both in a panel below the list, one at a
-  // time. A phone only looks: the list, on and off, the log and export,
-  // with a hint. The logic is in lib/plugins.ts.
+  // The plugins tab of the extensions page: the plugins (parts of
+  // packages, race views and blocks of their own in JavaScript), each with
+  // what it brings, its version and problem, a switch on and off that, for
+  // a plugin of a package whose plugins are not approved, asks first
+  // (`askApproval` of the page: PluginApproval.svelte with every plugin of
+  // the package and the hint that their code runs with the login of
+  // whoever looks at it), its settings and its log; export, delete and
+  // uploading are on the Installed tab. The settings are a form made from
+  // the plugin's description (DescribedForm.svelte) and the log, which asks
+  // for new lines every two seconds while it is open, both in a panel below
+  // the list, one at a time. A phone only looks: the list, on and off and
+  // the log, with a hint. The logic is in lib/plugins.ts.
   import DataTable from './DataTable.svelte';
-  import DeleteButton from './DeleteButton.svelte';
   import DescribedForm from './DescribedForm.svelte';
-  import FilePicker from './FilePicker.svelte';
   import IconButton from './IconButton.svelte';
   import type { Api, Plugin, PluginLogEntry } from './lib/api';
-  import { confirmDelete, confirmPlugin } from './lib/confirm';
   import { problemText } from './lib/extensions';
   import { formProblems, formValues, type FormValues } from './lib/form/described';
   import type { Language, MessageKey, Params } from './lib/i18n';
@@ -41,10 +38,8 @@
   import type { Column } from './lib/table';
   import { tick } from 'svelte';
   import Check from '@lucide/svelte/icons/check';
-  import Download from '@lucide/svelte/icons/download';
   import ScrollText from '@lucide/svelte/icons/scroll-text';
   import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
-  import Upload from '@lucide/svelte/icons/upload';
   import X from '@lucide/svelte/icons/x';
 
   interface Props {
@@ -59,16 +54,12 @@
     change: (work: () => Promise<unknown>) => Promise<boolean>;
     /** Says what a change did, above the page. */
     notify: (text: string) => void;
-    /** Downloads a plugin as a package. */
-    onexport: (id: string) => void;
-    /** Uploads a package, as the page's own button does. */
-    onupload: (file: File) => void;
-    /** A package is being uploaded. */
-    uploading: boolean;
+    /** Asks before the plugins of the package `id` are approved; true on
+     * yes. */
+    askApproval: (id: string) => Promise<boolean>;
   }
 
-  let { api, t, language, plugins, loading, change, notify, onexport, onupload, uploading }: Props =
-    $props();
+  let { api, t, language, plugins, loading, change, notify, askApproval }: Props = $props();
 
   let width = $state(window.innerWidth);
   const changing = $derived(mayChangeAt(width));
@@ -90,25 +81,15 @@
     const on = input.checked;
     // Approving a package's plugins is asked for; switching one of an
     // approved package on again is not.
-    if (on && !plugin.approved && !(await confirmPlugin(t, language, plugin))) {
+    if (on && !plugin.approved && !(await askApproval(plugin.package))) {
       input.checked = false;
       return;
     }
-    const work = on
-      ? () => letRun(api, plugin, plugins)
-      : () => api.setExtensionEnabled(plugin.id, false);
+    const work = on ? () => letRun(api, plugin) : () => api.setExtensionEnabled(plugin.id, false);
     if (await change(work)) {
       notify(t(on ? 'plugins.switched_on' : 'plugins.switched_off', { name: plugin.name }));
     } else {
       input.checked = runs(plugin);
-    }
-  }
-
-  /** Deletes the plugin's package, with all its parts. */
-  async function remove(plugin: Plugin) {
-    if (!(await confirmDelete(t, plugin.name))) return;
-    if (await change(() => api.deleteExtension(plugin.package))) {
-      notify(t('plugins.deleted', { name: plugin.name }));
     }
   }
 
@@ -199,18 +180,6 @@
   {/if}
 </div>
 
-{#snippet tools()}
-  {#if changing}
-    <FilePicker
-      label={t('plugins.upload')}
-      icon={Upload}
-      accept="application/zip,.zip"
-      disabled={uploading}
-      onpick={(files) => onupload(files[0])}
-    />
-  {/if}
-{/snippet}
-
 <DataTable
   rows={plugins}
   {columns}
@@ -219,7 +188,6 @@
   label={t('plugins.list')}
   empty={t('plugins.none')}
   {loading}
-  toolbar={tools}
 >
   {#snippet cell(plugin, column)}
     {#if column.id === 'name'}
@@ -257,20 +225,12 @@
               label={t('plugins.settings')}
               onclick={() => openSettings(plugin)}
             />
-          {:else if action === 'log'}
+          {:else}
             <IconButton
               icon={ScrollText}
               label={t('plugins.log')}
               onclick={() => openLog(plugin)}
             />
-          {:else if action === 'export'}
-            <IconButton
-              icon={Download}
-              label={t('plugins.export')}
-              onclick={() => onexport(plugin.package)}
-            />
-          {:else}
-            <DeleteButton label={t('plugins.delete')} onclick={() => void remove(plugin)} />
           {/if}
         {/each}
       </div>

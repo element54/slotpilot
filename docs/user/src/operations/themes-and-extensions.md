@@ -48,14 +48,32 @@ The gallery shows each of them on the TV big screen and the sports gauges at one
 
 ## The extensions page
 
-Administrators manage themes and other extensions under **Admin** → **Settings** → **Extensions** (`/extensions`). Extensions come in packages: a package may hold one theme or several, and layouts, certificate designs and plugins beside them; each of these parts shows on its own tab. Exporting and deleting a part on its tab exports or deletes its whole package. The page has, from the top:
+Administrators manage themes and other extensions under **Admin** → **Settings** → **Extensions** (`/extensions`). Extensions come in packages: a package may hold one theme or several, and layouts, certificate designs and plugins beside them; each of these parts shows on the tab of its kind. You upload, export and delete whole packages on the **Installed** tab; on the other tabs you choose, edit, copy, make and switch the parts. The page has, from the top:
 
 - the version of the extension interface this SlotPilot loads packages for;
-- **Upload package …**, to add a package as a ZIP file (see [Importing and exporting](#importing-and-exporting));
-- **Other packages**, only when there are some (see [Other packages](#other-packages));
-- a tab per kind of extension this version loads: **Themes** (`/extensions/themes`, below), **Certificates** (`/extensions/certificates`, see [Certificate designs](certificate-designs.md)), **Layouts** (`/extensions/layouts`, see [Layouts](#layouts)) and **Plugins** (`/extensions/plugins`, see [Plugins](plugins.md)).
+- the tabs: **Installed** (`/extensions/installed`, the first, which `/extensions` opens; see [The Installed tab](#the-installed-tab)), then one per kind of part this version loads: **Themes** (`/extensions/themes`, below), **Certificates** (`/extensions/certificates`, see [Certificate designs](certificate-designs.md)), **Layouts** (`/extensions/layouts`, see [Layouts](#layouts)) and **Plugins** (`/extensions/plugins`, see [Plugins](plugins.md)).
 
-![The Extensions page: the Upload package button, the other packages (a folder without a manifest), and the Themes tab, beside the Certificates tab, with the theme per area at the top, the list of themes in groups (built in, own themes, from packages, one of them with a problem), and beside it the preview of the theme Club colours on a race view.](../images/operations/extensions.png)
+![The Themes tab of the Extensions page, beside the Installed and Certificates tabs, with the theme per area at the top, the list of themes in groups (built in, own themes, from packages, one of them with a problem), and beside it the preview of the theme Club colours on a race view.](../images/operations/extensions.png)
+
+## The Installed tab
+
+The **Installed** tab lists every package, also those that do not load, and the themes that come with SlotPilot, which are packages too:
+
+- **Name**, with its id below it;
+- **Version** and **Author**, as the package gives them;
+- **Contents**: what it holds, such as "2 themes, 1 layout"; **Unknown** when SlotPilot cannot read its parts;
+- **Size** of all its files;
+- **Source**: **Made here** (with an editor of SlotPilot, so its parts can be edited), **Uploaded** (its parts can only be copied) or **Built in**;
+- **State**: for a package that does not load, why (a problem, with the file and value where it is, or parts of a kind this version does not know); for a package with plugins, **Plugins not approved** until you approve them (see [Plugins](plugins.md#approving-a-packages-plugins));
+- the buttons: details, export and delete.
+
+**Upload package …** above the list adds a package as a ZIP file (see [Importing and exporting](#importing-and-exporting)). A package with plugins is offered to be approved right after.
+
+A click on a row, or its details button, opens the package below the list: its description, its parts (each a link to the tab where you use it) and, for a package with plugins, what each plugin brings and the rights it asks for, whether they are approved, and the button to approve them or to withdraw the approval.
+
+**Export** (the download button) saves the package as a ZIP file. **Delete** (the bin) removes the whole package with all its parts, after asking. The question names what goes, such as "It removes 2 themes (Day, Night), 1 layout (TV).", and warns when a theme of it is chosen for the display or the interface (which shows the standard look afterwards) or when its certificate design is the one chosen for certificates (which are offered in Classic afterwards). Presets and links that name one of its layouts or plugin views are not counted; after a delete they show the view chooser, or a preset its first view. The themes that come with SlotPilot can be exported but not deleted.
+
+Packages that do not load (with a problem, or with parts of a kind this version does not know, or folders SlotPilot cannot read as a package, for example without an `extension.json`) do nothing while they are there. Their parts, as far as they can be read, are named in the details; export or delete them here.
 
 ## Choosing a theme
 
@@ -95,7 +113,7 @@ Below the preview are the buttons:
 
 A theme with a problem shows only what is wrong.
 
-Exporting and deleting a theme's package are on the **Installed** tab. Deleting a package whose theme an area uses gives that area the standard look; presets and links that chose the theme then show the theme set for all displays (see [Display settings](../race-control/race-views.md#display-settings)).
+Exporting and deleting a theme's package are on the [Installed](#the-installed-tab) tab. Deleting a package whose theme an area uses gives that area the standard look; presets and links that chose the theme then show the theme set for all displays (see [Display settings](../race-control/race-views.md#display-settings)).
 
 ## Making and editing a theme
 
@@ -127,10 +145,10 @@ The **Light** and **Dark** tabs warn when text, the text on the accent or links 
 
 ## Importing and exporting
 
-A theme travels in a package, a ZIP file of its folder, with its colours, fonts, logos and background images (see [Theme format](../reference/theme-format.md)). To share a theme of your own, export it here and upload it on the other SlotPilot. A package you upload can be used, copied, exported and deleted, but its parts cannot be edited: copy a part to change it. Uploading a package again replaces it, also one you made here, which then can no longer be edited either.
+A theme travels in a package, a ZIP file of its folder, with its colours, fonts, logos and background images (see [Theme format](../reference/theme-format.md)). To share a theme of your own, export its package on the **Installed** tab and upload it on the other SlotPilot. A package you upload can be used, copied, exported and deleted, but its parts cannot be edited: copy a part to change it. Uploading a package again replaces it, also one you made here, which then can no longer be edited either.
 
-- **Export** gives that ZIP file of any theme, also of those that come with SlotPilot (named without `slotpilot-`, e.g. `neon.zip`). **Standard** exports as a full template with every value of the standard look, under the id `my-theme`: a start for a theme of your own.
-- **Upload package …** takes such a ZIP file. If a package with the same id is there already, the page asks before it replaces it; areas that have it chosen keep it and show the new one at once.
+- **Export** on the **Installed** tab gives that ZIP file of any package, also of the themes that come with SlotPilot (named without `slotpilot-`, e.g. `neon.zip`). **Standard** exports as a full template with every value of the standard look, under the id `my-theme`: a start for a theme of your own.
+- **Upload package …** on the **Installed** tab takes such a ZIP file. If a package with the same id is there already, the page asks before it replaces it; areas that have it chosen keep it and show the new one at once.
 
 Before you share a theme, make sure you may pass on its fonts and images: fonts in particular come with licences, and the licence of an uploaded font is not checked.
 
@@ -150,24 +168,13 @@ Each layout in the list shows:
 - its name, id, **Variants** (**Across**, **Upright**, **Phone**) and version;
 - **On**: switch it off to take it off the displays without deleting it. A display showing it then shows the view chooser, or a preset its first view;
 - **State**: for a layout with a problem, what is wrong and in which file or value;
-- the buttons: preview it, edit it (only a layout made here), copy it, export its package, and delete its package.
+- the buttons: preview it, edit it (only a layout made here) and copy it. Export and delete its package on the [Installed](#the-installed-tab) tab.
 
 **Preview** (the eye, or a click on the sketch) opens one layout below the list: a sketch of each of its variants and, for a layout that is on, the race view itself at a scene of the sample race or live, as in the theme previews. The preview shows the variant across; the sketches show the others. A layout that is off is shown once you switch it on.
 
 **New layout** above the list makes a layout on the starter layout and opens the editor on it; **Copy** in a row copies a layout with its images, named "… (copy)"; **Views to copy** below the list holds the race views that come with SlotPilot and are made of blocks (see [Copying a race view of SlotPilot](../race-control/own-layouts.md#copying-a-race-view-of-slotpilot)), each with **Copy as own layout**. **Edit** (the pencil) opens the layout editor (see [The editor](../race-control/own-layouts.md#the-editor)). You can also change a layout over the [API](../reference/api.md) or by editing its `extension.json` (see [Layout format](../reference/layout-format.md)).
 
-Deleting asks first. Presets and links that name the layout are not counted; after a delete they show the view chooser, or a preset its first view.
-
-On a screen narrower than 900 pixels, such as a phone, the tab only shows the layouts: you can preview them, switch them on and off and export them. Making, editing, copying and deleting need a wider screen; the tab says so.
-
-## Other packages
-
-**Other packages** lists the packages in the data folder none of whose parts is a theme, a layout, a certificate design or a plugin SlotPilot can offer (those parts, also with a problem, are on their own tabs: see [Certificate designs](certificate-designs.md), [Layouts](#layouts) and [Plugins](plugins.md)):
-
-- packages with parts of a kind this version does not know;
-- folders SlotPilot cannot read as a package, for example without an `extension.json`.
-
-Each shows the kinds of its parts as far as they can be read, version, interface version, size and, if it is not loaded, why, with buttons to export and delete it. They do nothing while they are there.
+On a screen narrower than 900 pixels, such as a phone, the tab only shows the layouts: you can preview them and switch them on and off. Making, editing and copying need a wider screen; the tab says so.
 
 ## Adding a theme by hand
 

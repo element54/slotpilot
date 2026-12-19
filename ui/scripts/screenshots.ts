@@ -2624,11 +2624,12 @@ async function pluginPages(camera: Camera, api: APIRequestContext, page: Page, d
   mkdirSync(dirname(manifest), { recursive: true });
   writeFileSync(manifest, brokenPluginManifest);
 
-  // The example, uploaded on the tab, which then asks to switch it on.
+  // The example, uploaded on the Installed tab, which then asks to approve
+  // the plugins of its package.
   const example = await packageZip(api, dataDir, examplePlugin, examplePluginDir);
   const wide = { width: 1600, height: viewport.height };
   await page.setViewportSize(wide);
-  await open(page, '/extensions/plugins');
+  await open(page, '/extensions/installed');
   await page
     .locator('input[type=file]')
     .first()
@@ -2638,16 +2639,17 @@ async function pluginPages(camera: Camera, api: APIRequestContext, page: Page, d
       buffer: example,
     });
   const question = page.getByRole('dialog');
-  await question.getByRole('button', { name: 'Switch on' }).waitFor();
+  await question.getByRole('button', { name: 'Approve' }).waitFor();
   await sleep(500);
   await camera.shot(
     page,
     'operations/plugin-switch-on.png',
-    'Admin → Extensions, the Plugins tab, the question before a plugin is switched on',
+    "Admin → Extensions, the Installed tab, the question before a package's plugins are approved",
   );
-  await question.getByRole('button', { name: 'Switch on' }).click();
+  await question.getByRole('button', { name: 'Approve' }).click();
   await question.waitFor({ state: 'detached' });
   await settle(page);
+  await open(page, '/extensions/plugins');
 
   // Its settings, the club's name filled in and saved.
   const row = (name: string) => page.getByRole('row', { name: new RegExp(name) });

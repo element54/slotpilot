@@ -13,19 +13,19 @@ import { EDIT_MIN_WIDTH } from './layoutEditor';
 import {
   LOG_ENTRIES,
   appendLog,
+  approvalItems,
   brought,
   canSwitchOn,
   logAfter,
   logPlace,
   mayChangeAt,
   letRun,
-  offerToSwitchOn,
+  offerApproval,
   pluginActions,
   runs,
   settingsForm,
   settingsRefusal,
   settingsToSend,
-  uploadedPlugin,
 } from './plugins';
 
 const t = (key: MessageKey, params?: Params) => translate('en', key, params);
@@ -98,18 +98,18 @@ describe('what the tab offers', () => {
   const wide = EDIT_MIN_WIDTH;
   const narrow = EDIT_MIN_WIDTH - 1;
 
-  it('changes and deletes plugins only on a wide screen', () => {
+  it('changes settings only on a wide screen; export and delete are on the Installed tab', () => {
     expect(mayChangeAt(wide)).toBe(true);
     expect(mayChangeAt(narrow)).toBe(false);
-    expect(pluginActions(plugin('board'), wide)).toEqual(['settings', 'log', 'export', 'delete']);
-    expect(pluginActions(plugin('board'), narrow)).toEqual(['log', 'export']);
+    expect(pluginActions(plugin('board'), wide)).toEqual(['settings', 'log']);
+    expect(pluginActions(plugin('board'), narrow)).toEqual(['log']);
   });
 
   it('has settings only for a plugin that has a form and no problem', () => {
     const plain = plugin('plain');
     plain.plugin!.settings = [];
-    expect(pluginActions(plain, wide)).toEqual(['log', 'export', 'delete']);
-    expect(pluginActions(broken, wide)).toEqual(['log', 'export', 'delete']);
+    expect(pluginActions(plain, wide)).toEqual(['log']);
+    expect(pluginActions(broken, wide)).toEqual(['log']);
   });
 
   it('switches on only a plugin it can read', () => {
@@ -237,8 +237,22 @@ describe('the log', () => {
   });
 });
 
-describe('switching a plugin on after an upload', () => {
-  function extension(kinds: ExtensionPart['kind'][]): Extension {
+describe('approving the plugins of a package', () => {
+  it('names each plugin with what it brings and the rights it asks for', () => {
+    expect(approvalItems([plugin('club/board'), broken], 'de')).toEqual([
+      {
+        name: 'club/board',
+        views: ['Rundentafel', 'Split board'],
+        blocks: ['Letzte Runden'],
+        role: 'read',
+      },
+      { name: 'broken', views: [], blocks: [], role: null },
+    ]);
+  });
+});
+
+describe('the offer to approve after an upload', () => {
+  function extension(kinds: ExtensionPart['kind'][], changes: Partial<Extension> = {}): Extension {
     return {
       id: 'club',
       name: 'Club',
@@ -246,60 +260,54 @@ describe('switching a plugin on after an upload', () => {
       author: null,
       description: null,
       api: 1,
-      size_bytes: 1000,
+      size_bytes: 1,
       parts: kinds.map((kind, index) => ({ id: `club/${kind}-${index}`, kind, name: kind })),
       counts: { themes: 0, layouts: 0, certificates: 0, plugins: 0 },
       own: false,
       plugins_approved: false,
+      ...changes,
     };
   }
 
-  it('knows the first plugin of the package uploaded', () => {
-    const outcome = (kinds: ExtensionPart['kind'][]): UploadOutcome => ({
-      kind: 'added',
-      extension: extension(kinds),
-    });
-    expect(uploadedPlugin(outcome(['plugin']))).toBe('club/plugin-0');
-    expect(uploadedPlugin(outcome(['theme', 'plugin', 'plugin']))).toBe('club/plugin-1');
-    expect(uploadedPlugin({ kind: 'replaced', extension: extension(['plugin']) })).toBe(
-      'club/plugin-0',
-    );
-    expect(uploadedPlugin(outcome(['theme', 'layout']))).toBeNull();
-    expect(uploadedPlugin({ kind: 'kept' })).toBeNull();
-  });
-
-  function api(found: Plugin, all: Plugin[] = [found]) {
+  function api(all: Plugin[]) {
     return {
-      plugin: vi.fn(async () => found),
       plugins: vi.fn(async () => all),
-      setExtensionEnabled: vi.fn(async (_id: string, enabled: boolean) => ({ enabled })),
       setExtensionApproval: vi.fn(async (_id: string, approved: boolean) => ({ approved })),
     };
   }
 
-  it('lets it run once the administrator says yes, approving its package', async () => {
-    const service = api(plugin('club/board'));
+  const added = (extension: Extension): UploadOutcome => ({ kind: 'added', extension });
+
+  it('asks about all plugins of the package and approves it on yes', async () => {
+    const board = plugin('club/board');
+    const wind = plugin('club/wind');
+    const service = api([board, plugin('other/board'), wind]);
     const ask = vi.fn(async () => true);
-    expect(await offerToSwitchOn(service, 'club/board', ask)).toBe('on');
-    expect(ask).toHaveBeenCalledWith(plugin('club/board'));
+    expect(await offerApproval(service, added(extension(['theme', 'plugin', 'plugin'])), ask)).toBe(
+      'on',
+    );
+    expect(ask).toHaveBeenCalledWith(extension(['theme', 'plugin', 'plugin']), [board, wind]);
     expect(service.setExtensionApproval).toHaveBeenCalledWith('club', true);
-    // On already: nothing to switch.
-    expect(service.setExtensionEnabled).not.toHaveBeenCalled();
   });
 
-  it('leaves it as it is when the administrator says no', async () => {
-    const service = api(plugin('club/board'));
-    expect(await offerToSwitchOn(service, 'club/board', async () => false)).toBe('off');
+  it('leaves it unapproved when the administrator says no', async () => {
+    const service = api([plugin('club/board')]);
+    expect(await offerApproval(service, added(extension(['plugin'])), async () => false)).toBe(
+      'off',
+    );
     expect(service.setExtensionApproval).not.toHaveBeenCalled();
-    expect(service.setExtensionEnabled).not.toHaveBeenCalled();
   });
 
-  it('asks nothing for a plugin that runs already or cannot be used', async () => {
+  it('asks nothing for a package without plugins, one approved already or none usable', async () => {
     const ask = vi.fn(async () => true);
-    const running = plugin('club/board', { approved: true });
-    expect(runs(running)).toBe(true);
-    expect(await offerToSwitchOn(api(running), 'club/board', ask)).toBe('already');
-    expect(await offerToSwitchOn(api(broken), 'broken', ask)).toBe('unusable');
+    expect(await offerApproval(api([]), added(extension(['theme'])), ask)).toBeNull();
+    expect(await offerApproval(api([]), { kind: 'kept' }, ask)).toBeNull();
+    const approved = extension(['plugin'], { plugins_approved: true });
+    expect(await offerApproval(api([plugin('club/board')]), added(approved), ask)).toBe('already');
+    const unusable = { ...broken, id: 'club/plugin-0', package: 'club' };
+    expect(await offerApproval(api([unusable]), added(extension(['plugin'])), ask)).toBe(
+      'unusable',
+    );
     expect(ask).not.toHaveBeenCalled();
   });
 });
@@ -326,30 +334,21 @@ describe('letting a plugin run', () => {
     expect(runs(plugin('club/board', { approved: true, enabled: false }))).toBe(false);
   });
 
-  it('switches the other plugins of its package off before it approves them', async () => {
-    const board = plugin('club/board');
-    const all = [
-      board,
-      plugin('club/wind'),
-      plugin('club/rain', { enabled: false }),
-      plugin('other/board'),
-    ];
+  it('approves its package, whose question named every plugin of it', async () => {
     const api = service();
-    await letRun(api, board, all);
-    expect(api.calls).toEqual(['club/wind off', 'club approved']);
+    await letRun(api, plugin('club/board'));
+    expect(api.calls).toEqual(['club approved']);
   });
 
   it('switches it on in a package already approved, and asks for nothing else', async () => {
-    const off = plugin('club/board', { approved: true, enabled: false });
     const api = service();
-    await letRun(api, off, [off, plugin('club/wind', { approved: true })]);
+    await letRun(api, plugin('club/board', { approved: true, enabled: false }));
     expect(api.calls).toEqual(['club/board on']);
   });
 
   it('approves and switches on one that was off', async () => {
-    const off = plugin('club/board', { enabled: false });
     const api = service();
-    await letRun(api, off, [off]);
+    await letRun(api, plugin('club/board', { enabled: false }));
     expect(api.calls).toEqual(['club approved', 'club/board on']);
   });
 });

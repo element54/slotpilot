@@ -1,0 +1,163 @@
+import { describe, expect, it } from 'vitest';
+import type { Extension, ExtensionPart, Plugin, ThemeSummary } from './api';
+import { translate, type Language, type MessageKey, type Params } from './i18n';
+import {
+  contentsText,
+  deleteDetail,
+  installedRows,
+  packageActions,
+  packagePlugins,
+  packageStatus,
+  partTab,
+} from './installed';
+
+const tIn = (language: Language) => (key: MessageKey, params?: Params) =>
+  translate(language, key, params);
+const t = tIn('en');
+
+function extension(
+  id: string,
+  parts: [ExtensionPart['kind'], string][] = [],
+  changes: Partial<Extension> = {},
+): Extension {
+  const count = (kind: ExtensionPart['kind']) => parts.filter(([each]) => each === kind).length;
+  return {
+    id,
+    name: id,
+    version: '1.0.0',
+    author: null,
+    description: null,
+    api: 1,
+    size_bytes: 2048,
+    parts: parts.map(([kind, name], index) => ({ id: `${id}/${kind}-${index}`, kind, name })),
+    counts: {
+      themes: count('theme'),
+      layouts: count('layout'),
+      certificates: count('certificate'),
+      plugins: count('plugin'),
+    },
+    own: false,
+    plugins_approved: false,
+    ...changes,
+  };
+}
+
+const builtins: ThemeSummary[] = [
+  { id: 'standard', name: 'Standard', version: null, builtin: true, own: false },
+  { id: 'slotpilot-neon', name: 'Neon', version: '1.0.0', builtin: true, own: false },
+  { id: 'club/theme', name: 'Club', version: '1.0.0', builtin: false, own: true },
+];
+
+describe('the rows of the Installed tab', () => {
+  it('lists the packages, then the themes built in, which are packages too', () => {
+    const rows = installedRows([extension('club', [['theme', 'Club']])], builtins, t);
+    expect(rows.map((row) => [row.extension.id, row.builtin])).toEqual([
+      ['club', false],
+      ['standard', true],
+      ['slotpilot-neon', true],
+    ]);
+    const neon = rows[2].extension;
+    expect(neon.name).toBe('Neon');
+    expect(neon.parts).toEqual([{ id: 'slotpilot-neon', kind: 'theme', name: 'Neon' }]);
+    expect(neon.counts).toEqual({ themes: 1, layouts: 0, certificates: 0, plugins: 0 });
+    // The names of the built-in themes are those of the UI.
+    expect(installedRows([], builtins, tIn('de'))[0].extension.name).toBe('Standard');
+  });
+
+  it('exports and deletes a package, and only exports one built in', () => {
+    const [club, standard] = installedRows([extension('club', [['theme', 'Club']])], builtins, t);
+    expect(packageActions(club)).toEqual(['details', 'export', 'delete']);
+    expect(packageActions(standard)).toEqual(['details', 'export']);
+  });
+});
+
+describe('what a package holds', () => {
+  it('counts its parts by kind, in the order of the manifest’s lists', () => {
+    const bundle = extension('club', [
+      ['theme', 'Day'],
+      ['theme', 'Night'],
+      ['layout', 'TV'],
+      ['plugin', 'Board'],
+    ]);
+    expect(contentsText(t, bundle.counts)).toBe('2 themes, 1 layout, 1 plugin');
+    expect(contentsText(t, extension('frame', [['certificate', 'Frame']]).counts)).toBe(
+      '1 certificate design',
+    );
+    expect(contentsText(tIn('de'), bundle.counts)).toBe('2 Themes, 1 Layout, 1 Plugin');
+  });
+
+  it('says so when no part can be read', () => {
+    expect(contentsText(t, extension('mess').counts)).toBe('Unknown');
+  });
+
+  it('opens the tab of a part’s kind', () => {
+    expect(partTab('theme')).toBe('themes');
+    expect(partTab('layout')).toBe('layouts');
+    expect(partTab('certificate')).toBe('certificates');
+    expect(partTab('plugin')).toBe('plugins');
+  });
+
+  it('knows the plugins of a package', () => {
+    const plugins = [{ package: 'club' }, { package: 'other' }, { package: 'club' }] as Plugin[];
+    expect(packagePlugins('club', plugins)).toEqual([plugins[0], plugins[2]]);
+  });
+});
+
+describe('the state of a package', () => {
+  const problem = { code: 'bad_manifest', detail: 'not JSON' } as const;
+
+  it('names a problem first, then a package not loaded, then plugins not approved', () => {
+    const broken = extension('broken', [], { problem });
+    const unknown = extension('future');
+    const plugged = extension('club', [['plugin', 'Board']]);
+    const others = [broken, unknown];
+    expect(packageStatus(broken, others)).toBe('problem');
+    expect(packageStatus(unknown, others)).toBe('not_loaded');
+    expect(packageStatus(plugged, others)).toBe('unapproved');
+    expect(packageStatus({ ...plugged, plugins_approved: true }, others)).toBe('ok');
+    expect(packageStatus(extension('club', [['theme', 'Club']]), others)).toBe('ok');
+  });
+});
+
+describe('the question before a package is deleted', () => {
+  const none = { themes: { display: null, interface: null }, certificate: null };
+
+  it('names what it removes, by kind', () => {
+    const bundle = extension('club', [
+      ['theme', 'Day'],
+      ['theme', 'Night'],
+      ['layout', 'TV'],
+    ]);
+    expect(deleteDetail(t, bundle, none)).toBe('It removes 2 themes (Day, Night), 1 layout (TV).');
+    expect(deleteDetail(tIn('de'), bundle, none)).toBe(
+      'Gelöscht werden 2 Themes (Day, Night), 1 Layout (TV).',
+    );
+  });
+
+  it('removes a folder whose parts cannot be read as a whole', () => {
+    expect(deleteDetail(t, extension('mess'), none)).toBe('It removes the whole folder.');
+  });
+
+  it('warns of a theme chosen for an area and of the certificate design chosen', () => {
+    const bundle = extension('club', [
+      ['theme', 'Day'],
+      ['theme', 'Night'],
+      ['certificate', 'Frame'],
+    ]);
+    const inUse = {
+      themes: { display: 'club/theme-0', interface: 'club/theme-1' },
+      certificate: 'club/certificate-2',
+    };
+    expect(deleteDetail(t, bundle, inUse)).toBe(
+      'It removes 2 themes (Day, Night), 1 certificate design (Frame). ' +
+        'The display uses the theme “Day” and shows the standard look afterwards. ' +
+        'The interface uses the theme “Night” and shows the standard look afterwards. ' +
+        'Certificates are printed with “Frame”; afterwards they are offered in Classic.',
+    );
+    const both = { ...none, themes: { display: 'club/theme-0', interface: 'club/theme-0' } };
+    expect(deleteDetail(t, bundle, both)).toBe(
+      'It removes 2 themes (Day, Night), 1 certificate design (Frame). ' +
+        'The display and the interface use the theme “Day” and show the standard look afterwards.',
+    );
+  });
+});

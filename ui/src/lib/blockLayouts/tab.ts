@@ -1,8 +1,8 @@
 // The layouts tab of the extensions page (LayoutsTab.svelte): the layouts
 // of one's own as listed, each with its layout for its sketch; what the tab
 // offers at the width of the screen (a phone only looks: the list, a
-// preview, on and off and export; making, copying, editing and deleting
-// need a wider screen); the views built in that may be copied as a layout
+// preview, on and off; making, copying and editing need a wider screen;
+// export and delete are on the Installed tab); the views built in that may be copied as a layout
 // of one's own (those made of blocks); what making a new layout, a copy or
 // the copy of a view built in sends; and what the preview of a layout can
 // show. See docs/development/ui.md, "The layouts tab".
@@ -43,8 +43,9 @@ export async function loadLayouts(api: Pick<Api, 'layouts' | 'layout'>): Promise
 export const mayMakeAt = (width: number) => canEditAt(width);
 
 /** What a row of the list offers besides switching the layout on and off,
- * which every screen does. */
-export type LayoutAction = 'preview' | 'edit' | 'copy' | 'export' | 'delete';
+ * which every screen does. Export and delete go by package, on the
+ * Installed tab. */
+export type LayoutAction = 'preview' | 'edit' | 'copy';
 
 /** The actions of the row of `layout` on a screen `width` CSS pixels wide,
  * in the order of the buttons; `edit` only where the page has an editor
@@ -62,8 +63,6 @@ export function layoutActions(
   if (usable) actions.push('preview');
   if (usable && wide && editor && layout.own) actions.push('edit');
   if (usable && wide) actions.push('copy');
-  actions.push('export');
-  if (wide) actions.push('delete');
   return actions;
 }
 

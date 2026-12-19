@@ -1,11 +1,11 @@
-// The extensions page (ExtensionsPage.svelte with ThemesTab.svelte,
-// LayoutsTab.svelte, whose own logic is in blockLayouts/tab.ts,
-// CertificatesTab.svelte and PluginsTab.svelte, whose own logic is in
-// plugins.ts): readable problems of packages, themes and
-// certificate designs, uploading a package with a question before one is
-// replaced, the themes to choose per area, what deleting a theme or a
-// certificate design changes, and the names of the built-in themes in the
-// UI language (also for the logo's text, Logo.svelte).
+// The extensions page (ExtensionsPage.svelte with InstalledTab.svelte,
+// whose own logic is in installed.ts, ThemesTab.svelte, LayoutsTab.svelte,
+// whose own logic is in blockLayouts/tab.ts, CertificatesTab.svelte and
+// PluginsTab.svelte, whose own logic is in plugins.ts): readable problems
+// of packages, themes and certificate designs, uploading a package with a
+// question before one is replaced, the themes to choose per area, the
+// packages this version does not load, and the names of the built-in
+// themes in the UI language (also for the logo's text, Logo.svelte).
 
 import {
   ApiError,
@@ -192,22 +192,10 @@ export function unappliedAreas(appearance: Appearance): Area[] {
   });
 }
 
-/** The kinds of the parts of `extension`, each once, in the order of its
- * manifest's lists. */
-export function partKinds(extension: Pick<Extension, 'parts'>): ExtensionPart['kind'][] {
-  return [...new Set(extension.parts.map((part) => part.kind))];
-}
-
 /** The id of the package of the part `id` (`club` of `club/colours`); a
  * built-in theme's id (`slotpilot-neon`) is its package's. */
 export function packageOf(id: string): string {
   return id.split('/')[0] ?? id;
-}
-
-/** Whether a theme's package may be deleted: not the standard or a
- * built-in one. Deleting it deletes every part of its package. */
-export function mayDelete(theme: ThemeSummary): boolean {
-  return !theme.builtin;
 }
 
 /** Whether a theme may be edited: one of a package made with the editor,
@@ -219,12 +207,6 @@ export function mayEdit(theme: ThemeSummary): boolean {
 /** The areas that have the theme `id` chosen. */
 export function areasUsing(id: string, chosen: ChosenThemes): Area[] {
   return areas.filter((area) => chosen[area] === id);
-}
-
-/** What deleting a theme does to the areas that use it, for the question. */
-export function deleteConsequence(t: Translate, used: readonly Area[]): string | undefined {
-  if (used.length === 0) return undefined;
-  return t(used.length > 1 ? 'themes.delete_used.both' : `themes.delete_used.${used[0]}`);
 }
 
 /** The packages none of whose parts is in the lists of themes, layouts,
@@ -259,18 +241,6 @@ export function certificateDesignName(
 ): string {
   if (isBuiltinDesign(design)) return t(`certificates.design.${design}`);
   return certificateDesigns.find((own) => own.id === design)?.name ?? design;
-}
-
-/** What deleting the certificate design `id` changes, for the question:
- * something only if it is the design `chosen` for certificates, which then
- * falls back to the classic one. */
-export function certificateDeleteConsequence(
-  t: Translate,
-  id: string,
-  chosen: string | null,
-): string | undefined {
-  if (chosen !== id) return undefined;
-  return t('certificate_designs.delete_chosen', { classic: t('certificates.design.classic') });
 }
 
 /** The certificate design the tab's preview shows: `shown` while it is

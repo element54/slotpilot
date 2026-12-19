@@ -106,7 +106,7 @@ A layout that is on is a race view like the others:
 
 A layout with the block `ghost`, `cockpit-cards`, `cockpit-columns` or `phone` offers **Ghost lap** when you set up the display. A layout with blocks of commands may change where race control's buttons show (see [Blocks of commands](#blocks-of-commands)).
 
-To take a layout off the displays without deleting it, switch **On** off in its row on the **Layouts** tab. A display that shows it then shows **Set up a display**, and a preset its first view. Switch it on again and the links and presets work as before. Deleting a layout asks first; links and presets that name it act the same way afterwards.
+To take a layout off the displays without deleting it, switch **On** off in its row on the **Layouts** tab. A display that shows it then shows **Set up a display**, and a preset its first view. Switch it on again and the links and presets work as before. Deleting a layout's package on the **Installed** tab asks first; links and presets that name it act the same way afterwards.
 
 ## When a block is missing
 
@@ -119,11 +119,11 @@ A layout may name a block this SlotPilot does not have, for example a block of a
 
 ## On a phone
 
-On a screen narrower than 900 pixels, the **Layouts** tab only lets you look: you can preview layouts, switch them on and off and export them. Making, copying, editing and deleting need a wider screen; the tab says so.
+On a screen narrower than 900 pixels, the **Layouts** tab only lets you look: you can preview layouts and switch them on and off. Making, copying and editing need a wider screen; the tab says so.
 
 ## Sharing a layout
 
-**Export** in a layout's row gives a ZIP file with the layout and its images. **Upload package …** on the **Extensions** page adds such a file on another SlotPilot (see [Importing and exporting](../operations/themes-and-extensions.md#importing-and-exporting)). Before you share a layout, make sure you may pass on its images.
+**Export** in the row of the layout's package on the **Installed** tab of the **Extensions** page gives a ZIP file with the layout and its images. **Upload package …** on the same tab adds such a file on another SlotPilot (see [Importing and exporting](../operations/themes-and-extensions.md#importing-and-exporting)). Before you share a layout, make sure you may pass on its images.
 
 A layout can also be written by hand: its format is described in [Layout format](../reference/layout-format.md). Your layouts are part of every [backup](../operations/backup-and-restore.md), with whether each is on.
 

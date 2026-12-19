@@ -1,18 +1,21 @@
 // The plugins tab of the extensions page (PluginsTab.svelte, with the
-// question before a plugin is switched on in PluginApproval.svelte): what
-// the tab offers at the width of the screen (a phone only looks: the list,
-// on and off, the log and export; the settings and deleting need a wider
-// screen), what a plugin brings (its views and blocks, named in the page's
-// language), its settings as a form and what saving them sends, a refusal
-// of a value told at its field, the log as it grows while it is open, and
-// the offer to switch on a plugin just uploaded. See docs/development/ui.md,
-// "The plugins tab".
+// question before the plugins of a package are approved in
+// PluginApproval.svelte): what the tab offers at the width of the screen (a
+// phone only looks: the list, on and off and the log; the settings need a
+// wider screen), what a plugin brings (its views and blocks, named in the
+// page's language) and the rights it asks for, its settings as a form and
+// what saving them sends, a refusal of a value told at its field, the log as
+// it grows while it is open, letting a plugin run, and the offer to approve
+// the plugins of a package just uploaded. See docs/development/ui.md, "The
+// plugins tab".
 
 import {
   ApiError,
   type Api,
   type Plugin,
+  type Extension,
   type PluginLogEntry,
+  type PluginRole,
   type PluginSettingValues,
 } from './api';
 import type { UploadOutcome } from './extensions';
@@ -39,13 +42,14 @@ export const LOG_ENTRIES = 1000;
  * service takes it (`form::MAX_LENGTH`). */
 const MAX_TEXT_LENGTH = 10_000;
 
-/** Whether a screen `width` CSS pixels wide changes plugins: their
- * settings, deleting them and uploading one on the tab. */
+/** Whether a screen `width` CSS pixels wide changes the settings of
+ * plugins. */
 export const mayChangeAt = (width: number) => canEditAt(width);
 
 /** What a row of the list offers besides switching the plugin on and
- * off, which every screen does. */
-export type PluginAction = 'settings' | 'log' | 'export' | 'delete';
+ * off, which every screen does. Export and delete go by package, on the
+ * Installed tab. */
+export type PluginAction = 'settings' | 'log';
 
 /** The form of a plugin's own settings; none for one with a problem. The
  * service checks it as `described.ts` reads it. */
@@ -65,8 +69,7 @@ export function pluginActions(
   if (wide && canSwitchOn(plugin) && allFields(settingsForm(plugin)).length > 0) {
     actions.push('settings');
   }
-  actions.push('log', 'export');
-  if (wide) actions.push('delete');
+  actions.push('log');
   return actions;
 }
 
@@ -196,11 +199,24 @@ export function logPlace(entry: Pick<PluginLogEntry, 'file' | 'line' | 'column'>
   return `${entry.file}:${entry.line}:${entry.column}`;
 }
 
-/** The id (`<package>/<part>`) of the first plugin of the package an
- * upload added or replaced; `null` for a package without plugins, or none. */
-export function uploadedPlugin(outcome: UploadOutcome): string | null {
-  if (outcome.kind === 'kept') return null;
-  return outcome.extension.parts.find((part) => part.kind === 'plugin')?.id ?? null;
+/** A plugin as the question before its package is approved names it:
+ * its name, the titles of its views and blocks in `language`, and the
+ * rights it asks for (`null` for one the service cannot read). */
+export interface ApprovalItem {
+  name: string;
+  views: string[];
+  blocks: string[];
+  role: PluginRole | null;
+}
+
+/** The plugins of a package as the question before it is approved names
+ * them, in the order given. */
+export function approvalItems(plugins: readonly Plugin[], language: string): ApprovalItem[] {
+  return plugins.map((plugin) => ({
+    name: plugin.name,
+    ...brought(plugin, language),
+    role: plugin.plugin?.role ?? null,
+  }));
 }
 
 /** Whether the plugin runs: it is on and its package's plugins are
@@ -209,42 +225,39 @@ export function runs(plugin: Pick<Plugin, 'enabled' | 'approved'>): boolean {
   return plugin.enabled && plugin.approved;
 }
 
-/** Lets `plugin` run once the administrator said yes to it. Its package's
- * plugins are approved together; until now none of them ran, so the
- * others of `all` that are on are switched off first, and only the plugin
- * asked about runs. */
+/** Lets `plugin` run once the administrator said yes to its package: the
+ * question named every plugin of it, so approving lets those of them that
+ * are on run too. Switches it on if it is off. */
 export async function letRun(
   api: Pick<Api, 'setExtensionEnabled' | 'setExtensionApproval'>,
   plugin: Plugin,
-  all: readonly Plugin[],
 ): Promise<void> {
-  if (!plugin.approved) {
-    for (const other of all) {
-      if (other.package === plugin.package && other.id !== plugin.id && other.enabled) {
-        await api.setExtensionEnabled(other.id, false);
-      }
-    }
-    await api.setExtensionApproval(plugin.package, true);
-  }
+  if (!plugin.approved) await api.setExtensionApproval(plugin.package, true);
   if (!plugin.enabled) await api.setExtensionEnabled(plugin.id, true);
 }
 
-/** What the offer to switch on a plugin did: switched it on, left it off,
- * or asked nothing as it runs already or cannot be used. */
+/** What the offer to approve a package's plugins did: approved them, left
+ * them waiting, or asked nothing as they are approved already or none can
+ * be used. */
 export type SwitchOnOutcome = 'on' | 'off' | 'already' | 'unusable';
 
-/** Offers to let the plugin `id` run: asks (`ask`, the question with what
- * the plugin brings and the hint that its code runs with the login of
- * whoever looks) and lets it run only on yes (`letRun`). */
-export async function offerToSwitchOn(
-  api: Pick<Api, 'plugin' | 'plugins' | 'setExtensionEnabled' | 'setExtensionApproval'>,
-  id: string,
-  ask: (plugin: Plugin) => Promise<boolean>,
-): Promise<SwitchOnOutcome> {
-  const plugin = await api.plugin(id);
-  if (runs(plugin)) return 'already';
-  if (!canSwitchOn(plugin)) return 'unusable';
-  if (!(await ask(plugin))) return 'off';
-  await letRun(api, plugin, await api.plugins());
+/** Offers to approve the plugins of the package an upload added or
+ * replaced: asks (`ask`, the question with every plugin of the package,
+ * what it brings and the hint that its code runs with the login of whoever
+ * looks) and approves them only on yes. A new plugin is on, so it then
+ * runs. `null` for an upload that brought no plugin. */
+export async function offerApproval(
+  api: Pick<Api, 'plugins' | 'setExtensionApproval'>,
+  outcome: UploadOutcome,
+  ask: (extension: Extension, plugins: Plugin[]) => Promise<boolean>,
+): Promise<SwitchOnOutcome | null> {
+  if (outcome.kind === 'kept') return null;
+  const { extension } = outcome;
+  if (!extension.parts.some((part) => part.kind === 'plugin')) return null;
+  if (extension.plugins_approved) return 'already';
+  const plugins = (await api.plugins()).filter((plugin) => plugin.package === extension.id);
+  if (!plugins.some(canSwitchOn)) return 'unusable';
+  if (!(await ask(extension, plugins))) return 'off';
+  await api.setExtensionApproval(extension.id, true);
   return 'on';
 }

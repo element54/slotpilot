@@ -1,0 +1,156 @@
+// The Installed tab of the extensions page (InstalledTab.svelte): every
+// package as a row (those in the data folder, then the themes built into
+// SlotPilot, which are packages too and are only exported), what a package
+// holds in words, its state, the tab of each of its parts, and the
+// question before one is deleted, which names what goes and what in use
+// goes with it. See docs/development/ui.md, "The Installed tab".
+
+import type {
+  ChosenThemes,
+  Extension,
+  ExtensionCounts,
+  ExtensionPart,
+  Plugin,
+  ThemeSummary,
+} from './api';
+import { areasUsing, themeName } from './extensions';
+import type { Translate } from './i18n';
+import type { Tab } from './menu';
+
+/** A row of the tab: a package as listed, or a theme built in as its
+ * package. */
+export interface InstalledRow {
+  extension: Extension;
+  /** Built into SlotPilot: exported, never deleted, with no size. */
+  builtin: boolean;
+}
+
+/** The rows of the tab: the packages of `GET /api/extensions` in their
+ * order, then the themes built in (the standard first), each as a package
+ * of one theme named in the UI language. */
+export function installedRows(
+  extensions: readonly Extension[],
+  themes: readonly ThemeSummary[],
+  t: Translate,
+): InstalledRow[] {
+  const builtins = themes
+    .filter((theme) => theme.builtin)
+    .map((theme): InstalledRow => {
+      const name = themeName(theme, t);
+      return {
+        builtin: true,
+        extension: {
+          id: theme.id,
+          name,
+          version: theme.version,
+          author: null,
+          description: null,
+          api: null,
+          size_bytes: 0,
+          parts: [{ id: theme.id, kind: 'theme', name }],
+          counts: { themes: 1, layouts: 0, certificates: 0, plugins: 0 },
+          own: false,
+          plugins_approved: false,
+        },
+      };
+    });
+  return [...extensions.map((extension) => ({ extension, builtin: false })), ...builtins];
+}
+
+/** What a row offers, in the order of its buttons. */
+export type PackageAction = 'details' | 'export' | 'delete';
+
+/** The buttons of a row: a package built in is only exported. */
+export function packageActions(row: InstalledRow): PackageAction[] {
+  return row.builtin ? ['details', 'export'] : ['details', 'export', 'delete'];
+}
+
+/** The kinds of parts in the order of the manifest's lists, with their
+ * counts. */
+const KINDS = [
+  ['theme', 'themes'],
+  ['layout', 'layouts'],
+  ['certificate', 'certificates'],
+  ['plugin', 'plugins'],
+] as const satisfies readonly [ExtensionPart['kind'], keyof ExtensionCounts][];
+
+/** `count` parts of `kind` in words: "2 themes". */
+function countText(t: Translate, kind: ExtensionPart['kind'], count: number): string {
+  return t(`installed.count.${kind}`, { count });
+}
+
+/** What a package holds, "2 themes, 1 layout"; "Unknown" when no part can
+ * be read. */
+export function contentsText(t: Translate, counts: ExtensionCounts): string {
+  const parts = KINDS.filter(([, key]) => counts[key] > 0).map(([kind, key]) =>
+    countText(t, kind, counts[key]),
+  );
+  return parts.length === 0 ? t('installed.contents_unknown') : parts.join(', ');
+}
+
+/** The tab that lists parts of `kind`. */
+export function partTab(kind: ExtensionPart['kind']): Tab {
+  return KINDS.find(([each]) => each === kind)?.[1] ?? 'installed';
+}
+
+/** The plugins of the package `id`, in the order given. */
+export function packagePlugins<T extends Pick<Plugin, 'package'>>(
+  id: string,
+  plugins: readonly T[],
+): T[] {
+  return plugins.filter((plugin) => plugin.package === id);
+}
+
+/** What the state column says of a package: its problem, that this
+ * version does not load it (one of `others`, `otherPackages`), that its
+ * plugins wait for approval, or nothing. */
+export type PackageStatus = 'problem' | 'not_loaded' | 'unapproved' | 'ok';
+
+export function packageStatus(
+  extension: Extension,
+  others: readonly Pick<Extension, 'id'>[],
+): PackageStatus {
+  if (extension.problem !== undefined) return 'problem';
+  if (others.some((other) => other.id === extension.id)) return 'not_loaded';
+  if (extension.counts.plugins > 0 && !extension.plugins_approved) return 'unapproved';
+  return 'ok';
+}
+
+/** What is in use and would go with a package: the theme chosen per area
+ * and the certificate design chosen. */
+export interface InUse {
+  themes: ChosenThemes;
+  certificate: string | null;
+}
+
+/** The line below the question before `extension` is deleted: what it
+ * removes, by kind with the names, then each theme an area uses and the
+ * certificate design chosen, which fall back to the standard and Classic. */
+export function deleteDetail(t: Translate, extension: Extension, inUse: InUse): string {
+  const { parts } = extension;
+  const removed = KINDS.flatMap(([kind]) => {
+    const names = parts.filter((part) => part.kind === kind).map((part) => part.name);
+    return names.length === 0 ? [] : [`${countText(t, kind, names.length)} (${names.join(', ')})`];
+  });
+  const lines = [
+    removed.length === 0
+      ? t('installed.delete_folder')
+      : t('installed.delete_parts', { parts: removed.join(', ') }),
+  ];
+  for (const part of parts.filter((part) => part.kind === 'theme')) {
+    const used = areasUsing(part.id, inUse.themes);
+    if (used.length === 0) continue;
+    const which = used.length > 1 ? 'both' : used[0];
+    lines.push(t(`installed.delete_used.${which}`, { name: part.name }));
+  }
+  const design = parts.find((part) => part.kind === 'certificate' && part.id === inUse.certificate);
+  if (design !== undefined) {
+    lines.push(
+      t('installed.delete_chosen', {
+        name: design.name,
+        classic: t('certificates.design.classic'),
+      }),
+    );
+  }
+  return lines.join(' ');
+}

@@ -644,6 +644,8 @@ export type PluginBlockEntry = Schemas['PluginBlockEntry'];
  * blocks, where its files are served (`base`, by the checksum of its
  * code) and the values of its settings in effect. */
 export type ViewPlugin = Schemas['ViewPlugin'];
+/** The rights a plugin asks for: `read` in this version. */
+export type PluginRole = Schemas['PluginRole'];
 /** The values of a plugin's settings by key. */
 export type PluginSettingValues = Schemas['PluginSettingValues'];
 /** An entry of a plugin's log. */
@@ -695,6 +697,8 @@ export type ExtensionList = Schemas['ExtensionList'];
 export type Extension = Schemas['Extension'];
 /** A part of a package: a theme, layout, certificate design or plugin. */
 export type ExtensionPart = Schemas['ExtensionPart'];
+/** How many parts of each kind a package holds. */
+export type ExtensionCounts = Schemas['ExtensionCounts'];
 export type ExtensionProblem = Schemas['ExtensionProblem'];
 
 /** The id of a part as two segments of an address: `<package>/<part>`,

@@ -329,7 +329,7 @@ type EditorAction =
 /** The tabs of a page that has tabs in its path, by page: the first
  * opens when the path names none. */
 const pageTabs = {
-  extensions: ['themes', 'certificates', 'layouts', 'plugins'],
+  extensions: ['installed', 'themes', 'certificates', 'layouts', 'plugins'],
 } as const satisfies Partial<Record<Page, readonly string[]>>;
 
 /** A tab of a page with tabs in its path. */
@@ -340,6 +340,8 @@ export const extensionTabs: readonly Tab[] = pageTabs.extensions;
 
 /** The forms of each tab besides `new`, as `editorActions` for pages. */
 const tabActions: Record<Tab, readonly EditorAction[]> = {
+  // The packages are uploaded, exported and deleted on the tab itself.
+  installed: [],
   themes: ['edit', 'copy'],
   certificates: ['edit', 'copy'],
   // Layouts are made and copied on their tab, at once; their editor opens
@@ -352,7 +354,7 @@ const tabActions: Record<Tab, readonly EditorAction[]> = {
 };
 
 /** Tabs without a form for a new entry. */
-const tabsWithoutNew: readonly Tab[] = ['plugins'];
+const tabsWithoutNew: readonly Tab[] = ['installed', 'plugins'];
 
 function tabsOf(page: Page): readonly Tab[] | undefined {
   return (pageTabs as Partial<Record<Page, readonly Tab[]>>)[page];

@@ -93,36 +93,26 @@ describe('what the tab offers at a width', () => {
   it('makes, copies and deletes layouts only on wide screens', () => {
     expect(mayMakeAt(wide)).toBe(true);
     expect(mayMakeAt(narrow)).toBe(false);
-    expect(layoutActions(listed('club'), wide, false)).toEqual([
-      'preview',
-      'copy',
-      'export',
-      'delete',
-    ]);
-    // A phone only looks: the list, a preview, on and off, export.
-    expect(layoutActions(listed('club'), narrow, false)).toEqual(['preview', 'export']);
+    // Export and delete go by package, on the Installed tab.
+    expect(layoutActions(listed('club'), wide, false)).toEqual(['preview', 'copy']);
+    // A phone only looks: the list, a preview, on and off.
+    expect(layoutActions(listed('club'), narrow, false)).toEqual(['preview']);
   });
 
   it('edits only where there is an editor, and only on wide screens', () => {
-    expect(layoutActions(listed('club'), wide, true)).toEqual([
-      'preview',
-      'edit',
-      'copy',
-      'export',
-      'delete',
-    ]);
-    expect(layoutActions(listed('club'), narrow, true)).toEqual(['preview', 'export']);
+    expect(layoutActions(listed('club'), wide, true)).toEqual(['preview', 'edit', 'copy']);
+    expect(layoutActions(listed('club'), narrow, true)).toEqual(['preview']);
   });
 
   it('edits only a layout of a package made with the editor, and copies the others', () => {
     const uploaded = listed('bundle/tv', { own: false });
-    expect(layoutActions(uploaded, wide, true)).toEqual(['preview', 'copy', 'export', 'delete']);
+    expect(layoutActions(uploaded, wide, true)).toEqual(['preview', 'copy']);
   });
 
   it('neither shows, edits nor copies a layout with a problem', () => {
     const broken = listed('broken', { problem, variants: [], layout: null });
-    expect(layoutActions(broken, wide, true)).toEqual(['export', 'delete']);
-    expect(layoutActions(broken, narrow, true)).toEqual(['export']);
+    expect(layoutActions(broken, wide, true)).toEqual([]);
+    expect(layoutActions(broken, narrow, true)).toEqual([]);
   });
 });
 
