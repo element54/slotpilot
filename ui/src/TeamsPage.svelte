@@ -182,6 +182,7 @@
       loading={!lists.loaded && lists.error === null}
       toolbar={tools}
       initialSort={{ column: 'name', direction: 'asc' }}
+      rowOpen={(existing) => onopen({ kind: 'edit', id: String(existing.id) })}
     >
       {#snippet cell(existing, column)}
         {#if column.id === 'name'}

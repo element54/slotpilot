@@ -35,7 +35,7 @@ A fresh installation has the race profiles **10 laps**, **50 laps** and **5 minu
 Race control and administrators edit race profiles under **Race control** → **Race profiles**. The list shows each profile's **Name**, **File** and a summary of its **Race**, e.g. "Lap race · 10 laps".
 
 - **New race profile** opens the editor with the defaults below.
-- **Edit** opens a profile in the editor.
+- **Edit** opens a profile in the editor; so does a click on its row.
 - **Copy** opens a copy named "… (copy)", which you save as a new profile.
 - **Delete** removes a profile.
 - **Download** saves a profile as a JSON file, to share it with another club.

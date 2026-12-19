@@ -173,6 +173,7 @@
           {t}
           label={t(`records.tab.${list}`)}
           empty={t('records.empty')}
+          rowOpen={(row) => window.location.assign(analysisUrl(row.lap.result))}
         >
           {#snippet cell(row, column)}
             {#if column.id === 'position'}

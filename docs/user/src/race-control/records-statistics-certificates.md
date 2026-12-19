@@ -26,7 +26,7 @@ Below it, the **Best laps** in tabs:
 - **Sectors**: the best time of each sector per lane, where the track has timing points.
 - **Top speed**: the highest top speed of each driver, where the track measures it.
 
-Each row names the run, its date and the lap, and links to the run's analysis.
+Each row names the run, its date and the lap; a click on the row opens the run's analysis.
 
 What counts for the records:
 
@@ -87,7 +87,7 @@ Teams in the figures:
 - For drivers, the tooltip on a figure says how much of it they drove in a team ("in a team: …").
 - A saved team has figures of its own.
 
-Click a name to open its page:
+Click a row (or the name in it) to open its page:
 
 - The figures above, and the **Best reaction** and **Mean reaction** at the start, as soon as there are reaction times (see [Reaction times](start-lights.md#reaction-times)). They come from races, mini races, heats and qualifying started through a start mode, never from the overall result of a race in heats, and follow the filter. A team's reaction counts for the driver who started; a car and a saved team count the reactions of their starts. A disqualified driver's reaction does not count, nor do results saved before reaction times were kept.
 - **Best lap per track**, with its lane, car (or driver) and the run.

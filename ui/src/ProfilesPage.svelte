@@ -1101,6 +1101,7 @@
         loading={!lists.loaded && lists.error === null}
         toolbar={tools}
         initialSort={{ column: 'name', direction: 'asc' }}
+        rowOpen={(existing) => onopen({ kind: 'edit', id: existing.id })}
       >
         {#snippet cell(existing, column)}
           {#if column.id === 'logo'}
@@ -1137,6 +1138,7 @@
         loading={!lists.loaded && lists.error === null}
         toolbar={tools}
         initialSort={{ column: 'name', direction: 'asc' }}
+        rowOpen={(existing) => onopen({ kind: 'edit', id: existing.id })}
       >
         {#snippet cell(existing, column)}
           {#if column.id === 'name'}

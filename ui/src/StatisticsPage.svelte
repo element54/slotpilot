@@ -264,6 +264,7 @@
           label={t('statistics.tab.drivers')}
           empty={t('statistics.empty')}
           loading={loading && overview === null}
+          rowOpen={(row) => onopen({ kind: 'driver', id: String(row.driver.id) })}
         >
           {#snippet cell(row, column)}
             {#if column.id === 'name'}
@@ -287,6 +288,7 @@
             {t}
             label={t('statistics.teams')}
             empty={t('statistics.empty')}
+            rowOpen={(row) => onopen({ kind: 'team', id: String(row.team.id) })}
             search={false}
           >
             {#snippet cell(row, column)}
@@ -312,6 +314,7 @@
           label={t('statistics.tab.cars')}
           empty={t('statistics.empty')}
           loading={loading && overview === null}
+          rowOpen={(row) => onopen({ kind: 'car', id: String(row.car.id) })}
         >
           {#snippet cell(row, column)}
             {#if column.id === 'name'}

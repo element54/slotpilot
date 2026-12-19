@@ -930,6 +930,7 @@
         label={t('results.title')}
         empty={t('results.empty')}
         loading={!loaded && error === null}
+        rowOpen={(result) => onopen({ kind: 'view', id: String(result.id) })}
       >
         {#snippet cell(result, column)}
           {#if column.id === 'title'}

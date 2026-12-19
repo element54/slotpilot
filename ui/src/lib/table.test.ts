@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { ariaSort, matchesSearch, nextSort, sortRows, tableRows, type Column } from './table';
+import {
+  ariaSort,
+  matchesSearch,
+  nextSort,
+  opensRow,
+  sortRows,
+  tableRows,
+  type Column,
+} from './table';
 
 interface Row {
   name: string;
@@ -119,5 +127,46 @@ describe('ariaSort', () => {
     expect(ariaSort({ column: 'name', direction: 'desc' }, 'name')).toBe('descending');
     expect(ariaSort({ column: 'name', direction: 'asc' }, 'laps')).toBe('none');
     expect(ariaSort(null, 'laps')).toBe('none');
+  });
+});
+
+describe('opensRow', () => {
+  /** A click's target inside a row: the elements from the one clicked up
+   * to the cell, each as the selector it matches (`a[href]`, `button`). */
+  function target(...chain: string[]) {
+    return {
+      closest(selectors: string) {
+        const wanted = selectors.split(',').map((selector) => selector.trim());
+        return chain.find((element) => wanted.includes(element)) ?? null;
+      },
+    };
+  }
+
+  const plain = { button: 0, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false };
+
+  it('opens on a plain click on text in a cell', () => {
+    expect(opensRow(plain, target('span', 'td'), '')).toBe(true);
+    expect(opensRow(plain, target('td'), '')).toBe(true);
+  });
+
+  it('leaves links, buttons and fields in the row their own click', () => {
+    for (const own of ['a[href]', 'button', 'input', 'select', 'textarea', 'label', 'summary']) {
+      expect(opensRow(plain, target('svg', own, 'td'), '')).toBe(false);
+    }
+  });
+
+  it('does not open while text is being selected', () => {
+    expect(opensRow(plain, target('td'), 'Zoe')).toBe(false);
+  });
+
+  it('leaves other buttons and held keys to the browser', () => {
+    expect(opensRow({ ...plain, button: 1 }, target('td'), '')).toBe(false);
+    for (const key of ['ctrlKey', 'metaKey', 'shiftKey', 'altKey'] as const) {
+      expect(opensRow({ ...plain, [key]: true }, target('td'), '')).toBe(false);
+    }
+  });
+
+  it('opens when the target is no element', () => {
+    expect(opensRow(plain, null, '')).toBe(true);
   });
 });

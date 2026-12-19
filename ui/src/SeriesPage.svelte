@@ -403,6 +403,7 @@
     {empty}
     loading={!lists.loaded && lists.error === null}
     toolbar={rows === groups.open && mayEdit ? tools : undefined}
+    rowOpen={(series) => onopen({ kind: 'view', id: String(series.id) })}
     search={false}
   >
     {#snippet cell(series, column)}

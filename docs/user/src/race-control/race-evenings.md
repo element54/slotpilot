@@ -85,7 +85,7 @@ An evening is kept in the database.
 
 ## The overview
 
-Open **Public** → **Race evenings** and click **Show evening** beside an evening. Its **Overview** has a row per driver or team:
+Open **Public** → **Race evenings** and click an evening in the list (or **Show evening** beside it). Its **Overview** has a row per driver or team:
 
 - **Place**: the place in the final race, the last race of the evening not skipped. Until it is driven, the places are those of the last race driven so far.
 - **A column per section**: the place and best time of a qualifying, the best lap of a practice, the place of a race. "–" means not driven in that section, "DSQ" disqualified.

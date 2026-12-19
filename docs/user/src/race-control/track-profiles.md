@@ -29,7 +29,7 @@ Only administrators edit track profiles, under **Admin** → **Track profiles**.
 | Button | What it does |
 |---|---|
 | **New track profile** | Opens the editor with two lanes and the simulator. |
-| **Edit** | Opens a profile in the editor. |
+| **Edit** | Opens a profile in the editor; so does a click on its row. |
 | **Copy** | Opens a copy named "… (copy)", with the logo, which you save as a new profile. |
 | **Delete** | Removes a profile, with its logo. |
 | **Download**, **Import files…** | See [Export and import](#export-and-import). |

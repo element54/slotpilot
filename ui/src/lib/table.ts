@@ -92,3 +92,28 @@ export function tableRows<T>(
     locale,
   );
 }
+
+/** What in a row keeps its own click instead of opening the row. */
+const OWN_CLICK = 'a[href], button, input, select, textarea, label, summary';
+
+/** The element a click on a row hit, as `opensRow` needs it. */
+interface ClickTarget {
+  closest(selectors: string): unknown;
+}
+
+/** Whether a click on a row opens it (`DataTable`'s `rowOpen`): the main
+ * button with no key held (else it is the browser's, as on a link), not on
+ * a link, button or field in the row (`target`: the element clicked; they
+ * do their own), and not at the end of selecting text (`selected`: the
+ * text selected). */
+export function opensRow(
+  click: Pick<MouseEvent, 'button' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey'>,
+  target: ClickTarget | null,
+  selected: string,
+): boolean {
+  if (click.button !== 0 || click.ctrlKey || click.metaKey || click.shiftKey || click.altKey) {
+    return false;
+  }
+  if (selected !== '') return false;
+  return target?.closest(OWN_CLICK) == null;
+}

@@ -37,7 +37,7 @@ Open **Public** → **Results**. The list shows every saved result, newest first
 
 ![The results list with a race in heats at the top: its overall result, the final and the two heats, each with the track, the race profile, the winner and the entries.](../images/race-control/results-list.png)
 
-Click the name of a run to open its result. Each row also has an icon to open the [certificates](records-statistics-certificates.md) and, for race control, one to delete the result.
+Click a run anywhere in its row to open its result (the keyboard and the middle mouse button use the run's name, a link). Each row also has an icon to open the [certificates](records-statistics-certificates.md) and, for race control, one to delete the result.
 
 ### A result
 

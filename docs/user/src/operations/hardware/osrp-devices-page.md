@@ -10,7 +10,7 @@ Open **Admin** → **Tools** → **OSRP devices** (`/osrp-devices`, administrato
 
 The list connects to no device. A USB port shows what its USB chip says; whether an OSRP device answers there shows once you open it.
 
-Click **Open** to see a device. It has up to three tabs, each only if the device supports it:
+Click **Open** (or the device's row) to see a device. It has up to three tabs, each only if the device supports it:
 
 | Tab | What it holds |
 | --- | --- |

@@ -235,6 +235,7 @@
       {t}
       label={t('osrp_devices.title')}
       empty={t('osrp_devices.none')}
+      rowOpen={(row) => open(row.id)}
       loading={(found === null && error === null) || loading || searching}
       search={false}
     >

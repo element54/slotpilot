@@ -412,6 +412,7 @@
         loading={!lists.loaded && lists.error === null}
         toolbar={tools}
         initialSort={{ column: 'first_name', direction: 'asc' }}
+        rowOpen={(existing) => onopen({ kind: 'edit', id: String(existing.id) })}
       >
         {#snippet cell(existing, column)}
           {#if column.id === 'photo'}
@@ -471,6 +472,7 @@
         loading={!lists.loaded && lists.error === null}
         toolbar={tools}
         initialSort={{ column: 'name', direction: 'asc' }}
+        rowOpen={(existing) => onopen({ kind: 'edit', id: String(existing.id) })}
       >
         {#snippet cell(existing, column)}
           {#if column.id === 'photo'}

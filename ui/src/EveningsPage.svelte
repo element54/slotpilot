@@ -284,6 +284,7 @@
       label={t('evening.title')}
       empty={t('evening.none')}
       loading={!lists.loaded && lists.error === null}
+      rowOpen={(evening) => onopen({ kind: 'view', id: String(evening.id) })}
       search={false}
     >
       {#snippet cell(evening, column)}
@@ -328,6 +329,9 @@
       empty={t('evening.templates_none')}
       loading={!lists.loaded && lists.error === null}
       toolbar={mayEdit ? newTemplate : undefined}
+      rowOpen={mayEdit
+        ? (template) => onopen({ kind: 'edit', id: String(template.id) })
+        : undefined}
       search={false}
     >
       {#snippet cell(template, column)}

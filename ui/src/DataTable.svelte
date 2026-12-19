@@ -1,10 +1,10 @@
 <!-- A table over the whole width of a list page: a search over the rows,
-     headings that sort, and buttons of the page beside the search. The
-     logic is in lib/table.ts. -->
+     headings that sort, buttons of the page beside the search, and rows
+     that open on a click. The logic is in lib/table.ts. -->
 <script lang="ts" generics="T">
   import type { Snippet } from 'svelte';
   import type { MessageKey, Params } from './lib/i18n';
-  import { ariaSort, nextSort, tableRows, type Column, type Sort } from './lib/table';
+  import { ariaSort, nextSort, opensRow, tableRows, type Column, type Sort } from './lib/table';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronUp from '@lucide/svelte/icons/chevron-up';
   import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
@@ -28,6 +28,12 @@
     toolbar?: Snippet;
     /** Classes of a row, e.g. to grey it out. */
     rowClass?: (row: T) => string;
+    /** Opens a row, e.g. its detail page: a click anywhere on the row
+     * calls it, but not one on a link, button or field in it or one that
+     * ends selecting text. The keyboard and the middle button use the link
+     * in one of the row's cells, so a row that opens needs one (or a
+     * button that does the same) and gets no tab stop of its own. */
+    rowOpen?: (row: T) => void;
     /** The sort the table starts with; `null`: the rows as given. */
     initialSort?: Sort | null;
     /** Whether to offer the search. */
@@ -45,6 +51,7 @@
     loading = false,
     toolbar,
     rowClass,
+    rowOpen,
     initialSort = null,
     search = true,
   }: Props = $props();
@@ -53,7 +60,14 @@
   let sort = $state<Sort | null>(initialSort);
   let query = $state('');
 
-  const locale = document.documentElement.lang || undefined;
+  const locale =
+    (typeof document === 'undefined' ? '' : document.documentElement.lang) || undefined;
+
+  /** A click on `row`: opens it if `opensRow` says so. */
+  function clicked(event: MouseEvent, row: T) {
+    const target = event.target instanceof Element ? event.target : null;
+    if (rowOpen && opensRow(event, target, window.getSelection()?.toString() ?? '')) rowOpen(row);
+  }
   const shown = $derived(tableRows(rows, columns, sort, search ? query : '', locale ?? 'en'));
 </script>
 
@@ -125,7 +139,12 @@
         </thead>
         <tbody>
           {#each shown as row (key(row))}
-            <tr class={rowClass?.(row)}>
+            <!-- The keyboard opens a row with the link in its cells (see `rowOpen`). -->
+            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+            <tr
+              class={[rowClass?.(row), rowOpen && 'opens']}
+              onclick={rowOpen ? (event) => clicked(event, row) : undefined}
+            >
               {#each columns as column (column.id)}
                 <td class:num={column.numeric}>{@render cell(row, column)}</td>
               {/each}

@@ -33,7 +33,7 @@ In a driver's row:
 
 - the photo button (**Choose photo**) adds or changes the driver's photo, and **Remove photo** takes it off;
 - **Statistics** opens the driver's statistics (see [Records, statistics and certificates](records-statistics-certificates.md));
-- **Edit** and **Delete**.
+- **Edit** and **Delete**; a click elsewhere in the row edits the driver too.
 
 ### Photos
 
@@ -55,7 +55,7 @@ Open **Race control** → **Cars** and click **New car**.
 | **Class** | Optional, e.g. a racing class of your club. Suggested from the classes used. |
 | **Image** | Optional. **Choose image** adds a picture of the car, as for driver photos; **Remove image** takes it off. The TV big screen shows it beside the driver's photo, and the winner screen with the drivers. |
 
-Click **Save**. In a car's row, **Statistics** opens the car's statistics, **Edit** and **Delete** do what they say.
+Click **Save**. In a car's row, **Statistics** opens the car's statistics, **Edit** and **Delete** do what they say; a click elsewhere in the row edits the car too.
 
 ## Winner melodies
 

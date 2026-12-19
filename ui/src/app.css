@@ -926,6 +926,11 @@ ul.warning {
   background: var(--row-hover);
 }
 
+/* A row that opens on a click anywhere (DataTable's `rowOpen`). */
+.table-frame tbody tr.opens {
+  cursor: pointer;
+}
+
 .table-frame th.num,
 .table-frame td.num {
   text-align: right;
