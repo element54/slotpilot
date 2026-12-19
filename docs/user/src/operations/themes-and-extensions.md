@@ -48,7 +48,7 @@ The gallery shows each of them on the TV big screen and the sports gauges at one
 
 ## The extensions page
 
-Administrators manage themes and other extensions under **Admin** → **Settings** → **Extensions** (`/extensions`). The page has, from the top:
+Administrators manage themes and other extensions under **Admin** → **Settings** → **Extensions** (`/extensions`). Extensions come in packages: a package may hold one theme or several, and layouts, certificate designs and plugins beside them; each of these parts shows on its own tab. Exporting and deleting a part on its tab exports or deletes its whole package. The page has, from the top:
 
 - the version of the extension interface this SlotPilot loads packages for;
 - **Upload package …**, to add a package as a ZIP file (see [Importing and exporting](#importing-and-exporting));
@@ -83,7 +83,7 @@ Below the previews, the list shows every theme:
 - **Standard** marked as the default, the themes that come with SlotPilot as built in;
 - **Used by**: the areas that have it chosen;
 - **State**: for a theme with a problem, what is wrong and in which file or value; such a theme cannot be chosen until you fix it;
-- the buttons: open a race view with the theme in a new tab (the TV big screen), edit it (only your own themes), copy it, export it, and delete it.
+- the buttons: open a race view with the theme in a new tab (the TV big screen), edit it (only themes you made here), copy it, export its package, and delete its package.
 
 **New theme** above the list starts an empty theme of your own (see [Making and editing a theme](#making-and-editing-a-theme)).
 
@@ -97,7 +97,7 @@ You make a theme of your own on the **Themes** tab:
 
 - **New theme** starts an empty one: every value is the standard's until you set it.
 - **Copy** in a theme's row starts a copy of it, named "… (copy)": of a theme that comes with SlotPilot with all its colours, fonts, logos and background images, of **Standard** empty.
-- **Edit** opens a theme of your own. The themes that come with SlotPilot cannot be edited; copy one instead.
+- **Edit** opens a theme you made here. The themes that come with SlotPilot and those of packages you uploaded cannot be edited; copy one instead, which makes a theme of your own.
 
 Nothing is made or changed until you press **Save**. **Back to the list** and **Cancel** ask first if you have changed something, and so does leaving the page.
 
@@ -121,7 +121,7 @@ The **Light** and **Dark** tabs warn when text, the text on the accent or links 
 
 ## Importing and exporting
 
-A theme travels as a ZIP file of its folder, with its colours, fonts, logos and background images (see [Theme format](../reference/theme-format.md)). To share a theme of your own, export it here and upload it on the other SlotPilot.
+A theme travels in a package, a ZIP file of its folder, with its colours, fonts, logos and background images (see [Theme format](../reference/theme-format.md)). To share a theme of your own, export it here and upload it on the other SlotPilot. A package you upload can be used, copied, exported and deleted, but its parts cannot be edited: copy a part to change it. Uploading a package again replaces it, also one you made here, which then can no longer be edited either.
 
 - **Export** gives that ZIP file of any theme, also of those that come with SlotPilot (named without `slotpilot-`, e.g. `neon.zip`). **Standard** exports as a full template with every value of the standard look, under the id `my-theme`: a start for a theme of your own.
 - **Upload package …** takes such a ZIP file. If a package with the same id is there already, the page asks before it replaces it; areas that have it chosen keep it and show the new one at once.
@@ -144,7 +144,7 @@ Each layout in the list shows:
 - its name, id, **Variants** (**Across**, **Upright**, **Phone**) and version;
 - **On**: switch it off to take it off the displays without deleting it. A display showing it then shows the view chooser, or a preset its first view;
 - **State**: for a layout with a problem, what is wrong and in which file or value;
-- the buttons: preview it, edit it, copy it, export it, and delete it.
+- the buttons: preview it, edit it (only a layout made here), copy it, export its package, and delete its package.
 
 **Preview** (the eye, or a click on the sketch) opens one layout below the list: a sketch of each of its variants and, for a layout that is on, the race view itself at a scene of the sample race or live, as in the theme previews. The preview shows the variant across; the sketches show the others. A layout that is off is shown once you switch it on.
 
@@ -156,23 +156,23 @@ On a screen narrower than 900 pixels, such as a phone, the tab only shows the la
 
 ## Other packages
 
-**Other packages** lists the packages in the data folder that are neither a theme, a layout, a certificate design nor a plugin SlotPilot can offer (certificate designs, layouts and plugins, also those with a problem, are on their own tabs: see [Certificate designs](certificate-designs.md), [Layouts](#layouts) and [Plugins](plugins.md)):
+**Other packages** lists the packages in the data folder none of whose parts is a theme, a layout, a certificate design or a plugin SlotPilot can offer (those parts, also with a problem, are on their own tabs: see [Certificate designs](certificate-designs.md), [Layouts](#layouts) and [Plugins](plugins.md)):
 
-- packages of a kind this version does not know;
+- packages with parts of a kind this version does not know;
 - folders SlotPilot cannot read as a package, for example without an `extension.json`.
 
-Each shows its kind, version, interface version, size and, if it is not loaded, why, with buttons to export and delete it. They do nothing while they are there.
+Each shows the kinds of its parts as far as they can be read, version, interface version, size and, if it is not loaded, why, with buttons to export and delete it. They do nothing while they are there.
 
 ## Adding a theme by hand
 
 A theme is a folder (see [Theme format](../reference/theme-format.md)). To add one:
 
 1. Open the [data folder](installation.md#where-the-data-is). If it has no folder `extensions` yet, make one.
-2. Copy the theme's folder into `extensions`. Its name must be the theme's id, as in its `extension.json`: `extensions/club-colours/extension.json`.
+2. Copy the package's folder into `extensions`. Its name must be the package's id, as in its `extension.json`: `extensions/club-colours/extension.json`.
 3. Reload the **Extensions** page and choose the theme as above. If it has a problem, the list of themes says which, and the theme cannot be chosen until you fix it.
 
-To change a theme by hand, edit its files in the folder. A page shows the change when it loads again (reload it in the browser): changes by hand do not reach the open pages by themselves, unlike a new choice.
+To change a theme by hand, edit its package's files in the folder. A page shows the change when it loads again (reload it in the browser): changes by hand do not reach the open pages by themselves, unlike a new choice.
 
-Do not put other files into the theme's folder: anything that is not a font, an image or a text (such as `.js` or `.css`) keeps the theme from loading.
+Do not put other files into the package's folder: anything that is not a font, an image or a text (such as `.js` or `.css` in a package without a plugin) keeps the package from loading, with all its parts.
 
 The themes, layouts and other packages in `extensions` are part of every [backup](backup-and-restore.md). Restoring a backup made by SlotPilot 0.1.0 or earlier removes them, and SlotPilot 0.1.0 and earlier cannot restore a backup with packages; see [Themes and backups](updates.md#themes-and-backups).

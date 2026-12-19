@@ -12,7 +12,7 @@ use rusqlite::params;
 use serde::{Deserialize, Serialize};
 
 use crate::db::{Database, DbError};
-use crate::extensions::is_valid_id;
+use crate::extensions::is_part_id;
 use crate::results::ResultId;
 
 /// The longest text a certificate takes, in characters.
@@ -107,9 +107,9 @@ impl CertificateDesign {
 
 /// The design certificates are printed in, as the `certificate_design`
 /// setting keeps it: one of those built into the UI, or a certificate
-/// design package of one's own, named by its id. A package of that kind
-/// never has the name of a design built in as its id, so the text kept is
-/// never ambiguous.
+/// design of a package, named by its id `<package>/<part>`. A part's id
+/// has a `/`, a design built in none, so the text kept is never
+/// ambiguous.
 ///
 /// Reading it is the migration: a name kept by an older version is the
 /// design built in it names; nothing on disk is rewritten.
@@ -117,8 +117,9 @@ impl CertificateDesign {
 pub enum CertificateChoice {
     /// A design built into the UI.
     Builtin(CertificateDesign),
-    /// The id of a certificate design package of one's own. Whether it
-    /// still exists, or has a problem, is for the caller to find out.
+    /// The id of a certificate design of a package, `<package>/<part>`.
+    /// Whether it still exists, or has a problem, is for the caller to
+    /// find out.
     Own(String),
 }
 
@@ -137,12 +138,13 @@ impl From<CertificateDesign> for CertificateChoice {
 
 impl CertificateChoice {
     /// The choice `value` names: a design built in for one of
-    /// [`CertificateDesign::NAMES`], one's own for anything else of the
-    /// form of a package's id ([`is_valid_id`]); `None` for anything else.
+    /// [`CertificateDesign::NAMES`], one of a package for anything else of
+    /// the form of a part's id ([`is_part_id`]); `None` for anything else,
+    /// such as the bare package id an older version kept.
     pub fn parse(value: &str) -> Option<Self> {
         if let Some(design) = CertificateDesign::from_str(value) {
             Some(CertificateChoice::Builtin(design))
-        } else if is_valid_id(value) {
+        } else if is_part_id(value) {
             Some(CertificateChoice::Own(value.to_owned()))
         } else {
             None
@@ -155,7 +157,7 @@ impl CertificateChoice {
         CertificateChoice::parse(value).unwrap_or_default()
     }
 
-    /// As kept in the settings: the design's name or the package's id.
+    /// As kept in the settings: the design's name or the part's id.
     pub fn as_setting(&self) -> &str {
         match self {
             CertificateChoice::Builtin(design) => design.as_str(),
@@ -350,8 +352,9 @@ mod tests {
     }
 
     #[test]
-    fn an_id_names_a_design_of_ones_own() {
-        for id in ["club-frame", "2026", "a", &"x".repeat(40)] {
+    fn a_parts_id_names_a_design_of_a_package() {
+        let forty = "x".repeat(40);
+        for id in ["club/frame", "2026/a", "a/b", &format!("{forty}/{forty}")] {
             let own = CertificateChoice::Own(id.to_owned());
             assert_eq!(CertificateChoice::from_setting(id), own);
             assert_eq!(CertificateChoice::parse(id), Some(own));
@@ -370,6 +373,10 @@ mod tests {
             "-frame",
             "ünicode",
             &"x".repeat(41),
+            // A package's id alone, as older versions kept it.
+            "club-frame",
+            "club/",
+            "club/frame/x",
         ] {
             assert_eq!(CertificateChoice::parse(value), None, "{value:?}");
             assert_eq!(
@@ -390,13 +397,13 @@ mod tests {
             .into_iter()
             .map(CertificateChoice::from)
             .collect();
-        choices.push(CertificateChoice::Own("club-frame".to_owned()));
+        choices.push(CertificateChoice::Own("club-frame/frame".to_owned()));
         for choice in choices {
             assert_eq!(CertificateChoice::from_setting(choice.as_setting()), choice);
         }
         assert_eq!(
-            CertificateChoice::Own("club-frame".to_owned()).as_setting(),
-            "club-frame"
+            CertificateChoice::Own("club-frame/frame".to_owned()).as_setting(),
+            "club-frame/frame"
         );
         assert_eq!(
             CertificateChoice::Builtin(CertificateDesign::Kids).as_setting(),

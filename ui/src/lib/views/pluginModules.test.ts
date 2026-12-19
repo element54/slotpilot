@@ -18,7 +18,7 @@ import type { BuiltinBlockApi, BuiltinViewApi } from './viewContext.svelte';
 
 const base = '/api/extensions/lap-board/v/0123abcd/';
 const source: PluginModuleSource = {
-  plugin: { id: 'lap-board', version: '1.0.0', settings: { club: 'Slot club' } },
+  plugin: { id: 'lap-board/board', version: '1.0.0', settings: { club: 'Slot club' } },
   base,
   module: 'web/board.js',
 };
@@ -53,7 +53,7 @@ function builtinView(login: Role | null = 'admin', preview = false) {
   const unsubscribe = vi.fn();
   const view = {
     api: 1,
-    id: 'lap-board',
+    id: 'lap-board/board',
     snapshot: { elapsed_ms: 0 },
     status: null,
     source: 'live',
@@ -179,7 +179,7 @@ describe('PluginModules', () => {
     );
     expect(reports).toEqual([
       [
-        'lap-board',
+        'lap-board/board',
         {
           level: 'error',
           text: 'web/board.js: load failed: TypeError: web/board.js exports no function mount',
@@ -226,7 +226,7 @@ describe('PluginModules', () => {
     expect(host.state).toBe('failed');
     expect(reports).toEqual([
       [
-        'lap-board',
+        'lap-board/board',
         {
           level: 'error',
           text: 'web/board.js: mount failed: Error: boom',
@@ -325,7 +325,7 @@ describe('the modules of the blocks of plugins', () => {
       layouts: [],
       plugins: [
         {
-          id: 'lap-board',
+          id: 'lap-board/board',
           name: 'Lap board',
           version: '1.0.0',
           api: 1,
@@ -336,7 +336,7 @@ describe('the modules of the blocks of plugins', () => {
           views: [],
           blocks: [
             {
-              type: 'lap-board.laps',
+              type: 'lap-board/board.laps',
               name: 'laps',
               title: 'Laps',
               module: 'web/board.js',
@@ -348,9 +348,9 @@ describe('the modules of the blocks of plugins', () => {
         },
       ],
     });
-    expect(blockEntry('lap-board.laps')?.source).toEqual(source);
-    expect(pluginBlockModule('lap-board.laps', modules)).toBe(modules.block(source));
-    expect(pluginBlockModule('lap-board.other', modules)).toBeNull();
+    expect(blockEntry('lap-board/board.laps')?.source).toEqual(source);
+    expect(pluginBlockModule('lap-board/board.laps', modules)).toBe(modules.block(source));
+    expect(pluginBlockModule('lap-board/board.other', modules)).toBeNull();
     expect(pluginBlockModule('clock', modules)).toBeNull();
   });
 });

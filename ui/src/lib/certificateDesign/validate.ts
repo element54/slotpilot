@@ -14,7 +14,7 @@ import {
   isFamily,
   isKnownFamily,
   manifestProblems,
-  themeProblems,
+  themePart,
   type ThemeProblem,
 } from '../appearance/validate';
 
@@ -299,11 +299,11 @@ export function certificateProblems(design: unknown, at = 'certificate'): ThemeP
   return problems.list;
 }
 
-/** What is wrong with the manifest of a package of either kind this
- * version loads: a theme or a certificate design. */
+/** What is wrong with the manifest of a package of themes and
+ * certificate designs. */
 export function extensionProblems(manifest: unknown): ThemeProblem[] {
   return manifestProblems(manifest, {
-    theme: themeProblems,
-    certificate: (design) => certificateProblems(design),
+    themes: themePart,
+    certificates: (design, at) => certificateProblems(design, at),
   });
 }

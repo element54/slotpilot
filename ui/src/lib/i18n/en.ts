@@ -3184,10 +3184,12 @@ const en: Record<keyof typeof de, Message> = {
     'A package with this id is there already. Replace it, or delete it first.',
   'api_error.extension_invalid': 'The package breaks a rule of the package format.',
   'api_error.extension_kind_unsupported':
-    'This version of SlotPilot does not know packages of this kind; only themes, layouts, certificate designs and plugins.',
+    'This version of SlotPilot does not know parts of this kind; only themes, layouts, certificate designs and plugins.',
   'api_error.unknown_extension': 'This package does not exist (any more).',
   'api_error.extension_not_switchable':
-    'Only layouts can be switched off and on, not themes or certificate designs.',
+    'Only layouts and plugins can be switched off and on, not themes or certificate designs; only a package with plugins has plugins to approve.',
+  'api_error.extension_read_only':
+    'This part belongs to an uploaded package and cannot be changed. Copy it to change it.',
   'api_error.builtin_theme':
     'Built-in themes can be neither changed nor deleted. Copy one to change it.',
   'api_error.unknown_theme': 'This theme does not exist (any more).',

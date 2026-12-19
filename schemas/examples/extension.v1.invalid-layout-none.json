@@ -1,8 +1,10 @@
 {
   "format": "slotpilot.extension",
   "api": 1,
-  "kind": "layout",
   "id": "broken-layout",
   "name": "Broken layout",
-  "version": "1"
+  "version": "1",
+  "layouts": [
+    { "id": "layout", "name": "Broken layout" }
+  ]
 }

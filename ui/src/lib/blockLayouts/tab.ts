@@ -21,8 +21,8 @@ export interface ListedLayout extends LayoutSummary {
   layout: LayoutFile | null;
 }
 
-/** The layouts of one's own (`GET /api/layouts`), each usable one with its
- * layout (`GET /api/layouts/{id}`); one that cannot be read (deleted
+/** The layouts of the packages (`GET /api/layouts`), each usable one with
+ * its layout (`GET /api/layouts/{package}/{part}`); one that cannot be read (deleted
  * meanwhile, or of a form this UI does not know) has none. */
 export async function loadLayouts(api: Pick<Api, 'layouts' | 'layout'>): Promise<ListedLayout[]> {
   const layouts = await api.layouts();
@@ -47,10 +47,12 @@ export const mayMakeAt = (width: number) => canEditAt(width);
 export type LayoutAction = 'preview' | 'edit' | 'copy' | 'export' | 'delete';
 
 /** The actions of the row of `layout` on a screen `width` CSS pixels wide,
- * in the order of the buttons; `edit` only where the page has an editor.
- * A layout with a problem can be neither shown, edited nor copied. */
+ * in the order of the buttons; `edit` only where the page has an editor
+ * and for a layout of a package made with it (one of an uploaded package
+ * is copied). A layout with a problem can be neither shown, edited nor
+ * copied. */
 export function layoutActions(
-  layout: Pick<ListedLayout, 'problem' | 'layout'>,
+  layout: Pick<ListedLayout, 'problem' | 'layout' | 'own'>,
   width: number,
   editor: boolean,
 ): LayoutAction[] {
@@ -58,7 +60,7 @@ export function layoutActions(
   const wide = canEditAt(width);
   const actions: LayoutAction[] = [];
   if (usable) actions.push('preview');
-  if (usable && wide && editor) actions.push('edit');
+  if (usable && wide && editor && layout.own) actions.push('edit');
   if (usable && wide) actions.push('copy');
   actions.push('export');
   if (wide) actions.push('delete');

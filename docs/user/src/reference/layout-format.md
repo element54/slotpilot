@@ -1,6 +1,6 @@
 # Layout format
 
-A layout is an extension package of the kind `layout`: a folder with a manifest, `extension.json`, and the images it names. It describes a race view of your own: blocks, small views such as the clock, the standings or the lane cards, placed on a grid. A layout can have three variants, for wide screens, for tall ones and for phones. The editor on the **Layouts** tab writes all of this for you (see [Own race views](../race-control/own-layouts.md)); this page describes what the manifest may hold, so that you can write a layout by hand or check one you were given.
+A layout is a part of an extension package: a folder with a manifest, `extension.json`, and the images it names; one package may hold several layouts, and themes, certificate designs and plugins beside them. It describes a race view of your own: blocks, small views such as the clock, the standings or the lane cards, placed on a grid. A layout can have three variants, for wide screens, for tall ones and for phones. The editor on the **Layouts** tab writes all of this for you (see [Own race views](../race-control/own-layouts.md)); this page describes what the manifest may hold, so that you can write a layout by hand or check one you were given.
 
 A layout is put on an installation the same way as a theme: uploaded as a ZIP file on the **Extensions** page, or its folder copied into `extensions` in the data folder (see [Themes and extensions](../operations/themes-and-extensions.md)). SlotPilot lists layouts on the **Layouts** tab of the extensions page ([Layouts](../operations/themes-and-extensions.md#layouts)) and shows each that is switched on as a race view. Other programs can read, make, change and switch layouts over the [API](api.md).
 
@@ -15,8 +15,8 @@ club-tv/
     └── sponsor.png
 ```
 
-- The folder's name is the layout's `id`.
-- Besides `extension.json` a layout may hold images (`.png`, `.jpg`, `.jpeg`, `.webp`, `.svg`), fonts (`.woff2`, `.woff`, `.ttf`, `.otf`) and texts (`LICENSE…`, `.txt`, `.md`), with extensions in lower case. Any other file, such as `.js`, `.html` or `.css`, keeps the whole layout from loading.
+- The folder's name is the package's `id`.
+- Besides `extension.json` a package may hold images (`.png`, `.jpg`, `.jpeg`, `.webp`, `.svg`), fonts (`.woff2`, `.woff`, `.ttf`, `.otf`) and texts (`LICENSE…`, `.txt`, `.md`), with extensions in lower case; code only if it holds a plugin. Any other file, such as `.js`, `.html` or `.css` in a package without a plugin, keeps the whole package from loading.
 - Names of files and folders use only `A-Z a-z 0-9 . _ -` and do not start with a dot; a path has at most 4 parts and 120 characters.
 - An image may have at most 10 MiB and 8192 pixels a side; all files together 50 MiB, at most 200 of them.
 
@@ -28,13 +28,14 @@ These are the same rules as for a theme ([Theme format](theme-format.md#the-fold
 {
   "format": "slotpilot.extension",
   "api": 1,
-  "kind": "layout",
   "id": "club-tv",
   "name": "Club TV",
   "version": "1.0.0",
   "author": "The club",
   "license": "CC-BY-4.0",
-  "layout": {
+  "layouts": [{
+    "id": "tv",
+    "name": "Club TV",
     "variants": {
       "wide": {
         "columns": 12, "rows": 12, "fit_rows": [0, 11], "padding": [32, 40], "gap": 24,
@@ -42,7 +43,7 @@ These are the same rules as for a theme ([Theme format](theme-format.md#the-fold
           { "block": "header", "x": 0, "y": 0, "w": 12, "h": 1, "settings": { "weather": true } },
           { "block": "lane-cards", "x": 0, "y": 1, "w": 12, "h": 10 },
           { "block": "image", "x": 9, "y": 11, "w": 3, "h": 1, "image": "images/sponsor.png", "settings": { "fit": "contain" } },
-          { "block": "3d-board.wind", "x": 0, "y": 11, "w": 9, "h": 1 }
+          { "block": "3d-board/board.wind", "x": 0, "y": 11, "w": 9, "h": 1 }
         ]
       },
       "tall": {
@@ -61,29 +62,25 @@ These are the same rules as for a theme ([Theme format](theme-format.md#the-fold
         ]
       }
     }
-  }
+  }]
 }
 ```
 
 | Field | What it holds |
 |---|---|
-| `format` | always `slotpilot.extension` |
-| `api` | the version of the format, `1`; a layout for a newer version does not load |
-| `kind` | `layout` |
-| `id` | 1 to 40 of `a-z 0-9 -`, not starting with `-`, equal to the folder's name. Not one of the ids a theme may not have either: `standard`, `new`, `copy`, `light`, `dark`, the old name of a race view (`tv`, `tower`, `cockpit`, …; see [Theme format](theme-format.md#the-manifest)), nor starting with `slotpilot-` |
-| `name` | 1 to 60 characters, shown in lists |
-| `version` | up to 40 of `A-Z a-z 0-9 . + -`, starting with a letter or digit, e.g. `1.0.0` |
-| `author`, `license` | optional texts, up to 100 characters each |
-| `description` | an optional text, up to 500 characters |
-| `layout` | the layout (below) |
+| `format`, `api`, `id`, `name`, `version`, `author`, `license`, `description` | the package, as for every package ([Theme format](theme-format.md#the-manifest)) |
+| `layouts` | the layouts of the package, each with its `id` (given once in the package) and `name` beside its `variants` (below) |
+| `themes`, `certificates`, `plugins` | other parts of the package, if any |
 
-Nothing else may stand in the manifest, in `layout`, in a variant or in a block; a layout has no `theme`.
+A layout is known as `<package id>/<layout id>`, the one above as `club-tv/tv`: so it is named in links (`/view/club-tv/tv`), presets and the API. A layout made with the editor is a package of its own with that one layout, its id `layout` (`club-tv/layout`).
+
+Nothing else may stand in the manifest, in a layout, in a variant or in a block.
 
 The machine-readable description is the JSON schema [`slotpilot.extension.v1.schema.json`](https://github.com/element54/slotpilot/blob/main/schemas/slotpilot.extension.v1.schema.json), with examples beside it: `extension.v1.layout.json` has every variant, and `extension.v1.layout-starter.json` is the layout a new one starts with (the logo, the clock, the lane cards and the standings).
 
 ## Variants
 
-`layout` holds `variants`, each a grid with its blocks:
+A layout holds `variants`, each a grid with its blocks:
 
 | Variant | Drawn on | Made for (design pixels) |
 |---|---|---|
@@ -117,7 +114,7 @@ Each block covers a rectangle of cells:
 
 Blocks may overlap: a later block is drawn over an earlier one.
 
-The type of a block is either one that comes with SlotPilot, a name of `a-z 0-9 -` starting with a letter (such as `clock`, `standings`, `lane-cards`), or one of a plugin, the plugin's id, a dot and the block's name (such as `3d-board.wind`). A block SlotPilot does not know, for example one of a plugin that is not installed or switched off, leaves its cells empty; that is no error, and the layout loads.
+The type of a block is either one that comes with SlotPilot, a name of `a-z 0-9 -` starting with a letter (such as `clock`, `standings`, `lane-cards`), or one of a plugin, the plugin's id (`<package id>/<plugin id>`), a dot and the block's name (such as `3d-board/board.wind`). A block SlotPilot does not know, for example one of a plugin that is not installed or switched off, leaves its cells empty; that is no error, and the layout loads.
 
 The blocks that come with SlotPilot, and the settings each takes, are listed in [Own race views](../race-control/own-layouts.md#the-blocks).
 
@@ -129,6 +126,6 @@ SlotPilot checks a layout whenever it reads it. A layout that breaks a rule is n
 
 - `unknown_value`: a key the format does not know, in the layout, a variant or a block, also a variant of another name or an `image` on a block other than `image` and `logo`;
 - `bad_value`: `variants` or `wide` missing; a number that is not a whole number of its range; a row or column of `fit_rows` or `fit_columns` that is not on the grid or named twice; `padding` that is not two numbers; too many blocks; a type of block of another form; a block that reaches past the edge of the grid (told at `x` or `y`); settings of another form or too many;
-- `bad_manifest`: no `layout`, or one that is not an object;
+- `bad_manifest`: a layout that is not an object, or without its `id` or `name`;
 - `missing_file`: an image the layout names that is not in the package; `wrong_file_kind`: a file that is no image; `type_mismatch`: a file whose content does not fit its extension;
 - `reserved_id`: an id that belongs to SlotPilot, such as `tv` or one starting with `slotpilot-`.

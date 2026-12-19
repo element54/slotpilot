@@ -99,7 +99,7 @@ A layout that is on is a race view like the others:
 
 - On **Public** → **Set up a display**, its tile is in the group **Own layouts**, with a sketch of where its blocks lie. Choose its lanes and settings, then open it, copy its link or show its QR code (see [Setting up a display](race-views.md#setting-up-a-display)).
 - The menu's **Displays** section lists it once it is saved as a preset with **Show in menu** ticked.
-- Its link names its id, such as `/view/club-night`.
+- Its link names its id, its package and itself, such as `/view/club-night/layout` for a layout made here.
 - Save it as a **preset**, like any setup of a display (see [Presets](race-views.md#presets)).
 - The **slide show** shows between races over a layout too, if the display has **Slide show while idle** on (see [Slide show](slide-show.md)).
 - The arrow keys and swipes step through it as through the other designs.

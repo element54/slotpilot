@@ -84,7 +84,8 @@ describe('parseRoute', () => {
     expect(parseRoute('/', '')).toEqual({ page: 'control' });
     expect(parseRoute('/results', '?foo=1')).toEqual({ page: 'control' });
     expect(parseRoute('/', '?view=tv')).toEqual({ page: 'control' });
-    expect(parseRoute('/view/tv/more', '')).toEqual({ page: 'control' });
+    // A view's id is one part of the path, or two for a view of a package.
+    expect(parseRoute('/view/club/tv/more', '')).toEqual({ page: 'control' });
   });
 
   it('opens the page that builds links, also for an unknown design', () => {
@@ -125,6 +126,15 @@ describe('parseRoute', () => {
     const route = parseRoute('/view/tv', '?theme=dark');
     expect(route.page === 'view' && route.settings.mode).toBeNull();
     expect(route.page === 'view' && route.settings.theme).toBe('dark');
+  });
+
+  it('takes a theme of a package by its id, `<package>/<part>`', () => {
+    const route = parseRoute('/view/tv', '?theme=club%2Fcolours');
+    expect(route.page === 'view' && route.settings.theme).toBe('club/colours');
+    for (const theme of ['club/', 'a/b/c', 'Club/x']) {
+      const other = parseRoute('/view/tv', `?theme=${encodeURIComponent(theme)}`);
+      expect(other.page === 'view' && other.settings.theme, theme).toBeNull();
+    }
   });
 
   it('chooses the standard as a theme by its id', () => {
@@ -839,7 +849,10 @@ describe('the older names of the views', () => {
         settings: { design: null, lanes: [1] },
       });
     }
-    expect(parseRoute('/view/slotpilot-tv/more', '')).toEqual({ page: 'control' });
+    // Two parts name a view of a package; SlotPilot's ids are no package's.
+    expect(parseRoute('/view/slotpilot-tv/more', '').page).toBe('chooser');
+    expect(parseRoute('/view/tv/more', '').page).toBe('chooser');
+    expect(parseRoute('/view/slotpilot-tv/more/x', '')).toEqual({ page: 'control' });
   });
 
   it('rewrite the address of an old link to the id, keeping its query as it is', () => {
@@ -869,12 +882,23 @@ describe('the older names of the views', () => {
       '/view/nonsense',
       '/view/%74v',
       '/view/tv/more',
+      '/view/club/tv/more',
       '/preset/tv',
       '/signup',
       '/',
       '/results',
     ]) {
       expect(canonicalViewAddress(path, '?lanes=2')).toBeNull();
+    }
+  });
+
+  it('leave the address of a view of a package as it is, by its two parts', () => {
+    for (const path of ['/view/club/tv', '/view/lap-board/board.split']) {
+      expect(canonicalViewAddress(path, '?lanes=2')).toBeNull();
+      expect(parseRoute(path, '?lanes=2')).toMatchObject({
+        page: 'view',
+        settings: { design: path.slice('/view/'.length), pending: true },
+      });
     }
   });
 
@@ -977,10 +1001,10 @@ describe('views of packages, named before the page has them', () => {
   const raw = { size: 'big', shown: 'on', empty: '' };
 
   it('keeps the id and the own settings of a link as they came, pending', () => {
-    expect(parseRoute('/view/club-tv', query)).toEqual({
+    expect(parseRoute('/view/club/tv', query)).toEqual({
       page: 'view',
       settings: {
-        design: 'club-tv',
+        design: 'club/tv',
         lanes: [1],
         mode: 'dark',
         theme: null,
@@ -990,29 +1014,35 @@ describe('views of packages, named before the page has them', () => {
         pending: true,
       },
     });
-    expect(parseRoute('/view/9-board', '?replay=4&preview=1')).toMatchObject({
+    expect(parseRoute('/view/9/board', '?replay=4&preview=1')).toMatchObject({
       page: 'view',
       replay: 4,
       preview: true,
-      settings: { design: '9-board', pending: true },
+      settings: { design: '9/board', pending: true },
     });
     // A plugin's view with a name of its own.
-    expect(parseRoute('/view/lap-board.split', query)).toMatchObject({
+    expect(parseRoute('/view/lap-board/board.split', query)).toMatchObject({
       page: 'view',
-      settings: { design: 'lap-board.split', options: raw, pending: true },
+      settings: { design: 'lap-board/board.split', options: raw, pending: true },
     });
   });
 
   it('opens the chooser at once for a name no package can have', () => {
     const names = [
       'Club',
+      'club',
       'slotpilot-neon',
       'new',
       '-x',
       'board.',
-      'slotpilot-x.y',
-      'a.b.c',
-      'a.B',
+      'club/tv.',
+      'club/Tv',
+      'slotpilot-x/y',
+      'new/tv',
+      'club/-tv',
+      'a/b.c.d',
+      'a/b.C',
+      'club.tv',
     ];
     for (const path of names.map((name) => `/view/${name}`)) {
       expect(parseRoute(path, '').page).toBe('chooser');
@@ -1020,32 +1050,32 @@ describe('views of packages, named before the page has them', () => {
   });
 
   it('writes a pending link and preset back as they came, and reads them again', () => {
-    const route = parseRoute('/view/club-tv', query);
+    const route = parseRoute('/view/club/tv', query);
     const settings = route.page === 'view' ? route.settings : null;
     const url = new URL(viewUrl(settings!), 'http://track');
-    expect(url.pathname).toBe('/view/club-tv');
+    expect(url.pathname).toBe('/view/club/tv');
     expect(parseRoute(url.pathname, url.search)).toEqual(route);
     const stored = JSON.parse(JSON.stringify(presetSettings(settings!)));
-    expect(stored).toMatchObject({ design: 'club-tv', options: raw });
+    expect(stored).toMatchObject({ design: 'club/tv', options: raw });
     expect(viewFromPreset(stored)).toEqual(settings);
   });
 
   it('opens the layout once the page has it, with the own settings of the link', () => {
-    const route = parseRoute('/view/club-tv', query);
-    loaded('club-tv');
+    const route = parseRoute('/view/club/tv', query);
+    loaded('club/tv');
     expect(resolveRoute(route)).toEqual({
       page: 'view',
       settings: { ...(route.page === 'view' ? route.settings : {}), pending: false },
     });
     // Known from the start, it is not pending at all.
-    expect(parseRoute('/view/club-tv', query)).toMatchObject({
-      settings: { design: 'club-tv', pending: false },
+    expect(parseRoute('/view/club/tv', query)).toMatchObject({
+      settings: { design: 'club/tv', pending: false },
     });
   });
 
   it('opens the chooser with the rest of the link for a layout no package has', () => {
-    const route = parseRoute('/view/club-tv', '?lanes=2&lang=en');
-    loaded('board');
+    const route = parseRoute('/view/club/tv', '?lanes=2&lang=en');
+    loaded('club/board');
     expect(resolveRoute(route)).toEqual(parseRoute('/view', '?lanes=2&lang=en'));
     expect(
       resolvePending(route.page === 'view' ? route.settings : viewFromPreset({}), 'chooser'),
@@ -1053,9 +1083,9 @@ describe('views of packages, named before the page has them', () => {
   });
 
   it('shows the layout of a preset once the page has it, else the first view', () => {
-    const pending = viewFromPreset({ design: 'club-tv', mode: 'dark', options: { size: 'big' } });
-    expect(pending).toMatchObject({ design: 'club-tv', pending: true, options: { size: 'big' } });
-    loaded('club-tv');
+    const pending = viewFromPreset({ design: 'club/tv', mode: 'dark', options: { size: 'big' } });
+    expect(pending).toMatchObject({ design: 'club/tv', pending: true, options: { size: 'big' } });
+    loaded('club/tv');
     expect(resolvePending(pending, 'first')).toEqual({ ...pending, pending: false });
     loaded();
     expect(resolvePending(pending, 'first')).toEqual({
@@ -1066,8 +1096,8 @@ describe('views of packages, named before the page has them', () => {
   });
 
   it('takes a layout switched off as one no package has', () => {
-    const route = parseRoute('/view/club-tv', '');
-    loaded('club-tv');
+    const route = parseRoute('/view/club/tv', '');
+    loaded('club/tv');
     // Switched off, the views of packages come without it.
     loaded();
     expect(resolveRoute(route).page).toBe('chooser');

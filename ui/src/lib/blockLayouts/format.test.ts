@@ -25,7 +25,7 @@ const starterFile = JSON.parse(
     new URL('../../../../schemas/examples/extension.v1.layout-starter.json', import.meta.url),
     'utf8',
   ),
-) as { layout: unknown };
+) as { layouts: Record<string, unknown>[] };
 
 /** The value of the Rust constant `name`. */
 function constant(name: string): string {
@@ -60,7 +60,8 @@ describe('the format of layouts', () => {
 
 describe('the starter layout', () => {
   it('is the example file the service reads too', () => {
-    expect(starterLayout()).toEqual(starterFile.layout);
+    const { id: _id, name: _name, ...layout } = starterFile.layouts[0]!;
+    expect(starterLayout()).toEqual(layout);
     expect(rust).toContain('extension.v1.layout-starter.json');
   });
 

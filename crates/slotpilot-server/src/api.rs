@@ -570,20 +570,24 @@ error_codes! {
     /// says which, `file` the file of the package and `field` the value of
     /// the manifest, where known.
     ExtensionInvalid = (BAD_REQUEST, "Invalid extension"),
-    /// An extension package of a kind this version of SlotPilot does not
-    /// know, e.g. one added by a later version.
+    /// An extension package with parts of a kind this version of
+    /// SlotPilot does not know, e.g. one added by a later version.
     ExtensionKindUnsupported = (BAD_REQUEST, "Extension kind unsupported"),
     /// No extension package with that id in the data folder.
     UnknownExtension = (NOT_FOUND, "Unknown extension"),
-    /// The extension package cannot be switched off and on: only layouts
-    /// and plugins can, not themes or certificate designs, nor a package
-    /// whose kind cannot be read.
+    /// The part of the extension package cannot be switched off and on:
+    /// only layouts and plugins can, not themes or certificate designs; or
+    /// the package has no plugins to approve.
     ExtensionNotSwitchable = (CONFLICT, "Extension not switchable"),
+    /// The theme, layout or certificate design belongs to an uploaded
+    /// package, not to one made with the editor: it can be copied, not
+    /// changed.
+    ExtensionReadOnly = (CONFLICT, "Extension read-only"),
     /// The standard theme and the themes built into SlotPilot can be
     /// neither changed nor deleted; copy one to change it.
     BuiltinTheme = (CONFLICT, "Built-in theme"),
     /// No theme with that id: neither the standard, nor one built into
-    /// SlotPilot, nor an extension package of the kind `theme`.
+    /// SlotPilot, nor a theme `<package>/<part>` of an extension package.
     UnknownTheme = (NOT_FOUND, "Unknown theme"),
     /// The theme has a problem and cannot be used; `reason` says which,
     /// as the list of extensions does.
@@ -592,9 +596,9 @@ error_codes! {
     /// `field` names it (`dark.accent`, `name`, `logo.light`) and `reason`
     /// says why, as for `extension_invalid`.
     ThemeInvalid = (BAD_REQUEST, "Invalid theme"),
-    /// No certificate design of one's own with that id: no extension
-    /// package of the kind `certificate` (the designs built into the UI
-    /// are no packages).
+    /// No certificate design with that id: no design `<package>/<part>` of
+    /// an extension package (the designs built into the UI are no
+    /// packages).
     UnknownCertificateDesign = (NOT_FOUND, "Unknown certificate design"),
     /// The certificate design has a problem and can be neither chosen nor
     /// printed; `reason` says which, as the list of extensions does.
@@ -604,8 +608,9 @@ error_codes! {
     /// `name`), `file` the file, and `reason` says why, as for
     /// `extension_invalid`.
     CertificateDesignInvalid = (BAD_REQUEST, "Invalid certificate design"),
-    /// No layout with that id: no extension package of the kind `layout`
-    /// (the race views built into SlotPilot are no packages).
+    /// No layout with that id: no layout `<package>/<part>` of an
+    /// extension package (the race views built into SlotPilot are no
+    /// packages).
     UnknownLayout = (NOT_FOUND, "Unknown layout"),
     /// The layout has a problem and can be neither shown, changed nor
     /// copied; `reason` says which, as the list of extensions does.
@@ -615,7 +620,8 @@ error_codes! {
     /// `name`), `file` the file, and `reason` says why, as for
     /// `extension_invalid`.
     LayoutInvalid = (BAD_REQUEST, "Invalid layout"),
-    /// No plugin with that id: no extension package of the kind `plugin`.
+    /// No plugin with that id: no plugin `<package>/<part>` of an
+    /// extension package.
     UnknownPlugin = (NOT_FOUND, "Unknown plugin"),
     /// The plugin has a problem, so its settings cannot be changed;
     /// `reason` says which, as the list of extensions does.

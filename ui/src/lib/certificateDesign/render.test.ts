@@ -38,14 +38,16 @@ const manifest = JSON.parse(
     new URL('../../../../schemas/examples/extension.v1.certificate.json', import.meta.url),
     'utf8',
   ),
-) as { certificate: CertificateDesignDetail['design'] };
+) as { certificates: ({ id: string; name: string } & CertificateDesignDetail['design'])[] };
+const { id: _id, name: _name, ...design } = manifest.certificates[0]!;
 
 const url = (path: string) => `/api/extensions/club-frame/files/${path}?v=0123456789abcdef`;
 const detail: CertificateDesignDetail = {
-  id: 'club-frame',
+  id: 'club-frame/certificate',
   name: 'Club frame',
   version: '1.0.0',
-  design: manifest.certificate,
+  own: false,
+  design,
   files: Object.fromEntries(
     ['images/frame.svg', 'images/club.svg', 'fonts/club-serif.woff2', 'images/sponsor.png'].map(
       (path) => [path, url(path)],
@@ -274,10 +276,12 @@ describe('the values block', () => {
 
 describe('fonts', () => {
   it('gives fonts of its own names of their own, before bundled ones of the same name', () => {
-    expect(ownFamilyName('club-frame', 0)).toBe('slotpilot-certificate-club-frame-0');
+    expect(ownFamilyName('club-frame/certificate', 0)).toBe(
+      'slotpilot-certificate-club-frame_certificate-0',
+    );
     const club = { family: 'Club Serif', weight: 700, style: 'normal' as const };
     expect(fontStack(club, detail)).toBe(
-      '"slotpilot-certificate-club-frame-0", system-ui, sans-serif',
+      '"slotpilot-certificate-club-frame_certificate-0", system-ui, sans-serif',
     );
     const inter = { family: 'Inter', weight: 400, style: 'normal' as const };
     expect(fontStack(inter, detail)).toBe('"Inter", system-ui, sans-serif');
@@ -290,7 +294,7 @@ describe('fonts', () => {
       },
     };
     expect(fontStack(inter, ownInter)).toBe(
-      '"slotpilot-certificate-club-frame-1", system-ui, sans-serif',
+      '"slotpilot-certificate-club-frame_certificate-1", system-ui, sans-serif',
     );
     // Anything else (a draft against the rules) as the default.
     expect(fontStack({ ...inter, family: 'Arial' }, detail)).toBe('"Inter", system-ui, sans-serif');
@@ -300,11 +304,13 @@ describe('fonts', () => {
   it("names a draft's fonts apart from saved designs", () => {
     expect(ownFamilyName('', 2)).toBe('slotpilot-certificate-draft-2');
     expect(ownFamilyName('Bad Id"', 0)).toBe('slotpilot-certificate-draft-0');
+    // The `/` of a part's id is a `_`, which no id has: never two alike.
+    expect(ownFamilyName('a-b/c', 0)).not.toBe(ownFamilyName('a/b-c', 0));
   });
 
   it('declares its own fonts from allowed addresses only', () => {
     const css = designFontCss(detail, origin);
-    expect(css).toContain('font-family: "slotpilot-certificate-club-frame-0";');
+    expect(css).toContain('font-family: "slotpilot-certificate-club-frame_certificate-0";');
     expect(css).toContain(`src: url("${url('fonts/club-serif.woff2')}") format("woff2");`);
     expect(css).toContain('font-weight: 400 700;');
     expect(css).toContain('font-style: normal;');
@@ -312,7 +318,9 @@ describe('fonts', () => {
       ...detail,
       files: { ...detail.files, 'fonts/club-serif.woff2': 'https://example.com/f.woff2' },
     };
-    expect(designFontCss(elsewhere, origin)).not.toContain('slotpilot-certificate-club-frame-0');
+    expect(designFontCss(elsewhere, origin)).not.toContain(
+      'slotpilot-certificate-club-frame_certificate-0',
+    );
     expect(designFontCss(elsewhere, origin)).not.toContain('example.com');
     const blob = `blob:${origin}/0a1b`;
     const draft = { ...detail, files: { ...detail.files, 'fonts/club-serif.woff2': blob } };
@@ -333,7 +341,7 @@ describe('fonts', () => {
       },
     };
     const css = designFontCss(odd, origin);
-    expect(css).toContain('slotpilot-certificate-club-frame-0');
+    expect(css).toContain('slotpilot-certificate-club-frame_certificate-0');
     expect(css).not.toContain('font-weight');
     expect(css).not.toContain('font-style');
   });
@@ -371,7 +379,7 @@ describe('styles', () => {
       align: 'left',
     });
     expect(textStyle(field, detail)).toBe(
-      'font-family: "slotpilot-certificate-club-frame-0", system-ui, sans-serif; ' +
+      'font-family: "slotpilot-certificate-club-frame_certificate-0", system-ui, sans-serif; ' +
         'font-weight: 700; font-style: italic; font-size: 36pt; color: #1f2937; text-align: left;',
     );
   });

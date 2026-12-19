@@ -1,86 +1,130 @@
 {
   "format": "slotpilot.extension",
   "api": 1,
-  "kind": "certificate",
   "id": "club-frame",
   "name": "Club frame",
   "version": "1.0.0",
   "author": "The club",
   "description": "The club's certificate: landscape, in a frame, with its own font, logo and a sponsor.",
   "license": "CC-BY-4.0",
-  "certificate": {
-    "page": "landscape",
-    "paper": "#fffdf5",
-    "background": { "file": "images/frame.svg" },
-    "logo": "images/club.svg",
-    "fonts": [
-      {
-        "family": "Club Serif",
-        "files": [{ "file": "fonts/club-serif.woff2", "weight": "400 700", "style": "normal" }]
-      }
-    ],
-    "fields": [
-      {
-        "kind": "text",
-        "text": "Certificate",
-        "x": 20,
-        "y": 18,
-        "width": 257,
-        "height": 24,
-        "font": { "family": "Club Serif", "weight": 700 },
-        "size": 44,
-        "min_size": 28,
-        "color": "#1f2937",
-        "align": "center"
-      },
-      { "kind": "run", "x": 20, "y": 43, "width": 257, "height": 8, "size": 12, "color": "#4b5563" },
-      { "kind": "driver_photo", "x": 20, "y": 52, "width": 30, "height": 30, "fit": "cover" },
-      {
-        "kind": "place",
-        "x": 118.5,
-        "y": 52,
-        "width": 60,
-        "height": 28,
-        "font": { "family": "Club Serif", "weight": 700 },
-        "size": 60
-      },
-      { "kind": "car_image", "x": 247, "y": 52, "width": 30, "height": 30 },
-      { "kind": "name", "x": 30, "y": 82, "width": 237, "height": 18, "size": 36, "min_size": 18 },
-      { "kind": "drivers", "x": 30, "y": 100, "width": 237, "height": 8, "size": 12 },
-      {
-        "kind": "car",
-        "x": 30,
-        "y": 109,
-        "width": 237,
-        "height": 8,
-        "font": { "family": "Inter", "style": "italic" },
-        "size": 12
-      },
-      {
-        "kind": "values",
-        "x": 40,
-        "y": 122,
-        "width": 217,
-        "height": 22,
-        "size": 16,
-        "layout": "row",
-        "label_size": 9,
-        "label_color": "#6b7280"
-      },
-      { "kind": "event", "x": 20, "y": 150, "width": 257, "height": 10, "size": 14.5 },
-      { "kind": "location", "x": 20, "y": 162, "width": 120, "height": 8, "size": 11, "align": "left" },
-      { "kind": "date", "x": 157, "y": 162, "width": 120, "height": 8, "size": 11, "align": "right" },
-      { "kind": "logo", "x": 20, "y": 172, "width": 40, "height": 30, "fit": "contain" },
-      { "kind": "image", "file": "images/sponsor.png", "x": 120, "y": 172, "width": 50, "height": 25 },
-      {
-        "kind": "signature",
-        "x": 197,
-        "y": 178,
-        "width": 80,
-        "height": 14,
-        "size": 10,
-        "line_color": "#1f2937"
-      }
-    ]
-  }
+  "certificates": [
+    {
+      "id": "certificate",
+      "name": "Club frame",
+      "page": "landscape",
+      "paper": "#fffdf5",
+      "background": { "file": "images/frame.svg" },
+      "logo": "images/club.svg",
+      "fonts": [
+        {
+          "family": "Club Serif",
+          "files": [
+            { "file": "fonts/club-serif.woff2", "weight": "400 700", "style": "normal" }
+          ]
+        }
+      ],
+      "fields": [
+        {
+          "kind": "text",
+          "text": "Certificate",
+          "x": 20,
+          "y": 18,
+          "width": 257,
+          "height": 24,
+          "font": { "family": "Club Serif", "weight": 700 },
+          "size": 44,
+          "min_size": 28,
+          "color": "#1f2937",
+          "align": "center"
+        },
+        {
+          "kind": "run",
+          "x": 20,
+          "y": 43,
+          "width": 257,
+          "height": 8,
+          "size": 12,
+          "color": "#4b5563"
+        },
+        { "kind": "driver_photo", "x": 20, "y": 52, "width": 30, "height": 30, "fit": "cover" },
+        {
+          "kind": "place",
+          "x": 118.5,
+          "y": 52,
+          "width": 60,
+          "height": 28,
+          "font": { "family": "Club Serif", "weight": 700 },
+          "size": 60
+        },
+        { "kind": "car_image", "x": 247, "y": 52, "width": 30, "height": 30 },
+        {
+          "kind": "name",
+          "x": 30,
+          "y": 82,
+          "width": 237,
+          "height": 18,
+          "size": 36,
+          "min_size": 18
+        },
+        { "kind": "drivers", "x": 30, "y": 100, "width": 237, "height": 8, "size": 12 },
+        {
+          "kind": "car",
+          "x": 30,
+          "y": 109,
+          "width": 237,
+          "height": 8,
+          "font": { "family": "Inter", "style": "italic" },
+          "size": 12
+        },
+        {
+          "kind": "values",
+          "x": 40,
+          "y": 122,
+          "width": 217,
+          "height": 22,
+          "size": 16,
+          "layout": "row",
+          "label_size": 9,
+          "label_color": "#6b7280"
+        },
+        { "kind": "event", "x": 20, "y": 150, "width": 257, "height": 10, "size": 14.5 },
+        {
+          "kind": "location",
+          "x": 20,
+          "y": 162,
+          "width": 120,
+          "height": 8,
+          "size": 11,
+          "align": "left"
+        },
+        {
+          "kind": "date",
+          "x": 157,
+          "y": 162,
+          "width": 120,
+          "height": 8,
+          "size": 11,
+          "align": "right"
+        },
+        { "kind": "logo", "x": 20, "y": 172, "width": 40, "height": 30, "fit": "contain" },
+        {
+          "kind": "image",
+          "file": "images/sponsor.png",
+          "x": 120,
+          "y": 172,
+          "width": 50,
+          "height": 25
+        },
+        {
+          "kind": "signature",
+          "x": 197,
+          "y": 178,
+          "width": 80,
+          "height": 14,
+          "size": 10,
+          "line_color": "#1f2937"
+        }
+      ]
+    }
+  ]
 }

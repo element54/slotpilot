@@ -1,6 +1,6 @@
 # Certificate format
 
-A certificate design is an extension package of the kind `certificate`: a folder with a manifest, `extension.json`, and the images and fonts it names. It describes one A4 page, upright or across, with a background and fields placed on it: texts such as the place, the name and the values of the run, and images such as the logo or a driver's photo. This page describes what the manifest may hold, so that you can write a design by hand or check one you were given.
+A certificate design is a part of an extension package: a folder with a manifest, `extension.json`, and the images and fonts it names; one package may hold several designs, and themes, layouts and plugins beside them. It describes one A4 page, upright or across, with a background and fields placed on it: texts such as the place, the name and the values of the run, and images such as the logo or a driver's photo. This page describes what the manifest may hold, so that you can write a design by hand or check one you were given.
 
 A design is put on an installation the same way as a theme: uploaded as a ZIP file on the **Extensions** page, or its folder copied into `extensions` in the data folder (see [Certificate designs](../operations/certificate-designs.md)).
 
@@ -18,8 +18,8 @@ club-frame/
     └── sponsor.png
 ```
 
-- The folder's name is the design's `id`.
-- Besides `extension.json` a design may hold fonts (`.woff2`, `.woff`, `.ttf`, `.otf`), images (`.png`, `.jpg`, `.jpeg`, `.webp`, `.svg`) and texts (`LICENSE…`, `.txt`, `.md`), with extensions in lower case. Any other file, such as `.js`, `.html` or `.css`, keeps the whole design from loading.
+- The folder's name is the package's `id`.
+- Besides `extension.json` a package may hold fonts (`.woff2`, `.woff`, `.ttf`, `.otf`), images (`.png`, `.jpg`, `.jpeg`, `.webp`, `.svg`) and texts (`LICENSE…`, `.txt`, `.md`), with extensions in lower case; code only if it holds a plugin. Any other file, such as `.js`, `.html` or `.css` in a package without a plugin, keeps the whole package from loading.
 - Names of files and folders use only `A-Z a-z 0-9 . _ -` and do not start with a dot; a path has at most 4 parts and 120 characters.
 - A font may have at most 5 MiB, an image 10 MiB and 8192 pixels a side, a text 1 MiB; all files together 50 MiB, at most 200 of them.
 
@@ -31,13 +31,14 @@ These are the same rules as for a theme ([Theme format](theme-format.md#the-fold
 {
   "format": "slotpilot.extension",
   "api": 1,
-  "kind": "certificate",
   "id": "club-frame",
   "name": "Club frame",
   "version": "1.0.0",
   "author": "The club",
   "license": "CC-BY-4.0",
-  "certificate": {
+  "certificates": [{
+    "id": "frame",
+    "name": "Club frame",
     "page": "landscape",
     "paper": "#fffdf5",
     "background": { "file": "images/frame.svg" },
@@ -55,23 +56,19 @@ These are the same rules as for a theme ([Theme format](theme-format.md#the-fold
       { "kind": "logo", "x": 20, "y": 172, "width": 40, "height": 30 },
       { "kind": "image", "file": "images/sponsor.png", "x": 120, "y": 172, "width": 50, "height": 25 }
     ]
-  }
+  }]
 }
 ```
 
 | Field | What it holds |
 |---|---|
-| `format` | always `slotpilot.extension` |
-| `api` | the version of the format, `1`; a design for a newer version does not load |
-| `kind` | `certificate` |
-| `id` | 1 to 40 of `a-z 0-9 -`, not starting with `-`, equal to the folder's name. Not one of the ids a theme may not have either (`standard`, `new`, `copy`, … see [Theme format](theme-format.md#the-manifest)), nor the name of a design that comes with SlotPilot: `classic`, `motorsport`, `minimal`, `retro`, `kids` |
-| `name` | 1 to 60 characters, shown in lists |
-| `version` | up to 40 of `A-Z a-z 0-9 . + -`, starting with a letter or digit, e.g. `1.0.0` |
-| `author`, `license` | optional texts, up to 100 characters each |
-| `description` | an optional text, up to 500 characters |
-| `certificate` | the design (below) |
+| `format`, `api`, `id`, `name`, `version`, `author`, `license`, `description` | the package, as for every package ([Theme format](theme-format.md#the-manifest)) |
+| `certificates` | the certificate designs of the package, each with its `id` (given once in the package) and `name` beside the design (below) |
+| `themes`, `layouts`, `plugins` | other parts of the package, if any |
 
-Nothing else may stand in the manifest, in `certificate` or in a field; a design has no `theme`.
+A design is known as `<package id>/<design id>`, the one above as `club-frame/frame`: so it is chosen for certificates and named in the API. It never meets the name of a design that comes with SlotPilot (`classic`, …). A design made with the editor is a package of its own with that one design, its id `certificate` (`club-frame/certificate`).
+
+Nothing else may stand in the manifest, in a design or in a field.
 
 The machine-readable description is the JSON schema [`slotpilot.extension.v1.schema.json`](https://github.com/element54/slotpilot/blob/main/schemas/slotpilot.extension.v1.schema.json), with examples beside it (`extension.v1.certificate.json` has every kind of field).
 
@@ -141,7 +138,7 @@ A design with fonts of its own passes those fonts on to everyone it is shared wi
 
 ## Checks
 
-SlotPilot checks a design whenever it reads it. A design that breaks a rule is not loaded; an upload is refused, and a design copied in by hand is listed with its problem. The reason is one of those listed for [`extension_invalid`](errors.md#extension_invalid), with the value where it was found, named as in the manifest, e.g. `certificate.fields[3].x`:
+SlotPilot checks a package whenever it reads it. A package that breaks a rule is not loaded, with all its parts; an upload is refused, and a package copied in by hand is listed with its problem. The reason is one of those listed for [`extension_invalid`](errors.md#extension_invalid), with the value where it was found, named as in the manifest, e.g. `certificates[0].fields[3].x`:
 
 - `unknown_value`: a key the format does not know, in the design or in a field, also one of another kind of field (such as `fit` on a text);
 - `bad_value`: a page, kind, alignment, fit or layout not of the lists above; a number out of its range or with more than one decimal; a field past the edge of the page; `min_size` over `size`; a `text` empty or too long; too many fields or fonts, a font without files or named twice;

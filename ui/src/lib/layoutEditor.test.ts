@@ -70,15 +70,19 @@ const t = tIn('en');
 
 const fileAddress = (path: string) => `/api/extensions/club-tv/files/${path}?v=0123abcd`;
 
-/** The layout of the example package `club-tv` as `GET /api/layouts/club-tv`
- * gives it: two images, a block of a plugin. */
+const { id: _id, name: _name, ...exampleLayout } = example.layouts[0]!;
+
+/** The layout of the example package `club-tv` as
+ * `GET /api/layouts/club-tv/layout` gives it: two images, a block of a
+ * plugin. */
 function clubTv(): LayoutDetail {
   return {
-    id: 'club-tv',
+    id: 'club-tv/layout',
     name: 'Club TV',
     version: '1.0.0',
     enabled: true,
-    layout: readLayout(example.layout) as unknown as LayoutDetail['layout'],
+    own: true,
+    layout: readLayout(exampleLayout) as unknown as LayoutDetail['layout'],
     files: {
       'images/sponsor.png': fileAddress('images/sponsor.png'),
       'images/club.svg': fileAddress('images/club.svg'),

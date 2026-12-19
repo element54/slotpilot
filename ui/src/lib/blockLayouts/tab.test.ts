@@ -22,7 +22,15 @@ const tv = builtinViewId('tv');
 const t = (key: MessageKey, params?: Params) => translate('en', key, params);
 
 function summary(id: string, changes: Partial<LayoutSummary> = {}): LayoutSummary {
-  return { id, name: id, version: '1.0.0', enabled: true, variants: ['wide'], ...changes };
+  return {
+    id,
+    name: id,
+    version: '1.0.0',
+    enabled: true,
+    own: true,
+    variants: ['wide'],
+    ...changes,
+  };
 }
 
 function listed(id: string, changes: Partial<ListedLayout> = {}): ListedLayout {
@@ -38,6 +46,7 @@ describe('loading the layouts', () => {
       name: id,
       version: '1.0.0',
       enabled: true,
+      own: true,
       layout: starterLayout() as unknown as LayoutDetail['layout'],
       files: {},
     });
@@ -103,6 +112,11 @@ describe('what the tab offers at a width', () => {
       'delete',
     ]);
     expect(layoutActions(listed('club'), narrow, true)).toEqual(['preview', 'export']);
+  });
+
+  it('edits only a layout of a package made with the editor, and copies the others', () => {
+    const uploaded = listed('bundle/tv', { own: false });
+    expect(layoutActions(uploaded, wide, true)).toEqual(['preview', 'copy', 'export', 'delete']);
   });
 
   it('neither shows, edits nor copies a layout with a problem', () => {

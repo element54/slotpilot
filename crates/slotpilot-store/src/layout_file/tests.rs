@@ -3,9 +3,10 @@ use serde_json::json;
 
 const EXAMPLE: &str = include_str!("../../../../schemas/examples/extension.v1.layout.json");
 
+/// The first layout of a manifest, without its id and name.
 fn layout_of(manifest: &str) -> Value {
     let manifest: Value = serde_json::from_str(manifest).unwrap();
-    manifest["layout"].clone()
+    crate::extensions::first_part(&manifest, Kind::Layout).unwrap()
 }
 
 /// `base` with the value at the JSON pointer `path` set, or removed for
@@ -59,7 +60,7 @@ fn the_example_is_read_with_every_variant() {
         Some(&SettingValue::Text("contain".into()))
     );
     let wind = &wide.blocks[3];
-    assert_eq!(wind.block, "3d-board.wind");
+    assert_eq!(wind.block, "3d-board/board.wind");
     assert_eq!(
         wind.settings.get("gusts"),
         Some(&SettingValue::Number(Number::from_f64(2.5).unwrap()))
@@ -385,11 +386,11 @@ fn the_types_of_blocks_built_in_and_of_plugins_have_their_patterns() {
         "lane-cards",
         "a",
         forty.as_str(),
-        "3d-board.wind",
-        "club.wind",
-        "9.9",
-        "club.3d",
-        &format!("{forty}.{forty}"),
+        "3d-board/board.wind",
+        "club/wind.gusts",
+        "9/9.9",
+        "club/a.3d",
+        &format!("{forty}/{forty}.{forty}"),
     ] {
         assert!(is_block_type(block), "{block}");
     }
@@ -400,13 +401,19 @@ fn the_types_of_blocks_built_in_and_of_plugins_have_their_patterns() {
         "Clock",
         "lane_cards",
         &format!("{forty}a"),
-        "club.",
+        "club/a.",
         ".wind",
-        "club.wind.gusts",
-        "-club.wind",
-        "club.-wind",
-        "club.Wind",
-        &format!("club.{forty}a"),
+        "club.wind",
+        "/a.wind",
+        "club/.wind",
+        "club/a/b.wind",
+        "club/a.wind.gusts",
+        "-club/a.wind",
+        "club/-a.wind",
+        "club/a.-wind",
+        "club/a.Wind",
+        &format!("club/a.{forty}a"),
+        &format!("club/{forty}a.wind"),
     ] {
         assert!(!is_block_type(block), "{block}");
     }
@@ -436,7 +443,7 @@ fn the_ui_knows_the_same_forms_of_block_types() {
         pattern("PLUGIN_BLOCK_NAME"),
         format!("^[a-z0-9][a-z0-9-]{{0,{limit}}}$")
     );
-    assert!(source.contains("isValidId(plugin) && PLUGIN_BLOCK_NAME.test(name)"));
+    assert!(source.contains("isPartId(plugin) && PLUGIN_BLOCK_NAME.test(name)"));
 }
 
 #[test]

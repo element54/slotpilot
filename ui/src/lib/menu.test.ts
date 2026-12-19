@@ -513,10 +513,39 @@ describe('tab paths', () => {
       '/extensions/themes/club',
       '/extensions/themes/club/password',
       '/extensions/themes/%E0/edit',
-      '/extensions/themes/a/b/edit',
+      '/extensions/themes/a/b/c/edit',
+      '/extensions/themes//b/edit',
     ]) {
       expect(placeFromPath(path)).toEqual({ page: 'extensions', editor: null, tab: 'themes' });
     }
+  });
+
+  it('names a part of a package by its two parts in the path', () => {
+    const place = {
+      page: 'extensions',
+      editor: { kind: 'edit', id: 'club/layout' },
+      tab: 'layouts',
+    } as const;
+    expect(pageUrl(place.page, place.editor, place.tab)).toBe(
+      '/extensions/layouts/club/layout/edit',
+    );
+    expect(placeFromPath('/extensions/layouts/club/layout/edit')).toEqual(place);
+    // Each part encoded; a built-in theme's id stays one part.
+    expect(pageUrl('extensions', { kind: 'copy', id: 'a b/c' }, 'themes')).toBe(
+      '/extensions/themes/a%20b/c/copy',
+    );
+    expect(placeFromPath('/extensions/themes/a%20b/c/copy')).toEqual({
+      page: 'extensions',
+      editor: { kind: 'copy', id: 'a b/c' },
+      tab: 'themes',
+    });
+    expect(placeFromPath('/extensions/themes/slotpilot-neon/copy')).toEqual({
+      page: 'extensions',
+      editor: { kind: 'copy', id: 'slotpilot-neon' },
+      tab: 'themes',
+    });
+    // Pages without tabs take an id of one part only.
+    expect(placeFromPath('/drivers/a/b/edit')).toEqual({ page: 'drivers', editor: null });
   });
 
   it('gives pages without tabs none', () => {

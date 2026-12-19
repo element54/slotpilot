@@ -387,10 +387,11 @@ export interface paths {
     };
     /**
      * List the certificate designs
-     * @description The certificate designs of one's own: the packages of the kind
-     *     `certificate` in the data folder, sorted by id, each with its page; one
-     *     with a problem is listed with it and without its page, and can be
-     *     neither chosen nor printed. The five designs built into the UI
+     * @description The certificate designs of the packages in the data folder
+     *     (`<package>/<part>`), sorted by id, each with its page and whether its
+     *     package was made with the editor; one of a package with a problem is
+     *     listed with it and without its page, and can be neither chosen nor
+     *     printed. The five designs built into the UI
      *     (`classic`, `motorsport`, `minimal`, `retro`, `kids`) are not listed.
      *
      *     Role: none.
@@ -399,13 +400,13 @@ export interface paths {
     put?: never;
     /**
      * Make a certificate design
-     * @description A design of one's own: the starter layout (upright, with a title, the
-     *     place, the name, the drivers, the car, the values, the event, place and
-     *     date, a signature and the logo), or a copy of another design of one's
-     *     own with its design and files. Its id comes from the name: letters and
-     *     digits in lower case, the rest `-`, at most 40 characters, `-2`, `-3`,
-     *     … where it is taken, never one reserved and never the name of a design
-     *     built into the UI (`Classic` gives `classic-2`).
+     * @description A design of one's own, in a package of its own: the starter layout
+     *     (upright, with a title, the place, the name, the drivers, the car, the
+     *     values, the event, place and date, a signature and the logo), or a copy
+     *     of another design with its design and the files it names. The
+     *     package's id comes from the name: letters and digits in lower case, the
+     *     rest `-`, at most 40 characters, `-2`, `-3`, … where it is taken, never
+     *     one reserved; the design's id is `<package>/certificate`.
      *
      *     Role: administrator.
      */
@@ -416,7 +417,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/certificate-designs/{id}': {
+  '/api/certificate-designs/{package}/{part}': {
     parameters: {
       query?: never;
       header?: never;
@@ -425,7 +426,7 @@ export interface paths {
     };
     /**
      * A certificate design
-     * @description The design of one's own as the UI draws it: its page, paper,
+     * @description The design as the UI draws it: its page, paper,
      *     background, logo, fonts and fields as the manifest holds them, every
      *     default filled in, and the address of each file it names.
      *
@@ -437,9 +438,11 @@ export interface paths {
      * @description Its name and the whole design at once: page, paper, background, logo,
      *     fonts and fields; a value with a default left out gets it. The design
      *     names files by their path in the package, so put a file first
-     *     (`PUT /api/certificate-designs/{id}/files/{*path}`) and name it here.
-     *     The files the design named and names no longer are removed. Its
-     *     version, author, description and licence stay.
+     *     (`PUT /api/certificate-designs/{package}/{part}/files/{*path}`) and name
+     *     it here. The files the design named and names no longer are removed.
+     *     Its package's version, author, description and licence stay; the
+     *     package is named as the design. Only a design of a package made with
+     *     the editor can be changed.
      *
      *     Role: administrator.
      */
@@ -451,7 +454,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/certificate-designs/{id}/files/{*path}': {
+  '/api/certificate-designs/{package}/{part}/files/{*path}': {
     parameters: {
       query?: never;
       header?: never;
@@ -467,7 +470,7 @@ export interface paths {
      *     kept with only its harmless parts) or a font (`.woff2`, `.woff`,
      *     `.ttf`, `.otf`; at most 5 MiB). A file at the path is replaced. The
      *     design is not changed: name the file with
-     *     `PUT /api/certificate-designs/{id}` after; until then the answer does
+     *     `PUT /api/certificate-designs/{package}/{part}` after; until then the answer does
      *     not list it. Paths such as `images/background.svg`,
      *     `images/logo.png` and `fonts/club-serif-0.woff2` are suggested.
      *
@@ -1557,11 +1560,13 @@ export interface paths {
     };
     /**
      * List the extension packages
-     * @description The packages in the data folder (`extensions/`), each with its
-     *     problem if it is not loaded: a package that breaks a rule, one copied
-     *     in by hand with a file it may not hold, one of a kind this version does
-     *     not know, a plugin that asks for what this version cannot do. The
-     *     themes built into SlotPilot are not listed here.
+     * @description The packages in the data folder (`extensions/`), each with its parts
+     *     (their ids `<package>/<part>`, kinds and names, and how many of each
+     *     kind), whether an editor made it, whether its plugins are approved,
+     *     and its problem if it is not loaded: a package that breaks a rule, one
+     *     copied in by hand with a file it may not hold, one with parts of a kind
+     *     this version does not know, a plugin that asks for what this version
+     *     cannot do. The themes built into SlotPilot are not listed here.
      *
      *     Role: administrator.
      */
@@ -1572,7 +1577,9 @@ export interface paths {
      * @description The request body is the package as a ZIP archive, at most 20 MiB: its
      *     files, maybe in one folder at the top. It is checked completely before
      *     it goes in; SVG images are stored with only their harmless parts. A
-     *     package with the same id is replaced only with `replace=true`.
+     *     package with the same id is replaced only with `replace=true`; it keeps
+     *     whether its parts are on and its plugins approved, but is no longer one
+     *     an editor made (its parts can then only be copied).
      *
      *     Role: administrator.
      */
@@ -1595,9 +1602,11 @@ export interface paths {
     post?: never;
     /**
      * Delete an extension package
-     * @description Also one with a problem. An area whose chosen theme it was gets the
-     *     standard; whether a layout was on is forgotten. The standard theme
-     *     and the themes built into SlotPilot cannot be deleted.
+     * @description The package with all its parts, also one with a problem. An area whose
+     *     chosen theme was one of its themes gets the standard; whether its
+     *     parts were on and its plugins approved is forgotten, as are its
+     *     plugins' logs. The standard theme and the themes built into SlotPilot
+     *     cannot be deleted.
      *
      *     Role: administrator.
      */
@@ -1607,7 +1616,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/extensions/{id}/enabled': {
+  '/api/extensions/{id}/approval': {
     parameters: {
       query?: never;
       header?: never;
@@ -1616,19 +1625,21 @@ export interface paths {
     };
     get?: never;
     /**
-     * Switch an extension package off or on
-     * @description Only a layout or a plugin can be switched; a new layout is on, a new
-     *     plugin off. Switching a plugin on is the administrator's confirmation
-     *     that its code may run in the browsers of the displays, with the login
-     *     of whoever looks at them: the UI asks before, saying so. A package
-     *     stays as it is switched when it is changed or replaced by an upload,
-     *     and it is forgotten when the package is deleted. Also a package with a
-     *     problem can be switched. Changes the revision of the views in the
-     *     status; for a plugin, writes into its log.
+     * Approve the plugins of an extension package, or take that back
+     * @description The plugins of a package are approved together, once: the
+     *     administrator's confirmation that their code may run in the browsers
+     *     of the displays, with the login of whoever looks at them, which the UI
+     *     asks for, saying so. A new package's plugins are not approved; each of
+     *     them is on, so all run once approved, and each can be switched off on
+     *     its own (`PUT /api/extensions/{id}/parts/{part}/enabled`). The approval
+     *     stays when the package is replaced by an upload, and it is forgotten
+     *     when the package is deleted. Also a package with a problem, as far as
+     *     its manifest can be read. Changes the revision of the views in the
+     *     status and writes into the log of each of its plugins.
      *
      *     Role: administrator.
      */
-    put: operations['setExtensionEnabled'];
+    put: operations['setExtensionApproval'];
     post?: never;
     delete?: never;
     options?: never;
@@ -1690,6 +1701,35 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/extensions/{id}/parts/{part}/enabled': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Switch a part of an extension package off or on
+     * @description Only a layout or a plugin can be switched; a new one is on. A plugin
+     *     runs only while it is on and its package's plugins are approved
+     *     (`PUT /api/extensions/{id}/approval`). A part stays as it is switched
+     *     when its package is changed or replaced by an upload, and it is
+     *     forgotten when the package is deleted. Also a part of a package with a
+     *     problem can be switched, as far as its manifest can be read. Changes
+     *     the revision of the views in the status; for a plugin, writes into its
+     *     log.
+     *
+     *     Role: administrator.
+     */
+    put: operations['setExtensionEnabled'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/extensions/{id}/v/{checksum}/{*path}': {
     parameters: {
       query?: never;
@@ -1698,15 +1738,18 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * A file of a plugin, by the version of its code
-     * @description A file of a plugin that is on and has no problem, by the checksum of
-     *     its files (`checksum` of the plugin in `GET /api/views`): its modules
+     * A file of a package's plugins, by the version of its code
+     * @description A file of a package without a problem one of whose plugins runs (it is
+     *     on and the package's plugins are approved), by the checksum of the
+     *     package's files (`checksum` of its plugins in `GET /api/views`): its
+     *     modules
      *     (`.js`, `.mjs`, served as JavaScript, so a browser imports them),
      *     stylesheets, sounds, data, fonts and images; the manifest and texts
-     *     are not served. Only while the plugin's checksum is the one in the
+     *     are not served. Only while the package's checksum is the one in the
      *     address: an address of an older version of its code names no file. So
      *     the file never changes under its address, and it may be kept for good.
-     *     Relative imports between the plugin's modules stay at its checksum.
+     *     Relative imports between the modules of its plugins stay at its
+     *     checksum.
      *     An SVG image is served with only its harmless parts and a
      *     `Content-Security-Policy` that keeps it from running or loading
      *     anything.
@@ -1731,11 +1774,12 @@ export interface paths {
     };
     /**
      * List the layouts
-     * @description The layouts, race views of one's own: the packages of the kind
-     *     `layout` in the data folder, sorted by id, each with whether it is on
-     *     and the variants it has; one with a problem is listed with it and
-     *     without variants, and can be neither shown nor changed. The race views
-     *     built into the UI are not listed.
+     * @description The layouts, race views of one's own: those of the packages in the
+     *     data folder (`<package>/<part>`), sorted by id, each with whether it is
+     *     on, whether its package was made with the editor and the variants it
+     *     has; one of a package with a problem is listed with it and without
+     *     variants, and can be neither shown nor changed. The race views built
+     *     into the UI are not listed.
      *
      *     Role: none.
      */
@@ -1743,14 +1787,14 @@ export interface paths {
     put?: never;
     /**
      * Make a layout
-     * @description A layout of one's own, on at once: the starter layout (the logo, the
-     *     clock, the lane cards and the standings, in all three variants), a
-     *     copy of another layout with its layout and images (`copy_of`), or the
-     *     layout given (`layout`, such as a race view built into the UI as a
-     *     template). Its id comes from the name: letters and digits in lower
-     *     case, the rest `-`, at most 40 characters, `-2`, `-3`, … where it is
-     *     taken, never one reserved, so never the id of a race view built into
-     *     the UI (`TV` gives `tv-2`).
+     * @description A layout of one's own, on at once, in a package of its own: the
+     *     starter layout (the logo, the clock, the lane cards and the standings,
+     *     in all three variants), a copy of another layout with its layout and
+     *     the images it names (`copy_of`), or the layout given (`layout`, such as
+     *     a race view built into the UI as a template). The package's id comes
+     *     from the name: letters and digits in lower case, the rest `-`, at most
+     *     40 characters, `-2`, `-3`, … where it is taken, never one reserved
+     *     (`TV` gives `tv-2`); the layout's id is `<package>/layout`.
      *
      *     Role: administrator.
      */
@@ -1761,7 +1805,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/layouts/{id}': {
+  '/api/layouts/{package}/{part}': {
     parameters: {
       query?: never;
       header?: never;
@@ -1783,10 +1827,11 @@ export interface paths {
      * @description Its name and the whole layout at once: every variant with its grid
      *     and blocks; a variant left out is gone, a value with a default left out
      *     gets it. The layout names images by their path in the package, so put
-     *     an image first (`PUT /api/layouts/{id}/files/{*path}`) and name it
-     *     here. The images the layout named and names no longer are removed. Its
-     *     version, author, description and licence stay, and so does whether it
-     *     is on.
+     *     an image first (`PUT /api/layouts/{package}/{part}/files/{*path}`) and
+     *     name it here. The images the layout named and names no longer are
+     *     removed. Its package's version, author, description and licence stay,
+     *     and so does whether it is on; the package is named as the layout. Only
+     *     a layout of a package made with the editor can be changed.
      *
      *     Role: administrator.
      */
@@ -1798,7 +1843,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/layouts/{id}/files/{*path}': {
+  '/api/layouts/{package}/{part}/files/{*path}': {
     parameters: {
       query?: never;
       header?: never;
@@ -1812,8 +1857,8 @@ export interface paths {
      *     must fit the extension of the path: `.png`, `.jpg`, `.jpeg`, `.webp`
      *     or `.svg`, at most 10 MiB and 8192 pixels a side; an SVG image is kept
      *     with only its harmless parts. An image at the path is replaced. The
-     *     layout is not changed: name the image with `PUT /api/layouts/{id}`
-     *     after (blocks `image` and `logo`); until then the answer does not list
+     *     layout is not changed: name the image with
+     *     `PUT /api/layouts/{package}/{part}` after (blocks `image` and `logo`); until then the answer does not list
      *     it. Paths such as `images/sponsor.png` are suggested.
      *
      *     Role: administrator.
@@ -1933,9 +1978,10 @@ export interface paths {
     };
     /**
      * List the plugins
-     * @description The packages of the kind `plugin` in the data folder, sorted by id,
-     *     each with whether it is on, the checksum of its files, what its
-     *     manifest carries and the values of its settings; one with a problem
+     * @description The plugins of the packages in the data folder (`<package>/<part>`),
+     *     sorted by id, each with whether it is on, whether its package's plugins
+     *     are approved, the checksum of its package's files, what its manifest
+     *     carries and the values of its settings; one of a package with a problem
      *     with its problem.
      *
      *     Role: administrator.
@@ -1949,7 +1995,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/plugins/{id}': {
+  '/api/plugins/{package}/{part}': {
     parameters: {
       query?: never;
       header?: never;
@@ -1958,7 +2004,8 @@ export interface paths {
     };
     /**
      * A plugin
-     * @description The plugin `id` as the list gives it, also one with a problem.
+     * @description The plugin `<package>/<part>` as the list gives it, also one with a
+     *     problem.
      *
      *     Role: administrator.
      */
@@ -1971,7 +2018,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/plugins/{id}/log': {
+  '/api/plugins/{package}/{part}/log': {
     parameters: {
       query?: never;
       header?: never;
@@ -1980,8 +2027,8 @@ export interface paths {
     };
     /**
      * The log of a plugin
-     * @description What happened to the plugin in the service (uploaded, switched on or
-     *     off, its settings changed) and what went wrong with it in a browser,
+     * @description What happened to the plugin in the service (uploaded, approved or the
+     *     approval taken back, switched on or off, its settings changed) and what went wrong with it in a browser,
      *     oldest first: the last 1000 entries since the service started, or
      *     those after the number `after`.
      *
@@ -2005,7 +2052,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/plugins/{id}/settings': {
+  '/api/plugins/{package}/{part}/settings': {
     parameters: {
       query?: never;
       header?: never;
@@ -4244,8 +4291,9 @@ export interface paths {
     /**
      * List the themes
      * @description The themes to choose from: the standard (`standard`) first, then those
-     *     built into SlotPilot and those uploaded, each sorted by id; one
-     *     uploaded with a problem is listed with it and cannot be chosen.
+     *     built into SlotPilot, then those of the packages in the data folder
+     *     (`<package>/<part>`); one of a package with a problem is listed with it
+     *     and cannot be chosen.
      *
      *     Role: none.
      */
@@ -4269,7 +4317,32 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/themes/{id}': {
+  '/api/themes/{package}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * A theme built in
+     * @description The standard (`standard`), which sets nothing, or a theme built into
+     *     SlotPilot by its id (`slotpilot-neon`), with the addresses of its
+     *     files, as the UI applies it. A theme of a package is
+     *     `GET /api/themes/{package}/{part}`.
+     *
+     *     Role: none.
+     */
+    get: operations['getBuiltinTheme'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/themes/{package}/{part}': {
     parameters: {
       query?: never;
       header?: never;
@@ -4278,8 +4351,8 @@ export interface paths {
     };
     /**
      * A theme
-     * @description What the theme sets, with the addresses of its files, as the UI
-     *     applies it; the standard (`standard`) sets nothing.
+     * @description What a theme of a package sets, with the addresses of its files, as the
+     *     UI applies it.
      *
      *     Role: none.
      */
@@ -4289,9 +4362,11 @@ export interface paths {
      * @description Its name, colours, fonts and how its background fills the page, all at
      *     once: what is left out goes back to the standard. Its images (logo,
      *     background) stay, and so do the files of a font it names; files change
-     *     through their slots (`PUT /api/themes/{id}/files/{slot}`), so put a
-     *     font's files first and then describe them here. A font left out loses
-     *     its files. The look's revision changes.
+     *     through their slots (`PUT /api/themes/{package}/{part}/files/{slot}`), so
+     *     put a font's files first and then describe them here. A font left out
+     *     loses its files. The theme's package is named as the theme. Only a
+     *     theme of a package made with the editor can be changed. The look's
+     *     revision changes.
      *
      *     Role: administrator.
      */
@@ -4303,7 +4378,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/themes/{id}/files/{slot}': {
+  '/api/themes/{package}/{part}/files/{slot}': {
     parameters: {
       query?: never;
       header?: never;
@@ -4639,14 +4714,15 @@ export interface paths {
      * The race views of packages
      * @description What a display needs to show the race views of packages besides those
      *     built into the UI: every layout that is on and has no problem, sorted
-     *     by id, as `GET /api/layouts/{id}` gives it; every plugin that is on
-     *     and has no problem, sorted by id, with its views and blocks, where its
-     *     files are served (`base`, by the checksum of its code) and the values
-     *     of its settings in effect; and the revision of the views. A display
-     *     reads it at its start and again whenever `status.views_revision`
-     *     differs from `revision`. A layout or plugin that is off or has a
-     *     problem is not given: a link to one of its views is one to a view that
-     *     is not there.
+     *     by id, as `GET /api/layouts/{package}/{part}` gives it; every plugin
+     *     that runs (it is on and its package's plugins are approved) and has no
+     *     problem, sorted by id, with its views and blocks, where its package's
+     *     files are served (`base`, by the checksum of the package) and the
+     *     values of its settings in effect; and the revision of the views. A
+     *     display reads it at its start and again whenever
+     *     `status.views_revision` differs from `revision`. A layout or plugin
+     *     that is off, not approved or has a problem is not given: a link to one
+     *     of its views is one to a view that is not there.
      *
      *     Role: none.
      */
@@ -5392,7 +5468,7 @@ export interface components {
     };
     /**
      * @description What a certificate design's name and design become. The shape of a
-     *     `CertificateDesignDetail` is taken as it is (`id`, `version` and
+     *     `CertificateDesignDetail` is taken as it is (`id`, `version`, `own` and
      *     `files` are ignored), so a design read can be sent back changed.
      */
     CertificateDesignChange: {
@@ -5413,29 +5489,42 @@ export interface components {
       design: components['schemas']['CertificateLayout'];
       /**
        * @description Where each file the design names is served, by its path in the
-       *     package: `/api/extensions/<id>/files/<path>?v=<hash>`.
+       *     package: `/api/extensions/<package>/files/<path>?v=<hash>`.
        */
       files: {
         [key: string]: string;
       };
+      /** @description `<package>/<part>`. */
       id: string;
       /** @description The name its manifest gives. */
       name: string;
-      /** @description Its manifest's version. */
+      /**
+       * @description Of a package made with the editor, so it can be changed; a design
+       *     of an uploaded package can only be copied.
+       */
+      own: boolean;
+      /** @description Its package's version. */
       version: string;
     };
     /** @description A certificate design in the list of designs. */
     CertificateDesignSummary: {
+      /** @description `<package>/<part>`. */
       id: string;
       /**
-       * @description The name its manifest gives (the folder's name if the manifest
-       *     cannot say it).
+       * @description The name its manifest gives (its id within the package if the
+       *     manifest cannot say it).
        */
       name: string;
+      /**
+       * @description Of a package made with the editor, so it can be changed; a design
+       *     of an uploaded package can only be copied.
+       */
+      own: boolean;
       /** @description Its page; missing for a design with a problem. */
       page?: components['schemas']['CertificatePage'];
       /** @description Why it cannot be used; missing for one that can. */
       problem?: components['schemas']['ExtensionProblem'];
+      /** @description Its package's version. */
       version: string | null;
     };
     /**
@@ -5614,7 +5703,7 @@ export interface components {
       /**
        * @description The design chosen last, offered first: the name of a design built
        *     into the UI (`classic`, `motorsport`, `minimal`, `retro`, `kids`)
-       *     or the id of a certificate design of one's own
+       *     or the id of a certificate design of a package, `<package>/<part>`
        *     (`GET /api/certificate-designs`).
        */
       design: string;
@@ -6799,20 +6888,21 @@ export interface components {
      *     - `no_wifi` (404): No Wi-Fi is set for the sign-up.
      *     - `extension_exists` (409): An extension package with this id is in the data folder already; upload it with `replace` to replace it.
      *     - `extension_invalid` (400): The extension package breaks a rule of the package format: `reason` says which, `file` the file of the package and `field` the value of the manifest, where known.
-     *     - `extension_kind_unsupported` (400): An extension package of a kind this version of SlotPilot does not know, e.g. one added by a later version.
+     *     - `extension_kind_unsupported` (400): An extension package with parts of a kind this version of SlotPilot does not know, e.g. one added by a later version.
      *     - `unknown_extension` (404): No extension package with that id in the data folder.
-     *     - `extension_not_switchable` (409): The extension package cannot be switched off and on: only layouts and plugins can, not themes or certificate designs, nor a package whose kind cannot be read.
+     *     - `extension_not_switchable` (409): The part of the extension package cannot be switched off and on: only layouts and plugins can, not themes or certificate designs; or the package has no plugins to approve.
+     *     - `extension_read_only` (409): The theme, layout or certificate design belongs to an uploaded package, not to one made with the editor: it can be copied, not changed.
      *     - `builtin_theme` (409): The standard theme and the themes built into SlotPilot can be neither changed nor deleted; copy one to change it.
-     *     - `unknown_theme` (404): No theme with that id: neither the standard, nor one built into SlotPilot, nor an extension package of the kind `theme`.
+     *     - `unknown_theme` (404): No theme with that id: neither the standard, nor one built into SlotPilot, nor a theme `<package>/<part>` of an extension package.
      *     - `theme_unusable` (409): The theme has a problem and cannot be used; `reason` says which, as the list of extensions does.
      *     - `theme_invalid` (400): A value of the theme, its name or a file put into it is not taken: `field` names it (`dark.accent`, `name`, `logo.light`) and `reason` says why, as for `extension_invalid`.
-     *     - `unknown_certificate_design` (404): No certificate design of one's own with that id: no extension package of the kind `certificate` (the designs built into the UI are no packages).
+     *     - `unknown_certificate_design` (404): No certificate design with that id: no design `<package>/<part>` of an extension package (the designs built into the UI are no packages).
      *     - `certificate_design_unusable` (409): The certificate design has a problem and can be neither chosen nor printed; `reason` says which, as the list of extensions does.
      *     - `certificate_design_invalid` (400): The certificate design, its name or a file put into it is not taken: `field` names the value in the body (`design.fields[3].x`, `name`), `file` the file, and `reason` says why, as for `extension_invalid`.
-     *     - `unknown_layout` (404): No layout with that id: no extension package of the kind `layout` (the race views built into SlotPilot are no packages).
+     *     - `unknown_layout` (404): No layout with that id: no layout `<package>/<part>` of an extension package (the race views built into SlotPilot are no packages).
      *     - `layout_unusable` (409): The layout has a problem and can be neither shown, changed nor copied; `reason` says which, as the list of extensions does.
      *     - `layout_invalid` (400): The layout, its name or an image put into it is not taken: `field` names the value in the body (`layout.variants.wide.blocks[3].x`, `name`), `file` the file, and `reason` says why, as for `extension_invalid`.
-     *     - `unknown_plugin` (404): No plugin with that id: no extension package of the kind `plugin`.
+     *     - `unknown_plugin` (404): No plugin with that id: no plugin `<package>/<part>` of an extension package.
      *     - `plugin_unusable` (409): The plugin has a problem, so its settings cannot be changed; `reason` says which, as the list of extensions does.
      *     - `plugin_settings_invalid` (400): A setting of the plugin is not taken: `field` names its key and `reason` says why (`required`, `too_long`, `not_a_number`, `below_min`, `above_max`, `step`, `not_hex`, `no_opacity`, `unknown_choice`, `wrong_type`, `unknown_key`).
      *     - `too_large` (413): The request body is larger than the service accepts.
@@ -6950,6 +7040,7 @@ export interface components {
       | 'extension_kind_unsupported'
       | 'unknown_extension'
       | 'extension_not_switchable'
+      | 'extension_read_only'
       | 'builtin_theme'
       | 'unknown_theme'
       | 'theme_unusable'
@@ -7136,8 +7227,9 @@ export interface components {
       race_profile: string;
     };
     /**
-     * @description An extension package in the data folder. What its manifest says is
-     *     `null` where a package with a problem does not say it readably.
+     * @description An extension package in the data folder with its parts. What its
+     *     manifest says is `null` where a package with a problem does not say it
+     *     readably.
      */
     Extension: {
       /**
@@ -7145,14 +7237,30 @@ export interface components {
        * @description The version of the extension interface it was made for.
        */
       api: number | null;
+      author: string | null;
+      /** @description How many parts of each kind it holds. */
+      counts: components['schemas']['ExtensionCounts'];
+      description: string | null;
       /** @description The name of its folder, which is its id if it has no problem. */
       id: string;
-      /**
-       * @description What the package holds; `null` if its manifest says no kind this version knows
-       * @enum {string|null}
-       */
-      kind: 'theme' | 'layout' | 'plugin' | 'certificate' | null;
       name: string | null;
+      /**
+       * @description Made by an editor of the service (themes, layouts, certificate
+       *     designs), so its part can be changed; an uploaded package's parts
+       *     can only be copied.
+       */
+      own: boolean;
+      /**
+       * @description Its parts in the order of the manifest's lists (themes, layouts,
+       *     certificates, plugins); of a package with a problem those whose id
+       *     can be read.
+       */
+      parts: components['schemas']['ExtensionPart'][];
+      /**
+       * @description Whether its plugins are approved to run; `false` for a package
+       *     without plugins.
+       */
+      plugins_approved: boolean;
       /** @description Why it is not loaded; missing for a package that is. */
       problem?: components['schemas']['ExtensionProblem'];
       /**
@@ -7162,13 +7270,30 @@ export interface components {
       size_bytes: number;
       version: string | null;
     };
-    /** @description Whether an extension package is on. */
+    /** @description Whether the plugins of an extension package are approved. */
+    ExtensionApproval: {
+      /**
+       * @description Approved: the administrator confirmed that the code of all the
+       *     package's plugins may run in the browsers of the displays, with the
+       *     login of whoever looks at them; each plugin then runs while it is
+       *     on. Not approved: none of them runs.
+       */
+      approved: boolean;
+    };
+    /** @description How many parts of each kind a package holds. */
+    ExtensionCounts: {
+      certificates: number;
+      layouts: number;
+      plugins: number;
+      themes: number;
+    };
+    /** @description Whether a part of an extension package is on. */
     ExtensionEnabled: {
       /**
        * @description On: a layout is shown on displays, a plugin's views and blocks are
-       *     given to them (`GET /api/views`) and its files served; off: they
-       *     are not, and a link to one of them is one to a view that is not
-       *     there.
+       *     given to them (`GET /api/views`) while its package's plugins are
+       *     approved; off: they are not, and a link to one of them is one to a
+       *     view that is not there.
        */
       enabled: boolean;
     };
@@ -7182,6 +7307,24 @@ export interface components {
       api: number;
       /** @description Sorted by id; without the themes built into SlotPilot. */
       extensions: components['schemas']['Extension'][];
+    };
+    /** @description A part of a package. */
+    ExtensionPart: {
+      /**
+       * @description `<package>/<part>`, its id everywhere (the theme chosen, a layout's
+       *     view, a certificate design, a plugin).
+       */
+      id: string;
+      /**
+       * @description What the part is
+       * @enum {string}
+       */
+      kind: 'theme' | 'layout' | 'certificate' | 'plugin';
+      /**
+       * @description Its name; its id within the package if the manifest gives none
+       *     readably.
+       */
+      name: string;
     };
     /** @description Why a package is not loaded. */
     ExtensionProblem: {
@@ -7749,7 +7892,10 @@ export interface components {
     LatencySwitch: {
       on: boolean;
     };
-    /** @description A layout as a package of the kind `layout` carries it. */
+    /**
+     * @description A layout as a package carries it, an entry of its `layouts` without
+     *     its id and name.
+     */
     Layout: {
       variants: components['schemas']['LayoutVariants'];
     };
@@ -7757,7 +7903,7 @@ export interface components {
     LayoutBlock: {
       /**
        * @description Its type: one built in (`clock`) or a plugin's
-       *     (`<package id>.<name>`), of the forms `is_block_type` tells.
+       *     (`<package>/<plugin>.<name>`), of the forms `is_block_type` tells.
        */
       block: string;
       /**
@@ -7792,7 +7938,8 @@ export interface components {
     };
     /**
      * @description What a layout's name and layout become. The shape of a `LayoutDetail`
-     *     is taken as it is (`id`, `version`, `enabled` and `files` are ignored),
+     *     is taken as it is (`id`, `version`, `enabled`, `own` and `files` are
+     *     ignored),
      *     so a layout read can be sent back changed.
      */
     LayoutChange: {
@@ -7814,16 +7961,22 @@ export interface components {
       enabled: boolean;
       /**
        * @description Where each image the layout names is served, by its path in the
-       *     package: `/api/extensions/<id>/files/<path>?v=<hash>`.
+       *     package: `/api/extensions/<package>/files/<path>?v=<hash>`.
        */
       files: {
         [key: string]: string;
       };
+      /** @description `<package>/<part>`. */
       id: string;
       layout: components['schemas']['Layout'];
       /** @description The name its manifest gives. */
       name: string;
-      /** @description Its manifest's version. */
+      /**
+       * @description Of a package made with the editor, so it can be changed; a layout
+       *     of an uploaded package can only be copied.
+       */
+      own: boolean;
+      /** @description Its package's version. */
       version: string;
     };
     /** @description The value of a block's setting: a text of up to 500 characters, a number, or yes or no. */
@@ -7835,12 +7988,18 @@ export interface components {
        *     (`GET /api/views`). A new layout is on.
        */
       enabled: boolean;
+      /** @description `<package>/<part>`. */
       id: string;
       /**
-       * @description The name its manifest gives (the folder's name if the manifest
-       *     cannot say it).
+       * @description The name its manifest gives (its id within the package if the
+       *     manifest cannot say it).
        */
       name: string;
+      /**
+       * @description Of a package made with the editor, so it can be changed; a layout
+       *     of an uploaded package can only be copied.
+       */
+      own: boolean;
       /** @description Why it cannot be used; missing for one that can. */
       problem?: components['schemas']['ExtensionProblem'];
       /**
@@ -7848,6 +8007,7 @@ export interface components {
        *     a layout with a problem.
        */
       variants: components['schemas']['LayoutVariantName'][];
+      /** @description Its package's version. */
       version: string | null;
     };
     /** @description A grid with its blocks. */
@@ -8312,9 +8472,10 @@ export interface components {
     /** @description A certificate design to make. */
     NewCertificateDesign: {
       /**
-       * @description The id of a design of one's own to copy, with its design and files:
-       *     one of `GET /api/certificate-designs` without a problem. Left out:
-       *     the starter layout.
+       * @description The id of a design to copy (`<package>/<part>`), with its design and
+       *     the files it names: one of `GET /api/certificate-designs` without a
+       *     problem, also one of an uploaded package. Left out: the starter
+       *     layout.
        */
       copy_of?: string;
       /** @description Its name, 1 to 60 characters; its id is made from it. */
@@ -8323,9 +8484,10 @@ export interface components {
     /** @description A layout to make. */
     NewLayout: {
       /**
-       * @description The id of a layout to copy, with its layout and images: one of
-       *     `GET /api/layouts` without a problem, also one that is off. Not
-       *     together with `layout`.
+       * @description The id of a layout to copy (`<package>/<part>`), with its layout and
+       *     the images it names: one of `GET /api/layouts` without a problem,
+       *     also one that is off or of an uploaded package. Not together with
+       *     `layout`.
        */
       copy_of?: string;
       /**
@@ -8492,21 +8654,30 @@ export interface components {
     /** @description A plugin as administrators see it. */
     Plugin: {
       /**
-       * @description The SHA-256 of its files (64 hexadecimal digits), which names this
-       *     version of its code; `null` for a plugin with a problem.
+       * @description Whether its package's plugins are approved; a new package's are
+       *     not.
+       */
+      approved: boolean;
+      /**
+       * @description The SHA-256 of its package's files (64 hexadecimal digits), which
+       *     names this version of its code; `null` for a plugin with a problem.
        */
       checksum: string | null;
       /**
-       * @description Whether it is on: only a plugin that is on is given to displays
-       *     (`GET /api/views`) and serves its files. A new plugin is off.
+       * @description Whether it is on. It runs (given to displays, `GET /api/views`, its
+       *     package's files served) only while it is on and its package's
+       *     plugins are approved. A new plugin is on.
        */
       enabled: boolean;
+      /** @description `<package>/<part>`. */
       id: string;
       /**
-       * @description The name its manifest gives (the folder's name if the manifest
-       *     cannot say it).
+       * @description The name its manifest gives (its id within the package if the
+       *     manifest cannot say it).
        */
       name: string;
+      /** @description The id of its package. */
+      package: string;
       plugin: components['schemas']['PluginPart'] | null;
       /** @description Why it cannot be used; missing for one that can. */
       problem?: components['schemas']['ExtensionProblem'];
@@ -8515,6 +8686,7 @@ export interface components {
        *     form still takes; a field without one has its default.
        */
       settings: components['schemas']['PluginSettingValues'];
+      /** @description Its package's version. */
       version: string | null;
     };
     /** @description A block of a plugin, which a layout places by its type. */
@@ -8534,7 +8706,10 @@ export interface components {
     };
     /** @description A block of a plugin, with its type. */
     PluginBlockEntry: components['schemas']['PluginBlock'] & {
-      /** @description Its type, as a layout names it: `<plugin id>.<name>`. */
+      /**
+       * @description Its type, as a layout names it: `<plugin id>.<name>`
+       *     (`lap-board/board.laps`).
+       */
       type: string;
     };
     /** @description The size of a block in cells of a layout's grid, columns then rows. */
@@ -8643,7 +8818,7 @@ export interface components {
     PluginViewEntry: components['schemas']['PluginView'] & {
       /**
        * @description Its id among the race views: the plugin's id, or the plugin's id
-       *     and its name (`lap-board.split`).
+       *     and its name (`lap-board/board.split`).
        */
       id: string;
     };
@@ -9062,6 +9237,7 @@ export interface components {
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#extension_kind_unsupported'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_extension'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#extension_not_switchable'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#extension_read_only'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#builtin_theme'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_theme'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#theme_unusable'
@@ -11922,14 +12098,21 @@ export interface components {
     ThemeSummary: {
       /** @description The standard or built into SlotPilot: neither changed nor deleted. */
       builtin: boolean;
+      /** @description `standard`, a built-in theme's id, or `<package>/<part>`. */
       id: string;
       /**
-       * @description The name its manifest gives (`Standard` for the standard, the
-       *     folder's name if the manifest cannot say it).
+       * @description The name its manifest gives (`Standard` for the standard, its id
+       *     within the package if the manifest cannot say it).
        */
       name: string;
+      /**
+       * @description Of a package made with the editor, so it can be changed; a theme of
+       *     an uploaded package can only be copied.
+       */
+      own: boolean;
       /** @description Why it cannot be used; missing for one that can. */
       problem?: components['schemas']['ExtensionProblem'];
+      /** @description Its package's version. */
       version: string | null;
     };
     /**
@@ -12419,14 +12602,16 @@ export interface components {
     /** @description The race views of packages a display can show. */
     ViewPackages: {
       /**
-       * @description The layouts that are on and have no problem, sorted by id, each as
-       *     `GET /api/layouts/{id}` gives it.
+       * @description The layouts that are on and have no problem, sorted by id
+       *     (`<package>/<part>`), each as `GET /api/layouts/{package}/{part}`
+       *     gives it.
        */
       layouts: components['schemas']['LayoutDetail'][];
       /**
-       * @description The plugins that are on and have no problem, sorted by id. The
-       *     values of their settings are given to every display: plugins of
-       *     this version have no secret settings.
+       * @description The plugins that run (on, their package's plugins approved) and have
+       *     no problem, sorted by id (`<package>/<part>`). The values of their
+       *     settings are given to every display: plugins of this version have
+       *     no secret settings.
        */
       plugins: components['schemas']['ViewPlugin'][];
       /**
@@ -12445,17 +12630,21 @@ export interface components {
        */
       api: number;
       /**
-       * @description Where its files are served, ending with `/`:
-       *     `/api/extensions/<id>/v/<checksum>/`. A module's path in the
-       *     package goes after it, and relative imports between its modules
-       *     stay within it.
+       * @description Where its package's files are served, ending with `/`:
+       *     `/api/extensions/<package>/v/<checksum>/`. A module's path in the
+       *     package goes after it, and relative imports between the package's
+       *     modules stay within it.
        */
       base: string;
       blocks: components['schemas']['PluginBlockEntry'][];
-      /** @description The SHA-256 of its files, which names this version of its code. */
+      /**
+       * @description The SHA-256 of its package's files, which names this version of its
+       *     code.
+       */
       checksum: string;
       /** @description The additions to the interface it needs. */
       features: string[];
+      /** @description `<package>/<part>`. */
       id: string;
       /** @description The name its manifest gives. */
       name: string;
@@ -12465,7 +12654,7 @@ export interface components {
        *     left out.
        */
       settings: components['schemas']['PluginSettingValues'];
-      /** @description Its manifest's version. */
+      /** @description Its package's version. */
       version: string;
       views: components['schemas']['PluginViewEntry'][];
     };
@@ -13792,7 +13981,7 @@ export interface operations {
           };
         };
       };
-      /** @description No design of one's own to copy with that id (`unknown_certificate_design`) */
+      /** @description No design to copy with that id (`unknown_certificate_design`) */
       404: {
         headers: {
           [name: string]: unknown;
@@ -13823,8 +14012,10 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
-        /** @description The design's id */
-        id: string;
+        /** @description The id of the design's package */
+        package: string;
+        /** @description The design's id within its package */
+        part: string;
       };
       cookie?: never;
     };
@@ -13870,8 +14061,10 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
-        /** @description The design's id */
-        id: string;
+        /** @description The id of the design's package */
+        package: string;
+        /** @description The design's id within its package */
+        part: string;
       };
       cookie?: never;
     };
@@ -13931,7 +14124,7 @@ export interface operations {
           };
         };
       };
-      /** @description No such design of one's own (`unknown_certificate_design`) */
+      /** @description No such design (`unknown_certificate_design`) */
       404: {
         headers: {
           [name: string]: unknown;
@@ -13943,7 +14136,7 @@ export interface operations {
           };
         };
       };
-      /** @description The design has a problem (`certificate_design_unusable`, with `reason`) */
+      /** @description A design of an uploaded package (`extension_read_only`), or one with a problem (`certificate_design_unusable`, with `reason`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -13951,7 +14144,9 @@ export interface operations {
         content: {
           'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#certificate_design_unusable';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#extension_read_only'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#certificate_design_unusable';
           };
         };
       };
@@ -13962,8 +14157,10 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
-        /** @description The design's id */
-        id: string;
+        /** @description The id of the design's package */
+        package: string;
+        /** @description The design's id within its package */
+        part: string;
         /** @description The file's path in the package, e.g. `images/frame.svg`: letters, digits, `.`, `_` and `-` in each part, no part starting with `.` */
         path: string;
       };
@@ -14031,7 +14228,7 @@ export interface operations {
           };
         };
       };
-      /** @description No such design of one's own (`unknown_certificate_design`) */
+      /** @description No such design (`unknown_certificate_design`) */
       404: {
         headers: {
           [name: string]: unknown;
@@ -14043,7 +14240,7 @@ export interface operations {
           };
         };
       };
-      /** @description The design has a problem (`certificate_design_unusable`, with `reason`) */
+      /** @description A design of an uploaded package (`extension_read_only`), or one with a problem (`certificate_design_unusable`, with `reason`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -14051,7 +14248,9 @@ export interface operations {
         content: {
           'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#certificate_design_unusable';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#extension_read_only'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#certificate_design_unusable';
           };
         };
       };
@@ -14074,8 +14273,10 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
-        /** @description The design's id */
-        id: string;
+        /** @description The id of the design's package */
+        package: string;
+        /** @description The design's id within its package */
+        part: string;
         /** @description The file's path in the package */
         path: string;
       };
@@ -14131,7 +14332,7 @@ export interface operations {
           };
         };
       };
-      /** @description No such design of one's own (`unknown_certificate_design`) */
+      /** @description No such design (`unknown_certificate_design`) */
       404: {
         headers: {
           [name: string]: unknown;
@@ -14143,7 +14344,7 @@ export interface operations {
           };
         };
       };
-      /** @description The design has a problem (`certificate_design_unusable`, with `reason`) */
+      /** @description A design of an uploaded package (`extension_read_only`), or one with a problem (`certificate_design_unusable`, with `reason`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -14151,7 +14352,9 @@ export interface operations {
         content: {
           'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#certificate_design_unusable';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#extension_read_only'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#certificate_design_unusable';
           };
         };
       };
@@ -17831,7 +18034,7 @@ export interface operations {
           'application/json': components['schemas']['Extension'];
         };
       };
-      /** @description The upload broke off (`bad_request`), the package breaks a rule (`extension_invalid`, with `reason` and maybe `file` and `field`), or it is of a kind this version does not know (`extension_kind_unsupported`) */
+      /** @description The upload broke off (`bad_request`), the package breaks a rule (`extension_invalid`, with `reason` and maybe `file` and `field`), or it holds parts of a kind this version does not know (`extension_kind_unsupported`) */
       400: {
         headers: {
           [name: string]: unknown;
@@ -17971,7 +18174,7 @@ export interface operations {
       };
     };
   };
-  setExtensionEnabled: {
+  setExtensionApproval: {
     parameters: {
       query?: never;
       header?: never;
@@ -17983,17 +18186,17 @@ export interface operations {
     };
     requestBody: {
       content: {
-        'application/json': components['schemas']['ExtensionEnabled'];
+        'application/json': components['schemas']['ExtensionApproval'];
       };
     };
     responses: {
-      /** @description Switched */
+      /** @description Approved or taken back */
       200: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['ExtensionEnabled'];
+          'application/json': components['schemas']['ExtensionApproval'];
         };
       };
       /** @description Not the expected JSON (`bad_request`) */
@@ -18047,7 +18250,7 @@ export interface operations {
           };
         };
       };
-      /** @description A package that cannot be switched: a theme, a certificate design, or one whose kind cannot be read (`extension_not_switchable`) */
+      /** @description A package without plugins (`extension_not_switchable`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -18174,14 +18377,106 @@ export interface operations {
       };
     };
   };
+  setExtensionEnabled: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The package's id */
+        id: string;
+        /** @description The part's id within the package */
+        part: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ExtensionEnabled'];
+      };
+    };
+    responses: {
+      /** @description Switched */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ExtensionEnabled'];
+        };
+      };
+      /** @description Not the expected JSON (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description No such package or part (`unknown_extension`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_extension';
+          };
+        };
+      };
+      /** @description A part that cannot be switched: a theme or a certificate design (`extension_not_switchable`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#extension_not_switchable';
+          };
+        };
+      };
+    };
+  };
   getPluginFile: {
     parameters: {
       query?: never;
       header?: never;
       path: {
-        /** @description The plugin's id */
+        /** @description The package's id */
         id: string;
-        /** @description The checksum of the plugin's files */
+        /** @description The checksum of the package's files */
         checksum: string;
         /** @description The file's path in the package, e.g. `web/board.js` */
         path: string;
@@ -18212,7 +18507,7 @@ export interface operations {
           'text/javascript': unknown;
         };
       };
-      /** @description No such package (`unknown_extension`), or no such file to serve: not a plugin, one that is off or has a problem, another checksum than the plugin's, a manifest or a text, a path against the rules or a link (`not_found`) */
+      /** @description No such package (`unknown_extension`), or no such file to serve: a package without a plugin that runs, one with a problem, another checksum than the package's, a manifest or a text, a path against the rules or a link (`not_found`) */
       404: {
         headers: {
           [name: string]: unknown;
@@ -18342,8 +18637,10 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
-        /** @description The layout's id */
-        id: string;
+        /** @description The id of the layout's package */
+        package: string;
+        /** @description The layout's id within its package */
+        part: string;
       };
       cookie?: never;
     };
@@ -18389,8 +18686,10 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
-        /** @description The layout's id */
-        id: string;
+        /** @description The id of the layout's package */
+        package: string;
+        /** @description The layout's id within its package */
+        part: string;
       };
       cookie?: never;
     };
@@ -18462,7 +18761,7 @@ export interface operations {
           };
         };
       };
-      /** @description The layout has a problem (`layout_unusable`, with `reason`) */
+      /** @description A layout of an uploaded package (`extension_read_only`), or one with a problem (`layout_unusable`, with `reason`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -18470,7 +18769,9 @@ export interface operations {
         content: {
           'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#layout_unusable';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#extension_read_only'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#layout_unusable';
           };
         };
       };
@@ -18481,8 +18782,10 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
-        /** @description The layout's id */
-        id: string;
+        /** @description The id of the layout's package */
+        package: string;
+        /** @description The layout's id within its package */
+        part: string;
         /** @description The image's path in the package, e.g. `images/sponsor.png`: letters, digits, `.`, `_` and `-` in each part, no part starting with `.` */
         path: string;
       };
@@ -18558,7 +18861,7 @@ export interface operations {
           };
         };
       };
-      /** @description The layout has a problem (`layout_unusable`, with `reason`) */
+      /** @description A layout of an uploaded package (`extension_read_only`), or one with a problem (`layout_unusable`, with `reason`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -18566,7 +18869,9 @@ export interface operations {
         content: {
           'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#layout_unusable';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#extension_read_only'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#layout_unusable';
           };
         };
       };
@@ -18589,8 +18894,10 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
-        /** @description The layout's id */
-        id: string;
+        /** @description The id of the layout's package */
+        package: string;
+        /** @description The layout's id within its package */
+        part: string;
         /** @description The image's path in the package */
         path: string;
       };
@@ -18658,7 +18965,7 @@ export interface operations {
           };
         };
       };
-      /** @description The layout has a problem (`layout_unusable`, with `reason`) */
+      /** @description A layout of an uploaded package (`extension_read_only`), or one with a problem (`layout_unusable`, with `reason`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -18666,7 +18973,9 @@ export interface operations {
         content: {
           'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#layout_unusable';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#extension_read_only'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#layout_unusable';
           };
         };
       };
@@ -18931,8 +19240,10 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
-        /** @description The plugin's id */
-        id: string;
+        /** @description The id of the plugin's package */
+        package: string;
+        /** @description The plugin's id within its package */
+        part: string;
       };
       cookie?: never;
     };
@@ -18996,8 +19307,10 @@ export interface operations {
       };
       header?: never;
       path: {
-        /** @description The plugin's id */
-        id: string;
+        /** @description The id of the plugin's package */
+        package: string;
+        /** @description The plugin's id within its package */
+        part: string;
       };
       cookie?: never;
     };
@@ -19070,8 +19383,10 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
-        /** @description The plugin's id */
-        id: string;
+        /** @description The id of the plugin's package */
+        package: string;
+        /** @description The plugin's id within its package */
+        part: string;
       };
       cookie?: never;
     };
@@ -19146,8 +19461,10 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
-        /** @description The plugin's id */
-        id: string;
+        /** @description The id of the plugin's package */
+        package: string;
+        /** @description The plugin's id within its package */
+        part: string;
       };
       cookie?: never;
     };
@@ -26335,13 +26652,62 @@ export interface operations {
       };
     };
   };
+  getBuiltinTheme: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The theme's id: `standard` or one built in */
+        package: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The theme */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Theme'];
+        };
+      };
+      /** @description No such theme built in (`unknown_theme`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_theme';
+          };
+        };
+      };
+      /** @description The theme has a problem (`theme_unusable`, with `reason`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#theme_unusable';
+          };
+        };
+      };
+    };
+  };
   getTheme: {
     parameters: {
       query?: never;
       header?: never;
       path: {
-        /** @description The theme's id */
-        id: string;
+        /** @description The id of the theme's package */
+        package: string;
+        /** @description The theme's id within its package */
+        part: string;
       };
       cookie?: never;
     };
@@ -26387,8 +26753,10 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
-        /** @description The theme's id */
-        id: string;
+        /** @description The id of the theme's package */
+        package: string;
+        /** @description The theme's id within its package */
+        part: string;
       };
       cookie?: never;
     };
@@ -26448,7 +26816,7 @@ export interface operations {
           };
         };
       };
-      /** @description No such theme of one's own (`unknown_theme`) */
+      /** @description No such theme (`unknown_theme`) */
       404: {
         headers: {
           [name: string]: unknown;
@@ -26460,7 +26828,7 @@ export interface operations {
           };
         };
       };
-      /** @description The standard or a theme built into SlotPilot (`builtin_theme`), or a theme with a problem (`theme_unusable`) */
+      /** @description A theme of an uploaded package (`extension_read_only`), or one with a problem (`theme_unusable`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -26469,7 +26837,7 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
             type?:
-              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#builtin_theme'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#extension_read_only'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#theme_unusable';
           };
         };
@@ -26488,8 +26856,10 @@ export interface operations {
       };
       header?: never;
       path: {
-        /** @description The theme's id */
-        id: string;
+        /** @description The id of the theme's package */
+        package: string;
+        /** @description The theme's id within its package */
+        part: string;
         /** @description `logo-light`, `logo-dark`, `background-light`, `background-dark` or `font-<text|numbers|headings>-<n>` (`n` from 0 to 15) */
         slot: string;
       };
@@ -26557,7 +26927,7 @@ export interface operations {
           };
         };
       };
-      /** @description No such theme of one's own (`unknown_theme`), or no such slot (`not_found`) */
+      /** @description No such theme (`unknown_theme`), or no such slot (`not_found`) */
       404: {
         headers: {
           [name: string]: unknown;
@@ -26571,7 +26941,7 @@ export interface operations {
           };
         };
       };
-      /** @description The standard or a theme built into SlotPilot (`builtin_theme`), or a theme with a problem (`theme_unusable`) */
+      /** @description A theme of an uploaded package (`extension_read_only`), or one with a problem (`theme_unusable`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -26580,7 +26950,7 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
             type?:
-              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#builtin_theme'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#extension_read_only'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#theme_unusable';
           };
         };
@@ -26604,8 +26974,10 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
-        /** @description The theme's id */
-        id: string;
+        /** @description The id of the theme's package */
+        package: string;
+        /** @description The theme's id within its package */
+        part: string;
         /** @description As for putting a file */
         slot: string;
       };
@@ -26649,7 +27021,7 @@ export interface operations {
           };
         };
       };
-      /** @description No such theme of one's own (`unknown_theme`), or no such slot (`not_found`) */
+      /** @description No such theme (`unknown_theme`), or no such slot (`not_found`) */
       404: {
         headers: {
           [name: string]: unknown;
@@ -26663,7 +27035,7 @@ export interface operations {
           };
         };
       };
-      /** @description The standard or a theme built into SlotPilot (`builtin_theme`), or a theme with a problem (`theme_unusable`) */
+      /** @description A theme of an uploaded package (`extension_read_only`), or one with a problem (`theme_unusable`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -26672,7 +27044,7 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
             type?:
-              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#builtin_theme'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#extension_read_only'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#theme_unusable';
           };
         };

@@ -80,6 +80,7 @@ describe('themeChoices', () => {
     name: id,
     version: builtin ? null : '1',
     builtin,
+    own: !builtin,
     ...(problem ? { problem: { code: 'bad_color' as const, detail: 'broken' } } : {}),
   });
   const themes = [

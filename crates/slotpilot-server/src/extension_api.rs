@@ -1,21 +1,23 @@
 //! Extension packages in the data folder under `/api/extensions`, for
-//! administrators: list them with their problems, upload one as a ZIP
-//! archive, export one (also a theme built into the program, and the
-//! standard as a template) and delete one. The files of a package (its
-//! fonts and images) are served to anyone at
+//! administrators: list them with their parts and problems, upload one as
+//! a ZIP archive, export one (also a theme built into the program, and the
+//! standard as a template) and delete one with all its parts. The files of
+//! a package (its fonts and images) are served to anyone at
 //! `/api/extensions/{id}/files/{*path}`, from the program for a built-in
-//! theme; those of a plugin that is on (its modules, stylesheets, sounds,
-//! data, fonts and images) at `/api/extensions/{id}/v/{checksum}/{*path}`,
-//! by the checksum of its code and cacheable for good. A layout or a
-//! plugin is switched off and on with `PUT /api/extensions/{id}/enabled`.
+//! theme; those of a package whose plugins run (its modules, stylesheets,
+//! sounds, data, fonts and images) at
+//! `/api/extensions/{id}/v/{checksum}/{*path}`, by the checksum of its
+//! files and cacheable for good. A layout or a plugin of a package is
+//! switched off and on with `PUT /api/extensions/{id}/parts/{part}/enabled`,
+//! the plugins of a package approved with `PUT /api/extensions/{id}/approval`.
 //! Uploading and deleting a package change the revision of the look and
-//! that of the views in the status, switching one that of the views, and
-//! deleting a theme chosen for an area gives that area the standard.
-//! Uploading, switching and deleting a plugin are written into its log
-//! (`plugin_log.rs`), deleting it forgets that. `ui/src/lib/api.ts`
-//! mirrors it; the
-//! packages themselves are `slotpilot_store::extensions`, whether each is
-//! on `slotpilot_store::extension_state`.
+//! that of the views in the status, switching or approving that of the
+//! views, and deleting a package with a theme chosen for an area gives that
+//! area the standard. Uploading, switching, approving and deleting are
+//! written into the log of each plugin concerned (`plugin_log.rs`),
+//! deleting forgets those logs. `ui/src/lib/api.ts` mirrors it; the
+//! packages themselves are `slotpilot_store::extensions`, what is kept of
+//! them `slotpilot_store::extension_state`.
 
 use axum::Json;
 use axum::body::Body;
@@ -29,10 +31,10 @@ use serde::{Deserialize, Serialize};
 use slotpilot_store::extensions::MAX_ARCHIVE_BYTES;
 use slotpilot_store::{
     EXTENSION_API, ExtensionError, ExtensionInvalid, ExtensionKind, ExtensionReason, Extensions,
-    FileKind, ImageType, Package, PackageFile, Role,
+    FileKind, ImageType, Package, PackageFile, PackageState, Role, part_id,
 };
 use utoipa::ToSchema;
-use utoipa::openapi::schema::{Object, ObjectBuilder, SchemaType, Type};
+use utoipa::openapi::schema::{Object, ObjectBuilder, Type};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
@@ -80,6 +82,7 @@ pub(crate) fn routes() -> OpenApiRouter<ExtensionState> {
         .routes(routes!(delete))
         .routes(routes!(export))
         .routes(routes!(set_enabled))
+        .routes(routes!(approve))
         .routes(routes!(file))
         .routes(routes!(versioned_file))
 }
@@ -108,6 +111,9 @@ fn refusal(error: ExtensionError) -> ApiError {
         ExtensionError::Io(error) => internal(error),
         ExtensionError::NotSwitchable(_) => {
             ApiError::Code(ErrorCode::ExtensionNotSwitchable).with_detail(detail)
+        }
+        ExtensionError::ReadOnly(_) => {
+            ApiError::Code(ErrorCode::ExtensionReadOnly).with_detail(detail)
         }
         ExtensionError::Db(error) => internal(error),
     }
@@ -153,28 +159,67 @@ struct ExtensionList {
     extensions: Vec<ExtensionEntry>,
 }
 
-/// An extension package in the data folder. What its manifest says is
-/// `null` where a package with a problem does not say it readably.
+/// An extension package in the data folder with its parts. What its
+/// manifest says is `null` where a package with a problem does not say it
+/// readably.
 #[derive(Debug, Serialize, ToSchema)]
 #[schema(as = Extension)]
-struct ExtensionEntry {
+pub(crate) struct ExtensionEntry {
     /// The name of its folder, which is its id if it has no problem.
     id: String,
-    #[schema(schema_with = kind_schema, required = true)]
-    kind: Option<&'static str>,
     #[schema(required = true)]
     name: Option<String>,
     #[schema(required = true)]
     version: Option<String>,
+    #[schema(required = true)]
+    author: Option<String>,
+    #[schema(required = true)]
+    description: Option<String>,
     /// The version of the extension interface it was made for.
     #[schema(required = true)]
     api: Option<u32>,
     /// All its files together.
     size_bytes: u64,
+    /// Its parts in the order of the manifest's lists (themes, layouts,
+    /// certificates, plugins); of a package with a problem those whose id
+    /// can be read.
+    parts: Vec<ExtensionPartDto>,
+    /// How many parts of each kind it holds.
+    counts: ExtensionCounts,
+    /// Made by an editor of the service (themes, layouts, certificate
+    /// designs), so its part can be changed; an uploaded package's parts
+    /// can only be copied.
+    own: bool,
+    /// Whether its plugins are approved to run; `false` for a package
+    /// without plugins.
+    plugins_approved: bool,
     /// Why it is not loaded; missing for a package that is.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false, nullable = false)]
     problem: Option<ExtensionProblem>,
+}
+
+/// A part of a package.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = ExtensionPart)]
+struct ExtensionPartDto {
+    /// `<package>/<part>`, its id everywhere (the theme chosen, a layout's
+    /// view, a certificate design, a plugin).
+    id: String,
+    #[schema(schema_with = kind_schema)]
+    kind: &'static str,
+    /// Its name; its id within the package if the manifest gives none
+    /// readably.
+    name: String,
+}
+
+/// How many parts of each kind a package holds.
+#[derive(Debug, Default, Serialize, ToSchema)]
+struct ExtensionCounts {
+    themes: usize,
+    layouts: usize,
+    certificates: usize,
+    plugins: usize,
 }
 
 /// Why a package is not loaded.
@@ -206,17 +251,10 @@ impl From<ExtensionInvalid> for ExtensionProblem {
 }
 
 fn kind_schema() -> Object {
-    let mut kinds: Vec<serde_json::Value> = ExtensionKind::ALL
-        .iter()
-        .map(|kind| kind.as_str().into())
-        .collect();
-    kinds.push(serde_json::Value::Null);
     ObjectBuilder::new()
-        .schema_type(SchemaType::from_iter([Type::String, Type::Null]))
-        .enum_values(Some(kinds))
-        .description(Some(
-            "What the package holds; `null` if its manifest says no kind this version knows",
-        ))
+        .schema_type(Type::String)
+        .enum_values(Some(ExtensionKind::ALL.iter().map(|kind| kind.as_str())))
+        .description(Some("What the part is"))
         .build()
 }
 
@@ -232,13 +270,37 @@ fn reason_schema() -> Object {
         .build()
 }
 
-impl From<Package> for ExtensionEntry {
-    fn from(package: Package) -> Self {
+impl ExtensionEntry {
+    /// The package as listed, with what the service keeps of it.
+    pub(crate) fn of(package: Package, kept: PackageState) -> Self {
+        let mut counts = ExtensionCounts::default();
+        let parts = package
+            .parts
+            .iter()
+            .map(|part| {
+                *match part.kind {
+                    ExtensionKind::Theme => &mut counts.themes,
+                    ExtensionKind::Layout => &mut counts.layouts,
+                    ExtensionKind::Certificate => &mut counts.certificates,
+                    ExtensionKind::Plugin => &mut counts.plugins,
+                } += 1;
+                ExtensionPartDto {
+                    id: part_id(&package.id, &part.id),
+                    kind: part.kind.as_str(),
+                    name: part.name.clone().unwrap_or_else(|| part.id.clone()),
+                }
+            })
+            .collect();
         ExtensionEntry {
+            plugins_approved: kept.approved && counts.plugins > 0,
+            own: kept.own,
+            parts,
+            counts,
             id: package.id,
-            kind: package.kind.map(ExtensionKind::as_str),
             name: package.name,
             version: package.version,
+            author: package.author,
+            description: package.description,
             api: package.api,
             size_bytes: package.size_bytes,
             problem: package.problem.map(ExtensionProblem::from),
@@ -248,11 +310,13 @@ impl From<Package> for ExtensionEntry {
 
 /// List the extension packages
 ///
-/// The packages in the data folder (`extensions/`), each with its
-/// problem if it is not loaded: a package that breaks a rule, one copied
-/// in by hand with a file it may not hold, one of a kind this version does
-/// not know, a plugin that asks for what this version cannot do. The
-/// themes built into SlotPilot are not listed here.
+/// The packages in the data folder (`extensions/`), each with its parts
+/// (their ids `<package>/<part>`, kinds and names, and how many of each
+/// kind), whether an editor made it, whether its plugins are approved,
+/// and its problem if it is not loaded: a package that breaks a rule, one
+/// copied in by hand with a file it may not hold, one with parts of a kind
+/// this version does not know, a plugin that asks for what this version
+/// cannot do. The themes built into SlotPilot are not listed here.
 ///
 /// Role: administrator.
 #[utoipa::path(
@@ -272,9 +336,21 @@ async fn list(
 ) -> ApiResult<Json<ExtensionList>> {
     admin(&state, &headers, |state| {
         let packages = state.extensions().list().map_err(internal)?;
+        let states = state
+            .app
+            .roster()
+            .db()
+            .extension_states()
+            .map_err(internal)?;
         Ok(Json(ExtensionList {
             api: EXTENSION_API,
-            extensions: packages.into_iter().map(ExtensionEntry::from).collect(),
+            extensions: packages
+                .into_iter()
+                .map(|package| {
+                    let kept = states.package(&package.id);
+                    ExtensionEntry::of(package, kept)
+                })
+                .collect(),
         }))
     })
     .await
@@ -291,7 +367,9 @@ struct UploadQuery {
 /// The request body is the package as a ZIP archive, at most 20 MiB: its
 /// files, maybe in one folder at the top. It is checked completely before
 /// it goes in; SVG images are stored with only their harmless parts. A
-/// package with the same id is replaced only with `replace=true`.
+/// package with the same id is replaced only with `replace=true`; it keeps
+/// whether its parts are on and its plugins approved, but is no longer one
+/// an editor made (its parts can then only be copied).
 ///
 /// Role: administrator.
 #[utoipa::path(
@@ -307,8 +385,8 @@ struct UploadQuery {
         (status = CREATED, description = "Taken", body = ExtensionEntry),
         (status = BAD_REQUEST, description = "The upload broke off (`bad_request`), the \
                                               package breaks a rule (`extension_invalid`, with \
-                                              `reason` and maybe `file` and `field`), or it is \
-                                              of a kind this version does not know \
+                                              `reason` and maybe `file` and `field`), or it \
+                                              holds parts of a kind this version does not know \
                                               (`extension_kind_unsupported`)"),
         (status = CONFLICT, description = "A package with this id is there, and `replace` \
                                            is not set (`extension_exists`)"),
@@ -342,28 +420,31 @@ async fn upload(
         }
         archive.extend_from_slice(&chunk);
     }
-    let package = admin(&state, &headers, move |state| {
+    let entry = admin(&state, &headers, move |state| {
+        let db = state.app.roster().db();
         let package = state
             .extensions()
-            .import(&archive, query.replace)
+            .import(&db, &archive, query.replace)
             .map_err(refusal)?;
         state.app.themes_changed();
         state.app.views_changed();
-        if package.kind == Some(ExtensionKind::Plugin) {
-            let version = package.version.as_deref().unwrap_or("?");
-            let text = match &package.problem {
-                None => format!("version {version} uploaded"),
-                Some(problem) => format!("version {version} uploaded with a problem: {problem}"),
-            };
-            state
-                .app
-                .plugin_logs()
-                .write(&package.id, Level::Info, NewEntry::text(text));
+        let version = package.version.as_deref().unwrap_or("?");
+        let text = match &package.problem {
+            None => format!("version {version} uploaded"),
+            Some(problem) => format!("version {version} uploaded with a problem: {problem}"),
+        };
+        for plugin in package.parts_of(ExtensionKind::Plugin) {
+            state.app.plugin_logs().write(
+                &part_id(&package.id, &plugin.id),
+                Level::Info,
+                NewEntry::text(text.clone()),
+            );
         }
-        Ok(package)
+        let kept = db.package_state(&package.id).map_err(internal)?;
+        Ok(ExtensionEntry::of(package, kept))
     })
     .await?;
-    Ok((StatusCode::CREATED, Json(package.into())))
+    Ok((StatusCode::CREATED, Json(entry)))
 }
 
 /// Export an extension package
@@ -415,9 +496,11 @@ async fn export(
 
 /// Delete an extension package
 ///
-/// Also one with a problem. An area whose chosen theme it was gets the
-/// standard; whether a layout was on is forgotten. The standard theme
-/// and the themes built into SlotPilot cannot be deleted.
+/// The package with all its parts, also one with a problem. An area whose
+/// chosen theme was one of its themes gets the standard; whether its
+/// parts were on and its plugins approved is forgotten, as are its
+/// plugins' logs. The standard theme and the themes built into SlotPilot
+/// cannot be deleted.
 ///
 /// Role: administrator.
 #[utoipa::path(
@@ -441,68 +524,84 @@ async fn delete(
     Path(id): Path<String>,
 ) -> ApiResult<StatusCode> {
     admin(&state, &headers, move |state| {
+        // Its plugins, as far as they can be read, for their logs.
+        let plugins: Vec<String> = state
+            .extensions()
+            .get(&id)
+            .map(|package| {
+                package
+                    .parts_of(ExtensionKind::Plugin)
+                    .map(|plugin| part_id(&package.id, &plugin.id))
+                    .collect()
+            })
+            .unwrap_or_default();
         state
             .extensions()
             .delete(&id, &state.app.roster().db())
             .map_err(refusal)?;
-        state.app.theme_deleted(&id).map_err(internal)?;
-        state.app.plugin_logs().forget(&id);
+        state.app.package_deleted(&id).map_err(internal)?;
+        for plugin in plugins {
+            state.app.plugin_logs().forget(&plugin);
+        }
         state.app.views_changed();
         Ok(StatusCode::NO_CONTENT)
     })
     .await
 }
 
-/// Whether an extension package is on.
+/// Whether a part of an extension package is on.
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 #[schema(as = ExtensionEnabled)]
 struct EnabledDto {
     /// On: a layout is shown on displays, a plugin's views and blocks are
-    /// given to them (`GET /api/views`) and its files served; off: they
-    /// are not, and a link to one of them is one to a view that is not
-    /// there.
+    /// given to them (`GET /api/views`) while its package's plugins are
+    /// approved; off: they are not, and a link to one of them is one to a
+    /// view that is not there.
     enabled: bool,
 }
 
-/// Switch an extension package off or on
+/// Switch a part of an extension package off or on
 ///
-/// Only a layout or a plugin can be switched; a new layout is on, a new
-/// plugin off. Switching a plugin on is the administrator's confirmation
-/// that its code may run in the browsers of the displays, with the login
-/// of whoever looks at them: the UI asks before, saying so. A package
-/// stays as it is switched when it is changed or replaced by an upload,
-/// and it is forgotten when the package is deleted. Also a package with a
-/// problem can be switched. Changes the revision of the views in the
-/// status; for a plugin, writes into its log.
+/// Only a layout or a plugin can be switched; a new one is on. A plugin
+/// runs only while it is on and its package's plugins are approved
+/// (`PUT /api/extensions/{id}/approval`). A part stays as it is switched
+/// when its package is changed or replaced by an upload, and it is
+/// forgotten when the package is deleted. Also a part of a package with a
+/// problem can be switched, as far as its manifest can be read. Changes
+/// the revision of the views in the status; for a plugin, writes into its
+/// log.
 ///
 /// Role: administrator.
 #[utoipa::path(
     put,
-    path = "/api/extensions/{id}/enabled",
+    path = "/api/extensions/{id}/parts/{part}/enabled",
     tag = "extensions",
     operation_id = "setExtensionEnabled",
     extensions(("x-stability" = json!("experimental"))),
-    params(("id" = String, Path, description = "The package's id")),
+    params(
+        ("id" = String, Path, description = "The package's id"),
+        ("part" = String, Path, description = "The part's id within the package"),
+    ),
     request_body = EnabledDto,
     responses(
         (status = OK, description = "Switched", body = EnabledDto),
         (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`)"),
-        (status = NOT_FOUND, description = "No such package (`unknown_extension`)"),
-        (status = CONFLICT, description = "A package that cannot be switched: a theme, a \
-                                           certificate design, or one whose kind cannot be \
-                                           read (`extension_not_switchable`)"),
+        (status = NOT_FOUND, description = "No such package or part (`unknown_extension`)"),
+        (status = CONFLICT, description = "A part that cannot be switched: a theme or a \
+                                           certificate design (`extension_not_switchable`)"),
         NeedsLogin,
     )
 )]
 async fn set_enabled(
     State(state): State<ExtensionState>,
     headers: HeaderMap,
-    Path(id): Path<String>,
+    Path((id, part)): Path<(String, String)>,
     body: Result<Json<EnabledDto>, JsonRejection>,
 ) -> ApiResult<Json<EnabledDto>> {
     let body = body.map(|Json(body)| body);
     admin(&state, &headers, move |state| {
         let enabled = body?.enabled;
+        let id = part_id(&id, &part);
         let kind = state
             .extensions()
             .set_enabled(&state.app.roster().db(), &id, enabled)
@@ -520,6 +619,78 @@ async fn set_enabled(
         }
         state.app.views_changed();
         Ok(Json(EnabledDto { enabled }))
+    })
+    .await
+}
+
+/// Whether the plugins of an extension package are approved.
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+#[schema(as = ExtensionApproval)]
+struct ApprovalDto {
+    /// Approved: the administrator confirmed that the code of all the
+    /// package's plugins may run in the browsers of the displays, with the
+    /// login of whoever looks at them; each plugin then runs while it is
+    /// on. Not approved: none of them runs.
+    approved: bool,
+}
+
+/// Approve the plugins of an extension package, or take that back
+///
+/// The plugins of a package are approved together, once: the
+/// administrator's confirmation that their code may run in the browsers
+/// of the displays, with the login of whoever looks at them, which the UI
+/// asks for, saying so. A new package's plugins are not approved; each of
+/// them is on, so all run once approved, and each can be switched off on
+/// its own (`PUT /api/extensions/{id}/parts/{part}/enabled`). The approval
+/// stays when the package is replaced by an upload, and it is forgotten
+/// when the package is deleted. Also a package with a problem, as far as
+/// its manifest can be read. Changes the revision of the views in the
+/// status and writes into the log of each of its plugins.
+///
+/// Role: administrator.
+#[utoipa::path(
+    put,
+    path = "/api/extensions/{id}/approval",
+    tag = "extensions",
+    operation_id = "setExtensionApproval",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("id" = String, Path, description = "The package's id")),
+    request_body = ApprovalDto,
+    responses(
+        (status = OK, description = "Approved or taken back", body = ApprovalDto),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`)"),
+        (status = NOT_FOUND, description = "No such package (`unknown_extension`)"),
+        (status = CONFLICT, description = "A package without plugins \
+                                           (`extension_not_switchable`)"),
+        NeedsLogin,
+    )
+)]
+async fn approve(
+    State(state): State<ExtensionState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    body: Result<Json<ApprovalDto>, JsonRejection>,
+) -> ApiResult<Json<ApprovalDto>> {
+    let body = body.map(|Json(body)| body);
+    admin(&state, &headers, move |state| {
+        let approved = body?.approved;
+        let plugins = state
+            .extensions()
+            .set_plugins_approved(&state.app.roster().db(), &id, approved)
+            .map_err(refusal)?;
+        let text = if approved {
+            "approved to run"
+        } else {
+            "approval taken back"
+        };
+        for plugin in plugins {
+            state
+                .app
+                .plugin_logs()
+                .write(&plugin, Level::Info, NewEntry::text(text));
+        }
+        state.app.views_changed();
+        Ok(Json(ApprovalDto { approved }))
     })
     .await
 }
@@ -577,16 +748,19 @@ const FOR_A_DAY: &str = "public, max-age=86400";
 /// the address changes with any change to the plugin's files.
 const FOR_GOOD: &str = "public, max-age=31536000, immutable";
 
-/// A file of a plugin, by the version of its code
+/// A file of a package's plugins, by the version of its code
 ///
-/// A file of a plugin that is on and has no problem, by the checksum of
-/// its files (`checksum` of the plugin in `GET /api/views`): its modules
+/// A file of a package without a problem one of whose plugins runs (it is
+/// on and the package's plugins are approved), by the checksum of the
+/// package's files (`checksum` of its plugins in `GET /api/views`): its
+/// modules
 /// (`.js`, `.mjs`, served as JavaScript, so a browser imports them),
 /// stylesheets, sounds, data, fonts and images; the manifest and texts
-/// are not served. Only while the plugin's checksum is the one in the
+/// are not served. Only while the package's checksum is the one in the
 /// address: an address of an older version of its code names no file. So
 /// the file never changes under its address, and it may be kept for good.
-/// Relative imports between the plugin's modules stay at its checksum.
+/// Relative imports between the modules of its plugins stay at its
+/// checksum.
 /// An SVG image is served with only its harmless parts and a
 /// `Content-Security-Policy` that keeps it from running or loading
 /// anything.
@@ -599,8 +773,8 @@ const FOR_GOOD: &str = "public, max-age=31536000, immutable";
     operation_id = "getPluginFile",
     extensions(("x-stability" = json!("experimental"))),
     params(
-        ("id" = String, Path, description = "The plugin's id"),
-        ("checksum" = String, Path, description = "The checksum of the plugin's files"),
+        ("id" = String, Path, description = "The package's id"),
+        ("checksum" = String, Path, description = "The checksum of the package's files"),
         ("path" = String, Path, description = "The file's path in the package, e.g. \
                                                `web/board.js`"),
     ),
@@ -611,10 +785,10 @@ const FOR_GOOD: &str = "public, max-age=31536000, immutable";
                  ("font/otf"), ("image/jpeg"), ("image/png"), ("image/webp"),
                  ("image/svg+xml"))),
         (status = NOT_FOUND, description = "No such package (`unknown_extension`), or no such \
-                                            file to serve: not a plugin, one that is off or has \
-                                            a problem, another checksum than the plugin's, a \
-                                            manifest or a text, a path against the rules or a \
-                                            link (`not_found`)"),
+                                            file to serve: a package without a plugin that \
+                                            runs, one with a problem, another checksum than the \
+                                            package's, a manifest or a text, a path against the \
+                                            rules or a link (`not_found`)"),
     )
 )]
 async fn versioned_file(
@@ -624,10 +798,11 @@ async fn versioned_file(
     let app = state.app.clone();
     let served = tokio::task::spawn_blocking(move || {
         let file = app.extensions().plugin_file(&id, &checksum, &path)?;
-        if app
-            .roster()
-            .db()
-            .extension_enabled(&id, ExtensionKind::Plugin)?
+        let package = app.extensions().get(&id)?;
+        let states = app.roster().db().extension_states()?;
+        if package
+            .parts_of(ExtensionKind::Plugin)
+            .any(|plugin| states.plugin_runs(&part_id(&id, &plugin.id)))
         {
             Ok(file)
         } else {

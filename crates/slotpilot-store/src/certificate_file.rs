@@ -1,5 +1,5 @@
-//! The certificate design an extension package of the kind `certificate`
-//! carries in its manifest ([`CertificateFile`]), and the rules it
+//! A certificate design, a part of an extension package (an entry of the
+//! manifest's `certificates`) ([`CertificateFile`]), and the rules it
 //! follows.
 //!
 //! A design is one A4 page, portrait or landscape ([`Page`]): a paper
@@ -1103,7 +1103,7 @@ mod tests {
 
     fn certificate_of(manifest: &str) -> Value {
         let manifest: Value = serde_json::from_str(manifest).unwrap();
-        manifest["certificate"].clone()
+        crate::extensions::first_part(&manifest, crate::extensions::Kind::Certificate).unwrap()
     }
 
     /// `base` with the value at the JSON pointer `path` set, or removed

@@ -24,30 +24,38 @@ describe('the types of blocks', () => {
     }
   });
 
-  it("names a plugin's block by the package's id and a name, apart by a dot", () => {
-    expect(pluginBlockType('club.wind')).toEqual({ plugin: 'club', name: 'wind' });
+  it("names a plugin's block by the plugin's id and a name, apart by a dot", () => {
+    expect(pluginBlockType('club/weather.wind')).toEqual({ plugin: 'club/weather', name: 'wind' });
     // A package's id may start with a digit, as the service takes it.
     expect(isValidId('3d-board')).toBe(true);
-    expect(pluginBlockType('3d-board.wind')).toEqual({ plugin: '3d-board', name: 'wind' });
-    expect(pluginBlockType('club.2nd-wind')).toEqual({ plugin: 'club', name: '2nd-wind' });
-    expect(pluginBlockType(`${'p'.repeat(40)}.${'n'.repeat(40)}`)).not.toBeNull();
-    expect(isBlockType('3d-board.wind')).toBe(true);
-    expect(isBuiltinBlockType('3d-board.wind')).toBe(false);
+    expect(pluginBlockType('3d-board/board.wind')).toEqual({
+      plugin: '3d-board/board',
+      name: 'wind',
+    });
+    expect(pluginBlockType('club/a.2nd-wind')).toEqual({ plugin: 'club/a', name: '2nd-wind' });
+    expect(pluginBlockType(`${'p'.repeat(40)}/${'q'.repeat(40)}.${'n'.repeat(40)}`)).not.toBeNull();
+    expect(isBlockType('3d-board/board.wind')).toBe(true);
+    expect(isBuiltinBlockType('3d-board/board.wind')).toBe(false);
   });
 
   it('takes no other form', () => {
     const others = [
-      'club.',
+      'club.wind',
+      'club/a.',
       '.wind',
-      'club.wind.more',
-      '-club.wind',
-      'Club.wind',
-      'club.Wind',
-      'club.-wind',
-      'club.wi_nd',
-      `${'p'.repeat(41)}.wind`,
-      `club.${'n'.repeat(41)}`,
-      'club..wind',
+      '/a.wind',
+      'club/.wind',
+      'club/a/b.wind',
+      'club/a.wind.more',
+      '-club/a.wind',
+      'club/-a.wind',
+      'Club/a.wind',
+      'club/a.Wind',
+      'club/a.-wind',
+      'club/a.wi_nd',
+      `${'p'.repeat(41)}/a.wind`,
+      `club/a.${'n'.repeat(41)}`,
+      'club/a..wind',
     ];
     for (const type of others) {
       expect(pluginBlockType(type), type).toBeNull();
@@ -60,7 +68,7 @@ describe('the types of blocks', () => {
 describe('the directory of the blocks', () => {
   it('knows no type it has no entry for', () => {
     expect(blockEntry('no-such-block')).toBeNull();
-    expect(blockEntry('club.wind')).toBeNull();
+    expect(blockEntry('club/weather.wind')).toBeNull();
   });
 
   it('finds every entry by its type', () => {

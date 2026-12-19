@@ -1,7 +1,6 @@
 {
   "format": "slotpilot.extension",
   "api": 1,
-  "kind": "theme",
   "id": "club-colours",
   "name": "Club colours",
   "version": "1.0.0",

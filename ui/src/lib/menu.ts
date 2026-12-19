@@ -367,13 +367,22 @@ export interface Place {
 }
 
 /** The form named by the parts of a path after its list (`new`,
- * `<id>/<action>`); `null` for none or one not known. */
-function editorFrom(rest: string[], actions: readonly EditorAction[], withNew: boolean) {
+ * `<id>/<action>`, with `parts` also `<package>/<part>/<action>` for the
+ * id of a part of an extension package); `null` for none or one not
+ * known. */
+function editorFrom(
+  rest: string[],
+  actions: readonly EditorAction[],
+  withNew: boolean,
+  parts = false,
+) {
   if (rest.length === 1 && rest[0] === 'new' && withNew) return { kind: 'new' } as const;
-  const action = rest[1] as EditorAction;
-  if (rest.length === 2 && rest[0] !== '' && actions.includes(action)) {
+  const action = rest.at(-1) as EditorAction;
+  const ids = rest.slice(0, -1);
+  const fits = ids.length === 1 || (parts && ids.length === 2);
+  if (fits && ids.every((part) => part !== '') && actions.includes(action)) {
     try {
-      return { kind: action, id: decodeURIComponent(rest[0]) };
+      return { kind: action, id: ids.map(decodeURIComponent).join('/') };
     } catch {
       // A broken escape: no form.
     }
@@ -381,11 +390,14 @@ function editorFrom(rest: string[], actions: readonly EditorAction[], withNew: b
   return null;
 }
 
-/** The path of `editor` below `base`. */
-function editorPath(base: string, editor: Editor): string {
-  return editor.kind === 'new'
-    ? `${base}/new`
-    : `${base}/${encodeURIComponent(editor.id)}/${editor.kind}`;
+/** The path of `editor` below `base`; with `parts`, the id of a part of an
+ * extension package (`<package>/<part>`) as two parts of the path. */
+function editorPath(base: string, editor: Editor, parts = false): string {
+  if (editor.kind === 'new') return `${base}/new`;
+  const id = parts
+    ? editor.id.split('/').map(encodeURIComponent).join('/')
+    : encodeURIComponent(editor.id);
+  return `${base}/${id}/${editor.kind}`;
 }
 
 /** The forms each list page has besides `new`: `/<page>/new`,
@@ -418,7 +430,7 @@ export function pageUrl(page: Page, editor: Editor | null = null, tab?: Tab): st
     if (editor === null && tab === undefined) return paths[page];
     const shown = tab !== undefined && tabs.includes(tab) ? tab : tabs[0];
     const base = `${paths[page]}/${shown}`;
-    return editor === null ? base : editorPath(base, editor);
+    return editor === null ? base : editorPath(base, editor, true);
   }
   if (editor === null || editorActions[page] === undefined) return paths[page];
   if (editor.kind === 'new') return withoutNew.includes(page) ? paths[page] : `${paths[page]}/new`;
@@ -432,7 +444,7 @@ function tabPlace(page: Page, tabs: readonly Tab[], rest: string[]): Place {
   const tab = tabs.find((tab) => tab === rest[0]);
   if (tab === undefined) return { page, editor: null, tab: tabs[0] };
   const withNew = !tabsWithoutNew.includes(tab);
-  const editor = rest.length > 1 ? editorFrom(rest.slice(1), tabActions[tab], withNew) : null;
+  const editor = rest.length > 1 ? editorFrom(rest.slice(1), tabActions[tab], withNew, true) : null;
   return { page, editor, tab };
 }
 

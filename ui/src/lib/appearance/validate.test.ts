@@ -8,6 +8,7 @@ import {
   fileKind,
   isColor,
   isFamily,
+  isPartId,
   isReservedId,
   isValidId,
   isWeight,
@@ -50,9 +51,14 @@ const reasons: Record<string, Reason> = {
   'invalid-weight': 'bad_value',
 };
 
-const full = examples.find((example) => example.name === 'full')!.manifest as {
-  theme: Record<string, unknown>;
+const fullManifest = examples.find((example) => example.name === 'full')!.manifest as {
+  themes: Record<string, unknown>[];
 };
+/** The full example's theme, without its id and name. */
+const full = (() => {
+  const { id: _id, name: _name, ...theme } = fullManifest.themes[0]!;
+  return { theme };
+})();
 
 /** The full example's theme with `changes` laid over it. */
 const theme = (changes: Record<string, unknown>) => ({ ...full.theme, ...changes });
@@ -88,11 +94,11 @@ describe('the examples of the schema', () => {
   it('name the field of each problem', () => {
     const color = examples.find((example) => example.name === 'invalid-color')!;
     expect(manifestProblems(color.manifest)).toEqual([
-      expect.objectContaining({ reason: 'bad_color', field: 'dark.accent' }),
+      expect.objectContaining({ reason: 'bad_color', field: 'themes[0].dark.accent' }),
     ]);
     const path = examples.find((example) => example.name === 'invalid-path')!;
     expect(manifestProblems(path.manifest)).toEqual([
-      expect.objectContaining({ reason: 'unsafe_path', field: 'logo.light' }),
+      expect.objectContaining({ reason: 'unsafe_path', field: 'themes[0].logo.light' }),
     ]);
   });
 });
@@ -117,19 +123,71 @@ describe('a manifest', () => {
     expect(reasonsOf({ ...manifest, api: 2 })).toEqual(['api_too_new']);
   });
 
-  it('is of a kind it is told to take, themes unless told otherwise', () => {
-    for (const kind of ['layout', 'plugin', 'certificate', 'other', undefined]) {
-      expect(reasonsOf({ ...manifest, kind })).toEqual(['kind_unsupported']);
+  it('takes the lists it is told to take, themes unless told otherwise', () => {
+    const { themes: _, ...common } = manifest;
+    const badges = { name: 'Badge', id: 'badge' };
+    // A list of parts of a kind not taken: not supported.
+    expect(reasonsOf({ ...manifest, layouts: [{ id: 'tv', name: 'TV' }] })).toEqual([
+      'kind_unsupported',
+    ]);
+    expect(reasonsOf({ ...manifest, sounds: [{ id: 'horn', name: 'Horn' }] })).toEqual([
+      'kind_unsupported',
+    ]);
+    const parts = { layouts: () => [] };
+    expect(manifestProblems({ ...common, layouts: [badges] }, parts)).toEqual([]);
+    expect(manifestProblems({ ...manifest, layouts: [badges] }, parts)).toEqual([
+      expect.objectContaining({ reason: 'kind_unsupported', field: 'themes' }),
+    ]);
+  });
+
+  it('is of the format of lists, not the older one of a kind and a part', () => {
+    const { themes, ...common } = manifest;
+    const { id: _id, name: _name, ...theme } = (themes as Record<string, unknown>[])[0]!;
+    expect(manifestProblems({ ...common, kind: 'theme', theme })).toEqual([
+      expect.objectContaining({ reason: 'bad_manifest', field: 'kind' }),
+    ]);
+  });
+
+  it('holds at least one part, each with an id of its own and a name', () => {
+    const { themes: _, ...common } = manifest;
+    expect(manifestProblems(common)).toEqual([
+      expect.objectContaining({ reason: 'bad_manifest', field: '' }),
+    ]);
+    expect(reasonsOf({ ...common, themes: [] })).toEqual(['bad_manifest']);
+    expect(manifestProblems({ ...common, themes: {} })).toEqual([
+      expect.objectContaining({ reason: 'bad_manifest', field: 'themes' }),
+    ]);
+    expect(manifestProblems({ ...common, themes: ['theme'] })).toEqual([
+      expect.objectContaining({ reason: 'bad_manifest', field: 'themes[0]' }),
+    ]);
+    const twice = [
+      { id: 'a', name: 'A' },
+      { id: 'a', name: 'B' },
+    ];
+    expect(manifestProblems({ ...common, themes: twice })).toEqual([
+      expect.objectContaining({ reason: 'bad_id', field: 'themes[1].id' }),
+    ]);
+    for (const id of ['Club', 'a/b', '', 3, undefined]) {
+      expect(manifestProblems({ ...common, themes: [{ id, name: 'A' }] }), String(id)).toEqual([
+        expect.objectContaining({ reason: 'bad_id', field: 'themes[0].id' }),
+      ]);
     }
-    const { theme: _, ...common } = manifest;
-    const parts = { badge: () => [] };
-    expect(manifestProblems({ ...common, kind: 'badge', badge: {} }, parts)).toEqual([]);
-    expect(manifestProblems({ ...common, kind: 'badge' }, parts)).toEqual([
-      expect.objectContaining({ reason: 'bad_manifest', field: 'badge' }),
-    ]);
-    expect(manifestProblems({ ...manifest, kind: 'badge', badge: {} }, parts)).toEqual([
-      expect.objectContaining({ reason: 'unknown_value', field: 'theme' }),
-    ]);
+    for (const name of [' ', 'x'.repeat(61), 1, undefined]) {
+      expect(manifestProblems({ ...common, themes: [{ id: 'a', name }] }), String(name)).toEqual([
+        expect.objectContaining({ reason: 'bad_manifest', field: 'themes[0].name' }),
+      ]);
+    }
+    expect(
+      manifestProblems({ ...common, themes: [{ id: 'a', name: 'A', dark: { bg: 'black' } }] }),
+    ).toEqual([expect.objectContaining({ reason: 'bad_color', field: 'themes[0].dark.bg' })]);
+    expect(
+      manifestProblems({ ...common, themes: [{ id: 'a', name: 'A', page: 'portrait' }] }),
+    ).toEqual([expect.objectContaining({ reason: 'unknown_value', field: 'themes[0].page' })]);
+  });
+
+  it('runs plugins only of this interface', () => {
+    const plugins = [{ id: 'board', name: 'Board', views: [] }];
+    expect(reasonsOf({ ...manifest, api: 2, plugins })).toEqual(['api_mismatch']);
   });
 
   it('has an id, a name and a version', () => {
@@ -150,6 +208,17 @@ describe('a manifest', () => {
     expect(manifestProblems({ ...manifest, homepage: 'x' })).toEqual([
       expect.objectContaining({ reason: 'unknown_value', field: 'homepage' }),
     ]);
+  });
+});
+
+describe("a part's id", () => {
+  it('is a package id and a part id, each of the form of a package id', () => {
+    for (const id of ['club/tv', '9/a', `${'a'.repeat(40)}/${'b'.repeat(40)}`]) {
+      expect(isPartId(id), id).toBe(true);
+    }
+    for (const id of ['club', 'club/', '/tv', 'club/tv/x', 'Club/tv', 'club/t v', '', 3]) {
+      expect(isPartId(id), String(id)).toBe(false);
+    }
   });
 });
 

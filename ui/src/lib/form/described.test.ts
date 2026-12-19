@@ -661,18 +661,17 @@ describe('the forms of packages, as the service reads them', () => {
         'utf8',
       ),
     ) as {
-      plugin: {
+      plugins: {
         settings: FormDescription;
         views: { settings?: FormDescription }[];
         blocks: { settings?: FormDescription }[];
-      };
+      }[];
     };
-    const own = [...example.plugin.views, ...example.plugin.blocks].map(
-      (part) => part.settings ?? [],
-    );
+    const [plugin] = example.plugins;
+    const own = [...plugin!.views, ...plugin!.blocks].map((part) => part.settings ?? []);
     expect(own.some((settings) => settings.length > 0)).toBe(true);
     for (const settings of own) expect(settingsFit(settings)).toBe(true);
-    for (const settings of [example.plugin.settings, ...own]) {
+    for (const settings of [plugin!.settings, ...own]) {
       const values = defaultValues(settings);
       for (const field of allFields(settings)) {
         expect(fieldProblem(field, values[field.key]), field.key).toBeNull();

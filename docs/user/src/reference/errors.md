@@ -100,19 +100,23 @@ Each code with its HTTP status and what it means, in alphabetical order. Each op
 **400 Bad Request.** The extension package breaks a rule of the package format. `reason` says which, as a word for programs, and `file` names the file of the package and `field` the value of the manifest, where known:
 
 - the archive: `not_a_zip`, `too_many_entries`, `unpacked_too_large`;
-- a file: `file_too_large`, `image_too_large`, `unsafe_path` (a path that leaves the package, or a link), `bad_path`, `duplicate_path` (two paths that differ only in case), `forbidden_file` (a type no package of its kind may hold, such as `.js` in a theme), `type_mismatch` (content that does not fit the extension), `unreadable`;
-- the manifest: `no_manifest`, `bad_manifest`, `wrong_format`, `api_too_new` (made for a newer SlotPilot), `kind_unsupported`, `api_mismatch` (a plugin made for another version of the extension interface), `feature_missing` (a plugin that asks for something this version cannot do yet, such as code in the service or HTTP requests: `field` names what), `bad_id`, `id_mismatch`, `reserved_id` (an id that belongs to SlotPilot, such as `standard` or one starting with `slotpilot-`);
-- the theme, layout, certificate design or plugin: `unknown_value`, `bad_color` (colours only in hex), `bad_family`, `unknown_family`, `bad_value`, `missing_file`, `wrong_file_kind` (see [Theme format](theme-format.md#checks), [Layout format](layout-format.md#checks), [Certificate format](certificate-format.md#checks) and [Plugin format](plugin-format.md#checks)).
+- a file: `file_too_large`, `image_too_large`, `unsafe_path` (a path that leaves the package, or a link), `bad_path`, `duplicate_path` (two paths that differ only in case), `forbidden_file` (a type the package may not hold, such as `.js` in a package without a plugin), `type_mismatch` (content that does not fit the extension), `unreadable`;
+- the manifest: `no_manifest`, `bad_manifest`, `wrong_format`, `api_too_new` (made for a newer SlotPilot), `kind_unsupported` (parts of a kind this version does not know), `api_mismatch` (a package with a plugin made for another version of the extension interface), `feature_missing` (a plugin that asks for something this version cannot do yet, such as code in the service or HTTP requests: `field` names what), `bad_id` (also a part's id given twice in the package), `id_mismatch`, `reserved_id` (an id that belongs to SlotPilot, such as `standard` or one starting with `slotpilot-`);
+- a theme, layout, certificate design or plugin, named in `field` by its place in the manifest (`themes[0].dark.accent`): `unknown_value`, `bad_color` (colours only in hex), `bad_family`, `unknown_family`, `bad_value`, `missing_file`, `wrong_file_kind` (see [Theme format](theme-format.md#checks), [Layout format](layout-format.md#checks), [Certificate format](certificate-format.md#checks) and [Plugin format](plugin-format.md#checks)).
 
 The same reasons are the `code` of a package's `problem` in the list of packages.
 
 ### extension_kind_unsupported
 
-**400 Bad Request.** An extension package of a kind this version of SlotPilot does not know, e.g. one added by a later version.
+**400 Bad Request.** An extension package with parts of a kind this version of SlotPilot does not know, e.g. one added by a later version.
 
 ### extension_not_switchable
 
-**409 Conflict.** The extension package cannot be switched off and on: only layouts and plugins can, not themes or certificate designs, nor a package whose kind cannot be read.
+**409 Conflict.** The part of the extension package cannot be switched off and on: only layouts and plugins can, not themes or certificate designs; or the package has no plugins to approve.
+
+### extension_read_only
+
+**409 Conflict.** The theme, layout or certificate design belongs to an uploaded package, not to one made with the editor: it can be copied (which makes a package of one's own), not changed.
 
 ### firmware_on_trial
 
@@ -472,7 +476,7 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 ### unknown_certificate_design
 
-**404 Not Found.** No certificate design of one's own with that id: no extension package of the kind `certificate`. The five designs built into SlotPilot are no packages.
+**404 Not Found.** No certificate design with that id: no part `<package>/<part>` of that kind of an extension package. The five designs built into SlotPilot are no packages.
 
 ### unknown_correction
 
@@ -504,7 +508,7 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 ### unknown_layout
 
-**404 Not Found.** No layout with that id: no extension package of the kind `layout` (the race views built into SlotPilot are no packages).
+**404 Not Found.** No layout with that id: no part `<package>/<part>` of that kind of an extension package (the race views built into SlotPilot are no packages).
 
 ### unknown_penalty
 
@@ -512,7 +516,7 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 ### unknown_plugin
 
-**404 Not Found.** No plugin with that id: no extension package of the kind `plugin`.
+**404 Not Found.** No plugin with that id: no part `<package>/<part>` of that kind of an extension package.
 
 ### unknown_preset
 
@@ -560,7 +564,7 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 ### unknown_theme
 
-**404 Not Found.** No theme with that id: neither the standard, nor one built into SlotPilot, nor an extension package of the kind `theme`.
+**404 Not Found.** No theme with that id: neither the standard, nor one built into SlotPilot, nor a part `<package>/<part>` of that kind of an extension package.
 
 ### unknown_token
 

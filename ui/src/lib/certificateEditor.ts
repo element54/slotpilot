@@ -192,7 +192,7 @@ export function fileUrl(draft: CertificateDraft, path: string): string | null {
 export function draftDetail(draft: CertificateDraft, id = 'draft'): CertificateDesignDetail {
   const files = { ...draft.saved };
   for (const [path, added] of Object.entries(draft.added)) files[path] = added.url;
-  return { id, name: draft.name, version: '', design: draft.design, files };
+  return { id, name: draft.name, version: '', own: true, design: draft.design, files };
 }
 
 /** The `blob:` addresses of the files chosen in the draft, which the

@@ -208,23 +208,29 @@ async fn the_designs_are_read_without_a_login() {
     );
     assert_eq!(
         list,
-        json!([{"id": "club-frame", "name": "Club frame", "version": "1.0.0", "page": "landscape"}])
+        json!([{"id": "club-frame/certificate", "name": "Club frame", "version": "1.0.0",
+                "own": false, "page": "landscape"}])
     );
-    f.public("/api/certificate-designs/club-frame").await;
+    f.public("/api/certificate-designs/club-frame/certificate")
+        .await;
 }
 
 #[tokio::test]
 async fn a_design_gives_every_value_and_the_addresses_of_its_files() {
     let f = fixture();
     f.copy_in("club-frame", &design_files("club-frame"));
-    let body = f.public("/api/certificate-designs/club-frame").await.json();
+    let body = f
+        .public("/api/certificate-designs/club-frame/certificate")
+        .await
+        .json();
     crate::openapi::assert_matches(
         json!({"$ref": "#/components/schemas/CertificateDesignDetail"}),
         &body,
     );
-    assert_eq!(body["id"], "club-frame");
+    assert_eq!(body["id"], "club-frame/certificate");
     assert_eq!(body["name"], "Club frame");
     assert_eq!(body["version"], "1.0.0");
+    assert_eq!(body["own"], false);
     let design = &body["design"];
     assert_eq!(design["page"], "landscape");
     assert_eq!(design["paper"], "#fffdf5");
@@ -296,7 +302,10 @@ async fn the_addresses_of_the_files_serve_them() {
     let f = fixture();
     let files = design_files("club-frame");
     f.copy_in("club-frame", &files);
-    let body = f.public("/api/certificate-designs/club-frame").await.json();
+    let body = f
+        .public("/api/certificate-designs/club-frame/certificate")
+        .await
+        .json();
     for (path, url) in body["files"].as_object().unwrap() {
         let reply = f.public(url.as_str().unwrap()).await;
         let (_, content) = files.iter().find(|(name, _)| name == path).unwrap();
@@ -320,14 +329,14 @@ async fn a_design_with_a_problem_is_listed_with_it_and_not_given() {
         json!({"type": "array", "items": {"$ref": "#/components/schemas/CertificateDesignSummary"}}),
         &list,
     );
-    assert_eq!(list[0]["id"], "faulty");
+    assert_eq!(list[0]["id"], "faulty/certificate");
     assert_eq!(list[0]["problem"]["code"], "forbidden_file");
     assert!(list[0].get("page").is_none(), "{list}");
 
     let reply = f
         .call(
             Method::GET,
-            "/api/certificate-designs/faulty",
+            "/api/certificate-designs/faulty/certificate",
             Login::None,
             None,
         )
@@ -335,16 +344,16 @@ async fn a_design_with_a_problem_is_listed_with_it_and_not_given() {
     assert_problem(&reply, ErrorCode::CertificateDesignUnusable);
     assert_eq!(reply.json()["reason"], "forbidden_file");
 
-    for unknown in ["missing", "classic"] {
+    for unknown in ["missing/certificate", "classic/certificate", "faulty/other"] {
         let path = format!("/api/certificate-designs/{unknown}");
         let reply = f.call(Method::GET, &path, Login::None, None).await;
         assert_problem(&reply, ErrorCode::UnknownCertificateDesign);
     }
     // A theme is no certificate design.
     let theme = json!({
-        "format": "slotpilot.extension", "api": 1, "kind": "theme",
+        "format": "slotpilot.extension", "api": 1,
         "id": "club", "name": "Club", "version": "1.0.0",
-        "theme": {"light": {"accent": "#0ea5e9"}},
+        "themes": [{"id": "colours", "name": "Club", "light": {"accent": "#0ea5e9"}}],
     });
     f.copy_in(
         "club",
@@ -353,7 +362,7 @@ async fn a_design_with_a_problem_is_listed_with_it_and_not_given() {
     let reply = f
         .call(
             Method::GET,
-            "/api/certificate-designs/club",
+            "/api/certificate-designs/club/colours",
             Login::None,
             None,
         )
@@ -368,7 +377,7 @@ async fn a_design_with_a_problem_is_listed_with_it_and_not_given() {
         .iter()
         .map(|design| design["id"].clone())
         .collect();
-    assert_eq!(ids, [json!("faulty")]);
+    assert_eq!(ids, [json!("faulty/certificate")]);
 }
 
 #[tokio::test]
@@ -380,25 +389,29 @@ async fn a_design_of_ones_own_is_chosen_with_a_login_and_only_without_a_problem(
     f.copy_in("faulty", &faulty);
     let admin = Login::Cookie(&f.admin);
 
-    let reply = f.choose(Login::None, "club-frame").await;
+    let id = "club-frame/certificate";
+    let reply = f.choose(Login::None, id).await;
     assert_problem(&reply, ErrorCode::Unauthorized);
     assert_eq!(f.chosen().await, "classic");
 
     // Race control prints certificates and chooses.
-    let reply = f.choose(Login::Cookie(&f.race_control), "club-frame").await;
+    let reply = f.choose(Login::Cookie(&f.race_control), id).await;
     assert_eq!(reply.status, StatusCode::OK, "{:?}", reply.json());
-    assert_eq!(reply.json(), json!({"design": "club-frame"}));
-    assert_eq!(f.chosen().await, "club-frame");
-    assert_eq!(f.kept(), CertificateChoice::Own("club-frame".into()));
+    assert_eq!(reply.json(), json!({"design": id}));
+    assert_eq!(f.chosen().await, id);
+    assert_eq!(f.kept(), CertificateChoice::Own(id.into()));
 
-    let reply = f.choose(admin, "missing").await;
+    let reply = f.choose(admin, "missing/certificate").await;
     assert_problem(&reply, ErrorCode::UnknownCertificateDesign);
-    let reply = f.choose(admin, "faulty").await;
+    let reply = f.choose(admin, "faulty/certificate").await;
     assert_problem(&reply, ErrorCode::CertificateDesignUnusable);
     assert_eq!(reply.json()["reason"], "forbidden_file");
-    let reply = f.choose(admin, "Club Frame").await;
-    assert_problem(&reply, ErrorCode::BadRequest);
-    assert_eq!(f.chosen().await, "club-frame");
+    // Neither a name nor a package's id alone names a design.
+    for value in ["Club Frame", "club-frame"] {
+        let reply = f.choose(admin, value).await;
+        assert_problem(&reply, ErrorCode::BadRequest);
+    }
+    assert_eq!(f.chosen().await, id);
 
     // The names of the designs built in, as older clients send them.
     for name in ["classic", "motorsport", "minimal", "retro", "kids"] {
@@ -413,7 +426,8 @@ async fn a_design_of_ones_own_is_chosen_with_a_login_and_only_without_a_problem(
 async fn a_chosen_design_that_is_gone_or_broken_gives_the_classic_one_but_stays_kept() {
     let f = fixture();
     f.copy_in("club-frame", &design_files("club-frame"));
-    let reply = f.choose(Login::Cookie(&f.admin), "club-frame").await;
+    let id = "club-frame/certificate";
+    let reply = f.choose(Login::Cookie(&f.admin), id).await;
     assert_eq!(reply.status, StatusCode::OK);
 
     // Broken by hand.
@@ -421,7 +435,7 @@ async fn a_chosen_design_that_is_gone_or_broken_gives_the_classic_one_but_stays_
     fs::write(folder.join("app.js"), b"alert(1)").unwrap();
     assert_eq!(f.chosen().await, "classic");
     fs::remove_file(folder.join("app.js")).unwrap();
-    assert_eq!(f.chosen().await, "club-frame");
+    assert_eq!(f.chosen().await, id);
 
     // Deleted.
     let reply = f
@@ -434,11 +448,11 @@ async fn a_chosen_design_that_is_gone_or_broken_gives_the_classic_one_but_stays_
         .await;
     assert_eq!(reply.status, StatusCode::NO_CONTENT);
     assert_eq!(f.chosen().await, "classic");
-    assert_eq!(f.kept(), CertificateChoice::Own("club-frame".into()));
+    assert_eq!(f.kept(), CertificateChoice::Own(id.into()));
 
     // Back again, it applies again.
     f.copy_in("club-frame", &design_files("club-frame"));
-    assert_eq!(f.chosen().await, "club-frame");
+    assert_eq!(f.chosen().await, id);
 }
 
 #[tokio::test]
@@ -446,7 +460,8 @@ async fn a_restored_backup_brings_its_designs_and_its_choice() {
     let f = fixture();
     let admin = Login::Cookie(&f.admin);
     f.copy_in("club-frame", &design_files("club-frame"));
-    assert_eq!(f.choose(admin, "club-frame").await.status, StatusCode::OK);
+    let id = "club-frame/certificate";
+    assert_eq!(f.choose(admin, id).await.status, StatusCode::OK);
     let with_design = backup(&f.app);
 
     // The package deleted, the choice kept: a backup without the package.
@@ -459,14 +474,15 @@ async fn a_restored_backup_brings_its_designs_and_its_choice() {
     f.app
         .restore(stage(&f.folder, with_design), SystemTime::now())
         .unwrap();
-    assert_eq!(f.chosen().await, "club-frame");
-    f.public("/api/certificate-designs/club-frame").await;
+    assert_eq!(f.chosen().await, id);
+    f.public("/api/certificate-designs/club-frame/certificate")
+        .await;
 
     f.app
         .restore(stage(&f.folder, without_design), SystemTime::now())
         .unwrap();
     assert_eq!(f.chosen().await, "classic");
-    assert_eq!(f.kept(), CertificateChoice::Own("club-frame".into()));
+    assert_eq!(f.kept(), CertificateChoice::Own(id.into()));
     assert_eq!(f.public("/api/certificate-designs").await.json(), json!([]));
 }
 
@@ -511,8 +527,16 @@ impl Fixture {
             .await
     }
 
+    /// Whether the package of the design `id` (or the package `id`) has
+    /// the file `path`.
     fn has_file(&self, id: &str, path: &str) -> bool {
-        self.app.extensions().folder().join(id).join(path).exists()
+        let package = id.split('/').next().unwrap();
+        self.app
+            .extensions()
+            .folder()
+            .join(package)
+            .join(path)
+            .exists()
     }
 }
 
@@ -539,8 +563,11 @@ fn hash_of<'a>(body: &'a Value, path: &str) -> &'a str {
 async fn only_administrators_on_the_same_site_make_and_change_designs() {
     let f = fixture();
     f.copy_in("club-frame", &design_files("club-frame"));
-    let design = f.public("/api/certificate-designs/club-frame").await.json();
-    let file = "/api/certificate-designs/club-frame/files/images/extra.svg";
+    let design = f
+        .public("/api/certificate-designs/club-frame/certificate")
+        .await
+        .json();
+    let file = "/api/certificate-designs/club-frame/certificate/files/images/extra.svg";
     for login in [Login::None, Login::Cookie(&f.race_control)] {
         let expected = if matches!(login, Login::None) {
             ErrorCode::Unauthorized
@@ -559,7 +586,7 @@ async fn only_administrators_on_the_same_site_make_and_change_designs() {
         let reply = f
             .call(
                 Method::PUT,
-                "/api/certificate-designs/club-frame",
+                "/api/certificate-designs/club-frame/certificate",
                 login,
                 Some(json!({"name": "Mine", "design": design["design"]})),
             )
@@ -570,7 +597,7 @@ async fn only_administrators_on_the_same_site_make_and_change_designs() {
         let reply = f
             .call(
                 Method::DELETE,
-                "/api/certificate-designs/club-frame/files/images/frame.svg",
+                "/api/certificate-designs/club-frame/certificate/files/images/frame.svg",
                 login,
                 None,
             )
@@ -604,9 +631,11 @@ async fn only_administrators_on_the_same_site_make_and_change_designs() {
         .iter()
         .map(|design| design["id"].clone())
         .collect();
-    assert_eq!(ids, [json!("club-frame")]);
+    assert_eq!(ids, [json!("club-frame/certificate")]);
     assert_eq!(
-        f.public("/api/certificate-designs/club-frame").await.json(),
+        f.public("/api/certificate-designs/club-frame/certificate")
+            .await
+            .json(),
         design
     );
     assert!(!f.has_file("club-frame", "images/extra.svg"));
@@ -616,9 +645,10 @@ async fn only_administrators_on_the_same_site_make_and_change_designs() {
 async fn a_new_design_has_the_starter_layout_and_a_copy_has_the_files() {
     let f = fixture();
     let made = f.created(json!({"name": "Club frame"})).await;
-    assert_eq!(made["id"], "club-frame");
+    assert_eq!(made["id"], "club-frame/certificate");
     assert_eq!(made["name"], "Club frame");
     assert_eq!(made["version"], "1.0.0");
+    assert_eq!(made["own"], true);
     let mut starter =
         serde_json::to_value(slotpilot_store::certificate_file::starter_design()).unwrap();
     // The answer lists the fonts also when there are none.
@@ -627,27 +657,33 @@ async fn a_new_design_has_the_starter_layout_and_a_copy_has_the_files() {
     assert_eq!(made["design"]["page"], "portrait");
     assert_eq!(made["files"], json!({}));
     assert_eq!(
-        f.public("/api/certificate-designs/club-frame").await.json(),
+        f.public("/api/certificate-designs/club-frame/certificate")
+            .await
+            .json(),
         made
     );
 
-    // Ids told apart, never one of a design built into the UI.
+    // Ids told apart; the names of the designs built in are free, as a
+    // design's id has its package in front.
     assert_eq!(
         f.created(json!({"name": "Club frame"})).await["id"],
-        "club-frame-2"
+        "club-frame-2/certificate"
     );
     assert_eq!(
         f.created(json!({"name": "Classic"})).await["id"],
-        "classic-2"
+        "classic/certificate"
     );
 
-    // A copy, with its design and files.
+    // A copy, with its design and files, also of an uploaded package.
     f.copy_in("gala", &design_files("gala"));
-    let original = f.public("/api/certificate-designs/gala").await.json();
+    let original = f
+        .public("/api/certificate-designs/gala/certificate")
+        .await
+        .json();
     let copy = f
-        .created(json!({"name": "Gala copy", "copy_of": "gala"}))
+        .created(json!({"name": "Gala copy", "copy_of": "gala/certificate"}))
         .await;
-    assert_eq!(copy["id"], "gala-copy");
+    assert_eq!(copy["id"], "gala-copy/certificate");
     assert_eq!(copy["name"], "Gala copy");
     assert_eq!(copy["design"], original["design"]);
     let paths = |body: &Value| -> Vec<String> {
@@ -667,14 +703,16 @@ async fn a_new_design_has_the_starter_layout_and_a_copy_has_the_files() {
     }
 
     // Nothing to copy: unknown, a built-in design, a theme; or a problem.
-    for unknown in ["missing", "classic"] {
+    for unknown in ["missing/certificate", "classic", "gala"] {
         let reply = f.create(json!({"name": "Copy", "copy_of": unknown})).await;
         assert_problem(&reply, ErrorCode::UnknownCertificateDesign);
     }
     let mut faulty = design_files("faulty");
     faulty.push(("app.js".into(), b"alert(1)".to_vec()));
     f.copy_in("faulty", &faulty);
-    let reply = f.create(json!({"name": "Copy", "copy_of": "faulty"})).await;
+    let reply = f
+        .create(json!({"name": "Copy", "copy_of": "faulty/certificate"}))
+        .await;
     assert_problem(&reply, ErrorCode::CertificateDesignUnusable);
     assert_eq!(reply.json()["reason"], "forbidden_file");
 
@@ -799,8 +837,8 @@ async fn a_design_is_changed_whole_and_refused_with_its_field() {
         changed
     );
 
-    // No design of one's own with that id.
-    for unknown in ["missing", "classic"] {
+    // No design with that id.
+    for unknown in ["missing/certificate", "classic/certificate"] {
         let reply = f
             .update(unknown, json!({"name": "Club", "design": design.clone()}))
             .await;
@@ -880,7 +918,7 @@ async fn files_are_put_and_taken_out_by_their_path() {
     large.resize(5 * 1024 * 1024 + 1, 0);
     let reply = f.put_file(&file("fonts/large.woff2"), admin, large).await;
     assert_problem(&reply, ErrorCode::TooLarge);
-    for unknown in ["missing", "classic"] {
+    for unknown in ["missing/certificate", "classic/certificate"] {
         let path = format!("/api/certificate-designs/{unknown}/files/images/a.svg");
         let reply = f.put_file(&path, admin, SVG.to_vec()).await;
         assert_problem(&reply, ErrorCode::UnknownCertificateDesign);
@@ -943,26 +981,64 @@ async fn an_export_has_the_changes() {
     let reply = f
         .call(
             Method::GET,
-            &format!("/api/extensions/{id}/export.zip"),
+            &format!(
+                "/api/extensions/{}/export.zip",
+                id.split('/').next().unwrap()
+            ),
             admin,
             None,
         )
         .await;
     assert_eq!(reply.status, StatusCode::OK);
     let mut zip = zip::ZipArchive::new(Cursor::new(reply.bytes.to_vec())).unwrap();
+    let folder = id.split('/').next().unwrap();
     let manifest: Value =
-        serde_json::from_reader(zip.by_name(&format!("{id}/extension.json")).unwrap()).unwrap();
-    assert_eq!(manifest["kind"], "certificate");
+        serde_json::from_reader(zip.by_name(&format!("{folder}/extension.json")).unwrap()).unwrap();
     assert_eq!(manifest["name"], "Club certificate");
+    assert_eq!(manifest["certificates"][0]["name"], "Club certificate");
     assert_eq!(
-        manifest["certificate"]["fields"][0]["file"],
+        manifest["certificates"][0]["fields"][0]["file"],
         "images/sponsor.png"
     );
     let mut image = Vec::new();
     std::io::Read::read_to_end(
-        &mut zip.by_name(&format!("{id}/images/sponsor.png")).unwrap(),
+        &mut zip
+            .by_name(&format!("{folder}/images/sponsor.png"))
+            .unwrap(),
         &mut image,
     )
     .unwrap();
     assert_eq!(image, png(6, 6));
+}
+
+#[tokio::test]
+async fn a_design_of_an_uploaded_package_is_copied_not_changed() {
+    let f = fixture();
+    let admin = Login::Cookie(&f.admin);
+    let sent = request(Method::POST, "/api/extensions", admin)
+        .header("content-type", "application/zip")
+        .body(Body::from(crate::extension_api::tests::zip_of(
+            &design_files("club-frame"),
+        )))
+        .unwrap();
+    assert_eq!(send(&f.service, sent).await.status, StatusCode::CREATED);
+    let id = "club-frame/certificate";
+    let read = f
+        .public(&format!("/api/certificate-designs/{id}"))
+        .await
+        .json();
+    assert_eq!(read["own"], false);
+    let reply = f.update(id, read.clone()).await;
+    assert_problem(&reply, ErrorCode::ExtensionReadOnly);
+    let file = format!("/api/certificate-designs/{id}/files/images/extra.svg");
+    assert_problem(
+        &f.put_file(&file, admin, SVG.to_vec()).await,
+        ErrorCode::ExtensionReadOnly,
+    );
+    let file = format!("/api/certificate-designs/{id}/files/images/frame.svg");
+    assert_problem(&f.delete_file(&file).await, ErrorCode::ExtensionReadOnly);
+    assert!(f.has_file(id, "images/frame.svg"));
+    let copy = f.created(json!({"name": "Mine", "copy_of": id})).await;
+    assert_eq!(copy["own"], true);
+    detail(&f.update("mine/certificate", read).await);
 }

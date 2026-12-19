@@ -1,53 +1,56 @@
 {
   "format": "slotpilot.extension",
   "api": 1,
-  "kind": "layout",
   "id": "my-layout",
   "name": "My layout",
   "version": "1.0.0",
-  "layout": {
-    "variants": {
-      "wide": {
-        "columns": 12,
-        "rows": 12,
-        "fit_rows": [],
-        "fit_columns": [],
-        "padding": [32, 40],
-        "gap": 24,
-        "blocks": [
-          { "block": "logo", "x": 0, "y": 0, "w": 3, "h": 2 },
-          { "block": "clock", "x": 3, "y": 0, "w": 9, "h": 2 },
-          { "block": "lane-cards", "x": 0, "y": 2, "w": 8, "h": 10 },
-          { "block": "standings", "x": 8, "y": 2, "w": 4, "h": 10 }
-        ]
-      },
-      "tall": {
-        "columns": 12,
-        "rows": 12,
-        "fit_rows": [],
-        "fit_columns": [],
-        "padding": [32, 32],
-        "gap": 24,
-        "blocks": [
-          { "block": "logo", "x": 0, "y": 0, "w": 4, "h": 1 },
-          { "block": "clock", "x": 4, "y": 0, "w": 8, "h": 1 },
-          { "block": "lane-cards", "x": 0, "y": 1, "w": 12, "h": 7 },
-          { "block": "standings", "x": 0, "y": 8, "w": 12, "h": 4 }
-        ]
-      },
-      "phone": {
-        "columns": 12,
-        "rows": 12,
-        "fit_rows": [],
-        "fit_columns": [],
-        "padding": [16, 16],
-        "gap": 12,
-        "blocks": [
-          { "block": "clock", "x": 0, "y": 0, "w": 12, "h": 2 },
-          { "block": "lane-cards", "x": 0, "y": 2, "w": 12, "h": 6 },
-          { "block": "standings", "x": 0, "y": 8, "w": 12, "h": 4 }
-        ]
+  "layouts": [
+    {
+      "id": "layout",
+      "name": "My layout",
+      "variants": {
+        "wide": {
+          "columns": 12,
+          "rows": 12,
+          "fit_rows": [],
+          "fit_columns": [],
+          "padding": [32, 40],
+          "gap": 24,
+          "blocks": [
+            { "block": "logo", "x": 0, "y": 0, "w": 3, "h": 2 },
+            { "block": "clock", "x": 3, "y": 0, "w": 9, "h": 2 },
+            { "block": "lane-cards", "x": 0, "y": 2, "w": 8, "h": 10 },
+            { "block": "standings", "x": 8, "y": 2, "w": 4, "h": 10 }
+          ]
+        },
+        "tall": {
+          "columns": 12,
+          "rows": 12,
+          "fit_rows": [],
+          "fit_columns": [],
+          "padding": [32, 32],
+          "gap": 24,
+          "blocks": [
+            { "block": "logo", "x": 0, "y": 0, "w": 4, "h": 1 },
+            { "block": "clock", "x": 4, "y": 0, "w": 8, "h": 1 },
+            { "block": "lane-cards", "x": 0, "y": 1, "w": 12, "h": 7 },
+            { "block": "standings", "x": 0, "y": 8, "w": 12, "h": 4 }
+          ]
+        },
+        "phone": {
+          "columns": 12,
+          "rows": 12,
+          "fit_rows": [],
+          "fit_columns": [],
+          "padding": [16, 16],
+          "gap": 12,
+          "blocks": [
+            { "block": "clock", "x": 0, "y": 0, "w": 12, "h": 2 },
+            { "block": "lane-cards", "x": 0, "y": 2, "w": 12, "h": 6 },
+            { "block": "standings", "x": 0, "y": 8, "w": 12, "h": 4 }
+          ]
+        }
       }
     }
-  }
+  ]
 }

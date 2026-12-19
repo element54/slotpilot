@@ -41,6 +41,7 @@
   import {
     extensionErrorText,
     otherPackages,
+    partKinds,
     problemText,
     uploadPackage,
     type UploadOutcome,
@@ -257,9 +258,11 @@
                     {/if}
                   </td>
                   <td>
-                    {extension.kind === null
+                    {extension.parts.length === 0
                       ? t('extensions.kind_unknown')
-                      : t(`extensions.kind.${extension.kind}`)}
+                      : partKinds(extension)
+                          .map((kind) => t(`extensions.kind.${kind}`))
+                          .join(', ')}
                   </td>
                   <td>{extension.version ?? ''}</td>
                   <td class="num">{extension.api ?? ''}</td>

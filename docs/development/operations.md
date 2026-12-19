@@ -38,7 +38,7 @@ Administrators save everything in one ZIP file and restore it later.
 - `extensions/`, without the folders the service works in there (names starting with a dot, see `extensions.md`, "The extensions folder");
 - `voices/`.
 
-What the service keeps of each extension package beside its files (whether a layout is on, `extension_state`; `extensions.md`, "On and off") is in the database, so it is in every backup, the automatic ones too, and a restore brings it back together with the packages.
+What the service keeps of each extension package beside its files (whether a layout or plugin is on, whether its plugins are approved, whether an editor made it, `extension_state`; `extensions.md`, "On and off") is in the database, so it is in every backup, the automatic ones too, and a restore brings it back together with the packages.
 
 It never holds the speech cache, `backups/` or hidden files and folders. The built-in themes come with the program, not from the data folder, so no backup holds them.
 

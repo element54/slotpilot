@@ -100,8 +100,9 @@ export interface ViewFormat {
 
 /** The plugin a view or block is of. */
 export interface ViewPlugin {
+  /** Its id, `<package>/<plugin>` (`lap-board/board`). */
   readonly id: string;
-  /** Its manifest's version. */
+  /** Its package's version. */
   readonly version: string;
   /** The values of the plugin's settings an administrator gave, else
    * their defaults, by key; a setting with neither is left out. */

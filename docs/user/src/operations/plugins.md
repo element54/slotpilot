@@ -6,7 +6,7 @@ This page shows how to install a plugin, switch it on, fill in its settings, rea
 
 ## What a plugin is
 
-A plugin is an extension package of the kind `plugin`, made by someone outside SlotPilot, for example by a member of your club. It can bring:
+A plugin is a part of an extension package, made by someone outside SlotPilot, for example by a member of your club; one package may hold several. It can bring:
 
 - **race views**: they stand in the view chooser beside those that come with SlotPilot, and go on displays, into presets and into the slide show like them (see [Race views and presets](../race-control/race-views.md));
 - **blocks**: small parts you place in a layout of your own beside the clock or the standings (see [Own race views](../race-control/own-layouts.md));
@@ -26,7 +26,7 @@ Until then, such a connection is a program of its own, which talks to SlotPilot 
 
 A plugin's views and blocks are code, written in JavaScript, that runs in the browser of every display and page that shows them. That code runs with the login of whoever is signed in on that browser: on a page where an administrator is signed in, it can do anything an administrator may do in SlotPilot, such as delete results or change users.
 
-So install only plugins from people you trust, and only as many as you need. SlotPilot asks before a plugin is switched on and says this again.
+So install only plugins from people you trust, and only as many as you need. SlotPilot asks before the plugins of a package may run for the first time and says this again.
 
 ## Installing a plugin
 
@@ -55,7 +55,7 @@ The list shows every plugin:
 
 ## Switching a plugin on and off
 
-Click the switch under **On**. Before a plugin is switched on, SlotPilot asks, and shows:
+Click the switch under **On**. A package may hold several plugins. Before the first of them runs, SlotPilot asks, and shows:
 
 - its name and version;
 - the race views and the blocks for layouts it brings;
@@ -63,7 +63,7 @@ Click the switch under **On**. Before a plugin is switched on, SlotPilot asks, a
 
 ![The question before a plugin is switched on: Switch on "Board view"?, its version, the race view Lap board and the block Latest event it brings, the warning about its code, and the buttons Cancel and Switch on.](../images/operations/plugin-switch-on.png)
 
-Click **Switch on** to let it run. Its views then appear in the view chooser, and its blocks in the layout editor; displays that are open take them up within moments.
+Click **Switch on** to let it run. Your answer approves the plugins of its package: other plugins of the same package that were not asked about are switched off, and you can switch each on later without being asked again. Its views then appear in the view chooser, and its blocks in the layout editor; displays that are open take them up within moments.
 
 Switching a plugin off asks nothing. Its views go from the displays: a display showing one shows the view chooser instead, a preset its first view. Layouts with one of its blocks leave that field empty until the plugin is on again (see [When a block is missing](../race-control/own-layouts.md#when-a-block-is-missing)).
 
@@ -77,7 +77,7 @@ Every display gets the settings with the plugin, so do not put a password or any
 
 The log button of a row opens the plugin's log below the list. It shows, with the time:
 
-- when the plugin was uploaded, switched on or off and its settings changed;
+- when the plugin's package was uploaded and its plugins approved, when the plugin was switched on or off and its settings changed;
 - errors of its code: when a view or block of the plugin fails on a page where an administrator is signed in, the error is written here, with the file and the line in the plugin where it happened.
 
 ![The log of the plugin Pit timer below the list of plugins: the lines of its upload and of its switching on, and an error of its view with the file and the line in the plugin where it happened.](../images/operations/plugin-log.png)
@@ -87,8 +87,8 @@ New lines come every two seconds while the log is open. The log starts empty whe
 ## Removing a plugin
 
 - **Switch it off** to take it off the displays and keep it, with its settings, for later.
-- **Export** (the download button) saves the plugin as a ZIP file, to keep it or to install it elsewhere. The settings are not part of it.
-- **Delete** (the bin) removes the plugin, its settings and its log, after asking. Presets that name one of its views show their first view instead.
+- **Export** (the download button) saves the plugin's package as a ZIP file, to keep it or to install it elsewhere. The settings are not part of it.
+- **Delete** (the bin) removes the plugin's whole package, with everything else it holds, the settings and the logs, after asking. Presets that name one of its views show their first view instead.
 
 ## On a phone
 

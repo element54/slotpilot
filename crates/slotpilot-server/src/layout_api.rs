@@ -1,27 +1,30 @@
 //! Layouts, race views of one's own, read by anyone: every display may
-//! show one. `GET /api/layouts` lists the packages of the kind `layout` in
-//! the data folder, each with whether it is on and its problem if it has
-//! one; `GET /api/layouts/{id}` gives one as the UI draws it. The race
+//! show one. `GET /api/layouts` lists the layouts of the packages in the
+//! data folder (`<package>/<part>`), each with whether it is on and its
+//! package's problem if it has one; `GET /api/layouts/{package}/{part}`
+//! gives one as the UI draws it. The race
 //! views built into the UI are no packages and not listed. What a display
 //! shows is `GET /api/views` (`views_api.rs`): the layouts that are on and
 //! usable, with the revision the status carries.
 //!
 //! Administrators make layouts (`POST /api/layouts`, from a name: the
 //! starter layout, a copy of another layout or a layout given whole, such
-//! as one of the race views built into the UI as a template) and change
-//! them: the name and the whole layout at once with
-//! `PUT /api/layouts/{id}`, an image at a time by its path in the package
-//! with `PUT|DELETE /api/layouts/{id}/files/{*path}`. An image is put
-//! first and named by the layout after. What is not taken is
-//! `layout_invalid` with the `reason` and the `field` in the body
-//! (`layout.variants.wide.blocks[3].x`, `name`) or the `file`. Each
+//! as one of the race views built into the UI as a template; each a
+//! package of its own) and change those: the name and the whole layout at
+//! once with `PUT /api/layouts/{package}/{part}`, an image at a time by its
+//! path in the package with
+//! `PUT|DELETE /api/layouts/{package}/{part}/files/{*path}`. A layout of an
+//! uploaded package is refused (`extension_read_only`): it can only be
+//! copied. An image is put first and named by the layout after. What is
+//! not taken is `layout_invalid` with the `reason` and the `field` in the
+//! body (`layout.variants.wide.blocks[3].x`, `name`) or the `file`. Each
 //! answers with the layout as `GET` gives it and changes the revision of
 //! the views. Switching a layout off and on is
-//! `PUT /api/extensions/{id}/enabled`, deleting it
-//! `DELETE /api/extensions/{id}` (`extension_api.rs`).
+//! `PUT /api/extensions/{package}/parts/{part}/enabled`, deleting its
+//! package `DELETE /api/extensions/{package}` (`extension_api.rs`).
 //!
-//! A layout's images are given as addresses of
-//! `GET /api/extensions/{id}/files/{*path}` (`extension_api.rs`) with the
+//! A layout's images are given as addresses of its package's files,
+//! `GET /api/extensions/{package}/files/{*path}` (`extension_api.rs`) with the
 //! start of the hash of their content as `v`, as a theme's are.
 //! `ui/src/lib/api.ts` mirrors it; the layouts themselves are
 //! `slotpilot_store::extensions` and `slotpilot_store::layout_file`.
@@ -39,7 +42,7 @@ use serde_json::Value;
 use slotpilot_store::extension_state::ExtensionStates;
 use slotpilot_store::extensions::{LayoutEntry, MAX_IMAGE_BYTES};
 use slotpilot_store::layout_file::{LayoutFile, VariantName};
-use slotpilot_store::{ExtensionError, ExtensionKind, LayoutChange, LayoutStart, Role};
+use slotpilot_store::{ExtensionError, ExtensionKind, LayoutChange, LayoutStart, Role, part_id};
 use utoipa::ToSchema;
 use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
 use utoipa_axum::routes;
@@ -115,15 +118,20 @@ pub(crate) fn states(app: &App) -> Result<ExtensionStates, ApiError> {
 #[derive(Debug, Serialize, ToSchema)]
 #[schema(as = LayoutSummary)]
 struct SummaryDto {
+    /// `<package>/<part>`.
     id: String,
-    /// The name its manifest gives (the folder's name if the manifest
-    /// cannot say it).
+    /// The name its manifest gives (its id within the package if the
+    /// manifest cannot say it).
     name: String,
+    /// Its package's version.
     #[schema(required = true)]
     version: Option<String>,
     /// Whether it is on: only a layout that is on is shown on displays
     /// (`GET /api/views`). A new layout is on.
     enabled: bool,
+    /// Of a package made with the editor, so it can be changed; a layout
+    /// of an uploaded package can only be copied.
+    own: bool,
     /// The variants it has, in the order `wide`, `tall`, `phone`; none for
     /// a layout with a problem.
     variants: Vec<VariantName>,
@@ -139,29 +147,35 @@ struct SummaryDto {
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 #[schema(as = LayoutDetail)]
 pub struct DetailDto {
+    /// `<package>/<part>`.
     pub id: String,
     /// The name its manifest gives.
     pub name: String,
-    /// Its manifest's version.
+    /// Its package's version.
     pub version: String,
     /// Whether it is on: only a layout that is on is shown on displays.
     pub enabled: bool,
+    /// Of a package made with the editor, so it can be changed; a layout
+    /// of an uploaded package can only be copied.
+    pub own: bool,
     #[schema(value_type = slotpilot_store::layout_file::LayoutFile)]
     pub layout: LayoutFile,
     /// Where each image the layout names is served, by its path in the
-    /// package: `/api/extensions/<id>/files/<path>?v=<hash>`.
+    /// package: `/api/extensions/<package>/files/<path>?v=<hash>`.
     pub files: BTreeMap<String, String>,
 }
 
-/// The layout `entry` as the UI draws it; `None` for one with a problem.
-pub fn detail_dto(entry: &LayoutEntry, enabled: bool) -> Option<DetailDto> {
+/// The layout `entry` as the UI draws it, with whether it is on and
+/// whether its package is one of the editor's own as `states` keep them;
+/// `None` for one with a problem.
+pub fn detail_dto(entry: &LayoutEntry, states: &ExtensionStates) -> Option<DetailDto> {
     let checked = entry.checked.as_ref()?;
     let layout = entry.layout()?;
     let files = layout
         .files()
         .into_iter()
         .map(|used| {
-            let url = file_url(&entry.id, &used.path, checked);
+            let url = file_url(&entry.package, &used.path, checked);
             (used.path, url)
         })
         .collect();
@@ -169,7 +183,8 @@ pub fn detail_dto(entry: &LayoutEntry, enabled: bool) -> Option<DetailDto> {
         id: entry.id.clone(),
         name: entry.name.clone(),
         version: checked.manifest.version.clone(),
-        enabled,
+        enabled: states.is_enabled(&entry.id, ExtensionKind::Layout),
+        own: states.package(&entry.package).own,
         layout: layout.clone(),
         files,
     })
@@ -197,14 +212,17 @@ fn refusal(error: ExtensionError) -> ApiError {
         ExtensionError::Unusable(invalid) => ApiError::Code(ErrorCode::LayoutUnusable)
             .with_reason(invalid.reason.code())
             .with_detail(detail),
+        ExtensionError::ReadOnly(_) => {
+            ApiError::Code(ErrorCode::ExtensionReadOnly).with_detail(detail)
+        }
         ExtensionError::TooLarge => ApiError::Code(ErrorCode::TooLarge),
         error => internal(error),
     }
 }
 
-/// The layout `id` that can be used: `unknown_layout` if there is no
-/// package of the kind `layout` with this id, `layout_unusable` (with the
-/// `reason`) if it has a problem.
+/// The layout `id` (`<package>/<part>`) that can be used: `unknown_layout`
+/// if there is no such layout, `layout_unusable` (with the `reason`) if
+/// its package has a problem.
 fn usable_layout(state: &LayoutState, id: &str) -> Result<LayoutEntry, ApiError> {
     let entry = state
         .app
@@ -222,8 +240,7 @@ fn usable_layout(state: &LayoutState, id: &str) -> Result<LayoutEntry, ApiError>
 
 /// The layout `entry` as `GET` gives it, with whether it is on.
 fn detail_of(state: &LayoutState, entry: &LayoutEntry) -> Result<DetailDto, ApiError> {
-    let enabled = states(&state.app)?.is_enabled(&entry.id, ExtensionKind::Layout);
-    detail_dto(entry, enabled).ok_or_else(|| {
+    detail_dto(entry, &states(&state.app)?).ok_or_else(|| {
         let problem = entry
             .problem
             .as_ref()
@@ -242,11 +259,12 @@ fn changed(state: &LayoutState, entry: &LayoutEntry) -> Result<DetailDto, ApiErr
 
 /// List the layouts
 ///
-/// The layouts, race views of one's own: the packages of the kind
-/// `layout` in the data folder, sorted by id, each with whether it is on
-/// and the variants it has; one with a problem is listed with it and
-/// without variants, and can be neither shown nor changed. The race views
-/// built into the UI are not listed.
+/// The layouts, race views of one's own: those of the packages in the
+/// data folder (`<package>/<part>`), sorted by id, each with whether it is
+/// on, whether its package was made with the editor and the variants it
+/// has; one of a package with a problem is listed with it and without
+/// variants, and can be neither shown nor changed. The race views built
+/// into the UI are not listed.
 ///
 /// Role: none.
 #[utoipa::path(
@@ -266,6 +284,7 @@ async fn list(State(state): State<LayoutState>) -> ApiResult<Json<Vec<SummaryDto
                 .into_iter()
                 .map(|layout| SummaryDto {
                     enabled: states.is_enabled(&layout.id, ExtensionKind::Layout),
+                    own: states.package(&layout.package).own,
                     variants: layout
                         .layout()
                         .map(|file| file.variants.present().map(|(name, _)| name).collect())
@@ -291,11 +310,14 @@ async fn list(State(state): State<LayoutState>) -> ApiResult<Json<Vec<SummaryDto
 /// Role: none.
 #[utoipa::path(
     get,
-    path = "/api/layouts/{id}",
+    path = "/api/layouts/{package}/{part}",
     tag = "layouts",
     operation_id = "getLayout",
     extensions(("x-stability" = json!("experimental"))),
-    params(("id" = String, Path, description = "The layout's id")),
+    params(
+        ("package" = String, Path, description = "The id of the layout's package"),
+        ("part" = String, Path, description = "The layout's id within its package"),
+    ),
     responses(
         (status = OK, description = "The layout", body = DetailDto),
         (status = NOT_FOUND, description = "No such layout (`unknown_layout`)"),
@@ -305,10 +327,10 @@ async fn list(State(state): State<LayoutState>) -> ApiResult<Json<Vec<SummaryDto
 )]
 async fn layout(
     State(state): State<LayoutState>,
-    Path(id): Path<String>,
+    Path((package, part)): Path<(String, String)>,
 ) -> ApiResult<Json<DetailDto>> {
     blocking(&state, move |state| {
-        let entry = usable_layout(state, &id)?;
+        let entry = usable_layout(state, &part_id(&package, &part))?;
         detail_of(state, &entry).map(Json)
     })
     .await
@@ -320,9 +342,10 @@ async fn layout(
 struct NewLayoutDto {
     /// Its name, 1 to 60 characters; its id is made from it.
     name: String,
-    /// The id of a layout to copy, with its layout and images: one of
-    /// `GET /api/layouts` without a problem, also one that is off. Not
-    /// together with `layout`.
+    /// The id of a layout to copy (`<package>/<part>`), with its layout and
+    /// the images it names: one of `GET /api/layouts` without a problem,
+    /// also one that is off or of an uploaded package. Not together with
+    /// `layout`.
     #[serde(default)]
     #[schema(nullable = false)]
     copy_of: Option<String>,
@@ -335,7 +358,8 @@ struct NewLayoutDto {
 }
 
 /// What a layout's name and layout become. The shape of a `LayoutDetail`
-/// is taken as it is (`id`, `version`, `enabled` and `files` are ignored),
+/// is taken as it is (`id`, `version`, `enabled`, `own` and `files` are
+/// ignored),
 /// so a layout read can be sent back changed.
 #[derive(Debug, Deserialize, ToSchema)]
 #[schema(as = LayoutChange)]
@@ -350,14 +374,14 @@ struct LayoutChangeDto {
 
 /// Make a layout
 ///
-/// A layout of one's own, on at once: the starter layout (the logo, the
-/// clock, the lane cards and the standings, in all three variants), a
-/// copy of another layout with its layout and images (`copy_of`), or the
-/// layout given (`layout`, such as a race view built into the UI as a
-/// template). Its id comes from the name: letters and digits in lower
-/// case, the rest `-`, at most 40 characters, `-2`, `-3`, … where it is
-/// taken, never one reserved, so never the id of a race view built into
-/// the UI (`TV` gives `tv-2`).
+/// A layout of one's own, on at once, in a package of its own: the
+/// starter layout (the logo, the clock, the lane cards and the standings,
+/// in all three variants), a copy of another layout with its layout and
+/// the images it names (`copy_of`), or the layout given (`layout`, such as
+/// a race view built into the UI as a template). The package's id comes
+/// from the name: letters and digits in lower case, the rest `-`, at most
+/// 40 characters, `-2`, `-3`, … where it is taken, never one reserved
+/// (`TV` gives `tv-2`); the layout's id is `<package>/layout`.
 ///
 /// Role: administrator.
 #[utoipa::path(
@@ -401,7 +425,7 @@ async fn create(
         let entry = state
             .app
             .extensions()
-            .create_layout(&body.name, start)
+            .create_layout(&state.app.roster().db(), &body.name, start)
             .map_err(refusal)?;
         Ok((StatusCode::CREATED, Json(changed(state, &entry)?)))
     })
@@ -413,19 +437,23 @@ async fn create(
 /// Its name and the whole layout at once: every variant with its grid
 /// and blocks; a variant left out is gone, a value with a default left out
 /// gets it. The layout names images by their path in the package, so put
-/// an image first (`PUT /api/layouts/{id}/files/{*path}`) and name it
-/// here. The images the layout named and names no longer are removed. Its
-/// version, author, description and licence stay, and so does whether it
-/// is on.
+/// an image first (`PUT /api/layouts/{package}/{part}/files/{*path}`) and
+/// name it here. The images the layout named and names no longer are
+/// removed. Its package's version, author, description and licence stay,
+/// and so does whether it is on; the package is named as the layout. Only
+/// a layout of a package made with the editor can be changed.
 ///
 /// Role: administrator.
 #[utoipa::path(
     put,
-    path = "/api/layouts/{id}",
+    path = "/api/layouts/{package}/{part}",
     tag = "layouts",
     operation_id = "updateLayout",
     extensions(("x-stability" = json!("experimental"))),
-    params(("id" = String, Path, description = "The layout's id")),
+    params(
+        ("package" = String, Path, description = "The id of the layout's package"),
+        ("part" = String, Path, description = "The layout's id within its package"),
+    ),
     request_body = LayoutChangeDto,
     responses(
         (status = OK, description = "The layout as changed", body = DetailDto),
@@ -434,15 +462,16 @@ async fn create(
                                               e.g. `layout.variants.wide.blocks[3].x` or `name`, \
                                               and `reason`)"),
         (status = NOT_FOUND, description = "No such layout (`unknown_layout`)"),
-        (status = CONFLICT, description = "The layout has a problem (`layout_unusable`, with \
-                                           `reason`)"),
+        (status = CONFLICT, description = "A layout of an uploaded package \
+                                           (`extension_read_only`), or one with a problem \
+                                           (`layout_unusable`, with `reason`)"),
         NeedsLogin,
     )
 )]
 async fn update(
     State(state): State<LayoutState>,
     headers: HeaderMap,
-    Path(id): Path<String>,
+    Path((package, part)): Path<(String, String)>,
     body: Result<Json<LayoutChangeDto>, JsonRejection>,
 ) -> ApiResult<Json<DetailDto>> {
     let body = body.map(|Json(body)| body);
@@ -455,7 +484,7 @@ async fn update(
         let entry = state
             .app
             .extensions()
-            .update_layout(&id, &change)
+            .update_layout(&state.app.roster().db(), &part_id(&package, &part), &change)
             .map_err(refusal)?;
         changed(state, &entry).map(Json)
     })
@@ -468,19 +497,20 @@ async fn update(
 /// must fit the extension of the path: `.png`, `.jpg`, `.jpeg`, `.webp`
 /// or `.svg`, at most 10 MiB and 8192 pixels a side; an SVG image is kept
 /// with only its harmless parts. An image at the path is replaced. The
-/// layout is not changed: name the image with `PUT /api/layouts/{id}`
-/// after (blocks `image` and `logo`); until then the answer does not list
+/// layout is not changed: name the image with
+/// `PUT /api/layouts/{package}/{part}` after (blocks `image` and `logo`); until then the answer does not list
 /// it. Paths such as `images/sponsor.png` are suggested.
 ///
 /// Role: administrator.
 #[utoipa::path(
     put,
-    path = "/api/layouts/{id}/files/{*path}",
+    path = "/api/layouts/{package}/{part}/files/{*path}",
     tag = "layouts",
     operation_id = "putLayoutFile",
     extensions(("x-stability" = json!("experimental"))),
     params(
-        ("id" = String, Path, description = "The layout's id"),
+        ("package" = String, Path, description = "The id of the layout's package"),
+        ("part" = String, Path, description = "The layout's id within its package"),
         ("path" = String, Path, description = "The image's path in the package, e.g. \
                                                `images/sponsor.png`: letters, digits, `.`, `_` and \
                                                `-` in each part, no part starting with `.`"),
@@ -497,8 +527,9 @@ async fn update(
                                               image too large in pixels (`layout_invalid`, with \
                                               `file` and `reason`)"),
         (status = NOT_FOUND, description = "No such layout (`unknown_layout`)"),
-        (status = CONFLICT, description = "The layout has a problem (`layout_unusable`, with \
-                                           `reason`)"),
+        (status = CONFLICT, description = "A layout of an uploaded package \
+                                           (`extension_read_only`), or one with a problem \
+                                           (`layout_unusable`, with `reason`)"),
         (status = PAYLOAD_TOO_LARGE, description = "An image over 10 MiB (`too_large`)"),
         NeedsLogin,
     )
@@ -506,7 +537,7 @@ async fn update(
 async fn put_file(
     State(state): State<LayoutState>,
     headers: HeaderMap,
-    Path((id, path)): Path<(String, String)>,
+    Path((package, part, path)): Path<(String, String, String)>,
     body: Result<Bytes, BytesRejection>,
 ) -> ApiResult<Json<DetailDto>> {
     let body = body.map_err(|rejection| {
@@ -521,7 +552,12 @@ async fn put_file(
         let entry = state
             .app
             .extensions()
-            .put_layout_file(&id, &path, &body)
+            .put_layout_file(
+                &state.app.roster().db(),
+                &part_id(&package, &part),
+                &path,
+                &body,
+            )
             .map_err(refusal)?;
         changed(state, &entry).map(Json)
     })
@@ -537,12 +573,13 @@ async fn put_file(
 /// Role: administrator.
 #[utoipa::path(
     delete,
-    path = "/api/layouts/{id}/files/{*path}",
+    path = "/api/layouts/{package}/{part}/files/{*path}",
     tag = "layouts",
     operation_id = "deleteLayoutFile",
     extensions(("x-stability" = json!("experimental"))),
     params(
-        ("id" = String, Path, description = "The layout's id"),
+        ("package" = String, Path, description = "The id of the layout's package"),
+        ("part" = String, Path, description = "The layout's id within its package"),
         ("path" = String, Path, description = "The image's path in the package"),
     ),
     responses(
@@ -553,21 +590,22 @@ async fn put_file(
                                               one named, `missing_file` with the `field` that \
                                               names it)"),
         (status = NOT_FOUND, description = "No such layout (`unknown_layout`)"),
-        (status = CONFLICT, description = "The layout has a problem (`layout_unusable`, with \
-                                           `reason`)"),
+        (status = CONFLICT, description = "A layout of an uploaded package \
+                                           (`extension_read_only`), or one with a problem \
+                                           (`layout_unusable`, with `reason`)"),
         NeedsLogin,
     )
 )]
 async fn delete_file(
     State(state): State<LayoutState>,
     headers: HeaderMap,
-    Path((id, path)): Path<(String, String)>,
+    Path((package, part, path)): Path<(String, String, String)>,
 ) -> ApiResult<Json<DetailDto>> {
     admin(&state, &headers, move |state| {
         let entry = state
             .app
             .extensions()
-            .delete_layout_file(&id, &path)
+            .delete_layout_file(&state.app.roster().db(), &part_id(&package, &part), &path)
             .map_err(refusal)?;
         changed(state, &entry).map(Json)
     })

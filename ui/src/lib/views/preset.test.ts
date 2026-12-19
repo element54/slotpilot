@@ -45,9 +45,9 @@ describe('openPreset', () => {
   it('keeps a view of a package pending until the page has the views of packages', async () => {
     const showTheme = vi.fn(() => Promise.resolve());
     const load = () =>
-      Promise.resolve({ settings: { design: 'club-tv', options: { size: 'big' } } });
+      Promise.resolve({ settings: { design: 'club/tv', options: { size: 'big' } } });
     expect(await openPreset(load, showTheme, () => false)).toMatchObject({
-      design: 'club-tv',
+      design: 'club/tv',
       pending: true,
       options: { size: 'big' },
     });

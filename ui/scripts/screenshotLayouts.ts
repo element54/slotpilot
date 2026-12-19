@@ -123,7 +123,7 @@ export const exampleLayout: LayoutFile = {
 };
 
 /** The type of the block of a plugin that is not installed. */
-export const missingBlock = 'wind-gauge.wind';
+export const missingBlock = 'wind-gauge/gauge.wind';
 
 /** A layout with the tires and a block of a plugin that is not installed:
  * its field stays empty, and the layouts tab draws it as a dashed
@@ -146,7 +146,7 @@ export const missingBlockLayout: LayoutFile = {
 
 /** The type of the block of the example plugin, `examples/plugins/board-view`,
  * which the script installs for the pictures of plugins. */
-export const examplePluginBlock = 'board-view.news';
+export const examplePluginBlock = 'board-view/board.news';
 
 /** A layout with the block of the example plugin, the latest race event,
  * along the bottom, below the standings, the race clock and the laps. */

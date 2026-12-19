@@ -10,7 +10,7 @@ use slotpilot_core::DEFAULT_OUTLIER_PERCENT;
 
 use crate::certificates::CertificateChoice;
 use crate::db::{Database, DbError};
-use crate::extensions::{STANDARD_THEME, is_valid_id};
+use crate::extensions::{STANDARD_THEME, is_part_id, is_valid_id};
 
 /// How long a login lasts unless set otherwise: 12 hours.
 pub const DEFAULT_SESSION_LIFETIME: Duration = Duration::from_secs(12 * 60 * 60);
@@ -139,7 +139,9 @@ impl Appearance {
     /// cannot be read, and in an area left out or given an id no theme can
     /// have (`standard` included, which names the standard itself).
     fn from_setting(stored: &str) -> Self {
-        let theme = |id: Option<String>| id.filter(|id| is_valid_id(id) && id != STANDARD_THEME);
+        let theme = |id: Option<String>| {
+            id.filter(|id| (is_valid_id(id) || is_part_id(id)) && id != STANDARD_THEME)
+        };
         let stored: Appearance = serde_json::from_str(stored).unwrap_or_default();
         Appearance {
             display: theme(stored.display),
@@ -486,7 +488,7 @@ mod tests {
         let mut db = Database::open_in_memory().unwrap();
         for choice in [
             CertificateChoice::Builtin(CertificateDesign::Retro),
-            CertificateChoice::Own("club-frame".to_owned()),
+            CertificateChoice::Own("club-frame/frame".to_owned()),
             CertificateChoice::Builtin(CertificateDesign::Kids),
         ] {
             db.set_certificate_choice(&choice).unwrap();
@@ -521,7 +523,7 @@ mod tests {
     #[test]
     fn a_design_of_ones_own_is_classic_to_older_versions() {
         let mut db = Database::open_in_memory().unwrap();
-        let own = CertificateChoice::Own("club-frame".to_owned());
+        let own = CertificateChoice::Own("club-frame/frame".to_owned());
         db.set_certificate_choice(&own).unwrap();
         assert_eq!(read_by_older_versions(&db), CertificateDesign::Classic);
         assert_eq!(db.certificate_choice().unwrap(), own);
@@ -540,14 +542,14 @@ mod tests {
         db.set_appearance(&chosen).unwrap();
         assert_eq!(db.appearance().unwrap(), chosen);
         let both = Appearance {
-            display: Some("club".to_owned()),
+            display: Some("club/colours".to_owned()),
             interface: Some("slotpilot-scanner".to_owned()),
         };
         db.set_appearance(&both).unwrap();
         assert_eq!(db.appearance().unwrap(), both);
         assert_eq!(
             db.setting(APPEARANCE_KEY).unwrap().unwrap(),
-            r#"{"display":"club","interface":"slotpilot-scanner"}"#
+            r#"{"display":"club/colours","interface":"slotpilot-scanner"}"#
         );
     }
 
@@ -566,15 +568,18 @@ mod tests {
         // An area left out, or given an id no theme can have, is the
         // standard; the other area keeps its theme, and what is unknown
         // is ignored.
-        db.set_setting(APPEARANCE_KEY, r#"{"interface": "club", "layout": "x"}"#)
-            .unwrap();
+        db.set_setting(
+            APPEARANCE_KEY,
+            r#"{"interface": "club/colours", "layout": "x"}"#,
+        )
+        .unwrap();
         let only_interface = Appearance {
             display: None,
-            interface: Some("club".to_owned()),
+            interface: Some("club/colours".to_owned()),
         };
         assert_eq!(db.appearance().unwrap(), only_interface);
-        for no_theme in ["../club", "", "Club", "standard"] {
-            let stored = serde_json::json!({"display": no_theme, "interface": "club"});
+        for no_theme in ["../club", "", "Club", "standard", "club/", "a/b/c"] {
+            let stored = serde_json::json!({"display": no_theme, "interface": "club/colours"});
             db.set_setting(APPEARANCE_KEY, &stored.to_string()).unwrap();
             assert_eq!(db.appearance().unwrap(), only_interface, "{no_theme}");
         }

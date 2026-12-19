@@ -4,6 +4,7 @@ import {
   type Appearance,
   type CertificateDesignSummary,
   type Extension,
+  type ExtensionPart,
   type Theme,
   type ThemeSummary,
 } from './api';
@@ -20,6 +21,8 @@ import {
   mayDelete,
   mayEdit,
   otherPackages,
+  packageOf,
+  partKinds,
   previewDesign,
   problemText,
   reasonOnlyText,
@@ -36,7 +39,8 @@ const tIn = (language: Language) => (key: MessageKey, params?: Params) =>
 const t = tIn('en');
 
 function summary(id: string, changes: Partial<ThemeSummary> = {}): ThemeSummary {
-  return { id, name: id, version: '1', builtin: false, ...changes };
+  const builtin = changes.builtin ?? false;
+  return { id, name: id, version: '1', builtin, own: !builtin, ...changes };
 }
 
 const themes: ThemeSummary[] = [
@@ -47,8 +51,8 @@ const themes: ThemeSummary[] = [
     name: 'Masters of the Circuit',
     builtin: true,
   }),
-  summary('club', { name: 'Club colours' }),
-  summary('broken', {
+  summary('club/colours', { name: 'Club colours' }),
+  summary('broken/theme', {
     name: 'Broken',
     problem: { code: 'bad_color', detail: 'not hex', field: 'dark.accent' },
   }),
@@ -81,14 +85,28 @@ function appearance(
   };
 }
 
-function extension(id: string, changes: Partial<Extension> = {}): Extension {
+function extension(
+  id: string,
+  kind: ExtensionPart['kind'] | null = 'theme',
+  changes: Partial<Extension> = {},
+): Extension {
   return {
     id,
-    kind: 'theme',
     name: id,
     version: '1',
+    author: null,
+    description: null,
     api: 1,
     size_bytes: 1000,
+    parts: kind === null ? [] : [{ id: `${id}/${kind}`, kind, name: id }],
+    counts: {
+      themes: kind === 'theme' ? 1 : 0,
+      layouts: kind === 'layout' ? 1 : 0,
+      certificates: kind === 'certificate' ? 1 : 0,
+      plugins: kind === 'plugin' ? 1 : 0,
+    },
+    own: false,
+    plugins_approved: false,
     ...changes,
   };
 }
@@ -269,7 +287,7 @@ describe('choosing a theme per area', () => {
       'slotpilot-neon',
       'slotpilot-scanner',
       'slotpilot-masters-of-the-circuit',
-      'club',
+      'club/colours',
     ]);
   });
 
@@ -306,11 +324,21 @@ describe('choosing a theme per area', () => {
 
 describe('deleting a theme', () => {
   it('is not offered for the standard and the built-in themes', () => {
-    expect(themes.filter(mayDelete).map((theme) => theme.id)).toEqual(['club', 'broken']);
+    expect(themes.filter(mayDelete).map((theme) => theme.id)).toEqual([
+      'club/colours',
+      'broken/theme',
+    ]);
   });
 
   it('edits only own themes without a problem', () => {
-    expect(themes.filter(mayEdit).map((theme) => theme.id)).toEqual(['club']);
+    expect(themes.filter(mayEdit).map((theme) => theme.id)).toEqual(['club/colours']);
+    // A theme of an uploaded package is copied, not edited.
+    expect(mayEdit(summary('bundle/night', { own: false }))).toBe(false);
+  });
+
+  it('knows the package of a part', () => {
+    expect(packageOf('club/colours')).toBe('club');
+    expect(packageOf('slotpilot-neon')).toBe('slotpilot-neon');
   });
 
   it('names the areas that use it', () => {
@@ -334,14 +362,15 @@ describe('deleting a theme', () => {
 });
 
 const certificateDesigns: CertificateDesignSummary[] = [
-  { id: 'club-frame', name: 'Club frame', version: '1.0.0', page: 'landscape' },
+  { id: 'club-frame/frame', name: 'Club frame', version: '1.0.0', own: true, page: 'landscape' },
   {
-    id: 'old-frame',
+    id: 'old-frame/frame',
     name: 'Old frame',
     version: '0.1.0',
+    own: false,
     problem: { code: 'missing_file', detail: 'gone', file: 'images/frame.svg' },
   },
-  { id: 'upright', name: 'Upright', version: '2.0.0', page: 'portrait' },
+  { id: 'upright/frame', name: 'Upright', version: '2.0.0', own: false, page: 'portrait' },
 ];
 
 describe('otherPackages', () => {
@@ -349,26 +378,24 @@ describe('otherPackages', () => {
     const list = [
       extension('broken'),
       extension('club'),
-      extension('club-frame', { kind: 'certificate' }),
-      extension('old-frame', {
-        kind: 'certificate',
+      extension('club-frame', 'certificate'),
+      extension('old-frame', 'certificate', {
         problem: { code: 'missing_file', detail: 'gone', file: 'images/frame.svg' },
       }),
-      extension('layout-big', { kind: 'layout' }),
-      extension('lap-board', { kind: 'plugin' }),
-      extension('mess', {
-        kind: null,
+      extension('layout-big', 'layout'),
+      extension('lap-board', 'plugin'),
+      extension('mess', null, {
         name: null,
         version: null,
         api: null,
         problem: { code: 'bad_manifest', detail: 'not JSON', file: 'extension.json' },
       }),
-      extension('slotpilot-neon', {
+      extension('slotpilot-neon', 'theme', {
         problem: { code: 'reserved_id', detail: 'reserved' },
       }),
     ];
-    const layouts = [{ id: 'layout-big' }];
-    const plugins = [{ id: 'lap-board' }];
+    const layouts = [{ id: 'layout-big/layout' }];
+    const plugins = [{ id: 'lap-board/plugin' }];
     expect(
       otherPackages(list, themes, certificateDesigns, layouts, plugins).map(
         (package_) => package_.id,
@@ -377,14 +404,29 @@ describe('otherPackages', () => {
   });
 });
 
+describe('partKinds', () => {
+  it('names each kind of the parts of a package once, in the order of its lists', () => {
+    const bundle = extension('club', 'theme', {
+      parts: [
+        { id: 'club/colours', kind: 'theme', name: 'Colours' },
+        { id: 'club/tv', kind: 'layout', name: 'TV' },
+        { id: 'club/tower', kind: 'layout', name: 'Tower' },
+        { id: 'club/board', kind: 'plugin', name: 'Board' },
+      ],
+    });
+    expect(partKinds(bundle)).toEqual(['theme', 'layout', 'plugin']);
+    expect(partKinds(extension('mess', null))).toEqual([]);
+  });
+});
+
 describe('certificate designs', () => {
   it('says when the design deleted is the one chosen for certificates', () => {
-    expect(certificateDeleteConsequence(t, 'club-frame', 'classic')).toBeUndefined();
-    expect(certificateDeleteConsequence(t, 'club-frame', null)).toBeUndefined();
-    expect(certificateDeleteConsequence(t, 'club-frame', 'club-frame')).toBe(
+    expect(certificateDeleteConsequence(t, 'club-frame/frame', 'classic')).toBeUndefined();
+    expect(certificateDeleteConsequence(t, 'club-frame/frame', null)).toBeUndefined();
+    expect(certificateDeleteConsequence(t, 'club-frame/frame', 'club-frame/frame')).toBe(
       'It is the design chosen for certificates; afterwards they are offered in Classic.',
     );
-    expect(certificateDeleteConsequence(tIn('de'), 'club-frame', 'club-frame')).toBe(
+    expect(certificateDeleteConsequence(tIn('de'), 'club-frame/frame', 'club-frame/frame')).toBe(
       'Es ist das gewählte Design für Urkunden; danach werden sie in Klassisch angeboten.',
     );
   });
@@ -392,18 +434,20 @@ describe('certificate designs', () => {
   it('names the design chosen: a built-in one in the UI language, an own one as listed', () => {
     expect(certificateDesignName('retro', certificateDesigns, t)).toBe('Retro');
     expect(certificateDesignName('kids', certificateDesigns, tIn('de'))).toBe('Kinder');
-    expect(certificateDesignName('club-frame', certificateDesigns, t)).toBe('Club frame');
+    expect(certificateDesignName('club-frame/frame', certificateDesigns, t)).toBe('Club frame');
     expect(certificateDesignName('gone', certificateDesigns, t)).toBe('gone');
   });
 
   it('previews the design shown, else the chosen one, else the first without a problem', () => {
-    expect(previewDesign(certificateDesigns, 'classic', null)).toBe('club-frame');
-    expect(previewDesign(certificateDesigns, 'upright', null)).toBe('upright');
-    expect(previewDesign(certificateDesigns, 'upright', 'club-frame')).toBe('club-frame');
+    expect(previewDesign(certificateDesigns, 'classic', null)).toBe('club-frame/frame');
+    expect(previewDesign(certificateDesigns, 'upright/frame', null)).toBe('upright/frame');
+    expect(previewDesign(certificateDesigns, 'upright/frame', 'club-frame/frame')).toBe(
+      'club-frame/frame',
+    );
     // One that is gone or has a problem is not shown.
-    expect(previewDesign(certificateDesigns, 'old-frame', 'gone')).toBe('club-frame');
+    expect(previewDesign(certificateDesigns, 'old-frame/frame', 'gone')).toBe('club-frame/frame');
     expect(previewDesign(certificateDesigns.slice(1, 2), 'classic', null)).toBeNull();
-    expect(previewDesign([], 'classic', 'club-frame')).toBeNull();
+    expect(previewDesign([], 'classic', 'club-frame/frame')).toBeNull();
   });
 
   it('tells the problems of any kind of package without naming one kind', () => {

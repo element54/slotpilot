@@ -50,7 +50,7 @@ use slotpilot_store::certificate_file::{
     MIN_TEXT_SIZE, Page,
 };
 use slotpilot_store::extensions::{
-    MAX_AUTHOR_CHARS, MAX_DESCRIPTION_CHARS, MAX_NAME_CHARS, MAX_PATH_CHARS,
+    MAX_AUTHOR_CHARS, MAX_DESCRIPTION_CHARS, MAX_NAME_CHARS, MAX_PARTS, MAX_PATH_CHARS, first_part,
 };
 use slotpilot_store::form::{self, FieldKind as FormFieldKind};
 use slotpilot_store::layout_file::{
@@ -152,6 +152,9 @@ fn with(base: &Value, path: &str, value: Option<Value>) -> Value {
         (Some(value), target) => target[last] = value,
         (None, Value::Object(map)) => {
             map.remove(last);
+        }
+        (None, Value::Array(items)) => {
+            items.remove(last.parse::<usize>().unwrap());
         }
         (None, _) => panic!("cannot remove {path}"),
     }
@@ -3083,6 +3086,15 @@ const PARSER_ONLY: [&str; 4] = [
     "extension.v1.invalid-layout-outside.json",
 ];
 
+/// `full` with the first part of its list `list` written as `part` is,
+/// its id and name kept.
+fn with_part(full: &Value, list: &str, part: &impl serde::Serialize) -> Value {
+    let mut written = serde_json::to_value(part).unwrap();
+    written["id"] = full[list][0]["id"].clone();
+    written["name"] = full[list][0]["name"].clone();
+    set(full, &format!("{list}/0"), written)
+}
+
 fn extension() -> Kind {
     Kind {
         validator: validator(EXTENSION_SCHEMA),
@@ -3131,7 +3143,7 @@ fn the_extension_examples_match_the_schema_and_the_parser() {
 #[test]
 fn each_invalid_certificate_example_is_refused_for_its_rule() {
     let examples = extension_examples();
-    let at = "certificate.fields";
+    let at = "certificates[0].fields";
     let expected = [
         ("color", ExtensionReason::BadColor, format!("{at}[0].color")),
         (
@@ -3201,16 +3213,33 @@ fn a_written_manifest_matches_the_schema() {
 fn schema_and_parser_agree_on_extension_manifests() {
     let full: Value = serde_json::from_str(EXTENSION_EXAMPLE).unwrap();
     let kind = extension();
-    let font_file = "theme/fonts/text/files/0";
+    let font_file = "themes/0/fonts/text/files/0";
     for (sample, expected) in [
         (without(&full, "author"), true),
-        (without(&full, "theme/fonts"), true),
-        (set(&full, "theme", json!({})), true),
+        (without(&full, "themes/0/fonts"), true),
+        (
+            set(&full, "themes/0", json!({"id": "a", "name": "A"})),
+            true,
+        ),
+        (set(&full, "themes/0", json!({})), false),
+        (without(&full, "themes/0/id"), false),
+        (without(&full, "themes/0/name"), false),
+        (set(&full, "themes/0/id", json!("Club")), false),
+        (set(&full, "themes/0/id", json!("a".repeat(41))), false),
+        (set(&full, "themes/0/name", json!(" ")), false),
+        (set(&full, "themes/0/name", json!("x".repeat(61))), false),
+        (set(&full, "themes", json!({})), false),
+        (set(&full, "themes", json!([])), false),
+        (set(&full, "layouts", json!([])), true),
         (set(&full, "api", json!(0)), false),
         (set(&full, "api", json!("1")), false),
         (without(&full, "api"), false),
         (without(&full, "format"), false),
-        (set(&full, "kind", json!("widget")), false),
+        (set(&full, "kind", json!("theme")), false),
+        (
+            set(&full, "widgets", json!([{"id": "a", "name": "A"}])),
+            false,
+        ),
         (without(&full, "id"), false),
         (set(&full, "id", json!("a")), true),
         (set(&full, "id", json!("9-lives")), true),
@@ -3231,54 +3260,68 @@ fn schema_and_parser_agree_on_extension_manifests() {
         (set(&full, "description", json!("x".repeat(501))), false),
         (set(&full, "author", json!(3)), false),
         (set(&full, "license", json!("x".repeat(101))), false),
-        (set(&full, "theme", json!([])), false),
-        (set(&full, "theme/colors", json!({})), false),
-        (set(&full, "theme/light/accent", json!("#ABC")), true),
-        (set(&full, "theme/light/accent", json!("#aabbcc80")), true),
-        (set(&full, "theme/light/accent", json!("#aabbc")), false),
-        (set(&full, "theme/light/accent", json!("red")), false),
-        (set(&full, "theme/light/accent", json!("#abcd")), false),
+        (set(&full, "themes/0", json!([])), false),
+        (set(&full, "themes/0/colors", json!({})), false),
+        (set(&full, "themes/0/page", json!("portrait")), false),
+        (set(&full, "themes/0/light/accent", json!("#ABC")), true),
         (
-            set(&full, "theme/light/background-veil", json!("#00000080")),
+            set(&full, "themes/0/light/accent", json!("#aabbcc80")),
             true,
         ),
-        (set(&full, "theme/light/on-lane", json!("#000000")), false),
-        (set(&full, "theme/light/font-text", json!("#000000")), false),
+        (set(&full, "themes/0/light/accent", json!("#aabbc")), false),
+        (set(&full, "themes/0/light/accent", json!("red")), false),
+        (set(&full, "themes/0/light/accent", json!("#abcd")), false),
         (
-            set(&full, "theme/fonts/mono", json!({"family": "serif"})),
+            set(&full, "themes/0/light/background-veil", json!("#00000080")),
+            true,
+        ),
+        (
+            set(&full, "themes/0/light/on-lane", json!("#000000")),
             false,
         ),
         (
-            set(&full, "theme/fonts/text/family", json!("Überschrift 2_b-c")),
-            true,
-        ),
-        (
-            set(&full, "theme/fonts/text/family", json!("x".repeat(60))),
-            true,
-        ),
-        (
-            set(&full, "theme/fonts/text/family", json!("x".repeat(61))),
+            set(&full, "themes/0/light/font-text", json!("#000000")),
             false,
         ),
         (
-            set(&full, "theme/fonts/text/family", json!("Club, serif")),
+            set(&full, "themes/0/fonts/mono", json!({"family": "serif"})),
             false,
         ),
-        (set(&full, "theme/fonts/text/family", json!("")), false),
         (
-            set(&full, "theme/fonts/headings/family", json!("Tangerine")),
+            set(
+                &full,
+                "themes/0/fonts/text/family",
+                json!("Überschrift 2_b-c"),
+            ),
             true,
         ),
         (
-            set(&full, "theme/fonts/headings/family", json!("monospace")),
+            set(&full, "themes/0/fonts/text/family", json!("x".repeat(60))),
             true,
         ),
         (
-            set(&full, "theme/fonts/headings/family", json!("Arial")),
+            set(&full, "themes/0/fonts/text/family", json!("x".repeat(61))),
             false,
         ),
-        (set(&full, "theme/fonts/text/files", json!([])), false),
-        (set(&full, "theme/fonts/text/size", json!(3)), false),
+        (
+            set(&full, "themes/0/fonts/text/family", json!("Club, serif")),
+            false,
+        ),
+        (set(&full, "themes/0/fonts/text/family", json!("")), false),
+        (
+            set(&full, "themes/0/fonts/headings/family", json!("Tangerine")),
+            true,
+        ),
+        (
+            set(&full, "themes/0/fonts/headings/family", json!("monospace")),
+            true,
+        ),
+        (
+            set(&full, "themes/0/fonts/headings/family", json!("Arial")),
+            false,
+        ),
+        (set(&full, "themes/0/fonts/text/files", json!([])), false),
+        (set(&full, "themes/0/fonts/text/size", json!(3)), false),
         (without(&full, &format!("{font_file}/weight")), true),
         (without(&full, &format!("{font_file}/style")), true),
         (
@@ -3337,35 +3380,41 @@ fn schema_and_parser_agree_on_extension_manifests() {
         (without(&full, &format!("{font_file}/file")), false),
         (set(&full, &format!("{font_file}/extra"), json!(1)), false),
         (
-            set(&full, "theme/logo/light", json!("a/b/c/logo.png")),
+            set(&full, "themes/0/logo/light", json!("a/b/c/logo.png")),
             true,
         ),
         (
-            set(&full, "theme/logo/light", json!("a/b/c/d/logo.png")),
+            set(&full, "themes/0/logo/light", json!("a/b/c/d/logo.png")),
             false,
         ),
-        (set(&full, "theme/logo/light", json!("logo.jpeg")), true),
-        (set(&full, "theme/logo/light", json!("logo.webp")), true),
-        (set(&full, "theme/logo/light", json!("logo.gif")), false),
-        (set(&full, "theme/logo/light", json!("/logo.png")), false),
-        (set(&full, "theme/logo/light", json!("../logo.png")), false),
+        (set(&full, "themes/0/logo/light", json!("logo.jpeg")), true),
+        (set(&full, "themes/0/logo/light", json!("logo.webp")), true),
+        (set(&full, "themes/0/logo/light", json!("logo.gif")), false),
+        (set(&full, "themes/0/logo/light", json!("/logo.png")), false),
         (
-            set(&full, "theme/logo/light", json!("images/.logo.png")),
-            false,
-        ),
-        (
-            set(&full, "theme/logo/light", json!("images//logo.png")),
+            set(&full, "themes/0/logo/light", json!("../logo.png")),
             false,
         ),
         (
-            set(&full, "theme/logo/light", json!("images\\logo.png")),
+            set(&full, "themes/0/logo/light", json!("images/.logo.png")),
             false,
         ),
-        (set(&full, "theme/logo/light", json!("bild ä.png")), false),
+        (
+            set(&full, "themes/0/logo/light", json!("images//logo.png")),
+            false,
+        ),
+        (
+            set(&full, "themes/0/logo/light", json!("images\\logo.png")),
+            false,
+        ),
+        (
+            set(&full, "themes/0/logo/light", json!("bild ä.png")),
+            false,
+        ),
         (
             set(
                 &full,
-                "theme/logo/light",
+                "themes/0/logo/light",
                 json!(format!("{}.png", "a".repeat(116))),
             ),
             true,
@@ -3373,32 +3422,56 @@ fn schema_and_parser_agree_on_extension_manifests() {
         (
             set(
                 &full,
-                "theme/logo/light",
+                "themes/0/logo/light",
                 json!(format!("{}.png", "a".repeat(117))),
             ),
             false,
         ),
-        (set(&full, "theme/logo/print", json!("logo.png")), false),
-        (without(&full, "theme/logo/dark"), true),
-        (set(&full, "theme/background/fit", json!("tile")), true),
-        (set(&full, "theme/background/fit", json!("contain")), true),
-        (set(&full, "theme/background/fit", json!("stretch")), false),
-        (without(&full, "theme/background/fit"), true),
-        (without(&full, "theme"), false),
+        (set(&full, "themes/0/logo/print", json!("logo.png")), false),
+        (without(&full, "themes/0/logo/dark"), true),
+        (set(&full, "themes/0/background/fit", json!("tile")), true),
+        (
+            set(&full, "themes/0/background/fit", json!("contain")),
+            true,
+        ),
+        (
+            set(&full, "themes/0/background/fit", json!("stretch")),
+            false,
+        ),
+        (without(&full, "themes/0/background/fit"), true),
+        (without(&full, "themes/0"), false),
+        (without(&full, "themes"), false),
         (set(&full, "homepage", json!("https://example.org")), false),
         (
             set(
                 &full,
-                "certificate",
-                json!({"page": "portrait", "fields": []}),
+                "certificates",
+                json!([{"id": "frame", "name": "Frame", "page": "portrait", "fields": []}]),
+            ),
+            true,
+        ),
+        (
+            set(
+                &full,
+                "layouts",
+                json!([{"id": "tv", "name": "TV",
+                        "variants": {"wide": {"columns": 1, "rows": 1, "blocks": []}}}]),
+            ),
+            true,
+        ),
+        (
+            set(
+                &full,
+                "plugins",
+                json!([{"id": "board", "name": "Board", "blocks": []}]),
             ),
             false,
         ),
         (
             set(
                 &full,
-                "layout",
-                json!({"variants": {"wide": {"columns": 1, "rows": 1, "blocks": []}}}),
+                "certificates",
+                json!([{"page": "portrait", "fields": []}]),
             ),
             false,
         ),
@@ -3411,14 +3484,14 @@ fn schema_and_parser_agree_on_extension_manifests() {
 fn schema_and_parser_agree_on_certificate_designs() {
     let full: Value = serde_json::from_str(CERTIFICATE_EXAMPLE).unwrap();
     let kind = extension();
-    let c = "certificate";
-    let fields = "certificate/fields";
+    let c = "certificates/0";
+    let fields = "certificates/0/fields";
     let logo = json!({"kind": "logo", "x": 0, "y": 0, "width": 10, "height": 10});
     let font = json!({"family": "Extra", "files": [{"file": "fonts/extra.woff2"}]});
     for (sample, expected) in [
         (without(&full, c), false),
         (set(&full, c, json!([])), false),
-        (set(&full, "theme", json!({})), false),
+        (set(&full, "themes", json!([{}])), false),
         (set(&full, &format!("{c}/rotate"), json!(90)), false),
         (without(&full, &format!("{c}/page")), false),
         (set(&full, &format!("{c}/page"), json!("a5")), false),
@@ -3456,7 +3529,7 @@ fn schema_and_parser_agree_on_certificate_designs() {
             set(
                 &full,
                 &format!("{c}/fonts"),
-                json!([full[c]["fonts"][0], font]),
+                json!([full["certificates"][0]["fonts"][0], font]),
             ),
             true,
         ),
@@ -3464,7 +3537,10 @@ fn schema_and_parser_agree_on_certificate_designs() {
             set(
                 &full,
                 &format!("{c}/fonts"),
-                json!(vec![full[c]["fonts"][0].clone(); MAX_FONTS + 1]),
+                json!(vec![
+                    full["certificates"][0]["fonts"][0].clone();
+                    MAX_FONTS + 1
+                ]),
             ),
             false,
         ),
@@ -3717,8 +3793,8 @@ fn schema_and_parser_agree_on_certificate_designs() {
 fn only_the_parser_compares_a_certificate_designs_values() {
     let full: Value = serde_json::from_str(CERTIFICATE_EXAMPLE).unwrap();
     let kind = extension();
-    let fields = "certificate/fields";
-    let club = full["certificate"]["fonts"][0].clone();
+    let fields = "certificates/0/fields";
+    let club = full["certificates"][0]["fonts"][0].clone();
     for sample in [
         // On the page by each value, past its edge together.
         set(&full, &format!("{fields}/1/x"), json!(41)),
@@ -3729,9 +3805,9 @@ fn only_the_parser_compares_a_certificate_designs_values() {
             &format!("{fields}/1/font"),
             json!({"family": "Arial"}),
         ),
-        set(&full, "certificate/fonts", json!([club.clone(), club])),
+        set(&full, "certificates/0/fonts", json!([club.clone(), club])),
         // A family the fields use, without the design's fonts.
-        without(&full, "certificate/fonts"),
+        without(&full, "certificates/0/fonts"),
     ] {
         assert!(kind.validator.is_valid(&sample), "{sample:#}");
         assert!(!(kind.parse)(&sample.to_string()), "{sample:#}");
@@ -3743,10 +3819,11 @@ fn a_written_certificate_design_matches_the_schema() {
     let full: Value = serde_json::from_str(CERTIFICATE_EXAMPLE).unwrap();
     let kind = extension();
     for design in [
-        CertificateFile::from_value(&full["certificate"]).unwrap(),
+        CertificateFile::from_value(&first_part(&full, ExtensionKind::Certificate).unwrap())
+            .unwrap(),
         certificate_file::starter_design(),
     ] {
-        let written = set(&full, "certificate", serde_json::to_value(&design).unwrap());
+        let written = with_part(&full, "certificates", &design);
         kind.agree(&written, true);
     }
 }
@@ -3892,19 +3969,35 @@ fn the_extension_schema_states_the_parsers_limits() {
         defs["font"]["properties"]["files"]["maxItems"],
         theme::MAX_FONT_FILES
     );
-    let kinds: Vec<&str> = schema["properties"]["kind"]["enum"]
+    // A list of parts for each kind, each of its own definition.
+    for kind in ExtensionKind::ALL {
+        let list = &schema["properties"][kind.list()];
+        assert_eq!(list["maxItems"], MAX_PARTS, "{}", kind.list());
+        assert_eq!(
+            list["items"]["$ref"],
+            format!("#/$defs/{}", kind.as_str()),
+            "{}",
+            kind.list()
+        );
+        let part = &defs[kind.as_str()];
+        assert_eq!(part["properties"]["id"]["$ref"], "#/$defs/part_id");
+        assert_eq!(part["properties"]["name"]["$ref"], "#/$defs/part_name");
+        assert_eq!(part["additionalProperties"], false);
+    }
+    assert_eq!(defs["part_name"]["maxLength"], MAX_NAME_CHARS);
+    let lists: Vec<&str> = schema["anyOf"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|kind| kind.as_str().unwrap())
+        .map(|rule| rule["required"][0].as_str().unwrap())
         .collect();
-    assert_eq!(kinds, ExtensionKind::ALL.map(|kind| kind.as_str()).to_vec());
+    assert_eq!(lists, ExtensionKind::ALL.map(|kind| kind.list()).to_vec());
 }
 
 #[test]
 fn each_invalid_layout_example_is_refused_for_its_rule() {
     let examples = extension_examples();
-    let at = "layout.variants";
+    let at = "layouts[0].variants";
     let block = format!("{at}.wide.blocks[0]");
     let expected = [
         (
@@ -3928,7 +4021,11 @@ fn each_invalid_layout_example_is_refused_for_its_rule() {
             format!("{block}.image"),
         ),
         ("no-wide", ExtensionReason::BadValue, format!("{at}.wide")),
-        ("none", ExtensionReason::BadManifest, "layout".to_owned()),
+        (
+            "none",
+            ExtensionReason::BadValue,
+            "layouts[0].variants".to_owned(),
+        ),
         ("outside", ExtensionReason::BadValue, format!("{block}.x")),
         (
             "setting",
@@ -3978,16 +4075,16 @@ fn each_invalid_layout_example_is_refused_for_its_rule() {
 fn schema_and_parser_agree_on_layouts() {
     let full: Value = serde_json::from_str(LAYOUT_EXAMPLE).unwrap();
     let kind = extension();
-    let variants = "layout/variants";
-    let wide = "layout/variants/wide";
-    let block = "layout/variants/wide/blocks/0";
+    let variants = "layouts/0/variants";
+    let wide = "layouts/0/variants/wide";
+    let block = "layouts/0/variants/wide/blocks/0";
     let clock = json!({"block": "clock", "x": 0, "y": 0, "w": 1, "h": 1});
     let forty = "a".repeat(40);
     for (sample, expected) in [
-        (without(&full, "layout"), false),
-        (set(&full, "layout", json!([])), false),
-        (set(&full, "theme", json!({})), false),
-        (set(&full, "layout/grid", json!(12)), false),
+        (without(&full, "layouts/0"), false),
+        (set(&full, "layouts/0", json!([])), false),
+        (set(&full, "themes", json!([{}])), false),
+        (set(&full, "layouts/0/grid", json!(12)), false),
         (without(&full, variants), false),
         (set(&full, variants, json!([])), false),
         (without(&full, &format!("{variants}/tall")), true),
@@ -4069,18 +4166,36 @@ fn schema_and_parser_agree_on_layouts() {
             set(&full, &format!("{block}/block"), json!(format!("{forty}a"))),
             false,
         ),
-        (set(&full, &format!("{block}/block"), json!("9.9")), true),
+        (set(&full, &format!("{block}/block"), json!("9/9.9")), true),
         (
             set(
                 &full,
                 &format!("{block}/block"),
-                json!(format!("{forty}.{forty}")),
+                json!(format!("{forty}/{forty}.{forty}")),
             ),
             true,
         ),
-        (set(&full, &format!("{block}/block"), json!("club.")), false),
-        (set(&full, &format!("{block}/block"), json!("a.b.c")), false),
-        (set(&full, &format!("{block}/block"), json!("-a.b")), false),
+        (set(&full, &format!("{block}/block"), json!("9.9")), false),
+        (
+            set(&full, &format!("{block}/block"), json!("club/a.")),
+            false,
+        ),
+        (
+            set(&full, &format!("{block}/block"), json!("club.wind")),
+            false,
+        ),
+        (
+            set(&full, &format!("{block}/block"), json!("a/b.c.d")),
+            false,
+        ),
+        (
+            set(&full, &format!("{block}/block"), json!("a/b/c.d")),
+            false,
+        ),
+        (
+            set(&full, &format!("{block}/block"), json!("-a/b.c")),
+            false,
+        ),
         (set(&full, &format!("{block}/rotate"), json!(90)), false),
         (without(&full, &format!("{block}/x")), false),
         (without(&full, &format!("{block}/h")), false),
@@ -4092,20 +4207,31 @@ fn schema_and_parser_agree_on_layouts() {
             false,
         ),
         (
-            set(&full, "layout/variants/wide/blocks/2/image", json!("a.gif")),
+            set(
+                &full,
+                "layouts/0/variants/wide/blocks/2/image",
+                json!("a.gif"),
+            ),
             false,
         ),
         (
             set(
                 &full,
-                "layout/variants/wide/blocks/2/image",
+                "layouts/0/variants/wide/blocks/2/image",
                 json!("../a.png"),
             ),
             false,
         ),
-        (without(&full, "layout/variants/wide/blocks/2/image"), true),
         (
-            set(&full, "layout/variants/wide/blocks/2/block", json!("logo")),
+            without(&full, "layouts/0/variants/wide/blocks/2/image"),
+            true,
+        ),
+        (
+            set(
+                &full,
+                "layouts/0/variants/wide/blocks/2/block",
+                json!("logo"),
+            ),
             true,
         ),
         (set(&full, &format!("{block}/settings"), json!({})), true),
@@ -4193,7 +4319,7 @@ fn schema_and_parser_agree_on_layouts() {
         (
             set(
                 &full,
-                "layout/variants/wide/blocks/1",
+                "layouts/0/variants/wide/blocks/1",
                 json!({"block": "clock", "x": 0, "y": 0, "w": 12, "h": 12}),
             ),
             true,
@@ -4207,7 +4333,7 @@ fn schema_and_parser_agree_on_layouts() {
 fn only_the_parser_compares_a_layouts_values() {
     let full: Value = serde_json::from_str(LAYOUT_EXAMPLE).unwrap();
     let kind = extension();
-    let wide = "layout/variants/wide";
+    let wide = "layouts/0/variants/wide";
     for sample in [
         // On the grid by each value, past its edge together.
         set(&full, &format!("{wide}/blocks/0/x"), json!(1)),
@@ -4228,10 +4354,10 @@ fn a_written_layout_matches_the_schema() {
     let full: Value = serde_json::from_str(LAYOUT_EXAMPLE).unwrap();
     let kind = extension();
     for layout in [
-        LayoutFile::from_value(&full["layout"]).unwrap(),
+        LayoutFile::from_value(&first_part(&full, ExtensionKind::Layout).unwrap()).unwrap(),
         layout_file::starter_layout(),
     ] {
-        let written = set(&full, "layout", serde_json::to_value(&layout).unwrap());
+        let written = with_part(&full, "layouts", &layout);
         kind.agree(&written, true);
     }
     let manifest = ExtensionManifest::from_json(LAYOUT_EXAMPLE).unwrap();
@@ -4297,44 +4423,44 @@ fn the_extension_schema_states_the_layout_rules() {
 #[test]
 fn each_invalid_plugin_example_is_refused_for_its_rule() {
     let examples = extension_examples();
-    let block = "plugin.blocks[0]";
+    let block = "plugins[0].blocks[0]";
     let expected = [
         ("api", ExtensionReason::ApiMismatch, "api".to_owned()),
         (
             "feature",
             ExtensionReason::FeatureMissing,
-            "plugin.features[0]".into(),
+            "plugins[0].features[0]".into(),
         ),
         (
             "format",
             ExtensionReason::FeatureMissing,
-            "plugin.format".into(),
+            "plugins[0].format".into(),
         ),
         (
             "http",
             ExtensionReason::FeatureMissing,
-            "plugin.http[0]".into(),
+            "plugins[0].http[0]".into(),
         ),
         (
             "module",
             ExtensionReason::WrongFileKind,
             format!("{block}.module"),
         ),
-        ("none", ExtensionReason::BadValue, "plugin".into()),
+        ("none", ExtensionReason::BadValue, "plugins[0]".into()),
         (
             "role",
             ExtensionReason::FeatureMissing,
-            "plugin.role".into(),
+            "plugins[0].role".into(),
         ),
         (
             "secret",
             ExtensionReason::FeatureMissing,
-            "plugin.settings[0]".into(),
+            "plugins[0].settings[0]".into(),
         ),
         (
             "service",
             ExtensionReason::FeatureMissing,
-            "plugin.service".into(),
+            "plugins[0].service".into(),
         ),
         (
             "setting",
@@ -4374,38 +4500,42 @@ fn each_invalid_plugin_example_is_refused_for_its_rule() {
 fn schema_and_parser_agree_on_plugins() {
     let full: Value = serde_json::from_str(PLUGIN_EXAMPLE).unwrap();
     let kind = extension();
-    let view = "plugin/views/1";
-    let block = "plugin/blocks/0";
-    let field = "plugin/settings/0";
+    let view = "plugins/0/views/1";
+    let block = "plugins/0/blocks/0";
+    let field = "plugins/0/settings/0";
     let switch = json!({"type": "switch", "key": "on", "label": "On"});
     for (sample, expected) in [
-        (without(&full, "plugin"), false),
-        (set(&full, "plugin", json!([])), false),
-        (set(&full, "layout", json!({})), false),
-        (set(&full, "plugin/role", json!("read")), true),
-        (set(&full, "plugin/role", json!("race_control")), false),
-        (set(&full, "plugin/role", json!("admin")), false),
-        (set(&full, "plugin/role", json!("owner")), false),
-        (set(&full, "plugin/features", json!([])), true),
-        (set(&full, "plugin/features", json!(["publish"])), false),
-        (set(&full, "plugin/service", json!("service.js")), false),
-        (set(&full, "plugin/format", json!({})), false),
-        (set(&full, "plugin/http", json!([])), true),
+        (without(&full, "plugins/0"), false),
+        (set(&full, "plugins/0", json!([])), false),
+        (set(&full, "layouts/0", json!({})), false),
+        (set(&full, "plugins/0/role", json!("read")), true),
+        (set(&full, "plugins/0/role", json!("race_control")), false),
+        (set(&full, "plugins/0/role", json!("admin")), false),
+        (set(&full, "plugins/0/role", json!("owner")), false),
+        (set(&full, "plugins/0/features", json!([])), true),
+        (set(&full, "plugins/0/features", json!(["publish"])), false),
+        (set(&full, "plugins/0/service", json!("service.js")), false),
+        (set(&full, "plugins/0/format", json!({})), false),
+        (set(&full, "plugins/0/http", json!([])), true),
         (
-            set(&full, "plugin/http", json!(["https://hooks.example.net/"])),
+            set(
+                &full,
+                "plugins/0/http",
+                json!(["https://hooks.example.net/"]),
+            ),
             false,
         ),
-        (set(&full, "plugin/script", json!("a.js")), false),
-        (without(&full, "plugin/views"), true),
-        (without(&full, "plugin/blocks"), true),
+        (set(&full, "plugins/0/script", json!("a.js")), false),
+        (without(&full, "plugins/0/views"), true),
+        (without(&full, "plugins/0/blocks"), true),
         (
-            without(&without(&full, "plugin/views"), "plugin/blocks"),
+            without(&without(&full, "plugins/0/views"), "plugins/0/blocks"),
             false,
         ),
         (
             set(
-                &set(&full, "plugin/views", json!([])),
-                "plugin/blocks",
+                &set(&full, "plugins/0/views", json!([])),
+                "plugins/0/blocks",
                 json!([]),
             ),
             false,
@@ -4518,16 +4648,16 @@ fn schema_and_parser_agree_on_plugins() {
             false,
         ),
         (set(&full, &format!("{field}/unit"), json!("s")), false),
-        (set(&full, "plugin/settings/1/options", json!([])), false),
+        (set(&full, "plugins/0/settings/1/options", json!([])), false),
         (
             set(
                 &full,
-                "plugin/settings/1/options/0/value",
+                "plugins/0/settings/1/options/0/value",
                 json!("x".repeat(41)),
             ),
             false,
         ),
-        (without(&full, "plugin/settings/1/options"), false),
+        (without(&full, "plugins/0/settings/1/options"), false),
         (
             set(&full, &format!("{view}/settings/0/step"), json!(0)),
             false,
@@ -4590,30 +4720,30 @@ fn schema_and_parser_agree_on_plugins() {
 fn only_the_parser_compares_a_plugins_values() {
     let full: Value = serde_json::from_str(PLUGIN_EXAMPLE).unwrap();
     let kind = extension();
-    let rows = "plugin/views/1/settings/0";
+    let rows = "plugins/0/views/1/settings/0";
     for sample in [
-        without(&full, "plugin/views/1/name"),
+        without(&full, "plugins/0/views/1/name"),
         set(
             &full,
-            "plugin/blocks",
+            "plugins/0/blocks",
             json!([
-                full["plugin"]["blocks"][0].clone(),
-                full["plugin"]["blocks"][0].clone()
+                full["plugins"][0]["blocks"][0].clone(),
+                full["plugins"][0]["blocks"][0].clone()
             ]),
         ),
-        set(&full, "plugin/blocks/0/size/preferred", json!([1, 1])),
+        set(&full, "plugins/0/blocks/0/size/preferred", json!([1, 1])),
         set(&full, &format!("{rows}/default"), json!(30)),
         set(&full, &format!("{rows}/min"), json!(40)),
         set(&full, &format!("{rows}/default"), json!(8.5)),
-        set(&full, "plugin/settings/1/default", json!("h")),
-        set(&full, "plugin/settings/1/options/1/value", json!("s")),
-        set(&full, "plugin/settings/0/default", json!("x".repeat(41))),
+        set(&full, "plugins/0/settings/1/default", json!("h")),
+        set(&full, "plugins/0/settings/1/options/1/value", json!("s")),
+        set(&full, "plugins/0/settings/0/default", json!("x".repeat(41))),
         set(
             &full,
-            "plugin/views/1/settings/1/fields/0/default",
+            "plugins/0/views/1/settings/1/fields/0/default",
             json!("#ffcc0080"),
         ),
-        set(&full, "plugin/settings/1/key", json!("club")),
+        set(&full, "plugins/0/settings/1/key", json!("club")),
     ] {
         assert!(kind.validator.is_valid(&sample), "{sample:#}");
         assert!(!(kind.parse)(&sample.to_string()), "{sample:#}");
@@ -4624,8 +4754,9 @@ fn only_the_parser_compares_a_plugins_values() {
 fn a_written_plugin_matches_the_schema() {
     let full: Value = serde_json::from_str(PLUGIN_EXAMPLE).unwrap();
     let kind = extension();
-    let plugin = PluginFile::from_value(&full["plugin"]).unwrap();
-    let written = set(&full, "plugin", serde_json::to_value(&plugin).unwrap());
+    let plugin =
+        PluginFile::from_value(&first_part(&full, ExtensionKind::Plugin).unwrap()).unwrap();
+    let written = with_part(&full, "plugins", &plugin);
     kind.agree(&written, true);
     let manifest = ExtensionManifest::from_json(PLUGIN_EXAMPLE).unwrap();
     let written: Value = serde_json::from_str(&manifest.to_json()).unwrap();

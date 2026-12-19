@@ -12,7 +12,7 @@ use std::io::{Cursor, Write};
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
-use slotpilot_store::ExtensionKind;
+use slotpilot_store::Database;
 use slotpilot_store::extensions::{Extensions, FolderSource, check_package};
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
@@ -77,12 +77,13 @@ fn every_example_plugin_is_a_package_without_a_problem() {
     for (name, folder) in examples() {
         let checked = check_package(&FolderSource::new(&folder), Some(&name), false)
             .unwrap_or_else(|problem| panic!("{name}: {problem:?}"));
-        assert_eq!(checked.manifest.kind, ExtensionKind::Plugin, "{name}");
-        let plugin = checked.manifest.plugin.as_ref().expect("a plugin's part");
-        assert!(
-            !plugin.views.is_empty() || !plugin.blocks.is_empty(),
-            "{name} brings a view or a block"
-        );
+        assert!(checked.manifest.has_plugins(), "{name}");
+        for plugin in &checked.manifest.plugins {
+            assert!(
+                !plugin.content.views.is_empty() || !plugin.content.blocks.is_empty(),
+                "{name} brings a view or a block"
+            );
+        }
     }
 }
 
@@ -106,17 +107,20 @@ fn every_example_plugin_uploads_as_a_zip_file_and_lists_without_a_problem() {
     for (name, folder) in examples() {
         let data = tempfile::tempdir().unwrap();
         let extensions = Extensions::new(data.path());
+        let db = Database::open_in_memory().unwrap();
         let package = extensions
-            .import(&zipped(&name, &folder), false)
+            .import(&db, &zipped(&name, &folder), false)
             .unwrap_or_else(|error| panic!("{name}: {error:?}"));
         assert_eq!(package.id, name);
         assert_eq!(package.problem, None, "{name}");
-        let listed = extensions
-            .plugin(&name)
-            .unwrap()
-            .expect("listed as a plugin");
-        assert_eq!(listed.problem, None, "{name}");
         let checked = check_package(&FolderSource::new(&folder), Some(&name), false).unwrap();
-        assert_eq!(listed.checksum(), Some(checked.checksum.as_str()), "{name}");
+        for plugin in &checked.manifest.plugins {
+            let listed = extensions
+                .plugin(&format!("{name}/{}", plugin.id))
+                .unwrap()
+                .expect("listed as a plugin");
+            assert_eq!(listed.problem, None, "{name}");
+            assert_eq!(listed.checksum(), Some(checked.checksum.as_str()), "{name}");
+        }
     }
 }

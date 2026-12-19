@@ -16,8 +16,8 @@ const example = readLayout(
         new URL('../../../../schemas/examples/extension.v1.layout.json', import.meta.url),
         'utf8',
       ),
-    ) as { layout: unknown }
-  ).layout,
+    ) as { layouts: Record<string, unknown>[] }
+  ).layouts.map(({ id: _id, name: _name, ...layout }) => layout)[0],
 )!;
 
 const { wide, tall, phone } = starterLayout().variants;

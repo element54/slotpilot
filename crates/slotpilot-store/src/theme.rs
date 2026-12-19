@@ -1,5 +1,5 @@
-//! The theme an extension package of the kind `theme` carries in its
-//! manifest ([`ThemeFile`]), and the rules its values follow.
+//! A theme, a part of an extension package (an entry of the manifest's
+//! `themes`, [`ThemeFile`]), and the rules its values follow.
 //!
 //! A theme sets public design values, each per colour scheme: colours in
 //! `light` and `dark`, the fonts, the logo and the background image. What

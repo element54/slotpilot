@@ -61,7 +61,7 @@ describe('areaOf', () => {
     expect(area('/view/tv?mode=dark&lanes=1,2')).toBe('display');
     expect(area('/preset/x')).toBe('display');
     // One that may be a package's, until the page has the views of packages.
-    expect(area('/view/club-tv')).toBe('display');
+    expect(area('/view/club/tv')).toBe('display');
   });
 
   it('puts every other page in the interface', () => {

@@ -1122,9 +1122,10 @@ mod tests {
         let (source, db) = data_folder("Anna");
         let layout = |dir: &Path, id: &str| {
             let manifest = format!(
-                r#"{{"format": "slotpilot.extension", "api": 1, "kind": "layout", "id": "{id}",
-                    "name": "Club TV", "version": "1.0.0", "layout": {{"variants": {{"wide":
-                    {{"columns": 1, "rows": 1, "blocks": []}}}}}}}}"#
+                r#"{{"format": "slotpilot.extension", "api": 1, "id": "{id}",
+                    "name": "Club TV", "version": "1.0.0", "layouts": [{{"id": "tv",
+                    "name": "Club TV", "variants": {{"wide":
+                    {{"columns": 1, "rows": 1, "blocks": []}}}}}}]}}"#
             );
             fs::create_dir_all(dir.join("extensions").join(id)).unwrap();
             fs::write(
@@ -1136,11 +1137,11 @@ mod tests {
         layout(source.path(), "club-tv");
         layout(source.path(), "kept-on");
         let extensions = crate::Extensions::new(source.path());
-        extensions.set_enabled(&db, "club-tv", false).unwrap();
+        extensions.set_enabled(&db, "club-tv/tv", false).unwrap();
         let zip = backup_of(source.path(), &db);
         // Switched on again after the backup, and another one off.
-        extensions.set_enabled(&db, "club-tv", true).unwrap();
-        extensions.set_enabled(&db, "kept-on", false).unwrap();
+        extensions.set_enabled(&db, "club-tv/tv", true).unwrap();
+        extensions.set_enabled(&db, "kept-on/tv", false).unwrap();
         drop(db);
         stage(source.path(), &zip)
             .unwrap()
@@ -1148,8 +1149,8 @@ mod tests {
             .unwrap();
         let db = Database::open(&source.path().join(db::FILE_NAME)).unwrap();
         let states = db.extension_states().unwrap();
-        assert!(!states.is_enabled("club-tv", crate::ExtensionKind::Layout));
-        assert!(states.is_enabled("kept-on", crate::ExtensionKind::Layout));
+        assert!(!states.is_enabled("club-tv/tv", crate::ExtensionKind::Layout));
+        assert!(states.is_enabled("kept-on/tv", crate::ExtensionKind::Layout));
         assert_eq!(states.len(), 1);
         assert_eq!(
             crate::Extensions::new(source.path())

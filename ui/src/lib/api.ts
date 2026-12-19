@@ -244,6 +244,7 @@ const knownCodes: Record<ApiErrorCode, true> = {
   plugin_unusable: true,
   plugin_settings_invalid: true,
   extension_not_switchable: true,
+  extension_read_only: true,
   too_large: true,
   not_found: true,
   method_not_allowed: true,
@@ -623,10 +624,13 @@ export type LayoutVariantName = Schemas['LayoutVariantName'];
  * that are on and usable, and the revision `status.views_revision`
  * carries. */
 export type ViewPackages = Schemas['ViewPackages'];
-/** Whether an extension package is on. */
+/** Whether a part of an extension package is on. */
 export type ExtensionEnabled = Schemas['ExtensionEnabled'];
-/** A plugin as administrators see it: whether it is on, the checksum of
- * its files, what its manifest carries (`plugin`, every default filled
+/** Whether the plugins of an extension package are approved to run. */
+export type ExtensionApproval = Schemas['ExtensionApproval'];
+/** A plugin as administrators see it: whether it is on, whether its
+ * package's plugins are approved (it runs only with both), the checksum
+ * of its package's files, what its manifest carries (`plugin`, every default filled
  * in; `null` with a `problem`) and the values of its settings an
  * administrator gave (`settings`; a field without one has its default).
  * The forms in it have the shape of `FormDescription` in
@@ -684,9 +688,21 @@ export type BackupFailureKind = Schemas['BackupFailureKind'];
 /** The extension packages in the data folder, with the version of the
  * extension interface this SlotPilot loads. */
 export type ExtensionList = Schemas['ExtensionList'];
-/** An extension package; `problem` says why it is not loaded. */
+/** An extension package with its parts (`parts`, each with its id
+ * `<package>/<part>`, kind and name, and `counts` per kind), whether an
+ * editor made it (`own`), whether its plugins are approved, and `problem`
+ * if it is not loaded. */
 export type Extension = Schemas['Extension'];
+/** A part of a package: a theme, layout, certificate design or plugin. */
+export type ExtensionPart = Schemas['ExtensionPart'];
 export type ExtensionProblem = Schemas['ExtensionProblem'];
+
+/** The id of a part as two segments of an address: `<package>/<part>`,
+ * each encoded. A built-in theme's id (`standard`, `slotpilot-neon`) is
+ * one segment. */
+export function partPath(id: string): string {
+  return id.split('/').map(encodeURIComponent).join('/');
+}
 
 /** Where administrators download the package `id` as a ZIP archive (also
  * a built-in theme, and `standard` as a template). */
@@ -695,17 +711,17 @@ export function extensionExportUrl(id: string): string {
 }
 
 /** Where administrators put or delete the file `path` of the
- * certificate design `id`. */
+ * certificate design `id` (`<package>/<part>`). */
 function certificateFilePath(id: string, path: string): string {
   const parts = path.split('/').map(encodeURIComponent).join('/');
-  return `/api/certificate-designs/${encodeURIComponent(id)}/files/${parts}`;
+  return `/api/certificate-designs/${partPath(id)}/files/${parts}`;
 }
 
 /** Where administrators put or delete the image `path` of the layout
- * `id`. */
+ * `id` (`<package>/<part>`). */
 function layoutFilePath(id: string, path: string): string {
   const parts = path.split('/').map(encodeURIComponent).join('/');
-  return `/api/layouts/${encodeURIComponent(id)}/files/${parts}`;
+  return `/api/layouts/${partPath(id)}/files/${parts}`;
 }
 
 /** Where anyone reads the file `path` (e.g. `images/logo.svg`) of the
@@ -1063,18 +1079,33 @@ export class Api {
     });
   }
 
-  /** Deletes the package `id` (administrators); a built-in theme is
-   * refused with `builtin_theme`. */
+  /** Deletes the package `id` with all its parts (administrators); a
+   * built-in theme is refused with `builtin_theme`. */
   deleteExtension(id: string): Promise<void> {
     return this.#request('DELETE', `/api/extensions/${encodeURIComponent(id)}`);
   }
 
-  /** Switches the package `id` off or on (administrators); only a layout
-   * or a plugin can be switched (`extension_not_switchable` otherwise).
-   * Switching a plugin on lets its code run on the displays: ask first. */
+  /** Switches the part `id` (`<package>/<part>`) off or on
+   * (administrators); only a layout or a plugin can be switched
+   * (`extension_not_switchable` otherwise). A plugin runs only while its
+   * package's plugins are approved too (`setExtensionApproval`). */
   setExtensionEnabled(id: string, enabled: boolean): Promise<ExtensionEnabled> {
     const body: ExtensionEnabled = { enabled };
-    return this.#request('PUT', `/api/extensions/${encodeURIComponent(id)}/enabled`, body);
+    const [pkg = '', part = ''] = id.split('/');
+    return this.#request(
+      'PUT',
+      `/api/extensions/${encodeURIComponent(pkg)}/parts/${encodeURIComponent(part)}/enabled`,
+      body,
+    );
+  }
+
+  /** Approves the plugins of the package `id` or takes that back
+   * (administrators; `extension_not_switchable` for a package without
+   * plugins). Approving lets the code of all its plugins run on the
+   * displays: ask first. */
+  setExtensionApproval(id: string, approved: boolean): Promise<ExtensionApproval> {
+    const body: ExtensionApproval = { approved };
+    return this.#request('PUT', `/api/extensions/${encodeURIComponent(id)}/approval`, body);
   }
 
   /** The look of every page (anyone). */
@@ -1090,7 +1121,7 @@ export class Api {
   /** The theme `id` as the UI applies it (anyone); `unknown_theme` if
    * there is none, `theme_unusable` if it has a problem. */
   theme(id: string): Promise<Theme> {
-    return this.#request('GET', `/api/themes/${encodeURIComponent(id)}`);
+    return this.#request('GET', `/api/themes/${partPath(id)}`);
   }
 
   /** Makes a theme named `name` (administrators), empty or as a copy of
@@ -1105,11 +1136,7 @@ export class Api {
    * (administrators); `theme_invalid` with `details.field` for a value
    * against the rules, `builtin_theme` for a built-in one. */
   updateTheme(id: string, change: ThemeChange): Promise<Theme> {
-    return this.#request(
-      'PUT',
-      `/api/themes/${encodeURIComponent(id)}`,
-      change satisfies ThemeChange,
-    );
+    return this.#request('PUT', `/api/themes/${partPath(id)}`, change satisfies ThemeChange);
   }
 
   /** Puts `file` into the place `slot` of the theme `id` (administrators):
@@ -1129,7 +1156,7 @@ export class Api {
     const search = query.toString() === '' ? '' : `?${query.toString()}`;
     return this.#send(
       'PUT',
-      `/api/themes/${encodeURIComponent(id)}/files/${encodeURIComponent(slot)}${search}`,
+      `/api/themes/${partPath(id)}/files/${encodeURIComponent(slot)}${search}`,
       {
         headers: { 'Content-Type': file.type || 'application/octet-stream' },
         body: file,
@@ -1140,10 +1167,7 @@ export class Api {
   /** Takes the file out of the place `slot` of the theme `id`
    * (administrators). */
   deleteThemeFile(id: string, slot: ThemeSlot): Promise<Theme> {
-    return this.#request(
-      'DELETE',
-      `/api/themes/${encodeURIComponent(id)}/files/${encodeURIComponent(slot)}`,
-    );
+    return this.#request('DELETE', `/api/themes/${partPath(id)}/files/${encodeURIComponent(slot)}`);
   }
 
   /** Chooses the theme of each area (administrators); `null` or
@@ -1611,7 +1635,7 @@ export class Api {
    * `unknown_certificate_design` if there is none,
    * `certificate_design_unusable` if it has a problem. */
   certificateDesign(id: string): Promise<CertificateDesignDetail> {
-    return this.#request('GET', `/api/certificate-designs/${encodeURIComponent(id)}`);
+    return this.#request('GET', `/api/certificate-designs/${partPath(id)}`);
   }
 
   /** Makes a certificate design named `name` (administrators): the
@@ -1634,7 +1658,7 @@ export class Api {
   ): Promise<CertificateDesignDetail> {
     return this.#request(
       'PUT',
-      `/api/certificate-designs/${encodeURIComponent(id)}`,
+      `/api/certificate-designs/${partPath(id)}`,
       change satisfies CertificateDesignChange,
     );
   }
@@ -1668,7 +1692,7 @@ export class Api {
    * `unknown_layout` if there is none, `layout_unusable` if it has a
    * problem. */
   layout(id: string): Promise<LayoutDetail> {
-    return this.#request('GET', `/api/layouts/${encodeURIComponent(id)}`);
+    return this.#request('GET', `/api/layouts/${partPath(id)}`);
   }
 
   /** What displays need for the race views of packages (anyone): the
@@ -1687,7 +1711,7 @@ export class Api {
   /** The plugin `id` (administrators); `unknown_plugin` if there is
    * none. */
   plugin(id: string): Promise<Plugin> {
-    return this.#request('GET', `/api/plugins/${encodeURIComponent(id)}`);
+    return this.#request('GET', `/api/plugins/${partPath(id)}`);
   }
 
   /** Replaces the values of the settings of the plugin `id`
@@ -1697,7 +1721,7 @@ export class Api {
    * `unknown_key`) for a value not taken, `plugin_unusable` for a plugin
    * with a problem. */
   setPluginSettings(id: string, values: PluginSettingValues): Promise<Plugin> {
-    return this.#request('PUT', `/api/plugins/${encodeURIComponent(id)}/settings`, values);
+    return this.#request('PUT', `/api/plugins/${partPath(id)}/settings`, values);
   }
 
   /** The log of the plugin `id` (administrators), oldest first: only the
@@ -1706,14 +1730,14 @@ export class Api {
     const query = after === undefined ? '' : `?after=${after}`;
     return this.#request<{ entries: PluginLogEntry[] }>(
       'GET',
-      `/api/plugins/${encodeURIComponent(id)}/log${query}`,
+      `/api/plugins/${partPath(id)}/log${query}`,
     ).then((log) => log.entries);
   }
 
   /** Writes what went wrong with the plugin `id` in this browser into its
    * log; only with an administrator's login. */
   reportPluginError(id: string, report: PluginLogReport): Promise<void> {
-    return this.#request('POST', `/api/plugins/${encodeURIComponent(id)}/log`, report);
+    return this.#request('POST', `/api/plugins/${partPath(id)}/log`, report);
   }
 
   /** Makes a layout (administrators), on at once: the starter layout, a
@@ -1729,7 +1753,7 @@ export class Api {
    * `layout_invalid` with `details.field` (`name`,
    * `layout.variants.wide.blocks[3].x`) for a value against the rules. */
   updateLayout(id: string, change: LayoutChange): Promise<LayoutDetail> {
-    return this.#request('PUT', `/api/layouts/${encodeURIComponent(id)}`, change);
+    return this.#request('PUT', `/api/layouts/${partPath(id)}`, change);
   }
 
   /** Puts the image `file` into the layout `id` at `path`

@@ -1,41 +1,70 @@
 {
   "format": "slotpilot.extension",
   "api": 1,
-  "kind": "plugin",
   "id": "board-view",
   "name": "Board view",
   "version": "1.0.0",
   "author": "The SlotPilot contributors",
   "license": "MIT",
   "description": "An example plugin: a lap board as a race view, and a block with the latest race event.",
-  "plugin": {
-    "settings": [
-      { "type": "text", "key": "club", "label": { "en": "Club name", "de": "Vereinsname" }, "default": "Slot club", "max_length": 40 }
-    ],
-    "views": [
-      {
-        "title": { "en": "Lap board", "de": "Rundentafel" },
-        "note": { "en": "An example plugin's view", "de": "Ansicht eines Beispiel-Plugins" },
-        "module": "web/board.js",
-        "lanes": true,
-        "settings": [
-          { "type": "number", "key": "rows", "label": { "en": "Rows", "de": "Zeilen" }, "default": 8, "min": 1, "max": 8 },
-          { "type": "switch", "key": "best", "label": { "en": "Best laps", "de": "Beste Runden" }, "default": true }
-        ]
-      }
-    ],
-    "blocks": [
-      {
-        "name": "news",
-        "title": { "en": "Latest event", "de": "Letztes Ereignis" },
-        "note": { "en": "An example plugin's block", "de": "Baustein eines Beispiel-Plugins" },
-        "module": "web/news.js",
-        "size": { "min": [3, 1], "preferred": [6, 1] },
-        "lanes": true,
-        "settings": [
-          { "type": "switch", "key": "clock", "label": { "en": "Race clock", "de": "Rennuhr" }, "default": true }
-        ]
-      }
-    ]
-  }
+  "plugins": [
+    {
+      "id": "board",
+      "name": "Board view",
+      "settings": [
+        {
+          "type": "text",
+          "key": "club",
+          "label": { "en": "Club name", "de": "Vereinsname" },
+          "default": "Slot club",
+          "max_length": 40
+        }
+      ],
+      "views": [
+        {
+          "title": { "en": "Lap board", "de": "Rundentafel" },
+          "note": { "en": "An example plugin's view", "de": "Ansicht eines Beispiel-Plugins" },
+          "module": "web/board.js",
+          "lanes": true,
+          "settings": [
+            {
+              "type": "number",
+              "key": "rows",
+              "label": { "en": "Rows", "de": "Zeilen" },
+              "default": 8,
+              "min": 1,
+              "max": 8
+            },
+            {
+              "type": "switch",
+              "key": "best",
+              "label": { "en": "Best laps", "de": "Beste Runden" },
+              "default": true
+            }
+          ]
+        }
+      ],
+      "blocks": [
+        {
+          "name": "news",
+          "title": { "en": "Latest event", "de": "Letztes Ereignis" },
+          "note": { "en": "An example plugin's block", "de": "Baustein eines Beispiel-Plugins" },
+          "module": "web/news.js",
+          "size": {
+            "min": [3, 1],
+            "preferred": [6, 1]
+          },
+          "lanes": true,
+          "settings": [
+            {
+              "type": "switch",
+              "key": "clock",
+              "label": { "en": "Race clock", "de": "Rennuhr" },
+              "default": true
+            }
+          ]
+        }
+      ]
+    }
+  ]
 }

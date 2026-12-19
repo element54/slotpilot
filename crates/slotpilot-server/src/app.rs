@@ -574,9 +574,15 @@ impl App {
         self.publish_status();
     }
 
-    /// The theme `id` was deleted: the areas that use it get the standard,
-    /// and every page loads the look again.
-    pub fn theme_deleted(&self, id: &str) -> Result<(), slotpilot_store::DbError> {
+    /// The package `id` was deleted: the areas that use one of its themes
+    /// (`<id>/<part>`) get the standard, and every page loads the look
+    /// again.
+    pub fn package_deleted(&self, id: &str) -> Result<(), slotpilot_store::DbError> {
+        let of_package = |theme: &str| {
+            theme
+                .split_once('/')
+                .is_some_and(|(package, _)| package == id)
+        };
         {
             let mut notice = self.appearance.lock_or_recover();
             let mut chosen = Appearance {
@@ -585,7 +591,7 @@ impl App {
             };
             let mut used = false;
             for area in [&mut chosen.display, &mut chosen.interface] {
-                if area.as_deref() == Some(id) {
+                if area.as_deref().is_some_and(of_package) {
                     *area = None;
                     used = true;
                 }
@@ -3955,11 +3961,12 @@ pub(crate) mod tests {
         app.themes_changed();
         let second = app.appearance().revision;
         assert_ne!(second, first);
-        choose(&app, Some("club"), Some("club"));
-        app.theme_deleted("other").unwrap();
-        assert_eq!(app.appearance().display.as_deref(), Some("club"));
+        choose(&app, Some("club/colours"), Some("club/night"));
+        app.package_deleted("other").unwrap();
+        app.package_deleted("clu").unwrap();
+        assert_eq!(app.appearance().display.as_deref(), Some("club/colours"));
         let third = app.appearance().revision;
-        app.theme_deleted("club").unwrap();
+        app.package_deleted("club").unwrap();
         let notice = app.appearance();
         assert_eq!((notice.display, notice.interface), (None, None));
         assert_ne!(notice.revision, third);

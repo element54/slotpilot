@@ -5,6 +5,7 @@ use std::thread;
 use tempfile::TempDir;
 
 use super::*;
+use crate::extensions::test_db;
 use crate::extensions::{ExtensionError, Package, Reason, is_reserved_id};
 
 const SVG_LOGO: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#0ea5e9"/></svg>"##;
@@ -29,18 +30,31 @@ fn data_folder() -> (TempDir, Extensions) {
     (dir, extensions)
 }
 
-/// A theme `club` copied in by hand: a font of its own, a logo that is
-/// also the dark background, a light background.
+/// The package of the part `id` (`club` of `club/theme`); a package's id
+/// as it is.
+fn package(id: &str) -> &str {
+    id.split('/').next().unwrap()
+}
+
+/// A theme `club/theme` copied in by hand, marked as one of the editors'
+/// own: a font of its own, a logo that is also the dark background, a
+/// light background.
 fn club(extensions: &Extensions) {
+    club_as(extensions, true);
+}
+
+/// The theme of [`club`], one of the editors' own if `own`.
+fn club_as(extensions: &Extensions, own: bool) {
     let manifest = json!({
         "format": "slotpilot.extension",
         "api": 1,
-        "kind": "theme",
         "id": "club",
         "name": "Club colours",
         "version": "2.0.0",
         "license": "CC-BY-4.0",
-        "theme": {
+        "themes": [{
+            "id": "theme",
+            "name": "Club colours",
             "light": {"accent": "#0ea5e9"},
             "dark": {"accent": "#38bdf8"},
             "fonts": {
@@ -52,7 +66,7 @@ fn club(extensions: &Extensions) {
             },
             "logo": {"light": "images/logo.svg"},
             "background": {"light": "images/track.png", "dark": "images/logo.svg", "fit": "tile"}
-        }
+        }]
     });
     let root = extensions.folder().join("club");
     for (path, bytes) in [
@@ -70,18 +84,23 @@ fn club(extensions: &Extensions) {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, bytes).unwrap();
     }
+    test_db().set_package_own("club", own).unwrap();
 }
 
+/// The theme of the package of `id` (a theme's or its package's), which
+/// holds one.
 fn theme_of(extensions: &Extensions, id: &str) -> ThemeFile {
-    let package = extensions.get(id).unwrap();
+    let package = extensions.get(package(id)).unwrap();
     assert_eq!(package.problem, None, "{id}");
-    package.checked.unwrap().manifest.theme.unwrap()
+    let manifest = package.checked.unwrap().manifest;
+    assert_eq!(manifest.themes.len(), 1);
+    manifest.themes[0].content.clone()
 }
 
-/// The paths of the files in the package `id`.
+/// The paths of the files in the package of `id`.
 fn files_of(extensions: &Extensions, id: &str) -> Vec<String> {
     let mut found = Vec::new();
-    plain_files(&extensions.folder().join(id), "", &mut found).unwrap();
+    plain_files(&extensions.folder().join(package(id)), "", &mut found).unwrap();
     found.into_iter().map(|(path, _)| path).collect()
 }
 
@@ -140,9 +159,19 @@ fn ids_come_from_names() {
 #[test]
 fn a_new_theme_is_empty_under_an_id_of_its_name() {
     let (_dir, extensions) = data_folder();
-    let made = extensions.create_theme("Club colours", None).unwrap();
-    assert_eq!(made.id, "club-colours");
+    let made = extensions
+        .create_theme(test_db(), "Club colours", None)
+        .unwrap();
+    assert_eq!(made.id, "club-colours/theme");
+    assert_eq!(
+        (made.package.as_str(), made.part.as_str()),
+        ("club-colours", "theme")
+    );
     assert_eq!(made.name, "Club colours");
+    assert!(test_db().package_state("club-colours").unwrap().own);
+    let package = extensions.get("club-colours").unwrap();
+    assert_eq!(package.name.as_deref(), Some("Club colours"));
+    assert_eq!(package.parts.len(), 1);
     assert_eq!(made.version.as_deref(), Some("1.0.0"));
     assert!(!made.builtin);
     assert_eq!(made.problem, None);
@@ -165,23 +194,32 @@ fn a_new_theme_is_empty_under_an_id_of_its_name() {
         ("SlotPilot Neon", "neon"),
         ("slotpilot-neon", "neon-2"),
     ] {
-        let made = extensions.create_theme(name, None).unwrap();
-        assert_eq!(made.id, id, "{name}");
-        assert!(!is_reserved_id(&made.id));
+        let made = extensions.create_theme(test_db(), name, None).unwrap();
+        assert_eq!(made.package, id, "{name}");
+        assert!(!is_reserved_id(&made.package));
         assert_eq!(made.name, name);
     }
     // A long name keeps its id within the limit, taken or not.
     let long = "A very long name for a theme of the club!";
-    let first = extensions.create_theme(long, None).unwrap().id;
-    let second = extensions.create_theme(long, None).unwrap().id;
+    let first = extensions
+        .create_theme(test_db(), long, None)
+        .unwrap()
+        .package;
+    let second = extensions
+        .create_theme(test_db(), long, None)
+        .unwrap()
+        .package;
     assert!(first.len() <= MAX_ID_CHARS && second.len() <= MAX_ID_CHARS);
     assert!(second.ends_with("-2"), "{second}");
     assert_ne!(first, second);
     // A package of another kind takes its id too.
     fs::create_dir_all(extensions.folder().join("board")).unwrap();
     assert_eq!(
-        extensions.create_theme("Board", None).unwrap().id,
-        "board-2"
+        extensions
+            .create_theme(test_db(), "Board", None)
+            .unwrap()
+            .id,
+        "board-2/theme"
     );
 }
 
@@ -189,19 +227,21 @@ fn a_new_theme_is_empty_under_an_id_of_its_name() {
 fn a_name_must_be_given() {
     let (_dir, extensions) = data_folder();
     for name in ["", "   ", "a\nb", &"x".repeat(61)] {
-        let invalid = refused(extensions.create_theme(name, None));
+        let invalid = refused(extensions.create_theme(test_db(), name, None));
         assert_eq!(invalid.reason, Reason::BadValue);
         assert_eq!(invalid.field.as_deref(), Some("name"));
     }
     assert!(!extensions.folder().join("x").exists());
-    extensions.create_theme(&"x".repeat(60), None).unwrap();
+    extensions
+        .create_theme(test_db(), &"x".repeat(60), None)
+        .unwrap();
 }
 
 #[test]
 fn a_copy_of_the_standard_is_empty() {
     let (_dir, extensions) = data_folder();
     let made = extensions
-        .create_theme("Mine", Some(STANDARD_THEME))
+        .create_theme(test_db(), "Mine", Some(STANDARD_THEME))
         .unwrap();
     assert_eq!(theme_of(&extensions, &made.id), ThemeFile::default());
 }
@@ -210,13 +250,17 @@ fn a_copy_of_the_standard_is_empty() {
 fn a_copy_of_a_built_in_theme_has_its_values_and_files() {
     let (_dir, extensions) = data_folder();
     let made = extensions
-        .create_theme("My neon", Some("slotpilot-neon"))
+        .create_theme(test_db(), "My neon", Some("slotpilot-neon"))
         .unwrap();
-    assert_eq!(made.id, "my-neon");
+    assert_eq!(made.id, "my-neon/theme");
     let builtin = builtin_themes::builtin_theme("slotpilot-neon").unwrap();
     let original = builtin.checked.as_ref().unwrap();
     let copy = extensions.read("my-neon").unwrap();
-    assert_eq!(copy.manifest.theme, original.manifest.theme);
+    assert_eq!(
+        copy.manifest.themes[0].content,
+        original.manifest.themes[0].content
+    );
+    assert_eq!(copy.manifest.themes[0].name, "My neon");
     assert_eq!(copy.manifest.name, "My neon");
     assert_eq!(copy.manifest.id, "my-neon");
     assert_eq!(copy.manifest.license, original.manifest.license);
@@ -244,7 +288,9 @@ fn a_copy_of_a_built_in_theme_has_its_values_and_files() {
 fn a_copy_of_an_own_theme_has_its_values_and_files() {
     let (_dir, extensions) = data_folder();
     club(&extensions);
-    let made = extensions.create_theme("Club copy", Some("club")).unwrap();
+    let made = extensions
+        .create_theme(test_db(), "Club copy", Some("club/theme"))
+        .unwrap();
     assert_eq!(
         theme_of(&extensions, &made.id),
         theme_of(&extensions, "club")
@@ -256,24 +302,29 @@ fn a_copy_of_an_own_theme_has_its_values_and_files() {
 
     // One not there, of another kind, or with a problem is refused.
     assert!(matches!(
-        extensions.create_theme("X", Some("missing")),
+        extensions.create_theme(test_db(), "X", Some("missing")),
         Err(ExtensionError::Unknown(_))
     ));
     let board = extensions.folder().join("board");
     fs::create_dir_all(&board).unwrap();
     fs::write(
         board.join(MANIFEST_FILE),
-        json!({"format": "slotpilot.extension", "api": 1, "kind": "layout", "id": "board",
-               "name": "Board", "version": "1"})
+        json!({"format": "slotpilot.extension", "api": 1, "id": "board",
+               "name": "Board", "version": "1", "layouts": [{"id": "theme", "name": "Board"}]})
         .to_string(),
     )
     .unwrap();
-    assert!(matches!(
-        extensions.create_theme("X", Some("board")),
-        Err(ExtensionError::Unknown(_))
-    ));
+    for id in ["board/theme", "club", "club/other"] {
+        assert!(
+            matches!(
+                extensions.create_theme(test_db(), "X", Some(id)),
+                Err(ExtensionError::Unknown(_))
+            ),
+            "{id}"
+        );
+    }
     fs::write(extensions.folder().join("club/app.js"), b"alert(1)").unwrap();
-    match extensions.create_theme("X", Some("club")) {
+    match extensions.create_theme(test_db(), "X", Some("club/theme")) {
         Err(ExtensionError::Unusable(problem)) => assert_eq!(problem.reason, Reason::ForbiddenFile),
         other => panic!("{other:?}"),
     }
@@ -298,7 +349,9 @@ fn values_are_changed_and_checked_with_their_field() {
     );
     change.fonts.get_mut("text").unwrap().family = "Club Sans Pro".into();
     change.fit = Some(Fit::Contain);
-    let changed = extensions.update_theme("club", &change).unwrap();
+    let changed = extensions
+        .update_theme(test_db(), "club/theme", &change)
+        .unwrap();
     assert_eq!(changed.name, "Club colours 2");
     assert_eq!(changed.version.as_deref(), Some("2.0.0"));
     let theme = theme_of(&extensions, "club");
@@ -317,12 +370,12 @@ fn values_are_changed_and_checked_with_their_field() {
     let manifest = fs::read(extensions.folder().join("club").join(MANIFEST_FILE)).unwrap();
     let mut bad = change.clone();
     bad.dark.insert("accent".into(), "red;}".into());
-    let invalid = refused(extensions.update_theme("club", &bad));
+    let invalid = refused(extensions.update_theme(test_db(), "club/theme", &bad));
     assert_eq!(invalid.reason, Reason::BadColor);
     assert_eq!(invalid.field.as_deref(), Some("dark.accent"));
     let mut bad = change.clone();
     bad.light.insert("lamp-red".into(), "#ff0000".into());
-    let invalid = refused(extensions.update_theme("club", &bad));
+    let invalid = refused(extensions.update_theme(test_db(), "club/theme", &bad));
     assert_eq!(invalid.reason, Reason::UnknownValue);
     assert_eq!(invalid.field.as_deref(), Some("light.lamp-red"));
     let mut bad = change.clone();
@@ -333,7 +386,7 @@ fn values_are_changed_and_checked_with_their_field() {
             files: None,
         },
     );
-    let invalid = refused(extensions.update_theme("club", &bad));
+    let invalid = refused(extensions.update_theme(test_db(), "club/theme", &bad));
     assert_eq!(invalid.reason, Reason::UnknownFamily);
     assert_eq!(invalid.field.as_deref(), Some("fonts.numbers.family"));
     let mut bad = change.clone();
@@ -341,41 +394,84 @@ fn values_are_changed_and_checked_with_their_field() {
         weight: Some("bold".into()),
         style: None,
     }]);
-    let invalid = refused(extensions.update_theme("club", &bad));
+    let invalid = refused(extensions.update_theme(test_db(), "club/theme", &bad));
     assert_eq!(invalid.field.as_deref(), Some("fonts.text.files[0].weight"));
-    let invalid = refused(extensions.update_theme("club", &ThemeChange::default()));
+    let invalid =
+        refused(extensions.update_theme(test_db(), "club/theme", &ThemeChange::default()));
     assert_eq!(invalid.field.as_deref(), Some("name"));
     assert_eq!(
         fs::read(extensions.folder().join("club").join(MANIFEST_FILE)).unwrap(),
         manifest
     );
-    assert!(matches!(
-        extensions.update_theme("missing", &change),
-        Err(ExtensionError::Unknown(_))
-    ));
+    for id in ["missing/theme", "club", "club/other"] {
+        assert!(
+            matches!(
+                extensions.update_theme(test_db(), id, &change),
+                Err(ExtensionError::Unknown(_))
+            ),
+            "{id}"
+        );
+    }
+}
+
+#[test]
+fn a_theme_of_an_uploaded_package_is_copied_not_changed() {
+    let (_dir, extensions) = data_folder();
+    club_as(&extensions, false);
+    let before = fs::read(extensions.folder().join("club").join(MANIFEST_FILE)).unwrap();
+    let change = change_of(&theme_of(&extensions, "club"), "Mine");
+    let read_only = |result: Result<ThemeEntry, ExtensionError>| matches!(result, Err(ExtensionError::ReadOnly(id)) if id == "club/theme");
+    assert!(read_only(extensions.update_theme(
+        test_db(),
+        "club/theme",
+        &change
+    )));
+    assert!(read_only(extensions.put_theme_file(
+        test_db(),
+        "club/theme",
+        &slot("logo-dark"),
+        &png(2, 2),
+        &FontUpload::default()
+    )));
+    assert!(read_only(extensions.delete_theme_file(
+        test_db(),
+        "club/theme",
+        &slot("logo-light")
+    )));
+    assert_eq!(
+        fs::read(extensions.folder().join("club").join(MANIFEST_FILE)).unwrap(),
+        before
+    );
+    // A copy is one of the editors' own, with the theme and the files it
+    // names.
+    let copy = extensions
+        .create_theme(test_db(), "Mine", Some("club/theme"))
+        .unwrap();
+    assert_eq!(copy.id, "mine/theme");
+    assert_eq!(theme_of(&extensions, "mine"), theme_of(&extensions, "club"));
+    extensions
+        .update_theme(test_db(), "mine/theme", &change)
+        .unwrap();
 }
 
 #[test]
 fn a_change_of_the_same_size_is_seen_at_once() {
     let (_dir, extensions) = data_folder();
-    let id = extensions.create_theme("Club", None).unwrap().id;
+    let id = extensions.create_theme(test_db(), "Club", None).unwrap().id;
     for color in ["#111111", "#222222", "#333333"] {
         let mut change = ThemeChange {
             name: "Club".into(),
             ..ThemeChange::default()
         };
         change.light.insert("accent".into(), color.into());
-        extensions.update_theme(&id, &change).unwrap();
+        extensions.update_theme(test_db(), &id, &change).unwrap();
         assert_eq!(theme_of(&extensions, &id).light["accent"], color);
         assert_eq!(
             extensions
                 .theme(&id)
                 .unwrap()
                 .unwrap()
-                .checked
-                .unwrap()
-                .manifest
-                .theme
+                .theme()
                 .unwrap()
                 .light["accent"],
             color
@@ -394,7 +490,9 @@ fn fonts_keep_their_files_unless_described_and_lose_them_when_dropped() {
         weight: Some("400".into()),
         style: Some(FontStyle::Italic),
     }]);
-    extensions.update_theme("club", &change).unwrap();
+    extensions
+        .update_theme(test_db(), "club/theme", &change)
+        .unwrap();
     let theme = theme_of(&extensions, "club");
     let files = &theme.fonts["text"].files;
     assert_eq!(files.len(), 1);
@@ -405,17 +503,19 @@ fn fonts_keep_their_files_unless_described_and_lose_them_when_dropped() {
 
     // More files described than there are.
     change.fonts.get_mut("text").unwrap().files = Some(vec![FontFileChange::default(); 2]);
-    let invalid = refused(extensions.update_theme("club", &change));
+    let invalid = refused(extensions.update_theme(test_db(), "club/theme", &change));
     assert_eq!(invalid.reason, Reason::MissingFile);
     assert_eq!(invalid.field.as_deref(), Some("fonts.text.files[1]"));
 
     // A family of its own without files is refused; the slot left out
     // goes back to the base, with its files.
     change.fonts.get_mut("text").unwrap().files = Some(Vec::new());
-    let invalid = refused(extensions.update_theme("club", &change));
+    let invalid = refused(extensions.update_theme(test_db(), "club/theme", &change));
     assert_eq!(invalid.reason, Reason::UnknownFamily);
     change.fonts.remove("text");
-    extensions.update_theme("club", &change).unwrap();
+    extensions
+        .update_theme(test_db(), "club/theme", &change)
+        .unwrap();
     assert!(!theme_of(&extensions, "club").fonts.contains_key("text"));
     assert!(
         !files_of(&extensions, "club")
@@ -466,40 +566,46 @@ fn slot(name: &str) -> ThemeSlot {
 #[test]
 fn images_are_put_into_their_slots_by_their_type() {
     let (_dir, extensions) = data_folder();
-    let id = extensions.create_theme("Club", None).unwrap().id;
+    let id = extensions.create_theme(test_db(), "Club", None).unwrap().id;
     let none = FontUpload::default();
     extensions
-        .put_theme_file(&id, &slot("logo-light"), &png(8, 8), &none)
+        .put_theme_file(test_db(), &id, &slot("logo-light"), &png(8, 8), &none)
         .unwrap();
     let theme = theme_of(&extensions, &id);
     assert_eq!(theme.logo.light.as_deref(), Some("images/logo-light.png"));
     assert_eq!(
         extensions
-            .package_file(&id, "images/logo-light.png")
+            .package_file(package(&id), "images/logo-light.png")
             .unwrap()
             .bytes,
         png(8, 8)
     );
     // Replaced, in place and by another type.
     extensions
-        .put_theme_file(&id, &slot("logo-light"), &png(9, 9), &none)
+        .put_theme_file(test_db(), &id, &slot("logo-light"), &png(9, 9), &none)
         .unwrap();
     assert_eq!(
         extensions
-            .package_file(&id, "images/logo-light.png")
+            .package_file(package(&id), "images/logo-light.png")
             .unwrap()
             .bytes,
         png(9, 9)
     );
     let script = br#"<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><rect width="1" height="1"/></svg>"#;
     extensions
-        .put_theme_file(&id, &slot("logo-light"), script, &none)
+        .put_theme_file(test_db(), &id, &slot("logo-light"), script, &none)
         .unwrap();
     assert_eq!(
         theme_of(&extensions, &id).logo.light.as_deref(),
         Some("images/logo-light.svg")
     );
-    let stored = fs::read(extensions.folder().join(&id).join("images/logo-light.svg")).unwrap();
+    let stored = fs::read(
+        extensions
+            .folder()
+            .join(package(&id))
+            .join("images/logo-light.svg"),
+    )
+    .unwrap();
     assert!(!String::from_utf8_lossy(&stored).contains("script"));
     assert_eq!(
         files_of(&extensions, &id),
@@ -511,7 +617,7 @@ fn images_are_put_into_their_slots_by_their_type() {
         ("background-dark", "images/background-dark.png"),
     ] {
         extensions
-            .put_theme_file(&id, &slot(name), &png(2, 2), &none)
+            .put_theme_file(test_db(), &id, &slot(name), &png(2, 2), &none)
             .unwrap();
         assert!(
             files_of(&extensions, &id).contains(&path.to_owned()),
@@ -539,14 +645,16 @@ fn images_are_put_into_their_slots_by_their_type() {
             "logo.dark",
         ),
     ] {
-        let invalid = refused(extensions.put_theme_file(&id, &slot("logo-dark"), &bytes, &none));
+        let invalid =
+            refused(extensions.put_theme_file(test_db(), &id, &slot("logo-dark"), &bytes, &none));
         assert_eq!(
             (invalid.reason, invalid.field.as_deref()),
             (reason, Some(field))
         );
         assert_eq!(invalid.file, None);
     }
-    let invalid = refused(extensions.put_theme_file(&id, &slot("font-text-0"), &png(2, 2), &none));
+    let invalid =
+        refused(extensions.put_theme_file(test_db(), &id, &slot("font-text-0"), &png(2, 2), &none));
     assert_eq!(invalid.reason, Reason::TypeMismatch);
     assert_eq!(invalid.field.as_deref(), Some("fonts.text.files[0].file"));
     // Nothing refused changed anything.
@@ -561,7 +669,13 @@ fn a_file_two_places_share_stays_for_the_other() {
     club(&extensions);
     let none = FontUpload::default();
     extensions
-        .put_theme_file("club", &slot("logo-light"), &png(3, 3), &none)
+        .put_theme_file(
+            test_db(),
+            "club/theme",
+            &slot("logo-light"),
+            &png(3, 3),
+            &none,
+        )
         .unwrap();
     let theme = theme_of(&extensions, "club");
     assert_eq!(theme.logo.light.as_deref(), Some("images/logo-light.png"));
@@ -572,7 +686,13 @@ fn a_file_two_places_share_stays_for_the_other() {
     assert!(files_of(&extensions, "club").contains(&"images/logo.svg".to_owned()));
     // Now named once: replaced, it goes.
     extensions
-        .put_theme_file("club", &slot("background-dark"), &png(3, 3), &none)
+        .put_theme_file(
+            test_db(),
+            "club/theme",
+            &slot("background-dark"),
+            &png(3, 3),
+            &none,
+        )
         .unwrap();
     assert!(!files_of(&extensions, "club").contains(&"images/logo.svg".to_owned()));
     // A name a file has already is not taken over.
@@ -582,7 +702,13 @@ fn a_file_two_places_share_stays_for_the_other() {
     )
     .unwrap();
     extensions
-        .put_theme_file("club", &slot("logo-dark"), &png(5, 5), &none)
+        .put_theme_file(
+            test_db(),
+            "club/theme",
+            &slot("logo-dark"),
+            &png(5, 5),
+            &none,
+        )
         .unwrap();
     assert_eq!(
         theme_of(&extensions, "club").logo.dark.as_deref(),
@@ -597,9 +723,10 @@ fn a_file_two_places_share_stays_for_the_other() {
 #[test]
 fn font_files_are_put_into_their_slots() {
     let (_dir, extensions) = data_folder();
-    let id = extensions.create_theme("Club", None).unwrap().id;
+    let id = extensions.create_theme(test_db(), "Club", None).unwrap().id;
     // A font needs its family first.
     let invalid = refused(extensions.put_theme_file(
+        test_db(),
         &id,
         &slot("font-text-0"),
         &woff2(),
@@ -615,12 +742,18 @@ fn font_files_are_put_into_their_slots() {
         },
     };
     extensions
-        .put_theme_file(&id, &slot("font-text-0"), &woff2(), &upload)
+        .put_theme_file(test_db(), &id, &slot("font-text-0"), &woff2(), &upload)
         .unwrap();
     let mut ttf = b"\0\x01\0\0".to_vec();
     ttf.extend_from_slice(&[0; 40]);
     extensions
-        .put_theme_file(&id, &slot("font-text-1"), &ttf, &FontUpload::default())
+        .put_theme_file(
+            test_db(),
+            &id,
+            &slot("font-text-1"),
+            &ttf,
+            &FontUpload::default(),
+        )
         .unwrap();
     let theme = theme_of(&extensions, &id);
     let font = &theme.fonts["text"];
@@ -634,7 +767,13 @@ fn font_files_are_put_into_their_slots() {
     let mut otf = b"OTTO".to_vec();
     otf.extend_from_slice(&[0; 40]);
     extensions
-        .put_theme_file(&id, &slot("font-text-0"), &otf, &FontUpload::default())
+        .put_theme_file(
+            test_db(),
+            &id,
+            &slot("font-text-0"),
+            &otf,
+            &FontUpload::default(),
+        )
         .unwrap();
     let font = theme_of(&extensions, &id).fonts["text"].clone();
     assert_eq!(font.files[0].file, "fonts/text-0.otf");
@@ -642,6 +781,7 @@ fn font_files_are_put_into_their_slots() {
     assert!(!files_of(&extensions, &id).contains(&"fonts/text-0.woff2".to_owned()));
     // Not one past the end.
     let invalid = refused(extensions.put_theme_file(
+        test_db(),
         &id,
         &slot("font-text-3"),
         &woff2(),
@@ -652,6 +792,7 @@ fn font_files_are_put_into_their_slots() {
     // A bundled family turns into one with files of its own.
     extensions
         .update_theme(
+            test_db(),
             &id,
             &ThemeChange {
                 name: "Club".into(),
@@ -677,6 +818,7 @@ fn font_files_are_put_into_their_slots() {
         .unwrap();
     extensions
         .put_theme_file(
+            test_db(),
             &id,
             &slot("font-headings-0"),
             &woff2(),
@@ -696,26 +838,26 @@ fn files_are_taken_out_of_their_slots() {
     let (_dir, extensions) = data_folder();
     club(&extensions);
     extensions
-        .delete_theme_file("club", &slot("logo-light"))
+        .delete_theme_file(test_db(), "club/theme", &slot("logo-light"))
         .unwrap();
     let theme = theme_of(&extensions, "club");
     assert_eq!(theme.logo.light, None);
     // The dark background still names it.
     assert!(files_of(&extensions, "club").contains(&"images/logo.svg".to_owned()));
     extensions
-        .delete_theme_file("club", &slot("background-dark"))
+        .delete_theme_file(test_db(), "club/theme", &slot("background-dark"))
         .unwrap();
     assert!(!files_of(&extensions, "club").contains(&"images/logo.svg".to_owned()));
     // Nothing there: nothing changes.
     let manifest = fs::read(extensions.folder().join("club").join(MANIFEST_FILE)).unwrap();
     extensions
-        .delete_theme_file("club", &slot("logo-dark"))
+        .delete_theme_file(test_db(), "club/theme", &slot("logo-dark"))
         .unwrap();
     extensions
-        .delete_theme_file("club", &slot("font-text-5"))
+        .delete_theme_file(test_db(), "club/theme", &slot("font-text-5"))
         .unwrap();
     extensions
-        .delete_theme_file("club", &slot("font-headings-0"))
+        .delete_theme_file(test_db(), "club/theme", &slot("font-headings-0"))
         .unwrap();
     assert_eq!(
         fs::read(extensions.folder().join("club").join(MANIFEST_FILE)).unwrap(),
@@ -724,13 +866,13 @@ fn files_are_taken_out_of_their_slots() {
     // A font's later files move up; without files and a family of its
     // own, the font is the base's again.
     extensions
-        .delete_theme_file("club", &slot("font-text-0"))
+        .delete_theme_file(test_db(), "club/theme", &slot("font-text-0"))
         .unwrap();
     let font = theme_of(&extensions, "club").fonts["text"].clone();
     assert_eq!(font.files.len(), 1);
     assert_eq!(font.files[0].file, "fonts/club-sans-italic.woff2");
     extensions
-        .delete_theme_file("club", &slot("font-text-0"))
+        .delete_theme_file(test_db(), "club/theme", &slot("font-text-0"))
         .unwrap();
     assert!(!theme_of(&extensions, "club").fonts.contains_key("text"));
     assert!(
@@ -752,22 +894,23 @@ fn the_standard_and_built_in_themes_are_not_changed() {
         let builtin = |result: Result<ThemeEntry, ExtensionError>| {
             assert!(matches!(result, Err(ExtensionError::Builtin(_))), "{id}");
         };
-        builtin(extensions.update_theme(id, &change));
-        builtin(extensions.update_theme(id, &ThemeChange::default()));
+        builtin(extensions.update_theme(test_db(), id, &change));
+        builtin(extensions.update_theme(test_db(), id, &ThemeChange::default()));
         builtin(extensions.put_theme_file(
+            test_db(),
             id,
             &slot("logo-light"),
             &png(2, 2),
             &FontUpload::default(),
         ));
-        builtin(extensions.delete_theme_file(id, &slot("logo-light")));
+        builtin(extensions.delete_theme_file(test_db(), id, &slot("logo-light")));
     }
 }
 
 #[test]
 fn two_changes_at_once_lose_nothing_and_mix_nothing() {
     let (_dir, extensions) = data_folder();
-    let id = extensions.create_theme("Club", None).unwrap().id;
+    let id = extensions.create_theme(test_db(), "Club", None).unwrap().id;
     let changes: Vec<ThemeChange> = (0..4)
         .map(|n| {
             let color = format!("#{n}{n}{n}{n}{n}{n}");
@@ -787,7 +930,9 @@ fn two_changes_at_once_lose_nothing_and_mix_nothing() {
         let extensions = extensions.clone();
         let id = id.clone();
         threads.push(thread::spawn(move || {
-            extensions.update_theme(&id, &change).map(|_| ())
+            // The database of this thread knows the package too.
+            test_db().set_package_own(package(&id), true).unwrap();
+            extensions.update_theme(test_db(), &id, &change).map(|_| ())
         }));
     }
     for name in [
@@ -799,17 +944,25 @@ fn two_changes_at_once_lose_nothing_and_mix_nothing() {
         let extensions = extensions.clone();
         let id = id.clone();
         threads.push(thread::spawn(move || {
+            // The database of this thread knows the package too.
+            test_db().set_package_own(package(&id), true).unwrap();
             extensions
-                .put_theme_file(&id, &slot(name), &png(2, 2), &FontUpload::default())
+                .put_theme_file(
+                    test_db(),
+                    &id,
+                    &slot(name),
+                    &png(2, 2),
+                    &FontUpload::default(),
+                )
                 .map(|_| ())
         }));
     }
     for thread in threads {
         thread.join().unwrap().unwrap();
     }
-    let package = extensions.get(&id).unwrap();
+    let package = extensions.get(package(&id)).unwrap();
     let manifest = package.checked.unwrap().manifest;
-    let theme = manifest.theme.unwrap();
+    let theme = manifest.themes[0].content.clone();
     // Every file is there.
     assert_eq!(theme.logo.light.as_deref(), Some("images/logo-light.png"));
     assert_eq!(theme.logo.dark.as_deref(), Some("images/logo-dark.png"));
@@ -845,17 +998,10 @@ fn a_listing_while_a_theme_is_written_never_shows_a_problem() {
                     let listed: Vec<Package> = extensions.list().unwrap();
                     assert_eq!(listed.len(), 1);
                     assert_eq!(listed[0].problem, None);
-                    let theme = extensions.theme("club").unwrap().unwrap();
+                    let theme = extensions.theme("club/theme").unwrap().unwrap();
                     assert_eq!(theme.problem, None);
-                    let checked = theme.checked.unwrap();
-                    for path in checked
-                        .manifest
-                        .theme
-                        .unwrap()
-                        .files()
-                        .iter()
-                        .map(|f| &f.path)
-                    {
+                    let checked = theme.checked.clone().unwrap();
+                    for path in theme.theme().unwrap().files().iter().map(|f| &f.path) {
                         assert!(checked.files.contains_key(path), "{path}");
                     }
                     looks += 1;
@@ -875,11 +1021,18 @@ fn a_listing_while_a_theme_is_written_never_shows_a_problem() {
             SVG_LOGO.to_vec()
         };
         extensions
-            .put_theme_file("club", &slot("logo-light"), &image, &FontUpload::default())
+            .put_theme_file(
+                test_db(),
+                "club/theme",
+                &slot("logo-light"),
+                &image,
+                &FontUpload::default(),
+            )
             .unwrap();
         extensions
             .put_theme_file(
-                "club",
+                test_db(),
+                "club/theme",
                 &slot("font-text-1"),
                 &woff2(),
                 &FontUpload::default(),
@@ -887,13 +1040,16 @@ fn a_listing_while_a_theme_is_written_never_shows_a_problem() {
             .unwrap();
         let mut change = change_of(&base, &format!("Club {round}"));
         change.light.insert("bg".into(), format!("#{:06x}", round));
-        extensions.update_theme("club", &change).unwrap();
         extensions
-            .delete_theme_file("club", &slot("background-light"))
+            .update_theme(test_db(), "club/theme", &change)
+            .unwrap();
+        extensions
+            .delete_theme_file(test_db(), "club/theme", &slot("background-light"))
             .unwrap();
         extensions
             .put_theme_file(
-                "club",
+                test_db(),
+                "club/theme",
                 &slot("background-light"),
                 &png(3, 3),
                 &FontUpload::default(),
@@ -914,34 +1070,48 @@ fn a_listing_while_a_theme_is_written_never_shows_a_problem() {
 fn an_export_has_the_changes() {
     let (_dir, extensions) = data_folder();
     let id = extensions
-        .create_theme("Club", Some("slotpilot-scanner"))
+        .create_theme(test_db(), "Club", Some("slotpilot-scanner"))
         .unwrap()
         .id;
     let mut change = change_of(&theme_of(&extensions, &id), "Club look");
     change.dark.insert("accent".into(), "#123456".into());
-    extensions.update_theme(&id, &change).unwrap();
+    extensions.update_theme(test_db(), &id, &change).unwrap();
     extensions
-        .put_theme_file(&id, &slot("logo-dark"), &png(6, 6), &FontUpload::default())
+        .put_theme_file(
+            test_db(),
+            &id,
+            &slot("logo-dark"),
+            &png(6, 6),
+            &FontUpload::default(),
+        )
         .unwrap();
-    let archive = extensions.export(&id).unwrap();
+    let archive = extensions.export(package(&id)).unwrap();
     let mut zip = zip::ZipArchive::new(Cursor::new(archive)).unwrap();
     let mut manifest = String::new();
     io::Read::read_to_string(
-        &mut zip.by_name(&format!("{id}/extension.json")).unwrap(),
+        &mut zip
+            .by_name(&format!("{}/extension.json", package(&id)))
+            .unwrap(),
         &mut manifest,
     )
     .unwrap();
     let manifest = Manifest::from_json(&manifest).unwrap();
     assert_eq!(manifest.name, "Club look");
-    let theme = manifest.theme.unwrap();
+    assert_eq!(manifest.themes[0].name, "Club look");
+    let theme = manifest.themes[0].content.clone();
     assert_eq!(theme.dark["accent"], "#123456");
     assert_eq!(theme.logo.dark.as_deref(), Some("images/logo-dark.png"));
     let mut logo = Vec::new();
     io::Read::read_to_end(
-        &mut zip.by_name(&format!("{id}/images/logo-dark.png")).unwrap(),
+        &mut zip
+            .by_name(&format!("{}/images/logo-dark.png", package(&id)))
+            .unwrap(),
         &mut logo,
     )
     .unwrap();
     assert_eq!(logo, png(6, 6));
-    assert!(zip.by_name(&format!("{id}/images/logo-dark.svg")).is_err());
+    assert!(
+        zip.by_name(&format!("{}/images/logo-dark.svg", package(&id)))
+            .is_err()
+    );
 }

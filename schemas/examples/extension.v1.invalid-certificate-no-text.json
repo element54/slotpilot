@@ -1,21 +1,17 @@
 {
   "format": "slotpilot.extension",
   "api": 1,
-  "kind": "certificate",
   "id": "broken-certificate",
   "name": "Broken certificate",
   "version": "1",
-  "certificate": {
-    "page": "portrait",
-    "fields": [
-      {
-        "kind": "text",
-        "x": 20,
-        "y": 20,
-        "width": 170,
-        "height": 20,
-        "size": 32
-      }
-    ]
-  }
+  "certificates": [
+    {
+      "id": "certificate",
+      "name": "Broken certificate",
+      "page": "portrait",
+      "fields": [
+        { "kind": "text", "x": 20, "y": 20, "width": 170, "height": 20, "size": 32 }
+      ]
+    }
+  ]
 }

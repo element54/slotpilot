@@ -27,6 +27,7 @@
     deleteConsequence,
     mayDelete,
     mayEdit,
+    packageOf,
     problemText,
     themeChoices,
     themeDisplayUrl,
@@ -203,7 +204,7 @@
     const name = themeName(theme, t);
     const consequence = deleteConsequence(t, areasUsing(theme.id, chosen));
     if (!(await confirmDelete(t, name, consequence))) return;
-    if (await change(() => api.deleteExtension(theme.id))) {
+    if (await change(() => api.deleteExtension(packageOf(theme.id)))) {
       notify(t('themes.deleted', { name }));
     }
   }
@@ -343,7 +344,11 @@
             onclick={() => onopen({ kind: 'copy', id: theme.id })}
           />
         {/if}
-        <IconButton icon={Download} label={t('themes.export')} onclick={() => onexport(theme.id)} />
+        <IconButton
+          icon={Download}
+          label={t('themes.export')}
+          onclick={() => onexport(packageOf(theme.id))}
+        />
         {#if mayDelete(theme)}
           <DeleteButton label={t('themes.delete')} onclick={() => void remove(theme)} />
         {/if}

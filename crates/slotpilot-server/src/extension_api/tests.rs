@@ -12,6 +12,7 @@ use zip::ZipArchive;
 use zip::write::{SimpleFileOptions, ZipWriter};
 
 use super::*;
+use crate::plugin_log::NewEntry;
 use crate::test_support::{Login, Reply, assert_problem, request, send};
 
 const SVG_LOGO: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#0ea5e9"/></svg>"##;
@@ -24,22 +25,48 @@ fn woff2() -> Vec<u8> {
     bytes
 }
 
+/// The manifest of a package `id` with one theme, `colours`.
 fn manifest(id: &str) -> Value {
     json!({
         "format": "slotpilot.extension",
         "api": 1,
-        "kind": "theme",
         "id": id,
         "name": "Club colours",
         "version": "1.0.0",
-        "theme": {
+        "themes": [{
+            "id": "colours",
+            "name": "Club colours",
             "dark": {"accent": "#38bdf8"},
             "fonts": {"text": {"family": "Club Sans", "files": [
                 {"file": "fonts/club-sans.woff2"}
             ]}},
             "logo": {"light": "images/logo.svg"}
-        }
+        }]
     })
+}
+
+/// The files of a package `id` with a theme (`colours`), a layout (`tv`),
+/// a certificate design (`frame`) and two plugins (`wind` and `rain`).
+pub(crate) fn bundle_files(id: &str) -> Vec<(String, Vec<u8>)> {
+    let mut manifest = manifest(id);
+    manifest["name"] = json!("Club bundle");
+    manifest["author"] = json!("The club");
+    manifest["description"] = json!("All the club has");
+    manifest["layouts"] = json!([{"id": "tv", "name": "Club TV",
+        "variants": {"wide": {"columns": 1, "rows": 1, "blocks": []}}}]);
+    manifest["certificates"] = json!([{"id": "frame", "name": "Club frame",
+        "page": "portrait", "fields": []}]);
+    manifest["plugins"] = json!([
+        {"id": "wind", "name": "Wind",
+         "blocks": [{"name": "gauge", "title": "Wind", "module": "web/wind.js"}]},
+        {"id": "rain", "name": "Rain",
+         "views": [{"title": "Rain", "module": "web/rain.js"}]}
+    ]);
+    let mut files = theme_files(id);
+    files[0].1 = serde_json::to_vec_pretty(&manifest).unwrap();
+    files.push(("web/wind.js".into(), b"export function mount() {}".to_vec()));
+    files.push(("web/rain.js".into(), b"export function mount() {}".to_vec()));
+    files
 }
 
 /// The files of a valid theme `id`, the manifest first.
@@ -130,6 +157,14 @@ impl Fixture {
     async fn upload(&self, path: &str, archive: Vec<u8>) -> Reply {
         self.call(Method::POST, path, Login::Cookie(&self.admin), archive)
             .await
+    }
+
+    async fn put_json(&self, path: &str, login: Login<'_>, body: Value) -> Reply {
+        let sent = request(Method::PUT, path, login)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        send(&self.service, sent).await
     }
 
     async fn get(&self, path: &str) -> Reply {
@@ -246,9 +281,13 @@ async fn an_upload_is_taken_and_replaces_only_when_asked() {
     let entry = reply.json();
     crate::openapi::assert_matches(answer_schema("post", "/api/extensions", "201"), &entry);
     assert_eq!(entry["id"], "club");
-    assert_eq!(entry["kind"], "theme");
+    assert_eq!(
+        entry["parts"],
+        json!([{"id": "club/colours", "kind": "theme", "name": "Club colours"}])
+    );
     assert_eq!(entry["name"], "Club colours");
     assert_eq!(entry["api"], 1);
+    assert_eq!(entry["own"], false);
     assert!(entry.get("problem").is_none());
 
     let mut renamed = manifest("club");
@@ -281,12 +320,12 @@ async fn a_refused_upload_says_why_with_the_file_and_the_field() {
     assert!(problem["detail"].as_str().unwrap().contains("app.js"));
 
     let mut bad = manifest("club");
-    bad["theme"]["dark"]["accent"] = json!("red");
+    bad["themes"][0]["dark"]["accent"] = json!("red");
     let mut files = theme_files("club");
     files[0].1 = serde_json::to_vec(&bad).unwrap();
     let problem = f.upload("/api/extensions", zip_of(&files)).await.json();
     assert_eq!(problem["reason"], "bad_color");
-    assert_eq!(problem["field"], "dark.accent");
+    assert_eq!(problem["field"], "themes[0].dark.accent");
 
     for id in ["standard", "slotpilot-neon", "tv"] {
         let reply = f.upload("/api/extensions", zip_of(&theme_files(id))).await;
@@ -305,7 +344,7 @@ async fn a_refused_upload_says_why_with_the_file_and_the_field() {
     assert_eq!(reply.json()["reason"], "not_a_zip");
 
     let mut badge = manifest("grid");
-    badge["kind"] = json!("badge");
+    badge["badges"] = json!([{"id": "gold", "name": "Gold"}]);
     let files = vec![(
         "extension.json".to_owned(),
         serde_json::to_vec(&badge).unwrap(),
@@ -315,10 +354,10 @@ async fn a_refused_upload_says_why_with_the_file_and_the_field() {
 
     // A plugin asking for what a later version runs.
     let plugin = json!({
-        "format": "slotpilot.extension", "api": 1, "kind": "plugin", "id": "grid",
+        "format": "slotpilot.extension", "api": 1, "id": "grid",
         "name": "Grid", "version": "1.0.0",
-        "plugin": {"service": "service.js",
-                   "blocks": [{"name": "wind", "title": "Wind", "module": "wind.js"}]},
+        "plugins": [{"id": "grid", "name": "Grid", "service": "service.js",
+                     "blocks": [{"name": "wind", "title": "Wind", "module": "wind.js"}]}],
     });
     let files = vec![
         (
@@ -334,7 +373,7 @@ async fn a_refused_upload_says_why_with_the_file_and_the_field() {
     let reply = f.upload("/api/extensions", zip_of(&files)).await;
     assert_problem(&reply, ErrorCode::ExtensionInvalid);
     assert_eq!(reply.json()["reason"], "feature_missing");
-    assert_eq!(reply.json()["field"], "plugin.service");
+    assert_eq!(reply.json()["field"], "plugins[0].service");
     assert!(f.extensions.list().unwrap().is_empty());
 }
 
@@ -342,9 +381,10 @@ async fn a_refused_upload_says_why_with_the_file_and_the_field() {
 async fn a_plugin_is_taken_and_listed() {
     let f = fixture();
     let plugin = json!({
-        "format": "slotpilot.extension", "api": 1, "kind": "plugin", "id": "wind",
+        "format": "slotpilot.extension", "api": 1, "id": "wind",
         "name": "Wind", "version": "1.0.0",
-        "plugin": {"blocks": [{"name": "gauge", "title": "Wind", "module": "web/wind.js"}]},
+        "plugins": [{"id": "wind", "name": "Wind",
+                     "blocks": [{"name": "gauge", "title": "Wind", "module": "web/wind.js"}]}],
     });
     let files = vec![
         (
@@ -358,7 +398,9 @@ async fn a_plugin_is_taken_and_listed() {
     ];
     let reply = f.upload("/api/extensions", zip_of(&files)).await;
     assert_eq!(reply.status, StatusCode::CREATED);
-    assert_eq!(reply.json()["kind"], "plugin");
+    assert_eq!(reply.json()["parts"][0]["kind"], "plugin");
+    assert_eq!(reply.json()["counts"]["plugins"], 1);
+    assert_eq!(reply.json()["plugins_approved"], false);
     assert!(reply.json().get("problem").is_none());
     // Its script is no file served to anyone (yet).
     let reply = f.public("/api/extensions/wind/files/web/wind.js").await;
@@ -392,11 +434,13 @@ async fn the_list_has_the_data_folder_with_problems_only() {
         .collect();
     assert_eq!(ids, ["broken", "club", "hand"]);
     let broken = &list["extensions"][0];
-    assert_eq!(broken["kind"], Value::Null);
+    assert_eq!(broken["parts"], json!([]));
     assert_eq!(broken["name"], Value::Null);
     assert_eq!(broken["problem"]["code"], "no_manifest");
     let hand = &list["extensions"][2];
     assert_eq!(hand["name"], "Club colours");
+    // Its parts as far as its manifest can be read.
+    assert_eq!(hand["parts"][0]["id"], "hand/colours");
     assert_eq!(hand["problem"]["code"], "forbidden_file");
     assert_eq!(hand["problem"]["file"], "app.js");
     assert!(hand["problem"]["detail"].is_string());
@@ -480,17 +524,17 @@ async fn the_standard_exports_as_a_full_template() {
         }
         let name = value["name"].as_str().unwrap();
         for scheme in ["light", "dark"] {
-            let color = &manifest["theme"][scheme][name];
+            let color = &manifest["themes"][0][scheme][name];
             if !color.as_str().is_some_and(slotpilot_store::theme::is_color) {
                 missing.push(format!("{scheme}.{name}: {color}"));
             }
         }
     }
     assert!(missing.is_empty(), "{missing:#?}");
-    assert_eq!(manifest["theme"]["light"]["accent"], "#2563eb");
-    assert_eq!(manifest["theme"]["dark"]["backdrop"], "#00000099");
+    assert_eq!(manifest["themes"][0]["light"]["accent"], "#2563eb");
+    assert_eq!(manifest["themes"][0]["dark"]["backdrop"], "#00000099");
     assert_eq!(
-        manifest["theme"]["fonts"]["numbers"]["family"],
+        manifest["themes"][0]["fonts"]["numbers"]["family"],
         "JetBrains Mono"
     );
 
@@ -542,36 +586,231 @@ async fn packages_are_deleted_but_not_the_built_in_themes() {
 }
 
 #[tokio::test]
-async fn deleting_a_package_removes_whether_it_was_on() {
+async fn deleting_a_package_removes_what_is_kept_of_it_and_its_parts() {
     let f = fixture();
-    let layout = json!({
-        "format": "slotpilot.extension", "api": 1, "kind": "layout", "id": "club-tv",
-        "name": "Club TV", "version": "1.0.0",
-        "layout": {"variants": {"wide": {"columns": 1, "rows": 1, "blocks": []}}}
-    });
-    f.copy_in(
-        "club-tv",
-        &[(
-            "extension.json".into(),
-            serde_json::to_vec(&layout).unwrap(),
-        )],
-    );
-    f.extensions
-        .set_enabled(&f.app.roster().db(), "club-tv", false)
+    f.copy_in("club", &bundle_files("club"));
+    {
+        let db = f.app.roster().db();
+        f.extensions.set_enabled(&db, "club/tv", false).unwrap();
+        f.extensions
+            .set_plugins_approved(&db, "club", true)
+            .unwrap();
+    }
+    // A theme of it chosen for an area, the other area another's.
+    f.app
+        .set_appearance(
+            slotpilot_store::Appearance {
+                display: Some("club/colours".into()),
+                interface: Some("slotpilot-neon".into()),
+            },
+            |_| Ok::<(), slotpilot_store::DbError>(()),
+        )
         .unwrap();
+    f.app.plugin_logs().write(
+        "club/wind",
+        crate::plugin_log::Level::Info,
+        NewEntry::text("x"),
+    );
     let reply = f
         .call(
             Method::DELETE,
-            "/api/extensions/club-tv",
+            "/api/extensions/club",
             Login::Cookie(&f.admin),
             Vec::new(),
         )
         .await;
     assert_eq!(reply.status, StatusCode::NO_CONTENT);
+    let db = f.app.roster().db();
+    assert_eq!(db.extension_state("club/tv").unwrap(), None);
+    assert!(!db.package_state("club").unwrap().approved);
+    assert_eq!(f.app.appearance().display, None);
     assert_eq!(
-        f.app.roster().db().extension_state("club-tv").unwrap(),
-        None
+        f.app.appearance().interface.as_deref(),
+        Some("slotpilot-neon")
     );
+    assert!(f.app.plugin_logs().after("club/wind", 0).is_empty());
+}
+
+#[tokio::test]
+async fn the_list_gives_the_parts_of_a_bundle_and_what_is_kept_of_it() {
+    let f = fixture();
+    let reply = f
+        .upload("/api/extensions", zip_of(&bundle_files("club")))
+        .await;
+    assert_eq!(reply.status, StatusCode::CREATED, "{reply:?}");
+    let list = f.get("/api/extensions").await.json();
+    crate::openapi::assert_matches(answer_schema("get", "/api/extensions", "200"), &list);
+    let club = &list["extensions"][0];
+    assert_eq!(club["name"], "Club bundle");
+    assert_eq!(club["author"], "The club");
+    assert_eq!(club["description"], "All the club has");
+    assert_eq!(
+        club["parts"],
+        json!([
+            {"id": "club/colours", "kind": "theme", "name": "Club colours"},
+            {"id": "club/tv", "kind": "layout", "name": "Club TV"},
+            {"id": "club/frame", "kind": "certificate", "name": "Club frame"},
+            {"id": "club/wind", "kind": "plugin", "name": "Wind"},
+            {"id": "club/rain", "kind": "plugin", "name": "Rain"}
+        ])
+    );
+    assert_eq!(
+        club["counts"],
+        json!({"themes": 1, "layouts": 1, "certificates": 1, "plugins": 2})
+    );
+    assert_eq!(club["own"], false);
+    assert_eq!(club["plugins_approved"], false);
+    {
+        let db = f.app.roster().db();
+        f.extensions
+            .set_plugins_approved(&db, "club", true)
+            .unwrap();
+        // A package made with an editor is its own.
+        f.extensions.create_theme(&db, "Mine", None).unwrap();
+    }
+    let list = f.get("/api/extensions").await.json();
+    assert_eq!(list["extensions"][0]["plugins_approved"], true);
+    let mine = &list["extensions"][1];
+    assert_eq!(mine["id"], "mine");
+    assert_eq!(mine["own"], true);
+    assert_eq!(mine["plugins_approved"], false);
+    assert_eq!(
+        mine["parts"],
+        json!([{"id": "mine/theme", "kind": "theme", "name": "Mine"}])
+    );
+    // Uploaded again, it is no longer its own; an approval stays.
+    let export = f.get("/api/extensions/mine/export.zip").await;
+    let reply = f
+        .upload("/api/extensions?replace=true", export.bytes.to_vec())
+        .await;
+    assert_eq!(reply.json()["own"], false);
+    let reply = f
+        .upload(
+            "/api/extensions?replace=true",
+            zip_of(&bundle_files("club")),
+        )
+        .await;
+    assert_eq!(reply.json()["plugins_approved"], true);
+}
+
+#[tokio::test]
+async fn a_layout_or_a_plugin_of_a_package_is_switched_by_its_part() {
+    let f = fixture();
+    f.copy_in("club", &bundle_files("club"));
+    async fn put(f: &Fixture, path: &str, enabled: bool) -> Reply {
+        f.put_json(path, Login::Cookie(&f.admin), json!({"enabled": enabled}))
+            .await
+    }
+    let reply = put(&f, "/api/extensions/club/parts/tv/enabled", false).await;
+    assert_eq!(reply.status, StatusCode::OK, "{reply:?}");
+    assert_eq!(reply.json(), json!({"enabled": false}));
+    assert!(
+        !f.app
+            .roster()
+            .db()
+            .extension_enabled("club/tv", slotpilot_store::ExtensionKind::Layout)
+            .unwrap()
+    );
+    let reply = put(&f, "/api/extensions/club/parts/wind/enabled", false).await;
+    assert_eq!(reply.status, StatusCode::OK);
+    let log = f.app.plugin_logs().after("club/wind", 0);
+    assert_eq!(log.last().unwrap().text, "switched off");
+    for part in ["colours", "frame"] {
+        let reply = put(
+            &f,
+            &format!("/api/extensions/club/parts/{part}/enabled"),
+            false,
+        )
+        .await;
+        assert_problem(&reply, ErrorCode::ExtensionNotSwitchable);
+    }
+    for path in [
+        "/api/extensions/club/parts/nothing/enabled",
+        "/api/extensions/nothing/parts/tv/enabled",
+    ] {
+        assert_problem(&put(&f, path, false).await, ErrorCode::UnknownExtension);
+    }
+    let reply = f
+        .put_json(
+            "/api/extensions/club/parts/tv/enabled",
+            Login::Cookie(&f.race_control),
+            json!({"enabled": true}),
+        )
+        .await;
+    assert_problem(&reply, ErrorCode::Forbidden);
+}
+
+#[tokio::test]
+async fn the_plugins_of_a_package_run_once_approved() {
+    let f = fixture();
+    f.copy_in("club", &bundle_files("club"));
+    let checksum = f.extensions.read("club").unwrap().checksum;
+    let file = format!("/api/extensions/club/v/{checksum}/web/wind.js");
+    async fn approve(f: &Fixture, approved: bool) -> Reply {
+        f.put_json(
+            "/api/extensions/club/approval",
+            Login::Cookie(&f.admin),
+            json!({"approved": approved}),
+        )
+        .await
+    }
+    // Not approved: nothing served.
+    assert_problem(&f.public(&file).await, ErrorCode::NotFound);
+    let reply = approve(&f, true).await;
+    assert_eq!(reply.status, StatusCode::OK, "{reply:?}");
+    assert_eq!(reply.json(), json!({"approved": true}));
+    assert!(f.app.roster().db().package_state("club").unwrap().approved);
+    let reply = f.public(&file).await;
+    assert_eq!(reply.status, StatusCode::OK, "{reply:?}");
+    for plugin in ["club/wind", "club/rain"] {
+        let log = f.app.plugin_logs().after(plugin, 0);
+        assert_eq!(log.last().unwrap().text, "approved to run", "{plugin}");
+    }
+    // One switched off, the other still runs, so the files are served.
+    f.extensions
+        .set_enabled(&f.app.roster().db(), "club/wind", false)
+        .unwrap();
+    assert_eq!(f.public(&file).await.status, StatusCode::OK);
+    f.extensions
+        .set_enabled(&f.app.roster().db(), "club/rain", false)
+        .unwrap();
+    assert_problem(&f.public(&file).await, ErrorCode::NotFound);
+    f.extensions
+        .set_enabled(&f.app.roster().db(), "club/rain", true)
+        .unwrap();
+    // Taken back: nothing runs.
+    let reply = approve(&f, false).await;
+    assert_eq!(reply.json(), json!({"approved": false}));
+    assert_problem(&f.public(&file).await, ErrorCode::NotFound);
+    let log = f.app.plugin_logs().after("club/rain", 0);
+    assert_eq!(log.last().unwrap().text, "approval taken back");
+    // A package without plugins, none at all, and no administrator.
+    f.copy_in("plain", &theme_files("plain"));
+    let body = json!({"approved": true});
+    let reply = f
+        .put_json(
+            "/api/extensions/plain/approval",
+            Login::Cookie(&f.admin),
+            body.clone(),
+        )
+        .await;
+    assert_problem(&reply, ErrorCode::ExtensionNotSwitchable);
+    let reply = f
+        .put_json(
+            "/api/extensions/nothing/approval",
+            Login::Cookie(&f.admin),
+            body.clone(),
+        )
+        .await;
+    assert_problem(&reply, ErrorCode::UnknownExtension);
+    let reply = f
+        .put_json(
+            "/api/extensions/club/approval",
+            Login::Cookie(&f.race_control),
+            body,
+        )
+        .await;
+    assert_problem(&reply, ErrorCode::Forbidden);
 }
 
 #[tokio::test]

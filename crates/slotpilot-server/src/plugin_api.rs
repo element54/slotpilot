@@ -1,25 +1,28 @@
-//! Plugins under `/api/plugins`, for administrators: the packages of the
-//! kind `plugin` in the data folder, each with whether it is on, the
-//! checksum of its files, what its manifest carries and the values of its
+//! Plugins under `/api/plugins`, for administrators: the plugins of the
+//! packages in the data folder (`<package>/<part>`), each with whether it
+//! is on, whether its package's plugins are approved, the checksum of its
+//! package's files, what its manifest carries and the values of its
 //! settings; changing those settings; and the log of each plugin.
 //!
-//! A plugin is uploaded, exported and deleted as any package, and
-//! switched on and off with `PUT /api/extensions/{id}/enabled`
-//! (`extension_api.rs`). It comes in off: switching it on is the
-//! administrator's confirmation that its code may run in the browsers of
-//! the displays, with the login of whoever looks at them. Its settings are
-//! checked against the form its manifest describes (`Form::check_values`)
-//! and kept in the database (`extension_state`, data `settings`), never
-//! in the package, so an export carries none. Its files are served by the
-//! checksum of the plugin's code at
-//! `/api/extensions/{id}/v/{checksum}/{*path}`, and the displays read the
-//! plugins that are on from `GET /api/views` (`views_api.rs`), with the
-//! values of their settings in effect.
+//! A plugin's package is uploaded, exported and deleted as any package;
+//! its plugins are approved together with
+//! `PUT /api/extensions/{package}/approval` and each is switched on and off
+//! with `PUT /api/extensions/{package}/parts/{part}/enabled`
+//! (`extension_api.rs`). A new package's plugins are on but not approved:
+//! approving them is the administrator's confirmation that their code may
+//! run in the browsers of the displays, with the login of whoever looks at
+//! them. A plugin's settings are checked against the form its manifest
+//! describes (`Form::check_values`) and kept in the database
+//! (`extension_state`, data `settings` of the plugin's row), never in the
+//! package, so an export carries none. Its package's files are served by
+//! the package's checksum at `/api/extensions/{package}/v/{checksum}/{*path}`,
+//! and the displays read the plugins that run from `GET /api/views`
+//! (`views_api.rs`), with the values of their settings in effect.
 //!
 //! The log (`plugin_log.rs`) holds what happened to a plugin in the
 //! service and what went wrong with it in a browser:
-//! `POST /api/plugins/{id}/log` is how SlotPilot's own code in an
-//! administrator's browser reports an error of a plugin's module. Nothing
+//! `POST /api/plugins/{package}/{part}/log` is how SlotPilot's own code in
+//! an administrator's browser reports an error of a plugin's module. Nothing
 //! else of a plugin runs in the service in this version.
 //! `ui/src/lib/api.ts` mirrors it.
 
@@ -36,7 +39,7 @@ use slotpilot_store::extension_state::ExtensionStates;
 use slotpilot_store::extensions::{PluginEntry, write_lock};
 use slotpilot_store::form::{Form, ValueProblem};
 use slotpilot_store::plugin_file::{PluginBlock, PluginFile, PluginView, Role as PluginRole};
-use slotpilot_store::{ExtensionKind, Role};
+use slotpilot_store::{ExtensionKind, Role, part_id};
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -151,7 +154,7 @@ impl ToSchema for SettingValues {
 #[schema(as = PluginViewEntry)]
 pub(crate) struct ViewDto {
     /// Its id among the race views: the plugin's id, or the plugin's id
-    /// and its name (`lap-board.split`).
+    /// and its name (`lap-board/board.split`).
     id: String,
     #[serde(flatten)]
     view: PluginView,
@@ -161,7 +164,8 @@ pub(crate) struct ViewDto {
 #[derive(Debug, Serialize, ToSchema)]
 #[schema(as = PluginBlockEntry)]
 pub(crate) struct BlockDto {
-    /// Its type, as a layout names it: `<plugin id>.<name>`.
+    /// Its type, as a layout names it: `<plugin id>.<name>`
+    /// (`lap-board/board.laps`).
     #[serde(rename = "type")]
     block_type: String,
     #[serde(flatten)]
@@ -209,17 +213,25 @@ struct PartDto {
 #[derive(Debug, Serialize, ToSchema)]
 #[schema(as = Plugin)]
 struct PluginDto {
+    /// `<package>/<part>`.
     id: String,
-    /// The name its manifest gives (the folder's name if the manifest
-    /// cannot say it).
+    /// The id of its package.
+    package: String,
+    /// The name its manifest gives (its id within the package if the
+    /// manifest cannot say it).
     name: String,
+    /// Its package's version.
     #[schema(required = true)]
     version: Option<String>,
-    /// Whether it is on: only a plugin that is on is given to displays
-    /// (`GET /api/views`) and serves its files. A new plugin is off.
+    /// Whether it is on. It runs (given to displays, `GET /api/views`, its
+    /// package's files served) only while it is on and its package's
+    /// plugins are approved. A new plugin is on.
     enabled: bool,
-    /// The SHA-256 of its files (64 hexadecimal digits), which names this
-    /// version of its code; `null` for a plugin with a problem.
+    /// Whether its package's plugins are approved; a new package's are
+    /// not.
+    approved: bool,
+    /// The SHA-256 of its package's files (64 hexadecimal digits), which
+    /// names this version of its code; `null` for a plugin with a problem.
     #[schema(required = true)]
     checksum: Option<String>,
     /// Why it cannot be used; missing for one that can.
@@ -237,6 +249,7 @@ struct PluginDto {
 
 fn plugin_dto(entry: PluginEntry, states: &ExtensionStates) -> PluginDto {
     let enabled = states.is_enabled(&entry.id, ExtensionKind::Plugin);
+    let approved = states.package(&entry.package).approved;
     let stored = stored_settings(states, &entry.id);
     let checksum = entry.checksum().map(str::to_owned);
     let (plugin, settings) = match entry.plugin() {
@@ -254,9 +267,11 @@ fn plugin_dto(entry: PluginEntry, states: &ExtensionStates) -> PluginDto {
     };
     PluginDto {
         id: entry.id,
+        package: entry.package,
         name: entry.name,
         version: entry.version,
         enabled,
+        approved,
         checksum,
         problem: entry.problem.map(ExtensionProblem::from),
         plugin,
@@ -268,21 +283,23 @@ fn plugin_dto(entry: PluginEntry, states: &ExtensionStates) -> PluginDto {
 #[derive(Debug, Serialize, ToSchema)]
 #[schema(as = ViewPlugin)]
 pub(crate) struct ViewPluginDto {
+    /// `<package>/<part>`.
     id: String,
     /// The name its manifest gives.
     name: String,
-    /// Its manifest's version.
+    /// Its package's version.
     version: String,
     /// The version of the extension interface it was made for.
     api: u32,
     /// The additions to the interface it needs.
     features: Vec<String>,
-    /// The SHA-256 of its files, which names this version of its code.
+    /// The SHA-256 of its package's files, which names this version of its
+    /// code.
     checksum: String,
-    /// Where its files are served, ending with `/`:
-    /// `/api/extensions/<id>/v/<checksum>/`. A module's path in the
-    /// package goes after it, and relative imports between its modules
-    /// stay within it.
+    /// Where its package's files are served, ending with `/`:
+    /// `/api/extensions/<package>/v/<checksum>/`. A module's path in the
+    /// package goes after it, and relative imports between the package's
+    /// modules stay within it.
     base: String,
     views: Vec<ViewDto>,
     blocks: Vec<BlockDto>,
@@ -305,7 +322,7 @@ pub(crate) fn view_plugin(entry: &PluginEntry, states: &ExtensionStates) -> Opti
         api: checked.manifest.api,
         features: plugin.features.clone(),
         checksum: checked.checksum.clone(),
-        base: format!("/api/extensions/{}/v/{}/", entry.id, checked.checksum),
+        base: format!("/api/extensions/{}/v/{}/", entry.package, checked.checksum),
         views: views_of(&entry.id, plugin),
         blocks: blocks_of(&entry.id, plugin),
         settings: plugin
@@ -318,9 +335,10 @@ pub(crate) fn view_plugin(entry: &PluginEntry, states: &ExtensionStates) -> Opti
 
 /// List the plugins
 ///
-/// The packages of the kind `plugin` in the data folder, sorted by id,
-/// each with whether it is on, the checksum of its files, what its
-/// manifest carries and the values of its settings; one with a problem
+/// The plugins of the packages in the data folder (`<package>/<part>`),
+/// sorted by id, each with whether it is on, whether its package's plugins
+/// are approved, the checksum of its package's files, what its manifest
+/// carries and the values of its settings; one of a package with a problem
 /// with its problem.
 ///
 /// Role: administrator.
@@ -354,16 +372,20 @@ async fn list(
 
 /// A plugin
 ///
-/// The plugin `id` as the list gives it, also one with a problem.
+/// The plugin `<package>/<part>` as the list gives it, also one with a
+/// problem.
 ///
 /// Role: administrator.
 #[utoipa::path(
     get,
-    path = "/api/plugins/{id}",
+    path = "/api/plugins/{package}/{part}",
     tag = "plugins",
     operation_id = "getPlugin",
     extensions(("x-stability" = json!("experimental"))),
-    params(("id" = String, Path, description = "The plugin's id")),
+    params(
+        ("package" = String, Path, description = "The id of the plugin's package"),
+        ("part" = String, Path, description = "The plugin's id within its package"),
+    ),
     responses(
         (status = OK, description = "The plugin", body = PluginDto),
         (status = NOT_FOUND, description = "No such plugin (`unknown_plugin`)"),
@@ -373,8 +395,9 @@ async fn list(
 async fn plugin(
     State(state): State<PluginState>,
     headers: HeaderMap,
-    Path(id): Path<String>,
+    Path((package, part)): Path<(String, String)>,
 ) -> ApiResult<Json<PluginDto>> {
+    let id = part_id(&package, &part);
     admin(&state, &headers, move |state| {
         let entry = entry(&state.app, &id)?;
         Ok(Json(plugin_dto(entry, &states(&state.app)?)))
@@ -405,11 +428,14 @@ fn settings_refusal(problem: ValueProblem) -> ApiError {
 /// Role: administrator.
 #[utoipa::path(
     put,
-    path = "/api/plugins/{id}/settings",
+    path = "/api/plugins/{package}/{part}/settings",
     tag = "plugins",
     operation_id = "setPluginSettings",
     extensions(("x-stability" = json!("experimental"))),
-    params(("id" = String, Path, description = "The plugin's id")),
+    params(
+        ("package" = String, Path, description = "The id of the plugin's package"),
+        ("part" = String, Path, description = "The plugin's id within its package"),
+    ),
     request_body(content = SettingValues,
                  description = "The value of every setting by its key"),
     responses(
@@ -426,10 +452,11 @@ fn settings_refusal(problem: ValueProblem) -> ApiError {
 async fn set_settings(
     State(state): State<PluginState>,
     headers: HeaderMap,
-    Path(id): Path<String>,
+    Path((package, part)): Path<(String, String)>,
     body: Result<Json<BTreeMap<String, Value>>, JsonRejection>,
 ) -> ApiResult<Json<PluginDto>> {
     let body = body.map(|Json(body)| body);
+    let id = part_id(&package, &part);
     admin(&state, &headers, move |state| {
         let values: Map<String, Value> = body?.into_iter().collect();
         {
@@ -478,20 +505,22 @@ struct LogDto {
 
 /// The log of a plugin
 ///
-/// What happened to the plugin in the service (uploaded, switched on or
-/// off, its settings changed) and what went wrong with it in a browser,
+/// What happened to the plugin in the service (uploaded, approved or the
+/// approval taken back, switched on or off, its settings changed) and what went wrong with it in a browser,
 /// oldest first: the last 1000 entries since the service started, or
 /// those after the number `after`.
 ///
 /// Role: administrator.
 #[utoipa::path(
     get,
-    path = "/api/plugins/{id}/log",
+    path = "/api/plugins/{package}/{part}/log",
     tag = "plugins",
     operation_id = "getPluginLog",
     extensions(("x-stability" = json!("experimental"))),
     params(
-        ("id" = String, Path, description = "The plugin's id"),
+        ("package" = String, Path, description = "The id of the plugin's package"),
+        ("part" = String, Path, description = "The plugin's id within its package"),
+
         ("after" = Option<u64>, Query, description = "Only the entries after this number"),
     ),
     responses(
@@ -504,12 +533,13 @@ struct LogDto {
 async fn log(
     State(state): State<PluginState>,
     headers: HeaderMap,
-    Path(id): Path<String>,
+    Path((package, part)): Path<(String, String)>,
     query: Result<Query<LogQuery>, axum::extract::rejection::QueryRejection>,
 ) -> ApiResult<Json<LogDto>> {
     let after = query
         .map(|Query(query)| query.after.unwrap_or(0))
         .map_err(|_| ApiError::Code(ErrorCode::BadRequest));
+    let id = part_id(&package, &part);
     admin(&state, &headers, move |state| {
         let after = after?;
         entry(&state.app, &id)?;
@@ -550,11 +580,14 @@ struct ReportDto {
 /// Role: administrator.
 #[utoipa::path(
     post,
-    path = "/api/plugins/{id}/log",
+    path = "/api/plugins/{package}/{part}/log",
     tag = "plugins",
     operation_id = "reportPluginError",
     extensions(("x-stability" = json!("experimental"))),
-    params(("id" = String, Path, description = "The plugin's id")),
+    params(
+        ("package" = String, Path, description = "The id of the plugin's package"),
+        ("part" = String, Path, description = "The plugin's id within its package"),
+    ),
     request_body = ReportDto,
     responses(
         (status = NO_CONTENT, description = "Written"),
@@ -566,10 +599,11 @@ struct ReportDto {
 async fn report(
     State(state): State<PluginState>,
     headers: HeaderMap,
-    Path(id): Path<String>,
+    Path((package, part)): Path<(String, String)>,
     body: Result<Json<ReportDto>, JsonRejection>,
 ) -> ApiResult<StatusCode> {
     let body = body.map(|Json(body)| body);
+    let id = part_id(&package, &part);
     admin(&state, &headers, move |state| {
         let report = body?;
         entry(&state.app, &id)?;

@@ -340,6 +340,7 @@ describe('the draft of the layout editor in the frame', () => {
       name: 'Club layout',
       version: '',
       enabled: true,
+      own: true,
       layout: starterLayout() as unknown as LayoutDetail['layout'],
       files: { 'images/logo.png': file('images/logo.png'), 'images/new.png': blob },
       ...changes,

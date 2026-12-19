@@ -3228,10 +3228,12 @@ const de = {
     'Ein Paket mit dieser Kennung ist schon da. Ersetze es oder lösche es zuerst.',
   'api_error.extension_invalid': 'Das Paket hält eine Regel des Paketformats nicht ein.',
   'api_error.extension_kind_unsupported':
-    'Pakete dieser Art kennt diese SlotPilot-Version nicht; nur Themes, Layouts, Urkunden-Designs und Plugins.',
+    'Teile dieser Art kennt diese SlotPilot-Version nicht; nur Themes, Layouts, Urkunden-Designs und Plugins.',
   'api_error.unknown_extension': 'Dieses Paket gibt es nicht (mehr).',
   'api_error.extension_not_switchable':
-    'Nur Layouts lassen sich aus- und einschalten, keine Themes oder Urkunden-Designs.',
+    'Nur Layouts und Plugins lassen sich aus- und einschalten, keine Themes oder Urkunden-Designs; nur ein Paket mit Plugins hat Plugins zum Freigeben.',
+  'api_error.extension_read_only':
+    'Dieser Teil gehört zu einem hochgeladenen Paket und lässt sich nicht ändern. Kopiere ihn, um ihn zu ändern.',
   'api_error.builtin_theme':
     'Eingebaute Themes lassen sich weder ändern noch löschen. Kopiere eines, um es zu ändern.',
   'api_error.unknown_theme': 'Dieses Theme gibt es nicht (mehr).',

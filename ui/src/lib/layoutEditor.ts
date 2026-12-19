@@ -185,6 +185,7 @@ export function previewDetail(draft: LayoutDraft, id = 'draft'): LayoutDetail | 
     name: draft.name,
     version: '',
     enabled: true,
+    own: true,
     layout: layout as unknown as LayoutDetail['layout'],
     files,
   };

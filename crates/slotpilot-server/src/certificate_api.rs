@@ -1,26 +1,30 @@
-//! Certificate designs of one's own, read by anyone: anyone may print
-//! certificates. `GET /api/certificate-designs` lists the packages of the
-//! kind `certificate` in the data folder, each with its problem if it has
-//! one; `GET /api/certificate-designs/{id}` gives one as the UI draws it.
-//! The five designs built into the UI are no packages and not listed: the
-//! UI knows them itself. Which design is printed is the setting
-//! `GET|PUT /api/settings/certificates` (`result_api.rs`), which may name
-//! one of these by its id.
+//! Certificate designs of packages, read by anyone: anyone may print
+//! certificates. `GET /api/certificate-designs` lists the designs of the
+//! packages in the data folder (`<package>/<part>`), each with its
+//! package's problem if it has one;
+//! `GET /api/certificate-designs/{package}/{part}` gives one as the UI
+//! draws it. The five designs built into the UI are no packages and not
+//! listed: the UI knows them itself. Which design is printed is the
+//! setting `GET|PUT /api/settings/certificates` (`result_api.rs`), which
+//! may name one of these by its id.
 //!
 //! Administrators make designs (`POST /api/certificate-designs`, from a
-//! name: the starter layout or a copy of another design of one's own) and
-//! change them: the name and the whole design at once with
-//! `PUT /api/certificate-designs/{id}`, a file at a time by its path in the
-//! package with `PUT|DELETE /api/certificate-designs/{id}/files/{*path}`.
-//! A file is put first and named by the design after. What is not taken is
-//! `certificate_design_invalid` with the `reason` and the `field` in the
-//! body (`design.fields[3].x`, `name`) or the `file`. Each answers with the
-//! design as `GET` gives it. Nothing else is told: pages read the designs
-//! when they print or edit, and no page shows them live. Deleting is
-//! `DELETE /api/extensions/{id}` (`extension_api.rs`).
+//! name: the starter layout or a copy of another design; each a package of
+//! its own) and change those: the name and the whole design at once with
+//! `PUT /api/certificate-designs/{package}/{part}`, a file at a time by its
+//! path in the package with
+//! `PUT|DELETE /api/certificate-designs/{package}/{part}/files/{*path}`. A
+//! design of an uploaded package is refused (`extension_read_only`): it
+//! can only be copied. A file is put first and named by the design after.
+//! What is not taken is `certificate_design_invalid` with the `reason` and
+//! the `field` in the body (`design.fields[3].x`, `name`) or the `file`.
+//! Each answers with the design as `GET` gives it. Nothing else is told:
+//! pages read the designs when they print or edit, and no page shows them
+//! live. Deleting a design's package is `DELETE /api/extensions/{package}`
+//! (`extension_api.rs`).
 //!
-//! A design's files are given as addresses of
-//! `GET /api/extensions/{id}/files/{*path}` (`extension_api.rs`) with the
+//! A design's files are given as addresses of its package's files,
+//! `GET /api/extensions/{package}/files/{*path}` (`extension_api.rs`) with the
 //! start of the hash of their content as `v`, as a theme's are.
 //! `ui/src/lib/api.ts` mirrors it; the designs themselves are
 //! `slotpilot_store::extensions` and `slotpilot_store::certificate_file`.
@@ -42,7 +46,7 @@ use slotpilot_store::certificate_file::{
 use slotpilot_store::extensions::CertificateEntry;
 use slotpilot_store::extensions::{CertificateChange, FileKind, MAX_IMAGE_BYTES, kind_of};
 use slotpilot_store::theme::FontStyle;
-use slotpilot_store::{ExtensionError, Extensions, Role};
+use slotpilot_store::{ExtensionError, Extensions, Role, part_id};
 use utoipa::ToSchema;
 use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
 use utoipa_axum::routes;
@@ -117,12 +121,17 @@ impl From<Page> for PageDto {
 #[derive(Debug, Serialize, ToSchema)]
 #[schema(as = CertificateDesignSummary)]
 struct SummaryDto {
+    /// `<package>/<part>`.
     id: String,
-    /// The name its manifest gives (the folder's name if the manifest
-    /// cannot say it).
+    /// The name its manifest gives (its id within the package if the
+    /// manifest cannot say it).
     name: String,
+    /// Its package's version.
     #[schema(required = true)]
     version: Option<String>,
+    /// Of a package made with the editor, so it can be changed; a design
+    /// of an uploaded package can only be copied.
+    own: bool,
     /// Its page; missing for a design with a problem.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false, nullable = false)]
@@ -139,14 +148,18 @@ struct SummaryDto {
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 #[schema(as = CertificateDesignDetail)]
 pub struct DetailDto {
+    /// `<package>/<part>`.
     pub id: String,
     /// The name its manifest gives.
     pub name: String,
-    /// Its manifest's version.
+    /// Its package's version.
     pub version: String,
+    /// Of a package made with the editor, so it can be changed; a design
+    /// of an uploaded package can only be copied.
+    pub own: bool,
     pub design: LayoutDto,
     /// Where each file the design names is served, by its path in the
-    /// package: `/api/extensions/<id>/files/<path>?v=<hash>`.
+    /// package: `/api/extensions/<package>/files/<path>?v=<hash>`.
     pub files: BTreeMap<String, String>,
 }
 
@@ -509,15 +522,16 @@ fn layout_dto(design: &CertificateFile) -> LayoutDto {
     }
 }
 
-/// The design `entry` as the UI draws it; `None` for one with a problem.
-pub fn detail_dto(entry: &CertificateEntry) -> Option<DetailDto> {
+/// The design `entry` as the UI draws it, `own` whether an editor made its
+/// package; `None` for one with a problem.
+pub fn detail_dto(entry: &CertificateEntry, own: bool) -> Option<DetailDto> {
     let checked = entry.checked.as_ref()?;
     let design = entry.design()?;
     let files = design
         .files()
         .into_iter()
         .map(|used| {
-            let url = file_url(&entry.id, &used.path, checked);
+            let url = file_url(&entry.package, &used.path, checked);
             (used.path, url)
         })
         .collect();
@@ -525,15 +539,16 @@ pub fn detail_dto(entry: &CertificateEntry) -> Option<DetailDto> {
         id: entry.id.clone(),
         name: entry.name.clone(),
         version: checked.manifest.version.clone(),
+        own,
         design: layout_dto(design),
         files,
     })
 }
 
-/// The certificate design `id` of one's own that can be used:
-/// `unknown_certificate_design` if there is no package of the kind
-/// `certificate` with this id, `certificate_design_unusable` (with the
-/// `reason`) if it has a problem.
+/// The certificate design `id` (`<package>/<part>`) that can be used:
+/// `unknown_certificate_design` if there is no such design,
+/// `certificate_design_unusable` (with the `reason`) if its package has a
+/// problem.
 pub fn usable_design(extensions: &Extensions, id: &str) -> Result<CertificateEntry, ApiError> {
     let entry = extensions
         .certificate_design(id)
@@ -551,10 +566,11 @@ pub fn usable_design(extensions: &Extensions, id: &str) -> Result<CertificateEnt
 
 /// List the certificate designs
 ///
-/// The certificate designs of one's own: the packages of the kind
-/// `certificate` in the data folder, sorted by id, each with its page; one
-/// with a problem is listed with it and without its page, and can be
-/// neither chosen nor printed. The five designs built into the UI
+/// The certificate designs of the packages in the data folder
+/// (`<package>/<part>`), sorted by id, each with its page and whether its
+/// package was made with the editor; one of a package with a problem is
+/// listed with it and without its page, and can be neither chosen nor
+/// printed. The five designs built into the UI
 /// (`classic`, `motorsport`, `minimal`, `retro`, `kids`) are not listed.
 ///
 /// Role: none.
@@ -573,10 +589,17 @@ async fn list(State(state): State<CertificateState>) -> ApiResult<Json<Vec<Summa
             .extensions()
             .certificate_designs()
             .map_err(internal)?;
+        let states = state
+            .app
+            .roster()
+            .db()
+            .extension_states()
+            .map_err(internal)?;
         Ok(Json(
             designs
                 .into_iter()
                 .map(|design| SummaryDto {
+                    own: states.package(&design.package).own,
                     page: design.page().map(PageDto::from),
                     id: design.id,
                     name: design.name,
@@ -591,18 +614,21 @@ async fn list(State(state): State<CertificateState>) -> ApiResult<Json<Vec<Summa
 
 /// A certificate design
 ///
-/// The design of one's own as the UI draws it: its page, paper,
+/// The design as the UI draws it: its page, paper,
 /// background, logo, fonts and fields as the manifest holds them, every
 /// default filled in, and the address of each file it names.
 ///
 /// Role: none.
 #[utoipa::path(
     get,
-    path = "/api/certificate-designs/{id}",
+    path = "/api/certificate-designs/{package}/{part}",
     tag = "certificates",
     operation_id = "getCertificateDesign",
     extensions(("x-stability" = json!("experimental"))),
-    params(("id" = String, Path, description = "The design's id")),
+    params(
+        ("package" = String, Path, description = "The id of the design's package"),
+        ("part" = String, Path, description = "The design's id within its package"),
+    ),
     responses(
         (status = OK, description = "The design", body = DetailDto),
         (status = NOT_FOUND, description = "No such design (`unknown_certificate_design`)"),
@@ -612,11 +638,18 @@ async fn list(State(state): State<CertificateState>) -> ApiResult<Json<Vec<Summa
 )]
 async fn design(
     State(state): State<CertificateState>,
-    Path(id): Path<String>,
+    Path((package, part)): Path<(String, String)>,
 ) -> ApiResult<Json<DetailDto>> {
     blocking(&state, move |state| {
-        let entry = usable_design(state.app.extensions(), &id)?;
-        detail_dto(&entry)
+        let entry = usable_design(state.app.extensions(), &part_id(&package, &part))?;
+        let own = state
+            .app
+            .roster()
+            .db()
+            .package_state(&entry.package)
+            .map_err(internal)?
+            .own;
+        detail_dto(&entry, own)
             .map(Json)
             .ok_or(ApiError::Code(ErrorCode::CertificateDesignUnusable))
     })
@@ -667,14 +700,18 @@ fn refusal(error: ExtensionError) -> ApiError {
         ExtensionError::Unusable(invalid) => ApiError::Code(ErrorCode::CertificateDesignUnusable)
             .with_reason(invalid.reason.code())
             .with_detail(detail),
+        ExtensionError::ReadOnly(_) => {
+            ApiError::Code(ErrorCode::ExtensionReadOnly).with_detail(detail)
+        }
         ExtensionError::TooLarge => ApiError::Code(ErrorCode::TooLarge),
         error => internal(error),
     }
 }
 
-/// The design made or changed, as `GET` gives it.
+/// The design made or changed, as `GET` gives it: of a package an editor
+/// made.
 fn changed(entry: &CertificateEntry) -> Result<DetailDto, ApiError> {
-    detail_dto(entry).ok_or_else(|| {
+    detail_dto(entry, true).ok_or_else(|| {
         let problem = entry
             .problem
             .as_ref()
@@ -693,16 +730,17 @@ fn changed(entry: &CertificateEntry) -> Result<DetailDto, ApiError> {
 struct NewDesignDto {
     /// Its name, 1 to 60 characters; its id is made from it.
     name: String,
-    /// The id of a design of one's own to copy, with its design and files:
-    /// one of `GET /api/certificate-designs` without a problem. Left out:
-    /// the starter layout.
+    /// The id of a design to copy (`<package>/<part>`), with its design and
+    /// the files it names: one of `GET /api/certificate-designs` without a
+    /// problem, also one of an uploaded package. Left out: the starter
+    /// layout.
     #[serde(default)]
     #[schema(nullable = false)]
     copy_of: Option<String>,
 }
 
 /// What a certificate design's name and design become. The shape of a
-/// `CertificateDesignDetail` is taken as it is (`id`, `version` and
+/// `CertificateDesignDetail` is taken as it is (`id`, `version`, `own` and
 /// `files` are ignored), so a design read can be sent back changed.
 #[derive(Debug, Deserialize, ToSchema)]
 #[schema(as = CertificateDesignChange)]
@@ -717,13 +755,13 @@ struct DesignChangeDto {
 
 /// Make a certificate design
 ///
-/// A design of one's own: the starter layout (upright, with a title, the
-/// place, the name, the drivers, the car, the values, the event, place and
-/// date, a signature and the logo), or a copy of another design of one's
-/// own with its design and files. Its id comes from the name: letters and
-/// digits in lower case, the rest `-`, at most 40 characters, `-2`, `-3`,
-/// … where it is taken, never one reserved and never the name of a design
-/// built into the UI (`Classic` gives `classic-2`).
+/// A design of one's own, in a package of its own: the starter layout
+/// (upright, with a title, the place, the name, the drivers, the car, the
+/// values, the event, place and date, a signature and the logo), or a copy
+/// of another design with its design and the files it names. The
+/// package's id comes from the name: letters and digits in lower case, the
+/// rest `-`, at most 40 characters, `-2`, `-3`, … where it is taken, never
+/// one reserved; the design's id is `<package>/certificate`.
 ///
 /// Role: administrator.
 #[utoipa::path(
@@ -738,7 +776,7 @@ struct DesignChangeDto {
         (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), or a name \
                                               that is blank or too long \
                                               (`certificate_design_invalid`, with `field` `name`)"),
-        (status = NOT_FOUND, description = "No design of one's own to copy with that id \
+        (status = NOT_FOUND, description = "No design to copy with that id \
                                             (`unknown_certificate_design`)"),
         (status = CONFLICT, description = "The design to copy has a problem \
                                            (`certificate_design_unusable`, with `reason`)"),
@@ -756,7 +794,11 @@ async fn create(
         let entry = state
             .app
             .extensions()
-            .create_certificate_design(&body.name, body.copy_of.as_deref())
+            .create_certificate_design(
+                &state.app.roster().db(),
+                &body.name,
+                body.copy_of.as_deref(),
+            )
             .map_err(refusal)?;
         Ok((StatusCode::CREATED, Json(changed(&entry)?)))
     })
@@ -768,18 +810,23 @@ async fn create(
 /// Its name and the whole design at once: page, paper, background, logo,
 /// fonts and fields; a value with a default left out gets it. The design
 /// names files by their path in the package, so put a file first
-/// (`PUT /api/certificate-designs/{id}/files/{*path}`) and name it here.
-/// The files the design named and names no longer are removed. Its
-/// version, author, description and licence stay.
+/// (`PUT /api/certificate-designs/{package}/{part}/files/{*path}`) and name
+/// it here. The files the design named and names no longer are removed.
+/// Its package's version, author, description and licence stay; the
+/// package is named as the design. Only a design of a package made with
+/// the editor can be changed.
 ///
 /// Role: administrator.
 #[utoipa::path(
     put,
-    path = "/api/certificate-designs/{id}",
+    path = "/api/certificate-designs/{package}/{part}",
     tag = "certificates",
     operation_id = "updateCertificateDesign",
     extensions(("x-stability" = json!("experimental"))),
-    params(("id" = String, Path, description = "The design's id")),
+    params(
+        ("package" = String, Path, description = "The id of the design's package"),
+        ("part" = String, Path, description = "The design's id within its package"),
+    ),
     request_body = DesignChangeDto,
     responses(
         (status = OK, description = "The design as changed", body = DetailDto),
@@ -787,9 +834,9 @@ async fn create(
                                               against the rules (`certificate_design_invalid`, \
                                               with `field`, e.g. `design.fields[3].x` or `name`, \
                                               and `reason`)"),
-        (status = NOT_FOUND, description = "No such design of one's own \
-                                            (`unknown_certificate_design`)"),
-        (status = CONFLICT, description = "The design has a problem \
+        (status = NOT_FOUND, description = "No such design (`unknown_certificate_design`)"),
+        (status = CONFLICT, description = "A design of an uploaded package \
+                                           (`extension_read_only`), or one with a problem \
                                            (`certificate_design_unusable`, with `reason`)"),
         NeedsLogin,
     )
@@ -797,7 +844,7 @@ async fn create(
 async fn update(
     State(state): State<CertificateState>,
     headers: HeaderMap,
-    Path(id): Path<String>,
+    Path((package, part)): Path<(String, String)>,
     body: Result<Json<DesignChangeDto>, JsonRejection>,
 ) -> ApiResult<Json<DetailDto>> {
     let body = body.map(|Json(body)| body);
@@ -810,7 +857,7 @@ async fn update(
         let entry = state
             .app
             .extensions()
-            .update_certificate_design(&id, &change)
+            .update_certificate_design(&state.app.roster().db(), &part_id(&package, &part), &change)
             .map_err(refusal)?;
         changed(&entry).map(Json)
     })
@@ -825,19 +872,20 @@ async fn update(
 /// kept with only its harmless parts) or a font (`.woff2`, `.woff`,
 /// `.ttf`, `.otf`; at most 5 MiB). A file at the path is replaced. The
 /// design is not changed: name the file with
-/// `PUT /api/certificate-designs/{id}` after; until then the answer does
+/// `PUT /api/certificate-designs/{package}/{part}` after; until then the answer does
 /// not list it. Paths such as `images/background.svg`,
 /// `images/logo.png` and `fonts/club-serif-0.woff2` are suggested.
 ///
 /// Role: administrator.
 #[utoipa::path(
     put,
-    path = "/api/certificate-designs/{id}/files/{*path}",
+    path = "/api/certificate-designs/{package}/{part}/files/{*path}",
     tag = "certificates",
     operation_id = "putCertificateDesignFile",
     extensions(("x-stability" = json!("experimental"))),
     params(
-        ("id" = String, Path, description = "The design's id"),
+        ("package" = String, Path, description = "The id of the design's package"),
+        ("part" = String, Path, description = "The design's id within its package"),
         ("path" = String, Path, description = "The file's path in the package, e.g. \
                                                `images/frame.svg`: letters, digits, `.`, `_` and \
                                                `-` in each part, no part starting with `.`"),
@@ -855,9 +903,9 @@ async fn update(
                                               an image too large in pixels \
                                               (`certificate_design_invalid`, with `file` and \
                                               `reason`)"),
-        (status = NOT_FOUND, description = "No such design of one's own \
-                                            (`unknown_certificate_design`)"),
-        (status = CONFLICT, description = "The design has a problem \
+        (status = NOT_FOUND, description = "No such design (`unknown_certificate_design`)"),
+        (status = CONFLICT, description = "A design of an uploaded package \
+                                           (`extension_read_only`), or one with a problem \
                                            (`certificate_design_unusable`, with `reason`)"),
         (status = PAYLOAD_TOO_LARGE, description = "An image over 10 MiB or a font over 5 MiB \
                                                     (`too_large`)"),
@@ -867,7 +915,7 @@ async fn update(
 async fn put_file(
     State(state): State<CertificateState>,
     headers: HeaderMap,
-    Path((id, path)): Path<(String, String)>,
+    Path((package, part, path)): Path<(String, String, String)>,
     body: Result<Bytes, BytesRejection>,
 ) -> ApiResult<Json<DetailDto>> {
     let body = body.map_err(|rejection| {
@@ -889,7 +937,12 @@ async fn put_file(
         let entry = state
             .app
             .extensions()
-            .put_certificate_file(&id, &path, &body)
+            .put_certificate_file(
+                &state.app.roster().db(),
+                &part_id(&package, &part),
+                &path,
+                &body,
+            )
             .map_err(refusal)?;
         changed(&entry).map(Json)
     })
@@ -905,12 +958,13 @@ async fn put_file(
 /// Role: administrator.
 #[utoipa::path(
     delete,
-    path = "/api/certificate-designs/{id}/files/{*path}",
+    path = "/api/certificate-designs/{package}/{part}/files/{*path}",
     tag = "certificates",
     operation_id = "deleteCertificateDesignFile",
     extensions(("x-stability" = json!("experimental"))),
     params(
-        ("id" = String, Path, description = "The design's id"),
+        ("package" = String, Path, description = "The id of the design's package"),
+        ("part" = String, Path, description = "The design's id within its package"),
         ("path" = String, Path, description = "The file's path in the package"),
     ),
     responses(
@@ -920,9 +974,9 @@ async fn put_file(
                                               (`certificate_design_invalid`, with `file`, \
                                               `reason` and, for one named, `missing_file` with \
                                               the `field` that names it)"),
-        (status = NOT_FOUND, description = "No such design of one's own \
-                                            (`unknown_certificate_design`)"),
-        (status = CONFLICT, description = "The design has a problem \
+        (status = NOT_FOUND, description = "No such design (`unknown_certificate_design`)"),
+        (status = CONFLICT, description = "A design of an uploaded package \
+                                           (`extension_read_only`), or one with a problem \
                                            (`certificate_design_unusable`, with `reason`)"),
         NeedsLogin,
     )
@@ -930,13 +984,13 @@ async fn put_file(
 async fn delete_file(
     State(state): State<CertificateState>,
     headers: HeaderMap,
-    Path((id, path)): Path<(String, String)>,
+    Path((package, part, path)): Path<(String, String, String)>,
 ) -> ApiResult<Json<DetailDto>> {
     admin(&state, &headers, move |state| {
         let entry = state
             .app
             .extensions()
-            .delete_certificate_file(&id, &path)
+            .delete_certificate_file(&state.app.roster().db(), &part_id(&package, &part), &path)
             .map_err(refusal)?;
         changed(&entry).map(Json)
     })

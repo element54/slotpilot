@@ -81,9 +81,10 @@ const textStyle = {
  * gives it: a background, a logo, a font of its own and an image. */
 function clubFrame(): CertificateDesignDetail {
   return {
-    id: 'club-frame',
+    id: 'club-frame/frame',
     name: 'Club frame',
     version: '1.0.0',
+    own: true,
     design: {
       page: 'landscape',
       paper: '#ffffff',

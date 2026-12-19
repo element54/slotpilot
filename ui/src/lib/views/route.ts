@@ -17,7 +17,7 @@
 import { languages, type Language } from '../i18n';
 import { MAX_LANES } from '../profiles';
 import type { ColorScheme } from '../theme';
-import { isReservedId, isValidId } from '../appearance/validate';
+import { isPartId, isReservedId, isValidId } from '../appearance/validate';
 import { defaultSay, formatSay, parseSay, sayFrom, type SayKind } from './say';
 import { defaultTones, formatTones, parseTones, tonesFrom, type ToneKind } from './signals';
 import { defaultSpeed, speedFrom, type SpeedMode } from './speed';
@@ -151,29 +151,40 @@ export function formatLanes(lanes: number[]): string {
 const designOf = (value: string | null): ViewId | null => resolveViewId(value);
 
 /** Whether `value` may be the id of a view of a package, which the
- * directory knows only once the page has loaded them: an id of a package
- * (`isValidId`) that is not reserved for what is built in, alone (a layout,
- * a plugin's view named after it) or with the name of a plugin's view after
- * a dot (`lap-board.split`), of the same form. */
+ * directory knows only once the page has loaded them: the id of a part
+ * (`<package>/<part>`, `isPartId`) whose package's id is not reserved for
+ * what is built in, alone (a layout, a plugin's view without a name) or
+ * with the name of a plugin's view after a dot (`lap-board/board.split`),
+ * of the form of a package's id. */
 export function isPackageViewId(value: string | null): value is string {
   if (value === null) return false;
   const dot = value.indexOf('.');
   const id = dot < 0 ? value : value.slice(0, dot);
   const name = dot < 0 ? null : value.slice(dot + 1);
-  return isValidId(id) && !isReservedId(id) && (name === null || isValidId(name));
+  return isPartId(id) && !isReservedId(id.split('/')[0]!) && (name === null || isValidId(name));
 }
 const isLanguage = (value: string | null): value is Language =>
   (languages as readonly (string | null)[]).includes(value);
 const isScheme = (value: string | null): value is ColorScheme =>
   value === 'light' || value === 'dark';
-/** A theme's id as a link or preset gives it: one of the form of a
- * package's id, else none. */
+/** A theme's id as a link or preset gives it: one built in (of the form
+ * of a package's id) or one of a package (`<package>/<part>`), else none. */
 const themeId = (value: string | null): string | null =>
-  value !== null && isValidId(value) ? value : null;
+  value !== null && (isValidId(value) || isPartId(value)) ? value : null;
 
 /** The parts of `pathname` without empty ones (`/view/slotpilot-tv/` →
  * `view`, `slotpilot-tv`). */
 const pathParts = (pathname: string) => pathname.split('/').filter((part) => part !== '');
+
+/** The view a path names after `/view/`: one part for a view built in
+ * (`slotpilot-tv`), two for a view of a package (`club/tv`,
+ * `lap-board/board.split`); `undefined` for none, `null` for more. */
+function viewOfPath(rest: string[]): string | null | undefined {
+  if (rest.length === 0) return undefined;
+  if (rest.length === 1) return rest[0];
+  if (rest.length === 2) return `${rest[0]}/${rest[1]}`;
+  return null;
+}
 
 /** The view settings of a link but the design, from its parameters. */
 function linkSettings(params: URLSearchParams): Omit<ViewSettings, 'design'> {
@@ -222,16 +233,18 @@ export function parseRoute(pathname: string, search: string): Route {
     const mode = new URLSearchParams(search).get('mode');
     return { page: 'design-sample', mode: isScheme(mode) ? mode : null };
   }
-  if (first !== 'view' || more.length > 0) return { page: 'control' };
+  if (first !== 'view') return { page: 'control' };
+  const named = viewOfPath(second === undefined ? [] : [second, ...more]);
+  if (named === null) return { page: 'control' };
   const params = new URLSearchParams(search);
   const preview = params.get('preview') === '1';
   // The layout editor's draft is a view only in its preview's frame.
-  const known = preview && second === LAYOUT_DRAFT_VIEW ? second : designOf(second ?? null);
+  const known = preview && named === LAYOUT_DRAFT_VIEW ? named : designOf(named ?? null);
   const rest = linkSettings(params);
   // An id no view has yet may be a package's, to be known once the page
   // has their views; any other the chooser takes.
-  const pending = known === null && isPackageViewId(second ?? null);
-  const design = known ?? (pending ? second! : null);
+  const pending = known === null && isPackageViewId(named ?? null);
+  const design = known ?? (pending ? named! : null);
   if (design === null) return { page: 'chooser', settings: { design: null, ...rest } };
   const replay = replayLink(params);
   return {
@@ -279,9 +292,10 @@ export function viewPath(view: ViewId): string {
  * for every other address, which stays as it is. So bookmarks and copies
  * of the address name views by their ids. */
 export function canonicalViewAddress(pathname: string, search: string): string | null {
-  const [first, second, ...more] = pathParts(pathname);
-  if (first !== 'view' || second === undefined || more.length > 0) return null;
-  const id = resolveViewId(second);
+  const [first, ...more] = pathParts(pathname);
+  const named = viewOfPath(more);
+  if (first !== 'view' || named === undefined || named === null) return null;
+  const id = resolveViewId(named);
   if (id === null || pathname === viewPath(id)) return null;
   return `${viewPath(id)}${search}`;
 }

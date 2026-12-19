@@ -1005,9 +1005,9 @@ async fn forget_certificate(
 struct CertificateSettings {
     /// The design chosen last, offered first: the name of a design built
     /// into the UI (`classic`, `motorsport`, `minimal`, `retro`, `kids`)
-    /// or the id of a certificate design of one's own
+    /// or the id of a certificate design of a package, `<package>/<part>`
     /// (`GET /api/certificate-designs`).
-    #[schema(pattern = "^[a-z0-9][a-z0-9-]{0,39}$")]
+    #[schema(pattern = "^[a-z0-9][a-z0-9-]{0,39}(/[a-z0-9][a-z0-9-]{0,39})?$")]
     design: String,
 }
 
@@ -2373,8 +2373,9 @@ mod tests {
         assert_eq!(reply.json(), retro);
         assert_eq!(f.call(Method::GET, path, false).await.json(), retro);
 
-        // Neither a name nor an id; an id of a design nobody has.
-        for design in ["Baroque!", "", "-retro"] {
+        // Neither a name nor an id (a package's id alone is none); an id of
+        // a design nobody has.
+        for design in ["Baroque!", "", "-retro", "baroque", "club/"] {
             let reply = f
                 .send(Method::PUT, path, true, Some(json!({"design": design})))
                 .await;
@@ -2382,7 +2383,12 @@ mod tests {
             assert_eq!(test_support::code_of(&reply.json()), "bad_request");
         }
         let reply = f
-            .send(Method::PUT, path, true, Some(json!({"design": "baroque"})))
+            .send(
+                Method::PUT,
+                path,
+                true,
+                Some(json!({"design": "club/baroque"})),
+            )
             .await;
         assert_eq!(reply.status, StatusCode::NOT_FOUND);
         assert_eq!(

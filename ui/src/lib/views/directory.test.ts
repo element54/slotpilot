@@ -354,7 +354,7 @@ describe('the directory', () => {
 
 /** A layout of a package as `GET /api/views` gives it. */
 const layoutDetail = (id: string, name = 'Club TV', layout: unknown = starterLayout()) =>
-  ({ id, name, version: '1.0.0', enabled: true, layout, files: {} }) as LayoutDetail;
+  ({ id, name, version: '1.0.0', enabled: true, own: true, layout, files: {} }) as LayoutDetail;
 
 describe('the entries of packages', () => {
   afterEach(() => registerPackageEntries({ layouts: [] }));
@@ -362,17 +362,17 @@ describe('the entries of packages', () => {
   it('puts each layout after the views built in, by the name of its package', () => {
     const builtin = viewEntries();
     registerPackageEntries({
-      layouts: [layoutDetail('club-tv'), layoutDetail('9-board', 'Board')],
+      layouts: [layoutDetail('club/tv'), layoutDetail('9/board', 'Board')],
     });
     expect(viewEntries().slice(0, builtin.length)).toEqual(builtin);
     expect(viewEntries().map((entry) => entry.id)).toEqual([
       ...builtin.map((entry) => entry.id),
-      'club-tv',
-      '9-board',
+      'club/tv',
+      '9/board',
     ]);
-    const entry = viewEntry('club-tv')!;
+    const entry = viewEntry('club/tv')!;
     expect(entry).toMatchObject({
-      id: 'club-tv',
+      id: 'club/tv',
       aliases: [],
       kind: 'layout',
       names: {
@@ -385,33 +385,33 @@ describe('the entries of packages', () => {
       layout: null,
       ...layoutCapabilities(starterLayout()),
     });
-    expect(entry.layoutPackage).toEqual(layoutDetail('club-tv'));
+    expect(entry.layoutPackage).toEqual(layoutDetail('club/tv'));
     expect(de).toHaveProperty(['view_packages.layout_note']);
     expect(en).toHaveProperty(['view_packages.layout_note']);
   });
 
   it('finds them as it finds those built in, and steps and replays in them', () => {
-    registerPackageEntries({ layouts: [layoutDetail('club-tv')] });
-    expect(isViewId('club-tv')).toBe(true);
-    expect(resolveViewId('club-tv')).toBe('club-tv');
-    expect(rotationOf().at(-1)).toBe('club-tv');
-    expect(stepDesign('club-tv', 1)).toBe(rotationOf()[0]);
-    expect(replayEntries().at(-1)?.id).toBe('club-tv');
-    expect(showsLanes('club-tv')).toBe(true);
-    expect(hasRainEffect('club-tv')).toBe(true);
-    expect(previewSize({ area: 'display', view: 'club-tv', scene: null })).toEqual(sizes.wide);
+    registerPackageEntries({ layouts: [layoutDetail('club/tv')] });
+    expect(isViewId('club/tv')).toBe(true);
+    expect(resolveViewId('club/tv')).toBe('club/tv');
+    expect(rotationOf().at(-1)).toBe('club/tv');
+    expect(stepDesign('club/tv', 1)).toBe(rotationOf()[0]);
+    expect(replayEntries().at(-1)?.id).toBe('club/tv');
+    expect(showsLanes('club/tv')).toBe(true);
+    expect(hasRainEffect('club/tv')).toBe(true);
+    expect(previewSize({ area: 'display', view: 'club/tv', scene: null })).toEqual(sizes.wide);
     expect(defaultView().id).toBe('slotpilot-tv');
   });
 
   it('offers them as tiles in a group of their own, after the others', () => {
     const before = viewGroups();
     registerPackageEntries({
-      layouts: [layoutDetail('club-tv'), layoutDetail('9-board', 'Board')],
+      layouts: [layoutDetail('club/tv'), layoutDetail('9/board', 'Board')],
     });
     const groups = viewGroups();
     expect(groups.slice(0, before.length)).toEqual(before);
     expect(groups.map((group) => group.id)).toEqual(viewGroupIds.filter((id) => id !== 'plugin'));
-    expect(groups.at(-1)!.entries.map((entry) => entry.id)).toEqual(['club-tv', '9-board']);
+    expect(groups.at(-1)!.entries.map((entry) => entry.id)).toEqual(['club/tv', '9/board']);
     expect(groups.at(-1)!.entries.every((entry) => entry.group === 'own')).toBe(true);
     registerPackageEntries({ layouts: [] });
     expect(viewGroups()).toEqual(before);
@@ -440,15 +440,15 @@ describe('the entries of packages', () => {
   });
 
   it('replaces those put there before, and forgets one no longer given', () => {
-    registerPackageEntries({ layouts: [layoutDetail('club-tv'), layoutDetail('board')] });
-    const old = viewEntry('club-tv');
-    registerPackageEntries({ layouts: [layoutDetail('club-tv', 'Club TV 2')] });
-    expect(viewEntry('board')).toBeNull();
-    expect(viewEntry('club-tv')).not.toBe(old);
-    expect(viewEntry('club-tv')!.names.title).toEqual({ text: 'Club TV 2' });
+    registerPackageEntries({ layouts: [layoutDetail('club/tv'), layoutDetail('club/board')] });
+    const old = viewEntry('club/tv');
+    registerPackageEntries({ layouts: [layoutDetail('club/tv', 'Club TV 2')] });
+    expect(viewEntry('club/board')).toBeNull();
+    expect(viewEntry('club/tv')).not.toBe(old);
+    expect(viewEntry('club/tv')!.names.title).toEqual({ text: 'Club TV 2' });
     registerPackageEntries({ layouts: [] });
-    expect(viewEntry('club-tv')).toBeNull();
-    expect(resolveViewId('club-tv')).toBeNull();
+    expect(viewEntry('club/tv')).toBeNull();
+    expect(resolveViewId('club/tv')).toBeNull();
   });
 
   it('leaves out reserved ids, ids given twice and layouts it cannot read', () => {
@@ -457,34 +457,37 @@ describe('the entries of packages', () => {
       layouts: [
         layoutDetail('slotpilot-tv', 'Fake'),
         layoutDetail('tv', 'Fake'),
-        layoutDetail('club-tv'),
-        layoutDetail('club-tv', 'Again'),
+        // A package's id SlotPilot keeps for itself.
+        layoutDetail('slotpilot-x/tv', 'Fake'),
+        layoutDetail('club/tv'),
+        layoutDetail('club/tv', 'Again'),
         layoutDetail('broken', 'Broken', { variants: {} }),
       ],
     });
     expect(viewEntries().length).toBe(count + 1);
     expect(viewEntry('slotpilot-tv')!.kind).toBe('builtin');
     expect(resolveViewId('tv')).toBe('slotpilot-tv');
-    expect(viewEntry('club-tv')!.names.title).toEqual({ text: 'Club TV' });
+    expect(viewEntry('club/tv')!.names.title).toEqual({ text: 'Club TV' });
     expect(viewEntry('broken')).toBeNull();
+    expect(viewEntry('slotpilot-x/tv')).toBeNull();
   });
 
   it('counts its revision up with each change, for the UI to follow', () => {
     const before = entriesRevision.current;
-    registerPackageEntries({ layouts: [layoutDetail('club-tv')] });
+    registerPackageEntries({ layouts: [layoutDetail('club/tv')] });
     expect(entriesRevision.current).toBe(before + 1);
   });
 });
 
 /** A plugin as `GET /api/views` gives it, with a view and a block. */
-const viewPlugin = (id = 'lap-board', more: Partial<ViewPlugin> = {}): ViewPlugin => ({
+const viewPlugin = (id = 'lap-board/board', more: Partial<ViewPlugin> = {}): ViewPlugin => ({
   id,
   name: 'Lap board',
   version: '1.2.0',
   api: 1,
   features: [],
   checksum: 'abc',
-  base: `/api/extensions/${id}/v/abc/`,
+  base: `/api/extensions/${id.split('/')[0]}/v/abc/`,
   settings: { club: 'Slot club', motto: null },
   views: [
     {
@@ -525,21 +528,21 @@ describe('the views and blocks of plugins', () => {
 
   it('puts the views of plugins after the layouts, in a group of their own', () => {
     const builtin = viewEntries().map((entry) => entry.id);
-    registerPackageEntries({ layouts: [layoutDetail('club-tv')], plugins: [viewPlugin()] });
+    registerPackageEntries({ layouts: [layoutDetail('club/tv')], plugins: [viewPlugin()] });
     expect(viewEntries().map((entry) => entry.id)).toEqual([
       ...builtin,
-      'club-tv',
-      'lap-board',
-      'lap-board.split',
+      'club/tv',
+      'lap-board/board',
+      'lap-board/board.split',
     ]);
     expect(viewGroups().map((group) => group.id)).toEqual([...viewGroupIds]);
     expect(
       viewGroups()
         .at(-1)!
         .entries.map((entry) => entry.id),
-    ).toEqual(['lap-board', 'lap-board.split']);
-    const plugin = { id: 'lap-board', version: '1.2.0', settings: { club: 'Slot club' } };
-    expect(viewEntry('lap-board')).toMatchObject({
+    ).toEqual(['lap-board/board', 'lap-board/board.split']);
+    const plugin = { id: 'lap-board/board', version: '1.2.0', settings: { club: 'Slot club' } };
+    expect(viewEntry('lap-board/board')).toMatchObject({
       kind: 'plugin',
       aliases: [],
       names: {
@@ -561,15 +564,15 @@ describe('the views and blocks of plugins', () => {
       layoutPackage: null,
       pluginView: { plugin, base: '/api/extensions/lap-board/v/abc/', module: 'web/board.js' },
     });
-    expect(viewEntry('lap-board.split')).toMatchObject({
+    expect(viewEntry('lap-board/board.split')).toMatchObject({
       names: { note: { text: 'Two halves' } },
       shape: 'tall',
       lanes: false,
       rain: false,
     });
-    expect(isViewId('lap-board.split')).toBe(true);
-    expect(rotationOf().at(-1)).toBe('lap-board.split');
-    expect(replayEntries().at(-1)?.id).toBe('lap-board');
+    expect(isViewId('lap-board/board.split')).toBe(true);
+    expect(rotationOf().at(-1)).toBe('lap-board/board.split');
+    expect(replayEntries().at(-1)?.id).toBe('lap-board/board');
     expect(de).toHaveProperty(['view_packages.plugin_note']);
     expect(en).toHaveProperty(['view_packages.plugin_note']);
     expect(de).toHaveProperty(['view.design_group.plugin']);
@@ -580,8 +583,8 @@ describe('the views and blocks of plugins', () => {
     const builtin = blockEntries();
     registerPackageEntries({ layouts: [], plugins: [viewPlugin()] });
     expect(blockEntries().slice(0, builtin.length)).toEqual(builtin);
-    expect(blockEntry('lap-board.laps')).toMatchObject({
-      type: 'lap-board.laps',
+    expect(blockEntry('lap-board/board.laps')).toMatchObject({
+      type: 'lap-board/board.laps',
       kind: 'plugin',
       names: { title: { text: 'Last laps' }, note: { text: '' } },
       group: 'plugin',
@@ -589,27 +592,30 @@ describe('the views and blocks of plugins', () => {
       size: { min: [2, 1], preferred: [4, 3] },
       lanes: true,
       commands: 'none',
-      plugin: 'lap-board',
+      plugin: 'lap-board/board',
       source: {
-        plugin: { id: 'lap-board', version: '1.2.0', settings: { club: 'Slot club' } },
+        plugin: { id: 'lap-board/board', version: '1.2.0', settings: { club: 'Slot club' } },
         base: '/api/extensions/lap-board/v/abc/',
         module: 'web/laps.js',
       },
     });
     registerPackageEntries({ layouts: [] });
-    expect(blockEntry('lap-board.laps')).toBeNull();
+    expect(blockEntry('lap-board/board.laps')).toBeNull();
     expect(blockEntries()).toEqual(builtin);
   });
 
   it('leaves out a plugin of another version or needing an addition this one lacks', () => {
     registerPackageEntries({
       layouts: [],
-      plugins: [viewPlugin('old', { api: 2 }), viewPlugin('new', { features: ['publish'] })],
+      plugins: [
+        viewPlugin('old/board', { api: 2 }),
+        viewPlugin('new/board', { features: ['publish'] }),
+      ],
     });
-    expect(viewEntry('old')).toBeNull();
-    expect(viewEntry('new')).toBeNull();
-    expect(blockEntry('old.laps')).toBeNull();
-    expect(blockEntry('new.laps')).toBeNull();
+    expect(viewEntry('old/board')).toBeNull();
+    expect(viewEntry('new/board')).toBeNull();
+    expect(blockEntry('old/board.laps')).toBeNull();
+    expect(blockEntry('new/board.laps')).toBeNull();
   });
 
   it('leaves out a view or block whose settings break the rules, or a block of another plugin', () => {
@@ -622,14 +628,14 @@ describe('the views and blocks of plugins', () => {
           views: [{ ...plugin.views[0], settings: [{ type: 'secret', key: 'x', label: 'X' }] }],
           blocks: [
             { ...plugin.blocks[0], settings: [{ type: 'font', key: 'x', label: 'X' }] },
-            { ...plugin.blocks[0], type: 'other.laps' },
+            { ...plugin.blocks[0], type: 'other/board.laps' },
           ],
         },
       ],
     });
-    expect(viewEntry('lap-board')).toBeNull();
-    expect(blockEntry('lap-board.laps')).toBeNull();
-    expect(blockEntry('other.laps')).toBeNull();
+    expect(viewEntry('lap-board/board')).toBeNull();
+    expect(blockEntry('lap-board/board.laps')).toBeNull();
+    expect(blockEntry('other/board.laps')).toBeNull();
   });
 });
 

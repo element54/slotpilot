@@ -73,7 +73,8 @@ static BUILTIN: LazyLock<Vec<BuiltinTheme>> = LazyLock::new(|| {
 });
 
 /// Checks the built-in package in the folder `folder`: by every rule, with
-/// an id that starts with [`BUILTIN_PREFIX`].
+/// an id that starts with [`BUILTIN_PREFIX`], holding one theme and nothing
+/// else. The theme is known by the package's id.
 pub fn check(folder: &str, source: &MemorySource) -> Result<CheckedPackage, Invalid> {
     if !folder.starts_with(BUILTIN_PREFIX) {
         return Err(Invalid::new(
@@ -82,7 +83,15 @@ pub fn check(folder: &str, source: &MemorySource) -> Result<CheckedPackage, Inva
         )
         .with_field("id"));
     }
-    check_package(source, Some(folder), true)
+    let checked = check_package(source, Some(folder), true)?;
+    let manifest = &checked.manifest;
+    if manifest.themes.len() != 1 || manifest.parts().len() != 1 {
+        return Err(Invalid::new(
+            Reason::BadManifest,
+            "a built-in theme's package holds one theme and nothing else",
+        ));
+    }
+    Ok(checked)
 }
 
 /// Every built-in theme, sorted by id.
@@ -123,7 +132,8 @@ mod tests {
             assert!(theme.id.starts_with(BUILTIN_PREFIX), "{}", theme.id);
             assert!(is_reserved_id(&theme.id));
             assert_eq!(checked.manifest.id, theme.id);
-            assert_eq!(checked.manifest.kind, Kind::Theme);
+            assert_eq!(checked.manifest.parts().len(), 1);
+            assert_eq!(checked.manifest.themes[0].id, Kind::Theme.as_str());
             assert_eq!(checked.manifest.version, "1.0.0");
             assert_eq!(checked.manifest.license.as_deref(), Some("MIT"));
             assert!(theme.source.files.contains_key(MANIFEST_FILE));
@@ -147,8 +157,9 @@ mod tests {
     fn each_built_in_theme_sets_every_public_colour_in_both_schemes() {
         let colors: Vec<&str> = crate::theme::public_colors().collect();
         for theme in builtin_themes() {
-            let file = theme.checked.as_ref().unwrap().manifest.theme.clone();
-            let file = file.unwrap();
+            let file = theme.checked.as_ref().unwrap().manifest.themes[0]
+                .content
+                .clone();
             for scheme in [&file.light, &file.dark] {
                 let set: Vec<&str> = scheme.keys().map(String::as_str).collect();
                 let mut wanted = colors.clone();
@@ -181,6 +192,24 @@ mod tests {
         assert_eq!(
             check("slotpilot-other", &theme.source).unwrap_err().reason,
             Reason::IdMismatch
+        );
+    }
+
+    #[test]
+    fn a_built_in_package_holds_one_theme_alone() {
+        let theme = builtin_theme("slotpilot-neon").unwrap();
+        let mut value: serde_json::Value =
+            serde_json::from_slice(&theme.source.files[MANIFEST_FILE]).unwrap();
+        let mut second = value["themes"][0].clone();
+        second["id"] = "second".into();
+        value["themes"].as_array_mut().unwrap().push(second);
+        let mut source = theme.source.clone();
+        source
+            .files
+            .insert(MANIFEST_FILE.into(), serde_json::to_vec(&value).unwrap());
+        assert_eq!(
+            check("slotpilot-neon", &source).unwrap_err().reason,
+            Reason::BadManifest
         );
     }
 }

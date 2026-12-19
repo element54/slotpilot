@@ -43,59 +43,88 @@ board-view/
     └── board.css      their look
 ```
 
-**To try it**, download the folder, pack it into a ZIP file, upload it under **Admin** → **Settings** → **Extensions** → **Plugins** and switch it on (see [Installing a plugin](../operations/plugins.md#installing-a-plugin)). The lap board is then in the view chooser under **Plugins**, and the block **Latest event** in the palette of the layout editor.
+**To try it**, download the folder, pack it into a ZIP file, upload it under **Admin** → **Settings** → **Extensions** → **Plugins** and let it run (see [Installing a plugin](../operations/plugins.md#installing-a-plugin)). The lap board is then in the view chooser under **Plugins**, and the block **Latest event** in the palette of the layout editor.
 
 ## The manifest
 
-`extension.json` says what the plugin is and what it brings:
+`extension.json` says what the package is and what its plugin brings; a package lists its plugins under `plugins`, here one, `board`:
 
 ```json
 {
   "format": "slotpilot.extension",
   "api": 1,
-  "kind": "plugin",
   "id": "board-view",
   "name": "Board view",
   "version": "1.0.0",
   "author": "The SlotPilot contributors",
   "license": "MIT",
   "description": "An example plugin: a lap board as a race view, and a block with the latest race event.",
-  "plugin": {
-    "settings": [
-      { "type": "text", "key": "club", "label": { "en": "Club name", "de": "Vereinsname" }, "default": "Slot club", "max_length": 40 }
-    ],
-    "views": [
-      {
-        "title": { "en": "Lap board", "de": "Rundentafel" },
-        "note": { "en": "An example plugin's view", "de": "Ansicht eines Beispiel-Plugins" },
-        "module": "web/board.js",
-        "lanes": true,
-        "settings": [
-          { "type": "number", "key": "rows", "label": { "en": "Rows", "de": "Zeilen" }, "default": 8, "min": 1, "max": 8 },
-          { "type": "switch", "key": "best", "label": { "en": "Best laps", "de": "Beste Runden" }, "default": true }
-        ]
-      }
-    ],
-    "blocks": [
-      {
-        "name": "news",
-        "title": { "en": "Latest event", "de": "Letztes Ereignis" },
-        "note": { "en": "An example plugin's block", "de": "Baustein eines Beispiel-Plugins" },
-        "module": "web/news.js",
-        "size": { "min": [3, 1], "preferred": [6, 1] },
-        "lanes": true,
-        "settings": [
-          { "type": "switch", "key": "clock", "label": { "en": "Race clock", "de": "Rennuhr" }, "default": true }
-        ]
-      }
-    ]
-  }
+  "plugins": [
+    {
+      "id": "board",
+      "name": "Board view",
+      "settings": [
+        {
+          "type": "text",
+          "key": "club",
+          "label": { "en": "Club name", "de": "Vereinsname" },
+          "default": "Slot club",
+          "max_length": 40
+        }
+      ],
+      "views": [
+        {
+          "title": { "en": "Lap board", "de": "Rundentafel" },
+          "note": { "en": "An example plugin's view", "de": "Ansicht eines Beispiel-Plugins" },
+          "module": "web/board.js",
+          "lanes": true,
+          "settings": [
+            {
+              "type": "number",
+              "key": "rows",
+              "label": { "en": "Rows", "de": "Zeilen" },
+              "default": 8,
+              "min": 1,
+              "max": 8
+            },
+            {
+              "type": "switch",
+              "key": "best",
+              "label": { "en": "Best laps", "de": "Beste Runden" },
+              "default": true
+            }
+          ]
+        }
+      ],
+      "blocks": [
+        {
+          "name": "news",
+          "title": { "en": "Latest event", "de": "Letztes Ereignis" },
+          "note": { "en": "An example plugin's block", "de": "Baustein eines Beispiel-Plugins" },
+          "module": "web/news.js",
+          "size": {
+            "min": [3, 1],
+            "preferred": [6, 1]
+          },
+          "lanes": true,
+          "settings": [
+            {
+              "type": "switch",
+              "key": "clock",
+              "label": { "en": "Race clock", "de": "Rennuhr" },
+              "default": true
+            }
+          ]
+        }
+      ]
+    }
+  ]
 }
 ```
 
-- `id` is the folder's name, in lower case. It names everything of the plugin: the view without a `name` has the plugin's id as its own (`/view/board-view`), and the block is `board-view.news` in a layout.
+- The package's `id` is the folder's name, in lower case; the plugin's `id` within the package is `board`. Together they name everything of the plugin, `board-view/board`: the view without a `name` has it as its own id (`/view/board-view/board`), and the block is `board-view/board.news` in a layout.
 - `api` is the version of SlotPilot's interface the plugin is written for: `1` (see [Versions](#versions)). Your own `version` is up to you; raise it with every change you hand on.
-- `plugin.settings` are the plugin's own settings, which an administrator fills in on the **Plugins** tab; the views' and the blocks' `settings` are given per display and per layout (see [Settings](#settings)).
+- The plugin's `settings` are its own settings, which an administrator fills in on the **Plugins** tab; the views' and the blocks' `settings` are given per display and per layout (see [Settings](#settings)).
 - `module` names the JavaScript file that draws a view or a block. `lanes: true` says that it shows lanes: a display's lane choice then applies to it, and it hears the race events.
 - `size` is the field a block needs on a layout's grid, in cells, `[columns, rows]`: at least `min`, and `preferred` when it is placed.
 - Texts can be one for every language or one per language (`{"en": …, "de": …}`).
@@ -216,7 +245,7 @@ A plugin has settings in three places:
 
 | Where | Described in the manifest | Filled in | Read in the code |
 |---|---|---|---|
-| the plugin | `plugin.settings` | by an administrator on the **Plugins** tab | `view.plugin.settings.club` |
+| the plugin | the plugin's `settings` | by an administrator on the **Plugins** tab | `view.plugin.settings.club` |
 | a view | the view's `settings` | per display, on **Set up a display**, and kept in its link and preset | `view.options.rows` |
 | a block | the block's `settings` | per layout, in the layout editor | `block.options.clock` |
 
@@ -333,4 +362,4 @@ The error goes into the **plugin's log**, with the file and the line where it ha
 2. Open **Admin** → **Settings** → **Extensions** → **Plugins** and click the log button of the plugin (see [The log](../operations/plugins.md#the-log)).
 3. The browser's developer tools (usually opened with F12) show the error in their console too, with the whole way the code took to it.
 
-While you work on a plugin, you need not upload it after each change: copy its folder into `extensions` in the [data folder](../operations/installation.md#where-the-data-is), switch it on once on the **Plugins** tab, then change its files there and reload the page in the browser. Open displays keep the old code until they are reloaded. Pack it into a ZIP file once it is done, to hand it on.
+While you work on a plugin, you need not upload it after each change: copy its folder into `extensions` in the [data folder](../operations/installation.md#where-the-data-is), let it run once on the **Plugins** tab, then change its files there and reload the page in the browser. Open displays keep the old code until they are reloaded. Pack it into a ZIP file once it is done, to hand it on.

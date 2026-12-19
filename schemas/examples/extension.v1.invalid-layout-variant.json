@@ -1,38 +1,29 @@
 {
   "format": "slotpilot.extension",
   "api": 1,
-  "kind": "layout",
   "id": "broken-layout",
   "name": "Broken layout",
   "version": "1",
-  "layout": {
-    "variants": {
-      "wide": {
-        "columns": 12,
-        "rows": 12,
-        "blocks": [
-          {
-            "block": "clock",
-            "x": 0,
-            "y": 0,
-            "w": 12,
-            "h": 2
-          }
-        ]
-      },
-      "square": {
-        "columns": 12,
-        "rows": 12,
-        "blocks": [
-          {
-            "block": "clock",
-            "x": 0,
-            "y": 0,
-            "w": 12,
-            "h": 2
-          }
-        ]
+  "layouts": [
+    {
+      "id": "layout",
+      "name": "Broken layout",
+      "variants": {
+        "wide": {
+          "columns": 12,
+          "rows": 12,
+          "blocks": [
+            { "block": "clock", "x": 0, "y": 0, "w": 12, "h": 2 }
+          ]
+        },
+        "square": {
+          "columns": 12,
+          "rows": 12,
+          "blocks": [
+            { "block": "clock", "x": 0, "y": 0, "w": 12, "h": 2 }
+          ]
+        }
       }
     }
-  }
+  ]
 }

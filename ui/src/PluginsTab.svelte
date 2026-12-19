@@ -27,6 +27,8 @@
     appendLog,
     brought,
     canSwitchOn,
+    letRun,
+    runs,
     logAfter,
     logPlace,
     mayChangeAt,
@@ -79,27 +81,33 @@
     { id: 'name', label: t('plugins.name'), sort: (row) => row.name },
     { id: 'version', label: t('plugins.version'), sort: (row) => row.version },
     { id: 'brings', label: t('plugins.brings') },
-    { id: 'enabled', label: t('plugins.enabled'), sort: (row) => (row.enabled ? 1 : 0) },
+    { id: 'enabled', label: t('plugins.enabled'), sort: (row) => (runs(row) ? 1 : 0) },
     { id: 'state', label: t('plugins.state'), sort: (row) => stateText(row) || null },
     { id: 'actions', label: '' },
   ]);
 
   async function switchPlugin(plugin: Plugin, input: HTMLInputElement) {
     const on = input.checked;
-    if (on && !(await confirmPlugin(t, language, plugin))) {
+    // Approving a package's plugins is asked for; switching one of an
+    // approved package on again is not.
+    if (on && !plugin.approved && !(await confirmPlugin(t, language, plugin))) {
       input.checked = false;
       return;
     }
-    if (await change(() => api.setExtensionEnabled(plugin.id, on))) {
+    const work = on
+      ? () => letRun(api, plugin, plugins)
+      : () => api.setExtensionEnabled(plugin.id, false);
+    if (await change(work)) {
       notify(t(on ? 'plugins.switched_on' : 'plugins.switched_off', { name: plugin.name }));
     } else {
-      input.checked = plugin.enabled;
+      input.checked = runs(plugin);
     }
   }
 
+  /** Deletes the plugin's package, with all its parts. */
   async function remove(plugin: Plugin) {
     if (!(await confirmDelete(t, plugin.name))) return;
-    if (await change(() => api.deleteExtension(plugin.id))) {
+    if (await change(() => api.deleteExtension(plugin.package))) {
       notify(t('plugins.deleted', { name: plugin.name }));
     }
   }
@@ -232,8 +240,8 @@
         type="checkbox"
         role="switch"
         aria-label={t('plugins.enabled_of', { name: plugin.name })}
-        checked={plugin.enabled}
-        disabled={!plugin.enabled && !canSwitchOn(plugin)}
+        checked={runs(plugin)}
+        disabled={!runs(plugin) && !canSwitchOn(plugin)}
         onchange={(event) => void switchPlugin(plugin, event.currentTarget)}
       />
     {:else if column.id === 'state'}
@@ -259,7 +267,7 @@
             <IconButton
               icon={Download}
               label={t('plugins.export')}
-              onclick={() => onexport(plugin.id)}
+              onclick={() => onexport(plugin.package)}
             />
           {:else}
             <DeleteButton label={t('plugins.delete')} onclick={() => void remove(plugin)} />

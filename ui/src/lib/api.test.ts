@@ -260,32 +260,33 @@ describe('Api', () => {
     const sponsor = new Blob(['<svg/>'], { type: 'image/svg+xml' });
     const layout = starterLayout();
     await api.layouts();
-    await api.layout('club tv');
+    await api.layout('club tv/layout');
     await api.viewPackages();
     await api.createLayout({ name: 'Club TV' });
-    await api.createLayout({ name: 'Copy', copy_of: 'club tv' });
+    await api.createLayout({ name: 'Copy', copy_of: 'club tv/layout' });
     await api.createLayout({ name: 'Given', layout });
-    await api.updateLayout('club tv', { name: 'Club', layout });
-    await api.putLayoutFile('club', 'images/sponsor logo.svg', sponsor);
-    await api.deleteLayoutFile('club', 'images/sponsor logo.svg');
-    await api.setExtensionEnabled('club tv', false);
+    await api.updateLayout('club tv/layout', { name: 'Club', layout });
+    await api.putLayoutFile('club/tv', 'images/sponsor logo.svg', sponsor);
+    await api.deleteLayoutFile('club/tv', 'images/sponsor logo.svg');
+    await api.setExtensionEnabled('club tv/layout', false);
+    // A layout's id is two parts of the address, each encoded.
     expect(calls.map((call) => `${call.init.method} ${call.url}`)).toEqual([
       'GET /api/layouts',
-      'GET /api/layouts/club%20tv',
+      'GET /api/layouts/club%20tv/layout',
       'GET /api/views',
       'POST /api/layouts',
       'POST /api/layouts',
       'POST /api/layouts',
-      'PUT /api/layouts/club%20tv',
-      'PUT /api/layouts/club/files/images/sponsor%20logo.svg',
-      'DELETE /api/layouts/club/files/images/sponsor%20logo.svg',
-      'PUT /api/extensions/club%20tv/enabled',
+      'PUT /api/layouts/club%20tv/layout',
+      'PUT /api/layouts/club/tv/files/images/sponsor%20logo.svg',
+      'DELETE /api/layouts/club/tv/files/images/sponsor%20logo.svg',
+      'PUT /api/extensions/club%20tv/parts/layout/enabled',
     ]);
     const bodies = calls.map((call) =>
       typeof call.init.body === 'string' ? JSON.parse(call.init.body) : call.init.body,
     );
     expect(bodies[3]).toEqual({ name: 'Club TV' });
-    expect(bodies[4]).toEqual({ name: 'Copy', copy_of: 'club tv' });
+    expect(bodies[4]).toEqual({ name: 'Copy', copy_of: 'club tv/layout' });
     expect(bodies[5]).toEqual({ name: 'Given', layout });
     expect(bodies[6]).toEqual({ name: 'Club', layout });
     expect(bodies[7]).toBe(sponsor);
@@ -302,10 +303,10 @@ describe('Api', () => {
           : json(200, {}),
     );
     await api.plugins();
-    await api.plugin('lap board');
-    await api.setPluginSettings('lap board', { club: 'SRC', laps: 4, dark: true });
-    const entries = await api.pluginLog('lap board', 3);
-    await api.reportPluginError('lap board', {
+    await api.plugin('lap board/board');
+    await api.setPluginSettings('lap board/board', { club: 'SRC', laps: 4, dark: true });
+    const entries = await api.pluginLog('lap board/board', 3);
+    await api.reportPluginError('lap board/board', {
       level: 'error',
       text: 'TypeError',
       file: 'web/board.js',
@@ -313,10 +314,10 @@ describe('Api', () => {
     });
     expect(calls.map((call) => `${call.init.method} ${call.url}`)).toEqual([
       'GET /api/plugins',
-      'GET /api/plugins/lap%20board',
-      'PUT /api/plugins/lap%20board/settings',
-      'GET /api/plugins/lap%20board/log?after=3',
-      'POST /api/plugins/lap%20board/log',
+      'GET /api/plugins/lap%20board/board',
+      'PUT /api/plugins/lap%20board/board/settings',
+      'GET /api/plugins/lap%20board/board/log?after=3',
+      'POST /api/plugins/lap%20board/board/log',
     ]);
     expect(entries.map((entry) => entry.n)).toEqual([4]);
     expect(JSON.parse(calls[2].init.body as string)).toEqual({ club: 'SRC', laps: 4, dark: true });
@@ -338,6 +339,7 @@ describe('Api', () => {
       name: 'Club',
       version: '1.0.0',
       enabled: true,
+      own: true,
       layout: starterLayout() as LayoutDetail['layout'],
       files: {},
     };
@@ -764,12 +766,15 @@ describe('Api', () => {
     await api.uploadExtension(zip);
     await api.uploadExtension(zip, true);
     await api.deleteExtension('club colours');
+    await api.setExtensionApproval('club colours', true);
     expect(calls.map((call) => `${call.init.method} ${call.url}`)).toEqual([
       'GET /api/extensions',
       'POST /api/extensions',
       'POST /api/extensions?replace=true',
       'DELETE /api/extensions/club%20colours',
+      'PUT /api/extensions/club%20colours/approval',
     ]);
+    expect(JSON.parse(String(calls[4].init.body))).toEqual({ approved: true });
     expect(calls[1].init.body).toBe(zip);
     expect(calls[1].init.headers).toEqual({ 'Content-Type': 'application/zip' });
   });
@@ -780,11 +785,13 @@ describe('Api', () => {
     await api.themes();
     await api.theme('club colours');
     await api.setAppearance({ display: 'slotpilot-neon', interface: null });
+    await api.theme('club/night sky');
     expect(calls.map((call) => `${call.init.method} ${call.url}`)).toEqual([
       'GET /api/appearance',
       'GET /api/themes',
       'GET /api/themes/club%20colours',
       'PUT /api/settings/appearance',
+      'GET /api/themes/club/night%20sky',
     ]);
     expect(JSON.parse(String(calls[3].init.body))).toEqual({
       display: 'slotpilot-neon',

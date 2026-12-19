@@ -196,29 +196,55 @@ export function logPlace(entry: Pick<PluginLogEntry, 'file' | 'line' | 'column'>
   return `${entry.file}:${entry.line}:${entry.column}`;
 }
 
-/** The id of the plugin an upload added or replaced; `null` for any other
- * package, or none. */
+/** The id (`<package>/<part>`) of the first plugin of the package an
+ * upload added or replaced; `null` for a package without plugins, or none. */
 export function uploadedPlugin(outcome: UploadOutcome): string | null {
-  if (outcome.kind === 'kept' || outcome.extension.kind !== 'plugin') return null;
-  return outcome.extension.id;
+  if (outcome.kind === 'kept') return null;
+  return outcome.extension.parts.find((part) => part.kind === 'plugin')?.id ?? null;
+}
+
+/** Whether the plugin runs: it is on and its package's plugins are
+ * approved. */
+export function runs(plugin: Pick<Plugin, 'enabled' | 'approved'>): boolean {
+  return plugin.enabled && plugin.approved;
+}
+
+/** Lets `plugin` run once the administrator said yes to it. Its package's
+ * plugins are approved together; until now none of them ran, so the
+ * others of `all` that are on are switched off first, and only the plugin
+ * asked about runs. */
+export async function letRun(
+  api: Pick<Api, 'setExtensionEnabled' | 'setExtensionApproval'>,
+  plugin: Plugin,
+  all: readonly Plugin[],
+): Promise<void> {
+  if (!plugin.approved) {
+    for (const other of all) {
+      if (other.package === plugin.package && other.id !== plugin.id && other.enabled) {
+        await api.setExtensionEnabled(other.id, false);
+      }
+    }
+    await api.setExtensionApproval(plugin.package, true);
+  }
+  if (!plugin.enabled) await api.setExtensionEnabled(plugin.id, true);
 }
 
 /** What the offer to switch on a plugin did: switched it on, left it off,
- * or asked nothing as it is on already or cannot be used. */
+ * or asked nothing as it runs already or cannot be used. */
 export type SwitchOnOutcome = 'on' | 'off' | 'already' | 'unusable';
 
-/** Offers to switch on the plugin `id`: asks (`ask`, the question with
- * what the plugin brings and the hint that its code runs with the login of
- * whoever looks) and switches it on only on yes. */
+/** Offers to let the plugin `id` run: asks (`ask`, the question with what
+ * the plugin brings and the hint that its code runs with the login of
+ * whoever looks) and lets it run only on yes (`letRun`). */
 export async function offerToSwitchOn(
-  api: Pick<Api, 'plugin' | 'setExtensionEnabled'>,
+  api: Pick<Api, 'plugin' | 'plugins' | 'setExtensionEnabled' | 'setExtensionApproval'>,
   id: string,
   ask: (plugin: Plugin) => Promise<boolean>,
 ): Promise<SwitchOnOutcome> {
   const plugin = await api.plugin(id);
-  if (plugin.enabled) return 'already';
+  if (runs(plugin)) return 'already';
   if (!canSwitchOn(plugin)) return 'unusable';
   if (!(await ask(plugin))) return 'off';
-  await api.setExtensionEnabled(id, true);
+  await letRun(api, plugin, await api.plugins());
   return 'on';
 }

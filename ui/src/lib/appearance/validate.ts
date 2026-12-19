@@ -13,6 +13,7 @@ export type Reason =
   | 'bad_manifest'
   | 'wrong_format'
   | 'api_too_new'
+  | 'api_mismatch'
   | 'kind_unsupported'
   | 'unknown_value'
   | 'bad_id'
@@ -118,6 +119,14 @@ export function isWeight(value: unknown): value is number | string {
 /** Whether `id` has the form of a package's id. */
 export function isValidId(id: unknown): id is string {
   return typeof id === 'string' && ID.test(id);
+}
+
+/** Whether `id` has the form of a part's id, `<package>/<part>`, each of
+ * the form of a package's id. */
+export function isPartId(id: unknown): id is string {
+  if (typeof id !== 'string') return false;
+  const parts = id.split('/');
+  return parts.length === 2 && parts.every((part) => ID.test(part));
 }
 
 /** Whether no package in the data folder may have `id`. */
@@ -311,11 +320,10 @@ export function themeProblems(theme: unknown): ThemeProblem[] {
   return problems.list;
 }
 
-/** The keys every manifest may have, besides the one of its kind. */
+/** The keys every manifest may have, besides the lists of its parts. */
 const MANIFEST_KEYS = [
   'format',
   'api',
-  'kind',
   'id',
   'name',
   'version',
@@ -324,20 +332,40 @@ const MANIFEST_KEYS = [
   'license',
 ];
 
-/** What is wrong with the part of a manifest a package of one kind
- * carries under the kind's name (`theme`, `certificate`). */
-export type PartProblems = (part: unknown) => ThemeProblem[];
+/** The lists of parts a manifest may have, one per kind. */
+export const PART_LISTS = ['themes', 'layouts', 'certificates', 'plugins'] as const;
+export type PartList = (typeof PART_LISTS)[number];
+
+/** The most parts of one kind a package may list. */
+export const MAX_PARTS = 20;
+
+/** What is wrong with a part of a manifest (its values without its `id`
+ * and `name`), each problem with its field under `at`, the part's place
+ * in the manifest (`themes[0]`, `certificates[1]`). */
+export type PartProblems = (part: unknown, at: string) => ThemeProblem[];
+
+/** The check of a theme as a part of a manifest. */
+export const themePart: PartProblems = (part, at) =>
+  themeProblems(part).map((problem) => ({
+    ...problem,
+    field: problem.field === '' || problem.field === 'theme' ? at : `${at}.${problem.field}`,
+  }));
+
+const isRecordOf = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** What is wrong with a package's manifest (`extension.json`); none for
- * a valid one. As the service, it stops at a wrong format, interface or
- * kind; past those it names every problem. `parts` are the kinds it
- * takes, each with the check of its part: themes unless told otherwise
- * (a certificate design's is in `certificateDesign/validate.ts`, which
- * checks both kinds). Whether the files named are in the package only the
- * service can tell. */
+ * a valid one. As the service, it stops at a wrong format or interface;
+ * past those it names every problem. A manifest lists its parts by kind
+ * (`themes`, `layouts`, `certificates`, `plugins`), at least one, each
+ * with an `id` given once in the package and a `name`. `parts` are the
+ * lists it takes, each with the check of its parts: themes unless told
+ * otherwise (a certificate design's is in `certificateDesign/validate.ts`,
+ * which checks both); another list of objects is `kind_unsupported`.
+ * Whether the files named are in the package only the service can tell. */
 export function manifestProblems(
   manifest: unknown,
-  parts: Readonly<Record<string, PartProblems>> = { theme: themeProblems },
+  parts: Readonly<Partial<Record<PartList, PartProblems>>> = { themes: themePart },
 ): ThemeProblem[] {
   const problems = new Problems();
   const map = problems.object(manifest, '', 'bad_manifest');
@@ -351,20 +379,28 @@ export function manifestProblems(
     problems.add('bad_manifest', 'api', 'api is no whole number from 1');
     return problems.list;
   }
+  if (Array.isArray(map.plugins) && map.plugins.length > 0 && api !== extensionApi) {
+    problems.add('api_mismatch', 'api', 'plugins made for another extension interface');
+    return problems.list;
+  }
   if (api > extensionApi) {
     problems.add('api_too_new', 'api', 'made for a newer SlotPilot');
     return problems.list;
   }
-  const kind = map.kind;
-  if (typeof kind !== 'string' || !Object.hasOwn(parts, kind)) {
-    problems.add(
-      'kind_unsupported',
-      'kind',
-      `packages of the kind ${String(kind)} are not supported`,
-    );
+  if ('kind' in map) {
+    problems.add('bad_manifest', 'kind', 'a manifest of an older format: parts are listed by kind');
     return problems.list;
   }
-  problems.onlyKeys(map, '', [...MANIFEST_KEYS, kind]);
+  const taken = Object.keys(parts);
+  for (const [key, value] of Object.entries(map)) {
+    if (MANIFEST_KEYS.includes(key) || taken.includes(key)) continue;
+    const listOfObjects = Array.isArray(value) && value.every(isRecordOf);
+    if (listOfObjects) {
+      problems.add('kind_unsupported', key, `parts listed as ${key} are not supported`);
+      return problems.list;
+    }
+    problems.add('unknown_value', key, `${key} has no place here`);
+  }
   if (!isValidId(map.id)) {
     problems.add('bad_id', 'id', 'the id is not 1 to 40 of a-z, 0-9 and -');
   }
@@ -376,10 +412,41 @@ export function manifestProblems(
   problems.text(map, 'author', 100, false);
   problems.text(map, 'description', 500, false);
   problems.text(map, 'license', 100, false);
-  if (!(kind in map)) {
-    problems.add('bad_manifest', kind, `a package of the kind ${kind} needs its ${kind}`);
-  } else {
-    problems.list.push(...parts[kind](map[kind]));
+  const lists = PART_LISTS.filter((list) => taken.includes(list));
+  const none = lists.every((list) => !Array.isArray(map[list]) || map[list].length === 0);
+  if (none && lists.every((list) => map[list] === undefined || Array.isArray(map[list]))) {
+    problems.add('bad_manifest', '', 'the package holds no part');
+    return problems.list;
+  }
+  const ids = new Set<string>();
+  for (const list of lists) {
+    const check = parts[list]!;
+    const items = map[list];
+    if (items === undefined) continue;
+    if (!Array.isArray(items)) {
+      problems.add('bad_manifest', list, `${list} is no list`);
+      continue;
+    }
+    if (items.length > MAX_PARTS) {
+      problems.add('bad_value', list, `${list} lists more than ${MAX_PARTS} parts`);
+    }
+    items.forEach((item, index) => {
+      const at = `${list}[${index}]`;
+      if (!isRecordOf(item)) {
+        problems.add('bad_manifest', at, `${at} is no object`);
+        return;
+      }
+      const { id, name, ...rest } = item;
+      if (!isValidId(id)) {
+        problems.add('bad_id', `${at}.id`, `the id of ${at} is not 1 to 40 of a-z, 0-9 and -`);
+      } else if (ids.has(id)) {
+        problems.add('bad_id', `${at}.id`, `the id of ${at} is given to another part`);
+      } else {
+        ids.add(id);
+      }
+      problems.text({ [`${at}.name`]: name }, `${at}.name`, 60, true);
+      problems.list.push(...check(rest, at));
+    });
   }
   return problems.list;
 }

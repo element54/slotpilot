@@ -76,6 +76,11 @@ import {
   type LayoutFile,
 } from './screenshotLayouts.ts';
 
+/** The id of the package of the part `id` (`club` of `club/layout`). */
+function packageOf(id: string): string {
+  return id.split('/')[0] ?? id;
+}
+
 const handbookDir = join(repoDir, 'docs', 'user', 'src');
 const imagesDir = join(handbookDir, 'images');
 const readmeImagesDir = join(repoDir, 'assets', 'screenshots');
@@ -86,6 +91,9 @@ const designSize = { width: 1280, height: 720 };
 /** The path of the built-in race view `name`: by its id, which its links
  * name it by. Pictures are named after the short name. */
 const viewPath = (name: BuiltinViewName) => `/view/${builtinViewId(name)}`;
+/** The address of the view `id` of a package, `<package>/<part>`: two
+ * parts of the path, each encoded. */
+const packageViewPath = (id: string) => `/view/${id.split('/').map(encodeURIComponent).join('/')}`;
 /** The race views of the handbook's gallery
  * (`race-control/design-<name>-<mode>.png`), each with the rest of its
  * query, but the bracket, which shows a race of its own (`heatsAndBracket`).
@@ -972,8 +980,8 @@ async function racing(browser: Browser, base: string, camera: Camera, seeded: Se
     pad: 12,
     density: 3,
   });
-  const deleted = await api.delete(`/api/extensions/${ownDesign}`);
-  if (!deleted.ok()) fail(`DELETE /api/extensions/${ownDesign}: ${deleted.status()}`);
+  const deleted = await api.delete(`/api/extensions/${packageOf(ownDesign)}`);
+  if (!deleted.ok()) fail(`DELETE /api/extensions/${packageOf(ownDesign)}: ${deleted.status()}`);
   await setPrintLogo(api, false);
   await open(page, '/records');
   await camera.shot(
@@ -1231,7 +1239,7 @@ async function endurance(
     const display = await openDisplay(
       browser,
       base,
-      `/view/${encodeURIComponent(layoutId)}?mode=${mode}`,
+      `${packageViewPath(layoutId)}?mode=${mode}`,
       designSize,
       { colorScheme: mode },
     );
@@ -1240,7 +1248,7 @@ async function endurance(
   const pluginView = await openDisplay(
     browser,
     base,
-    `/view/${encodeURIComponent(examplePlugin)}?mode=dark`,
+    `${packageViewPath(examplePluginId)}?mode=dark`,
     designSize,
   );
   designs.push({ file: 'operations/plugin-board-view.png', display: pluginView });
@@ -1249,7 +1257,7 @@ async function endurance(
     display: await openDisplay(
       browser,
       base,
-      `/view/${encodeURIComponent(pluginLayoutId)}?mode=light`,
+      `${packageViewPath(pluginLayoutId)}?mode=light`,
       designSize,
       { colorScheme: 'light' },
     ),
@@ -1325,7 +1333,7 @@ async function endurance(
   ]) {
     await display.context.close();
   }
-  for (const id of [layoutId, pluginLayoutId, examplePlugin]) {
+  for (const id of [layoutId, pluginLayoutId, examplePlugin].map(packageOf)) {
     const deleted = await api.delete(`/api/extensions/${id}`);
     if (!deleted.ok()) fail(`DELETE /api/extensions/${id}: ${deleted.status()}`);
   }
@@ -2187,11 +2195,10 @@ async function extensionsPage(camera: Camera, api: APIRequestContext, page: Page
     'club-broken/extension.json': JSON.stringify({
       format: 'slotpilot.extension',
       api: 1,
-      kind: 'theme',
       id: 'club-broken',
       name: 'Club (broken)',
       version: '1.0.0',
-      theme: { dark: { accent: 'red' } },
+      themes: [{ id: 'theme', name: 'Club (broken)', dark: { accent: 'red' } }],
     }),
   };
   const folder = join(dataDir, 'extensions');
@@ -2217,7 +2224,7 @@ async function extensionsPage(camera: Camera, api: APIRequestContext, page: Page
     { ...wide, height },
   );
   await themeEditor(camera, api, page, theme.id);
-  for (const id of [theme.id, 'old-stuff', 'club-broken']) {
+  for (const id of [packageOf(theme.id), 'old-stuff', 'club-broken']) {
     const deleted = await api.delete(`/api/extensions/${id}`);
     if (!deleted.ok()) fail(`DELETE /api/extensions/${id}: ${deleted.status()}`);
   }
@@ -2331,11 +2338,18 @@ async function certificateDesigns(
     'winter-cup/extension.json': JSON.stringify({
       format: 'slotpilot.extension',
       api: 1,
-      kind: 'certificate',
       id: 'winter-cup',
       name: 'Winter cup',
       version: '0.9.0',
-      certificate: { page: 'portrait', background: { file: 'images/snow.png' }, fields: [] },
+      certificates: [
+        {
+          id: 'certificate',
+          name: 'Winter cup',
+          page: 'portrait',
+          background: { file: 'images/snow.png' },
+          fields: [],
+        },
+      ],
     }),
   };
   const folder = join(dataDir, 'extensions');
@@ -2375,7 +2389,7 @@ async function certificateDesigns(
     'race-control/certificates-own.png',
     'the certificates of a race in a design of the club’s own, across, chosen beside the built-in ones',
   );
-  for (const each of [id, 'winter-cup']) {
+  for (const each of [packageOf(id), 'winter-cup']) {
     const deleted = await api.delete(`/api/extensions/${each}`);
     if (!deleted.ok()) fail(`DELETE /api/extensions/${each}: ${deleted.status()}`);
   }
@@ -2413,7 +2427,9 @@ async function layoutPages(camera: Camera, api: APIRequestContext, page: Page, d
   const example = await makeLayout(api, 'Club night', exampleLayout, exampleImages);
   const weather = await makeLayout(api, 'Weather wall', missingBlockLayout);
   const off = await call<{ id: string }>(api, 'POST', '/api/layouts', { name: 'Pit wall' });
-  await call(api, 'PUT', `/api/extensions/${off.id}/enabled`, { enabled: false });
+  await call(api, 'PUT', `/api/extensions/${packageOf(off.id)}/parts/layout/enabled`, {
+    enabled: false,
+  });
   const broken = 'big-screen-layout';
   const manifest = join(dataDir, 'extensions', broken, 'extension.json');
   mkdirSync(dirname(manifest), { recursive: true });
@@ -2422,10 +2438,10 @@ async function layoutPages(camera: Camera, api: APIRequestContext, page: Page, d
     JSON.stringify({
       format: 'slotpilot.extension',
       api: 1,
-      kind: 'layout',
       id: broken,
       name: 'Big screen layout',
       version: '0.3.0',
+      layouts: [{ id: 'layout', name: 'Big screen layout' }],
     }),
   );
   const wide = { width: 1600, height: viewport.height };
@@ -2470,7 +2486,7 @@ async function layoutPages(camera: Camera, api: APIRequestContext, page: Page, d
     around: ['.layout-stage'],
     pad: 8,
   });
-  for (const id of [example, weather, off.id, broken]) {
+  for (const id of [example, weather, off.id, broken].map(packageOf)) {
     const deleted = await api.delete(`/api/extensions/${id}`);
     if (!deleted.ok()) fail(`DELETE /api/extensions/${id}: ${deleted.status()}`);
   }
@@ -2479,16 +2495,18 @@ async function layoutPages(camera: Camera, api: APIRequestContext, page: Page, d
 /** The example plugin of the repository, `examples/plugins/board-view`:
  * a lap board as a race view, and a block with the latest race event. */
 const examplePlugin = 'board-view';
+/** Its plugin's id, `<package>/<plugin>`, which is the id of its view. */
+const examplePluginId = `${examplePlugin}/board`;
 const examplePluginDir = join(repoDir, 'examples', 'plugins', examplePlugin);
 /** The club's name the example shows, its plugin's setting. */
 const exampleClub = 'Northside Slot Club';
 
-/** Copies the example plugin into the data folder by hand, switches it on
- * and gives it the club's name. */
+/** Copies the example plugin into the data folder by hand, approves its
+ * plugins and gives it the club's name. */
 async function installExamplePlugin(api: APIRequestContext, dataDir: string) {
   cpSync(examplePluginDir, join(dataDir, 'extensions', examplePlugin), { recursive: true });
-  await call(api, 'PUT', `/api/extensions/${examplePlugin}/enabled`, { enabled: true });
-  await call(api, 'PUT', `/api/plugins/${examplePlugin}/settings`, { club: exampleClub });
+  await call(api, 'PUT', `/api/extensions/${examplePlugin}/approval`, { approved: true });
+  await call(api, 'PUT', `/api/plugins/${examplePluginId}/settings`, { club: exampleClub });
 }
 
 /** The package `id` as a ZIP file, as one uploads it: its files (by path,
@@ -2520,17 +2538,22 @@ async function packageZip(
 /** A plugin of a club with a mistake: its view looks for a lane the track
  * does not have and fails when it is shown, which its log tells. */
 const buggyPlugin = 'pit-timer';
+/** Its plugin's id, the id of its view too. */
+const buggyPluginId = `${buggyPlugin}/timer`;
 const buggyPluginFiles = {
   'extension.json': JSON.stringify({
     format: 'slotpilot.extension',
     api: 1,
-    kind: 'plugin',
     id: buggyPlugin,
     name: 'Pit timer',
     version: '0.2.0',
-    plugin: {
-      views: [{ title: 'Pit timer', module: 'web/timer.js', lanes: true }],
-    },
+    plugins: [
+      {
+        id: 'timer',
+        name: 'Pit timer',
+        views: [{ title: 'Pit timer', module: 'web/timer.js', lanes: true }],
+      },
+    ],
   }),
   'web/timer.js': `// The pit timer: the laps of lane 8, large.
 export function mount(target, view) {
@@ -2552,16 +2575,16 @@ export function mount(target, view) {
 `,
 };
 
-/** A plugin copied in by hand without its part `plugin`, which the
- * Plugins tab lists with its problem. */
+/** A plugin copied in by hand that brings neither a view nor a block,
+ * which the Plugins tab lists with its problem. */
 const brokenPlugin = 'lap-board';
 const brokenPluginManifest = JSON.stringify({
   format: 'slotpilot.extension',
   api: 1,
-  kind: 'plugin',
   id: brokenPlugin,
   name: 'Lap board',
   version: '0.3.0',
+  plugins: [{ id: 'board', name: 'Lap board' }],
 });
 
 /** The plugins tab of the Extensions page as a club might see it: the
@@ -2579,17 +2602,17 @@ async function pluginPages(camera: Camera, api: APIRequestContext, page: Page, d
     headers: { 'content-type': 'application/zip' },
   });
   if (!uploaded.ok()) fail(`POST /api/extensions: ${uploaded.status()}`);
-  await call(api, 'PUT', `/api/extensions/${buggyPlugin}/enabled`, { enabled: true });
-  await open(page, `/view/${encodeURIComponent(buggyPlugin)}`);
+  await call(api, 'PUT', `/api/extensions/${buggyPlugin}/approval`, { approved: true });
+  await open(page, packageViewPath(buggyPluginId));
   const end = Date.now() + 15_000;
   for (;;) {
     const log = await call<{ entries: { level: string }[] }>(
       api,
       'GET',
-      `/api/plugins/${buggyPlugin}/log`,
+      `/api/plugins/${buggyPluginId}/log`,
     );
     if (log.entries.some((entry) => entry.level === 'error')) break;
-    if (Date.now() > end) fail(`No error in the log of ${buggyPlugin}.`);
+    if (Date.now() > end) fail(`No error in the log of ${buggyPluginId}.`);
     await sleep(250);
   }
   const manifest = join(dataDir, 'extensions', brokenPlugin, 'extension.json');

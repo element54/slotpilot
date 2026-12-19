@@ -280,12 +280,16 @@ export interface ChooserGroup {
   entries: readonly ViewEntry[];
 }
 
-/** The entry of the layout of a package: named by the package, in the
- * group `own`, with what its blocks let it do (`layoutCapabilities`);
- * `null` for one whose id is reserved for what is built in, or whose
- * layout this UI cannot read. */
+/** Whether the view `id` of a package (`<package>/<part>…`) belongs to a
+ * package whose id is reserved for what is built in. */
+const ofReservedPackage = (id: string): boolean => isReservedId(id.split('/')[0] ?? id);
+
+/** The entry of the layout of a package (its id `<package>/<part>`):
+ * named by the layout, in the group `own`, with what its blocks let it do
+ * (`layoutCapabilities`); `null` for one of a package whose id is
+ * reserved for what is built in, or whose layout this UI cannot read. */
 function layoutEntry(detail: LayoutDetail): ViewEntry | null {
-  return isReservedId(detail.id) ? null : entryOfLayout(detail.id, detail);
+  return ofReservedPackage(detail.id) ? null : entryOfLayout(detail.id, detail);
 }
 
 /** The entry of the layout editor's draft (`detail`, as `previewDetail`
@@ -342,7 +346,7 @@ function pluginOf(plugin: PackagePlugin): ViewPlugin {
 function pluginViewEntries(plugin: PackagePlugin, given: ViewPlugin): ViewEntry[] {
   return plugin.views.flatMap((view): ViewEntry[] => {
     const settings = view.settings as unknown as FormDescription;
-    if (isReservedId(view.id) || !settingsFit(settings)) return [];
+    if (ofReservedPackage(view.id) || !settingsFit(settings)) return [];
     const title: Label = { text: view.title };
     return [
       {

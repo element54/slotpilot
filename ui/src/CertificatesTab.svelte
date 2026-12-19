@@ -24,6 +24,7 @@
   import {
     certificateDeleteConsequence,
     certificateDesignName,
+    packageOf,
     previewDesign,
     problemText,
   } from './lib/extensions';
@@ -138,7 +139,7 @@
   async function remove(design: CertificateDesignSummary) {
     const consequence = certificateDeleteConsequence(t, design.id, chosen);
     if (!(await confirmDelete(t, design.name, consequence))) return;
-    if (await change(() => api.deleteExtension(design.id))) {
+    if (await change(() => api.deleteExtension(packageOf(design.id)))) {
       notify(t('certificate_designs.deleted', { name: design.name }));
     }
   }
@@ -195,11 +196,13 @@
       {:else}
         <div class="row-actions nowrap">
           {#if !design.problem}
-            <IconButton
-              icon={Pencil}
-              label={t('certificate_designs.edit')}
-              onclick={() => onopen({ kind: 'edit', id: design.id })}
-            />
+            {#if design.own}
+              <IconButton
+                icon={Pencil}
+                label={t('certificate_designs.edit')}
+                onclick={() => onopen({ kind: 'edit', id: design.id })}
+              />
+            {/if}
             <IconButton
               icon={Copy}
               label={t('certificate_designs.copy')}
@@ -209,7 +212,7 @@
           <IconButton
             icon={Download}
             label={t('certificate_designs.export')}
-            onclick={() => onexport(design.id)}
+            onclick={() => onexport(packageOf(design.id))}
           />
           <DeleteButton
             label={t('certificate_designs.delete')}

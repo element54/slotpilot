@@ -1,12 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "SlotPilot extension package manifest, extension interface 1",
-  "description": "extension.json at the top of an extension package: what the package is and what it carries: for a theme what it sets, for a layout its race view, for a certificate design its page, for a plugin its views, blocks and settings. api is the version of the extension interface (package format, public design values and the interface of views and blocks) the package was made for; a SlotPilot loads packages up to its own and brings older ones up to date, and a plugin only for its own version, as code cannot be brought up to date. Additions to the interface do not raise it. Paths name files in the package: parts of A-Z, a-z, 0-9, ., _ and -, none starting with a dot, at most 4 parts and 120 characters, extensions in lower case. Which files a package may hold, and how large, is described on the handbook's page Theme format (https://element54.github.io/slotpilot/dev/reference/theme-format.html), for plugins on Plugin format (https://element54.github.io/slotpilot/dev/reference/plugin-format.html), and in docs/development/extensions.md.",
+  "description": "extension.json at the top of an extension package: what the package is and the parts it holds, listed by kind, any mix and at least one: themes (what each sets), layouts (a race view each), certificates (a certificate design each) and plugins (views, blocks and settings of each). Each part has an id, unique within the package across all lists (only the parser checks that), and a name; everywhere else a part is known as <package id>/<part id>. api is the version of the extension interface (package format, public design values and the interface of views and blocks) the package was made for; a SlotPilot loads packages up to its own and brings older ones up to date, and a package with a plugin only for its own version, as code cannot be brought up to date. Additions to the interface do not raise it. Paths name files in the package: parts of A-Z, a-z, 0-9, ., _ and -, none starting with a dot, at most 4 parts and 120 characters, extensions in lower case. Which files a package may hold, and how large, is described on the handbook's page Theme format (https://element54.github.io/slotpilot/dev/reference/theme-format.html), for plugins on Plugin format (https://element54.github.io/slotpilot/dev/reference/plugin-format.html), and in docs/development/extensions.md.",
   "type": "object",
   "required": [
     "format",
     "api",
-    "kind",
     "id",
     "name",
     "version"
@@ -16,16 +15,8 @@
       "const": "slotpilot.extension"
     },
     "api": {
-      "description": "The version of the extension interface the package was made for; a plugin loads only for the version it was made for.",
+      "description": "The version of the extension interface the package was made for; a package with a plugin loads only for the version it was made for.",
       "const": 1
-    },
-    "kind": {
-      "enum": [
-        "theme",
-        "layout",
-        "plugin",
-        "certificate"
-      ]
     },
     "id": {
       "description": "Equal to the name of the package's folder. In the data folder, standard, new, copy, light, dark, the names of the built-in race views and ids starting with slotpilot- are reserved.",
@@ -57,139 +48,110 @@
       "type": "string",
       "maxLength": 100
     },
-    "theme": {
-      "$ref": "#/$defs/theme"
+    "themes": {
+      "description": "The themes of the package.",
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "$ref": "#/$defs/theme"
+      }
     },
-    "layout": {
-      "$ref": "#/$defs/layout"
+    "layouts": {
+      "description": "The layouts of race views of the package.",
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "$ref": "#/$defs/layout"
+      }
     },
-    "certificate": {
-      "$ref": "#/$defs/certificate"
+    "certificates": {
+      "description": "The certificate designs of the package.",
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "$ref": "#/$defs/certificate"
+      }
     },
-    "plugin": {
-      "$ref": "#/$defs/plugin"
+    "plugins": {
+      "description": "The plugins of the package.",
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "$ref": "#/$defs/plugin"
+      }
     }
   },
-  "allOf": [
+  "additionalProperties": false,
+  "anyOf": [
     {
-      "if": {
-        "properties": {
-          "kind": {
-            "const": "theme"
-          }
-        }
-      },
-      "then": {
-        "required": [
-          "theme"
-        ],
-        "propertyNames": {
-          "enum": [
-            "format",
-            "api",
-            "kind",
-            "id",
-            "name",
-            "version",
-            "author",
-            "description",
-            "license",
-            "theme"
-          ]
+      "required": [
+        "themes"
+      ],
+      "properties": {
+        "themes": {
+          "minItems": 1
         }
       }
     },
     {
-      "if": {
-        "properties": {
-          "kind": {
-            "const": "layout"
-          }
-        }
-      },
-      "then": {
-        "required": [
-          "layout"
-        ],
-        "propertyNames": {
-          "enum": [
-            "format",
-            "api",
-            "kind",
-            "id",
-            "name",
-            "version",
-            "author",
-            "description",
-            "license",
-            "layout"
-          ]
+      "required": [
+        "layouts"
+      ],
+      "properties": {
+        "layouts": {
+          "minItems": 1
         }
       }
     },
     {
-      "if": {
-        "properties": {
-          "kind": {
-            "const": "plugin"
-          }
-        }
-      },
-      "then": {
-        "required": [
-          "plugin"
-        ],
-        "propertyNames": {
-          "enum": [
-            "format",
-            "api",
-            "kind",
-            "id",
-            "name",
-            "version",
-            "author",
-            "description",
-            "license",
-            "plugin"
-          ]
+      "required": [
+        "certificates"
+      ],
+      "properties": {
+        "certificates": {
+          "minItems": 1
         }
       }
     },
     {
-      "if": {
-        "properties": {
-          "kind": {
-            "const": "certificate"
-          }
-        }
-      },
-      "then": {
-        "required": [
-          "certificate"
-        ],
-        "propertyNames": {
-          "enum": [
-            "format",
-            "api",
-            "kind",
-            "id",
-            "name",
-            "version",
-            "author",
-            "description",
-            "license",
-            "certificate"
-          ]
+      "required": [
+        "plugins"
+      ],
+      "properties": {
+        "plugins": {
+          "minItems": 1
         }
       }
     }
   ],
   "$defs": {
+    "part_id": {
+      "description": "The part's id within the package, of the form of a package's id; given once in the package, across all its lists. Elsewhere the part is known as <package id>/<part id>.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
+    },
+    "part_name": {
+      "description": "Shown in lists; not empty.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60,
+      "pattern": "\\S"
+    },
     "theme": {
       "description": "What a theme sets; everything left out comes from the standard (the base values of schemas/slotpilot.design-values.json). Each value is a public design value of schemas/slotpilot.design-values.json.",
       "type": "object",
       "additionalProperties": false,
+      "required": [
+        "id",
+        "name"
+      ],
       "properties": {
+        "id": {
+          "$ref": "#/$defs/part_id"
+        },
+        "name": {
+          "$ref": "#/$defs/part_name"
+        },
         "light": {
           "$ref": "#/$defs/colors"
         },
@@ -489,9 +451,17 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
+        "id",
+        "name",
         "variants"
       ],
       "properties": {
+        "id": {
+          "$ref": "#/$defs/part_id"
+        },
+        "name": {
+          "$ref": "#/$defs/part_name"
+        },
         "variants": {
           "description": "wide is drawn on screens at least as wide as high (made for 1600 × 900 design pixels), tall on higher ones (900 × 1600) and phone on higher ones under 600 pixels wide (390 × 844); a variant left out falls back to tall, then wide.",
           "type": "object",
@@ -594,9 +564,9 @@
       ],
       "properties": {
         "block": {
-          "description": "A block built in (clock, standings, lane-cards …) or one of a plugin, <package id>.<name>.",
+          "description": "A block built in (clock, standings, lane-cards …) or one of a plugin, <package id>/<plugin id>.<name>.",
           "type": "string",
-          "pattern": "^([a-z][a-z0-9-]{0,39}|[a-z0-9][a-z0-9-]{0,39}\\.[a-z0-9][a-z0-9-]{0,39})$"
+          "pattern": "^([a-z][a-z0-9-]{0,39}|[a-z0-9][a-z0-9-]{0,39}/[a-z0-9][a-z0-9-]{0,39}\\.[a-z0-9][a-z0-9-]{0,39})$"
         },
         "x": {
           "type": "integer",
@@ -671,10 +641,18 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
+        "id",
+        "name",
         "page",
         "fields"
       ],
       "properties": {
+        "id": {
+          "$ref": "#/$defs/part_id"
+        },
+        "name": {
+          "$ref": "#/$defs/part_name"
+        },
         "page": {
           "description": "portrait: 210 × 297 mm; landscape: 297 × 210 mm.",
           "enum": [
@@ -1601,7 +1579,7 @@
       ]
     },
     "plugin_view": {
-      "description": "A race view of the plugin, in the chooser beside those built in. Its id is the package's id, or the package's id and its name (lap-board.split); at most one view has no name (only the parser checks that names are not given twice).",
+      "description": "A race view of the plugin, in the chooser beside those built in. Its id is the plugin's, <package id>/<plugin id>, or that and its name (lap-board/board.split); at most one view has no name (only the parser checks that names are not given twice).",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -1641,7 +1619,7 @@
       }
     },
     "plugin_block": {
-      "description": "A block of the plugin, which layouts place as <package id>.<name>. Only the parser checks that names are not given twice and that the preferred size is not smaller than the min.",
+      "description": "A block of the plugin, which layouts place as <package id>/<plugin id>.<name>. Only the parser checks that names are not given twice and that the preferred size is not smaller than the min.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -1724,7 +1702,17 @@
       "description": "What a plugin brings: race views and blocks of its own, JavaScript modules of the package that the browser loads, and settings of its own; at least one view or block. A later version adds code in the service (service), race formats (format), HTTP requests (http), secret settings and rights beyond read; this version refuses a plugin that asks for any of them (feature_missing), as it does one that asks for a feature it does not have.",
       "type": "object",
       "additionalProperties": false,
+      "required": [
+        "id",
+        "name"
+      ],
       "properties": {
+        "id": {
+          "$ref": "#/$defs/part_id"
+        },
+        "name": {
+          "$ref": "#/$defs/part_name"
+        },
         "role": {
           "description": "The rights it needs: read, what anyone sees without a login. race_control and admin are for a later version.",
           "enum": [

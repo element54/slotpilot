@@ -1,22 +1,19 @@
 {
   "format": "slotpilot.extension",
   "api": 1,
-  "kind": "plugin",
   "id": "wind",
   "name": "Wind",
   "version": "0.1.0",
-  "plugin": {
-    "blocks": [
-      {
-        "name": "gauge",
-        "title": "Wind",
-        "module": "wind.js"
-      }
-    ],
-    "format": {
-      "title": {
-        "en": "Points race"
+  "plugins": [
+    {
+      "id": "plugin",
+      "name": "Wind",
+      "blocks": [
+        { "name": "gauge", "title": "Wind", "module": "wind.js" }
+      ],
+      "format": {
+        "title": { "en": "Points race" }
       }
     }
-  }
+  ]
 }

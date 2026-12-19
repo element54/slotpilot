@@ -6,7 +6,7 @@ const MINIMAL: &str = include_str!("../../../../schemas/examples/extension.v1.pl
 
 fn plugin_of(manifest: &str) -> Value {
     let manifest: Value = serde_json::from_str(manifest).unwrap();
-    manifest["plugin"].clone()
+    crate::extensions::first_part(&manifest, crate::extensions::Kind::Plugin).unwrap()
 }
 
 /// `base` with the value at the JSON pointer `path` set, or removed for
@@ -381,16 +381,15 @@ fn the_files_a_plugin_may_hold_are_told_by_their_extension() {
             Some(FileKind::Sound(crate::melodies::AudioType::Wav)),
         ),
         ("tracks.json", Some(FileKind::Data)),
-        ("logo.png", file_kind_in(Kind::Theme, "logo.png")),
+        ("logo.png", file_kind_in(false, "logo.png")),
         ("board.ts", None),
         ("board.html", None),
         ("board.JS", None),
     ] {
-        assert_eq!(file_kind_in(Kind::Plugin, path), kind, "{path}");
+        assert_eq!(file_kind_in(true, path), kind, "{path}");
     }
-    for other in [Kind::Theme, Kind::Layout, Kind::Certificate] {
-        for path in ["a.js", "a.mjs", "a.css", "a.ogg", "a.json"] {
-            assert_eq!(file_kind_in(other, path), None, "{other:?} {path}");
-        }
+    // A package without a plugin holds none of them.
+    for path in ["a.js", "a.mjs", "a.css", "a.ogg", "a.json"] {
+        assert_eq!(file_kind_in(false, path), None, "{path}");
     }
 }

@@ -46,7 +46,7 @@ import Timer from '@lucide/svelte/icons/timer';
 import Type from '@lucide/svelte/icons/type';
 import Watch from '@lucide/svelte/icons/watch';
 import Zap from '@lucide/svelte/icons/zap';
-import { isValidId } from '../appearance/validate';
+import { isPartId } from '../appearance/validate';
 import { bestLapsSettings } from '../blocks/bestLaps';
 import { bestNoticeSettings } from '../blocks/bestNotice';
 import { clockSettings } from '../blocks/clock';
@@ -119,7 +119,7 @@ export type BlockCommandKind = 'none' | 'chaos' | 'race_control';
 /** The form of the type of a block built in. */
 export const BUILTIN_BLOCK_TYPE = /^[a-z][a-z0-9-]{0,39}$/;
 
-/** The form of the name of a plugin's block, after its package's id. */
+/** The form of the name of a plugin's block, after its plugin's id. */
 export const PLUGIN_BLOCK_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 /** Whether `type` is of the form of a block built in: a plain name of
@@ -128,15 +128,16 @@ export function isBuiltinBlockType(type: string): boolean {
   return BUILTIN_BLOCK_TYPE.test(type);
 }
 
-/** The package and the name of a plugin's block type
- * (`<package-id>.<name>`), the id of the form of a package's id (which may
- * start with a digit); `null` for a type of another form. */
+/** The plugin and the name of a plugin's block type
+ * (`<package>/<plugin>.<name>`), the plugin's id of the form of a part's
+ * id (each part of which may start with a digit); `null` for a type of
+ * another form. */
 export function pluginBlockType(type: string): { plugin: string; name: string } | null {
   const dot = type.indexOf('.');
   if (dot < 0) return null;
   const plugin = type.slice(0, dot);
   const name = type.slice(dot + 1);
-  return isValidId(plugin) && PLUGIN_BLOCK_NAME.test(name) ? { plugin, name } : null;
+  return isPartId(plugin) && PLUGIN_BLOCK_NAME.test(name) ? { plugin, name } : null;
 }
 
 /** Whether `type` is of the form of a block's type, built in or of a

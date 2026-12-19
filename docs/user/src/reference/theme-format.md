@@ -1,6 +1,6 @@
 # Theme format
 
-A theme is an extension package: a folder with a manifest, `extension.json`, and the fonts and images it names. This page describes what the manifest may hold, so that you can write a theme by hand or check one you were given. How to put a theme on your installation is on [Themes and extensions](../operations/themes-and-extensions.md).
+A theme is a part of an extension package: a folder with a manifest, `extension.json`, and the fonts and images it names. One package may hold several themes, and layouts, certificate designs and plugins beside them. This page describes the manifest of every package and what a theme may hold, so that you can write a theme by hand or check one you were given. How to put a theme on your installation is on [Themes and extensions](../operations/themes-and-extensions.md).
 
 ## The folder
 
@@ -16,8 +16,8 @@ club-colours/
     └── track.jpg
 ```
 
-- The folder's name is the theme's `id`.
-- Besides `extension.json` a theme may hold fonts (`.woff2`, `.woff`, `.ttf`, `.otf`), images (`.png`, `.jpg`, `.jpeg`, `.webp`, `.svg`) and texts (`LICENSE…`, `.txt`, `.md`), with extensions in lower case. Any other file, such as `.js`, `.html` or `.css`, keeps the whole theme from loading.
+- The folder's name is the package's `id`.
+- Besides `extension.json` a package may hold fonts (`.woff2`, `.woff`, `.ttf`, `.otf`), images (`.png`, `.jpg`, `.jpeg`, `.webp`, `.svg`) and texts (`LICENSE…`, `.txt`, `.md`), with extensions in lower case; a package with a plugin also its code and what goes with it ([Plugin format](plugin-format.md#the-folder)). Any other file, such as `.js`, `.html` or `.css` in a package without a plugin, keeps the whole package from loading.
 - Names of files and folders use only `A-Z a-z 0-9 . _ -` and do not start with a dot; a path has at most 4 parts and 120 characters.
 - A font may have at most 5 MiB, an image 10 MiB and 8192 pixels a side, a text 1 MiB; all files together 50 MiB, at most 200 of them.
 
@@ -27,14 +27,15 @@ club-colours/
 {
   "format": "slotpilot.extension",
   "api": 1,
-  "kind": "theme",
   "id": "club-colours",
   "name": "Club colours",
   "version": "1.0.0",
   "author": "The club",
   "description": "The club's colours, its own font and logo.",
   "license": "CC-BY-4.0",
-  "theme": {
+  "themes": [{
+    "id": "day",
+    "name": "Club colours",
     "light": { "accent": "#0ea5e9" },
     "dark": { "bg": "#05070a", "accent": "#38bdf8", "leader": "#facc15" },
     "fonts": {
@@ -44,23 +45,30 @@ club-colours/
     },
     "logo": { "light": "images/logo.svg", "dark": "images/logo-white.svg" },
     "background": { "dark": "images/track.jpg", "fit": "cover" }
-  }
+  }]
 }
 ```
 
 | Field | What it holds |
 |---|---|
 | `format` | always `slotpilot.extension` |
-| `api` | the version of the format, `1`; a theme for a newer version does not load |
-| `kind` | `theme` |
-| `id` | 1 to 40 of `a-z 0-9 -`, not starting with `-`, equal to the folder's name. Not `standard`, `new`, `copy`, `light`, `dark`, the old name of a race view (`tv`, `tower`, `cockpit`, `columns`, `phone`, `sport`, `chrono`, `vintage`, `bracket`, `chaos`), nor starting with `slotpilot-` |
-| `name` | 1 to 60 characters, shown in lists |
+| `api` | the version of the format, `1`; a package for a newer version does not load |
+| `id` | the package's id: 1 to 40 of `a-z 0-9 -`, not starting with `-`, equal to the folder's name. Not `standard`, `new`, `copy`, `light`, `dark`, the old name of a race view (`tv`, `tower`, `cockpit`, `columns`, `phone`, `sport`, `chrono`, `vintage`, `bracket`, `chaos`), nor starting with `slotpilot-` |
+| `name` | 1 to 60 characters, the package's name in the list of packages |
 | `version` | up to 40 of `A-Z a-z 0-9 . + -`, starting with a letter or digit, e.g. `1.0.0` |
 | `author`, `license` | optional texts, up to 100 characters each |
 | `description` | an optional text, up to 500 characters |
-| `theme` | what the theme sets (below) |
+| `themes` | the themes of the package (below) |
+| `layouts`, `certificates`, `plugins` | its layouts ([Layout format](layout-format.md)), certificate designs ([Certificate format](certificate-format.md)) and plugins ([Plugin format](plugin-format.md)) |
 
-Nothing else may stand in the manifest or in `theme`. What a theme leaves out comes from the standard look, so the smallest theme is `"theme": {}`.
+A package lists at least one part, in any of the four lists, up to 20 in each. Each part has:
+
+- `id`: 1 to 40 of `a-z 0-9 -`, not starting with `-`, given once in the package, across all its lists. Everywhere else, in the lists of SlotPilot, in links and in the API, the part is known as `<package id>/<part id>`: the theme above is `club-colours/day`.
+- `name`: 1 to 60 characters, shown in lists.
+
+Nothing else may stand in the manifest or in a theme. What a theme leaves out comes from the standard look, so the smallest theme is `{ "id": "plain", "name": "Plain" }`.
+
+A theme made with the theme editor is a package of its own with that one theme, its id `theme` (`club-colours/theme`); a package you upload can hold as many as you like.
 
 The machine-readable description is the JSON schema [`slotpilot.extension.v1.schema.json`](https://github.com/element54/slotpilot/blob/main/schemas/slotpilot.extension.v1.schema.json), with examples beside it.
 
@@ -159,4 +167,4 @@ If only one colour scheme has an image, it is shown in both. Images are paths in
 
 ## Checks
 
-SlotPilot checks a theme whenever it reads it. A theme that breaks a rule is not loaded, and the area that chose it shows the standard look. The reason is one of those listed for [`extension_invalid`](errors.md#extension_invalid), such as `bad_color` for a colour not in hex or `unknown_value` for a name that is no design value.
+SlotPilot checks a package whenever it reads it. A package that breaks a rule is not loaded, with all its parts, and an area that chose one of its themes shows the standard look. The field of a problem names the place in the manifest, such as `themes[0].dark.accent`. The reason is one of those listed for [`extension_invalid`](errors.md#extension_invalid), such as `bad_color` for a colour not in hex or `unknown_value` for a name that is no design value.

@@ -284,6 +284,7 @@ export function previewLayout(value: unknown, origin: string): LayoutDetail | nu
     name,
     version: typeof value.version === 'string' ? value.version : '',
     enabled: true,
+    own: true,
     layout: layout as unknown as LayoutDetail['layout'],
     files: { ...(files as Record<string, string>) },
   };

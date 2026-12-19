@@ -19,6 +19,7 @@ import {
   GENERIC_FAMILIES,
   isColor,
   isKnownFamily,
+  isPartId,
   isValidId,
   isWeight,
 } from '../appearance/validate';
@@ -129,10 +130,12 @@ export function fieldImage(
 }
 
 /** The name the design's own font at `index` is declared under, so it
- * mixes with no font of the same name of a theme or another design. A
- * draft without an id yet is `draft`. */
+ * mixes with no font of the same name of a theme or another design: the
+ * design's id (`<package>/<part>`) with `_` for the `/`, which no id has.
+ * A draft without an id yet is `draft`. */
 export function ownFamilyName(id: string, index: number): string {
-  return `slotpilot-certificate-${isValidId(id) ? id : 'draft'}-${index}`;
+  const name = isPartId(id) ? id.replace('/', '_') : isValidId(id) ? id : 'draft';
+  return `slotpilot-certificate-${name}-${index}`;
 }
 
 /** The index of the design's own font named `family`, -1 for none. */

@@ -34,7 +34,9 @@ describe('the layouts of the screenshots', () => {
     expect(typesOf(pluginBlockLayout).filter((type) => blockEntry(type) === null)).toEqual([
       examplePluginBlock,
     ]);
-    const blocks = examplePlugin.plugin.blocks.map((block) => `${examplePlugin.id}.${block.name}`);
+    const blocks = examplePlugin.plugins.flatMap((plugin) =>
+      plugin.blocks.map((block) => `${examplePlugin.id}/${plugin.id}.${block.name}`),
+    );
     expect(blocks).toContain(examplePluginBlock);
   });
 

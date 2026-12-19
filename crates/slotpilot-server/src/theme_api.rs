@@ -5,16 +5,19 @@
 //! them) and of the interface (every other page), each as the UI applies
 //! it ([`ThemeDto`]), with the choice as stored and the revision of the
 //! look, which the status carries too. `GET /api/themes` lists the
-//! themes, `GET /api/themes/{id}` gives one (a display's own theme of a
-//! preset or link). `PUT /api/settings/appearance` chooses.
+//! themes, `GET /api/themes/{package}/{part}` gives one of a package
+//! (a display's own theme of a preset or link), `GET /api/themes/{package}`
+//! the standard or a built-in one by its short id.
+//! `PUT /api/settings/appearance` chooses.
 //!
 //! Administrators make themes (`POST /api/themes`, from a name, maybe as
-//! a copy of another) and change them: the name and values with
-//! `PUT /api/themes/{id}`, a file at a time with
-//! `PUT|DELETE /api/themes/{id}/files/{slot}`. Each change raises the
-//! revision of the look; the standard and the built-in themes are refused
-//! (`builtin_theme`), values against the rules too (`theme_invalid` with
-//! the `field`).
+//! a copy of another; a package of its own) and change those
+//! (`PUT /api/themes/{package}/{part}`, a file at a time with
+//! `PUT|DELETE /api/themes/{package}/{part}/files/{slot}`). Each change
+//! raises the revision of the look; the standard and the built-in themes
+//! are refused (`builtin_theme`), a theme of an uploaded package too
+//! (`extension_read_only`), values against the rules as well
+//! (`theme_invalid` with the `field`).
 //!
 //! A theme's files are given as addresses of
 //! `GET /api/extensions/{id}/files/{*path}` (`extension_api.rs`) with the
@@ -35,7 +38,7 @@ use slotpilot_store::extensions::{MAX_FONT_BYTES, MAX_IMAGE_BYTES};
 use slotpilot_store::theme::{Fit, FontStyle, Images, Weight};
 use slotpilot_store::{
     Appearance, CheckedPackage, ExtensionError, FontChange, FontFileChange, FontUpload, Role,
-    STANDARD_THEME, ThemeChange, ThemeEntry, ThemeSlot,
+    STANDARD_THEME, ThemeChange, ThemeEntry, ThemeSlot, part_id,
 };
 use utoipa::ToSchema;
 use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
@@ -67,6 +70,7 @@ pub(crate) fn routes() -> OpenApiRouter<ThemeState> {
     OpenApiRouter::new()
         .routes(routes!(appearance))
         .routes(routes!(list, create))
+        .routes(routes!(builtin_theme))
         .routes(routes!(theme, update))
         .routes(routes!(choose))
         // Room for the largest image; a larger font is refused below.
@@ -193,8 +197,8 @@ pub enum ThemeFitDto {
     Tile,
 }
 
-/// Where the file `path` of the package `id` is served, with the start of
-/// the hash of its content.
+/// Where the file `path` of the package `id` (not a part's) is served,
+/// with the start of the hash of its content.
 pub(crate) fn file_url(id: &str, path: &str, checked: &CheckedPackage) -> String {
     let hash = checked
         .files
@@ -244,10 +248,10 @@ pub fn theme_dto(entry: &ThemeEntry) -> Option<ThemeDto> {
     let Some(checked) = &entry.checked else {
         return Some(dto);
     };
-    let Some(theme) = &checked.manifest.theme else {
+    let Some(theme) = entry.theme() else {
         return Some(dto);
     };
-    let id = entry.id.as_str();
+    let id = entry.package.as_str();
     dto.light = theme.light.clone();
     dto.dark = theme.dark.clone();
     dto.fonts = theme
@@ -389,14 +393,19 @@ async fn appearance(State(state): State<ThemeState>) -> ApiResult<Json<Appearanc
 #[derive(Debug, Serialize, ToSchema)]
 #[schema(as = ThemeSummary)]
 struct ThemeSummaryDto {
+    /// `standard`, a built-in theme's id, or `<package>/<part>`.
     id: String,
-    /// The name its manifest gives (`Standard` for the standard, the
-    /// folder's name if the manifest cannot say it).
+    /// The name its manifest gives (`Standard` for the standard, its id
+    /// within the package if the manifest cannot say it).
     name: String,
+    /// Its package's version.
     #[schema(required = true)]
     version: Option<String>,
     /// The standard or built into SlotPilot: neither changed nor deleted.
     builtin: bool,
+    /// Of a package made with the editor, so it can be changed; a theme of
+    /// an uploaded package can only be copied.
+    own: bool,
     /// Why it cannot be used; missing for one that can.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false, nullable = false)]
@@ -406,8 +415,9 @@ struct ThemeSummaryDto {
 /// List the themes
 ///
 /// The themes to choose from: the standard (`standard`) first, then those
-/// built into SlotPilot and those uploaded, each sorted by id; one
-/// uploaded with a problem is listed with it and cannot be chosen.
+/// built into SlotPilot, then those of the packages in the data folder
+/// (`<package>/<part>`); one of a package with a problem is listed with it
+/// and cannot be chosen.
 ///
 /// Role: none.
 #[utoipa::path(
@@ -421,10 +431,17 @@ struct ThemeSummaryDto {
 async fn list(State(state): State<ThemeState>) -> ApiResult<Json<Vec<ThemeSummaryDto>>> {
     blocking(&state, |state| {
         let themes = state.app.extensions().themes().map_err(internal)?;
+        let states = state
+            .app
+            .roster()
+            .db()
+            .extension_states()
+            .map_err(internal)?;
         Ok(Json(
             themes
                 .into_iter()
                 .map(|theme| ThemeSummaryDto {
+                    own: !theme.builtin && states.package(&theme.package).own,
                     id: theme.id,
                     name: theme.name,
                     version: theme.version,
@@ -437,19 +454,58 @@ async fn list(State(state): State<ThemeState>) -> ApiResult<Json<Vec<ThemeSummar
     .await
 }
 
-/// A theme
+/// A theme built in
 ///
-/// What the theme sets, with the addresses of its files, as the UI
-/// applies it; the standard (`standard`) sets nothing.
+/// The standard (`standard`), which sets nothing, or a theme built into
+/// SlotPilot by its id (`slotpilot-neon`), with the addresses of its
+/// files, as the UI applies it. A theme of a package is
+/// `GET /api/themes/{package}/{part}`.
 ///
 /// Role: none.
 #[utoipa::path(
     get,
-    path = "/api/themes/{id}",
+    path = "/api/themes/{package}",
+    tag = "themes",
+    operation_id = "getBuiltinTheme",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("package" = String, Path, description = "The theme's id: `standard` or one built \
+                                                     in")),
+    responses(
+        (status = OK, description = "The theme", body = ThemeDto),
+        (status = NOT_FOUND, description = "No such theme built in (`unknown_theme`)"),
+        (status = CONFLICT, description = "The theme has a problem (`theme_unusable`, with \
+                                           `reason`)"),
+    )
+)]
+async fn builtin_theme(
+    State(state): State<ThemeState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<ThemeDto>> {
+    blocking(&state, move |state| {
+        if id != STANDARD_THEME && !slotpilot_store::builtin_themes::is_builtin(&id) {
+            return Err(ApiError::Code(ErrorCode::UnknownTheme));
+        }
+        usable_theme(state, &id).map(Json)
+    })
+    .await
+}
+
+/// A theme
+///
+/// What a theme of a package sets, with the addresses of its files, as the
+/// UI applies it.
+///
+/// Role: none.
+#[utoipa::path(
+    get,
+    path = "/api/themes/{package}/{part}",
     tag = "themes",
     operation_id = "getTheme",
     extensions(("x-stability" = json!("experimental"))),
-    params(("id" = String, Path, description = "The theme's id")),
+    params(
+        ("package" = String, Path, description = "The id of the theme's package"),
+        ("part" = String, Path, description = "The theme's id within its package"),
+    ),
     responses(
         (status = OK, description = "The theme", body = ThemeDto),
         (status = NOT_FOUND, description = "No such theme (`unknown_theme`)"),
@@ -459,9 +515,12 @@ async fn list(State(state): State<ThemeState>) -> ApiResult<Json<Vec<ThemeSummar
 )]
 async fn theme(
     State(state): State<ThemeState>,
-    Path(id): Path<String>,
+    Path((package, part)): Path<(String, String)>,
 ) -> ApiResult<Json<ThemeDto>> {
-    blocking(&state, move |state| usable_theme(state, &id).map(Json)).await
+    blocking(&state, move |state| {
+        usable_theme(state, &part_id(&package, &part)).map(Json)
+    })
+    .await
 }
 
 /// Choose the theme of each area
@@ -551,6 +610,9 @@ fn refusal(error: ExtensionError) -> ApiError {
         ExtensionError::Unusable(invalid) => ApiError::Code(ErrorCode::ThemeUnusable)
             .with_reason(invalid.reason.code())
             .with_detail(detail),
+        ExtensionError::ReadOnly(_) => {
+            ApiError::Code(ErrorCode::ExtensionReadOnly).with_detail(detail)
+        }
         ExtensionError::TooLarge => ApiError::Code(ErrorCode::TooLarge),
         error => internal(error),
     }
@@ -756,7 +818,11 @@ async fn create(
         let entry = state
             .app
             .extensions()
-            .create_theme(&body.name, body.copy_of.as_deref())
+            .create_theme(
+                &state.app.roster().db(),
+                &body.name,
+                body.copy_of.as_deref(),
+            )
             .map_err(refusal)?;
         Ok((StatusCode::CREATED, Json(changed(state, &entry)?)))
     })
@@ -768,27 +834,32 @@ async fn create(
 /// Its name, colours, fonts and how its background fills the page, all at
 /// once: what is left out goes back to the standard. Its images (logo,
 /// background) stay, and so do the files of a font it names; files change
-/// through their slots (`PUT /api/themes/{id}/files/{slot}`), so put a
-/// font's files first and then describe them here. A font left out loses
-/// its files. The look's revision changes.
+/// through their slots (`PUT /api/themes/{package}/{part}/files/{slot}`), so
+/// put a font's files first and then describe them here. A font left out
+/// loses its files. The theme's package is named as the theme. Only a
+/// theme of a package made with the editor can be changed. The look's
+/// revision changes.
 ///
 /// Role: administrator.
 #[utoipa::path(
     put,
-    path = "/api/themes/{id}",
+    path = "/api/themes/{package}/{part}",
     tag = "themes",
     operation_id = "updateTheme",
     extensions(("x-stability" = json!("experimental"))),
-    params(("id" = String, Path, description = "The theme's id")),
+    params(
+        ("package" = String, Path, description = "The id of the theme's package"),
+        ("part" = String, Path, description = "The theme's id within its package"),
+    ),
     request_body = ThemeChangeDto,
     responses(
         (status = OK, description = "The theme as changed", body = ThemeDto),
         (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), or a value \
                                               against the rules (`theme_invalid`, with `field`, \
                                               e.g. `dark.accent`, and `reason`)"),
-        (status = NOT_FOUND, description = "No such theme of one's own (`unknown_theme`)"),
-        (status = CONFLICT, description = "The standard or a theme built into SlotPilot \
-                                           (`builtin_theme`), or a theme with a problem \
+        (status = NOT_FOUND, description = "No such theme (`unknown_theme`)"),
+        (status = CONFLICT, description = "A theme of an uploaded package \
+                                           (`extension_read_only`), or one with a problem \
                                            (`theme_unusable`)"),
         NeedsLogin,
     )
@@ -796,7 +867,7 @@ async fn create(
 async fn update(
     State(state): State<ThemeState>,
     headers: HeaderMap,
-    Path(id): Path<String>,
+    Path((package, part)): Path<(String, String)>,
     body: Result<Json<ThemeChangeDto>, JsonRejection>,
 ) -> ApiResult<Json<ThemeDto>> {
     let body = body.map(|Json(body)| body);
@@ -805,7 +876,7 @@ async fn update(
         let entry = state
             .app
             .extensions()
-            .update_theme(&id, &change)
+            .update_theme(&state.app.roster().db(), &part_id(&package, &part), &change)
             .map_err(refusal)?;
         changed(state, &entry).map(Json)
     })
@@ -842,12 +913,13 @@ fn slot_of(name: &str) -> Result<ThemeSlot, ApiError> {
 /// Role: administrator.
 #[utoipa::path(
     put,
-    path = "/api/themes/{id}/files/{slot}",
+    path = "/api/themes/{package}/{part}/files/{slot}",
     tag = "themes",
     operation_id = "putThemeFile",
     extensions(("x-stability" = json!("experimental"))),
     params(
-        ("id" = String, Path, description = "The theme's id"),
+        ("package" = String, Path, description = "The id of the theme's package"),
+        ("part" = String, Path, description = "The theme's id within its package"),
         ("slot" = String, Path, description = "`logo-light`, `logo-dark`, `background-light`, \
                                                `background-dark` or `font-<text|numbers|headings>-<n>` \
                                                (`n` from 0 to 15)"),
@@ -868,10 +940,10 @@ fn slot_of(name: &str) -> Result<ThemeSlot, ApiError> {
                                               not take, a font without a family, or a font file \
                                               past the next one (`theme_invalid`, with `field`, \
                                               e.g. `logo.light`, and `reason`)"),
-        (status = NOT_FOUND, description = "No such theme of one's own (`unknown_theme`), or no \
-                                            such slot (`not_found`)"),
-        (status = CONFLICT, description = "The standard or a theme built into SlotPilot \
-                                           (`builtin_theme`), or a theme with a problem \
+        (status = NOT_FOUND, description = "No such theme (`unknown_theme`), or no such slot \
+                                            (`not_found`)"),
+        (status = CONFLICT, description = "A theme of an uploaded package \
+                                           (`extension_read_only`), or one with a problem \
                                            (`theme_unusable`)"),
         (status = PAYLOAD_TOO_LARGE, description = "An image over 10 MiB or a font over 5 MiB \
                                                     (`too_large`)"),
@@ -881,7 +953,7 @@ fn slot_of(name: &str) -> Result<ThemeSlot, ApiError> {
 async fn put_file(
     State(state): State<ThemeState>,
     headers: HeaderMap,
-    Path((id, slot)): Path<(String, String)>,
+    Path((package, part, slot)): Path<(String, String, String)>,
     Query(query): Query<FontFileQuery>,
     body: Result<Bytes, BytesRejection>,
 ) -> ApiResult<Json<ThemeDto>> {
@@ -913,7 +985,13 @@ async fn put_file(
         let entry = state
             .app
             .extensions()
-            .put_theme_file(&id, &slot, &body, &font)
+            .put_theme_file(
+                &state.app.roster().db(),
+                &part_id(&package, &part),
+                &slot,
+                &body,
+                &font,
+            )
             .map_err(refusal)?;
         changed(state, &entry).map(Json)
     })
@@ -930,20 +1008,21 @@ async fn put_file(
 /// Role: administrator.
 #[utoipa::path(
     delete,
-    path = "/api/themes/{id}/files/{slot}",
+    path = "/api/themes/{package}/{part}/files/{slot}",
     tag = "themes",
     operation_id = "deleteThemeFile",
     extensions(("x-stability" = json!("experimental"))),
     params(
-        ("id" = String, Path, description = "The theme's id"),
+        ("package" = String, Path, description = "The id of the theme's package"),
+        ("part" = String, Path, description = "The theme's id within its package"),
         ("slot" = String, Path, description = "As for putting a file"),
     ),
     responses(
         (status = OK, description = "The theme without the file", body = ThemeDto),
-        (status = NOT_FOUND, description = "No such theme of one's own (`unknown_theme`), or no \
-                                            such slot (`not_found`)"),
-        (status = CONFLICT, description = "The standard or a theme built into SlotPilot \
-                                           (`builtin_theme`), or a theme with a problem \
+        (status = NOT_FOUND, description = "No such theme (`unknown_theme`), or no such slot \
+                                            (`not_found`)"),
+        (status = CONFLICT, description = "A theme of an uploaded package \
+                                           (`extension_read_only`), or one with a problem \
                                            (`theme_unusable`)"),
         NeedsLogin,
     )
@@ -951,14 +1030,14 @@ async fn put_file(
 async fn delete_file(
     State(state): State<ThemeState>,
     headers: HeaderMap,
-    Path((id, slot)): Path<(String, String)>,
+    Path((package, part, slot)): Path<(String, String, String)>,
 ) -> ApiResult<Json<ThemeDto>> {
     admin(&state, &headers, move |state| {
         let slot = slot_of(&slot)?;
         let entry = state
             .app
             .extensions()
-            .delete_theme_file(&id, &slot)
+            .delete_theme_file(&state.app.roster().db(), &part_id(&package, &part), &slot)
             .map_err(refusal)?;
         changed(state, &entry).map(Json)
     })

@@ -1,5 +1,5 @@
-//! The race view of one's own an extension package of the kind `layout`
-//! carries in its manifest ([`LayoutFile`]), and the rules it follows.
+//! A race view of one's own, a part of an extension package (an entry of
+//! the manifest's `layouts`, [`LayoutFile`]), and the rules it follows.
 //!
 //! A layout places blocks (small views such as the clock or the lane
 //! cards, built into the UI or brought by a plugin) on a grid of cells, in
@@ -25,7 +25,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 use serde_json::{Map, Number, Value};
 
-use crate::extensions::{Invalid, Reason, is_valid_id};
+use crate::extensions::{Invalid, Kind, Reason, first_part, is_part_id, is_valid_id};
 use crate::theme::{FileUse, file_path, invalid, join, object, only_keys};
 
 /// The most columns or rows of a grid.
@@ -47,7 +47,7 @@ pub const MAX_SETTING_KEY_CHARS: usize = 32;
 pub const MAX_SETTING_TEXT_CHARS: usize = 500;
 
 /// The most characters of a block type built in, and of each part of a
-/// plugin's (`<package id>.<name>`).
+/// plugin's (`<package>/<part>.<name>`).
 pub const MAX_BLOCK_TYPE_CHARS: usize = 40;
 
 /// The blocks that may name an image of the package.
@@ -112,7 +112,8 @@ impl VariantName {
     }
 }
 
-/// A layout as a package of the kind `layout` carries it.
+/// A layout as a package carries it, an entry of its `layouts` without
+/// its id and name.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "openapi", schema(as = Layout))]
@@ -186,7 +187,7 @@ pub struct Variant {
 #[cfg_attr(feature = "openapi", schema(as = LayoutBlock))]
 pub struct PlacedBlock {
     /// Its type: one built in (`clock`) or a plugin's
-    /// (`<package id>.<name>`), of the forms `is_block_type` tells.
+    /// (`<package>/<plugin>.<name>`), of the forms `is_block_type` tells.
     pub block: String,
     /// Its first column, from 0.
     pub x: u8,
@@ -219,14 +220,14 @@ pub enum SettingValue {
 
 /// Whether `block` has the form of a block's type: one built in, a
 /// lowercase letter and up to 39 of `a-z 0-9 -`, or a plugin's,
-/// `<package id>.<name>`, the package's id as any package's
-/// ([`is_valid_id`], so it may start with a digit) and the name 1 to 40 of
-/// `a-z 0-9 -` starting with a letter or digit. A type built in has no
+/// `<plugin id>.<name>`, the plugin's id `<package>/<part>` as any part's
+/// ([`is_part_id`], so each may start with a digit) and the name 1 to 40
+/// of `a-z 0-9 -` starting with a letter or digit. A type built in has no
 /// dot and a plugin's always one, so they never meet.
 pub fn is_block_type(block: &str) -> bool {
     match block.split_once('.') {
         None => block.starts_with(|c: char| c.is_ascii_lowercase()) && is_valid_id(block),
-        Some((package, name)) => is_valid_id(package) && is_valid_id(name),
+        Some((plugin, name)) => is_part_id(plugin) && is_valid_id(name),
     }
 }
 
@@ -380,7 +381,7 @@ fn placed_block(value: &Value, at: &str, columns: u8, rows: u8) -> Result<Placed
             bad_value(
                 &block_field,
                 format!(
-                    "{block_field} is no block's type: one built in, such as clock, or a plugin's, <package id>.<name>"
+                    "{block_field} is no block's type: one built in, such as clock, or a plugin's, <package>/<plugin>.<name>"
                 ),
             )
         })?;
@@ -541,7 +542,8 @@ const STARTER: &str = include_str!("../../../schemas/examples/extension.v1.layou
 /// service and the UI.
 pub fn starter_layout() -> LayoutFile {
     let manifest: Value = serde_json::from_str(STARTER).expect("the starter layout is JSON");
-    LayoutFile::from_value(&manifest[AT]).expect("the starter layout is valid")
+    let layout = first_part(&manifest, Kind::Layout).expect("the starter has a layout");
+    LayoutFile::from_value(&layout).expect("the starter layout is valid")
 }
 
 /// How the service's OpenAPI specification describes what serde alone

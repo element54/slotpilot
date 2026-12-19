@@ -6,7 +6,7 @@ This page shows the tab, the editor, how designs come and go, and how a design i
 
 ## What a certificate design is
 
-A certificate design is an extension package of the kind `certificate`: one A4 page, upright or across, with a paper colour, a background image, fonts and images of its own, and fields placed on it: texts such as the place, the name, the car and the values of the run, and pictures such as the logo or the driver's photo.
+A certificate design is a part of an extension package (a package may hold several, and themes, layouts and plugins beside them): one A4 page, upright or across, with a paper colour, a background image, fonts and images of its own, and fields placed on it: texts such as the place, the name, the car and the values of the run, and pictures such as the logo or the driver's photo.
 
 The five designs that come with SlotPilot (**Classic**, **Motorsport**, **Minimal**, **Retro** and **Kids**) are part of the program, not packages: they are always there and are not listed on this tab.
 
@@ -18,14 +18,14 @@ Open **Admin** → **Settings** → **Extensions** and click the tab **Certifica
 
 Above the list the tab names the design that certificates are printed with now: the one race control chose last when printing, which the print view offers first. It may be one of the five that come with SlotPilot.
 
-The list shows every design of your own:
+The list shows every design of the packages in the data folder:
 
-- **Name** and **Id**: the name from the design's `extension.json` and the name of its folder;
+- **Name** and **Id**: the name from the design's `extension.json` and its id, `<package>/<design>` (a design made here is `club-frame/certificate`);
 - **Page**: **Upright** or **Across**;
 - **Version**;
 - **Used**: **Chosen** for the design certificates are printed with;
 - **State**: for a design with a problem, what is wrong and in which file or value (the same texts as for any package; see [extension_invalid](../reference/errors.md#extension_invalid)). Such a design cannot be chosen or printed until you fix it;
-- the buttons: edit the design and copy it (both not for a design with a problem), export it and delete it.
+- the buttons: edit the design (only one made here) and copy it (both not for a design with a problem), export its package and delete its package. A design of a package you uploaded cannot be edited: copy it to change it.
 
 **New design** above the list opens the editor on a new design (see [Making a design](#making-a-design)).
 

@@ -15,7 +15,7 @@ const examples = readdirSync(folder)
     manifest: JSON.parse(readFileSync(new URL(name, folder), 'utf8')) as Record<string, unknown>,
   }));
 
-const variants = 'layout.variants';
+const variants = 'layouts[0].variants';
 const firstBlock = `${variants}.wide.blocks[0]`;
 
 /** What the service answers for each invalid example: its first problem
@@ -26,7 +26,7 @@ const refused: Record<string, [Reason, string]> = {
   'invalid-layout-grid': ['bad_value', `${variants}.wide.columns`],
   'invalid-layout-image': ['unknown_value', `${firstBlock}.image`],
   'invalid-layout-no-wide': ['bad_value', `${variants}.wide`],
-  'invalid-layout-none': ['bad_manifest', 'layout'],
+  'invalid-layout-none': ['bad_value', variants],
   'invalid-layout-outside': ['bad_value', `${firstBlock}.x`],
   'invalid-layout-setting': ['bad_value', `${firstBlock}.settings.seconds`],
   'invalid-layout-too-many-blocks': ['bad_value', `${variants}.wide.blocks`],
@@ -37,12 +37,17 @@ const refused: Record<string, [Reason, string]> = {
 const first = (problems: { reason: Reason; field: string }[]) =>
   problems.length === 0 ? null : [problems[0].reason, problems[0].field];
 
-/** The problems of a whole manifest of the kind `layout`. */
+/** The problems of a whole manifest of layouts. */
 const manifestOf = (manifest: unknown) =>
-  manifestProblems(manifest, { layout: (layout) => layoutProblems(layout) });
+  manifestProblems(manifest, { layouts: (layout, at) => layoutProblems(layout, at) });
 
 const example = (name: string) => examples.find((entry) => entry.name === name)!.manifest;
-const full = example('layout').layout;
+/** The first layout of the example, without its id and name. */
+const full = (() => {
+  const [layout] = example('layout').layouts as Record<string, unknown>[];
+  const { id: _id, name: _name, ...rest } = layout!;
+  return rest;
+})();
 
 /** `base` with the value at the JSON pointer `path` set, or removed for
  * `undefined`. */

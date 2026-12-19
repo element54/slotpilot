@@ -1,10 +1,12 @@
 //! Extension packages in the data folder: `extensions/<id>/`, each with
 //! its manifest `extension.json` ([`Manifest`]) and the files it names.
 //!
-//! A package has a kind ([`Kind`]). This version loads themes
-//! ([`crate::theme`]), layouts ([`crate::layout_file`]) and certificate
-//! designs ([`crate::certificate_file`]); plugins are recognised and
-//! listed, but not loaded, and refused on import.
+//! A package holds parts, listed by kind ([`Kind`], [`Part`]): themes
+//! ([`crate::theme`]), layouts ([`crate::layout_file`]), certificate
+//! designs ([`crate::certificate_file`]) and plugins
+//! ([`crate::plugin_file`]), any mix, at least one. A part has an id
+//! within its package; everywhere else it is `<package>/<part>`
+//! ([`part_id`]). The themes built into the program keep their short ids.
 //!
 //! Every package is checked by the same rules wherever it comes from
 //! ([`check_package`]): a ZIP archive imported, a folder copied in by hand
@@ -19,12 +21,11 @@
 //! - only the manifest, fonts (`.woff2 .woff .ttf .otf`, at most
 //!   [`MAX_FONT_BYTES`]), images (`.png .jpg .jpeg .webp .svg`, at most
 //!   [`MAX_IMAGE_BYTES`] and [`MAX_IMAGE_EDGE`] pixels a side) and texts
-//!   (`LICENSE*`, `.txt`, `.md`); each file's first bytes must fit its
-//!   extension;
+//!   (`LICENSE*`, `.txt`, `.md`), and code and its files if the package
+//!   holds a plugin ([`file_kind_in`]); each file's first bytes must fit
+//!   its extension;
 //! - the manifest's id is the folder's name, and none of
-//!   [`RESERVED_IDS`] nor starting with [`BUILTIN_PREFIX`]; a certificate
-//!   design's not the name of a design built into the UI
-//!   ([`CertificateDesign::NAMES`], [`is_reserved_for`]).
+//!   [`RESERVED_IDS`] nor starting with [`BUILTIN_PREFIX`].
 //!
 //! Leftovers of macOS (`__MACOSX/`, `.DS_Store`) are passed over.
 //!
@@ -43,12 +44,16 @@
 //! Themes are also made and changed through the service, a value or a file
 //! at a time ([`edit`]), and so are layouts and certificate designs, the
 //! whole layout or design or a file at a time ([`edit_layout`],
-//! [`edit_certificate`]).
+//! [`edit_certificate`]). An editor makes a package of one part, the
+//! package's own ([`crate::extension_state::PackageState::own`]), and
+//! changes only parts of such packages: the parts of an uploaded package
+//! can only be copied.
 //!
-//! Whether a package is on is kept in the database
-//! ([`crate::extension_state`]): a layout can be switched off and on
-//! ([`Extensions::set_enabled`]), and deleting a package removes what is
-//! kept of it ([`Extensions::delete`]).
+//! What the service keeps of the packages is in the database
+//! ([`crate::extension_state`]): a layout or a plugin can be switched off
+//! and on ([`Extensions::set_enabled`]), the plugins of a package are
+//! approved together ([`Extensions::set_plugins_approved`]), and deleting
+//! a package removes what is kept of it ([`Extensions::delete`]).
 //!
 //! The themes a user can choose ([`Extensions::themes`]) are the standard
 //! ([`STANDARD_THEME`], no package: the base itself), those built into the
@@ -56,13 +61,11 @@
 //! the files of a theme take a built-in one from the program; one can be
 //! neither changed nor deleted ([`Extensions::check_changeable`]).
 //!
-//! The layouts ([`Extensions::layouts`]) are the packages of the kind
-//! `layout` in the data folder; the race views built into the UI are no
-//! packages.
-//!
-//! The certificate designs ([`Extensions::certificate_designs`]) are the
-//! packages of the kind `certificate` in the data folder; the designs built
-//! into the UI are no packages.
+//! The layouts ([`Extensions::layouts`]), certificate designs
+//! ([`Extensions::certificate_designs`]) and plugins
+//! ([`Extensions::plugins`]) are the parts of those kinds of the packages
+//! in the data folder; the race views and certificate designs built into
+//! the UI are no packages.
 
 use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap};
@@ -83,7 +86,6 @@ use zip::{CompressionMethod, DateTime, ZipArchive, ZipWriter};
 use crate::backup::{STALE_AFTER, remove_left_behind};
 use crate::builtin_themes::{self, BuiltinTheme};
 use crate::certificate_file::{self, CertificateFile, Page};
-use crate::certificates::CertificateDesign;
 use crate::db::{Database, DbError};
 use crate::layout_file::{self, LayoutFile};
 use crate::melodies::AudioType;
@@ -164,12 +166,13 @@ pub const MAX_AUTHOR_CHARS: usize = 100;
 /// The most characters of the description.
 pub const MAX_DESCRIPTION_CHARS: usize = 500;
 
+/// The most parts of one kind a package may list.
+pub const MAX_PARTS: usize = 20;
+
 /// Ids no package in the data folder may have: the built-in standard
 /// theme, words of the UI's paths and the colour schemes, and the old names
 /// of the built-in race views, which links and presets still take as
-/// aliases (layouts will be views beside them). A certificate design may
-/// also not take the name of a design built into the UI
-/// ([`is_reserved_for`]).
+/// aliases.
 pub const RESERVED_IDS: [&str; 15] = [
     "standard", "new", "copy", "light", "dark", "tv", "tower", "cockpit", "columns", "phone",
     "sport", "chrono", "vintage", "bracket", "chaos",
@@ -240,23 +243,25 @@ fn holding_write_lock() -> bool {
     HOLDING.with(Cell::get)
 }
 
-/// What a package holds.
+/// What a part of a package is: a package lists its parts by kind, under
+/// the kind's list ([`Kind::list`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
-    /// Colours, fonts, a logo and a background image; loaded.
+    /// Colours, fonts, a logo and a background image.
     Theme,
-    /// A race view of its own: blocks placed on a grid; loaded.
+    /// A race view of its own: blocks placed on a grid.
     Layout,
-    /// Race views and blocks of its own, in JavaScript; loaded, and on
-    /// only once approved.
+    /// Race views and blocks of its own, in JavaScript; run only once the
+    /// package's plugins are approved.
     Plugin,
-    /// A certificate design: a page with fields placed on it; loaded.
+    /// A certificate design: a page with fields placed on it.
     Certificate,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 4] = [Kind::Theme, Kind::Layout, Kind::Plugin, Kind::Certificate];
+    /// Every kind, in the order a manifest lists them.
+    pub const ALL: [Kind; 4] = [Kind::Theme, Kind::Layout, Kind::Certificate, Kind::Plugin];
 
     pub fn as_str(self) -> &'static str {
         match self {
@@ -271,37 +276,88 @@ impl Kind {
         Kind::ALL.into_iter().find(|kind| kind.as_str() == text)
     }
 
-    /// Whether a package of the kind can be switched off and on
-    /// ([`Extensions::set_enabled`]): a layout and a plugin.
+    /// The key of the manifest that lists the parts of the kind.
+    pub fn list(self) -> &'static str {
+        match self {
+            Kind::Theme => "themes",
+            Kind::Layout => "layouts",
+            Kind::Plugin => "plugins",
+            Kind::Certificate => "certificates",
+        }
+    }
+
+    /// Whether a part of the kind can be switched off and on
+    /// ([`Extensions::set_enabled`]): a layout and a plugin. Both are on
+    /// while the service keeps nothing of them; a plugin runs only once
+    /// its package's plugins are approved too
+    /// ([`Extensions::set_plugins_approved`]).
     pub fn is_switchable(self) -> bool {
         matches!(self, Kind::Layout | Kind::Plugin)
     }
 
-    /// Whether a package of the kind is on while the service keeps nothing
-    /// of it ([`crate::extension_state`]): all but a plugin, which waits
-    /// to be approved.
-    pub fn on_by_default(self) -> bool {
-        self != Kind::Plugin
-    }
-
-    /// Whether this version loads packages of this kind: all it knows.
-    pub fn is_supported(self) -> bool {
-        matches!(
-            self,
-            Kind::Theme | Kind::Layout | Kind::Plugin | Kind::Certificate
-        )
-    }
-
-    /// The key of the manifest that holds what a package of the kind
-    /// carries.
-    fn part(self) -> &'static str {
+    /// The field a part's own reader ([`ThemeFile::from_value`],
+    /// [`LayoutFile::from_value`], …) names its values under: nothing for
+    /// a theme (`dark.accent`), else the kind (`layout.variants…`). The
+    /// editors name fields so.
+    fn reader_prefix(self) -> &'static str {
         match self {
-            Kind::Theme => "theme",
-            Kind::Layout => "layout",
-            Kind::Plugin => "plugin",
-            Kind::Certificate => "certificate",
+            Kind::Theme => "",
+            other => other.as_str(),
         }
     }
+}
+
+/// The field of a manifest that `field`, as the reader of a part of the
+/// kind `kind` names it, is for the part at `index` of its list:
+/// `dark.accent` of the first theme is `themes[0].dark.accent`,
+/// `layout.variants.wide` of the second layout `layouts[1].variants.wide`.
+pub fn manifest_field(kind: Kind, index: usize, field: &str) -> String {
+    let at = format!("{}[{index}]", kind.list());
+    let rest = match kind {
+        Kind::Theme if field == "theme" => "",
+        Kind::Theme => field,
+        other => field
+            .strip_prefix(other.as_str())
+            .filter(|rest| rest.is_empty() || rest.starts_with(['.', '[']))
+            .unwrap_or(field),
+    };
+    if rest.is_empty() {
+        at
+    } else if rest.starts_with(['.', '[']) {
+        format!("{at}{rest}")
+    } else {
+        format!("{at}.{rest}")
+    }
+}
+
+/// The field a part's reader would name for `field` of a manifest, of a
+/// part of any list: the way back from [`manifest_field`], for the
+/// editors (`themes[0].dark.accent` is `dark.accent`,
+/// `layouts[0].variants.wide` `layout.variants.wide`). Another field stays
+/// as it is.
+pub fn reader_field(field: &str) -> String {
+    for kind in Kind::ALL {
+        let Some(rest) = field
+            .strip_prefix(kind.list())
+            .and_then(|rest| rest.strip_prefix('['))
+        else {
+            continue;
+        };
+        let Some((index, rest)) = rest.split_once(']') else {
+            continue;
+        };
+        if index.is_empty() || !index.bytes().all(|b| b.is_ascii_digit()) {
+            continue;
+        }
+        let prefix = kind.reader_prefix();
+        return match (prefix, rest.strip_prefix('.')) {
+            ("", Some(rest)) => rest.to_owned(),
+            ("", None) if rest.is_empty() => kind.as_str().to_owned(),
+            ("", None) => rest.to_owned(),
+            (prefix, _) => format!("{prefix}{rest}"),
+        };
+    }
+    field.to_owned()
 }
 
 /// Why a package is not usable, as a code for programs (`snake_case`).
@@ -487,7 +543,8 @@ pub enum ExtensionError {
     TooLarge,
     /// The package breaks a rule.
     Invalid(Invalid),
-    /// A package of a kind this version does not load (named).
+    /// A package with parts of a kind this version does not load (the
+    /// list that holds them).
     KindUnsupported(String),
     /// A package with this id is there, and it was not to be replaced.
     Exists(String),
@@ -502,9 +559,13 @@ pub enum ExtensionError {
     /// No such file in the package, or not one that is served (a package
     /// with a problem serves none).
     UnknownFile,
-    /// The package is of a kind that cannot be switched off and on
-    /// ([`Kind::is_switchable`]), or of none it can read.
+    /// The part is of a kind that cannot be switched off and on
+    /// ([`Kind::is_switchable`]), or the package holds no plugin to
+    /// approve.
     NotSwitchable(String),
+    /// The part (named) belongs to a package that was uploaded, not made
+    /// by an editor: it can be copied, not changed.
+    ReadOnly(String),
     Io(io::Error),
     /// What the database keeps of the packages could not be read or
     /// written ([`crate::extension_state`]).
@@ -521,7 +582,7 @@ impl fmt::Display for ExtensionError {
             ),
             ExtensionError::Invalid(invalid) => write!(f, "{invalid}"),
             ExtensionError::KindUnsupported(kind) => {
-                write!(f, "packages of the kind {kind:?} are not supported")
+                write!(f, "parts listed as {kind:?} are not supported")
             }
             ExtensionError::Exists(id) => write!(f, "a package {id:?} is there already"),
             ExtensionError::Unknown(id) => write!(f, "no package {id:?}"),
@@ -534,8 +595,12 @@ impl fmt::Display for ExtensionError {
             }
             ExtensionError::UnknownFile => write!(f, "no such file"),
             ExtensionError::NotSwitchable(id) => {
-                write!(f, "the package {id:?} cannot be switched off and on")
+                write!(f, "{id:?} cannot be switched off and on")
             }
+            ExtensionError::ReadOnly(id) => write!(
+                f,
+                "{id:?} belongs to an uploaded package: copy it to change it"
+            ),
             ExtensionError::Io(error) => write!(f, "{error}"),
             ExtensionError::Db(error) => write!(f, "{error}"),
         }
@@ -562,27 +627,48 @@ impl From<Invalid> for ExtensionError {
     }
 }
 
-/// The error for a package that has `invalid` and whose manifest is
-/// `text`: one of a kind not supported is told apart.
-fn refused(invalid: Invalid, text: Option<&str>) -> ExtensionError {
+/// The error for a package that has `invalid`: one that holds parts of a
+/// kind not supported is told apart, by the list that holds them.
+fn refused(invalid: Invalid) -> ExtensionError {
     if invalid.reason != Reason::KindUnsupported {
         return ExtensionError::Invalid(invalid);
     }
-    let kind = text
-        .and_then(|text| serde_json::from_str::<Value>(text).ok())
-        .and_then(|value| value.get("kind")?.as_str().map(str::to_owned))
-        .unwrap_or_default();
-    ExtensionError::KindUnsupported(kind)
+    ExtensionError::KindUnsupported(invalid.field.unwrap_or_default())
 }
 
-/// A package's manifest, `extension.json`.
+/// A part of a package: its id within the package, its name and what it
+/// carries. In the manifest it is one object of its kind's list, the id
+/// and the name beside the part's own values.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Part<T> {
+    /// 1 to [`MAX_ID_CHARS`] of `a-z 0-9 -`, as a package's id; given once
+    /// in the package, across all its lists. The part's id everywhere else
+    /// is `<package id>/<this id>` ([`part_id`]).
+    pub id: String,
+    /// 1 to [`MAX_NAME_CHARS`] characters, not blank.
+    pub name: String,
+    #[serde(flatten)]
+    pub content: T,
+}
+
+impl<T> Part<T> {
+    pub fn new(id: impl Into<String>, name: impl Into<String>, content: T) -> Part<T> {
+        Part {
+            id: id.into(),
+            name: name.into(),
+            content,
+        }
+    }
+}
+
+/// A package's manifest, `extension.json`: what the package says of
+/// itself, and its parts listed by kind, at least one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Manifest {
     /// The version of the extension interface it was made for; after
     /// reading always [`EXTENSION_API`], as older ones are brought up to
     /// date.
     pub api: u32,
-    pub kind: Kind,
     pub id: String,
     pub name: String,
     pub version: String,
@@ -592,18 +678,14 @@ pub struct Manifest {
     pub description: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub license: Option<String>,
-    /// What a package of the kind `theme` sets.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub theme: Option<ThemeFile>,
-    /// The race view a package of the kind `layout` carries.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub layout: Option<LayoutFile>,
-    /// The design a package of the kind `certificate` carries.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub certificate: Option<CertificateFile>,
-    /// What a package of the kind `plugin` carries.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub plugin: Option<PluginFile>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub themes: Vec<Part<ThemeFile>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub layouts: Vec<Part<LayoutFile>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub certificates: Vec<Part<CertificateFile>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub plugins: Vec<Part<PluginFile>>,
 }
 
 #[derive(Serialize)]
@@ -613,36 +695,70 @@ struct Written<'a> {
     manifest: &'a Manifest,
 }
 
+/// A part as a package lists it: its kind, its id within the package and
+/// its name. Of a package with a problem as far as its manifest can be
+/// read ([`Header`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PartHeader {
+    pub kind: Kind,
+    pub id: String,
+    pub name: Option<String>,
+}
+
 /// What a manifest says about itself, read leniently: for listing a
 /// package that has a problem.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Header {
     pub api: Option<u32>,
-    pub kind: Option<Kind>,
     pub name: Option<String>,
     pub version: Option<String>,
+    pub author: Option<String>,
+    pub description: Option<String>,
+    /// The parts whose id can be read, each once.
+    pub parts: Vec<PartHeader>,
 }
 
 impl Header {
     fn peek(value: &Value) -> Header {
-        let text = |key: &str| value.get(key).and_then(Value::as_str).map(str::to_owned);
+        let text =
+            |value: &Value, key: &str| value.get(key).and_then(Value::as_str).map(str::to_owned);
+        let mut parts: Vec<PartHeader> = Vec::new();
+        for kind in Kind::ALL {
+            for part in value
+                .get(kind.list())
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                let Some(id) = text(part, "id").filter(|id| is_valid_id(id)) else {
+                    continue;
+                };
+                if parts.iter().all(|known| known.id != id) {
+                    parts.push(PartHeader {
+                        kind,
+                        id,
+                        name: text(part, "name"),
+                    });
+                }
+            }
+        }
         Header {
             api: value
                 .get("api")
                 .and_then(Value::as_u64)
                 .and_then(|api| u32::try_from(api).ok()),
-            kind: value
-                .get("kind")
-                .and_then(Value::as_str)
-                .and_then(Kind::parse),
-            name: text("name"),
-            version: text("version"),
+            name: text(value, "name"),
+            version: text(value, "version"),
+            author: text(value, "author"),
+            description: text(value, "description"),
+            parts,
         }
     }
 }
 
 /// Whether `id` has the form of a package's id: 1 to [`MAX_ID_CHARS`] of
-/// `a-z 0-9 -`, not starting with `-`.
+/// `a-z 0-9 -`, not starting with `-`. A part's id within its package has
+/// the same form.
 pub fn is_valid_id(id: &str) -> bool {
     let mut chars = id.chars();
     chars
@@ -652,17 +768,27 @@ pub fn is_valid_id(id: &str) -> bool {
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
+/// The id of the part `part` of the package `package` everywhere but in
+/// its manifest: `<package>/<part>`.
+pub fn part_id(package: &str, part: &str) -> String {
+    format!("{package}/{part}")
+}
+
+/// The package's id and the part's id within it of the part id `id`
+/// (`club/colours`); `None` for anything not of that form.
+pub fn split_part_id(id: &str) -> Option<(&str, &str)> {
+    id.split_once('/')
+        .filter(|(package, part)| is_valid_id(package) && is_valid_id(part))
+}
+
+/// Whether `id` has the form of a part's id, `<package>/<part>`.
+pub fn is_part_id(id: &str) -> bool {
+    split_part_id(id).is_some()
+}
+
 /// Whether no package in the data folder may have `id`.
 pub fn is_reserved_id(id: &str) -> bool {
     RESERVED_IDS.contains(&id) || id.starts_with(BUILTIN_PREFIX)
-}
-
-/// Whether no package of the kind `kind` in the data folder may have
-/// `id`: those of [`is_reserved_id`], and for a certificate design also
-/// the names of the designs built into the UI, so that the chosen design
-/// is never ambiguous. A theme may have those.
-pub fn is_reserved_for(kind: Kind, id: &str) -> bool {
-    is_reserved_id(id) || (kind == Kind::Certificate && CertificateDesign::NAMES.contains(&id))
 }
 
 fn bad_manifest(field: &str, detail: impl Into<String>) -> Invalid {
@@ -675,19 +801,30 @@ fn text_field(
     max: usize,
     required: bool,
 ) -> Result<Option<String>, Invalid> {
+    text_at(map, key, key, max, required)
+}
+
+/// The text `key` of `map`, named `field` when refused.
+fn text_at(
+    map: &Map<String, Value>,
+    key: &str,
+    field: &str,
+    max: usize,
+    required: bool,
+) -> Result<Option<String>, Invalid> {
     match map.get(key) {
-        None if required => Err(bad_manifest(key, format!("the manifest has no {key}"))),
+        None if required => Err(bad_manifest(field, format!("the manifest has no {field}"))),
         None => Ok(None),
         Some(Value::String(text)) if text.chars().count() <= max => {
             if required && text.trim().is_empty() {
-                Err(bad_manifest(key, format!("{key} is empty")))
+                Err(bad_manifest(field, format!("{field} is empty")))
             } else {
                 Ok(Some(text.clone()))
             }
         }
         Some(_) => Err(bad_manifest(
-            key,
-            format!("{key} is no text of at most {max} characters"),
+            field,
+            format!("{field} is no text of at most {max} characters"),
         )),
     }
 }
@@ -699,9 +836,114 @@ fn is_version(version: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '+' | '-'))
 }
 
+/// The keys of a manifest besides the lists of parts.
+const MANIFEST_KEYS: [&str; 8] = [
+    "format",
+    "api",
+    "id",
+    "name",
+    "version",
+    "author",
+    "description",
+    "license",
+];
+
+/// Reads the parts of the kind `kind` from its list `list` of a manifest
+/// of the interface `api`, each by `read` after its id and name are taken
+/// off; `ids` are the ids of the parts read so far, each given once.
+fn read_parts<T>(
+    list: Option<&Value>,
+    kind: Kind,
+    api: u32,
+    ids: &mut Vec<String>,
+    read: impl Fn(&Value) -> Result<T, Invalid>,
+) -> Result<Vec<Part<T>>, Invalid> {
+    let Some(list) = list else {
+        return Ok(Vec::new());
+    };
+    let key = kind.list();
+    let Value::Array(items) = list else {
+        return Err(bad_manifest(key, format!("{key} is no list")));
+    };
+    if items.len() > MAX_PARTS {
+        return Err(Invalid::new(
+            Reason::BadValue,
+            format!("{key} lists more than {MAX_PARTS} parts"),
+        )
+        .with_field(key));
+    }
+    let mut parts = Vec::with_capacity(items.len());
+    for (index, item) in items.iter().enumerate() {
+        let at = format!("{key}[{index}]");
+        let Value::Object(map) = item else {
+            return Err(bad_manifest(&at, format!("{at} is no object")));
+        };
+        let id_field = format!("{at}.id");
+        let id = map.get("id").and_then(Value::as_str).unwrap_or_default();
+        if !is_valid_id(id) {
+            return Err(Invalid::new(
+                Reason::BadId,
+                format!(
+                    "the id {id:?} of {at} is not 1 to {MAX_ID_CHARS} of a-z, 0-9 and -, starting with a letter or digit"
+                ),
+            )
+            .with_field(id_field));
+        }
+        if ids.iter().any(|known| known == id) {
+            return Err(Invalid::new(
+                Reason::BadId,
+                format!("the id {id:?} of {at} is given to another part of the package"),
+            )
+            .with_field(id_field));
+        }
+        ids.push(id.to_owned());
+        let name_field = format!("{at}.name");
+        let name = text_at(map, "name", &name_field, MAX_NAME_CHARS, true)?.unwrap_or_default();
+        let mut content = map.clone();
+        content.remove("id");
+        content.remove("name");
+        let content = migrate_part(kind, api, Value::Object(content));
+        let content = read(&content).map_err(|invalid| {
+            let field = invalid.field.clone().unwrap_or_default();
+            Invalid {
+                field: Some(manifest_field(kind, index, &field)),
+                ..invalid
+            }
+        })?;
+        parts.push(Part {
+            id: id.to_owned(),
+            name,
+            content,
+        });
+    }
+    Ok(parts)
+}
+
+/// The values of the first part of the kind `kind` of the manifest
+/// `manifest` as JSON, without its id and name: what the part's reader
+/// takes ([`ThemeFile::from_value`], …). `None` if it lists none.
+pub fn first_part(manifest: &Value, kind: Kind) -> Option<Value> {
+    let mut part = manifest.get(kind.list())?.as_array()?.first()?.clone();
+    let map = part.as_object_mut()?;
+    map.remove("id");
+    map.remove("name");
+    Some(part)
+}
+
+/// A part of the kind `kind` written for the interface `api`, brought up
+/// to date.
+fn migrate_part(kind: Kind, api: u32, part: Value) -> Value {
+    match kind {
+        Kind::Theme => theme::migrate(api, part),
+        Kind::Layout => layout_file::migrate(api, part),
+        Kind::Certificate => certificate_file::migrate(api, part),
+        Kind::Plugin => plugin_file::migrate(api, part),
+    }
+}
+
 impl Manifest {
     /// Reads and checks a manifest: its format, version of the interface
-    /// (an older one brought up to date), kind and values. Whether the
+    /// (an older one brought up to date), values and parts. Whether the
     /// files it names are in the package is checked with the package.
     pub fn from_json(text: &str) -> Result<Manifest, Invalid> {
         let value: Value = serde_json::from_str(text).map_err(|error| {
@@ -715,7 +957,7 @@ impl Manifest {
 
     /// As [`from_json`](Self::from_json), from JSON already read.
     pub fn from_value(value: Value) -> Result<Manifest, Invalid> {
-        let Value::Object(mut map) = value else {
+        let Value::Object(map) = value else {
             return Err(bad_manifest("", format!("{MANIFEST_FILE} is no object")));
         };
         let format = map.get("format").and_then(Value::as_str);
@@ -732,12 +974,15 @@ impl Manifest {
             .and_then(|api| u32::try_from(api).ok())
             .filter(|api| *api >= 1)
             .ok_or_else(|| bad_manifest("api", "api is no whole number from 1"))?;
-        let kind_text = map.get("kind").and_then(Value::as_str).unwrap_or_default();
-        if Kind::parse(kind_text) == Some(Kind::Plugin) && api != EXTENSION_API {
+        let has_plugins = map
+            .get(Kind::Plugin.list())
+            .and_then(Value::as_array)
+            .is_some_and(|plugins| !plugins.is_empty());
+        if has_plugins && api != EXTENSION_API {
             return Err(Invalid::new(
                 Reason::ApiMismatch,
                 format!(
-                    "a plugin made for the extension interface {api}; this SlotPilot runs plugins of {EXTENSION_API} only"
+                    "plugins made for the extension interface {api}; this SlotPilot runs plugins of {EXTENSION_API} only"
                 ),
             )
             .with_field("api"));
@@ -751,48 +996,34 @@ impl Manifest {
             )
             .with_field("api"));
         }
-        let kind = Kind::parse(kind_text)
-            .filter(|kind| kind.is_supported())
-            .ok_or_else(|| {
+        if map.contains_key("kind") {
+            return Err(bad_manifest(
+                "kind",
+                "a manifest of an older format: a package lists its parts by kind (themes, \
+                 layouts, certificates, plugins), each with its id and name",
+            ));
+        }
+        for (key, value) in &map {
+            if MANIFEST_KEYS.contains(&key.as_str())
+                || Kind::ALL.iter().any(|kind| kind.list() == key)
+            {
+                continue;
+            }
+            // A list of objects: parts of a kind a later version knows.
+            let parts = value
+                .as_array()
+                .is_some_and(|items| items.iter().all(Value::is_object));
+            return Err(if parts {
                 Invalid::new(
                     Reason::KindUnsupported,
-                    format!("packages of the kind {kind_text:?} are not supported by this version"),
+                    format!("parts listed as {key:?} are not supported by this version"),
                 )
-                .with_field("kind")
-            })?;
-        let part = kind.part();
-        if let Some(theme) = map.remove("theme") {
-            map.insert("theme".into(), theme::migrate(api, theme));
-        }
-        if let Some(layout) = map.remove("layout") {
-            map.insert("layout".into(), layout_file::migrate(api, layout));
-        }
-        if let Some(certificate) = map.remove("certificate") {
-            map.insert(
-                "certificate".into(),
-                certificate_file::migrate(api, certificate),
-            );
-        }
-        if let Some(plugin) = map.remove("plugin") {
-            map.insert("plugin".into(), plugin_file::migrate(api, plugin));
-        }
-        let known = [
-            "format",
-            "api",
-            "kind",
-            "id",
-            "name",
-            "version",
-            "author",
-            "description",
-            "license",
-            part,
-        ];
-        if let Some(key) = map.keys().find(|key| !known.contains(&key.as_str())) {
-            return Err(Invalid::new(
-                Reason::UnknownValue,
-                format!("{key} has no place in the manifest"),
-            )
+            } else {
+                Invalid::new(
+                    Reason::UnknownValue,
+                    format!("{key} has no place in the manifest"),
+                )
+            }
             .with_field(key.clone()));
         }
         let id = map.get("id").and_then(Value::as_str).unwrap_or_default();
@@ -813,56 +1044,138 @@ impl Manifest {
                 "the version is not of A-Z, a-z, 0-9, ., + and -",
             ));
         }
-        let carried = map.get(part).ok_or_else(|| {
-            bad_manifest(
-                part,
-                format!("a package of the kind {} needs its {part}", kind.as_str()),
-            )
-        })?;
         let author = text_field(&map, "author", MAX_AUTHOR_CHARS, false)?;
         let description = text_field(&map, "description", MAX_DESCRIPTION_CHARS, false)?;
         let license = text_field(&map, "license", MAX_AUTHOR_CHARS, false)?;
-        let (mut theme, mut layout, mut certificate, mut plugin) = (None, None, None, None);
-        match kind {
-            Kind::Theme => theme = Some(ThemeFile::from_value(carried)?),
-            Kind::Layout => layout = Some(LayoutFile::from_value(carried)?),
-            Kind::Certificate => certificate = Some(CertificateFile::from_value(carried)?),
-            Kind::Plugin => plugin = Some(PluginFile::from_value(carried)?),
+        let none = Kind::ALL.iter().all(|kind| {
+            map.get(kind.list())
+                .and_then(Value::as_array)
+                .is_none_or(Vec::is_empty)
+        });
+        let lists = Kind::ALL
+            .iter()
+            .all(|kind| map.get(kind.list()).is_none_or(Value::is_array));
+        if none && lists {
+            return Err(bad_manifest(
+                "",
+                "the package holds no part: it lists no theme, layout, certificate or plugin",
+            ));
         }
+        let mut ids = Vec::new();
+        let themes = read_parts(
+            map.get(Kind::Theme.list()),
+            Kind::Theme,
+            api,
+            &mut ids,
+            ThemeFile::from_value,
+        )?;
+        let layouts = read_parts(
+            map.get(Kind::Layout.list()),
+            Kind::Layout,
+            api,
+            &mut ids,
+            LayoutFile::from_value,
+        )?;
+        let certificates = read_parts(
+            map.get(Kind::Certificate.list()),
+            Kind::Certificate,
+            api,
+            &mut ids,
+            CertificateFile::from_value,
+        )?;
+        let plugins = read_parts(
+            map.get(Kind::Plugin.list()),
+            Kind::Plugin,
+            api,
+            &mut ids,
+            PluginFile::from_value,
+        )?;
         Ok(Manifest {
             api: EXTENSION_API,
-            kind,
             id: id.to_owned(),
             name,
             version,
             author,
             description,
             license,
-            theme,
-            layout,
-            certificate,
-            plugin,
+            themes,
+            layouts,
+            certificates,
+            plugins,
         })
     }
 
-    /// The files the theme, the layout, the design or the plugin names,
-    /// each with its field and whether it must be a font (else an image,
-    /// or a plugin's module).
+    /// The parts, each with its kind, id and name, in the order of the
+    /// lists.
+    pub fn parts(&self) -> Vec<PartHeader> {
+        fn headers<T>(kind: Kind, parts: &[Part<T>]) -> impl Iterator<Item = PartHeader> + '_ {
+            parts.iter().map(move |part| PartHeader {
+                kind,
+                id: part.id.clone(),
+                name: Some(part.name.clone()),
+            })
+        }
+        headers(Kind::Theme, &self.themes)
+            .chain(headers(Kind::Layout, &self.layouts))
+            .chain(headers(Kind::Certificate, &self.certificates))
+            .chain(headers(Kind::Plugin, &self.plugins))
+            .collect()
+    }
+
+    /// Whether the package holds a plugin, and so may hold code.
+    pub fn has_plugins(&self) -> bool {
+        !self.plugins.is_empty()
+    }
+
+    /// The theme with the id `part` within the package.
+    pub fn theme(&self, part: &str) -> Option<&Part<ThemeFile>> {
+        self.themes.iter().find(|theme| theme.id == part)
+    }
+
+    /// The layout with the id `part` within the package.
+    pub fn layout(&self, part: &str) -> Option<&Part<LayoutFile>> {
+        self.layouts.iter().find(|layout| layout.id == part)
+    }
+
+    /// The certificate design with the id `part` within the package.
+    pub fn certificate(&self, part: &str) -> Option<&Part<CertificateFile>> {
+        self.certificates.iter().find(|design| design.id == part)
+    }
+
+    /// The plugin with the id `part` within the package.
+    pub fn plugin(&self, part: &str) -> Option<&Part<PluginFile>> {
+        self.plugins.iter().find(|plugin| plugin.id == part)
+    }
+
+    /// The files the parts name, each with its field in the manifest
+    /// (`themes[0].logo.dark`, `layouts[1].variants.wide.blocks[2].image`)
+    /// and whether it must be a font (else an image, or a plugin's
+    /// module).
     pub fn files(&self) -> Vec<FileUse> {
-        let mut uses = self
-            .theme
-            .as_ref()
-            .map(ThemeFile::files)
-            .unwrap_or_default();
-        if let Some(layout) = &self.layout {
-            uses.extend(layout.files());
+        fn of<T>(
+            kind: Kind,
+            parts: &[Part<T>],
+            files: impl Fn(&T) -> Vec<FileUse>,
+        ) -> Vec<FileUse> {
+            parts
+                .iter()
+                .enumerate()
+                .flat_map(|(index, part)| {
+                    files(&part.content).into_iter().map(move |used| FileUse {
+                        field: manifest_field(kind, index, &used.field),
+                        ..used
+                    })
+                })
+                .collect()
         }
-        if let Some(certificate) = &self.certificate {
-            uses.extend(certificate.files());
-        }
-        if let Some(plugin) = &self.plugin {
-            uses.extend(plugin.files());
-        }
+        let mut uses = of(Kind::Theme, &self.themes, ThemeFile::files);
+        uses.extend(of(Kind::Layout, &self.layouts, LayoutFile::files));
+        uses.extend(of(
+            Kind::Certificate,
+            &self.certificates,
+            CertificateFile::files,
+        ));
+        uses.extend(of(Kind::Plugin, &self.plugins, PluginFile::files));
         uses
     }
 
@@ -984,15 +1297,15 @@ pub fn kind_of(path: &str) -> Option<FileKind> {
     })
 }
 
-/// What a file at `path` in a package of the kind `kind` is, or `None` if
-/// such a package may not hold it: [`kind_of`], and for a plugin also
+/// What a file at `path` in a package is, or `None` if it may not hold
+/// it: [`kind_of`], and if the package holds a plugin (`code`) also
 /// scripts (`.js`, `.mjs`), stylesheets (`.css`), sounds (`.ogg`, `.mp3`,
 /// `.wav`) and data (`.json`).
-pub fn file_kind_in(kind: Kind, path: &str) -> Option<FileKind> {
+pub fn file_kind_in(code: bool, path: &str) -> Option<FileKind> {
     if let Some(file) = kind_of(path) {
         return Some(file);
     }
-    if kind != Kind::Plugin {
+    if !code {
         return None;
     }
     let name = path.rsplit('/').next().unwrap_or(path);
@@ -1010,6 +1323,20 @@ pub fn file_kind_in(kind: Kind, path: &str) -> Option<FileKind> {
 
 fn path_error(reason: Reason, path: &str, why: &str) -> Invalid {
     Invalid::new(reason, format!("{path:?}: {why}")).with_file(path)
+}
+
+/// The file `path` that a package may not hold; `code`: whether it holds
+/// a plugin.
+fn forbidden_file(path: &str, code: bool) -> Invalid {
+    path_error(
+        Reason::ForbiddenFile,
+        path,
+        if code {
+            "may not be in a package"
+        } else {
+            "may not be in a package without a plugin"
+        },
+    )
 }
 
 /// Checks the characters of a path in a package and that it stays inside
@@ -1465,7 +1792,7 @@ pub fn check_package(
         )
         .with_field("id"));
     }
-    if !reserved_allowed && is_reserved_for(manifest.kind, &manifest.id) {
+    if !reserved_allowed && is_reserved_id(&manifest.id) {
         return Err(Invalid::new(
             Reason::ReservedId,
             format!("the id {:?} is reserved for SlotPilot", manifest.id),
@@ -1476,16 +1803,8 @@ pub fn check_package(
     let mut entries = BTreeMap::new();
     let mut sums = BTreeMap::new();
     for (path, size) in &files {
-        let kind = file_kind_in(manifest.kind, path).ok_or_else(|| {
-            path_error(
-                Reason::ForbiddenFile,
-                path,
-                &format!(
-                    "may not be in a package of the kind {}",
-                    manifest.kind.as_str()
-                ),
-            )
-        })?;
+        let kind = file_kind_in(manifest.has_plugins(), path)
+            .ok_or_else(|| forbidden_file(path, manifest.has_plugins()))?;
         if *size > kind.max_bytes() {
             return Err(path_error(
                 Reason::FileTooLarge,
@@ -1525,23 +1844,45 @@ pub fn check_package(
     })
 }
 
-/// A package in the data folder as listed: what its manifest says, and
-/// its problem if it has one.
+/// A package in the data folder as listed: what its manifest says, its
+/// parts, and its problem if it has one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Package {
     /// The name of its folder, which is its id if it has no problem.
     pub id: String,
-    pub kind: Option<Kind>,
     pub name: Option<String>,
     pub version: Option<String>,
+    pub author: Option<String>,
+    pub description: Option<String>,
     /// The version of the extension interface it was made for.
     pub api: Option<u32>,
     /// All its files together.
     pub size_bytes: u64,
+    /// Its parts, in the order of the manifest's lists: those of the
+    /// checked manifest, or of one with a problem as far as it can be
+    /// read.
+    pub parts: Vec<PartHeader>,
     /// Why it is not loaded; `None` for a package that is.
     pub problem: Option<Invalid>,
     /// The checked package, if it has no problem.
     pub checked: Option<CheckedPackage>,
+}
+
+impl Package {
+    /// The part with the id `part` within the package.
+    pub fn part(&self, part: &str) -> Option<&PartHeader> {
+        self.parts.iter().find(|header| header.id == part)
+    }
+
+    /// Its parts of the kind `kind`.
+    pub fn parts_of(&self, kind: Kind) -> impl Iterator<Item = &PartHeader> {
+        self.parts.iter().filter(move |part| part.kind == kind)
+    }
+
+    /// Whether it holds a plugin.
+    pub fn has_plugins(&self) -> bool {
+        self.parts_of(Kind::Plugin).next().is_some()
+    }
 }
 
 /// A file of a package, ready to serve.
@@ -1554,13 +1895,20 @@ pub struct PackageFile {
 }
 
 /// A theme as the list of themes has it: the standard, one built into the
-/// program or one in the data folder.
+/// program or a theme of a package in the data folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ThemeEntry {
+    /// [`STANDARD_THEME`], a built-in theme's id (its package's) or
+    /// `<package>/<part>` of a package in the data folder.
     pub id: String,
-    /// Its manifest's name (the folder's name if it has none it can read),
-    /// [`STANDARD_THEME_NAME`] for the standard.
+    /// The id of its package; the standard's is its own.
+    pub package: String,
+    /// Its id within the package.
+    pub part: String,
+    /// Its name in the manifest (its id within the package if it has none
+    /// it can read), [`STANDARD_THEME_NAME`] for the standard.
     pub name: String,
+    /// Its package's version.
     pub version: Option<String>,
     /// The standard or built into the program: can be neither changed nor
     /// deleted.
@@ -1577,6 +1925,8 @@ impl ThemeEntry {
     fn standard() -> ThemeEntry {
         ThemeEntry {
             id: STANDARD_THEME.to_owned(),
+            package: STANDARD_THEME.to_owned(),
+            part: STANDARD_THEME.to_owned(),
             name: STANDARD_THEME_NAME.to_owned(),
             version: None,
             builtin: true,
@@ -1585,136 +1935,125 @@ impl ThemeEntry {
         }
     }
 
-    /// The package in the data folder as a theme; `None` unless it is of
-    /// the kind `theme`.
-    fn of_package(package: Package) -> Option<ThemeEntry> {
-        (package.kind == Some(Kind::Theme)).then(|| ThemeEntry {
-            name: package.name.unwrap_or_else(|| package.id.clone()),
-            id: package.id,
-            version: package.version,
+    /// The theme `part` of the package in the data folder.
+    fn of_part(package: &Package, part: &PartHeader) -> ThemeEntry {
+        ThemeEntry {
+            id: part_id(&package.id, &part.id),
+            package: package.id.clone(),
+            part: part.id.clone(),
+            name: part.name.clone().unwrap_or_else(|| part.id.clone()),
+            version: package.version.clone(),
             builtin: false,
-            problem: package.problem,
-            checked: package.checked,
-        })
+            problem: package.problem.clone(),
+            checked: package.checked.clone(),
+        }
     }
 
+    /// A theme built into the program: its package's one theme, under the
+    /// package's id.
     fn of_builtin(theme: &BuiltinTheme) -> ThemeEntry {
         let checked = theme.checked.as_ref().ok();
+        let part = checked.and_then(|checked| checked.manifest.themes.first());
         ThemeEntry {
             id: theme.id.clone(),
-            name: checked.map_or_else(|| theme.id.clone(), |c| c.manifest.name.clone()),
+            package: theme.id.clone(),
+            part: part.map_or_else(|| Kind::Theme.as_str().to_owned(), |part| part.id.clone()),
+            name: part.map_or_else(|| theme.id.clone(), |part| part.name.clone()),
             version: checked.map(|c| c.manifest.version.clone()),
             builtin: true,
             problem: theme.checked.as_ref().err().cloned(),
             checked: checked.cloned(),
         }
     }
+
+    /// What the theme sets; `None` for the standard and for a theme with a
+    /// problem.
+    pub fn theme(&self) -> Option<&ThemeFile> {
+        let checked = self.checked.as_ref()?;
+        Some(&checked.manifest.theme(&self.part)?.content)
+    }
 }
 
-/// A certificate design in the data folder as the list of designs has it:
-/// a package of the kind `certificate`, with its problem if it has one.
+/// A part of a package in the data folder as the lists of layouts,
+/// certificate designs and plugins have it, with its package's problem if
+/// it has one.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CertificateEntry {
+pub struct PartEntry {
+    /// `<package>/<part>`.
     pub id: String,
-    /// Its manifest's name (the folder's name if it has none it can read).
+    /// The id of its package.
+    pub package: String,
+    /// Its id within the package.
+    pub part: String,
+    pub kind: Kind,
+    /// Its name in the manifest (its id within the package if it has none
+    /// it can read).
     pub name: String,
+    /// Its package's version.
     pub version: Option<String>,
-    /// Why it is not loaded; `None` for a design that is.
+    /// Why it is not loaded; `None` for a part that is.
     pub problem: Option<Invalid>,
-    /// The checked package; `None` for a design with a problem.
+    /// The checked package; `None` for one with a problem.
     pub checked: Option<CheckedPackage>,
 }
 
-impl CertificateEntry {
-    /// The package in the data folder as a certificate design; `None`
-    /// unless it is of the kind `certificate`.
-    fn of_package(package: Package) -> Option<CertificateEntry> {
-        (package.kind == Some(Kind::Certificate)).then(|| CertificateEntry {
-            name: package.name.unwrap_or_else(|| package.id.clone()),
-            id: package.id,
-            version: package.version,
-            problem: package.problem,
-            checked: package.checked,
-        })
+/// A layout as [`Extensions::layouts`] lists it.
+pub type LayoutEntry = PartEntry;
+/// A certificate design as [`Extensions::certificate_designs`] lists it.
+pub type CertificateEntry = PartEntry;
+/// A plugin as [`Extensions::plugins`] lists it.
+pub type PluginEntry = PartEntry;
+
+impl PartEntry {
+    /// The part `part` of the package in the data folder.
+    fn of_part(package: &Package, part: &PartHeader) -> PartEntry {
+        PartEntry {
+            id: part_id(&package.id, &part.id),
+            package: package.id.clone(),
+            part: part.id.clone(),
+            kind: part.kind,
+            name: part.name.clone().unwrap_or_else(|| part.id.clone()),
+            version: package.version.clone(),
+            problem: package.problem.clone(),
+            checked: package.checked.clone(),
+        }
     }
 
-    /// The checked design; `None` for one with a problem.
+    /// The parts of the kind `kind` of `package`.
+    fn all_of(package: &Package, kind: Kind) -> impl Iterator<Item = PartEntry> + '_ {
+        package
+            .parts_of(kind)
+            .map(|part| PartEntry::of_part(package, part))
+    }
+
+    fn manifest(&self) -> Option<&Manifest> {
+        Some(&self.checked.as_ref()?.manifest)
+    }
+
+    /// The checked layout; `None` for one with a problem or a part of
+    /// another kind.
+    pub fn layout(&self) -> Option<&LayoutFile> {
+        Some(&self.manifest()?.layout(&self.part)?.content)
+    }
+
+    /// The checked certificate design; `None` for one with a problem or a
+    /// part of another kind.
     pub fn design(&self) -> Option<&CertificateFile> {
-        self.checked.as_ref()?.manifest.certificate.as_ref()
+        Some(&self.manifest()?.certificate(&self.part)?.content)
     }
 
-    /// Its page; `None` for a design with a problem.
+    /// The design's page; `None` for a design with a problem.
     pub fn page(&self) -> Option<Page> {
         self.design().map(|design| design.page)
     }
-}
 
-/// A layout in the data folder as the list of layouts has it: a package of
-/// the kind `layout`, with its problem if it has one.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LayoutEntry {
-    pub id: String,
-    /// Its manifest's name (the folder's name if it has none it can read).
-    pub name: String,
-    pub version: Option<String>,
-    /// Why it is not loaded; `None` for a layout that is.
-    pub problem: Option<Invalid>,
-    /// The checked package; `None` for a layout with a problem.
-    pub checked: Option<CheckedPackage>,
-}
-
-impl LayoutEntry {
-    /// The package in the data folder as a layout; `None` unless it is of
-    /// the kind `layout`.
-    fn of_package(package: Package) -> Option<LayoutEntry> {
-        (package.kind == Some(Kind::Layout)).then(|| LayoutEntry {
-            name: package.name.unwrap_or_else(|| package.id.clone()),
-            id: package.id,
-            version: package.version,
-            problem: package.problem,
-            checked: package.checked,
-        })
-    }
-
-    /// The checked layout; `None` for one with a problem.
-    pub fn layout(&self) -> Option<&LayoutFile> {
-        self.checked.as_ref()?.manifest.layout.as_ref()
-    }
-}
-
-/// A plugin in the data folder as the list of plugins has it: a package of
-/// the kind `plugin`, with its problem if it has one.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PluginEntry {
-    pub id: String,
-    /// Its manifest's name (the folder's name if it has none it can read).
-    pub name: String,
-    pub version: Option<String>,
-    /// Why it is not loaded; `None` for a plugin that is.
-    pub problem: Option<Invalid>,
-    /// The checked package; `None` for a plugin with a problem.
-    pub checked: Option<CheckedPackage>,
-}
-
-impl PluginEntry {
-    /// The package in the data folder as a plugin; `None` unless it is of
-    /// the kind `plugin`.
-    fn of_package(package: Package) -> Option<PluginEntry> {
-        (package.kind == Some(Kind::Plugin)).then(|| PluginEntry {
-            name: package.name.unwrap_or_else(|| package.id.clone()),
-            id: package.id,
-            version: package.version,
-            problem: package.problem,
-            checked: package.checked,
-        })
-    }
-
-    /// The checked plugin; `None` for one with a problem.
+    /// The checked plugin; `None` for one with a problem or a part of
+    /// another kind.
     pub fn plugin(&self) -> Option<&PluginFile> {
-        self.checked.as_ref()?.manifest.plugin.as_ref()
+        Some(&self.manifest()?.plugin(&self.part)?.content)
     }
 
-    /// The checksum of its files; `None` for a plugin with a problem.
+    /// The checksum of its package's files; `None` for one with a problem.
     pub fn checksum(&self) -> Option<&str> {
         Some(&self.checked.as_ref()?.checksum)
     }
@@ -1746,7 +2085,7 @@ fn zip_files<'a>(
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
     for (name, mut content) in files {
         let packed = matches!(
-            file_kind_in(Kind::Plugin, &name),
+            file_kind_in(true, &name),
             Some(
                 FileKind::Font(_)
                     | FileKind::Image(ImageType::Png | ImageType::Jpeg | ImageType::Webp)
@@ -2010,10 +2349,10 @@ impl Extensions {
     }
 
     /// The themes to choose from: the standard first, then those built into
-    /// the program and those in the data folder (with their problems), each
-    /// sorted by id. A package of another kind, one whose manifest cannot be
-    /// read and one under the id of a built-in theme are no themes (they are
-    /// in [`list`](Self::list)).
+    /// the program and those of the packages in the data folder (with their
+    /// problems), each sorted by id. A package whose manifest cannot be read
+    /// and one under the id of a built-in theme have none (they are in
+    /// [`list`](Self::list)).
     pub fn themes(&self) -> io::Result<Vec<ThemeEntry>> {
         let mut themes = vec![ThemeEntry::standard()];
         themes.extend(
@@ -2021,19 +2360,22 @@ impl Extensions {
                 .iter()
                 .map(ThemeEntry::of_builtin),
         );
-        themes.extend(
-            self.list()?
-                .into_iter()
-                .filter(|package| {
-                    package.id != STANDARD_THEME && !builtin_themes::is_builtin(&package.id)
-                })
-                .filter_map(ThemeEntry::of_package),
-        );
+        for package in self.list()? {
+            if package.id == STANDARD_THEME || builtin_themes::is_builtin(&package.id) {
+                continue;
+            }
+            themes.extend(
+                package
+                    .parts_of(Kind::Theme)
+                    .map(|part| ThemeEntry::of_part(&package, part)),
+            );
+        }
         Ok(themes)
     }
 
     /// The theme `id` as [`themes`](Self::themes) lists it, with its
-    /// problem; `None` if there is no such theme.
+    /// problem: the standard, a built-in theme by its id, a theme of a
+    /// package by `<package>/<part>`; `None` if there is no such theme.
     pub fn theme(&self, id: &str) -> io::Result<Option<ThemeEntry>> {
         if id == STANDARD_THEME {
             return Ok(Some(ThemeEntry::standard()));
@@ -2041,78 +2383,91 @@ impl Extensions {
         if let Some(theme) = builtin_themes::builtin_theme(id) {
             return Ok(Some(ThemeEntry::of_builtin(theme)));
         }
-        match self.get(id) {
-            Ok(package) => Ok(ThemeEntry::of_package(package)),
-            Err(ExtensionError::Io(error)) => Err(error),
-            Err(_) => Ok(None),
-        }
+        Ok(self
+            .part_of(id, Kind::Theme)?
+            .map(|(package, part)| ThemeEntry::of_part(&package, &part)))
     }
 
-    /// The layouts: the packages of the kind `layout` in the data folder,
-    /// with their problems, sorted by id. One whose manifest cannot be read
-    /// is no layout (it is in [`list`](Self::list)).
+    /// The package of the part `id` (`<package>/<part>`) and the part, if
+    /// the package is in the data folder and has a part of the kind `kind`
+    /// with that id (also with a problem, as far as its manifest can be
+    /// read).
+    pub fn part_of(&self, id: &str, kind: Kind) -> io::Result<Option<(Package, PartHeader)>> {
+        let Some((package, part)) = split_part_id(id) else {
+            return Ok(None);
+        };
+        if builtin_themes::is_builtin(package) {
+            return Ok(None);
+        }
+        let package = match self.get(package) {
+            Ok(package) => package,
+            Err(ExtensionError::Io(error)) => return Err(error),
+            Err(_) => return Ok(None),
+        };
+        let part = package
+            .part(part)
+            .filter(|header| header.kind == kind)
+            .cloned();
+        Ok(part.map(|part| (package, part)))
+    }
+
+    /// The parts of the kind `kind` of every package in the data folder,
+    /// with their packages' problems, sorted by id.
+    fn parts(&self, kind: Kind) -> io::Result<Vec<PartEntry>> {
+        let mut parts: Vec<PartEntry> = self
+            .list()?
+            .iter()
+            .flat_map(|package| PartEntry::all_of(package, kind).collect::<Vec<_>>())
+            .collect();
+        parts.sort_by(|a, b| a.id.cmp(&b.id));
+        Ok(parts)
+    }
+
+    /// The part `id` of the kind `kind` as [`parts`](Self::parts) lists it.
+    fn part(&self, id: &str, kind: Kind) -> io::Result<Option<PartEntry>> {
+        Ok(self
+            .part_of(id, kind)?
+            .map(|(package, part)| PartEntry::of_part(&package, &part)))
+    }
+
+    /// The layouts: those of the packages in the data folder, with their
+    /// packages' problems, sorted by id. A package whose manifest cannot
+    /// be read has none (it is in [`list`](Self::list)).
     pub fn layouts(&self) -> io::Result<Vec<LayoutEntry>> {
-        Ok(self
-            .list()?
-            .into_iter()
-            .filter_map(LayoutEntry::of_package)
-            .collect())
+        self.parts(Kind::Layout)
     }
 
-    /// The layout `id` as [`layouts`](Self::layouts) lists it, with its
-    /// problem; `None` if there is no package of the kind `layout` with
-    /// this id.
+    /// The layout `id` (`<package>/<part>`) as [`layouts`](Self::layouts)
+    /// lists it, with its problem; `None` if there is no such layout.
     pub fn layout(&self, id: &str) -> io::Result<Option<LayoutEntry>> {
-        match self.get(id) {
-            Ok(package) => Ok(LayoutEntry::of_package(package)),
-            Err(ExtensionError::Io(error)) => Err(error),
-            Err(_) => Ok(None),
-        }
+        self.part(id, Kind::Layout)
     }
 
-    /// The plugins: the packages of the kind `plugin` in the data folder,
-    /// with their problems, sorted by id. One whose manifest cannot be read
-    /// is no plugin (it is in [`list`](Self::list)).
+    /// The plugins: those of the packages in the data folder, with their
+    /// packages' problems, sorted by id. A package whose manifest cannot
+    /// be read has none (it is in [`list`](Self::list)).
     pub fn plugins(&self) -> io::Result<Vec<PluginEntry>> {
-        Ok(self
-            .list()?
-            .into_iter()
-            .filter_map(PluginEntry::of_package)
-            .collect())
+        self.parts(Kind::Plugin)
     }
 
-    /// The plugin `id` as [`plugins`](Self::plugins) lists it, with its
-    /// problem; `None` if there is no package of the kind `plugin` with
-    /// this id.
+    /// The plugin `id` (`<package>/<part>`) as [`plugins`](Self::plugins)
+    /// lists it, with its problem; `None` if there is no such plugin.
     pub fn plugin(&self, id: &str) -> io::Result<Option<PluginEntry>> {
-        match self.get(id) {
-            Ok(package) => Ok(PluginEntry::of_package(package)),
-            Err(ExtensionError::Io(error)) => Err(error),
-            Err(_) => Ok(None),
-        }
+        self.part(id, Kind::Plugin)
     }
 
-    /// The certificate designs: the packages of the kind `certificate` in
-    /// the data folder, with their problems, sorted by id. One whose
-    /// manifest cannot be read is no design (it is in [`list`](Self::list)).
+    /// The certificate designs: those of the packages in the data folder,
+    /// with their packages' problems, sorted by id. A package whose
+    /// manifest cannot be read has none (it is in [`list`](Self::list)).
     pub fn certificate_designs(&self) -> io::Result<Vec<CertificateEntry>> {
-        Ok(self
-            .list()?
-            .into_iter()
-            .filter_map(CertificateEntry::of_package)
-            .collect())
+        self.parts(Kind::Certificate)
     }
 
-    /// The certificate design `id` as
-    /// [`certificate_designs`](Self::certificate_designs) lists it, with its
-    /// problem; `None` if there is no package of the kind `certificate`
-    /// with this id.
+    /// The certificate design `id` (`<package>/<part>`) as
+    /// [`certificate_designs`](Self::certificate_designs) lists it, with
+    /// its problem; `None` if there is no such design.
     pub fn certificate_design(&self, id: &str) -> io::Result<Option<CertificateEntry>> {
-        match self.get(id) {
-            Ok(package) => Ok(CertificateEntry::of_package(package)),
-            Err(ExtensionError::Io(error)) => Err(error),
-            Err(_) => Ok(None),
-        }
+        self.part(id, Kind::Certificate)
     }
 
     /// Whether the theme `id` may be changed or deleted: not the standard
@@ -2154,8 +2509,7 @@ impl Extensions {
                         let invalid = problem.unwrap_or_else(|| {
                             Invalid::new(Reason::Unreadable, "the package cannot be read")
                         });
-                        let text = fs::read_to_string(path.join(MANIFEST_FILE)).ok();
-                        Err(refused(invalid, text.as_deref()))
+                        Err(refused(invalid))
                     }
                 }
             }
@@ -2238,11 +2592,13 @@ impl Extensions {
         let path = self.folder.join(name);
         let mut package = Package {
             id: name.to_owned(),
-            kind: None,
             name: None,
             version: None,
+            author: None,
+            description: None,
             api: None,
             size_bytes: 0,
+            parts: Vec::new(),
             problem: None,
             checked: None,
         };
@@ -2274,13 +2630,16 @@ impl Extensions {
             .and_then(|text| serde_json::from_str::<Value>(&text).ok())
             .map(|value| Header::peek(&value))
             .unwrap_or_default();
-        package.kind = header.kind;
         package.name = header.name;
         package.version = header.version;
+        package.author = header.author;
+        package.description = header.description;
         package.api = header.api;
+        package.parts = header.parts;
         match check_package(&FolderSource::new(&path), Some(name), false) {
             Ok(checked) => {
                 package.size_bytes = checked.size_bytes;
+                package.parts = checked.manifest.parts();
                 package.checked = Some(checked);
             }
             Err(problem) => package.problem = Some(problem),
@@ -2292,13 +2651,21 @@ impl Extensions {
     /// in one folder at its top. A package with the same id is replaced if
     /// `replace`, else [`ExtensionError::Exists`]. Nothing changes unless
     /// the package keeps every rule; SVG images are stored with only their
-    /// harmless parts.
-    pub fn import(&self, archive: &[u8], replace: bool) -> Result<Package, ExtensionError> {
-        self.import_with(archive, replace, |from, to| fs::rename(from, to))
+    /// harmless parts. A package replaced keeps what `db` keeps of it
+    /// (whether its parts are on, whether its plugins are approved), but is
+    /// no longer one of the editors' own: its parts came from outside.
+    pub fn import(
+        &self,
+        db: &Database,
+        archive: &[u8],
+        replace: bool,
+    ) -> Result<Package, ExtensionError> {
+        self.import_with(db, archive, replace, |from, to| fs::rename(from, to))
     }
 
     fn import_with(
         &self,
+        db: &Database,
         archive: &[u8],
         replace: bool,
         rename: impl Fn(&Path, &Path) -> io::Result<()>,
@@ -2338,20 +2705,11 @@ impl Extensions {
                 format!("{MANIFEST_FILE} is no UTF-8 text"),
             )
         })?;
-        let manifest =
-            Manifest::from_json(&text).map_err(|invalid| refused(invalid, Some(&text)))?;
+        let manifest = Manifest::from_json(&text).map_err(refused)?;
         let mut total = 0u64;
         for entry in &entries {
-            let kind = file_kind_in(manifest.kind, &entry.path).ok_or_else(|| {
-                path_error(
-                    Reason::ForbiddenFile,
-                    &entry.path,
-                    &format!(
-                        "may not be in a package of the kind {}",
-                        manifest.kind.as_str()
-                    ),
-                )
-            })?;
+            let kind = file_kind_in(manifest.has_plugins(), &entry.path)
+                .ok_or_else(|| forbidden_file(&entry.path, manifest.has_plugins()))?;
             if entry.size > kind.max_bytes() {
                 return Err(path_error(
                     Reason::FileTooLarge,
@@ -2372,7 +2730,7 @@ impl Extensions {
             .tempdir_in(&self.folder)?;
         let mut left = MAX_UNPACKED_BYTES;
         for entry in &entries {
-            let kind = file_kind_in(manifest.kind, &entry.path).expect("checked above");
+            let kind = file_kind_in(manifest.has_plugins(), &entry.path).expect("checked above");
             let limit = kind.max_bytes().min(left);
             let mut bytes = unpack(&mut zip, entry.index, &entry.path, limit).map_err(|error| {
                 if error.reason == Reason::FileTooLarge && limit < kind.max_bytes() {
@@ -2408,6 +2766,7 @@ impl Extensions {
             remove_folder(&staged);
             return Err(error.into());
         }
+        db.set_package_own(&id, false)?;
         Ok(self.inspect(&id))
     }
 
@@ -2481,11 +2840,11 @@ impl Extensions {
         }
     }
 
-    /// Deletes the package `id`, with or without a problem: moved aside
-    /// at once, then removed. What `db` keeps of it
-    /// ([`crate::extension_state`]) goes with it, in one step: if the
-    /// package cannot be moved aside, the row stays. This is the only way
-    /// a row is removed.
+    /// Deletes the package `id` with all its parts, with or without a
+    /// problem: moved aside at once, then removed. What `db` keeps of it
+    /// and of its parts ([`crate::extension_state`]) goes with it, in one
+    /// step: if the package cannot be moved aside, the rows stay. This is
+    /// the only way a row is removed.
     /// The standard and themes built into the program are refused
     /// ([`ExtensionError::Builtin`]).
     pub fn delete(&self, id: &str, db: &Database) -> Result<(), ExtensionError> {
@@ -2519,36 +2878,64 @@ impl Extensions {
         Ok(())
     }
 
-    /// Switches the package `id` off or on, keeping it in `db`
-    /// ([`crate::extension_state`]); also one with a problem. A package of
-    /// a kind that cannot be switched ([`Kind::is_switchable`]) or whose
-    /// kind cannot be read is [`ExtensionError::NotSwitchable`]; one not in
-    /// the data folder [`ExtensionError::Unknown`]. Returns its kind.
+    /// Switches the part `id` (`<package>/<part>`) off or on, keeping it in
+    /// `db` ([`crate::extension_state`]); also one of a package with a
+    /// problem, as far as its manifest can be read. A part of a kind that
+    /// cannot be switched ([`Kind::is_switchable`]) is
+    /// [`ExtensionError::NotSwitchable`]; no such part in the data folder
+    /// [`ExtensionError::Unknown`]. Returns its kind.
     pub fn set_enabled(
         &self,
         db: &Database,
         id: &str,
         enabled: bool,
     ) -> Result<Kind, ExtensionError> {
+        let unknown = || ExtensionError::Unknown(id.to_owned());
+        let (package, part) = split_part_id(id).ok_or_else(unknown)?;
         let _writing = write_lock();
-        let package = self.get(id)?;
-        match package.kind {
-            Some(kind) if kind.is_switchable() => {
-                db.set_extension_enabled(id, kind, enabled)?;
-                Ok(kind)
-            }
-            _ => Err(ExtensionError::NotSwitchable(id.to_owned())),
+        let package = self.get(package)?;
+        let kind = package.part(part).ok_or_else(unknown)?.kind;
+        if !kind.is_switchable() {
+            return Err(ExtensionError::NotSwitchable(id.to_owned()));
         }
+        db.set_extension_enabled(id, kind, enabled)?;
+        Ok(kind)
     }
 
-    /// The file `path` of the plugin `id` as it is at the version
-    /// `checksum` ([`CheckedPackage::checksum`]), for serving: any file of
-    /// a plugin without a problem but its manifest and texts, only while
-    /// its checksum is `checksum` (so an address names one version of the
-    /// plugin's code, and one of an older version is no file), only if no
-    /// part of the way is a link, it lies inside the package and its
-    /// content is still the one checked. Whether the plugin is on is the
-    /// caller's affair.
+    /// Approves the plugins of the package `id` or takes the approval back,
+    /// keeping it in `db` ([`crate::extension_state`]): the
+    /// administrator's confirmation that the code of all its plugins may
+    /// run in the browsers of the displays. A plugin runs only while its
+    /// package's plugins are approved and it is on. Also a package with a
+    /// problem, as far as its manifest can be read. A package without a
+    /// plugin is [`ExtensionError::NotSwitchable`]; one not in the data
+    /// folder [`ExtensionError::Unknown`]. Returns its plugins' ids.
+    pub fn set_plugins_approved(
+        &self,
+        db: &Database,
+        id: &str,
+        approved: bool,
+    ) -> Result<Vec<String>, ExtensionError> {
+        let _writing = write_lock();
+        let package = self.get(id)?;
+        if !package.has_plugins() {
+            return Err(ExtensionError::NotSwitchable(id.to_owned()));
+        }
+        db.set_plugins_approved(id, approved)?;
+        Ok(package
+            .parts_of(Kind::Plugin)
+            .map(|part| part_id(id, &part.id))
+            .collect())
+    }
+
+    /// The file `path` of the package `id` as it is at the version
+    /// `checksum` ([`CheckedPackage::checksum`]), for serving a plugin's
+    /// files: any file of a package without a problem that holds a plugin
+    /// but its manifest and texts, only while its checksum is `checksum`
+    /// (so an address names one version of the plugins' code, and one of
+    /// an older version is no file), only if no part of the way is a link,
+    /// it lies inside the package and its content is still the one
+    /// checked. Whether a plugin of it runs is the caller's affair.
     pub fn plugin_file(
         &self,
         id: &str,
@@ -2560,10 +2947,10 @@ impl Extensions {
             return Err(ExtensionError::Unknown(id.to_owned()));
         }
         check_path(path).map_err(|_| ExtensionError::UnknownFile)?;
-        let package = self.inspect(id);
-        let checked = package
+        let checked = self
+            .inspect(id)
             .checked
-            .filter(|checked| package.kind == Some(Kind::Plugin) && checked.checksum == checksum)
+            .filter(|checked| checked.manifest.has_plugins() && checked.checksum == checksum)
             .ok_or(ExtensionError::UnknownFile)?;
         let entry = checked
             .files
@@ -2685,7 +3072,6 @@ fn export_builtin(theme: &BuiltinTheme) -> io::Result<Vec<u8>> {
 fn export_standard() -> io::Result<Vec<u8>> {
     let manifest = Manifest {
         api: EXTENSION_API,
-        kind: Kind::Theme,
         id: TEMPLATE_ID.to_owned(),
         name: TEMPLATE_NAME.to_owned(),
         version: "1.0.0".to_owned(),
@@ -2696,10 +3082,14 @@ fn export_standard() -> io::Result<Vec<u8>> {
                 .to_owned(),
         ),
         license: None,
-        theme: Some(theme::standard_theme()),
-        layout: None,
-        certificate: None,
-        plugin: None,
+        themes: vec![Part::new(
+            Kind::Theme.as_str(),
+            TEMPLATE_NAME,
+            theme::standard_theme(),
+        )],
+        layouts: Vec::new(),
+        certificates: Vec::new(),
+        plugins: Vec::new(),
     };
     let json = manifest.to_json().into_bytes();
     zip_files(
@@ -2830,6 +3220,18 @@ fn unpack<R: Read + Seek>(
         ));
     }
     Ok(bytes)
+}
+
+/// A database for the tests of this thread (each test runs in a thread of
+/// its own), kept for the whole test: what an editor marks its own must
+/// still be known when the test changes the package.
+#[cfg(test)]
+pub(crate) fn test_db() -> &'static Database {
+    thread_local! {
+        static DB: &'static Database =
+            Box::leak(Box::new(Database::open_in_memory().expect("a database")));
+    }
+    DB.with(|db| *db)
 }
 
 #[cfg(test)]

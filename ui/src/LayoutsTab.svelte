@@ -29,7 +29,7 @@
     type ListedLayout,
   } from './lib/blockLayouts/tab';
   import { confirmDelete } from './lib/confirm';
-  import { problemText } from './lib/extensions';
+  import { packageOf, problemText } from './lib/extensions';
   import { labelText, type Language, type MessageKey, type Params } from './lib/i18n';
   import { EDIT_MIN_WIDTH } from './lib/layoutEditor';
   import { sampleScenes, type PreviewTarget } from './lib/preview';
@@ -108,7 +108,7 @@
 
   async function remove(layout: ListedLayout) {
     if (!(await confirmDelete(t, layout.name))) return;
-    if (await change(() => api.deleteExtension(layout.id))) {
+    if (await change(() => api.deleteExtension(packageOf(layout.id)))) {
       notify(t('layouts.deleted', { name: layout.name }));
     }
   }
@@ -232,7 +232,7 @@
             <IconButton
               icon={Download}
               label={t('layouts.export')}
-              onclick={() => onexport(layout.id)}
+              onclick={() => onexport(packageOf(layout.id))}
             />
           {:else}
             <DeleteButton label={t('layouts.delete')} onclick={() => void remove(layout)} />

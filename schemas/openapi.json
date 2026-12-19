@@ -2105,7 +2105,7 @@
         "type": "object"
       },
       "CertificateDesignChange": {
-        "description": "What a certificate design's name and design become. The shape of a\n`CertificateDesignDetail` is taken as it is (`id`, `version` and\n`files` are ignored), so a design read can be sent back changed.",
+        "description": "What a certificate design's name and design become. The shape of a\n`CertificateDesignDetail` is taken as it is (`id`, `version`, `own` and\n`files` are ignored), so a design read can be sent back changed.",
         "properties": {
           "design": {
             "$ref": "#/components/schemas/CertificateLayout",
@@ -2132,21 +2132,26 @@
             "additionalProperties": {
               "type": "string"
             },
-            "description": "Where each file the design names is served, by its path in the\npackage: `/api/extensions/<id>/files/<path>?v=<hash>`.",
+            "description": "Where each file the design names is served, by its path in the\npackage: `/api/extensions/<package>/files/<path>?v=<hash>`.",
             "propertyNames": {
               "type": "string"
             },
             "type": "object"
           },
           "id": {
+            "description": "`<package>/<part>`.",
             "type": "string"
           },
           "name": {
             "description": "The name its manifest gives.",
             "type": "string"
           },
+          "own": {
+            "description": "Of a package made with the editor, so it can be changed; a design\nof an uploaded package can only be copied.",
+            "type": "boolean"
+          },
           "version": {
-            "description": "Its manifest's version.",
+            "description": "Its package's version.",
             "type": "string"
           }
         },
@@ -2154,6 +2159,7 @@
           "id",
           "name",
           "version",
+          "own",
           "design",
           "files"
         ],
@@ -2163,11 +2169,16 @@
         "description": "A certificate design in the list of designs.",
         "properties": {
           "id": {
+            "description": "`<package>/<part>`.",
             "type": "string"
           },
           "name": {
-            "description": "The name its manifest gives (the folder's name if the manifest\ncannot say it).",
+            "description": "The name its manifest gives (its id within the package if the\nmanifest cannot say it).",
             "type": "string"
+          },
+          "own": {
+            "description": "Of a package made with the editor, so it can be changed; a design\nof an uploaded package can only be copied.",
+            "type": "boolean"
           },
           "page": {
             "$ref": "#/components/schemas/CertificatePage",
@@ -2178,6 +2189,7 @@
             "description": "Why it cannot be used; missing for one that can."
           },
           "version": {
+            "description": "Its package's version.",
             "type": [
               "string",
               "null"
@@ -2187,7 +2199,8 @@
         "required": [
           "id",
           "name",
-          "version"
+          "version",
+          "own"
         ],
         "type": "object"
       },
@@ -2808,8 +2821,8 @@
         "description": "How certificates are printed.",
         "properties": {
           "design": {
-            "description": "The design chosen last, offered first: the name of a design built\ninto the UI (`classic`, `motorsport`, `minimal`, `retro`, `kids`)\nor the id of a certificate design of one's own\n(`GET /api/certificate-designs`).",
-            "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+            "description": "The design chosen last, offered first: the name of a design built\ninto the UI (`classic`, `motorsport`, `minimal`, `retro`, `kids`)\nor the id of a certificate design of a package, `<package>/<part>`\n(`GET /api/certificate-designs`).",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,39}(/[a-z0-9][a-z0-9-]{0,39})?$",
             "type": "string"
           }
         },
@@ -5516,7 +5529,7 @@
         "type": "object"
       },
       "ErrorCode": {
-        "description": "Why a request was refused: the part of a problem's `type` after `#` (`https://element54.github.io/slotpilot/latest/reference/errors.html#<code>`). Each code comes with one HTTP status:\n\n- `bad_request` (400): The request is not as expected: its body (e.g. not the expected JSON), a path or a query parameter.\n- `unauthorized` (401): No valid login.\n- `forbidden` (403): The role may not do this, or the request comes from another site.\n- `setup_done` (409): The first administrator exists already.\n- `wrong_credentials` (401): Wrong user name or password.\n- `too_many_attempts` (429): Too many failed logins; `retry_after_s` says when to try again.\n- `invalid_name` (400): The name of a user or API token must not be empty, longer than 40 characters or hold control characters.\n- `password_too_short` (400): The password is shorter than allowed.\n- `password_too_long` (400): The password is longer than allowed.\n- `name_taken` (409): A user of this name exists already.\n- `unknown_user` (404): No user with that id.\n- `last_admin` (409): The last administrator cannot be deleted or demoted.\n- `own_account` (409): Administrators cannot delete their own account.\n- `invalid_lifetime` (400): A login must last from 1 hour to 30 days, in whole hours.\n- `login_only` (403): Only a user's login may do this, not an API token.\n- `invalid_expiry` (400): An API token expires after 1 to 3650 days, or never.\n- `unknown_token` (404): No API token with that id.\n- `invalid_origin` (400): A web address must be `http://` or `https://`, a host and maybe a port, nothing else; at most 32.\n- `invalid_display_address` (400): An address for displays must be `http://` or `https://`, a host and maybe a port, nothing else.\n- `unknown_driver` (404): No driver with that id.\n- `unknown_car` (404): No car with that id.\n- `unknown_team` (404): No team with that id.\n- `driver_twice` (400): A driver is listed twice in a team or on a lane.\n- `empty_name` (400): A name must not be empty.\n- `invalid_short_name` (400): A short name has exactly 3 characters, without spaces.\n- `invalid_scale` (400): A car's scale is 1:1 to 1:1000.\n- `unsupported_photo` (415): Photos must be JPEG, PNG, WebP or SVG.\n- `invalid_svg` (415): An SVG image the service cannot read as SVG or make safe: not well-formed XML, no `svg` drawing, or a document type that declares entities.\n- `photo_too_large` (413): The photo is larger than the service accepts.\n- `unsupported_melody` (415): Winner melodies must be MP3, Ogg or WAV files.\n- `melody_too_large` (413): The melody is larger than the service accepts (2 MiB).\n- `unknown_slide_image` (404): No image of the slide show with that number.\n- `too_many_slide_images` (409): The slide show has as many own images as it may (50).\n- `invalid_slideshow` (400): Slide show settings with a kind of slide twice or a time out of range.\n- `unknown_profile` (404): No track or race profile with that id.\n- `invalid_profile` (400): The profile breaks a rule of its file format.\n- `profile_in_use` (409): The chosen profile cannot be deleted.\n- `last_profile` (409): The last track or race profile cannot be deleted.\n- `name_too_long` (400): A name is longer than allowed.\n- `unknown_preset` (404): No view preset with that slug.\n- `unknown_voice` (404): A voice that cannot speak the language it was chosen for.\n- `unknown_result` (404): No saved result with that id.\n- `unknown_series` (404): No race series with that id.\n- `unknown_round` (404): The series has no round with that id.\n- `unknown_scheme` (404): No saved points scheme with that id.\n- `series_closed` (409): The series is closed: open it again to change it.\n- `not_countable` (409): Practice, a heat or a mini race counts for no series.\n- `wrong_entrants` (409): A race with teams in a driver series, or one not of saved teams in a team series.\n- `invalid_scheme` (400): A points scheme gives points for at most 100 places, at most 10000 points each, bonuses too.\n- `invalid_series` (400): A series drops at most 100 results, and a round's date is `YYYY-MM-DD`.\n- `unknown_evening` (404): No race evening with that id.\n- `unknown_evening_template` (404): No evening template with that id.\n- `unknown_section` (404): The evening has no section with that index.\n- `evening_open` (409): Another race evening is open: finish it first.\n- `evening_finished` (409): The race evening is finished.\n- `evening_run_under_way` (409): A run of the race evening is under way.\n- `invalid_evening` (400): An evening has 1 to 40 sections, each with a race profile.\n- `invalid_result_file` (400): Not a valid `slotpilot.result` file.\n- `no_run` (404): Nothing runs: no live result.\n- `text_too_long` (400): The text to speak is longer than the service accepts.\n- `speech_unavailable` (503): No speech engine is installed.\n- `speech_busy` (503): Too many announcements wait to be spoken; try again later.\n- `not_in_setup` (409): Only in setup, not while a run is under way or offered for recovery.\n- `not_connected` (409): The track controller is not connected.\n- `not_allowed` (409): The command does not fit the state of the race now.\n- `no_profiles` (409): The profile folder has no usable track or race profile.\n- `no_entrants` (409): A race in heats needs at least one driver.\n- `not_simulated` (409): The simulator is not the track's controller.\n- `chaos_switch_on` (409): A chaos switch is on: nothing starts or resumes until it is off.\n- `invalid` (400): The settings do not make a valid race, e.g. a mini race of 0 laps.\n- `websocket_only` (400): The command is taken over the WebSocket only.\n- `unknown_lane` (404): The track has no such lane.\n- `no_relay` (409): The lane has no relay in the track profile.\n- `test_running` (409): A connector test runs already.\n- `test_not_running` (409): No connector test runs.\n- `unsupported` (409): The controller, or the connector under test, cannot do this.\n- `unknown_setting` (404): The OSRP device has no setting with that key.\n- `invalid_setting_value` (400): A value the device's setting does not take.\n- `invalid_device_name` (400): A name the OSRP device would not take: longer than 32 bytes, or with a quote, a backslash or a control character.\n- `serial_only` (409): Only over a serial link (USB): a firmware update.\n- `device_refused` (502): The device refused or did not answer.\n- `update_running` (409): A firmware update, or the upload of an image, runs already.\n- `old_firmware` (409): The OSRP device runs a firmware of an older OSRP, which SlotPilot no longer speaks: update it over USB with the firmware's own tool.\n- `foreign_configuration` (409): The OSRP device holds a configuration that is not SlotPilot's, e.g. of another program: it is left as it is.\n- `profile_device` (409): The OSRP device found is the one the chosen track profile uses: manage it as that one, never through a session of its own.\n- `no_osrp_device` (409): No OSRP device answers on the serial port opened: something else is plugged in there, or nothing that speaks OSRP yet.\n- `wrong_board` (409): The firmware image is made for another board.\n- `old_osrp_image` (409): The firmware image is one of an older OSRP, which SlotPilot no longer speaks.\n- `firmware_on_trial` (409): The OSRP device still runs the firmware of its last update on trial: it takes another only once it kept that one (or restarted).\n- `not_update_image` (409): The firmware image cannot be sent as an update, e.g. an image of the Arduino Due linked to be flashed by cable.\n- `image_too_large` (413): The firmware image is larger than the service or the device takes.\n- `invalid_backup` (400): The file is not a SlotPilot backup, or a broken one.\n- `backup_too_new` (409): The backup was made by a newer SlotPilot.\n- `backup_too_large` (413): The backup is larger than the service accepts.\n- `invalid_backup_settings` (400): The settings of automatic backups are not usable: a time that is not `HH:MM`, fewer than 1 or more than 1000 to keep, or a folder that is not an absolute path.\n- `unknown_backup` (404): No backup file of the service has this name.\n- `invalid_roster` (400): The file is not a roster file of drivers and cars, or a broken one.\n- `profile_exists` (409): A profile with this id exists already.\n- `unknown_entry` (404): The result has no such entry to penalise.\n- `unknown_penalty` (404): The result has no such penalty.\n- `penalty_revoked` (409): The penalty was already taken back.\n- `penalty_not_allowed` (409): This kind of penalty does not exist in this kind of result.\n- `unknown_correction` (404): The result has no such correction.\n- `correction_not_allowed` (409): This kind of result takes no corrections: practice and the overall result of a race in heats.\n- `no_such_lap` (409): The entry has no such lap to correct.\n- `invalid_lap_time` (409): The lap time must be above 0 and end before the next lap does.\n- `invalid_laps` (409): Laps to add or take off must not be 0 nor leave fewer than none.\n- `not_latest_correction` (409): Only the latest correction of an entry still in force can be taken back.\n- `run_under_way` (409): The result belongs to the run under way; race control changes it.\n- `catalog_unavailable` (502): The Piper voice catalogue on the internet cannot be read.\n- `voice_exists` (409): A voice of this name is installed already.\n- `download_running` (409): A voice download runs already.\n- `invalid_voice` (400): The uploaded files are no Piper voice (a `.onnx` model and its config).\n- `voice_too_large` (413): The voice is larger than the service accepts.\n- `shutting_down` (409): The service stops or restarts already.\n- `signup_closed` (410): Guests cannot sign up now: race control closed the sign-up, or the link is from an earlier opening.\n- `too_many_signups` (429): Too many sign-ups in the last hour, from this device or in all; try again later.\n- `invalid_signup` (400): What a guest entered is not taken: no first name, a name, maker or model over 40 characters (a spoken name over 60), control characters, or a new car without maker and model.\n- `unknown_signup` (404): No sign-up with that id or token (decided ones are kept a week).\n- `signup_decided` (409): The sign-up was accepted, merged or rejected already.\n- `invalid_wifi` (400): The Wi-Fi's name must have 1 to 32 bytes, its password 8 to 63 characters (or none for an open network), without control characters.\n- `invalid_signup_hours` (400): The sign-up opens for 1 to 72 hours.\n- `no_wifi` (404): No Wi-Fi is set for the sign-up.\n- `extension_exists` (409): An extension package with this id is in the data folder already; upload it with `replace` to replace it.\n- `extension_invalid` (400): The extension package breaks a rule of the package format: `reason` says which, `file` the file of the package and `field` the value of the manifest, where known.\n- `extension_kind_unsupported` (400): An extension package of a kind this version of SlotPilot does not know, e.g. one added by a later version.\n- `unknown_extension` (404): No extension package with that id in the data folder.\n- `extension_not_switchable` (409): The extension package cannot be switched off and on: only layouts and plugins can, not themes or certificate designs, nor a package whose kind cannot be read.\n- `builtin_theme` (409): The standard theme and the themes built into SlotPilot can be neither changed nor deleted; copy one to change it.\n- `unknown_theme` (404): No theme with that id: neither the standard, nor one built into SlotPilot, nor an extension package of the kind `theme`.\n- `theme_unusable` (409): The theme has a problem and cannot be used; `reason` says which, as the list of extensions does.\n- `theme_invalid` (400): A value of the theme, its name or a file put into it is not taken: `field` names it (`dark.accent`, `name`, `logo.light`) and `reason` says why, as for `extension_invalid`.\n- `unknown_certificate_design` (404): No certificate design of one's own with that id: no extension package of the kind `certificate` (the designs built into the UI are no packages).\n- `certificate_design_unusable` (409): The certificate design has a problem and can be neither chosen nor printed; `reason` says which, as the list of extensions does.\n- `certificate_design_invalid` (400): The certificate design, its name or a file put into it is not taken: `field` names the value in the body (`design.fields[3].x`, `name`), `file` the file, and `reason` says why, as for `extension_invalid`.\n- `unknown_layout` (404): No layout with that id: no extension package of the kind `layout` (the race views built into SlotPilot are no packages).\n- `layout_unusable` (409): The layout has a problem and can be neither shown, changed nor copied; `reason` says which, as the list of extensions does.\n- `layout_invalid` (400): The layout, its name or an image put into it is not taken: `field` names the value in the body (`layout.variants.wide.blocks[3].x`, `name`), `file` the file, and `reason` says why, as for `extension_invalid`.\n- `unknown_plugin` (404): No plugin with that id: no extension package of the kind `plugin`.\n- `plugin_unusable` (409): The plugin has a problem, so its settings cannot be changed; `reason` says which, as the list of extensions does.\n- `plugin_settings_invalid` (400): A setting of the plugin is not taken: `field` names its key and `reason` says why (`required`, `too_long`, `not_a_number`, `below_min`, `above_max`, `step`, `not_hex`, `no_opacity`, `unknown_choice`, `wrong_type`, `unknown_key`).\n- `too_large` (413): The request body is larger than the service accepts.\n- `not_found` (404): No such endpoint.\n- `method_not_allowed` (405): The endpoint does not take this method; `Allow` lists those it takes.\n- `internal` (500): Something went wrong in the service; its log says what.",
+        "description": "Why a request was refused: the part of a problem's `type` after `#` (`https://element54.github.io/slotpilot/latest/reference/errors.html#<code>`). Each code comes with one HTTP status:\n\n- `bad_request` (400): The request is not as expected: its body (e.g. not the expected JSON), a path or a query parameter.\n- `unauthorized` (401): No valid login.\n- `forbidden` (403): The role may not do this, or the request comes from another site.\n- `setup_done` (409): The first administrator exists already.\n- `wrong_credentials` (401): Wrong user name or password.\n- `too_many_attempts` (429): Too many failed logins; `retry_after_s` says when to try again.\n- `invalid_name` (400): The name of a user or API token must not be empty, longer than 40 characters or hold control characters.\n- `password_too_short` (400): The password is shorter than allowed.\n- `password_too_long` (400): The password is longer than allowed.\n- `name_taken` (409): A user of this name exists already.\n- `unknown_user` (404): No user with that id.\n- `last_admin` (409): The last administrator cannot be deleted or demoted.\n- `own_account` (409): Administrators cannot delete their own account.\n- `invalid_lifetime` (400): A login must last from 1 hour to 30 days, in whole hours.\n- `login_only` (403): Only a user's login may do this, not an API token.\n- `invalid_expiry` (400): An API token expires after 1 to 3650 days, or never.\n- `unknown_token` (404): No API token with that id.\n- `invalid_origin` (400): A web address must be `http://` or `https://`, a host and maybe a port, nothing else; at most 32.\n- `invalid_display_address` (400): An address for displays must be `http://` or `https://`, a host and maybe a port, nothing else.\n- `unknown_driver` (404): No driver with that id.\n- `unknown_car` (404): No car with that id.\n- `unknown_team` (404): No team with that id.\n- `driver_twice` (400): A driver is listed twice in a team or on a lane.\n- `empty_name` (400): A name must not be empty.\n- `invalid_short_name` (400): A short name has exactly 3 characters, without spaces.\n- `invalid_scale` (400): A car's scale is 1:1 to 1:1000.\n- `unsupported_photo` (415): Photos must be JPEG, PNG, WebP or SVG.\n- `invalid_svg` (415): An SVG image the service cannot read as SVG or make safe: not well-formed XML, no `svg` drawing, or a document type that declares entities.\n- `photo_too_large` (413): The photo is larger than the service accepts.\n- `unsupported_melody` (415): Winner melodies must be MP3, Ogg or WAV files.\n- `melody_too_large` (413): The melody is larger than the service accepts (2 MiB).\n- `unknown_slide_image` (404): No image of the slide show with that number.\n- `too_many_slide_images` (409): The slide show has as many own images as it may (50).\n- `invalid_slideshow` (400): Slide show settings with a kind of slide twice or a time out of range.\n- `unknown_profile` (404): No track or race profile with that id.\n- `invalid_profile` (400): The profile breaks a rule of its file format.\n- `profile_in_use` (409): The chosen profile cannot be deleted.\n- `last_profile` (409): The last track or race profile cannot be deleted.\n- `name_too_long` (400): A name is longer than allowed.\n- `unknown_preset` (404): No view preset with that slug.\n- `unknown_voice` (404): A voice that cannot speak the language it was chosen for.\n- `unknown_result` (404): No saved result with that id.\n- `unknown_series` (404): No race series with that id.\n- `unknown_round` (404): The series has no round with that id.\n- `unknown_scheme` (404): No saved points scheme with that id.\n- `series_closed` (409): The series is closed: open it again to change it.\n- `not_countable` (409): Practice, a heat or a mini race counts for no series.\n- `wrong_entrants` (409): A race with teams in a driver series, or one not of saved teams in a team series.\n- `invalid_scheme` (400): A points scheme gives points for at most 100 places, at most 10000 points each, bonuses too.\n- `invalid_series` (400): A series drops at most 100 results, and a round's date is `YYYY-MM-DD`.\n- `unknown_evening` (404): No race evening with that id.\n- `unknown_evening_template` (404): No evening template with that id.\n- `unknown_section` (404): The evening has no section with that index.\n- `evening_open` (409): Another race evening is open: finish it first.\n- `evening_finished` (409): The race evening is finished.\n- `evening_run_under_way` (409): A run of the race evening is under way.\n- `invalid_evening` (400): An evening has 1 to 40 sections, each with a race profile.\n- `invalid_result_file` (400): Not a valid `slotpilot.result` file.\n- `no_run` (404): Nothing runs: no live result.\n- `text_too_long` (400): The text to speak is longer than the service accepts.\n- `speech_unavailable` (503): No speech engine is installed.\n- `speech_busy` (503): Too many announcements wait to be spoken; try again later.\n- `not_in_setup` (409): Only in setup, not while a run is under way or offered for recovery.\n- `not_connected` (409): The track controller is not connected.\n- `not_allowed` (409): The command does not fit the state of the race now.\n- `no_profiles` (409): The profile folder has no usable track or race profile.\n- `no_entrants` (409): A race in heats needs at least one driver.\n- `not_simulated` (409): The simulator is not the track's controller.\n- `chaos_switch_on` (409): A chaos switch is on: nothing starts or resumes until it is off.\n- `invalid` (400): The settings do not make a valid race, e.g. a mini race of 0 laps.\n- `websocket_only` (400): The command is taken over the WebSocket only.\n- `unknown_lane` (404): The track has no such lane.\n- `no_relay` (409): The lane has no relay in the track profile.\n- `test_running` (409): A connector test runs already.\n- `test_not_running` (409): No connector test runs.\n- `unsupported` (409): The controller, or the connector under test, cannot do this.\n- `unknown_setting` (404): The OSRP device has no setting with that key.\n- `invalid_setting_value` (400): A value the device's setting does not take.\n- `invalid_device_name` (400): A name the OSRP device would not take: longer than 32 bytes, or with a quote, a backslash or a control character.\n- `serial_only` (409): Only over a serial link (USB): a firmware update.\n- `device_refused` (502): The device refused or did not answer.\n- `update_running` (409): A firmware update, or the upload of an image, runs already.\n- `old_firmware` (409): The OSRP device runs a firmware of an older OSRP, which SlotPilot no longer speaks: update it over USB with the firmware's own tool.\n- `foreign_configuration` (409): The OSRP device holds a configuration that is not SlotPilot's, e.g. of another program: it is left as it is.\n- `profile_device` (409): The OSRP device found is the one the chosen track profile uses: manage it as that one, never through a session of its own.\n- `no_osrp_device` (409): No OSRP device answers on the serial port opened: something else is plugged in there, or nothing that speaks OSRP yet.\n- `wrong_board` (409): The firmware image is made for another board.\n- `old_osrp_image` (409): The firmware image is one of an older OSRP, which SlotPilot no longer speaks.\n- `firmware_on_trial` (409): The OSRP device still runs the firmware of its last update on trial: it takes another only once it kept that one (or restarted).\n- `not_update_image` (409): The firmware image cannot be sent as an update, e.g. an image of the Arduino Due linked to be flashed by cable.\n- `image_too_large` (413): The firmware image is larger than the service or the device takes.\n- `invalid_backup` (400): The file is not a SlotPilot backup, or a broken one.\n- `backup_too_new` (409): The backup was made by a newer SlotPilot.\n- `backup_too_large` (413): The backup is larger than the service accepts.\n- `invalid_backup_settings` (400): The settings of automatic backups are not usable: a time that is not `HH:MM`, fewer than 1 or more than 1000 to keep, or a folder that is not an absolute path.\n- `unknown_backup` (404): No backup file of the service has this name.\n- `invalid_roster` (400): The file is not a roster file of drivers and cars, or a broken one.\n- `profile_exists` (409): A profile with this id exists already.\n- `unknown_entry` (404): The result has no such entry to penalise.\n- `unknown_penalty` (404): The result has no such penalty.\n- `penalty_revoked` (409): The penalty was already taken back.\n- `penalty_not_allowed` (409): This kind of penalty does not exist in this kind of result.\n- `unknown_correction` (404): The result has no such correction.\n- `correction_not_allowed` (409): This kind of result takes no corrections: practice and the overall result of a race in heats.\n- `no_such_lap` (409): The entry has no such lap to correct.\n- `invalid_lap_time` (409): The lap time must be above 0 and end before the next lap does.\n- `invalid_laps` (409): Laps to add or take off must not be 0 nor leave fewer than none.\n- `not_latest_correction` (409): Only the latest correction of an entry still in force can be taken back.\n- `run_under_way` (409): The result belongs to the run under way; race control changes it.\n- `catalog_unavailable` (502): The Piper voice catalogue on the internet cannot be read.\n- `voice_exists` (409): A voice of this name is installed already.\n- `download_running` (409): A voice download runs already.\n- `invalid_voice` (400): The uploaded files are no Piper voice (a `.onnx` model and its config).\n- `voice_too_large` (413): The voice is larger than the service accepts.\n- `shutting_down` (409): The service stops or restarts already.\n- `signup_closed` (410): Guests cannot sign up now: race control closed the sign-up, or the link is from an earlier opening.\n- `too_many_signups` (429): Too many sign-ups in the last hour, from this device or in all; try again later.\n- `invalid_signup` (400): What a guest entered is not taken: no first name, a name, maker or model over 40 characters (a spoken name over 60), control characters, or a new car without maker and model.\n- `unknown_signup` (404): No sign-up with that id or token (decided ones are kept a week).\n- `signup_decided` (409): The sign-up was accepted, merged or rejected already.\n- `invalid_wifi` (400): The Wi-Fi's name must have 1 to 32 bytes, its password 8 to 63 characters (or none for an open network), without control characters.\n- `invalid_signup_hours` (400): The sign-up opens for 1 to 72 hours.\n- `no_wifi` (404): No Wi-Fi is set for the sign-up.\n- `extension_exists` (409): An extension package with this id is in the data folder already; upload it with `replace` to replace it.\n- `extension_invalid` (400): The extension package breaks a rule of the package format: `reason` says which, `file` the file of the package and `field` the value of the manifest, where known.\n- `extension_kind_unsupported` (400): An extension package with parts of a kind this version of SlotPilot does not know, e.g. one added by a later version.\n- `unknown_extension` (404): No extension package with that id in the data folder.\n- `extension_not_switchable` (409): The part of the extension package cannot be switched off and on: only layouts and plugins can, not themes or certificate designs; or the package has no plugins to approve.\n- `extension_read_only` (409): The theme, layout or certificate design belongs to an uploaded package, not to one made with the editor: it can be copied, not changed.\n- `builtin_theme` (409): The standard theme and the themes built into SlotPilot can be neither changed nor deleted; copy one to change it.\n- `unknown_theme` (404): No theme with that id: neither the standard, nor one built into SlotPilot, nor a theme `<package>/<part>` of an extension package.\n- `theme_unusable` (409): The theme has a problem and cannot be used; `reason` says which, as the list of extensions does.\n- `theme_invalid` (400): A value of the theme, its name or a file put into it is not taken: `field` names it (`dark.accent`, `name`, `logo.light`) and `reason` says why, as for `extension_invalid`.\n- `unknown_certificate_design` (404): No certificate design with that id: no design `<package>/<part>` of an extension package (the designs built into the UI are no packages).\n- `certificate_design_unusable` (409): The certificate design has a problem and can be neither chosen nor printed; `reason` says which, as the list of extensions does.\n- `certificate_design_invalid` (400): The certificate design, its name or a file put into it is not taken: `field` names the value in the body (`design.fields[3].x`, `name`), `file` the file, and `reason` says why, as for `extension_invalid`.\n- `unknown_layout` (404): No layout with that id: no layout `<package>/<part>` of an extension package (the race views built into SlotPilot are no packages).\n- `layout_unusable` (409): The layout has a problem and can be neither shown, changed nor copied; `reason` says which, as the list of extensions does.\n- `layout_invalid` (400): The layout, its name or an image put into it is not taken: `field` names the value in the body (`layout.variants.wide.blocks[3].x`, `name`), `file` the file, and `reason` says why, as for `extension_invalid`.\n- `unknown_plugin` (404): No plugin with that id: no plugin `<package>/<part>` of an extension package.\n- `plugin_unusable` (409): The plugin has a problem, so its settings cannot be changed; `reason` says which, as the list of extensions does.\n- `plugin_settings_invalid` (400): A setting of the plugin is not taken: `field` names its key and `reason` says why (`required`, `too_long`, `not_a_number`, `below_min`, `above_max`, `step`, `not_hex`, `no_opacity`, `unknown_choice`, `wrong_type`, `unknown_key`).\n- `too_large` (413): The request body is larger than the service accepts.\n- `not_found` (404): No such endpoint.\n- `method_not_allowed` (405): The endpoint does not take this method; `Allow` lists those it takes.\n- `internal` (500): Something went wrong in the service; its log says what.",
         "enum": [
           "bad_request",
           "unauthorized",
@@ -5646,6 +5659,7 @@
           "extension_kind_unsupported",
           "unknown_extension",
           "extension_not_switchable",
+          "extension_read_only",
           "builtin_theme",
           "unknown_theme",
           "theme_unusable",
@@ -6139,7 +6153,7 @@
         "type": "object"
       },
       "Extension": {
-        "description": "An extension package in the data folder. What its manifest says is\n`null` where a package with a problem does not say it readably.",
+        "description": "An extension package in the data folder with its parts. What its\nmanifest says is `null` where a package with a problem does not say it\nreadably.",
         "properties": {
           "api": {
             "description": "The version of the extension interface it was made for.",
@@ -6150,29 +6164,46 @@
               "null"
             ]
           },
-          "id": {
-            "description": "The name of its folder, which is its id if it has no problem.",
-            "type": "string"
-          },
-          "kind": {
-            "description": "What the package holds; `null` if its manifest says no kind this version knows",
-            "enum": [
-              "theme",
-              "layout",
-              "plugin",
-              "certificate",
-              null
-            ],
+          "author": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "counts": {
+            "$ref": "#/components/schemas/ExtensionCounts",
+            "description": "How many parts of each kind it holds."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "The name of its folder, which is its id if it has no problem.",
+            "type": "string"
           },
           "name": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "own": {
+            "description": "Made by an editor of the service (themes, layouts, certificate\ndesigns), so its part can be changed; an uploaded package's parts\ncan only be copied.",
+            "type": "boolean"
+          },
+          "parts": {
+            "description": "Its parts in the order of the manifest's lists (themes, layouts,\ncertificates, plugins); of a package with a problem those whose id\ncan be read.",
+            "items": {
+              "$ref": "#/components/schemas/ExtensionPart"
+            },
+            "type": "array"
+          },
+          "plugins_approved": {
+            "description": "Whether its plugins are approved to run; `false` for a package\nwithout plugins.",
+            "type": "boolean"
           },
           "problem": {
             "$ref": "#/components/schemas/ExtensionProblem",
@@ -6193,19 +6224,65 @@
         },
         "required": [
           "id",
-          "kind",
           "name",
           "version",
+          "author",
+          "description",
           "api",
-          "size_bytes"
+          "size_bytes",
+          "parts",
+          "counts",
+          "own",
+          "plugins_approved"
+        ],
+        "type": "object"
+      },
+      "ExtensionApproval": {
+        "description": "Whether the plugins of an extension package are approved.",
+        "properties": {
+          "approved": {
+            "description": "Approved: the administrator confirmed that the code of all the\npackage's plugins may run in the browsers of the displays, with the\nlogin of whoever looks at them; each plugin then runs while it is\non. Not approved: none of them runs.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "approved"
+        ],
+        "type": "object"
+      },
+      "ExtensionCounts": {
+        "description": "How many parts of each kind a package holds.",
+        "properties": {
+          "certificates": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "layouts": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "plugins": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "themes": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "themes",
+          "layouts",
+          "certificates",
+          "plugins"
         ],
         "type": "object"
       },
       "ExtensionEnabled": {
-        "description": "Whether an extension package is on.",
+        "description": "Whether a part of an extension package is on.",
         "properties": {
           "enabled": {
-            "description": "On: a layout is shown on displays, a plugin's views and blocks are\ngiven to them (`GET /api/views`) and its files served; off: they\nare not, and a link to one of them is one to a view that is not\nthere.",
+            "description": "On: a layout is shown on displays, a plugin's views and blocks are\ngiven to them (`GET /api/views`) while its package's plugins are\napproved; off: they are not, and a link to one of them is one to a\nview that is not there.",
             "type": "boolean"
           }
         },
@@ -6234,6 +6311,35 @@
         "required": [
           "api",
           "extensions"
+        ],
+        "type": "object"
+      },
+      "ExtensionPart": {
+        "description": "A part of a package.",
+        "properties": {
+          "id": {
+            "description": "`<package>/<part>`, its id everywhere (the theme chosen, a layout's\nview, a certificate design, a plugin).",
+            "type": "string"
+          },
+          "kind": {
+            "description": "What the part is",
+            "enum": [
+              "theme",
+              "layout",
+              "certificate",
+              "plugin"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "Its name; its id within the package if the manifest gives none\nreadably.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name"
         ],
         "type": "object"
       },
@@ -7464,7 +7570,7 @@
         "type": "object"
       },
       "Layout": {
-        "description": "A layout as a package of the kind `layout` carries it.",
+        "description": "A layout as a package carries it, an entry of its `layouts` without\nits id and name.",
         "properties": {
           "variants": {
             "$ref": "#/components/schemas/LayoutVariants"
@@ -7479,7 +7585,7 @@
         "description": "A block and the cells it covers.",
         "properties": {
           "block": {
-            "description": "Its type: one built in (`clock`) or a plugin's\n(`<package id>.<name>`), of the forms `is_block_type` tells.",
+            "description": "Its type: one built in (`clock`) or a plugin's\n(`<package>/<plugin>.<name>`), of the forms `is_block_type` tells.",
             "type": "string"
           },
           "h": {
@@ -7531,7 +7637,7 @@
         "type": "object"
       },
       "LayoutChange": {
-        "description": "What a layout's name and layout become. The shape of a `LayoutDetail`\nis taken as it is (`id`, `version`, `enabled` and `files` are ignored),\nso a layout read can be sent back changed.",
+        "description": "What a layout's name and layout become. The shape of a `LayoutDetail`\nis taken as it is (`id`, `version`, `enabled`, `own` and `files` are\nignored),\nso a layout read can be sent back changed.",
         "properties": {
           "layout": {
             "$ref": "#/components/schemas/Layout",
@@ -7559,13 +7665,14 @@
             "additionalProperties": {
               "type": "string"
             },
-            "description": "Where each image the layout names is served, by its path in the\npackage: `/api/extensions/<id>/files/<path>?v=<hash>`.",
+            "description": "Where each image the layout names is served, by its path in the\npackage: `/api/extensions/<package>/files/<path>?v=<hash>`.",
             "propertyNames": {
               "type": "string"
             },
             "type": "object"
           },
           "id": {
+            "description": "`<package>/<part>`.",
             "type": "string"
           },
           "layout": {
@@ -7575,8 +7682,12 @@
             "description": "The name its manifest gives.",
             "type": "string"
           },
+          "own": {
+            "description": "Of a package made with the editor, so it can be changed; a layout\nof an uploaded package can only be copied.",
+            "type": "boolean"
+          },
           "version": {
-            "description": "Its manifest's version.",
+            "description": "Its package's version.",
             "type": "string"
           }
         },
@@ -7585,6 +7696,7 @@
           "name",
           "version",
           "enabled",
+          "own",
           "layout",
           "files"
         ],
@@ -7612,11 +7724,16 @@
             "type": "boolean"
           },
           "id": {
+            "description": "`<package>/<part>`.",
             "type": "string"
           },
           "name": {
-            "description": "The name its manifest gives (the folder's name if the manifest\ncannot say it).",
+            "description": "The name its manifest gives (its id within the package if the\nmanifest cannot say it).",
             "type": "string"
+          },
+          "own": {
+            "description": "Of a package made with the editor, so it can be changed; a layout\nof an uploaded package can only be copied.",
+            "type": "boolean"
           },
           "problem": {
             "$ref": "#/components/schemas/ExtensionProblem",
@@ -7630,6 +7747,7 @@
             "type": "array"
           },
           "version": {
+            "description": "Its package's version.",
             "type": [
               "string",
               "null"
@@ -7641,6 +7759,7 @@
           "name",
           "version",
           "enabled",
+          "own",
           "variants"
         ],
         "type": "object"
@@ -8873,7 +8992,7 @@
         "description": "A certificate design to make.",
         "properties": {
           "copy_of": {
-            "description": "The id of a design of one's own to copy, with its design and files:\none of `GET /api/certificate-designs` without a problem. Left out:\nthe starter layout.",
+            "description": "The id of a design to copy (`<package>/<part>`), with its design and\nthe files it names: one of `GET /api/certificate-designs` without a\nproblem, also one of an uploaded package. Left out: the starter\nlayout.",
             "type": "string"
           },
           "name": {
@@ -8890,7 +9009,7 @@
         "description": "A layout to make.",
         "properties": {
           "copy_of": {
-            "description": "The id of a layout to copy, with its layout and images: one of\n`GET /api/layouts` without a problem, also one that is off. Not\ntogether with `layout`.",
+            "description": "The id of a layout to copy (`<package>/<part>`), with its layout and\nthe images it names: one of `GET /api/layouts` without a problem,\nalso one that is off or of an uploaded package. Not together with\n`layout`.",
             "type": "string"
           },
           "layout": {
@@ -9359,22 +9478,31 @@
       "Plugin": {
         "description": "A plugin as administrators see it.",
         "properties": {
+          "approved": {
+            "description": "Whether its package's plugins are approved; a new package's are\nnot.",
+            "type": "boolean"
+          },
           "checksum": {
-            "description": "The SHA-256 of its files (64 hexadecimal digits), which names this\nversion of its code; `null` for a plugin with a problem.",
+            "description": "The SHA-256 of its package's files (64 hexadecimal digits), which\nnames this version of its code; `null` for a plugin with a problem.",
             "type": [
               "string",
               "null"
             ]
           },
           "enabled": {
-            "description": "Whether it is on: only a plugin that is on is given to displays\n(`GET /api/views`) and serves its files. A new plugin is off.",
+            "description": "Whether it is on. It runs (given to displays, `GET /api/views`, its\npackage's files served) only while it is on and its package's\nplugins are approved. A new plugin is on.",
             "type": "boolean"
           },
           "id": {
+            "description": "`<package>/<part>`.",
             "type": "string"
           },
           "name": {
-            "description": "The name its manifest gives (the folder's name if the manifest\ncannot say it).",
+            "description": "The name its manifest gives (its id within the package if the\nmanifest cannot say it).",
+            "type": "string"
+          },
+          "package": {
+            "description": "The id of its package.",
             "type": "string"
           },
           "plugin": {
@@ -9397,6 +9525,7 @@
             "description": "The values of its settings an administrator gave, by key, those its\nform still takes; a field without one has its default."
           },
           "version": {
+            "description": "Its package's version.",
             "type": [
               "string",
               "null"
@@ -9405,9 +9534,11 @@
         },
         "required": [
           "id",
+          "package",
           "name",
           "version",
           "enabled",
+          "approved",
           "checksum",
           "plugin",
           "settings"
@@ -9462,7 +9593,7 @@
           {
             "properties": {
               "type": {
-                "description": "Its type, as a layout names it: `<plugin id>.<name>`.",
+                "description": "Its type, as a layout names it: `<plugin id>.<name>`\n(`lap-board/board.laps`).",
                 "type": "string"
               }
             },
@@ -9743,7 +9874,7 @@
           {
             "properties": {
               "id": {
-                "description": "Its id among the race views: the plugin's id, or the plugin's id\nand its name (`lap-board.split`).",
+                "description": "Its id among the race views: the plugin's id, or the plugin's id\nand its name (`lap-board/board.split`).",
                 "type": "string"
               }
             },
@@ -10485,6 +10616,7 @@
               "https://element54.github.io/slotpilot/latest/reference/errors.html#extension_kind_unsupported",
               "https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_extension",
               "https://element54.github.io/slotpilot/latest/reference/errors.html#extension_not_switchable",
+              "https://element54.github.io/slotpilot/latest/reference/errors.html#extension_read_only",
               "https://element54.github.io/slotpilot/latest/reference/errors.html#builtin_theme",
               "https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_theme",
               "https://element54.github.io/slotpilot/latest/reference/errors.html#theme_unusable",
@@ -17927,17 +18059,23 @@
             "type": "boolean"
           },
           "id": {
+            "description": "`standard`, a built-in theme's id, or `<package>/<part>`.",
             "type": "string"
           },
           "name": {
-            "description": "The name its manifest gives (`Standard` for the standard, the\nfolder's name if the manifest cannot say it).",
+            "description": "The name its manifest gives (`Standard` for the standard, its id\nwithin the package if the manifest cannot say it).",
             "type": "string"
+          },
+          "own": {
+            "description": "Of a package made with the editor, so it can be changed; a theme of\nan uploaded package can only be copied.",
+            "type": "boolean"
           },
           "problem": {
             "$ref": "#/components/schemas/ExtensionProblem",
             "description": "Why it cannot be used; missing for one that can."
           },
           "version": {
+            "description": "Its package's version.",
             "type": [
               "string",
               "null"
@@ -17948,7 +18086,8 @@
           "id",
           "name",
           "version",
-          "builtin"
+          "builtin",
+          "own"
         ],
         "type": "object"
       },
@@ -19547,14 +19686,14 @@
         "description": "The race views of packages a display can show.",
         "properties": {
           "layouts": {
-            "description": "The layouts that are on and have no problem, sorted by id, each as\n`GET /api/layouts/{id}` gives it.",
+            "description": "The layouts that are on and have no problem, sorted by id\n(`<package>/<part>`), each as `GET /api/layouts/{package}/{part}`\ngives it.",
             "items": {
               "$ref": "#/components/schemas/LayoutDetail"
             },
             "type": "array"
           },
           "plugins": {
-            "description": "The plugins that are on and have no problem, sorted by id. The\nvalues of their settings are given to every display: plugins of\nthis version have no secret settings.",
+            "description": "The plugins that run (on, their package's plugins approved) and have\nno problem, sorted by id (`<package>/<part>`). The values of their\nsettings are given to every display: plugins of this version have\nno secret settings.",
             "items": {
               "$ref": "#/components/schemas/ViewPlugin"
             },
@@ -19584,7 +19723,7 @@
             "type": "integer"
           },
           "base": {
-            "description": "Where its files are served, ending with `/`:\n`/api/extensions/<id>/v/<checksum>/`. A module's path in the\npackage goes after it, and relative imports between its modules\nstay within it.",
+            "description": "Where its package's files are served, ending with `/`:\n`/api/extensions/<package>/v/<checksum>/`. A module's path in the\npackage goes after it, and relative imports between the package's\nmodules stay within it.",
             "type": "string"
           },
           "blocks": {
@@ -19594,7 +19733,7 @@
             "type": "array"
           },
           "checksum": {
-            "description": "The SHA-256 of its files, which names this version of its code.",
+            "description": "The SHA-256 of its package's files, which names this version of its\ncode.",
             "type": "string"
           },
           "features": {
@@ -19605,6 +19744,7 @@
             "type": "array"
           },
           "id": {
+            "description": "`<package>/<part>`.",
             "type": "string"
           },
           "name": {
@@ -19616,7 +19756,7 @@
             "description": "The values of its settings in effect, by key: those an\nadministrator gave, else the defaults; a field with neither is\nleft out."
           },
           "version": {
-            "description": "Its manifest's version.",
+            "description": "Its package's version.",
             "type": "string"
           },
           "views": {
@@ -21891,7 +22031,7 @@
     },
     "/api/certificate-designs": {
       "get": {
-        "description": "The certificate designs of one's own: the packages of the kind\n`certificate` in the data folder, sorted by id, each with its page; one\nwith a problem is listed with it and without its page, and can be\nneither chosen nor printed. The five designs built into the UI\n(`classic`, `motorsport`, `minimal`, `retro`, `kids`) are not listed.\n\nRole: none.",
+        "description": "The certificate designs of the packages in the data folder\n(`<package>/<part>`), sorted by id, each with its page and whether its\npackage was made with the editor; one of a package with a problem is\nlisted with it and without its page, and can be neither chosen nor\nprinted. The five designs built into the UI\n(`classic`, `motorsport`, `minimal`, `retro`, `kids`) are not listed.\n\nRole: none.",
         "operationId": "listCertificateDesigns",
         "responses": {
           "200": {
@@ -21915,7 +22055,7 @@
         "x-stability": "experimental"
       },
       "post": {
-        "description": "A design of one's own: the starter layout (upright, with a title, the\nplace, the name, the drivers, the car, the values, the event, place and\ndate, a signature and the logo), or a copy of another design of one's\nown with its design and files. Its id comes from the name: letters and\ndigits in lower case, the rest `-`, at most 40 characters, `-2`, `-3`,\n… where it is taken, never one reserved and never the name of a design\nbuilt into the UI (`Classic` gives `classic-2`).\n\nRole: administrator.",
+        "description": "A design of one's own, in a package of its own: the starter layout\n(upright, with a title, the place, the name, the drivers, the car, the\nvalues, the event, place and date, a signature and the logo), or a copy\nof another design with its design and the files it names. The\npackage's id comes from the name: letters and digits in lower case, the\nrest `-`, at most 40 characters, `-2`, `-3`, … where it is taken, never\none reserved; the design's id is `<package>/certificate`.\n\nRole: administrator.",
         "operationId": "createCertificateDesign",
         "requestBody": {
           "content": {
@@ -22037,7 +22177,7 @@
                 }
               }
             },
-            "description": "No design of one's own to copy with that id (`unknown_certificate_design`)"
+            "description": "No design to copy with that id (`unknown_certificate_design`)"
           },
           "409": {
             "content": {
@@ -22080,15 +22220,24 @@
         "x-stability": "experimental"
       }
     },
-    "/api/certificate-designs/{id}": {
+    "/api/certificate-designs/{package}/{part}": {
       "get": {
-        "description": "The design of one's own as the UI draws it: its page, paper,\nbackground, logo, fonts and fields as the manifest holds them, every\ndefault filled in, and the address of each file it names.\n\nRole: none.",
+        "description": "The design as the UI draws it: its page, paper,\nbackground, logo, fonts and fields as the manifest holds them, every\ndefault filled in, and the address of each file it names.\n\nRole: none.",
         "operationId": "getCertificateDesign",
         "parameters": [
           {
-            "description": "The design's id",
+            "description": "The id of the design's package",
             "in": "path",
-            "name": "id",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The design's id within its package",
+            "in": "path",
+            "name": "part",
             "required": true,
             "schema": {
               "type": "string"
@@ -22164,13 +22313,22 @@
         "x-stability": "experimental"
       },
       "put": {
-        "description": "Its name and the whole design at once: page, paper, background, logo,\nfonts and fields; a value with a default left out gets it. The design\nnames files by their path in the package, so put a file first\n(`PUT /api/certificate-designs/{id}/files/{*path}`) and name it here.\nThe files the design named and names no longer are removed. Its\nversion, author, description and licence stay.\n\nRole: administrator.",
+        "description": "Its name and the whole design at once: page, paper, background, logo,\nfonts and fields; a value with a default left out gets it. The design\nnames files by their path in the package, so put a file first\n(`PUT /api/certificate-designs/{package}/{part}/files/{*path}`) and name\nit here. The files the design named and names no longer are removed.\nIts package's version, author, description and licence stay; the\npackage is named as the design. Only a design of a package made with\nthe editor can be changed.\n\nRole: administrator.",
         "operationId": "updateCertificateDesign",
         "parameters": [
           {
-            "description": "The design's id",
+            "description": "The id of the design's package",
             "in": "path",
-            "name": "id",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The design's id within its package",
+            "in": "path",
+            "name": "part",
             "required": true,
             "schema": {
               "type": "string"
@@ -22297,7 +22455,7 @@
                 }
               }
             },
-            "description": "No such design of one's own (`unknown_certificate_design`)"
+            "description": "No such design (`unknown_certificate_design`)"
           },
           "409": {
             "content": {
@@ -22311,6 +22469,7 @@
                       "properties": {
                         "type": {
                           "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#extension_read_only",
                             "https://element54.github.io/slotpilot/latest/reference/errors.html#certificate_design_unusable"
                           ],
                           "type": "string"
@@ -22322,7 +22481,7 @@
                 }
               }
             },
-            "description": "The design has a problem (`certificate_design_unusable`, with `reason`)"
+            "description": "A design of an uploaded package (`extension_read_only`), or one with a problem (`certificate_design_unusable`, with `reason`)"
           }
         },
         "security": [
@@ -22340,15 +22499,24 @@
         "x-stability": "experimental"
       }
     },
-    "/api/certificate-designs/{id}/files/{*path}": {
+    "/api/certificate-designs/{package}/{part}/files/{*path}": {
       "delete": {
         "description": "The file at the path, an image or a font, is removed; one the design\nstill names is refused, so change the design first. A path with no\nfile changes nothing.\n\nRole: administrator.",
         "operationId": "deleteCertificateDesignFile",
         "parameters": [
           {
-            "description": "The design's id",
+            "description": "The id of the design's package",
             "in": "path",
-            "name": "id",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The design's id within its package",
+            "in": "path",
+            "name": "part",
             "required": true,
             "schema": {
               "type": "string"
@@ -22473,7 +22641,7 @@
                 }
               }
             },
-            "description": "No such design of one's own (`unknown_certificate_design`)"
+            "description": "No such design (`unknown_certificate_design`)"
           },
           "409": {
             "content": {
@@ -22487,6 +22655,7 @@
                       "properties": {
                         "type": {
                           "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#extension_read_only",
                             "https://element54.github.io/slotpilot/latest/reference/errors.html#certificate_design_unusable"
                           ],
                           "type": "string"
@@ -22498,7 +22667,7 @@
                 }
               }
             },
-            "description": "The design has a problem (`certificate_design_unusable`, with `reason`)"
+            "description": "A design of an uploaded package (`extension_read_only`), or one with a problem (`certificate_design_unusable`, with `reason`)"
           }
         },
         "security": [
@@ -22516,13 +22685,22 @@
         "x-stability": "experimental"
       },
       "put": {
-        "description": "The request body is the file, its type told by its first bytes, which\nmust fit the extension of the path: an image (`.png`, `.jpg`, `.jpeg`,\n`.webp`, `.svg`; at most 10 MiB and 8192 pixels a side; an SVG image is\nkept with only its harmless parts) or a font (`.woff2`, `.woff`,\n`.ttf`, `.otf`; at most 5 MiB). A file at the path is replaced. The\ndesign is not changed: name the file with\n`PUT /api/certificate-designs/{id}` after; until then the answer does\nnot list it. Paths such as `images/background.svg`,\n`images/logo.png` and `fonts/club-serif-0.woff2` are suggested.\n\nRole: administrator.",
+        "description": "The request body is the file, its type told by its first bytes, which\nmust fit the extension of the path: an image (`.png`, `.jpg`, `.jpeg`,\n`.webp`, `.svg`; at most 10 MiB and 8192 pixels a side; an SVG image is\nkept with only its harmless parts) or a font (`.woff2`, `.woff`,\n`.ttf`, `.otf`; at most 5 MiB). A file at the path is replaced. The\ndesign is not changed: name the file with\n`PUT /api/certificate-designs/{package}/{part}` after; until then the answer does\nnot list it. Paths such as `images/background.svg`,\n`images/logo.png` and `fonts/club-serif-0.woff2` are suggested.\n\nRole: administrator.",
         "operationId": "putCertificateDesignFile",
         "parameters": [
           {
-            "description": "The design's id",
+            "description": "The id of the design's package",
             "in": "path",
-            "name": "id",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The design's id within its package",
+            "in": "path",
+            "name": "part",
             "required": true,
             "schema": {
               "type": "string"
@@ -22660,7 +22838,7 @@
                 }
               }
             },
-            "description": "No such design of one's own (`unknown_certificate_design`)"
+            "description": "No such design (`unknown_certificate_design`)"
           },
           "409": {
             "content": {
@@ -22674,6 +22852,7 @@
                       "properties": {
                         "type": {
                           "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#extension_read_only",
                             "https://element54.github.io/slotpilot/latest/reference/errors.html#certificate_design_unusable"
                           ],
                           "type": "string"
@@ -22685,7 +22864,7 @@
                 }
               }
             },
-            "description": "The design has a problem (`certificate_design_unusable`, with `reason`)"
+            "description": "A design of an uploaded package (`extension_read_only`), or one with a problem (`certificate_design_unusable`, with `reason`)"
           },
           "413": {
             "content": {
@@ -29157,7 +29336,7 @@
     },
     "/api/extensions": {
       "get": {
-        "description": "The packages in the data folder (`extensions/`), each with its\nproblem if it is not loaded: a package that breaks a rule, one copied\nin by hand with a file it may not hold, one of a kind this version does\nnot know, a plugin that asks for what this version cannot do. The\nthemes built into SlotPilot are not listed here.\n\nRole: administrator.",
+        "description": "The packages in the data folder (`extensions/`), each with its parts\n(their ids `<package>/<part>`, kinds and names, and how many of each\nkind), whether an editor made it, whether its plugins are approved,\nand its problem if it is not loaded: a package that breaks a rule, one\ncopied in by hand with a file it may not hold, one with parts of a kind\nthis version does not know, a plugin that asks for what this version\ncannot do. The themes built into SlotPilot are not listed here.\n\nRole: administrator.",
         "operationId": "listExtensions",
         "responses": {
           "200": {
@@ -29236,7 +29415,7 @@
         "x-stability": "experimental"
       },
       "post": {
-        "description": "The request body is the package as a ZIP archive, at most 20 MiB: its\nfiles, maybe in one folder at the top. It is checked completely before\nit goes in; SVG images are stored with only their harmless parts. A\npackage with the same id is replaced only with `replace=true`.\n\nRole: administrator.",
+        "description": "The request body is the package as a ZIP archive, at most 20 MiB: its\nfiles, maybe in one folder at the top. It is checked completely before\nit goes in; SVG images are stored with only their harmless parts. A\npackage with the same id is replaced only with `replace=true`; it keeps\nwhether its parts are on and its plugins approved, but is no longer one\nan editor made (its parts can then only be copied).\n\nRole: administrator.",
         "operationId": "uploadExtension",
         "parameters": [
           {
@@ -29291,7 +29470,7 @@
                 }
               }
             },
-            "description": "The upload broke off (`bad_request`), the package breaks a rule (`extension_invalid`, with `reason` and maybe `file` and `field`), or it is of a kind this version does not know (`extension_kind_unsupported`)"
+            "description": "The upload broke off (`bad_request`), the package breaks a rule (`extension_invalid`, with `reason` and maybe `file` and `field`), or it holds parts of a kind this version does not know (`extension_kind_unsupported`)"
           },
           "401": {
             "content": {
@@ -29411,7 +29590,7 @@
     },
     "/api/extensions/{id}": {
       "delete": {
-        "description": "Also one with a problem. An area whose chosen theme it was gets the\nstandard; whether a layout was on is forgotten. The standard theme\nand the themes built into SlotPilot cannot be deleted.\n\nRole: administrator.",
+        "description": "The package with all its parts, also one with a problem. An area whose\nchosen theme was one of its themes gets the standard; whether its\nparts were on and its plugins approved is forgotten, as are its\nplugins' logs. The standard theme and the themes built into SlotPilot\ncannot be deleted.\n\nRole: administrator.",
         "operationId": "deleteExtension",
         "parameters": [
           {
@@ -29544,10 +29723,10 @@
         "x-stability": "experimental"
       }
     },
-    "/api/extensions/{id}/enabled": {
+    "/api/extensions/{id}/approval": {
       "put": {
-        "description": "Only a layout or a plugin can be switched; a new layout is on, a new\nplugin off. Switching a plugin on is the administrator's confirmation\nthat its code may run in the browsers of the displays, with the login\nof whoever looks at them: the UI asks before, saying so. A package\nstays as it is switched when it is changed or replaced by an upload,\nand it is forgotten when the package is deleted. Also a package with a\nproblem can be switched. Changes the revision of the views in the\nstatus; for a plugin, writes into its log.\n\nRole: administrator.",
-        "operationId": "setExtensionEnabled",
+        "description": "The plugins of a package are approved together, once: the\nadministrator's confirmation that their code may run in the browsers\nof the displays, with the login of whoever looks at them, which the UI\nasks for, saying so. A new package's plugins are not approved; each of\nthem is on, so all run once approved, and each can be switched off on\nits own (`PUT /api/extensions/{id}/parts/{part}/enabled`). The approval\nstays when the package is replaced by an upload, and it is forgotten\nwhen the package is deleted. Also a package with a problem, as far as\nits manifest can be read. Changes the revision of the views in the\nstatus and writes into the log of each of its plugins.\n\nRole: administrator.",
+        "operationId": "setExtensionApproval",
         "parameters": [
           {
             "description": "The package's id",
@@ -29563,7 +29742,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ExtensionEnabled"
+                "$ref": "#/components/schemas/ExtensionApproval"
               }
             }
           },
@@ -29574,11 +29753,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ExtensionEnabled"
+                  "$ref": "#/components/schemas/ExtensionApproval"
                 }
               }
             },
-            "description": "Switched"
+            "description": "Approved or taken back"
           },
           "400": {
             "content": {
@@ -29703,7 +29882,7 @@
                 }
               }
             },
-            "description": "A package that cannot be switched: a theme, a certificate design, or one whose kind cannot be read (`extension_not_switchable`)"
+            "description": "A package without plugins (`extension_not_switchable`)"
           }
         },
         "security": [
@@ -29714,7 +29893,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Switch an extension package off or on",
+        "summary": "Approve the plugins of an extension package, or take that back",
         "tags": [
           "extensions"
         ],
@@ -29923,13 +30102,13 @@
         "x-stability": "experimental"
       }
     },
-    "/api/extensions/{id}/v/{checksum}/{*path}": {
-      "get": {
-        "description": "A file of a plugin that is on and has no problem, by the checksum of\nits files (`checksum` of the plugin in `GET /api/views`): its modules\n(`.js`, `.mjs`, served as JavaScript, so a browser imports them),\nstylesheets, sounds, data, fonts and images; the manifest and texts\nare not served. Only while the plugin's checksum is the one in the\naddress: an address of an older version of its code names no file. So\nthe file never changes under its address, and it may be kept for good.\nRelative imports between the plugin's modules stay at its checksum.\nAn SVG image is served with only its harmless parts and a\n`Content-Security-Policy` that keeps it from running or loading\nanything.\n\nRole: none.",
-        "operationId": "getPluginFile",
+    "/api/extensions/{id}/parts/{part}/enabled": {
+      "put": {
+        "description": "Only a layout or a plugin can be switched; a new one is on. A plugin\nruns only while it is on and its package's plugins are approved\n(`PUT /api/extensions/{id}/approval`). A part stays as it is switched\nwhen its package is changed or replaced by an upload, and it is\nforgotten when the package is deleted. Also a part of a package with a\nproblem can be switched, as far as its manifest can be read. Changes\nthe revision of the views in the status; for a plugin, writes into its\nlog.\n\nRole: administrator.",
+        "operationId": "setExtensionEnabled",
         "parameters": [
           {
-            "description": "The plugin's id",
+            "description": "The package's id",
             "in": "path",
             "name": "id",
             "required": true,
@@ -29938,7 +30117,193 @@
             }
           },
           {
-            "description": "The checksum of the plugin's files",
+            "description": "The part's id within the package",
+            "in": "path",
+            "name": "part",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtensionEnabled"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionEnabled"
+                }
+              }
+            },
+            "description": "Switched"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Not the expected JSON (`bad_request`)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_extension"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such package or part (`unknown_extension`)"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#extension_not_switchable"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "A part that cannot be switched: a theme or a certificate design (`extension_not_switchable`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Switch a part of an extension package off or on",
+        "tags": [
+          "extensions"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/extensions/{id}/v/{checksum}/{*path}": {
+      "get": {
+        "description": "A file of a package without a problem one of whose plugins runs (it is\non and the package's plugins are approved), by the checksum of the\npackage's files (`checksum` of its plugins in `GET /api/views`): its\nmodules\n(`.js`, `.mjs`, served as JavaScript, so a browser imports them),\nstylesheets, sounds, data, fonts and images; the manifest and texts\nare not served. Only while the package's checksum is the one in the\naddress: an address of an older version of its code names no file. So\nthe file never changes under its address, and it may be kept for good.\nRelative imports between the modules of its plugins stay at its\nchecksum.\nAn SVG image is served with only its harmless parts and a\n`Content-Security-Policy` that keeps it from running or loading\nanything.\n\nRole: none.",
+        "operationId": "getPluginFile",
+        "parameters": [
+          {
+            "description": "The package's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The checksum of the package's files",
             "in": "path",
             "name": "checksum",
             "required": true,
@@ -30000,10 +30365,10 @@
                 }
               }
             },
-            "description": "No such package (`unknown_extension`), or no such file to serve: not a plugin, one that is off or has a problem, another checksum than the plugin's, a manifest or a text, a path against the rules or a link (`not_found`)"
+            "description": "No such package (`unknown_extension`), or no such file to serve: a package without a plugin that runs, one with a problem, another checksum than the package's, a manifest or a text, a path against the rules or a link (`not_found`)"
           }
         },
-        "summary": "A file of a plugin, by the version of its code",
+        "summary": "A file of a package's plugins, by the version of its code",
         "tags": [
           "extensions"
         ],
@@ -30012,7 +30377,7 @@
     },
     "/api/layouts": {
       "get": {
-        "description": "The layouts, race views of one's own: the packages of the kind\n`layout` in the data folder, sorted by id, each with whether it is on\nand the variants it has; one with a problem is listed with it and\nwithout variants, and can be neither shown nor changed. The race views\nbuilt into the UI are not listed.\n\nRole: none.",
+        "description": "The layouts, race views of one's own: those of the packages in the\ndata folder (`<package>/<part>`), sorted by id, each with whether it is\non, whether its package was made with the editor and the variants it\nhas; one of a package with a problem is listed with it and without\nvariants, and can be neither shown nor changed. The race views built\ninto the UI are not listed.\n\nRole: none.",
         "operationId": "listLayouts",
         "responses": {
           "200": {
@@ -30036,7 +30401,7 @@
         "x-stability": "experimental"
       },
       "post": {
-        "description": "A layout of one's own, on at once: the starter layout (the logo, the\nclock, the lane cards and the standings, in all three variants), a\ncopy of another layout with its layout and images (`copy_of`), or the\nlayout given (`layout`, such as a race view built into the UI as a\ntemplate). Its id comes from the name: letters and digits in lower\ncase, the rest `-`, at most 40 characters, `-2`, `-3`, … where it is\ntaken, never one reserved, so never the id of a race view built into\nthe UI (`TV` gives `tv-2`).\n\nRole: administrator.",
+        "description": "A layout of one's own, on at once, in a package of its own: the\nstarter layout (the logo, the clock, the lane cards and the standings,\nin all three variants), a copy of another layout with its layout and\nthe images it names (`copy_of`), or the layout given (`layout`, such as\na race view built into the UI as a template). The package's id comes\nfrom the name: letters and digits in lower case, the rest `-`, at most\n40 characters, `-2`, `-3`, … where it is taken, never one reserved\n(`TV` gives `tv-2`); the layout's id is `<package>/layout`.\n\nRole: administrator.",
         "operationId": "createLayout",
         "requestBody": {
           "content": {
@@ -30201,15 +30566,24 @@
         "x-stability": "experimental"
       }
     },
-    "/api/layouts/{id}": {
+    "/api/layouts/{package}/{part}": {
       "get": {
         "description": "The layout as the UI draws it: its variants with their grids and\nblocks as the manifest holds them, every default filled in, whether it\nis on, and the address of each image it names. Also a layout that is\noff.\n\nRole: none.",
         "operationId": "getLayout",
         "parameters": [
           {
-            "description": "The layout's id",
+            "description": "The id of the layout's package",
             "in": "path",
-            "name": "id",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The layout's id within its package",
+            "in": "path",
+            "name": "part",
             "required": true,
             "schema": {
               "type": "string"
@@ -30285,13 +30659,22 @@
         "x-stability": "experimental"
       },
       "put": {
-        "description": "Its name and the whole layout at once: every variant with its grid\nand blocks; a variant left out is gone, a value with a default left out\ngets it. The layout names images by their path in the package, so put\nan image first (`PUT /api/layouts/{id}/files/{*path}`) and name it\nhere. The images the layout named and names no longer are removed. Its\nversion, author, description and licence stay, and so does whether it\nis on.\n\nRole: administrator.",
+        "description": "Its name and the whole layout at once: every variant with its grid\nand blocks; a variant left out is gone, a value with a default left out\ngets it. The layout names images by their path in the package, so put\nan image first (`PUT /api/layouts/{package}/{part}/files/{*path}`) and\nname it here. The images the layout named and names no longer are\nremoved. Its package's version, author, description and licence stay,\nand so does whether it is on; the package is named as the layout. Only\na layout of a package made with the editor can be changed.\n\nRole: administrator.",
         "operationId": "updateLayout",
         "parameters": [
           {
-            "description": "The layout's id",
+            "description": "The id of the layout's package",
             "in": "path",
-            "name": "id",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The layout's id within its package",
+            "in": "path",
+            "name": "part",
             "required": true,
             "schema": {
               "type": "string"
@@ -30432,6 +30815,7 @@
                       "properties": {
                         "type": {
                           "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#extension_read_only",
                             "https://element54.github.io/slotpilot/latest/reference/errors.html#layout_unusable"
                           ],
                           "type": "string"
@@ -30443,7 +30827,7 @@
                 }
               }
             },
-            "description": "The layout has a problem (`layout_unusable`, with `reason`)"
+            "description": "A layout of an uploaded package (`extension_read_only`), or one with a problem (`layout_unusable`, with `reason`)"
           }
         },
         "security": [
@@ -30461,15 +30845,24 @@
         "x-stability": "experimental"
       }
     },
-    "/api/layouts/{id}/files/{*path}": {
+    "/api/layouts/{package}/{part}/files/{*path}": {
       "delete": {
         "description": "The image at the path is removed; one the layout still names is\nrefused, so change the layout first. A path with no image changes\nnothing.\n\nRole: administrator.",
         "operationId": "deleteLayoutFile",
         "parameters": [
           {
-            "description": "The layout's id",
+            "description": "The id of the layout's package",
             "in": "path",
-            "name": "id",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The layout's id within its package",
+            "in": "path",
+            "name": "part",
             "required": true,
             "schema": {
               "type": "string"
@@ -30608,6 +31001,7 @@
                       "properties": {
                         "type": {
                           "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#extension_read_only",
                             "https://element54.github.io/slotpilot/latest/reference/errors.html#layout_unusable"
                           ],
                           "type": "string"
@@ -30619,7 +31013,7 @@
                 }
               }
             },
-            "description": "The layout has a problem (`layout_unusable`, with `reason`)"
+            "description": "A layout of an uploaded package (`extension_read_only`), or one with a problem (`layout_unusable`, with `reason`)"
           }
         },
         "security": [
@@ -30637,13 +31031,22 @@
         "x-stability": "experimental"
       },
       "put": {
-        "description": "The request body is the image, its type told by its first bytes, which\nmust fit the extension of the path: `.png`, `.jpg`, `.jpeg`, `.webp`\nor `.svg`, at most 10 MiB and 8192 pixels a side; an SVG image is kept\nwith only its harmless parts. An image at the path is replaced. The\nlayout is not changed: name the image with `PUT /api/layouts/{id}`\nafter (blocks `image` and `logo`); until then the answer does not list\nit. Paths such as `images/sponsor.png` are suggested.\n\nRole: administrator.",
+        "description": "The request body is the image, its type told by its first bytes, which\nmust fit the extension of the path: `.png`, `.jpg`, `.jpeg`, `.webp`\nor `.svg`, at most 10 MiB and 8192 pixels a side; an SVG image is kept\nwith only its harmless parts. An image at the path is replaced. The\nlayout is not changed: name the image with\n`PUT /api/layouts/{package}/{part}` after (blocks `image` and `logo`); until then the answer does not list\nit. Paths such as `images/sponsor.png` are suggested.\n\nRole: administrator.",
         "operationId": "putLayoutFile",
         "parameters": [
           {
-            "description": "The layout's id",
+            "description": "The id of the layout's package",
             "in": "path",
-            "name": "id",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The layout's id within its package",
+            "in": "path",
+            "name": "part",
             "required": true,
             "schema": {
               "type": "string"
@@ -30791,6 +31194,7 @@
                       "properties": {
                         "type": {
                           "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#extension_read_only",
                             "https://element54.github.io/slotpilot/latest/reference/errors.html#layout_unusable"
                           ],
                           "type": "string"
@@ -30802,7 +31206,7 @@
                 }
               }
             },
-            "description": "The layout has a problem (`layout_unusable`, with `reason`)"
+            "description": "A layout of an uploaded package (`extension_read_only`), or one with a problem (`layout_unusable`, with `reason`)"
           },
           "413": {
             "content": {
@@ -31227,7 +31631,7 @@
     },
     "/api/plugins": {
       "get": {
-        "description": "The packages of the kind `plugin` in the data folder, sorted by id,\neach with whether it is on, the checksum of its files, what its\nmanifest carries and the values of its settings; one with a problem\nwith its problem.\n\nRole: administrator.",
+        "description": "The plugins of the packages in the data folder (`<package>/<part>`),\nsorted by id, each with whether it is on, whether its package's plugins\nare approved, the checksum of its package's files, what its manifest\ncarries and the values of its settings; one of a package with a problem\nwith its problem.\n\nRole: administrator.",
         "operationId": "listPlugins",
         "responses": {
           "200": {
@@ -31309,15 +31713,24 @@
         "x-stability": "experimental"
       }
     },
-    "/api/plugins/{id}": {
+    "/api/plugins/{package}/{part}": {
       "get": {
-        "description": "The plugin `id` as the list gives it, also one with a problem.\n\nRole: administrator.",
+        "description": "The plugin `<package>/<part>` as the list gives it, also one with a\nproblem.\n\nRole: administrator.",
         "operationId": "getPlugin",
         "parameters": [
           {
-            "description": "The plugin's id",
+            "description": "The id of the plugin's package",
             "in": "path",
-            "name": "id",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The plugin's id within its package",
+            "in": "path",
+            "name": "part",
             "required": true,
             "schema": {
               "type": "string"
@@ -31426,15 +31839,24 @@
         "x-stability": "experimental"
       }
     },
-    "/api/plugins/{id}/log": {
+    "/api/plugins/{package}/{part}/log": {
       "get": {
-        "description": "What happened to the plugin in the service (uploaded, switched on or\noff, its settings changed) and what went wrong with it in a browser,\noldest first: the last 1000 entries since the service started, or\nthose after the number `after`.\n\nRole: administrator.",
+        "description": "What happened to the plugin in the service (uploaded, approved or the\napproval taken back, switched on or off, its settings changed) and what went wrong with it in a browser,\noldest first: the last 1000 entries since the service started, or\nthose after the number `after`.\n\nRole: administrator.",
         "operationId": "getPluginLog",
         "parameters": [
           {
-            "description": "The plugin's id",
+            "description": "The id of the plugin's package",
             "in": "path",
-            "name": "id",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The plugin's id within its package",
+            "in": "path",
+            "name": "part",
             "required": true,
             "schema": {
               "type": "string"
@@ -31583,9 +32005,18 @@
         "operationId": "reportPluginError",
         "parameters": [
           {
-            "description": "The plugin's id",
+            "description": "The id of the plugin's package",
             "in": "path",
-            "name": "id",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The plugin's id within its package",
+            "in": "path",
+            "name": "part",
             "required": true,
             "schema": {
               "type": "string"
@@ -31722,15 +32153,24 @@
         "x-stability": "experimental"
       }
     },
-    "/api/plugins/{id}/settings": {
+    "/api/plugins/{package}/{part}/settings": {
       "put": {
         "description": "The body is the value of every setting by its key, all at once: a text,\na choice or a colour as a string, a number as a number, a switch as\n`true` or `false`. A setting left out, `null` or an empty text has\nnone, so its default applies. Each value is checked against the form\nthe plugin's manifest describes; the values are kept in the database,\nnot in the package (an export carries none), and stay when the plugin\nis replaced by an upload, as far as its new form takes them. Changes\nthe revision of the views in the status, as displays read the values\nwith the plugin.\n\nRole: administrator.",
         "operationId": "setPluginSettings",
         "parameters": [
           {
-            "description": "The plugin's id",
+            "description": "The id of the plugin's package",
             "in": "path",
-            "name": "id",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The plugin's id within its package",
+            "in": "path",
+            "name": "part",
             "required": true,
             "schema": {
               "type": "string"
@@ -44583,7 +45023,7 @@
     },
     "/api/themes": {
       "get": {
-        "description": "The themes to choose from: the standard (`standard`) first, then those\nbuilt into SlotPilot and those uploaded, each sorted by id; one\nuploaded with a problem is listed with it and cannot be chosen.\n\nRole: none.",
+        "description": "The themes to choose from: the standard (`standard`) first, then those\nbuilt into SlotPilot, then those of the packages in the data folder\n(`<package>/<part>`); one of a package with a problem is listed with it\nand cannot be chosen.\n\nRole: none.",
         "operationId": "listThemes",
         "responses": {
           "200": {
@@ -44772,15 +45212,108 @@
         "x-stability": "experimental"
       }
     },
-    "/api/themes/{id}": {
+    "/api/themes/{package}": {
       "get": {
-        "description": "What the theme sets, with the addresses of its files, as the UI\napplies it; the standard (`standard`) sets nothing.\n\nRole: none.",
+        "description": "The standard (`standard`), which sets nothing, or a theme built into\nSlotPilot by its id (`slotpilot-neon`), with the addresses of its\nfiles, as the UI applies it. A theme of a package is\n`GET /api/themes/{package}/{part}`.\n\nRole: none.",
+        "operationId": "getBuiltinTheme",
+        "parameters": [
+          {
+            "description": "The theme's id: `standard` or one built in",
+            "in": "path",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Theme"
+                }
+              }
+            },
+            "description": "The theme"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_theme"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such theme built in (`unknown_theme`)"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#theme_unusable"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The theme has a problem (`theme_unusable`, with `reason`)"
+          }
+        },
+        "summary": "A theme built in",
+        "tags": [
+          "themes"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/themes/{package}/{part}": {
+      "get": {
+        "description": "What a theme of a package sets, with the addresses of its files, as the\nUI applies it.\n\nRole: none.",
         "operationId": "getTheme",
         "parameters": [
           {
-            "description": "The theme's id",
+            "description": "The id of the theme's package",
             "in": "path",
-            "name": "id",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The theme's id within its package",
+            "in": "path",
+            "name": "part",
             "required": true,
             "schema": {
               "type": "string"
@@ -44856,13 +45389,22 @@
         "x-stability": "experimental"
       },
       "put": {
-        "description": "Its name, colours, fonts and how its background fills the page, all at\nonce: what is left out goes back to the standard. Its images (logo,\nbackground) stay, and so do the files of a font it names; files change\nthrough their slots (`PUT /api/themes/{id}/files/{slot}`), so put a\nfont's files first and then describe them here. A font left out loses\nits files. The look's revision changes.\n\nRole: administrator.",
+        "description": "Its name, colours, fonts and how its background fills the page, all at\nonce: what is left out goes back to the standard. Its images (logo,\nbackground) stay, and so do the files of a font it names; files change\nthrough their slots (`PUT /api/themes/{package}/{part}/files/{slot}`), so\nput a font's files first and then describe them here. A font left out\nloses its files. The theme's package is named as the theme. Only a\ntheme of a package made with the editor can be changed. The look's\nrevision changes.\n\nRole: administrator.",
         "operationId": "updateTheme",
         "parameters": [
           {
-            "description": "The theme's id",
+            "description": "The id of the theme's package",
             "in": "path",
-            "name": "id",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The theme's id within its package",
+            "in": "path",
+            "name": "part",
             "required": true,
             "schema": {
               "type": "string"
@@ -44989,7 +45531,7 @@
                 }
               }
             },
-            "description": "No such theme of one's own (`unknown_theme`)"
+            "description": "No such theme (`unknown_theme`)"
           },
           "409": {
             "content": {
@@ -45003,7 +45545,7 @@
                       "properties": {
                         "type": {
                           "enum": [
-                            "https://element54.github.io/slotpilot/latest/reference/errors.html#builtin_theme",
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#extension_read_only",
                             "https://element54.github.io/slotpilot/latest/reference/errors.html#theme_unusable"
                           ],
                           "type": "string"
@@ -45015,7 +45557,7 @@
                 }
               }
             },
-            "description": "The standard or a theme built into SlotPilot (`builtin_theme`), or a theme with a problem (`theme_unusable`)"
+            "description": "A theme of an uploaded package (`extension_read_only`), or one with a problem (`theme_unusable`)"
           }
         },
         "security": [
@@ -45033,15 +45575,24 @@
         "x-stability": "experimental"
       }
     },
-    "/api/themes/{id}/files/{slot}": {
+    "/api/themes/{package}/{part}/files/{slot}": {
       "delete": {
         "description": "The standard's logo, background or font shows again in its place. A\nfont's later files move up by one; a font left without files whose\nfamily is neither bundled nor generic is the standard's again. A slot\nwith no file changes nothing. The look's revision changes.\n\nRole: administrator.",
         "operationId": "deleteThemeFile",
         "parameters": [
           {
-            "description": "The theme's id",
+            "description": "The id of the theme's package",
             "in": "path",
-            "name": "id",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The theme's id within its package",
+            "in": "path",
+            "name": "part",
             "required": true,
             "schema": {
               "type": "string"
@@ -45142,7 +45693,7 @@
                 }
               }
             },
-            "description": "No such theme of one's own (`unknown_theme`), or no such slot (`not_found`)"
+            "description": "No such theme (`unknown_theme`), or no such slot (`not_found`)"
           },
           "409": {
             "content": {
@@ -45156,7 +45707,7 @@
                       "properties": {
                         "type": {
                           "enum": [
-                            "https://element54.github.io/slotpilot/latest/reference/errors.html#builtin_theme",
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#extension_read_only",
                             "https://element54.github.io/slotpilot/latest/reference/errors.html#theme_unusable"
                           ],
                           "type": "string"
@@ -45168,7 +45719,7 @@
                 }
               }
             },
-            "description": "The standard or a theme built into SlotPilot (`builtin_theme`), or a theme with a problem (`theme_unusable`)"
+            "description": "A theme of an uploaded package (`extension_read_only`), or one with a problem (`theme_unusable`)"
           }
         },
         "security": [
@@ -45190,9 +45741,18 @@
         "operationId": "putThemeFile",
         "parameters": [
           {
-            "description": "The theme's id",
+            "description": "The id of the theme's package",
             "in": "path",
-            "name": "id",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The theme's id within its package",
+            "in": "path",
+            "name": "part",
             "required": true,
             "schema": {
               "type": "string"
@@ -45358,7 +45918,7 @@
                 }
               }
             },
-            "description": "No such theme of one's own (`unknown_theme`), or no such slot (`not_found`)"
+            "description": "No such theme (`unknown_theme`), or no such slot (`not_found`)"
           },
           "409": {
             "content": {
@@ -45372,7 +45932,7 @@
                       "properties": {
                         "type": {
                           "enum": [
-                            "https://element54.github.io/slotpilot/latest/reference/errors.html#builtin_theme",
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#extension_read_only",
                             "https://element54.github.io/slotpilot/latest/reference/errors.html#theme_unusable"
                           ],
                           "type": "string"
@@ -45384,7 +45944,7 @@
                 }
               }
             },
-            "description": "The standard or a theme built into SlotPilot (`builtin_theme`), or a theme with a problem (`theme_unusable`)"
+            "description": "A theme of an uploaded package (`extension_read_only`), or one with a problem (`theme_unusable`)"
           },
           "413": {
             "content": {
@@ -47723,7 +48283,7 @@
     },
     "/api/views": {
       "get": {
-        "description": "What a display needs to show the race views of packages besides those\nbuilt into the UI: every layout that is on and has no problem, sorted\nby id, as `GET /api/layouts/{id}` gives it; every plugin that is on\nand has no problem, sorted by id, with its views and blocks, where its\nfiles are served (`base`, by the checksum of its code) and the values\nof its settings in effect; and the revision of the views. A display\nreads it at its start and again whenever `status.views_revision`\ndiffers from `revision`. A layout or plugin that is off or has a\nproblem is not given: a link to one of its views is one to a view that\nis not there.\n\nRole: none.",
+        "description": "What a display needs to show the race views of packages besides those\nbuilt into the UI: every layout that is on and has no problem, sorted\nby id, as `GET /api/layouts/{package}/{part}` gives it; every plugin\nthat runs (it is on and its package's plugins are approved) and has no\nproblem, sorted by id, with its views and blocks, where its package's\nfiles are served (`base`, by the checksum of the package) and the\nvalues of its settings in effect; and the revision of the views. A\ndisplay reads it at its start and again whenever\n`status.views_revision` differs from `revision`. A layout or plugin\nthat is off, not approved or has a problem is not given: a link to one\nof its views is one to a view that is not there.\n\nRole: none.",
         "operationId": "getViewPackages",
         "responses": {
           "200": {

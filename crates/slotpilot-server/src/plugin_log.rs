@@ -1,7 +1,7 @@
 //! The log of each plugin: what happened to it in the service (uploaded,
 //! switched on or off, its settings changed) and what went wrong with it
 //! in a browser, as SlotPilot's own code reports it there
-//! (`POST /api/plugins/{id}/log`, `plugin_api.rs`). It is kept in memory,
+//! (`POST /api/plugins/{package}/{part}/log`, `plugin_api.rs`). It is kept in memory,
 //! the last [`MAX_ENTRIES`] entries per plugin, numbered from 1 so a page
 //! reads only what came after what it has; a restart of the service
 //! starts every log empty. Every entry also goes to the service's own log

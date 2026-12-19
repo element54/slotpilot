@@ -15,8 +15,15 @@
 //! that a listing would refuse. The standard and the built-in themes are
 //! refused ([`Extensions::check_changeable`]).
 //!
-//! Certificate designs are made and changed the same way, with the
-//! helpers here ([`super::edit_certificate`]).
+//! An editor makes a package of one part, under an id from its name and
+//! the part's id the kind's word (`club-colours/theme`), and marks it its
+//! own in the database ([`crate::extension_state::PackageState::own`]).
+//! It changes only parts of its own packages: a part of an uploaded
+//! package is [`ExtensionError::ReadOnly`], to be copied. The package's
+//! name follows its part's.
+//!
+//! Certificate designs and layouts are made and changed the same way, with
+//! the helpers here ([`super::edit_certificate`], [`super::edit_layout`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -28,11 +35,13 @@ use serde_json::{Map, Value, json};
 use super::{
     BUILTIN_PREFIX, CheckedPackage, EXTENSION_API, ExtensionError, Extensions, FileKind,
     FolderSource, FontType, INCOMING_PREFIX, Invalid, Kind, MANIFEST_FILE, MAX_ID_CHARS,
-    MAX_NAME_CHARS, Manifest, MemorySource, PackageSource, ReadSeek, Reason, STANDARD_THEME,
-    ThemeEntry, builtin_themes, check_content, check_package, holding_write_lock, is_reserved_for,
-    is_valid_id, plain_files, write_lock,
+    MAX_NAME_CHARS, Manifest, MemorySource, PackageSource, Part, PartEntry, ReadSeek, Reason,
+    STANDARD_THEME, ThemeEntry, builtin_themes, check_content, check_package, holding_write_lock,
+    is_reserved_id, is_valid_id, kind_of, part_id, plain_files, reader_field, split_part_id,
+    write_lock,
 };
 use crate::atomic_file::AtomicFile;
+use crate::db::Database;
 use crate::photos::ImageType;
 use crate::theme::{self, FileUse, Fit, FontStyle, GENERIC_FAMILIES, ThemeFile};
 
@@ -41,9 +50,6 @@ pub(super) type Files = Vec<(String, Vec<u8>)>;
 
 /// The version a new package starts with.
 pub(super) const FIRST_VERSION: &str = "1.0.0";
-
-/// The id of a theme whose name gives none.
-const FALLBACK_ID: &str = "theme";
 
 /// A place for a file in a theme: the logo or the background image of a
 /// colour scheme, or a file of a font (`font-text-0` is the first file of
@@ -169,7 +175,7 @@ pub struct FontUpload {
 /// [`MAX_ID_CHARS`]; never one starting with [`BUILTIN_PREFIX`] (it is
 /// taken off), `theme` if nothing is left.
 pub fn id_from_name(name: &str) -> String {
-    id_from_name_or(name, FALLBACK_ID)
+    id_from_name_or(name, Kind::Theme.as_str())
 }
 
 /// The id a package named `name` gets as [`id_from_name`] has it, but
@@ -269,7 +275,31 @@ pub(super) fn font_extension(font: FontType) -> &'static str {
 
 /// The files a theme names.
 fn named(theme: &ThemeFile) -> BTreeSet<String> {
-    theme.files().into_iter().map(|used| used.path).collect()
+    paths(&theme.files())
+}
+
+/// The paths of the files named.
+pub(super) fn paths(uses: &[FileUse]) -> BTreeSet<String> {
+    uses.iter().map(|used| used.path.clone()).collect()
+}
+
+/// Whether the file `path` of a package is a text (a licence, a read-me),
+/// which a copy of a part takes with it.
+fn is_text(path: &str) -> bool {
+    kind_of(path) == Some(FileKind::Text)
+}
+
+/// A refusal of a check of a package of the editors, its field named as
+/// the part's reader names it ([`reader_field`]): an editor's package
+/// holds one part.
+pub(super) fn for_editor(invalid: Invalid) -> Invalid {
+    match &invalid.field {
+        Some(field) => {
+            let field = reader_field(field);
+            invalid.with_field(field)
+        }
+        None => invalid,
+    }
 }
 
 /// The files named `before` a change and no longer `after` it: those to
@@ -370,68 +400,99 @@ impl PackageSource for Changed<'_> {
 }
 
 impl Extensions {
-    /// Makes a theme named `name` in the data folder: empty, or a copy of
-    /// the theme `copy_of` with its values and files (of the standard,
-    /// empty too). Its id comes from the name ([`id_from_name`]), told
-    /// apart from those taken (`-2`, `-3`, …) and never reserved. A theme
-    /// to copy that is not there is [`ExtensionError::Unknown`], one with a
-    /// problem [`ExtensionError::Unusable`].
+    /// Makes a theme named `name` in the data folder, a package of its own
+    /// with this one theme: empty, or a copy of the theme `copy_of` with
+    /// its values and the files it names (of the standard, empty too). The
+    /// package's id comes from the name ([`id_from_name`]), told apart from
+    /// those taken (`-2`, `-3`, …) and never reserved; the theme's id is
+    /// `<package>/theme`. A theme to copy that is not there is
+    /// [`ExtensionError::Unknown`], one with a problem
+    /// [`ExtensionError::Unusable`]; any theme may be copied, also one of
+    /// an uploaded package.
     pub fn create_theme(
         &self,
+        db: &Database,
         name: &str,
         copy_of: Option<&str>,
     ) -> Result<ThemeEntry, ExtensionError> {
         check_name(name)?;
         let _writing = write_lock();
-        let (source, files) = match copy_of {
-            None | Some(STANDARD_THEME) => (None, Vec::new()),
-            Some(id) => {
-                let (manifest, files) = self.theme_to_copy(id)?;
-                (Some(manifest), files)
-            }
+        let (source, theme, files) = match copy_of {
+            None | Some(STANDARD_THEME) => (None, ThemeFile::default(), Vec::new()),
+            Some(id) => self.theme_to_copy(id)?,
         };
-        let id = self.free_id(name, Kind::Theme, FALLBACK_ID);
-        let manifest = Manifest {
-            api: EXTENSION_API,
-            kind: Kind::Theme,
-            id: id.clone(),
-            name: name.to_owned(),
-            version: FIRST_VERSION.to_owned(),
-            author: source.as_ref().and_then(|m| m.author.clone()),
-            description: source.as_ref().and_then(|m| m.description.clone()),
-            license: source.as_ref().and_then(|m| m.license.clone()),
-            theme: Some(source.and_then(|m| m.theme).unwrap_or_default()),
-            layout: None,
-            certificate: None,
-            plugin: None,
-        };
-        self.add_package(&manifest, &files)?;
-        Ok(self.theme_entry(&id))
+        let mut manifest = self.new_package(name, source.as_ref(), Kind::Theme);
+        manifest
+            .themes
+            .push(Part::new(Kind::Theme.as_str(), name, theme));
+        self.add_package(db, &manifest, &files)?;
+        Ok(self.theme_entry(&part_id(&manifest.id, Kind::Theme.as_str())))
     }
 
-    /// The manifest and files (but the manifest) of the theme `id` to copy.
-    fn theme_to_copy(&self, id: &str) -> Result<(Manifest, Files), ExtensionError> {
+    /// The manifest of a new package of the editors named `name` for a
+    /// part of the kind `kind`, without the part, which goes in under the
+    /// kind's word as its id: one that copies keeps the author,
+    /// description and licence of `source`'s package. Its id comes from
+    /// the name ([`Extensions::free_id`], the kind's word if the name gives
+    /// none).
+    pub(super) fn new_package(
+        &self,
+        name: &str,
+        source: Option<&Manifest>,
+        kind: Kind,
+    ) -> Manifest {
+        Manifest {
+            api: EXTENSION_API,
+            id: self.free_id(name, kind.as_str()),
+            name: name.to_owned(),
+            version: FIRST_VERSION.to_owned(),
+            author: source.and_then(|m| m.author.clone()),
+            description: source.and_then(|m| m.description.clone()),
+            license: source.and_then(|m| m.license.clone()),
+            themes: Vec::new(),
+            layouts: Vec::new(),
+            certificates: Vec::new(),
+            plugins: Vec::new(),
+        }
+    }
+
+    /// The manifest, theme and files of the theme `id` to copy: a built-in
+    /// one or a theme of a package in the data folder.
+    fn theme_to_copy(
+        &self,
+        id: &str,
+    ) -> Result<(Option<Manifest>, ThemeFile, Files), ExtensionError> {
         if let Some(builtin) = builtin_themes::builtin_theme(id) {
             let checked = builtin.checked.clone().map_err(ExtensionError::Unusable)?;
+            let theme = checked
+                .manifest
+                .themes
+                .first()
+                .map(|part| part.content.clone())
+                .unwrap_or_default();
+            let named = named(&theme);
             let files = builtin
                 .source
                 .files
                 .iter()
-                .filter(|(path, _)| path.as_str() != MANIFEST_FILE)
+                .filter(|(path, _)| named.contains(*path) || is_text(path))
                 .map(|(path, bytes)| (path.clone(), bytes.clone()))
                 .collect();
-            return Ok((checked.manifest, files));
+            return Ok((Some(checked.manifest), theme, files));
         }
-        let checked = self.own_theme(id)?;
-        Ok((checked.manifest, self.own_files(id)?))
+        let (checked, index) = self.part_to_copy(id, Kind::Theme)?;
+        let theme = checked.manifest.themes[index].content.clone();
+        let files = self.files_to_copy(&checked.manifest.id, &named(&theme))?;
+        Ok((Some(checked.manifest), theme, files))
     }
 
     /// Adds the package of `manifest` with `files` (but the manifest) to
-    /// the data folder, under the write lock: it is built in a hidden
-    /// folder of `extensions/`, checked by every rule and renamed into
-    /// place, so it is never seen half written.
+    /// the data folder as one of the editors' own, under the write lock:
+    /// it is built in a hidden folder of `extensions/`, checked by every
+    /// rule and renamed into place, so it is never seen half written.
     pub(super) fn add_package(
         &self,
+        db: &Database,
         manifest: &Manifest,
         files: &Files,
     ) -> Result<(), ExtensionError> {
@@ -452,7 +513,8 @@ impl Extensions {
             staging.path().join(MANIFEST_FILE),
             manifest.to_json().as_bytes(),
         )?;
-        let checked = check_package(&FolderSource::new(staging.path()), None, false)?;
+        let checked =
+            check_package(&FolderSource::new(staging.path()), None, false).map_err(for_editor)?;
         debug_assert_eq!(&checked.manifest.id, id);
         let target = self.folder.join(id);
         self.forget(id);
@@ -461,73 +523,124 @@ impl Extensions {
         moved?;
         // Moved away: nothing left to remove.
         let _ = staging.keep();
+        db.set_package_own(id, true)?;
         Ok(())
     }
 
-    /// The files (but the manifest) of the package `id` in the data
-    /// folder, to copy.
-    pub(super) fn own_files(&self, id: &str) -> Result<Files, ExtensionError> {
+    /// The files `named` of the package `package` in the data folder, and
+    /// its texts (a licence), to copy with one of its parts.
+    pub(super) fn files_to_copy(
+        &self,
+        package: &str,
+        named: &BTreeSet<String>,
+    ) -> Result<Files, ExtensionError> {
         let mut found = Vec::new();
-        plain_files(&self.folder.join(id), "", &mut found)?;
+        plain_files(&self.folder.join(package), "", &mut found)?;
         let mut files = Vec::new();
         for (path, file) in found {
-            if path != MANIFEST_FILE {
+            if path != MANIFEST_FILE && (named.contains(&path) || is_text(&path)) {
                 files.push((path, fs::read(file)?));
             }
         }
         Ok(files)
     }
 
-    /// The theme `id` in the data folder, checked: [`ExtensionError::Unknown`]
-    /// if there is none (or the package is of another kind),
-    /// [`ExtensionError::Unusable`] if it has a problem.
-    fn own_theme(&self, id: &str) -> Result<CheckedPackage, ExtensionError> {
-        if builtin_themes::is_builtin(id) {
-            return Err(ExtensionError::Unknown(id.to_owned()));
-        }
-        self.own_package(id, Kind::Theme)
-    }
-
-    /// The package `id` of the kind `kind` in the data folder, checked:
-    /// [`ExtensionError::Unknown`] if there is none (or the package is of
-    /// another kind), [`ExtensionError::Unusable`] if it has a problem.
-    pub(super) fn own_package(
+    /// The part `id` (`<package>/<part>`) of the kind `kind` of a package
+    /// in the data folder, checked, with its index in its list:
+    /// [`ExtensionError::Unknown`] if there is none, [`ExtensionError::Unusable`]
+    /// if its package has a problem.
+    pub(super) fn part_to_copy(
         &self,
         id: &str,
         kind: Kind,
-    ) -> Result<CheckedPackage, ExtensionError> {
-        let package = self.get(id)?;
-        if package.kind != Some(kind) {
-            return Err(ExtensionError::Unknown(id.to_owned()));
+    ) -> Result<(CheckedPackage, usize), ExtensionError> {
+        let unknown = || ExtensionError::Unknown(id.to_owned());
+        let (package, part) = split_part_id(id).ok_or_else(unknown)?;
+        if builtin_themes::is_builtin(package) {
+            return Err(unknown());
         }
-        match (package.checked, package.problem) {
-            (Some(checked), _) => Ok(checked),
-            (None, problem) => Err(ExtensionError::Unusable(problem.unwrap_or_else(|| {
-                Invalid::new(Reason::Unreadable, "the package cannot be read")
-            }))),
+        let package = self.get(package)?;
+        if package.part(part).is_none_or(|header| header.kind != kind) {
+            return Err(unknown());
         }
+        let checked = match (package.checked, package.problem) {
+            (Some(checked), _) => checked,
+            (None, problem) => {
+                return Err(ExtensionError::Unusable(problem.unwrap_or_else(|| {
+                    Invalid::new(Reason::Unreadable, "the package cannot be read")
+                })));
+            }
+        };
+        let index = checked
+            .manifest
+            .parts()
+            .iter()
+            .filter(|header| header.kind == kind)
+            .position(|header| header.id == part)
+            .ok_or_else(unknown)?;
+        Ok((checked, index))
+    }
+
+    /// The part `id` as [`part_to_copy`](Self::part_to_copy) gives it, to
+    /// change: only of a package an editor made, else
+    /// [`ExtensionError::ReadOnly`].
+    pub(super) fn own_part(
+        &self,
+        db: &Database,
+        id: &str,
+        kind: Kind,
+    ) -> Result<(CheckedPackage, usize), ExtensionError> {
+        let (checked, index) = self.part_to_copy(id, kind)?;
+        if !db.package_state(&checked.manifest.id)?.own {
+            return Err(ExtensionError::ReadOnly(id.to_owned()));
+        }
+        Ok((checked, index))
     }
 
     /// The theme `id` as listed, after it was written.
     fn theme_entry(&self, id: &str) -> ThemeEntry {
-        ThemeEntry::of_package(self.look(id)).unwrap_or_else(|| ThemeEntry {
-            id: id.to_owned(),
-            name: id.to_owned(),
-            version: None,
-            builtin: false,
-            problem: Some(Invalid::new(Reason::Unreadable, "the theme cannot be read")),
-            checked: None,
+        self.theme(id).ok().flatten().unwrap_or_else(|| {
+            let (package, part) = split_part_id(id).unwrap_or((id, id));
+            ThemeEntry {
+                id: id.to_owned(),
+                package: package.to_owned(),
+                part: part.to_owned(),
+                name: part.to_owned(),
+                version: None,
+                builtin: false,
+                problem: Some(Invalid::new(Reason::Unreadable, "the theme cannot be read")),
+                checked: None,
+            }
         })
     }
 
-    /// An id for a package of the kind `kind` named `name` (`fallback` if
-    /// the name gives none) that no package has and none of the kind may
-    /// not have.
-    pub(super) fn free_id(&self, name: &str, kind: Kind, fallback: &str) -> String {
+    /// The part `id` of the kind `kind` as listed, after it was written.
+    pub(super) fn part_entry(&self, id: &str, kind: Kind) -> PartEntry {
+        self.part(id, kind).ok().flatten().unwrap_or_else(|| {
+            let (package, part) = split_part_id(id).unwrap_or((id, id));
+            PartEntry {
+                id: id.to_owned(),
+                package: package.to_owned(),
+                part: part.to_owned(),
+                kind,
+                name: part.to_owned(),
+                version: None,
+                problem: Some(Invalid::new(
+                    Reason::Unreadable,
+                    format!("the {} cannot be read", kind.as_str()),
+                )),
+                checked: None,
+            }
+        })
+    }
+
+    /// An id for a package named `name` (`fallback` if the name gives
+    /// none) that no package has and none may not have.
+    pub(super) fn free_id(&self, name: &str, fallback: &str) -> String {
         let base = id_from_name_or(name, fallback);
         let taken = |id: &str| {
             !is_valid_id(id)
-                || is_reserved_for(kind, id)
+                || is_reserved_id(id)
                 || self.folder.join(id).symlink_metadata().is_ok()
         };
         if !taken(&base) {
@@ -549,14 +662,15 @@ impl Extensions {
     /// [`ExtensionError::Invalid`] with the field (`dark.accent`).
     pub fn update_theme(
         &self,
+        db: &Database,
         id: &str,
         change: &ThemeChange,
     ) -> Result<ThemeEntry, ExtensionError> {
         Extensions::check_changeable(id)?;
         check_name(&change.name)?;
         let _writing = write_lock();
-        let checked = self.own_theme(id)?;
-        let current = checked.manifest.theme.clone().unwrap_or_default();
+        let (checked, index) = self.own_part(db, id, Kind::Theme)?;
+        let current = checked.manifest.themes[index].content.clone();
         let mut fonts = Map::new();
         for (slot, font) in &change.fonts {
             let field = format!("fonts.{slot}");
@@ -612,8 +726,9 @@ impl Extensions {
             .difference(&named(&theme))
             .cloned()
             .collect();
-        manifest.theme = Some(theme);
-        self.change_package(id, &manifest, &[], removed)?;
+        manifest.themes[index].name.clone_from(&change.name);
+        manifest.themes[index].content = theme;
+        self.change_package(&manifest, &[], removed)?;
         Ok(self.theme_entry(id))
     }
 
@@ -625,6 +740,7 @@ impl Extensions {
     /// files: one more than it has adds one. `font` comes with a font file.
     pub fn put_theme_file(
         &self,
+        db: &Database,
         id: &str,
         slot: &ThemeSlot,
         bytes: &[u8],
@@ -661,8 +777,8 @@ impl Extensions {
         })?;
 
         let _writing = write_lock();
-        let checked = self.own_theme(id)?;
-        let current = checked.manifest.theme.clone().unwrap_or_default();
+        let (checked, index) = self.own_part(db, id, Kind::Theme)?;
+        let current = checked.manifest.themes[index].content.clone();
         let old = file_at(&current, slot);
         // A path no other file has; the file replaced may keep its own if
         // nothing else names it.
@@ -760,8 +876,8 @@ impl Extensions {
             .cloned()
             .collect();
         let mut manifest = checked.manifest.clone();
-        manifest.theme = Some(theme);
-        self.change_package(id, &manifest, &[(path, &bytes)], removed)?;
+        manifest.themes[index].content = theme;
+        self.change_package(&manifest, &[(path, &bytes)], removed)?;
         Ok(self.theme_entry(id))
     }
 
@@ -771,13 +887,14 @@ impl Extensions {
     /// nor generic is the base's again. Nothing there changes nothing.
     pub fn delete_theme_file(
         &self,
+        db: &Database,
         id: &str,
         slot: &ThemeSlot,
     ) -> Result<ThemeEntry, ExtensionError> {
         Extensions::check_changeable(id)?;
         let _writing = write_lock();
-        let checked = self.own_theme(id)?;
-        let current = checked.manifest.theme.clone().unwrap_or_default();
+        let (checked, index) = self.own_part(db, id, Kind::Theme)?;
+        let current = checked.manifest.themes[index].content.clone();
         if file_at(&current, slot).is_none() {
             return Ok(self.theme_entry(id));
         }
@@ -813,23 +930,25 @@ impl Extensions {
             .cloned()
             .collect();
         let mut manifest = checked.manifest.clone();
-        manifest.theme = Some(theme);
-        self.change_package(id, &manifest, &[], removed)?;
+        manifest.themes[index].content = theme;
+        self.change_package(&manifest, &[], removed)?;
         Ok(self.theme_entry(id))
     }
 
-    /// Writes a change to the package `id`, under the write lock: checks
-    /// the package as it will be with the manifest `manifest`, the files
-    /// `added` (new or written anew) and without those `removed`, then
-    /// moves the new files in, replaces the manifest and removes the files
-    /// no longer named, so that the package keeps every rule throughout.
+    /// Writes a change to the package of `manifest`, under the write lock:
+    /// checks the package as it will be with the manifest `manifest`, the
+    /// files `added` (new or written anew) and without those `removed`,
+    /// then moves the new files in, replaces the manifest and removes the
+    /// files no longer named, so that the package keeps every rule
+    /// throughout. A refusal names its field as the part's reader does
+    /// ([`for_editor`]).
     pub(super) fn change_package(
         &self,
-        id: &str,
         manifest: &Manifest,
         added: &[(String, &[u8])],
         removed: Vec<String>,
     ) -> Result<(), ExtensionError> {
+        let id = manifest.id.as_str();
         let root = self.folder.join(id);
         let json = manifest.to_json();
         let mut changes: BTreeMap<String, Option<&[u8]>> = BTreeMap::new();
@@ -847,7 +966,8 @@ impl Extensions {
             },
             Some(id),
             false,
-        )?;
+        )
+        .map_err(for_editor)?;
 
         let staging = tempfile::Builder::new()
             .prefix(INCOMING_PREFIX)

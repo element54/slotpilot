@@ -1,57 +1,74 @@
 {
   "format": "slotpilot.extension",
   "api": 1,
-  "kind": "layout",
   "id": "club-tv",
   "name": "Club TV",
   "version": "1.0.0",
   "author": "The club",
   "license": "CC-BY-4.0",
-  "layout": {
-    "variants": {
-      "wide": {
-        "columns": 12,
-        "rows": 12,
-        "fit_rows": [0, 11],
-        "fit_columns": [],
-        "padding": [32, 40],
-        "gap": 24,
-        "blocks": [
-          { "block": "header", "x": 0, "y": 0, "w": 12, "h": 1, "settings": { "weather": true } },
-          { "block": "lane-cards", "x": 0, "y": 1, "w": 12, "h": 10 },
-          {
-            "block": "image",
-            "x": 9,
-            "y": 11,
-            "w": 3,
-            "h": 1,
-            "image": "images/sponsor.png",
-            "settings": { "fit": "contain" }
-          },
-          { "block": "3d-board.wind", "x": 0, "y": 11, "w": 9, "h": 1, "settings": { "unit": "km/h", "gusts": 2.5 } }
-        ]
-      },
-      "tall": {
-        "columns": 6,
-        "rows": 16,
-        "fit_rows": [0],
-        "padding": [24, 24],
-        "gap": 16,
-        "blocks": [
-          { "block": "header", "x": 0, "y": 0, "w": 6, "h": 1 },
-          { "block": "lane-cards", "x": 0, "y": 1, "w": 6, "h": 13 },
-          { "block": "logo", "x": 0, "y": 14, "w": 6, "h": 2, "image": "images/club.svg" }
-        ]
-      },
-      "phone": {
-        "columns": 1,
-        "rows": 4,
-        "fit_columns": [0],
-        "blocks": [
-          { "block": "clock", "x": 0, "y": 0, "w": 1, "h": 1 },
-          { "block": "standings", "x": 0, "y": 1, "w": 1, "h": 3 }
-        ]
+  "layouts": [
+    {
+      "id": "layout",
+      "name": "Club TV",
+      "variants": {
+        "wide": {
+          "columns": 12,
+          "rows": 12,
+          "fit_rows": [0, 11],
+          "fit_columns": [],
+          "padding": [32, 40],
+          "gap": 24,
+          "blocks": [
+            {
+              "block": "header",
+              "x": 0,
+              "y": 0,
+              "w": 12,
+              "h": 1,
+              "settings": { "weather": true }
+            },
+            { "block": "lane-cards", "x": 0, "y": 1, "w": 12, "h": 10 },
+            {
+              "block": "image",
+              "x": 9,
+              "y": 11,
+              "w": 3,
+              "h": 1,
+              "image": "images/sponsor.png",
+              "settings": { "fit": "contain" }
+            },
+            {
+              "block": "3d-board/board.wind",
+              "x": 0,
+              "y": 11,
+              "w": 9,
+              "h": 1,
+              "settings": { "unit": "km/h", "gusts": 2.5 }
+            }
+          ]
+        },
+        "tall": {
+          "columns": 6,
+          "rows": 16,
+          "fit_rows": [0],
+          "padding": [24, 24],
+          "gap": 16,
+          "blocks": [
+            { "block": "header", "x": 0, "y": 0, "w": 6, "h": 1 },
+            { "block": "lane-cards", "x": 0, "y": 1, "w": 6, "h": 13 },
+            { "block": "logo", "x": 0, "y": 14, "w": 6, "h": 2, "image": "images/club.svg" }
+          ]
+        },
+        "phone": {
+          "columns": 1,
+          "rows": 4,
+          "fit_columns": [0],
+          "blocks": [
+            { "block": "clock", "x": 0, "y": 0, "w": 1, "h": 1 },
+            { "block": "standings", "x": 0, "y": 1, "w": 1, "h": 3 }
+          ]
+        }
       }
     }
-  }
+  ]
 }

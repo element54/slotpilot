@@ -26,26 +26,34 @@ const examples = readdirSync(folder)
     manifest: JSON.parse(readFileSync(new URL(name, folder), 'utf8')) as Record<string, unknown>,
   }));
 
+/** Where the fields of the first design of a manifest are. */
+const inManifest = 'certificates[0].fields';
+/** Where the fields of a design alone are. */
 const at = 'certificate.fields';
 
 /** What the service answers for each invalid example: its first problem. */
 const refused: Record<string, [Reason, string]> = {
-  'invalid-certificate-color': ['bad_color', `${at}[0].color`],
-  'invalid-certificate-family': ['bad_family', `${at}[0].font.family`],
-  'invalid-certificate-field-kind': ['bad_value', `${at}[0].kind`],
-  'invalid-certificate-min-size': ['bad_value', `${at}[0].min_size`],
-  'invalid-certificate-no-text': ['bad_value', `${at}[0].text`],
-  'invalid-certificate-outside': ['bad_value', `${at}[0].x`],
-  'invalid-certificate-too-many-fields': ['bad_value', at],
-  'invalid-certificate-unknown-family': ['unknown_family', `${at}[0].font.family`],
-  'invalid-certificate-unknown-value': ['unknown_value', `${at}[0].rotate`],
+  'invalid-certificate-color': ['bad_color', `${inManifest}[0].color`],
+  'invalid-certificate-family': ['bad_family', `${inManifest}[0].font.family`],
+  'invalid-certificate-field-kind': ['bad_value', `${inManifest}[0].kind`],
+  'invalid-certificate-min-size': ['bad_value', `${inManifest}[0].min_size`],
+  'invalid-certificate-no-text': ['bad_value', `${inManifest}[0].text`],
+  'invalid-certificate-outside': ['bad_value', `${inManifest}[0].x`],
+  'invalid-certificate-too-many-fields': ['bad_value', inManifest],
+  'invalid-certificate-unknown-family': ['unknown_family', `${inManifest}[0].font.family`],
+  'invalid-certificate-unknown-value': ['unknown_value', `${inManifest}[0].rotate`],
 };
 
 const first = (problems: { reason: Reason; field: string }[]) =>
   problems.length === 0 ? null : [problems[0].reason, problems[0].field];
 
 const example = (name: string) => examples.find((entry) => entry.name === name)!.manifest;
-const full = example('certificate').certificate as Record<string, unknown>;
+/** The first design of the example, without its id and name. */
+const full = (() => {
+  const [design] = example('certificate').certificates as Record<string, unknown>[];
+  const { id: _id, name: _name, ...rest } = design!;
+  return rest;
+})();
 
 /** `base` with the value at the JSON pointer `path` set, or removed for
  * `undefined`. */
@@ -92,15 +100,21 @@ describe('the examples of certificate designs', () => {
   });
 });
 
-describe('a manifest of either kind', () => {
-  it('needs its design or its theme', () => {
-    const { certificate: _, ...rest } = example('certificate-minimal');
-    expect(first(extensionProblems(rest))).toEqual(['bad_manifest', 'certificate']);
-    expect(first(extensionProblems({ ...rest, kind: 'layout' }))).toEqual([
+describe('a manifest of themes and certificate designs', () => {
+  it('needs a design or a theme, and takes no other kind', () => {
+    const { certificates: _, ...rest } = example('certificate-minimal');
+    expect(first(extensionProblems(rest))).toEqual(['bad_manifest', '']);
+    expect(first(extensionProblems({ ...rest, layouts: [{ id: 'tv', name: 'TV' }] }))).toEqual([
       'kind_unsupported',
-      'kind',
+      'layouts',
     ]);
-    expect(extensionProblems({ ...rest, kind: 'theme', theme: {} })).toEqual([]);
+    expect(extensionProblems({ ...rest, themes: [{ id: 'theme', name: 'Theme' }] })).toEqual([]);
+    expect(
+      extensionProblems({
+        ...example('certificate-minimal'),
+        themes: [{ id: 'theme', name: 'Theme' }],
+      }),
+    ).toEqual([]);
   });
 });
 

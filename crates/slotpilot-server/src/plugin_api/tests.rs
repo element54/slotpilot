@@ -26,6 +26,9 @@ fn manifest(id: &str) -> Value {
     manifest
 }
 
+/// The plugin of the example as `lap-board`.
+const LAP: &str = "lap-board/plugin";
+
 const BOARD: &[u8] = b"import { rows } from './rows.js';\nexport function mount() {}\n";
 
 /// The files of a valid plugin `id` with the manifest `manifest`, the
@@ -157,10 +160,22 @@ impl Fixture {
         send(&self.service, sent).await
     }
 
-    async fn switch(&self, id: &str, enabled: bool) -> Reply {
+    /// Approves the plugins of the package `id`, or takes that back.
+    async fn approve(&self, id: &str, approved: bool) -> Reply {
         self.admin(
             Method::PUT,
-            &format!("/api/extensions/{id}/enabled"),
+            &format!("/api/extensions/{id}/approval"),
+            Some(json!({"approved": approved})),
+        )
+        .await
+    }
+
+    /// Switches the plugin `id` (`<package>/<part>`).
+    async fn switch(&self, id: &str, enabled: bool) -> Reply {
+        let (package, part) = id.split_once('/').unwrap();
+        self.admin(
+            Method::PUT,
+            &format!("/api/extensions/{package}/parts/{part}/enabled"),
             Some(json!({"enabled": enabled})),
         )
         .await
@@ -202,16 +217,16 @@ async fn only_administrators_manage_plugins() {
     f.upload(&plugin_files("lap-board"), false).await;
     for (method, path, body) in [
         (Method::GET, "/api/plugins", None),
-        (Method::GET, "/api/plugins/lap-board", None),
+        (Method::GET, "/api/plugins/lap-board/plugin", None),
         (
             Method::PUT,
-            "/api/plugins/lap-board/settings",
+            "/api/plugins/lap-board/plugin/settings",
             Some(json!({})),
         ),
-        (Method::GET, "/api/plugins/lap-board/log", None),
+        (Method::GET, "/api/plugins/lap-board/plugin/log", None),
         (
             Method::POST,
-            "/api/plugins/lap-board/log",
+            "/api/plugins/lap-board/plugin/log",
             Some(json!({"level": "error", "text": "x"})),
         ),
     ] {
@@ -243,12 +258,7 @@ async fn only_administrators_manage_plugins() {
         assert_problem(&send(&f.service, sent).await, ErrorCode::Forbidden);
     }
     // Nothing was written by a page of another site.
-    assert!(
-        !f.log_texts("lap-board")
-            .await
-            .iter()
-            .any(|text| text == "x")
-    );
+    assert!(!f.log_texts(LAP).await.iter().any(|text| text == "x"));
 }
 
 #[tokio::test]
@@ -256,20 +266,23 @@ async fn a_plugin_is_listed_off_with_what_it_carries() {
     let f = fixture();
     let reply = f.upload(&plugin_files("lap-board"), false).await;
     assert_eq!(reply.status, StatusCode::CREATED, "{:?}", reply.json());
-    let body = f.plugin("lap-board").await;
+    let body = f.plugin(LAP).await;
     let checksum = f
         .app
         .extensions()
-        .plugin("lap-board")
+        .plugin(LAP)
         .unwrap()
         .unwrap()
         .checksum()
         .unwrap()
         .to_owned();
-    assert_eq!(body["id"], "lap-board");
+    assert_eq!(body["id"], LAP);
+    assert_eq!(body["package"], "lap-board");
     assert_eq!(body["name"], "Lap board");
     assert_eq!(body["version"], "1.0.0");
-    assert_eq!(body["enabled"], false);
+    // On, but not yet approved: it does not run.
+    assert_eq!(body["enabled"], true);
+    assert_eq!(body["approved"], false);
     assert_eq!(body["checksum"], checksum.as_str());
     assert_eq!(body["settings"], json!({}));
     assert_eq!(body.get("problem"), None);
@@ -278,13 +291,13 @@ async fn a_plugin_is_listed_off_with_what_it_carries() {
     assert_eq!(plugin["features"], json!([]));
     assert_eq!(
         plugin["settings"],
-        manifest("lap-board")["plugin"]["settings"]
+        manifest("lap-board")["plugins"][0]["settings"]
     );
-    assert_eq!(plugin["views"][0]["id"], "lap-board");
+    assert_eq!(plugin["views"][0]["id"], LAP);
     assert_eq!(plugin["views"][0]["shape"], "wide");
-    assert_eq!(plugin["views"][1]["id"], "lap-board.split");
+    assert_eq!(plugin["views"][1]["id"], "lap-board/plugin.split");
     assert_eq!(plugin["views"][1]["name"], "split");
-    assert_eq!(plugin["blocks"][0]["type"], "lap-board.laps");
+    assert_eq!(plugin["blocks"][0]["type"], "lap-board/plugin.laps");
     assert_eq!(
         plugin["blocks"][0]["size"],
         json!({"min": [2, 1], "preferred": [4, 3]})
@@ -292,7 +305,7 @@ async fn a_plugin_is_listed_off_with_what_it_carries() {
 
     // One with a problem, copied in by hand, is listed with it.
     let mut broken = manifest("broken");
-    broken["plugin"]["service"] = json!("service.js");
+    broken["plugins"][0]["service"] = json!("service.js");
     let root = f.app.extensions().folder().join("broken");
     fs::create_dir_all(&root).unwrap();
     fs::write(root.join("extension.json"), broken.to_string()).unwrap();
@@ -308,31 +321,37 @@ async fn a_plugin_is_listed_off_with_what_it_carries() {
         .iter()
         .map(|plugin| plugin["id"].as_str().unwrap())
         .collect();
-    assert_eq!(ids, ["broken", "lap-board"]);
+    assert_eq!(ids, ["broken/plugin", LAP]);
     assert_eq!(list[0]["problem"]["code"], "feature_missing");
     assert_eq!(list[0]["plugin"], Value::Null);
     assert_eq!(list[0]["checksum"], Value::Null);
 
     // Neither a package of another kind nor none is a plugin.
-    let reply = f.admin(Method::GET, "/api/plugins/nothing", None).await;
+    let reply = f
+        .admin(Method::GET, "/api/plugins/nothing/plugin", None)
+        .await;
     assert_problem(&reply, ErrorCode::UnknownPlugin);
 }
 
 #[tokio::test]
-async fn displays_get_only_the_plugins_that_are_on() {
+async fn displays_get_only_the_plugins_that_run() {
     let f = fixture();
     f.upload(&plugin_files("lap-board"), false).await;
     assert_eq!(f.views().await["plugins"], json!([]));
     let revision = f.app.views_revision();
-    let reply = f.switch("lap-board", true).await;
+    let reply = f.approve("lap-board", true).await;
     assert_eq!(reply.status, StatusCode::OK, "{:?}", reply.json());
+    crate::openapi::assert_matches(
+        json!({"$ref": "#/components/schemas/ExtensionApproval"}),
+        &reply.json(),
+    );
     assert_ne!(f.app.views_revision(), revision);
-    assert_eq!(f.plugin("lap-board").await["enabled"], true);
+    assert_eq!(f.plugin(LAP).await["approved"], true);
     let views = f.views().await;
     let plugin = &views["plugins"][0];
-    let checksum = f.plugin("lap-board").await["checksum"].clone();
+    let checksum = f.plugin(LAP).await["checksum"].clone();
     let checksum = checksum.as_str().unwrap();
-    assert_eq!(plugin["id"], "lap-board");
+    assert_eq!(plugin["id"], LAP);
     assert_eq!(plugin["name"], "Lap board");
     assert_eq!(plugin["version"], "1.0.0");
     assert_eq!(plugin["api"], 1);
@@ -342,11 +361,18 @@ async fn displays_get_only_the_plugins_that_are_on() {
         plugin["base"],
         format!("/api/extensions/lap-board/v/{checksum}/")
     );
-    assert_eq!(plugin["views"][1]["id"], "lap-board.split");
-    assert_eq!(plugin["blocks"][0]["type"], "lap-board.laps");
+    assert_eq!(plugin["views"][1]["id"], "lap-board/plugin.split");
+    assert_eq!(plugin["blocks"][0]["type"], "lap-board/plugin.laps");
     // The values in effect: the defaults until one is given.
     assert_eq!(plugin["settings"], json!({"units": "s"}));
-    f.switch("lap-board", false).await;
+    // Switched off on its own: not given, though approved.
+    let reply = f.switch(LAP, false).await;
+    assert_eq!(reply.status, StatusCode::OK, "{:?}", reply.json());
+    assert_eq!(f.plugin(LAP).await["enabled"], false);
+    assert_eq!(f.views().await["plugins"], json!([]));
+    f.switch(LAP, true).await;
+    assert_eq!(f.views().await["plugins"][0]["id"], LAP);
+    f.approve("lap-board", false).await;
     assert_eq!(f.views().await["plugins"], json!([]));
 }
 
@@ -354,13 +380,10 @@ async fn displays_get_only_the_plugins_that_are_on() {
 async fn settings_are_checked_against_the_form_and_kept_apart_from_the_package() {
     let f = fixture();
     f.upload(&plugin_files("lap-board"), false).await;
-    f.switch("lap-board", true).await;
+    f.approve("lap-board", true).await;
     let revision = f.app.views_revision();
     let reply = f
-        .settings(
-            "lap-board",
-            json!({"club": "Slot Racing Club", "units": "ms"}),
-        )
+        .settings(LAP, json!({"club": "Slot Racing Club", "units": "ms"}))
         .await;
     assert_eq!(reply.status, StatusCode::OK, "{:?}", reply.json());
     assert_ne!(f.app.views_revision(), revision);
@@ -369,19 +392,17 @@ async fn settings_are_checked_against_the_form_and_kept_apart_from_the_package()
         json!({"club": "Slot Racing Club", "units": "ms"})
     );
     // Switched off and on, they stay; so does being on when they change.
-    f.switch("lap-board", false).await;
-    f.switch("lap-board", true).await;
-    assert_eq!(f.plugin("lap-board").await["settings"]["units"], "ms");
+    f.approve("lap-board", false).await;
+    f.approve("lap-board", true).await;
+    assert_eq!(f.plugin(LAP).await["settings"]["units"], "ms");
     assert_eq!(
         f.views().await["plugins"][0]["settings"],
         json!({"club": "Slot Racing Club", "units": "ms"})
     );
     // All at once: one left out has its default again.
-    let reply = f
-        .settings("lap-board", json!({"club": "", "units": null}))
-        .await;
+    let reply = f.settings(LAP, json!({"club": "", "units": null})).await;
     assert_eq!(reply.json()["settings"], json!({}));
-    assert_eq!(f.plugin("lap-board").await["enabled"], true);
+    assert_eq!(f.plugin(LAP).await["enabled"], true);
     assert_eq!(
         f.views().await["plugins"][0]["settings"],
         json!({"units": "s"})
@@ -393,19 +414,18 @@ async fn settings_are_checked_against_the_form_and_kept_apart_from_the_package()
         (json!({"club": 5}), "club", "wrong_type"),
         (json!({"colour": "red"}), "colour", "unknown_key"),
     ] {
-        let reply = f.settings("lap-board", values).await;
+        let reply = f.settings(LAP, values).await;
         assert_problem(&reply, ErrorCode::PluginSettingsInvalid);
         assert_eq!(reply.json()["field"], key);
         assert_eq!(reply.json()["reason"], reason);
     }
-    let reply = f.settings("lap-board", json!(["club"])).await;
+    let reply = f.settings(LAP, json!(["club"])).await;
     assert_problem(&reply, ErrorCode::BadRequest);
-    let reply = f.settings("nothing", json!({})).await;
+    let reply = f.settings("nothing/plugin", json!({})).await;
     assert_problem(&reply, ErrorCode::UnknownPlugin);
 
     // The export carries the package only, none of the settings.
-    f.settings("lap-board", json!({"club": "Slot Racing Club"}))
-        .await;
+    f.settings(LAP, json!({"club": "Slot Racing Club"})).await;
     let reply = f
         .admin(Method::GET, "/api/extensions/lap-board/export.zip", None)
         .await;
@@ -427,14 +447,14 @@ async fn settings_are_checked_against_the_form_and_kept_apart_from_the_package()
     // is no longer given, the others stay.
     let mut newer = manifest("lap-board");
     newer["version"] = json!("1.1.0");
-    newer["plugin"]["settings"][0]["max_length"] = json!(4);
+    newer["plugins"][0]["settings"][0]["max_length"] = json!(4);
     f.upload(&files_with(&newer), true).await;
-    assert_eq!(f.plugin("lap-board").await["settings"], json!({}));
+    assert_eq!(f.plugin(LAP).await["settings"], json!({}));
     let mut wider = newer.clone();
-    wider["plugin"]["settings"][0]["max_length"] = json!(40);
+    wider["plugins"][0]["settings"][0]["max_length"] = json!(40);
     f.upload(&files_with(&wider), true).await;
     assert_eq!(
-        f.plugin("lap-board").await["settings"],
+        f.plugin(LAP).await["settings"],
         json!({"club": "Slot Racing Club"})
     );
 }
@@ -443,11 +463,11 @@ async fn settings_are_checked_against_the_form_and_kept_apart_from_the_package()
 async fn a_plugin_with_a_problem_takes_no_settings() {
     let f = fixture();
     let mut broken = manifest("broken");
-    broken["plugin"]["service"] = json!("service.js");
+    broken["plugins"][0]["service"] = json!("service.js");
     let root = f.app.extensions().folder().join("broken");
     fs::create_dir_all(&root).unwrap();
     fs::write(root.join("extension.json"), broken.to_string()).unwrap();
-    let reply = f.settings("broken", json!({})).await;
+    let reply = f.settings("broken/plugin", json!({})).await;
     assert_problem(&reply, ErrorCode::PluginUnusable);
     assert_eq!(reply.json()["reason"], "feature_missing");
 }
@@ -456,15 +476,12 @@ async fn a_plugin_with_a_problem_takes_no_settings() {
 async fn a_plugin_that_is_on_serves_its_files_by_its_checksum() {
     let f = fixture();
     f.upload(&plugin_files("lap-board"), false).await;
-    let checksum = f.plugin("lap-board").await["checksum"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let checksum = f.plugin(LAP).await["checksum"].as_str().unwrap().to_owned();
     let base = format!("/api/extensions/lap-board/v/{checksum}");
-    // Off: nothing.
+    // Not approved: nothing.
     let reply = f.public(&format!("{base}/web/board.js")).await;
     assert_problem(&reply, ErrorCode::NotFound);
-    f.switch("lap-board", true).await;
+    f.approve("lap-board", true).await;
     let reply = f.public(&format!("{base}/web/board.js")).await;
     assert_eq!(reply.status, StatusCode::OK, "{reply:?}");
     assert_eq!(reply.bytes, BOARD);
@@ -538,12 +555,12 @@ async fn a_plugin_that_is_on_serves_its_files_by_its_checksum() {
 async fn the_log_holds_what_happened_and_what_browsers_report() {
     let f = fixture();
     f.upload(&plugin_files("lap-board"), false).await;
-    f.switch("lap-board", true).await;
-    f.settings("lap-board", json!({"units": "ms"})).await;
+    f.approve("lap-board", true).await;
+    f.settings(LAP, json!({"units": "ms"})).await;
     let reply = f
         .admin(
             Method::POST,
-            "/api/plugins/lap-board/log",
+            "/api/plugins/lap-board/plugin/log",
             Some(
                 json!({"level": "error", "text": "TypeError: x is undefined",
                         "file": "web/board.js", "line": 3, "column": 7}),
@@ -551,22 +568,28 @@ async fn the_log_holds_what_happened_and_what_browsers_report() {
         )
         .await;
     assert_eq!(reply.status, StatusCode::NO_CONTENT, "{:?}", reply.json());
-    f.switch("lap-board", false).await;
+    f.approve("lap-board", false).await;
+    f.switch(LAP, false).await;
     assert_eq!(
-        f.log_texts("lap-board").await,
+        f.log_texts(LAP).await,
         [
             "version 1.0.0 uploaded",
-            "switched on",
+            "approved to run",
             "settings changed",
             "TypeError: x is undefined",
+            "approval taken back",
             "switched off",
         ]
     );
     let reply = f
-        .admin(Method::GET, "/api/plugins/lap-board/log?after=3", None)
+        .admin(
+            Method::GET,
+            "/api/plugins/lap-board/plugin/log?after=3",
+            None,
+        )
         .await;
     let entries = reply.json()["entries"].clone();
-    assert_eq!(entries.as_array().unwrap().len(), 2);
+    assert_eq!(entries.as_array().unwrap().len(), 3);
     assert_eq!(entries[0]["n"], 4);
     assert_eq!(entries[0]["level"], "error");
     assert_eq!(entries[0]["file"], "web/board.js");
@@ -574,13 +597,17 @@ async fn the_log_holds_what_happened_and_what_browsers_report() {
     assert_eq!(entries[0]["column"], 7);
 
     let reply = f
-        .admin(Method::GET, "/api/plugins/lap-board/log?after=x", None)
+        .admin(
+            Method::GET,
+            "/api/plugins/lap-board/plugin/log?after=x",
+            None,
+        )
         .await;
     assert_problem(&reply, ErrorCode::BadRequest);
     let reply = f
         .admin(
             Method::POST,
-            "/api/plugins/lap-board/log",
+            "/api/plugins/lap-board/plugin/log",
             Some(json!({"level": "fatal", "text": "x"})),
         )
         .await;
@@ -589,7 +616,9 @@ async fn the_log_holds_what_happened_and_what_browsers_report() {
         (Method::GET, None),
         (Method::POST, Some(json!({"level": "info", "text": "x"}))),
     ] {
-        let reply = f.admin(method, "/api/plugins/nothing/log", body).await;
+        let reply = f
+            .admin(method, "/api/plugins/nothing/plugin/log", body)
+            .await;
         assert_problem(&reply, ErrorCode::UnknownPlugin);
     }
 
@@ -597,5 +626,5 @@ async fn the_log_holds_what_happened_and_what_browsers_report() {
     f.admin(Method::DELETE, "/api/extensions/lap-board", None)
         .await;
     f.upload(&plugin_files("lap-board"), false).await;
-    assert_eq!(f.log_texts("lap-board").await, ["version 1.0.0 uploaded"]);
+    assert_eq!(f.log_texts(LAP).await, ["version 1.0.0 uploaded"]);
 }

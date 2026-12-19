@@ -1,5 +1,5 @@
-//! What an extension package of the kind `plugin` carries in its manifest
-//! ([`PluginFile`]), and the rules it follows.
+//! A plugin, a part of an extension package (an entry of the manifest's
+//! `plugins`, [`PluginFile`]), and the rules it follows.
 //!
 //! A plugin brings race views and blocks of its own, each a JavaScript
 //! module of the package that the browser loads ([`PluginView`],
@@ -25,7 +25,7 @@ use std::collections::BTreeSet;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-use crate::extensions::{FileKind, Invalid, Kind, Reason, file_kind_in, is_valid_id};
+use crate::extensions::{FileKind, Invalid, Reason, file_kind_in, is_valid_id};
 use crate::form::{self, FieldKind, Form, Text};
 use crate::layout_file::MAX_GRID;
 use crate::theme::{FileUse, invalid, join, object, only_keys};
@@ -182,12 +182,12 @@ pub struct PluginView {
 }
 
 impl PluginView {
-    /// Its id among the race views: the package's id (`lap-board`), or the
-    /// package's id and its name (`lap-board.split`).
-    pub fn view_id(&self, package: &str) -> String {
+    /// Its id among the race views: the plugin's id (`club/board`), or the
+    /// plugin's id and its name (`club/board.split`).
+    pub fn view_id(&self, plugin: &str) -> String {
         match &self.name {
-            None => package.to_owned(),
-            Some(name) => format!("{package}.{name}"),
+            None => plugin.to_owned(),
+            Some(name) => format!("{plugin}.{name}"),
         }
     }
 }
@@ -236,13 +236,14 @@ pub struct PluginBlock {
 }
 
 impl PluginBlock {
-    /// Its type, as a layout names it: `<package id>.<name>`.
-    pub fn block_type(&self, package: &str) -> String {
-        format!("{package}.{}", self.name)
+    /// Its type, as a layout names it: `<plugin id>.<name>`, the plugin's
+    /// id `<package>/<part>` (`club/board.laps`).
+    pub fn block_type(&self, plugin: &str) -> String {
+        format!("{plugin}.{}", self.name)
     }
 }
 
-/// What a package of the kind `plugin` carries.
+/// What a plugin of a package carries, beside its id and name.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PluginFile {
     /// The rights it asks for: [`Role::Read`] in this version.
@@ -314,7 +315,7 @@ fn module(map: &Map<String, Value>, at: &str) -> Result<String, Invalid> {
         .and_then(Value::as_str)
         .ok_or_else(|| invalid(Reason::BadPath, &field, format!("{field} is not a path")))?;
     crate::extensions::check_path(path).map_err(|error| error.with_field(&field))?;
-    if file_kind_in(Kind::Plugin, path) != Some(FileKind::Script) {
+    if file_kind_in(true, path) != Some(FileKind::Script) {
         return Err(Invalid::new(
             Reason::WrongFileKind,
             format!("{field}: {path} is no JavaScript module (.js, .mjs)"),

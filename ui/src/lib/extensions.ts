@@ -15,6 +15,7 @@ import {
   type CertificateDesignSummary,
   type ChosenThemes,
   type Extension,
+  type ExtensionPart,
   type ExtensionProblem,
   type LayoutSummary,
   type Plugin,
@@ -191,15 +192,28 @@ export function unappliedAreas(appearance: Appearance): Area[] {
   });
 }
 
-/** Whether a theme may be deleted: not the standard or a built-in one. */
+/** The kinds of the parts of `extension`, each once, in the order of its
+ * manifest's lists. */
+export function partKinds(extension: Pick<Extension, 'parts'>): ExtensionPart['kind'][] {
+  return [...new Set(extension.parts.map((part) => part.kind))];
+}
+
+/** The id of the package of the part `id` (`club` of `club/colours`); a
+ * built-in theme's id (`slotpilot-neon`) is its package's. */
+export function packageOf(id: string): string {
+  return id.split('/')[0] ?? id;
+}
+
+/** Whether a theme's package may be deleted: not the standard or a
+ * built-in one. Deleting it deletes every part of its package. */
 export function mayDelete(theme: ThemeSummary): boolean {
   return !theme.builtin;
 }
 
-/** Whether a theme may be edited: one's own, without a problem (the
- * others may be copied). */
+/** Whether a theme may be edited: one of a package made with the editor,
+ * without a problem (the others may be copied). */
 export function mayEdit(theme: ThemeSummary): boolean {
-  return !theme.builtin && !theme.problem;
+  return !theme.builtin && theme.own && !theme.problem;
 }
 
 /** The areas that have the theme `id` chosen. */
@@ -213,9 +227,10 @@ export function deleteConsequence(t: Translate, used: readonly Area[]): string |
   return t(used.length > 1 ? 'themes.delete_used.both' : `themes.delete_used.${used[0]}`);
 }
 
-/** The packages that are no theme, layout, certificate design or plugin
- * of the lists: packages of kinds this version does not load, unreadable
- * ones and ones under an id of SlotPilot's. */
+/** The packages none of whose parts is in the lists of themes, layouts,
+ * certificate designs or plugins: packages with parts of kinds this
+ * version does not load, unreadable ones and ones under an id of
+ * SlotPilot's. */
 export function otherPackages(
   extensions: readonly Extension[],
   themes: readonly ThemeSummary[],
@@ -223,13 +238,15 @@ export function otherPackages(
   layouts: readonly Pick<LayoutSummary, 'id'>[],
   plugins: readonly Pick<Plugin, 'id'>[],
 ): Extension[] {
-  const own = new Set([
-    ...themes.filter((theme) => !theme.builtin).map((theme) => theme.id),
-    ...certificateDesigns.map((design) => design.id),
-    ...layouts.map((layout) => layout.id),
-    ...plugins.map((plugin) => plugin.id),
-  ]);
-  return extensions.filter((extension) => !own.has(extension.id));
+  const listed = new Set(
+    [
+      ...themes.filter((theme) => !theme.builtin).map((theme) => theme.id),
+      ...certificateDesigns.map((design) => design.id),
+      ...layouts.map((layout) => layout.id),
+      ...plugins.map((plugin) => plugin.id),
+    ].map(packageOf),
+  );
+  return extensions.filter((extension) => !listed.has(extension.id));
 }
 
 /** The name of the certificate design `design` (as the certificate

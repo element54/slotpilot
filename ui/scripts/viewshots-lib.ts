@@ -167,7 +167,8 @@ export function previewShots(at: SceneTimes): BuiltinShot[] {
  * as a phone; at each scene in the theme Neon, dark; and the finish
  * without the winner screen. */
 export function layoutShots(at: SceneTimes, layoutId: string): Shot[] {
-  const path = `/view/${encodeURIComponent(layoutId)}`;
+  // A layout's id is `<package>/<part>`, two parts of the path.
+  const path = `/view/${layoutId.split('/').map(encodeURIComponent).join('/')}`;
   const wide: Size = { width: 1920, height: 1080 };
   const shots: Shot[] = [];
   const add = (name: string, scheme: Scheme, size: Size, link: string) =>

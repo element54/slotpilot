@@ -150,7 +150,7 @@ describe('the shots', () => {
   });
 
   it('take the seeded layout of its own like a view, by its id, at each scene and variant', () => {
-    const shots = layoutShots(at, 'club-layout');
+    const shots = layoutShots(at, 'club-layout/layout');
     const files = new Set(shots.map((shot) => shot.file));
     expect(LAYOUT_NAME).toBe('layout');
     expect(viewNames).not.toContain(LAYOUT_NAME);
@@ -171,28 +171,28 @@ describe('the shots', () => {
     for (const shot of shots) {
       expect(shot).toMatchObject({ set: 'preview', view: LAYOUT_NAME, login: false, arm: false });
       expect(shot.path).toMatch(
-        /^\/view\/club-layout\?preview=1&replay=0&replay_at=\d+&replay_paused=on&mode=/,
+        /^\/view\/club-layout\/layout\?preview=1&replay=0&replay_at=\d+&replay_paused=on&mode=/,
       );
     }
     const neon = shots.find((shot) => shot.file === 'layout-paused-neon-dark-1920x1080.png');
     expect(neon?.path).toBe(
-      '/view/club-layout?preview=1&replay=0&replay_at=30000&replay_paused=on&mode=dark&theme=slotpilot-neon',
+      '/view/club-layout/layout?preview=1&replay=0&replay_at=30000&replay_paused=on&mode=dark&theme=slotpilot-neon',
     );
   });
 
   it('take the layout in set A after the views built in, the 241 others as before', () => {
-    const shots = allShots(at, 'club-layout');
+    const shots = allShots(at, 'club-layout/layout');
     const builtin = [...previewShots(at), ...replayShots(at), ...liveShots()];
     expect(builtin).toHaveLength(241);
     expect(shots).toHaveLength(241 + 29);
     expect(shots.filter((shot) => shot.view !== LAYOUT_NAME)).toEqual(builtin);
     const previews = shots.filter((shot) => shot.set === 'preview');
-    expect(previews.slice(-29)).toEqual(layoutShots(at, 'club-layout'));
+    expect(previews.slice(-29)).toEqual(layoutShots(at, 'club-layout/layout'));
     expect(shots.findIndex((shot) => shot.set !== 'preview')).toBe(previews.length);
   });
 
   it('give every picture a name of its own', () => {
-    const files = allShots(at, 'club-layout').map((shot) => shot.file);
+    const files = allShots(at, 'club-layout/layout').map((shot) => shot.file);
     expect(new Set(files).size).toBe(files.length);
     expect(files.every((file) => /^[a-z0-9_-]+\.png$/.test(file))).toBe(true);
   });
@@ -448,14 +448,14 @@ describe('the scripts that take pictures', () => {
         expect(source, file).not.toMatch(new RegExp(`/view/${name}\\b`));
       }
       // A view's address starts with `/view/` only where it is built from
-      // its id (`viewPath`), or from the id of a package, encoded: one the
-      // service gave a seeded layout, or a plugin's.
+      // its id (`viewPath`), or from the id of a view of a package,
+      // `<package>/<part>`, each part encoded: one the service gave a
+      // seeded layout, or a plugin's.
       const written = source.match(/[`'"]\/view\/[^`'"]*/g) ?? [];
       expect(written, file).toEqual(
         written.filter(
           (path) =>
-            path.startsWith('`/view/${builtinViewId(') ||
-            path.startsWith('`/view/${encodeURIComponent('),
+            path.startsWith('`/view/${builtinViewId(') || /^`\/view\/\$\{\w+\.split\($/.test(path),
         ),
       );
     }

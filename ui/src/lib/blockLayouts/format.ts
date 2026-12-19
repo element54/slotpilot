@@ -107,5 +107,6 @@ export function presentVariants(layout: LayoutFile): { name: VariantName; varian
 export function starterLayout(): LayoutFile {
   // JSON gives lists where the format has pairs; a test holds the file to
   // the rules.
-  return structuredClone(starterFile.layout) as unknown as LayoutFile;
+  const { id: _id, name: _name, ...layout } = starterFile.layouts[0]!;
+  return structuredClone(layout) as unknown as LayoutFile;
 }

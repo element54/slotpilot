@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ApiError, type Extension, type Plugin, type PluginLogEntry } from './api';
+import {
+  ApiError,
+  type Extension,
+  type ExtensionPart,
+  type Plugin,
+  type PluginLogEntry,
+} from './api';
 import type { UploadOutcome } from './extensions';
 import type { FormDescription } from './form/described';
 import { translate, type MessageKey, type Params } from './i18n';
@@ -12,8 +18,10 @@ import {
   logAfter,
   logPlace,
   mayChangeAt,
+  letRun,
   offerToSwitchOn,
   pluginActions,
+  runs,
   settingsForm,
   settingsRefusal,
   settingsToSend,
@@ -37,9 +45,11 @@ const form = [
 function plugin(id: string, changes: Partial<Plugin> = {}): Plugin {
   return {
     id,
+    package: id.split('/')[0] ?? id,
     name: id,
     version: '1.0.0',
-    enabled: false,
+    enabled: true,
+    approved: false,
     checksum: 'a'.repeat(64),
     settings: {},
     plugin: {
@@ -228,55 +238,118 @@ describe('the log', () => {
 });
 
 describe('switching a plugin on after an upload', () => {
-  function extension(kind: Extension['kind']): Extension {
+  function extension(kinds: ExtensionPart['kind'][]): Extension {
     return {
-      id: 'board',
-      name: 'Board',
-      kind,
+      id: 'club',
+      name: 'Club',
       version: '1.0.0',
+      author: null,
+      description: null,
       api: 1,
       size_bytes: 1000,
-    } as Extension;
-  }
-
-  it('knows a plugin among what was uploaded', () => {
-    const outcome = (kind: Extension['kind']): UploadOutcome => ({
-      kind: 'added',
-      extension: extension(kind),
-    });
-    expect(uploadedPlugin(outcome('plugin'))).toBe('board');
-    expect(uploadedPlugin({ kind: 'replaced', extension: extension('plugin') })).toBe('board');
-    expect(uploadedPlugin(outcome('theme'))).toBeNull();
-    expect(uploadedPlugin({ kind: 'kept' })).toBeNull();
-  });
-
-  function api(found: Plugin) {
-    return {
-      plugin: vi.fn(async () => found),
-      setExtensionEnabled: vi.fn(async (_id: string, enabled: boolean) => ({ enabled })),
+      parts: kinds.map((kind, index) => ({ id: `club/${kind}-${index}`, kind, name: kind })),
+      counts: { themes: 0, layouts: 0, certificates: 0, plugins: 0 },
+      own: false,
+      plugins_approved: false,
     };
   }
 
-  it('switches it on once the administrator says yes', async () => {
-    const service = api(plugin('board'));
-    const ask = vi.fn(async () => true);
-    expect(await offerToSwitchOn(service, 'board', ask)).toBe('on');
-    expect(ask).toHaveBeenCalledWith(plugin('board'));
-    expect(service.setExtensionEnabled).toHaveBeenCalledWith('board', true);
+  it('knows the first plugin of the package uploaded', () => {
+    const outcome = (kinds: ExtensionPart['kind'][]): UploadOutcome => ({
+      kind: 'added',
+      extension: extension(kinds),
+    });
+    expect(uploadedPlugin(outcome(['plugin']))).toBe('club/plugin-0');
+    expect(uploadedPlugin(outcome(['theme', 'plugin', 'plugin']))).toBe('club/plugin-1');
+    expect(uploadedPlugin({ kind: 'replaced', extension: extension(['plugin']) })).toBe(
+      'club/plugin-0',
+    );
+    expect(uploadedPlugin(outcome(['theme', 'layout']))).toBeNull();
+    expect(uploadedPlugin({ kind: 'kept' })).toBeNull();
   });
 
-  it('leaves it off when the administrator says no', async () => {
-    const service = api(plugin('board'));
-    expect(await offerToSwitchOn(service, 'board', async () => false)).toBe('off');
+  function api(found: Plugin, all: Plugin[] = [found]) {
+    return {
+      plugin: vi.fn(async () => found),
+      plugins: vi.fn(async () => all),
+      setExtensionEnabled: vi.fn(async (_id: string, enabled: boolean) => ({ enabled })),
+      setExtensionApproval: vi.fn(async (_id: string, approved: boolean) => ({ approved })),
+    };
+  }
+
+  it('lets it run once the administrator says yes, approving its package', async () => {
+    const service = api(plugin('club/board'));
+    const ask = vi.fn(async () => true);
+    expect(await offerToSwitchOn(service, 'club/board', ask)).toBe('on');
+    expect(ask).toHaveBeenCalledWith(plugin('club/board'));
+    expect(service.setExtensionApproval).toHaveBeenCalledWith('club', true);
+    // On already: nothing to switch.
     expect(service.setExtensionEnabled).not.toHaveBeenCalled();
   });
 
-  it('asks nothing for a plugin that is on already or cannot be used', async () => {
+  it('leaves it as it is when the administrator says no', async () => {
+    const service = api(plugin('club/board'));
+    expect(await offerToSwitchOn(service, 'club/board', async () => false)).toBe('off');
+    expect(service.setExtensionApproval).not.toHaveBeenCalled();
+    expect(service.setExtensionEnabled).not.toHaveBeenCalled();
+  });
+
+  it('asks nothing for a plugin that runs already or cannot be used', async () => {
     const ask = vi.fn(async () => true);
-    expect(await offerToSwitchOn(api(plugin('board', { enabled: true })), 'board', ask)).toBe(
-      'already',
-    );
+    const running = plugin('club/board', { approved: true });
+    expect(runs(running)).toBe(true);
+    expect(await offerToSwitchOn(api(running), 'club/board', ask)).toBe('already');
     expect(await offerToSwitchOn(api(broken), 'broken', ask)).toBe('unusable');
     expect(ask).not.toHaveBeenCalled();
+  });
+});
+
+describe('letting a plugin run', () => {
+  function service() {
+    const calls: string[] = [];
+    return {
+      calls,
+      setExtensionEnabled: vi.fn(async (id: string, enabled: boolean) => {
+        calls.push(`${id} ${enabled ? 'on' : 'off'}`);
+        return { enabled };
+      }),
+      setExtensionApproval: vi.fn(async (id: string, approved: boolean) => {
+        calls.push(`${id} ${approved ? 'approved' : 'not approved'}`);
+        return { approved };
+      }),
+    };
+  }
+
+  it('runs only while on and approved', () => {
+    expect(runs(plugin('club/board'))).toBe(false);
+    expect(runs(plugin('club/board', { approved: true }))).toBe(true);
+    expect(runs(plugin('club/board', { approved: true, enabled: false }))).toBe(false);
+  });
+
+  it('switches the other plugins of its package off before it approves them', async () => {
+    const board = plugin('club/board');
+    const all = [
+      board,
+      plugin('club/wind'),
+      plugin('club/rain', { enabled: false }),
+      plugin('other/board'),
+    ];
+    const api = service();
+    await letRun(api, board, all);
+    expect(api.calls).toEqual(['club/wind off', 'club approved']);
+  });
+
+  it('switches it on in a package already approved, and asks for nothing else', async () => {
+    const off = plugin('club/board', { approved: true, enabled: false });
+    const api = service();
+    await letRun(api, off, [off, plugin('club/wind', { approved: true })]);
+    expect(api.calls).toEqual(['club/board on']);
+  });
+
+  it('approves and switches on one that was off', async () => {
+    const off = plugin('club/board', { enabled: false });
+    const api = service();
+    await letRun(api, off, [off]);
+    expect(api.calls).toEqual(['club approved', 'club/board on']);
   });
 });
