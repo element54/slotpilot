@@ -22,10 +22,10 @@ Download SlotPilot for your system from the [releases](https://github.com/elemen
 
 ## First start
 
-1. Start **SlotPilot** from the menu. It [sits in the tray](../operations/service-and-tray.md#in-the-desktops-tray) (the menu bar on macOS) and runs the service.
-2. Once the service has started, it opens the start page (race control) in the browser, as long as the [browser setting](../operations/service-and-tray.md#opening-a-browser-after-the-start) says so (the default). The tray's menu opens it again: http://localhost:8080, or the machine's address from another device on the network.
+1. Start **SlotPilot** from your system's start menu or app list. It [sits in the tray](../operations/service-and-tray.md#in-the-desktops-tray) (the menu bar on macOS) and runs the service.
+2. Once the service has started, it opens the start page (race control) in the browser, as long as **Admin** → **System** → **Browser settings** says so (the default; see [Opening a browser after the start](../operations/service-and-tray.md#opening-a-browser-after-the-start)). The tray's menu opens it again: http://localhost:8080, or the machine's address from another device on the network.
 3. On the first visit the browser shows only a setup page that creates the first administrator.
 
-Nothing starts by itself when you log in unless you switch it on, in the tray's menu or in the Windows installer.
+Nothing starts by itself when you log in to the computer unless you switch it on, in the tray's menu or in the Windows installer.
 
 Next: [Your first race with the simulator](first-race.md), a race in a few minutes without a track.

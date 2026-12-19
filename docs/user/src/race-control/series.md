@@ -4,7 +4,7 @@ This page helps you count races over a season in a race series: its points schem
 
 A race series counts the results of several races, the rounds, by a points scheme and shows a table.
 
-Series are on the **Series** page (**Public** → **Competitions** → **Series**). Everyone can see them; race control makes and changes them.
+Series are on the **Series** page (**Public** → **Competitions** → **Series**). Everyone can see them; race control makes and changes them. Click a series in the list to open its page.
 
 1. [Make a series](#making-a-series) with its points scheme.
 2. [Plan its rounds](#planning-rounds), if you like.
@@ -28,7 +28,7 @@ Series are on the **Series** page (**Public** → **Competitions** → **Series*
    - **Share the place**.
 6. Click **Save**.
 
-The built-in templates are:
+The templates that come with SlotPilot are:
 
 - **Formula 1 (25-18-15-12-10-8-6-4-2-1)**;
 - **Linear (first gets as many as started)**;
@@ -77,7 +77,7 @@ In the table, "–" marks a round missed and "DSQ" a disqualification. After a r
 ## Closing, printing and exporting
 
 - **Close series** at the end of the season: a closed series takes no more changes and moves to **Closed** in the list. **Open again** reopens it.
-- **Print / PDF**, **JSON** and **CSV** print and export the table. It prints light on white paper, also in dark mode; a theme does not print. At the top right stands the logo for printouts (see [Result settings](results-and-analysis.md#result-settings)), else the logo of the chosen track profile, else the logo of the theme set for the displays, else the SlotPilot logo. The logo shows only on paper.
+- **Print / PDF**, **JSON** and **CSV** print and export the table. It prints light on white paper, also from the dark colour scheme, with the [logo for printouts](results-and-analysis.md#logo-for-printouts) at the top right; a theme does not print. The logo shows only on paper.
   - The JSON follows the schema `schemas/slotpilot.series.v1.schema.json` in SlotPilot's source.
   - In the CSV, a dropped result is in parentheses, "-" is a round missed and "DSQ" a disqualification.
 - **Certificates** prints certificates of the table, places 1–3 ticked at first (see [Records, statistics and certificates](records-statistics-certificates.md)).

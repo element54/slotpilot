@@ -14,7 +14,7 @@ To set one up, in the race profile:
 How it goes:
 
 - **Who goes out**: whoever is last by laps. Laps taken off count. On equal laps, whoever completed their last lap later goes out.
-- **Warning**: the driver in danger is warned 1 lap or 30 seconds before the end of the section ("Danger: …"), and every race view marks them. Set 0 for no warning.
+- **Warning**: the driver in danger is warned 1 lap or 30 s before the end of the section ("Danger: …"), and every race view marks them. Set 0 for no warning.
 - **Out**: "Knocked out: …" is announced. Their passes no longer count, and their lane loses its power at once where it has a relay of its own; elsewhere the driver stops by themselves.
 - **The end**: the last driver left wins. The others are placed in the reverse order of going out; a disqualified driver comes last. The result shows the lap and time each driver went out.
 
@@ -50,17 +50,21 @@ To set one up, in the race profile on the **Race** tab:
 3. Choose the **Order**:
    - **Pursuit – fastest first**: the driver with the best qualifying lap starts first, every other driver later by (own best lap − best lap of all) × laps of the race.
    - **Handicap – slowest first**: the driver with the slowest best lap starts first, every other driver later by (slowest best lap − own best lap) × laps of the race, so that everyone arrives at about the same time.
-4. Set the **Largest gap (s)**: no driver starts more than this after the first (30 seconds by default, at most 300).
+4. Set the **Largest gap (s)**: no driver starts more than this after the first (30 s by default, at most 300 s).
 
 A driver without a qualifying time counts as the slowest. Without any qualifying time everyone starts together.
 
 ### Racing it
 
 1. Drive a qualifying with the drivers of the race. SlotPilot keeps each driver's best lap, also across a restart of the service, until the next qualifying.
-2. Choose the race. Below the drivers and cars, the **Race** page lists the **Start gaps** in the order the lanes start: each lane with its driver, their **Qualifying best** (**No time** for a driver without one) and the **Start gap**, **With the first green** or how long after it, e.g. **+4.200**. These are the gaps the race starts with; they change as you change the drivers on the lanes. If no driver of the race has a time from the qualifying, race control shows **No qualifying: everyone starts together.** instead.
+2. Choose the race. Below the drivers and cars, the **Race** page lists the **Start gaps** in the order the lanes start: each lane's driver, their **Qualifying best** ("No time" without one) and their **Start gap**, "With the first green" or e.g. "+4.200". The gaps follow your changes to the drivers on the lanes. If no driver of the race has a qualifying time, the page says "No qualifying: everyone starts together." instead.
 3. Click **Start**. Without a qualifying the race starts all the same.
 4. The start lights count down as for any race, in the race profile's start mode, and the first lane (or every lane with the same gap) starts with them. The lamps at the track show only this first start.
-5. Every other lane gets its own green after its gap. Until then the race views count down at the lane, e.g. **Start in 3.2** where they mark a driver at the finish, and so does the **Race** page under the lane's name in the standings (without beeps), and displays with **Start light tones** beep at 3, 2 and 1 seconds before it (see [Race views](race-views.md#start-lights-on-the-displays)). At its green the start beep sounds, "Lane 2 go: …" is announced, and with a track power relay per lane the lane gets power only then.
+5. Every other lane gets its own green after its gap. Until then:
+   - the race views count down at the lane, e.g. "Start in 3.2", where they mark a driver at the finish; so does the **Race** page under the lane's name in the standings;
+   - displays with **Start light tones** beep at 3, 2 and 1 s before it (see [Race views](race-views.md#start-lights-on-the-displays)).
+
+   At its green the start beep sounds and "Lane 2 go: …" is announced; with a track power relay per lane, the lane gets power only then.
 
 - A car that passes start/finish before the start lights go out makes a false start as in any race (see [Start lights and false starts](start-lights.md#false-starts)).
 - A car that passes start/finish after the first green but before its own makes a false start too: it is announced, the race goes on, and the race profile's penalty for a false start applies (once per driver, not again if they had one from the countdown). That pass does not count; the lap times of the lane count from its own green.

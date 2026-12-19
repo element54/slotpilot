@@ -1,8 +1,9 @@
 // The logo at the top of a printout (a result, a race evening, a series,
 // the guests' sign-up poster) and on a certificate, the first of a chain
-// that loads: the logo for printouts (Settings → Results), else the track
-// profile's, else the logo of the display's theme in its light version,
-// else SlotPilot's (light, as paper is white). A certificate puts its
+// that loads: the logo for printouts (Admin → Appearance & output →
+// Results & printing), else the track profile's, else the logo of the
+// display's theme in its light version, else SlotPilot's (light, as paper
+// is white). A certificate puts its
 // design's own logo in front. A saved result and its certificates use the
 // logo of the result's own track profile; everything else uses the chosen
 // track profile's. A logo that does not load gives way to the next

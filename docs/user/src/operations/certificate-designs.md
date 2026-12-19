@@ -1,8 +1,8 @@
 # Certificate designs
 
-In short: certificate designs of your own are managed under **Admin** → **Appearance & output** → **Extensions**, on the **Certificates** tab. Make one there in the editor, by dragging fields on the page, or upload one as a ZIP file; export it to share it, and choose it when you print certificates, beside the five designs that come with SlotPilot.
-
 This page shows the tab, the editor, how designs come and go, and how a design is chosen for printing. What a design may hold, so that you can write one by hand, is in [Certificate format](../reference/certificate-format.md).
+
+In short: certificate designs of your own are managed under **Admin** → **Appearance & output** → **Extensions**, on the **Certificates** tab. Make one there in the editor, by dragging fields on the page, or upload one in a package on the **Installed** tab; export it to share it, and choose it when you print certificates, beside the five designs that come with SlotPilot.
 
 ## What a certificate design is
 
@@ -12,7 +12,7 @@ The five designs that come with SlotPilot (**Classic**, **Motorsport**, **Minima
 
 ## The Certificates tab
 
-Open **Admin** → **Appearance & output** → **Extensions** and click the tab **Certificates** (`/extensions/certificates`). Only administrators see the page.
+Open **Admin** → **Appearance & output** → **Extensions** and the **Certificates** tab (`/extensions/certificates`). Only administrators see the page.
 
 ![The Certificates tab of the Extensions page: the design chosen for printing named above the list; the list with a design across marked as chosen and a design with a problem; beside it the preview of the chosen design with a winner's certificate.](../images/operations/extensions-certificates.png)
 
@@ -39,30 +39,39 @@ The list shows every design of the packages in the data folder:
 
 ![The certificate design editor: on the left the page across with its frame, title, photos, place, name, values, logo, sponsor and signature, the name field selected with its handles; below it the sample data; on the right the name, the tabs Fields, Page and Fonts, the list of fields and the form of the name field.](../images/operations/certificate-editor.png)
 
-On the left is the page as it will be printed, with sample data; on the right the form: the design's **Name** and three tabs, **Fields**, **Page** and **Fonts**. Nothing is kept until you click **Save**; leaving with changes not saved asks first.
+On the left is the page as it prints, with sample data; on the right the form: the design's **Name** and three tabs, **Fields**, **Page** and **Fonts**. Nothing is kept until you click **Save**; leaving with changes not saved asks first.
 
 ### Copying a design that comes with SlotPilot
 
-**Copy as own design** under **Designs to copy** makes a design of your own that looks exactly like the one that comes with SlotPilot, with its fields and its images (such as Classic's frame, rule, laurel and seal, or the drawings behind Motorsport, Retro and Kids), named after it in the language of the page, e.g. "Classic (copy)" (in a new package its id is then `classic-copy/classic-copy`). It first asks which package the copy goes into (see [Packages made here](themes-and-extensions.md#packages-made-here)). The editor opens on it at once: change it there, and choose it when you print certificates. The design that comes with SlotPilot stays as it is.
+**Copy as own design** under **Designs to copy** makes a design of your own that looks exactly like the one that comes with SlotPilot, with its fields and its images (such as Classic's frame, rule, laurel and seal, or the drawings behind Motorsport, Retro and Kids). The copy is named after it in the language of the page, e.g. "Classic (copy)"; in a new package its id is then `classic-copy/classic-copy`.
+
+It first asks which package the copy goes into (see [Packages made here](themes-and-extensions.md#packages-made-here)). The editor opens on it at once: change it there, and choose it when you print certificates. The design that comes with SlotPilot stays as it is.
 
 ### Fields on the page
 
 Each field has a dashed frame on the page. Click a field to select it: its frame turns solid and gets eight handles.
 
 - **Drag** a field to move it, or a handle to change its size. Fields snap to a 1 mm grid; hold **Alt** while dragging to place them freely, to a tenth of a mm. A field always stays on the page and at least 1 mm wide and high.
-- With the keyboard, **Tab** goes from field to field, the **arrow keys** move the selected field by 1 mm (by 10 mm with **Shift**), **Delete** removes it and **Escape** lets go of it (and puts a field back while it is being dragged).
+- With the keyboard, **Tab** goes from field to field, the arrow keys move the selected field by 1 mm (by 10 mm with **Shift**), **Delete** removes it and **Esc** lets go of it (and puts a field back while it is being dragged).
 - A large field on top can hide smaller ones below it on the page. Select those in the list of fields, or reach them with Tab.
-- Some systems use Alt-dragging to move windows. Type the exact values in the field's form instead.
+- Some systems use dragging with **Alt** to move windows. Type the exact values in the field's form instead.
 
 ### The list of fields and their form
 
-The tab **Fields** lists the fields in the order they are drawn: a field further down lies on top of the ones above it. Each row selects its field and has buttons to move it up or down and to remove it. Below the list, choose a **Kind of field** and click **Add field**; it appears in the middle of the page. For an image, **Add image** asks for the picture first. A design has at most 60 fields.
+The **Fields** tab lists the fields in the order they are drawn: a field further down lies on top of the ones above it. Each row selects its field and has buttons to move it up or down and to remove it. Below the list, choose a **Kind of field** and click **Add field**; it appears in the middle of the page. For an image, **Add image** asks for the picture first. A design has at most 60 fields.
 
 The form below shows the field selected:
 
 - **Kind**: what the field shows (a free text, the place, the name, the drivers of a team, the car, the run, the event, the location, the date, the signature, the values of the run; a picture: the logo, the driver's photo, the car's image or an image of the design; or a line or a box of one colour). Changing the kind keeps the field's place and the look of its text.
 - **Place and size** in mm from the page's top left corner, and how far it is **Turned** about its middle. A field that follows another (see below) has **Below the field before** instead of its distance from the top.
-- For a text: the text of a free text field (line breaks are kept), the **Font** with its **Weight** (400 regular, 700 bold) and **Style**, the **Size**, the **Smallest size** and the **Size when wrapped** in pt, the **Colour**, the **Alignment** across and **Down the field**, the **Line height**, the **Letter spacing** (in em, a share of the size; **Balance the spacing when centred** keeps a centred spaced text in the middle) and **Capitals**. A text too long for its field gets smaller down to the smallest size, then wraps; what still does not fit runs out of the field and is never cut off. The place may get **Smaller with more digits**. The values also have their **Layout** (side by side, one below the other, or as a table with the label left and the value right), the size, colour, letter spacing and capitals of their labels, the room between value and label, and lines above, below and between them, the labels above the values, the room between the values, the size of their icons and a **Box round each value**; the signature has the caption under its line and the line's colour and thickness. Every text may have a **Shadow** and a **Box behind the text** that grows with it: its fill, border, round corners, slant and the room around the text.
+- For a text:
+  - the text of a free text field; line breaks are kept;
+  - the **Font** with its **Weight** (400 regular, 700 bold) and **Style**, the **Colour** and **Capitals**;
+  - the **Size**, the **Smallest size** and the **Size when wrapped** in pt. A text too long for its field gets smaller down to the smallest size, then wraps; what still does not fit runs out of the field and is never cut off;
+  - the **Alignment** across and **Down the field**, the **Line height** and the **Letter spacing** (in em, a share of the size; **Balance the spacing when centred** keeps a centred spaced text in the middle);
+  - a **Shadow** and a **Box behind the text** that grows with it: its fill, border, round corners, slant and the room around the text;
+  - for the place, **Smaller with more digits**; for the signature, the caption under its line and the line's colour and thickness.
+- For the values, also their **Layout** (side by side, one below the other, or as a table with the label left and the value right); the size, colour, letter spacing and capitals of their labels and the room between value and label; lines above, below and between them; the labels above the values; the room between the values; the size of their icons and a **Box round each value**.
 - For a picture: **How the image fills the field**: whole, with margins where its shape differs, or filling the field with the edges cut off, and where it sits in the field. An image of the design also has its file. A **Frame** cuts the picture to its shape (round corners, slanted) with a border over it, or puts it on a card with room around it.
 - For a line or a box: its colour, a line's thickness, and a box's border, round corners and slant.
 
@@ -74,7 +83,7 @@ Some fields can be empty on a certificate, such as the drivers for a single driv
 
 ### Page, paper, background and logo
 
-The tab **Page** has:
+The **Page** tab has:
 
 - **Upright or across**. Fields that would no longer fit are pulled back onto the page.
 - **Paper colour**, under the background image; white by default.
@@ -83,7 +92,9 @@ The tab **Page** has:
 
 ### Fonts and licences
 
-The texts can use the fonts that come with SlotPilot (Inter, Noto Serif Display, Tangerine, Roboto, Roboto Condensed, Fraunces, Jost, JetBrains Mono) and the generic families. For a font of your own, click **Font from a file** in a text field's form, or **Add font file** on the tab **Fonts**: the font is named after its file (WOFF2, WOFF, TTF or OTF, at most 5 MB each) and can then be chosen for every text. On the tab **Fonts** each file can say which **Weights** it covers (one, as `400`, or a range, as `100 900`) and its **Style**, and further files can be added to a font, say its bold. A design has at most 8 fonts of its own.
+The texts can use the fonts that come with SlotPilot (Inter, Noto Serif Display, Tangerine, Roboto, Roboto Condensed, Fraunces, Jost, JetBrains Mono) and the generic families.
+
+For a font of your own, click **Font from a file** in a text field's form, or **Add font file** on the **Fonts** tab. The font is named after its file (WOFF2, WOFF, TTF or OTF, at most 5 MiB each) and can then be chosen for every text. On the **Fonts** tab each file can say which **Weights** it covers (one, as `400`, or a range, as `100 900`) and its **Style**, and further files can be added to a font, say its bold. A design has at most 8 fonts of its own.
 
 The font files travel with the design when it is exported. Use only fonts whose licence lets you print with them and pass them on, such as fonts under the SIL Open Font License; a font installed on your computer may not allow that.
 
@@ -104,7 +115,7 @@ The warnings do not keep you from saving.
 
 ### Tips for images
 
-- A background covers the whole A4 page. An SVG drawing stays sharp at any size and is small; it is cleaned of anything but drawing when uploaded. For a photo, a JPEG or WebP of about 3508 × 2480 pixels (A4 across at 300 dpi; 2480 × 3508 upright) is plenty. Images may be at most 10 MB.
+- A background covers the whole A4 page. An SVG drawing stays sharp at any size and is small; it is cleaned of anything but drawing when uploaded. For a photo, a JPEG or WebP of about 3508 × 2480 pixels (A4 across at 300 dpi; 2480 × 3508 upright) is plenty. Images may be at most 10 MiB.
 - Keep images no larger than needed: a large background makes printing slow on some printers.
 - For logos and sponsors, an SVG or a PNG with a transparent background fits any paper colour.
 - Leave the edge of the page free of important content; many printers cannot print right to the edge.

@@ -35,9 +35,9 @@ The page now says **Sign-up open** and until when, and shows:
 
 - the two QR codes side by side and numbered: first the Wi-Fi, then the sign-up page;
 - the **Link of the sign-up page**, to copy and send;
-- **Print a notice**: an A4 page with both codes, the network's name and password and until when the sign-up is open. Above the title stands the logo for printouts (see [Result settings](results-and-analysis.md#result-settings)), else the logo of the chosen track profile, else the logo of the theme set for the displays, else the SlotPilot logo. Click **Print**, or **Back** to return. The notice prints light, also in dark mode; a theme does not print.
+- **Print a notice**: an A4 page with both codes, the network's name and password, until when the sign-up is open, and the [logo for printouts](results-and-analysis.md#logo-for-printouts) above the title. Click **Print**, or **Back** to return. The notice prints light, also from the dark colour scheme; a theme does not print.
 
-While the sign-up is open, the slide show of the race views also shows the two codes, unless its slide is switched off (see [Slide show](slide-show.md)). A race view of your own can show them too, with the block `signup-qr` (see [Own race views](own-layouts.md)), whenever the sign-up is open, whatever the slide show's settings.
+While the sign-up is open, the slide show of the race views also shows the two codes, unless its slide is switched off (see [Slide show](slide-show.md)). A layout can show them too, with the block `signup-qr` (see [Own race views](own-layouts.md)), whenever the sign-up is open, whatever the slide show's settings.
 
 > **Note:** While the sign-up is open, anyone who can open the race views can read its key, which the codes carry: displays need no login. Switching the slide show's slide off does not hide it. Whoever has the key can sign up and see the Wi-Fi's code (and so its password). Close the sign-up when you no longer need it.
 
@@ -71,7 +71,7 @@ The car a guest chose or entered goes with the driver into setup (see [Putting d
 ## What guests see
 
 1. They scan the first code and join the Wi-Fi.
-2. They scan the second code and the page **Sign-up** opens.
+2. They scan the second code and the **Sign-up** page opens.
 3. Under **You** they enter their **First name**, if they like a **Last name (optional)** and a **Name for announcements (optional)**, and can **Take a photo**.
 4. Under **Your car** they choose **From the list** (a car you have already entered), **Enter a new car** (**Maker**, **Model** and a **Photo of the car**) or **None of my own**.
 5. They tap **Sign up**.
@@ -89,5 +89,5 @@ The phone remembers the sign-up and shows how it stands:
 ## Limits
 
 - At most 30 sign-ups an hour in all, and 5 per device.
-- Photos are checked as driver photos are, up to 10 MB each; guests can send photos, not SVG drawings.
+- Photos are checked as driver photos are, up to 10 MiB each; guests can send photos, not SVG drawings.
 - Names have at most 40 characters, the name for announcements at most 60.

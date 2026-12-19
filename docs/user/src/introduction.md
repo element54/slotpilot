@@ -16,7 +16,7 @@ SlotPilot runs the races on your slot-car track, from a quick heat with friends 
 <div class="feature"><a href="race-control/race-evenings.md"><img src="images/intro/evenings.png" alt="The overview of a finished race evening: a row per driver with the place, the best lap and a column per section." width="320"></a><p><strong>Race evenings and series</strong>Run an evening section by section from a template, and count races into a series with points. <a href="race-control/race-evenings.md">Race evenings</a>, <a href="race-control/series.md">race series</a>.</p></div>
 <div class="feature"><a href="operations/themes-and-extensions.md"><img src="images/intro/themes.png" alt="The TV big screen in the theme Neon, dark: the logo in cyan and the card of lane 1 on near-black blue, with position 1 in cyan, the best lap in magenta and a green fuel bar." width="320"></a><p><strong>Themes</strong>Neon, Scanner or Masters of the Circuit, or a theme of your own with the club's colours, fonts and logo: one for the race views, one for the other pages. <a href="operations/themes-and-extensions.md">Themes and extensions</a>.</p></div>
 <div class="feature"><a href="race-control/own-layouts.md"><img src="images/intro/layouts.png" alt="The layout editor's preview of a club's own race view: the logo, a title, the standings, the race clock, a lap chart, the best laps and a sponsor, each block in a dashed outline on the grid." width="320"></a><p><strong>Race views of your own</strong>Put the race clock, the standings, the lane cards, the club's logo and a sponsor where you want them on a grid, in an editor with the real race view as its preview. <a href="race-control/own-layouts.md">Own race views</a>.</p></div>
-<div class="feature"><a href="operations/plugins.md"><img src="images/intro/plugins.png" alt="The lap board of an example plugin during a race, dark: the club's name, the race clock and a row per lane with laps, last and best lap." width="320"></a><p><strong>Plugins</strong>Race views and blocks written in JavaScript by a club member, installed as a package and switched on by an administrator. <a href="operations/plugins.md">Plugins</a>, <a href="reference/writing-plugins.md">writing plugins</a>.</p></div>
+<div class="feature"><a href="operations/plugins.md"><img src="images/intro/plugins.png" alt="The lap board of an example plugin during a race, dark: the club's name, the race clock and a row per lane with laps, last and best lap." width="320"></a><p><strong>Plugins</strong>Race views and blocks written in JavaScript by a club member, installed as a package and approved by an administrator. <a href="operations/plugins.md">Plugins</a>, <a href="reference/writing-plugins.md">writing plugins</a>.</p></div>
 </div>
 
 **Race formats**: [practice and qualifying](race-control/practice-qualifying-race.md#practice), [lap and time races](race-control/practice-qualifying-race.md#races), [mini races](race-control/practice-qualifying-race.md#mini-races), [knock-out races](race-control/race-formats.md#knock-out-races), [consistency races](race-control/race-formats.md#consistency-races), [pursuit and handicap starts](race-control/race-formats.md#pursuit-start) from the qualifying, and for more drivers than lanes [races in heats](race-control/heats.md) and [tournament brackets](race-control/brackets.md).
@@ -34,7 +34,7 @@ A race view for every screen, opened by link or QR code without a login, in a li
 <a href="race-control/race-views.md#gallery-of-the-designs"><img src="images/race-control/design-columns-light.png" alt="The driver cockpit in columns, light: one column per lane with the last lap, the recent laps, the fuel and the gap." width="180"><span>Cockpit: columns</span></a>
 <a href="race-control/race-views.md#gallery-of-the-designs"><img src="images/race-control/design-sport-dark.png" alt="The sports gauges, dark: a lap time dial, a fuel gauge and a lap counter per lane." width="180"><span>Sports gauges</span></a>
 <a href="race-control/race-views.md#gallery-of-the-designs"><img src="images/race-control/design-chrono-light.png" alt="The chronograph, light: a stopwatch per lane running with the lap under way." width="180"><span>Chronograph</span></a>
-<a href="race-control/race-views.md#gallery-of-the-designs"><img src="images/race-control/design-vintage-dark.png" alt="The vintage board, dark: needles against the own average, fuel gauges, flip digits and a race clock." width="180"><span>Vintage board</span></a>
+<a href="race-control/race-views.md#gallery-of-the-designs"><img src="images/race-control/design-vintage-dark.png" alt="The vintage board, dark: needles against each driver's own average, fuel gauges, flip digits and a race clock." width="180"><span>Vintage board</span></a>
 <a href="race-control/race-views.md#gallery-of-the-designs"><img src="images/race-control/design-phone-light.png" alt="The phone view, light: the cards of two lanes and the Chaos button." width="180"><span>Phone</span></a>
 <a href="race-control/race-views.md#gallery-of-the-designs"><img class="upright" src="images/race-control/design-chaos-dark.png" alt="The chaos button, dark: the state of the race above one large Chaos button." width="180"><span>Chaos button</span></a>
 <a href="race-control/race-views.md#gallery-of-the-designs"><img src="images/race-control/design-bracket-light.png" alt="The tournament bracket, light: quarter-finals, semi-finals, the final and the match for third place." width="180"><span>Tournament bracket</span></a>
@@ -50,6 +50,33 @@ A race view for every screen, opened by link or QR code without a login, in a li
 - **Raspberry Pi GPIO**: the pins of the Raspberry Pi SlotPilot runs on, without a controller board. [Raspberry Pi GPIO](operations/hardware/raspberry-pi-gpio.md).
 - **LED start light**: an LED strip or matrix over Adalight, e.g. with WLED. [Adalight start lights](operations/hardware/adalight.md).
 - **Other controllers** can be added as connectors; the interface is documented in `crates/slotpilot-cc` of the source.
+
+## Finding your way
+
+The side menu on the left leads to every page you may open (see [Roles](operations/users-and-tokens.md#roles)):
+
+- **Public**, for everyone: **Race**, **Set up a display**, the group **Evaluation** (**Results**, **Records**, **Statistics**, **Event log**) and the group **Competitions** (**Series**, **Race evenings**);
+- **Displays**: the presets marked **Show in menu**, shown only when there are some;
+- **Race control**: **Drivers**, **Teams**, **Cars**, **Sign-up**, **Race profiles**, **Slide show** and **Race control log**;
+- **Admin**: the groups **Track & devices**, **Access**, **Appearance & output** and **System**.
+
+Click a section's or group's title to fold it. **Displays**, **Admin** and its groups start folded, and the browser keeps your choice. **Hide menu** and **Show menu** close and open the whole menu; on race views its button shows for a few seconds after the mouse moves.
+
+Below the sections, **Handbook** opens this handbook in a new tab. **About SlotPilot** shows the version, the source code and the licence; its **Third-party licences** tab lists the components SlotPilot ships, with a search.
+
+At the foot of the menu:
+
+- **Log in**, or once logged in your name, which opens **Change password**, and **Log out**;
+- the language, **DE** or **EN**;
+- a button that switches to the **Light** or **Dark** colour scheme.
+
+The browser keeps the language and the colour scheme. Race views have their own per display (see [Display settings](race-control/race-views.md#display-settings)).
+
+On the pages:
+
+- the **?** in a page's header opens the handbook section about that page;
+- a small ⓘ beside a field or heading shows a help text while you point at it; a click keeps it open, **Esc** closes it;
+- in lists, a click anywhere in a row opens what the row shows.
 
 ## Where next
 

@@ -73,7 +73,7 @@ Further down, as far as the run has them:
 The buttons at the top of a result:
 
 - **Back to the list**.
-- **Print / PDF**: prints the result without the buttons. Save it as PDF in the browser's print dialog. It prints light on white paper, also in dark mode; a theme does not print. At the top right stands the logo for printouts (see [Result settings](#result-settings)), else the logo of the result's own track profile, else none; a logo that cannot be loaded, say of a deleted track profile, is left out. The logo shows only on paper.
+- **Print / PDF**: prints the result without the buttons; save it as PDF in the browser's print dialog. It prints light on white paper, also from the dark colour scheme, with the [logo for printouts](#logo-for-printouts) at the top right; a theme does not print. The logo shows only on paper.
 - **Certificates**: opens the [certificates](records-statistics-certificates.md) of this result.
 - **JSON**, **CSV** and **Sectors as CSV**: download the result (see [Exports](#exports)).
 - **Analysis**: opens the [lap time analysis](#lap-time-analysis).
@@ -83,7 +83,7 @@ The buttons at the top of a result:
 
 The overall result of a race in heats has no **Analysis** and **Event log** of its own; open them from its heats.
 
-![A saved race as it prints from dark mode: light on white paper, the logo for printouts at the top right, without buttons.](../images/race-control/results-print.png)
+![A saved race as it prints from the dark colour scheme: light on white paper, the logo for printouts at the top right, without buttons.](../images/race-control/results-print.png)
 
 ### Assigning a result to a series
 
@@ -113,11 +113,11 @@ The lap time analysis names the most consistent driver of the run, and the stati
 
 In a consistency race the drivers are placed by a spread of their own, shown in **Spread (ranking)**. It leaves out only each run's first lap and adds time penalties. Set it up in the [race profile](race-profiles.md).
 
-### Result settings
+### The Results & printing page
 
 Administrators set the outlier threshold and the logo for printouts under **Admin** → **Appearance & output** → **Results & printing**:
 
-![The result settings with the outlier threshold and its example, and below it the logo for printouts with its preview and the buttons to choose and remove it.](../images/race-control/result-settings.png)
+![The Results & printing page with the outlier threshold and its example, and below it the logo for printouts with its preview and the buttons to choose and remove it.](../images/race-control/result-settings.png)
 
 | Setting | What it does | Default |
 |---|---|---|
@@ -142,7 +142,7 @@ To set it:
 1. Under **Logo for printouts**, click **Choose logo** and choose an image file (JPEG, PNG, WebP, HEIC or SVG). The preview shows it.
 2. Click **Save**.
 
-**Remove logo** and **Save** take it off again; printouts then show the track profile's logo. Without a logo for printouts, the page says what is printed now, with a small preview: the logo of the chosen track profile, the theme's logo or the SlotPilot logo.
+**Remove logo** and **Save** take it off again; printouts then show the next logo of the list above. Without a logo for printouts, the page says what is printed now, with a small preview: the logo of the chosen track profile, the theme's logo or the SlotPilot logo.
 
 The logo for printouts is part of backups. Restoring a backup made before it existed removes it, and an older SlotPilot ignores it.
 
@@ -156,7 +156,13 @@ A result downloads in three files:
 
 The event log of a run downloads as CSV on its own page (see [Event log of a run](#event-log-of-a-run)). Every CSV uses times in seconds with a decimal point, for spreadsheets.
 
-When race control gave the run a name, such as "Club race December", every file carries it: the file name ends in the name, written with lowercase letters, digits and hyphens (`slotpilot-result-12-club-race-december.csv`), each CSV begins with a title row holding only the name, before the row of column names, and the JSON file has it as `name`. All results of a run share its name, so the heats of a race in heats and its overall result carry the same one. Deleting the last result of a run deletes its name too.
+When race control gave the run a name, such as "Club race December", every file carries it:
+
+- the file name ends in the name, written with lowercase letters, digits and hyphens (`slotpilot-result-12-club-race-december.csv`);
+- each CSV begins with a title row holding only the name, before the row of column names;
+- the JSON file has it as `name`.
+
+All results of a run share its name, so the heats of a race in heats and its overall result carry the same one. Deleting the last result of a run deletes its name too.
 
 > **Note:** Names come from guests too. A field that a spreadsheet would read as a formula (beginning with `=`, `+`, `-` or `@`) gets a `'` in front, so it stays text.
 

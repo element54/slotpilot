@@ -1,14 +1,14 @@
 # Own race views
 
-In short: open **Admin** → **Appearance & output** → **Extensions**, tab **Layouts**, and click **New layout**. In the editor, drag blocks such as the race clock or the standings onto the preview, place them, and click **Save**. The layout is then a race view like the others: choose it under **Own layouts** when you set up a display.
-
 This page shows how to make a layout, change it, use it on the displays and share it. The blocks you can use, and what each one can do, are listed at the end ([The blocks](#the-blocks)).
+
+In short: open **Admin** → **Appearance & output** → **Extensions**, the **Layouts** tab, and click **New layout**. In the editor, drag blocks such as the race clock or the standings onto the preview, place them, and click **Save**. The layout is then a race view like the others: choose it under **Own layouts** when you set up a display.
 
 ## What a layout is
 
-A **layout** is a race view of your own. It is made of **blocks**: small parts such as the race clock, the standings, the lane cards, a text or your club's logo. The blocks lie on a **grid**, 12 columns by 12 rows unless you choose others; each block covers a rectangle of cells.
+A layout is a race view of your own. It is made of blocks: small parts such as the race clock, the standings, the lane cards, a text or your club's logo. The blocks lie on a grid, 12 columns by 12 rows unless you choose others; each block covers a rectangle of cells.
 
-A layout can have up to three **variants**, each with a grid and blocks of its own:
+A layout can have up to three variants, each with a grid and blocks of its own:
 
 - **Across** for screens wider than high, such as a TV or a projector. Every layout has it.
 - **Upright** for screens higher than wide, such as a monitor turned on its side.
@@ -26,7 +26,7 @@ A layout follows the display's settings like the designs that come with SlotPilo
 
 Only administrators make and change layouts, on a screen at least 900 pixels wide (on a phone you can only look at them, see [On a phone](#on-a-phone)).
 
-1. Open **Admin** → **Appearance & output** → **Extensions** and click the tab **Layouts**.
+1. Open **Admin** → **Appearance & output** → **Extensions** and the **Layouts** tab.
 2. Click **New layout** and choose the package it goes into: a new one, or one made here (see [Packages made here](../operations/themes-and-extensions.md#packages-made-here)). SlotPilot makes a layout named "New layout" with all three variants, each with the race clock, the lane cards and the standings, and across and upright the logo too, and opens the editor on it.
 3. Give it a **Name**, such as "Club night".
 4. Change, add and remove blocks as below.
@@ -46,10 +46,10 @@ Nothing is kept until you click **Save**. **Back to the list** and **Cancel** as
 
 ### Adding blocks
 
-The tab **Blocks** starts with the palette, **Add a block**, in groups: **Race**, **Times**, **Extras**, **Design** and **Commands**.
+The **Blocks** tab starts with the palette, **Add a block**, in groups: **Race**, **Times**, **Extras**, **Design** and **Commands**.
 
-- **Drag** a block onto the preview: it lands on the cell under the pointer.
-- Or **click** it: it goes onto the first free cells.
+- Drag a block onto the preview: it lands on the cell under the pointer.
+- Or click it: it goes onto the first free cells.
 
 A variant has at most 40 blocks.
 
@@ -57,8 +57,8 @@ A variant has at most 40 blocks.
 
 Click a block on the preview, or in the list **Blocks of the variant …**, to select it. A frame with handles shows around it.
 
-- **Drag** the block to move it, or a handle to make it larger or smaller. It snaps to the cells of the grid.
-- With the keyboard, **Tab** goes from block to block, the **arrow keys** move the selected block by a cell, **Shift** with an arrow key makes it wider or higher, **Delete** removes it and **Escape** ends a drag and puts it back.
+- Drag the block to move it, or a handle to make it larger or smaller. It snaps to the cells of the grid.
+- With the keyboard, **Tab** goes from block to block, the arrow keys move the selected block by a cell, **Shift** with an arrow key makes it wider or higher, **Delete** removes it and **Esc** ends a drag and puts it back.
 - Or type its **Column**, **Row**, **Width in columns** and **Height in rows** in the form below the list (counted from 1).
 
 Blocks may overlap. The list shows them in the order they are drawn: a block further down lies on top. Move a block up or down there with the arrows, or remove it.
@@ -69,11 +69,11 @@ The form below the list shows the selected block: its place, and its **Settings*
 
 The texts of a **Text** block may show values of the race, such as the lap or the time of day: below each text, **Insert placeholder** lists them and adds the one you pick at the end of the text. If a text has a placeholder that does not exist, or a brace without its partner, the editor says so below the field; you can still save, and displays then show the text exactly as written. See [Placeholders in a text](#placeholders-in-a-text).
 
-The blocks **Logo** and **Image** can have an **Image** of the layout's own: click **Choose image** and pick a PNG, JPEG, WebP or SVG file of at most 10 MB, such as the club's logo or a sponsor's. The image is saved in the layout and travels with it.
+The blocks **Logo** and **Image** can have an **Image** of the layout's own: click **Choose image** and pick a PNG, JPEG, WebP or SVG file of at most 10 MiB, such as the club's logo or a sponsor's. The image is saved in the layout and travels with it.
 
 ### The grid
 
-The tab **Grid** sets the grid of the variant you work on:
+The **Grid** tab sets the grid of the variant you work on:
 
 - **Columns** and **Rows**, 1 to 24 each. Fewer columns or rows keep the blocks on the grid.
 - **Space at the top and bottom**, **Space at the left and right** and **Space between cells**. They are in pixels of the size the variant is made for (across 1600 × 900, upright 900 × 1600, phone 390 × 844) and grow and shrink with the screen.
@@ -91,7 +91,9 @@ After saving, every display that shows the layout takes the change at once.
 
 ## Copying a race view of SlotPilot
 
-The **Layouts** tab lists under **Views to copy** the race views that come with SlotPilot and are made of blocks: the **TV big screen**, the **Timing tower**, the **Driver cockpit**, **Driver cockpit: columns**, **Analog: sports gauges**, **Analog: chronograph** and **Analog: vintage board**. The phone view, the chaos button and the bracket are not made of blocks and cannot be copied; you can place them in a layout of your own as the blocks `phone`, `chaos-button` and `bracket`. **Copy as own layout** makes a layout of your own from one and opens the editor: a good start if you only want to add a logo or a sponsor, or leave something out.
+Under **Views to copy**, the **Layouts** tab lists the race views that come with SlotPilot and are made of blocks: **TV big screen**, **Timing tower**, **Driver cockpit**, **Driver cockpit: columns**, **Analog: sports gauges**, **Analog: chronograph** and **Analog: vintage board**. **Copy as own layout** makes a layout from one and opens the editor: a good start if you only want to add a logo or a sponsor, or leave something out.
+
+**Phone**, **Chaos button** and **Tournament bracket** are not made of blocks and cannot be copied; place them in a layout as the blocks `phone`, `chaos-button` and `bracket`.
 
 The copy is drawn on its grid, like any layout. It looks like the race view it was copied from, though not to the pixel: a copy of the timing tower is a little smaller than the tower and may leave out the interval column sooner, the margin of a copy of either driver cockpit differs a little on screens of another shape than 16:9, and a copy of the vintage board lies on the background of the theme rather than on the board's paper.
 
@@ -101,14 +103,16 @@ A layout that is on is a race view like the others:
 
 - On **Public** → **Set up a display**, its tile is in the group **Own layouts**, with a sketch of where its blocks lie. Choose its lanes and settings, then open it, copy its link or show its QR code (see [Setting up a display](race-views.md#setting-up-a-display)).
 - The menu's **Displays** section lists it once it is saved as a preset with **Show in menu** ticked.
-- Its link names its id, its package and itself, such as `/view/club-night/club-night` for a layout "Club night" made here in a new package.
-- Save it as a **preset**, like any setup of a display (see [Presets](race-views.md#presets)).
-- The **slide show** shows between races over a layout too, if the display has **Slide show while idle** on (see [Slide show](slide-show.md)).
+- Its link names its id, `<package>/<layout>`, such as `/view/club-night/club-night` for a layout "Club night" made here in a new package.
+- Save it as a preset, like any setup of a display (see [Presets](race-views.md#presets)).
+- The slide show shows between races over a layout too, if the display has **Slide show while idle** on (see [Slide show](slide-show.md)).
 - The arrow keys and swipes step through it as through the other designs.
 
 A layout with the block `ghost`, `cockpit-cards`, `cockpit-columns` or `phone` offers **Ghost lap** when you set up the display. A layout with blocks of commands may change where race control's buttons show (see [Blocks of commands](#blocks-of-commands)).
 
-To take a layout off the displays without deleting it, switch **On** off in its row on the **Layouts** tab. A display that shows it then shows **Set up a display**, and a preset its first view. Switch it on again and the links and presets work as before. Deleting a layout's package on the **Installed** tab, or removing the layout from a package made here (**Remove** in the package's details), asks first; links and presets that name it act the same way afterwards.
+To take a layout off the displays without deleting it, switch **On** off in its row on the **Layouts** tab. A display that shows it then shows **Set up a display**, and a preset its first view. Switch it on again and the links and presets work as before.
+
+Deleting a layout's package on the **Installed** tab, or removing the layout from a package made here (**Remove** in the package's details), asks first; links and presets that name it act the same way afterwards.
 
 ## When a block is missing
 
@@ -144,7 +148,7 @@ Each block fills the rectangle of cells the layout gives it and sizes its conten
 | `start-lights` | The start lights of the start mode, as large as the block, and below them the start marks of the lanes: false start, the countdown to a lane's own green in a pursuit race, the reaction time. | `dark` (show the lights while nothing is lit, on), `marks` (the lanes' start marks, on) |
 | `status` | The race's state as on the TV big screen: ready, running, paused, a chaos switch on, the finish once the first driver has it, over. | none |
 | `header` | The head of the TV big screen: the logo, the session, the weather, the state and the race clock. | `logos` (the logo), `session`, `weather`, `state`, `clock`, all on |
-| `footer` | The foot of the TV big screen: the fastest lap, the newest race event for ten seconds and the track's name. | `fastest`, `event`, `track`, all on |
+| `footer` | The foot of the TV big screen: the fastest lap, the newest race event for 10 s and the track's name. | `fastest`, `event`, `track`, all on |
 | `tower-list` | The board of the timing tower: the session, the track, the weather and the state above the standings as a table, leader first, with laps, last and best lap, speed, gap, interval and tank as there is room and as the race has them, and the legend of the lap colours. | none |
 | `tower-side` | The column beside the timing tower's board: the race clock, the fastest lap and the race events, newest first. | none |
 | `cockpit-cards` | The cards of the driver cockpit, one per lane the display shows, side by side and in rows as they fit: the lane, the driver, the lap and the place on top, the last lap in large digits with the difference to the driver's own best, the latest laps, the tank, the gap to the car ahead and the track power. With **Ghost lap** on, the ghost bar under the last lap. | none |
@@ -166,7 +170,7 @@ Each block fills the rectangle of cells the layout gives it and sizes its conten
 | `lap-chart` | The lap times of each lane over the laps, a line per lane in its colour, as on the analysis page. It shows the laps since the display shows it, at most the latest 50, and starts again with a new run. | `axes` (the times and laps at the edges, on) |
 | `sectors` | In practice and qualifying, on a track with timing points: the sector times of each lane's lap under way, those not yet driven of the lap before faded, and below them those of the driver's best lap. A sector as fast as the best of all best laps shows in the fastest lap's colour, one as fast as the driver's own best lap in the personal best's. | `best` (the best lap's sectors, on) |
 | `ghost` | The ghost bar of each lane, as in the driver cockpit: the reference lap against the lap under way, in practice and qualifying. A layout with this block offers **Ghost lap** on **Set up a display**; switch it on there. | none |
-| `best-notice` | A new track record or fastest lap, large, for ten seconds; in between the fastest lap of the run. | `personal` (personal bests too, off), `fastest` (the fastest lap in between, on) |
+| `best-notice` | A new track record or fastest lap, large, for 10 s; in between the fastest lap of the run. | `personal` (personal bests too, off), `fastest` (the fastest lap in between, on) |
 
 ### Blocks of the kinds of race
 
@@ -200,7 +204,7 @@ The start lights over the whole screen show on every display while they count do
 
 A `text` block can show values of the race that change as it runs, written in braces as on certificates: `{session}` for what runs, `{lap}` and `{laps}` for the leader's lap and the laps to drive, `{time_left}`, `{time_of_day}`, `{leader}`, `{fastest_lap}`, `{weather}` and more, and words in the language of the display such as `{t:lap}` ("Lap" or "Runde"). A line whose placeholders are all empty is left out: `{t:weather}: {weather}` shows only while it rains or the weather changes. The full list, and how to write a brace itself, is in [Placeholders](../reference/placeholders.md#in-race-views).
 
-A text without braces shows exactly as before. A text with a placeholder that does not exist, or a brace without its partner, shows exactly as written, braces and all, so a text saved before placeholders existed keeps its look; the layout editor points out what to fix.
+A text with a placeholder that does not exist, or a brace without its partner, shows exactly as written, braces and all; the layout editor points out what to fix.
 
 ### Blocks of commands
 
@@ -214,7 +218,7 @@ These blocks give only what the login of the browser allows, whatever the layout
 
 Where race control's buttons show depends on the blocks every variant of the layout has:
 
-- With `race-control` in every variant, the buttons are in that block, also during a run, and never over the layout. Race control's keys (Enter, space, Escape) work as on the other race views.
+- With `race-control` in every variant, the buttons are in that block, also during a run, and never over the layout. Race control's keys (**Enter**, **Space**, **Esc**) work as on the other race views.
 - With the phone in every variant, the layout acts as the phone view: race control's buttons over it while the phone has no pause or resume of its own, the lanes chosen on the display, and a warning tone when the connection is lost during a run.
 - With the chaos button in every variant, the layout acts as the chaos button: for race control its buttons take the chaos button's place while nothing runs, there are no keys, and a lost connection always sounds a warning.
 - Otherwise race control's buttons lie over the layout while the race does not run, as over the TV big screen; a block `race-control` in only some variants then stays empty.

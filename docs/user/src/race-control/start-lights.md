@@ -7,7 +7,7 @@ This page explains when the start lights count down, in which start mode, how th
 Start lights count down before a start, in the start mode the race profile chooses. In the Formula 1 mode:
 
 1. Five red lights come on, one per second.
-2. They go out after a random wait of 0.2 to 3 seconds. Lights out is the start.
+2. They go out after a random wait of 0.2 to 3 s. Lights out is the start.
 3. Then they show green for a moment.
 
 During a pause they show yellow.
@@ -37,6 +37,8 @@ How each start mode counts down:
 
 A Le Mans start is for drivers who stand away from their controllers: they run to them at the green, and since the wait is random, nobody can leave early. The track power stays off until the green, even with **Track power on while the lights count down**.
 
+> **Note:** Race profiles saved before there were start modes keep their start lights: an occasion that was on is **Formula 1**, one that was off is **None (at once)**.
+
 ## Lamps at the track
 
 Each start light the track profile wires has a type (see [Start lights](track-profiles.md#start-lights)) and shows the start modes of its type:
@@ -64,10 +66,15 @@ A drag tree's red is not needed: it only shows a false start.
 
 Two hints tell you which lights these are for the track profile chosen in setup:
 
-- In the race profile's **Start lights** tab, below each start mode: **Shown by:** the lights that show it, **Shown in part, as lamps are not wired:** those that miss lamps it needs, **Stays dark:** those that don't show it, e.g. "Shown by: start light 1 (Formula 1 lights, Due). Stays dark: start light 2 (Drag tree, LED board)." The lights are numbered as on the track profile's **Start lights** tab. Without start lights at the track there is no hint.
+- In the race profile's **Start lights** tab, below each start mode:
+  - **Shown by:** the lights that show it;
+  - **Shown in part, as lamps are not wired:** those that miss lamps it needs;
+  - **Stays dark:** those that don't show it.
+
+  For example "Shown by: start light 1 (Formula 1 lights, Due). Stays dark: start light 2 (Drag tree, LED board)." The lights are numbered as on the track profile's **Start lights** tab. Without start lights at the track there is no hint.
 - On the **Race** page, before a race or heat, a qualifying run or a mini race, race control sees which lights stay dark at that start and which show it only in part, e.g. "At the next start (Traffic light) these start lights stay dark: start light 1 (Formula 1 lights, Due)." Nothing shows when every light can show it whole.
 
-A drag tree's red shows a false start in a drag start mode: while the lights count down, and up to 3 seconds after the start (**Only announce it**) or after the start was called off (**Call off the start**).
+A drag tree's red shows a false start in a drag start mode: while the lights count down, and up to 3 s after the start (**Only announce it**) or after the start was called off (**Call off the start**).
 
 A controller with start lights of its own counts down on Formula 1 lights in every start mode.
 
@@ -89,8 +96,6 @@ The light shown during a pause is that of the start mode the run was started wit
 
 The race views beep at every step of a countdown (each red, each step of the traffic light, the ambers) and sound the start at the green, also of a start by race control. A Le Mans start sounds a loud horn instead, so the drivers hear it from where they stand. These tones are the display's **Start light tones** (see [Sound on a display](race-views.md#sound-on-a-display)).
 
-Race profiles saved before there were start modes keep their start lights: an occasion that was on is **Formula 1**, one that was off is **None (at once)**.
-
 ## False starts
 
 A car that passes start/finish while the lights count down makes a false start, also while they are still dark before a drag tree's ambers or a Le Mans start. A start by race control has no countdown and so no false start. The race profile says what happens:
@@ -98,24 +103,24 @@ A car that passes start/finish while the lights count down makes a false start, 
 - **Call off the start**: the countdown stops and "False start: … Start called off" is announced. Click **Start** again.
 - **Only announce it, the start goes ahead**.
 
-Either way the race views mark the lane of the false start red with **False start**, where they mark a driver at the finish: until 3 seconds after the start, or for 3 seconds after the start was called off. A drag tree also lights its red. After a start called off, the start lights themselves go from the screens, so the marked lanes show.
+Either way the race views mark the lane of the false start red with "False start", where they mark a driver at the finish: until 3 s after the start, or for 3 s after the start was called off. A drag tree also lights its red. After a start called off, the start lights themselves go from the screens, so the marked lanes show.
 
 The race profile can also give an automatic penalty for a false start (see [Penalties and corrections](penalties-and-corrections.md)).
 
 With **Track power on while the lights count down** (on by default), a driver who leaves too early makes a false start. Switched off, the power comes only with the start.
 
-For 2 seconds after a pause began (**Grace time after a pause (s)**), a pass while the lights count down to resume is no false start, since the cars still roll out.
+For 2 s after a pause began (**Grace time after a pause (s)**), a pass while the lights count down to resume is no false start, since the cars still roll out.
 
 > **Note:** A controller with start lights of its own, such as a digital system, times the countdown itself and judges false starts itself.
 
 ## Reaction times
 
-After every start through a start mode, SlotPilot times each driver's reaction: from the green to the car's first pass at start/finish or a timing point. That holds for races, each heat, each qualifying run (one at a time: each driver's own run) and mini races, in every start mode; not for a resume after a pause and not in practice.
+After every start through a start mode, SlotPilot times each driver's reaction: from the green to the car's first pass at start/finish or a timing point. That holds for races, heats, qualifying runs (one at a time: each driver's own run) and mini races, in every start mode. It does not hold for a resume after a pause or in practice.
 
 - A pause ends it: a driver who had not passed yet gets no reaction time.
-- The race views show each driver's reaction time at their lane for 5 seconds, "Best start" highlighted for the fastest (see [Race views](race-views.md)).
+- The race views show each driver's reaction time at their lane for 5 s, "Best start" highlighted for the fastest (see [Race views](race-views.md)).
 - In a [pursuit race](race-formats.md#pursuit-start) each driver's reaction counts from their own green, also when it comes after a pause; the start lights count down only to the first green (see [Racing it](race-formats.md#racing-it)).
-- "Best start: …" is announced once per start, as soon as every driver has reacted, at the latest 10 seconds after the green; of drivers on exactly the same time, the one on the lower lane.
+- "Best start: …" is announced once per start, as soon as every driver has reacted, at the latest 10 s after the green; of drivers on exactly the same time, the one on the lower lane.
 - The reaction time is saved with the result, in the column **Reaction** and in the event log, also printed and in the CSV (see [Results and analysis](results-and-analysis.md)).
 - The statistics show each driver's best and mean reaction time (see [Statistics](records-statistics-certificates.md#statistics)).
 

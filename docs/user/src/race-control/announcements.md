@@ -31,7 +31,7 @@ Text notices, signal tones and the start lights' tones stay as each display has 
 
 Also on the **General** tab:
 
-- **Prepare announcements ahead** (on by default): the service speaks every announcement without a time for the drivers on the lanes in the background, so that hardly an announcement waits during a run. Announcements with lap times are not kept.
+- **Prepare announcements ahead** (on by default): in the background, the service prepares every announcement without a lap time for the drivers on the lanes, so announcements rarely wait during a run. Announcements with lap times are not kept.
 - How many announcements are kept, how far the preparation is, and **Clear the cache**.
 - **Found by the service**: whether Piper and eSpeak NG were found. Set `SLOTPILOT_PIPER` or `SLOTPILOT_ESPEAK` if they are installed but not found (see [Running the service in a console](../operations/service-and-tray.md#running-the-service-in-a-console)).
 

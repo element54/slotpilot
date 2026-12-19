@@ -45,7 +45,7 @@ export const handbookPages: Record<HelpPlace, string> = {
   browser_settings: 'operations/service-and-tray.html#opening-a-browser-after-the-start',
   network_settings: 'operations/network.html#the-address-for-displays',
   speech_settings: 'race-control/announcements.html',
-  result_settings: 'race-control/results-and-analysis.html#result-settings',
+  result_settings: 'race-control/results-and-analysis.html#the-results--printing-page',
   view_chooser: 'race-control/race-views.html',
   about: 'introduction.html',
   account: 'operations/users-and-tokens.html#logging-in-and-out',

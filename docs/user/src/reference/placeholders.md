@@ -1,6 +1,6 @@
 # Placeholders
 
-Texts of your own can show values that SlotPilot fills in: the free texts and signature captions of a [certificate design](certificate-format.md), and the `text` block of an [own race view](../race-control/own-layouts.md#placeholders-in-a-text). Both write placeholders the same way; each has its own list of what it can show, and names that both have mean the same in both.
+Texts of your own can show values that SlotPilot fills in: the free texts and signature captions of a [certificate design](certificate-format.md), and the `text` block of a [layout](../race-control/own-layouts.md#placeholders-in-a-text). Both write placeholders the same way; each has its own list of what it can show, and names that both have mean the same in both.
 
 ## How to write them
 
@@ -25,7 +25,7 @@ What happens to a placeholder that is not on the list, or a brace without its pa
 | `{car}` | the car, empty if it is not known |
 | `{run}` | what the run was |
 | `{event}`, `{location}`, `{date}` | the event, where and when, as set for the certificates: by default the name of the race (else the race profile's), the track profile's name and the day of the run |
-| `{location_date}` | where and when in one, "Club track, 13 June 2026", or the one of them there is; `{location_date\|dot}` joins them by " · " |
+| `{location_date}` | where and when in one, "Club track, June 13, 2026", or the one of them there is; `{location_date\|dot}` joins them by " · " |
 | `{event_run}` | the event and the run in one, "Summer Cup · Race", or the one of them there is; `{event_run\|slash}` joins them by " / ", `{event_run\|dash}` by " — " |
 | `{signature}` | the signature's caption, e.g. "Race control" |
 | `{t:word}` | a word in the language of the page: `title` ("Certificate"), `place` ("Place"), `placing`, `date`, `awarded_to` ("is awarded to"), `driven_by`, `cheer` ("Great driving!"), `result`, `slot_car_race`, `where_when` ("Place & date"), `where_when_short` ("Place, date"), `document`, `race`, `driver`, `team`, `entrant` ("Driver" or "Team", as the certificate is for one or the other), `confirmed` |

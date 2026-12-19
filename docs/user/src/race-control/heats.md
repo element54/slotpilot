@@ -24,7 +24,7 @@ The race profile's **Heats** tab sets the format under **More drivers than lanes
 | Setting | Choices |
 |---|---|
 | **Groups** | **neighbours in the start order** or **spread out**. |
-| **Heats** | Each group drives once (**each group drives once**) or changes lanes **in turn** or **alternating**. |
+| **Heats** | **each group drives once**, or changes lanes **in turn** or **alternating**. |
 | **Fewer finalists than lanes** | Limits the **Finalists**; without it, there is one finalist per lane. |
 | **Final** | **one heat**, or changes lanes as the heats do. |
 
@@ -52,7 +52,7 @@ When the race profile has heats, the **Race** page shows **Drivers in the race**
 
 A saved team enters a race in heats like a driver: choose it from the teams in the list. See [Drivers, cars and teams](drivers-cars-teams.md).
 
-![The race page in setup of a race in heats: six drivers in the race, each with a car, the start order by hand and the plan of two heats on three lanes.](../images/race-control/heats-setup.png)
+![The Race page in setup of a race in heats: six drivers in the race, each with a car, the start order by hand and the plan of two heats on three lanes.](../images/race-control/heats-setup.png)
 
 ## The heat plan
 
@@ -66,7 +66,7 @@ From twice as many drivers as lanes, nobody drives two heats in a row.
 
 The plan, **Heats**, shows each heat with its drivers on their lanes and whether it is **running**, **next** or **driven**. Where it stands:
 
-- In setup and between heats: above the standings, below the drivers in setup, so adding drivers does not push their list down.
+- In setup and between heats: below the drivers in setup and above the standings, so the list of drivers stays in place while the plan grows.
 - While a heat is under way, start lights and pauses included: below the standings.
 
 ## Running the heats

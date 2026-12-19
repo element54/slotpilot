@@ -26,7 +26,7 @@ export const CERTIFICATE_PLACEHOLDERS = {
   date: [],
   /** The signature's caption, e.g. "Race control". */
   signature: [],
-  /** Where and when: "Club track, 13 June 2026", or the one there is
+  /** Where and when: "Club track, June 13, 2026", or the one there is
    * (`dot`: joined by " · "). */
   location_date: ['dot'],
   /** The event and what the run was: "Summer Cup · Race", or the one

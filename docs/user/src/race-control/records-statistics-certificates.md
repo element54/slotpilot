@@ -89,7 +89,10 @@ Teams in the figures:
 
 Click a row (or the name in it) to open its page:
 
-- The figures above, and the **Best reaction** and **Mean reaction** at the start, as soon as there are reaction times (see [Reaction times](start-lights.md#reaction-times)). They come from races, mini races, heats and qualifying started through a start mode, never from the overall result of a race in heats, and follow the filter. A team's reaction counts for the driver who started; a car and a saved team count the reactions of their starts. A disqualified driver's reaction does not count, nor do results saved before reaction times were kept.
+- The figures above, and the **Best reaction** and **Mean reaction** at the start, as soon as there are reaction times (see [Reaction times](start-lights.md#reaction-times)). They follow the filter:
+  - they come from races, mini races, heats and qualifying started through a start mode, never from the overall result of a race in heats;
+  - a team's reaction counts for the driver who started; a car and a saved team count the reactions of their starts;
+  - a disqualified driver's reaction does not count, nor do results saved before reaction times were kept.
 - **Best lap per track**, with its lane, car (or driver) and the run.
 - **Development of the best lap**: choose a track and a lane; the chart shows the best lap of each race day and the best so far.
 - **Consistency** (drivers only): the spread of the lap times per race day, the mean of the runs the driver drove alone and that were rated, with the number of rated runs. Smaller is more even (see [Consistency rating](results-and-analysis.md)).
@@ -119,21 +122,21 @@ Certificates print one A4 page per driver or team of a saved result, ready for t
 
 At first places 1 to 3 are ticked (1 to 4 in a tournament bracket), without disqualified entries. The page shows how many certificates it prints. **Back to the result** leaves it.
 
-![The certificates of a race, with previews of the five built-in designs and one of the club's own, across, the texts to fill in and the drivers to print them for.](../images/race-control/certificates.png)
+![The certificates of a race, with previews of the five designs that come with SlotPilot and one of the club's own, across, the texts to fill in and the drivers to print them for.](../images/race-control/certificates.png)
 
 ### Designs
 
-Five designs are built in: **Classic**, **Motorsport**, **Minimal**, **Retro** and **Kids**. After them come your club's own certificate designs, sorted by name: extension packages uploaded on **Admin** → **Appearance & output** → **Extensions**, tab **Certificates** (see [Certificate designs](../operations/certificate-designs.md) and the [Certificate format](../reference/certificate-format.md)). Each design shows a small preview: upright, or on its side for a design of your own in landscape. Pointing at the preview of a design of your own tells which it is. A design of your own with a problem is not offered.
+Five certificate designs come with SlotPilot: **Classic**, **Motorsport**, **Minimal**, **Retro** and **Kids**. After them come your club's own, sorted by name: made in the editor or uploaded in a package (see [Certificate designs](../operations/certificate-designs.md) and the [Certificate format](../reference/certificate-format.md)). Each design shows a small preview, upright or on its side; pointing at the preview of a design of your own names it. A design of your own with a problem is not offered.
 
-![The certificates of a race printed in a design of the club's own, across, with the design chosen among the previews of the five built-in designs.](../images/race-control/certificates-own.png)
+![The certificates of a race printed in a design of the club's own, across, with the design chosen among the previews of the five designs that come with SlotPilot.](../images/race-control/certificates-own.png)
 
 SlotPilot remembers the design race control chose last and offers it first next time. If that was a design of your own that has since been deleted or has a problem, **Classic** is offered instead; once the design is back and fine, it is offered first again.
 
 Pictures on a certificate:
 
-- Every design shows a logo. A design of your own can bring its own logo, which comes first. Otherwise it is the logo for printouts (see [Result settings](results-and-analysis.md#result-settings)), else the logo of the track profile, else the logo of the theme set for the displays (its version for light pages), else the SlotPilot logo. For a result that is the logo of its own track profile; for a series and a race evening that of the chosen one. A logo that cannot be loaded, say of a deleted track profile, gives way to the next. The designs that come with SlotPilot carry no SlotPilot logo or lettering of their own.
+- Every design shows a logo: the design's own logo first, if it brings one, else the [logo for printouts](results-and-analysis.md#logo-for-printouts) and the logos after it (for a result those of its own track profile, for a series or a race evening those of the chosen one). The designs that come with SlotPilot carry no SlotPilot logo or lettering of their own.
 - **Motorsport** also shows the driver's photo and the car's image.
-- They are printed as they are now, also for an older result. What is missing leaves no gap in the designs built in. In a design of your own every field keeps its place, so a missing picture leaves its space empty.
+- They are printed as they are now, also for an older result. A field that shows nothing, such as a missing photo, leaves its space empty, unless the fields below it follow it and move up, as in the designs that come with SlotPilot (see [Fields that follow others](../reference/certificate-format.md#fields-that-follow-others)).
 
 What a certificate lists depends on the run:
 
@@ -163,6 +166,6 @@ Race control can change them, e.g. to the name of a club evening. The changes ar
 
 - A race series prints certificates of its table, with place, points, wins and rounds.
 - A race evening prints certificates with the place, pole and fastest lap.
-- Both show the design's own logo, else the logo for printouts, else the logo of the chosen track profile, else the theme's, else the SlotPilot logo.
+- Both show the same logos as the certificates of a result (see [Designs](#designs)), with the chosen track profile.
 
 See [Race series](series.md) and [Race evenings and tournaments](race-evenings.md).

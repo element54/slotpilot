@@ -39,17 +39,17 @@ If you changed a profile file by hand, click **Reload profiles** to read the pro
 
 SlotPilot keeps what you chose in setup, also over a restart of the service: the profiles, what runs, the drivers and cars, the start order and the series.
 
+> **Note:** A lane without a driver is not waited for. Its car may still drive, but the race ends once every lane with a driver has finished. A qualifying likewise only qualifies the lanes with a driver. With no driver on any lane, every lane counts.
+
 ### Naming a run
 
-The **Name of the race** goes with the start and names the run once it begins, after the start lights. Every result of the run shares it, such as the heats of a race in heats and the overall result. The results list, the result and its printout, the certificates, the exports, the analysis, the event log and the replay show it before the kind of run, e.g. "Club race December · Heat 3"; so do the slide show, race series, race evenings, records and the log of commands. Without a name a result is titled by the kind of run, as before.
+The **Name of the race** goes with the start and names the run once it begins, after the start lights. All results of the run share it, e.g. the heats and the overall result of a race in heats. Wherever a result shows, the name comes before the kind of run, e.g. "Club race December · Heat 3": in the results and their printouts, certificates and exports, the analysis, the event log, the replay, the slide show, race series, race evenings, records and the race control log. Without a name, a result is titled by the kind of run.
 
 - While the run is under way, the command bar shows its name beside the race clock.
 - **Next run** and **Next heat** do not change the name: the run goes on.
 - The field keeps its text, so after **Restart** the next **Start** names the run again. **Set up next** empties it for the next run.
 - The field is on the **Race** page only: a start from the buttons over a race view names nothing.
 - Name or rename a run later on its result (see [A result](results-and-analysis.md#a-result)).
-
-> **Note:** A lane without a driver is not waited for. Its car may still drive, but the race ends once every lane with a driver has finished. A qualifying likewise only qualifies the lanes with a driver. With no driver on any lane, every lane counts.
 
 ### Practice
 
@@ -92,7 +92,7 @@ The race profile's **Finish** setting says when the others finish:
 - **Everyone completes their own distance**: each driver finishes on reaching the goal.
 - **After the leader: finish at the next pass**: once the leader has finished, everyone else finishes at their next pass.
 
-With a [pursuit start](race-formats.md#pursuit-start), the setup lists the **Start gaps** each lane would get from the qualifying, below the drivers and cars, and once the race runs, the standings count down under each lane's name until its own green, e.g. **Start in 3.2** (see [Racing it](race-formats.md#racing-it)).
+With a [pursuit start](race-formats.md#pursuit-start), the setup lists the **Start gaps** each lane would get from the qualifying, below the drivers and cars, and once the race runs, the standings count down under each lane's name until its own green, e.g. "Start in 3.2" (see [Racing it](race-formats.md#racing-it)).
 
 A race can also be a [knock-out race](race-formats.md#knock-out-races) or a [consistency race](race-formats.md#consistency-races), and it can run in heats or as a tournament bracket when there are more drivers than lanes (see [Races in heats](heats.md) and [Tournament brackets](brackets.md)).
 

@@ -556,7 +556,7 @@ const en: Record<keyof typeof de, Message> = {
     'A file it names is of the wrong kind for its use, such as a font as a logo.',
   'extensions.reason.unreadable': 'A file cannot be read.',
   'layouts.hint':
-    'Race views of your own, put together from blocks on a grid. A layout that is on is offered in the view chooser and the menu, under Own layouts.',
+    'Race views of your own, put together from blocks on a grid. A layout that is on is offered under “Set up a display” in the group Own layouts; the menu shows it only through a preset marked “Show in menu”.',
   'layouts.narrow':
     'To make, copy or edit layouts, use a screen at least {width} pixels wide. Here you can look at them and switch them on and off.',
   'layouts.list': 'Layouts',
@@ -593,7 +593,7 @@ const en: Record<keyof typeof de, Message> = {
   'layouts.preview_waiting': 'Waiting for the list of race views …',
   'layouts.preview_frame': 'Preview of the layout “{name}”',
   'plugins.hint':
-    'Plugins add race views and blocks of their own to SlotPilot. A plugin that is on is offered in the view chooser and the menu, and its blocks in the layout editor.',
+    'Plugins add race views and blocks of their own to SlotPilot. A plugin that is on offers its race views under “Set up a display” and its blocks in the layout editor; the menu shows a view only through a preset marked “Show in menu”.',
   'plugins.trust':
     'Only install plugins you trust: their code runs in the browser of every screen that shows one of their views or blocks, with the login of whoever is signed in there.',
   'plugins.narrow':
@@ -2348,7 +2348,7 @@ const en: Record<keyof typeof de, Message> = {
   'slideshow_settings.slide_s': 'Each slide for (seconds)',
   'slideshow_settings.wait_s': 'Begin after (seconds idle)',
   'slideshow_settings.display_hint':
-    'Each display can switch the slide show off in the view chooser. Displays take changes at the end of their round of slides.',
+    'Each display can switch the slide show off under “Set up a display” with “Slide show while idle”. Displays take changes at the end of their round of slides.',
   'slideshow_settings.images': 'Own images',
   'slideshow_settings.images_hint':
     'A club logo, sponsors, dates: each image is a slide of its own, in the order added. At most 50; they are part of the backup.',

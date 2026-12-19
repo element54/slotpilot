@@ -136,7 +136,7 @@ What everyone sees and hears:
 
 See [Race views and presets](race-views.md) and [Announcements and tones](announcements.md).
 
-![The race page while it rains: Rain beside the race clock, the Dry button in the command bar, and the tire column beside the fuel, with time penalties for laps on slicks.](../images/race-control/fuel-rain.png)
+![The Race page while it rains: Rain beside the race clock, the Dry button in the command bar, and the tire column beside the fuel, with time penalties for laps on slicks.](../images/race-control/fuel-rain.png)
 
 ## Consumption by driving style
 
@@ -151,7 +151,7 @@ With driving style on, fast laps use more fuel and tires and slow ones less. Swi
 
 The first lap without a reference, laps with a pit stop, a pause or chaos, and laps that do not count use the normal amount.
 
-The TV, phone and cockpit views show below the tank and the tires:
+The **TV big screen**, the **Phone** and both **Driver cockpit** designs show below the tank and the tires:
 
 - what the last lap used, as economical, normal or thirsty;
 - about how many laps are left at the pace of the last three laps, e.g. "lasts about 8 more laps".

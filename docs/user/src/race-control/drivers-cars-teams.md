@@ -7,7 +7,7 @@ This page helps you keep your drivers and cars, put them on the lanes before a r
 - [Putting drivers on the lanes](#putting-drivers-on-the-lanes) before a run;
 - [Teams](#teams) and [Driver changes in a run](#driver-changes-in-a-run).
 
-Drivers, cars and teams each have a page under **Race control** in the menu: **Drivers**, **Cars** and **Teams**. Race control and administrators manage them.
+Drivers, cars and teams each have a page under **Race control** in the menu: **Drivers**, **Teams** and **Cars**. Race control and administrators manage them.
 
 Guests can also sign themselves up from their phones: see [Guest sign-up by QR code](guest-sign-up.md).
 
@@ -39,7 +39,7 @@ In a driver's row:
 
 The race views show the driver's photo, e.g. on the TV big screen and the winner screen.
 
-- **Files**: JPEG, PNG, WebP, HEIC or SVG, up to 25 MB.
+- **Files**: JPEG, PNG, WebP, HEIC or SVG, up to 25 MiB.
 - **From a phone**: take them straight from it. HEIC is converted in the browser, and large photos are scaled down.
 - **Kept safe**: SlotPilot keeps raster photos upright and without their hidden camera data, and makes SVG drawings safe before keeping them.
 
@@ -59,10 +59,10 @@ Click **Save**. In a car's row, **Statistics** opens the car's statistics, **Edi
 
 ## Winner melodies
 
-A driver and a saved team may each have a melody of their own. When they win, the race views play it on the winner screen instead of the fanfare, for at most 15 seconds.
+A driver and a saved team may each have a melody of their own. When they win, the race views play it on the winner screen instead of the fanfare, for at most 15 s.
 
 1. Open the driver or team with **Edit**.
-2. Under **Winner melody**, click **Choose melody** and choose an MP3, OGG or WAV file of at most 2 MB. You can play it in the form.
+2. Under **Winner melody**, click **Choose melody** and choose an MP3, OGG or WAV file of at most 2 MiB. You can play it in the form.
 3. Click **Save**.
 
 **Remove melody** takes it off again.
@@ -118,6 +118,8 @@ Saved teams have statistics of their own and can race in a team series.
 3. Under **Drivers**, add the drivers with **Add a driver …**, in the order they usually drive: the first starts. **Move up** and **Move down** change the order, **Take out of the team** removes one.
 4. Add a **Winner melody** if you like.
 5. Click **Save**.
+
+In a team's row, **Statistics** opens the team's statistics, **Edit** and **Delete** do what they say; a click elsewhere in the row edits the team too.
 
 To race, choose the team in the **Driver** box of a lane.
 

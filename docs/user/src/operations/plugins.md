@@ -1,16 +1,18 @@
 # Plugins
 
-In short: a plugin adds race views and blocks for layouts to SlotPilot. Upload its package as a ZIP file on the **Installed** tab under **Admin** → **Appearance & output** → **Extensions**, read what its plugins bring and approve them. Switch each on and off on the **Plugins** tab. **Only install plugins you trust.**
-
 This page shows how to install a plugin, approve it, switch it on and off, fill in its settings, read its log and remove it again. For those who write one: [Writing plugins](../reference/writing-plugins.md) shows how, along an example, and [Plugin format](../reference/plugin-format.md) lists what a plugin may hold.
+
+In short: a plugin adds race views and blocks for layouts to SlotPilot. Upload its package as a ZIP file on the **Installed** tab under **Admin** → **Appearance & output** → **Extensions**, read what its plugins bring and approve them. Switch each on and off on the **Plugins** tab.
+
+> **Warning:** Only install plugins you trust (see [Trust](#trust)).
 
 ## What a plugin is
 
 A plugin is a part of an extension package, made by someone outside SlotPilot, for example by a member of your club; one package may hold several. It can bring:
 
-- **race views**: they stand in the view chooser beside those that come with SlotPilot, and go on displays, into presets and into the slide show like them (see [Race views and presets](../race-control/race-views.md));
-- **blocks**: small parts you place in a layout of your own beside the clock or the standings (see [Own race views](../race-control/own-layouts.md));
-- **settings**: values the plugin asks for, such as the name of your club.
+- race views: they stand on **Set up a display** under **Plugins**, beside those that come with SlotPilot, and go on displays, into presets and into the slide show like them (see [Race views and presets](../race-control/race-views.md));
+- blocks: small parts you place in a layout beside the clock or the standings (see [Own race views](../race-control/own-layouts.md));
+- settings: values the plugin asks for, such as the name of your club.
 
 ![A plugin's race view on a display: the lap board of the example plugin during a race, with the club's name, the race clock, a row per lane and the latest race event.](../images/operations/plugin-board-view.png)
 
@@ -50,13 +52,13 @@ The question shows the package's name and version and, for each of its plugins, 
 
 ![The question before the plugins of a package are approved: the package's name and version, its plugin Board view with the race view Lap board, the block Latest event and its rights, the warning about their code, and the buttons Cancel and Approve.](../images/operations/plugin-switch-on.png)
 
-Click **Approve** to let them run. Plugins of the package that are on run at once; a new plugin is on. Its views then appear in the view chooser, and its blocks in the layout editor; displays that are open take them up within moments.
+Click **Approve** to let them run. Plugins of the package that are on run at once; a new plugin is on. Its views then appear on **Set up a display**, and its blocks in the layout editor; displays that are open take them up within moments.
 
 **Withdraw approval** in the package's details stops all its plugins at once, without asking; approving them again asks again. The **State** of a package on the **Installed** tab says **Plugins not approved** while they wait.
 
 ## The Plugins tab
 
-Open **Admin** → **Appearance & output** → **Extensions** and click the tab **Plugins** (`/extensions/plugins`). Only administrators see the page.
+Open **Admin** → **Appearance & output** → **Extensions** and the **Plugins** tab (`/extensions/plugins`). Only administrators see the page.
 
 The list shows every plugin:
 
@@ -73,9 +75,9 @@ Upload, export and delete packages on the **Installed** tab.
 
 ## Switching a plugin on and off
 
-Click the switch under **On**. If the plugins of its package are not approved yet, SlotPilot first asks about all of them (see [Approving a package's plugins](#approving-a-packages-plugins)); on **Approve** the plugin is switched on, and the other plugins of the package that are on run as well. A plugin of an approved package is switched on without a question. Its views then appear in the view chooser, and its blocks in the layout editor; displays that are open take them up within moments.
+Click the switch under **On**. If the plugins of its package are not approved yet, SlotPilot first asks about all of them (see [Approving a package's plugins](#approving-a-packages-plugins)); on **Approve** the plugin is switched on, and the other plugins of the package that are on run as well. A plugin of an approved package is switched on without a question. Its views then appear on **Set up a display**, and its blocks in the layout editor; displays that are open take them up within moments.
 
-Switching a plugin off asks nothing. Its views go from the displays: a display showing one shows the view chooser instead, a preset its first view. Layouts with one of its blocks leave that field empty until the plugin is on again (see [When a block is missing](../race-control/own-layouts.md#when-a-block-is-missing)).
+Switching a plugin off asks nothing. Its views go from the displays: a display showing one shows **Set up a display** instead, a preset its first view. Layouts with one of its blocks leave that field empty until the plugin is on again (see [When a block is missing](../race-control/own-layouts.md#when-a-block-is-missing)).
 
 ## Settings
 
@@ -92,11 +94,11 @@ The log button of a row opens the plugin's log below the list. It shows, with th
 
 ![The log of the plugin Pit timer below the list of plugins: the lines of its upload and of its switching on, and an error of its view with the file and the line in the plugin where it happened.](../images/operations/plugin-log.png)
 
-New lines come every two seconds while the log is open. The log starts empty whenever SlotPilot starts and keeps the last 1000 lines. If a view or block of a plugin stays empty on a display, open that display while signed in as an administrator, then look at the log: the error is a good thing to send to whoever wrote the plugin.
+New lines come every 2 s while the log is open. The log starts empty whenever SlotPilot starts and keeps the last 1000 lines. If a view or block of a plugin stays empty on a display, open that display while signed in as an administrator, then look at the log: the error is a good thing to send to whoever wrote the plugin.
 
 ## Removing a plugin
 
-- **Switch it off** to take it off the displays and keep it, with its settings, for later. **Withdraw approval** in its package's details on the **Installed** tab stops all plugins of the package at once.
+- Switch it off to take it off the displays and keep it, with its settings, for later. **Withdraw approval** in its package's details on the **Installed** tab stops all plugins of the package at once.
 - **Export** (the download button) of its package on the **Installed** tab saves the package as a ZIP file, to keep it or to install it elsewhere. The settings are not part of it.
 - **Delete** (the bin) of its package on the **Installed** tab removes the whole package, with everything else it holds, the settings and the logs, after asking. Presets that name one of its views show their first view instead.
 

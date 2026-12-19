@@ -574,7 +574,7 @@ const de = {
     'Eine Datei, die es nennt, hat die falsche Art für ihren Zweck, etwa eine Schrift als Logo.',
   'extensions.reason.unreadable': 'Eine Datei lässt sich nicht lesen.',
   'layouts.hint':
-    'Eigene Rennansichten, aus Bausteinen auf einem Raster zusammengesetzt. Ein eingeschaltetes Layout steht im Ansichten-Wähler und im Menü unter „Eigene Layouts“.',
+    'Eigene Rennansichten, aus Bausteinen auf einem Raster zusammengesetzt. Ein eingeschaltetes Layout steht unter „Anzeige einrichten“ in der Gruppe „Eigene Layouts“; im Menü erscheint es nur über ein Preset mit „Im Menü zeigen“.',
   'layouts.narrow':
     'Zum Anlegen, Kopieren oder Bearbeiten von Layouts brauchst du einen Bildschirm, der mindestens {width} Pixel breit ist. Hier kannst du sie ansehen und ein- und ausschalten.',
   'layouts.list': 'Layouts',
@@ -611,7 +611,7 @@ const de = {
   'layouts.preview_waiting': 'Warte auf die Liste der Rennansichten …',
   'layouts.preview_frame': 'Vorschau des Layouts „{name}“',
   'plugins.hint':
-    'Plugins bringen eigene Rennansichten und Bausteine in SlotPilot. Ein eingeschaltetes Plugin steht im Ansichten-Wähler und im Menü, seine Bausteine im Layout-Editor.',
+    'Plugins bringen eigene Rennansichten und Bausteine in SlotPilot. Ein eingeschaltetes Plugin bietet seine Rennansichten unter „Anzeige einrichten“ an, seine Bausteine im Layout-Editor; im Menü erscheint eine Ansicht nur über ein Preset mit „Im Menü zeigen“.',
   'plugins.trust':
     'Installiere nur Plugins, denen du vertraust: Ihr Code läuft im Browser jedes Bildschirms, der eine ihrer Ansichten oder Bausteine zeigt, mit der Anmeldung dessen, der dort angemeldet ist.',
   'plugins.narrow':
@@ -2382,7 +2382,7 @@ const de = {
   'slideshow_settings.slide_s': 'Jede Folie zeigen (Sekunden)',
   'slideshow_settings.wait_s': 'Beginnen nach (Sekunden Leerlauf)',
   'slideshow_settings.display_hint':
-    'Jede Anzeige kann die Diashow in der Ansichtsauswahl abschalten. Änderungen übernehmen die Anzeigen am Ende ihres Folien-Durchlaufs.',
+    'Jede Anzeige kann die Diashow unter „Anzeige einrichten“ mit „Diashow im Leerlauf“ abschalten. Änderungen übernehmen die Anzeigen am Ende ihres Folien-Durchlaufs.',
   'slideshow_settings.images': 'Eigene Bilder',
   'slideshow_settings.images_hint':
     'Vereinslogo, Sponsoren, Termine: Jedes Bild ist eine eigene Folie, in der Reihenfolge des Hinzufügens. Höchstens 50; sie sind Teil der Sicherung.',

@@ -1,6 +1,6 @@
 # Your first race with the simulator
 
-This page walks you through a first practice and a first race without any track hardware. The built-in simulator stands in for the track: keys on your keyboard play the cars passing the start/finish line.
+This page helps you run a first practice and a first race without any track hardware. The simulator that comes with SlotPilot stands in for the track: keys on your keyboard play the cars passing the start/finish line.
 
 It takes a few minutes: create the administrator, add two drivers, run a practice and a race, and watch it on a race view.
 
@@ -12,7 +12,7 @@ It takes a few minutes: create the administrator, add two drivers, run a practic
 
 ## Create the administrator
 
-On the very first visit, SlotPilot shows only the page **Create administrator**.
+On the very first visit, SlotPilot shows only the **Create administrator** page.
 
 1. Open SlotPilot in the browser, e.g. `http://localhost:8080`.
 2. Create the first administrator as [The first administrator](../operations/users-and-tokens.md#the-first-administrator) describes.
@@ -107,7 +107,7 @@ Details: [Practice, qualifying and race](../race-control/practice-qualifying-rac
 Race views are the screens for the audience and the drivers. To see one next to race control:
 
 1. Open a second browser window.
-2. In the menu, open **Public** → **Set up a display**, on the tab **Set up a view** choose e.g. **TV big screen** and click **Open display**.
+2. In the menu, open **Public** → **Set up a display**, on the **Set up a view** tab choose e.g. **TV big screen** and click **Open display**.
 
 Keep pressing the keys in the window with the **Race** page. When the race is over, the race view shows the winner screen with the podium until you click **Set up next** on the **Race** page.
 
@@ -116,7 +116,7 @@ More views and how to set up a display: [Race views and presets](../race-control
 ## Look at the results
 
 1. In the menu, open **Public** → **Evaluation** → **Results**. Every finished run is saved there, your practice too.
-2. Open the race. You see the places, laps, times and every lap time of each driver.
+2. Click the race's row. You see the places, laps, times and every lap time of each driver.
 
 From a result you can open its **Analysis** and **Event log**, print it (**Print / PDF**), export it as **JSON** or **CSV**, and print **Certificates**. See [Results and analysis](../race-control/results-and-analysis.md).
 

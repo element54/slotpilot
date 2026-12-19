@@ -35,7 +35,8 @@ What every design has in common:
 - A driver at the finish gets the same chequered-flag mark.
 - The speeds of the last and best lap show where the track profile gives the lane's length.
 - In a consistency race the views show each driver's spread and how far the last lap was off their mean instead of the gap.
-- One logo: the logo of the track profile (see [Track logo](track-profiles.md#track-logo)), else the logo of the display's [theme](../operations/themes-and-extensions.md), else the SlotPilot logo. It stands in the head of the views (not the driver cockpits and the chaos button), on the phone, on the winner screen, the finish screen of a heat, the plan of a race evening, the bracket and the slides of the slide show. A logo that cannot be loaded gives way to the next. **Show logo** under [Display settings](#display-settings) hides it.
+- One logo: the logo of the track profile (see [Track logo](track-profiles.md#track-logo)), else the logo of the display's [theme](../operations/themes-and-extensions.md), else the SlotPilot logo.
+  It stands in the head of the views (not the driver cockpits and the chaos button), on the phone, on the winner screen, the finish screen of a heat, the plan of a race evening, the bracket and the slides of the slide show. A logo that cannot be loaded gives way to the next. **Show logo** under [Display settings](#display-settings) hides it.
 
 The [gallery](#gallery-of-the-designs) below shows every design in the light and the dark colour scheme.
 
@@ -62,7 +63,7 @@ A theme gives the designs another look: [Themes and extensions](../operations/th
 
 ## Opening a view
 
-Open **Public** → **Set up a display** in the menu: it shows every design and, after them, the [race views of your own](own-layouts.md) that are on. Choose one with its lanes and settings and open it, or open a [preset](#presets).
+Open **Public** → **Set up a display** in the menu: it shows every design and, after them, the [layouts](own-layouts.md) that are on and the views of [plugins](../operations/plugins.md). Choose one with its lanes and settings and open it, or open a [preset](#presets).
 
 The menu's **Displays** section lists the presets marked **Show in menu**, sorted by name (see [The Presets tab](#the-presets-tab)). Choosing one opens it as **Open** on the **Presets** tab does. Without such a preset the section is not shown.
 
@@ -79,11 +80,11 @@ Open **Public** → **Set up a display**. The page has two tabs, **Presets** (se
 
 A line at the top says which address the links and QR codes use, or warns when phones cannot reach them, with a link to the network settings.
 
-![The tab Set up a view on the page Set up a display, with the design tiles on the left and the column with the open button, the link and its QR code on the right.](../images/race-control/race-views-chooser.png)
+![The Set up a view tab of Set up a display, with the design tiles on the left and the column with the open button, the link and its QR code on the right.](../images/race-control/race-views-chooser.png)
 
 On the **Set up a view** tab, go through the numbered sections:
 
-1. **Design**: click a tile. The tiles come in groups, **Big screens**, **Drivers**, **Analog** and **Others**, each with a small sketch, **Own layouts** for the [race views of your own](own-layouts.md), and **Plugins** for the race views of [plugins](../operations/plugins.md).
+1. **Design**: click a tile. The tiles come in groups, **Big screens**, **Drivers**, **Analog** and **Others**, each with a small sketch, **Own layouts** for the [layouts](own-layouts.md), and **Plugins** for the race views of [plugins](../operations/plugins.md).
 2. **Lanes**: **All lanes**, or tick the lanes this display shows.
 3. **Display**: colour scheme, theme, language and what the display shows (see the table below).
 4. **Sound**: whether the display speaks and beeps, and for which events (see [Sound on a display](#sound-on-a-display)).
@@ -112,7 +113,7 @@ Open the link on the display, send it, or scan the QR code with a phone. The lin
 | **Slide show while idle** | Shows the [slide show](slide-show.md) between races. Not on the phone. | on |
 | **Rain animation** | Lets it rain over the view while it rains in the race (see [Fuel and pit stops](fuel-and-pit-stops.md)). Not on the phone and the timing tower. | on |
 | **Ghost lap** | In the driver cockpits, the phone and layouts with the block `ghost`, `cockpit-cards`, `cockpit-columns` or `phone`: a [ghost lap](#ghost-lap) to drive against, with **Drive against**. | off |
-| **Show logo** | The one logo of the views: the track profile's, else the theme's, else the SlotPilot logo, in the header (TV big screen, timing tower, the phone, the analog designs and the bracket) and on the winner screen. Off, no logo shows. A preset saved before keeps its setting. | on |
+| **Show logo** | Shows the one logo of the views (see [The designs](#the-designs)). Off, no track, theme or SlotPilot logo shows. | on |
 
 The page offers only the settings the chosen design has.
 
@@ -131,7 +132,7 @@ Each display plays its own announcements and tones on its own speakers. Under **
 
 By default every event is announced except **Every lap time**, and every tone plays except the click of each lap. **Start light tones** are the beeps of the start lights and the horn of a Le Mans start, and in a pursuit race the beeps of each lane's own countdown.
 
-A line below says when this display will not speak: the service has no voice for its language, the browser cannot speak, or the speech output is off.
+A line below says when this display does not speak: the service has no voice for its language, the browser cannot speak, or the speech output is off.
 
 A browser plays sound only after a click on the page. So a display with sound asks first:
 
@@ -182,7 +183,9 @@ While a run goes on, it shows a **Chaos** button: anyone may call chaos, which p
 
 Logged in as race control, the phone also has **Pause** and **Resume**. When a resume is held back, e.g. while a chaos switch is on, the button says why.
 
-When the phone loses the connection to SlotPilot, its screen turns red: "No connection". While a run goes on (also in a pause or while the start lights count down), it also sounds an alarm and vibrates, whatever its sound settings, as the chaos button does (see [When the connection is lost](#when-the-connection-is-lost)); between runs the red screen alone says so. Tone and vibration work only after the first touch anywhere on the page; until then the warning is only seen.
+When the phone loses the connection to SlotPilot, its screen turns red: "No connection". While a run goes on (also in a pause or a countdown), it also sounds an alarm and vibrates, whatever its sound settings, as the chaos button does (see [When the connection is lost](#when-the-connection-is-lost)).
+
+Tone and vibration work only after the first touch anywhere on the page; until then the warning is only seen.
 
 ## The chaos button
 
@@ -197,19 +200,19 @@ The **Chaos button** design turns a phone into one large chaos button, e.g. for 
 
 Logged in as race control, the race control buttons take the chaos button's place while nothing runs, one below the other. They too wait for the tap that arms the page.
 
-> **Note:** They are locked for the first 3 seconds each time they appear, so that a hasty tap meant for chaos does not hit **Resume**.
+> **Note:** They are locked for the first 3 s each time they appear, so that a hasty tap meant for chaos does not hit **Resume**.
 
 ### When the connection is lost
 
 Without a connection to SlotPilot a press would do nothing, so the chaos button warns, whether a run goes on or not:
 
-- **Red screen:** once the phone has been without a connection for 2 seconds, the whole screen turns red: "No connection – Chaos does not work". The button cannot be pressed then.
-- **Alarm:** an alarm tone sounds and the phone vibrates three long pulses, at once and again every 5 seconds, until the connection is back. It ignores the sound settings: it is a warning.
+- **Red screen:** once the phone has been without a connection for 2 s, the whole screen turns red: "No connection – Chaos does not work". The button cannot be pressed then.
+- **Alarm:** an alarm tone sounds and the phone vibrates three long pulses, at once and again every 5 s, until the connection is back. It ignores the sound settings: it is a warning.
 - **Back again:** a short rising tone and a short vibration, and the red screen goes.
 
 A short gap, e.g. the moment a phone takes to reconnect after a login, raises no alarm.
 
-> **Note:** Tone and vibration need the tap that armed the page, as browsers allow them only after a touch; after a reload, tap again. iPhones cannot vibrate from a web page: there the tone and the red screen warn. A locked phone, or the page in the background, cannot warn at all; that is why the chaos button keeps the screen on. Keep the phone's sound up.
+> **Note:** Tone and vibration need the tap that armed the page, as browsers allow them only after a touch; after a reload, tap again. Some phones cannot vibrate from a web page: there the tone and the red screen warn. A locked phone, or the page in the background, cannot warn at all; that is why the chaos button keeps the screen on. Keep the phone's sound up.
 
 ## Running the race from a display
 
@@ -225,9 +228,15 @@ While a run waits to be recovered after a crash, the view links to the **Race** 
 
 ## Start lights on the displays
 
-When the start lights count down, every race view shows them big over the whole screen, and the green after the start too. During a pause they show small and yellow at the top. They show the light of the start mode: Formula 1 lights, a traffic light, a drag tree, one lamp for a start by race control, and **Ready** before a Le Mans start (see [On the screens](start-lights.md#on-the-screens)). Every display with sound plays their beeps and the loud horn of a Le Mans start (**Start light tones**); in a pursuit race also a beep at 3, 2 and 1 seconds before each shown lane's own green and the start beep at its green.
+When the start lights count down, every race view shows them big over the whole screen, then the green; during a pause they show small and yellow at the top. They show the light of the start mode: Formula 1 lights, a traffic light, a drag tree, one lamp for a start by race control, and **Ready** before a Le Mans start (see [On the screens](start-lights.md#on-the-screens)).
 
-A lane whose driver made a false start is marked red with **False start**, in the place where the view marks a driver at the finish (see [False starts](start-lights.md#false-starts)). In the same place each driver's reaction time shows for 5 seconds after their first pass from the green, e.g. **Reaction 0.412**; the fastest says **Best start**, highlighted in the colour of the fastest lap (see [Reaction times](start-lights.md#reaction-times)). In a [pursuit race](race-formats.md#racing-it) a lane still waiting for its own green counts down there, e.g. **Start in 3.2**, standing still during a pause.
+Displays with sound play the **Start light tones**: the beeps, the loud horn of a Le Mans start and, in a pursuit race, a beep at 3, 2 and 1 s before each shown lane's own green and the start beep at it.
+
+Where a view marks a driver at the finish, it also shows:
+
+- "False start" in red for a lane whose driver made one (see [False starts](start-lights.md#false-starts));
+- each driver's reaction time for 5 s after their first pass from the green, e.g. "Reaction 0.412"; the fastest says "Best start", in the colour of the fastest lap (see [Reaction times](start-lights.md#reaction-times));
+- in a [pursuit race](race-formats.md#racing-it), the countdown of a lane still waiting for its own green, e.g. "Start in 3.2", standing still during a pause.
 
 **Start lights on the display** off hides only the lights: the tones and the false start marks still show, and the phone and the chaos button still follow the countdown.
 
@@ -265,7 +274,7 @@ Once a race, a mini race, a qualifying or a race in heats is over, every race vi
 
 ![The winner screen of a race with three drivers: the winner on the highest step of the podium between second and third, below it the fastest lap and the new track record.](../images/race-control/race-views-winner.png)
 
-Confetti falls for 15 seconds (not on devices set to reduce motion) and a fanfare plays, or the winner's own melody. The drivers of the display's own lanes are tinted. Practice has no winner screen.
+Confetti falls for 15 s (not on devices set to reduce motion) and a fanfare plays, or the winner's own melody. The drivers of the display's own lanes are tinted. Practice has no winner screen.
 
 Other screens in the same place:
 

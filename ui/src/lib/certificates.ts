@@ -336,7 +336,7 @@ export function subtitleOf(result: RaceResult, event: string, t: Translate): str
   return title === event ? '' : title;
 }
 
-/** Place and date in one line, e.g. "Home track, 11 December 2026";
+/** Place and date in one line, e.g. "Home track, December 11, 2026";
  * either may be empty. */
 export function placeAndDate(texts: CertificateTexts, t: Translate): string {
   if (texts.location === '') return texts.date;
