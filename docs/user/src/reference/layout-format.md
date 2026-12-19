@@ -119,6 +119,8 @@ Blocks may overlap: a later block is drawn over an earlier one.
 
 The type of a block is either one that comes with SlotPilot, a name of `a-z 0-9 -` starting with a letter (such as `clock`, `standings`, `lane-cards`), or one of a plugin, the plugin's id, a dot and the block's name (such as `3d-board.wind`). A block SlotPilot does not know, for example one of a plugin that is not installed or switched off, leaves its cells empty; that is no error, and the layout loads.
 
+The blocks that come with SlotPilot, and the settings each takes, are listed in [Own race views](../race-control/own-layouts.md#the-blocks).
+
 `settings` holds up to 32 settings. Each key is a lowercase letter and up to 31 of `a-z 0-9 _`; each value is a text of up to 500 characters, a number, or `true` or `false`. Which settings a block takes depends on the block: one it does not know is passed over, and a value it cannot use gets its default.
 
 ## Checks

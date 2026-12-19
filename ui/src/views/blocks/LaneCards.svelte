@@ -1,7 +1,9 @@
 <script lang="ts">
   // The cards of the TV big screen: one large card per lane, in lane order,
   // filling the room the view leaves them. The cards scale with their own
-  // size, so that 1 to 16 lanes fit.
+  // size, so that 1 to 16 lanes fit. As the block `lane-cards`, its
+  // settings may leave out parts of a card (`parts`); the TV big screen
+  // shows them all.
   import { isRace } from '../../lib/protocol';
   import ConsumptionLine from '../../ConsumptionLine.svelte';
   import FuelBar from '../../FuelBar.svelte';
@@ -21,9 +23,18 @@
   import LaneStartMark from '../LaneStartMark.svelte';
   import { raceMark } from '../../lib/knockout';
   import { laneStart } from '../../lib/startLights';
+  import { allCardParts, type LaneCardParts } from '../../lib/blocks/laneCards';
 
-  let { snapshot, lanes, speed, t }: Pick<ViewProps, 'snapshot' | 'lanes' | 'speed' | 't'> =
-    $props();
+  let {
+    snapshot,
+    lanes,
+    speed,
+    t,
+    parts = allCardParts,
+  }: Pick<ViewProps, 'snapshot' | 'lanes' | 'speed' | 't'> & {
+    /** The parts of a card shown; all unless given. */
+    parts?: Readonly<LaneCardParts>;
+  } = $props();
 
   const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
   const row = (lane: number) => rows.find((entry) => entry.lane === lane);
@@ -33,7 +44,7 @@
       : null,
   );
   const columns = $derived(gridColumns(lanes.length));
-  const pictured = $derived(hasBothPictures(snapshot.track.lanes, lanes));
+  const pictured = $derived(parts.pictures && hasBothPictures(snapshot.track.lanes, lanes));
   const hold = $derived(anyLastName(snapshot, lanes));
   const ranked = $derived(snapshot.state !== 'setup');
 </script>
@@ -53,7 +64,7 @@
           </div>{/if}
         <div class="top">
           <div class="who">
-            {#if info.driver?.photo || info.car?.photo}
+            {#if parts.pictures && (info.driver?.photo || info.car?.photo)}
               <div class="pictures">
                 {#if info.driver?.photo}
                   <img class="photo" src={info.driver.photo} alt="" />
@@ -97,49 +108,51 @@
           </div>
         </div>
 
-        <div class="tiles">
-          <div class="tile">
-            <div class="label">{t('view.best_lap')}</div>
-            <div
-              class="value mono"
-              class:fastest={entry?.fastest}
-              class:personal={entry && !entry.fastest && entry.best_lap_ms !== null}
-            >
-              {formatLapTime(entry?.best_lap_ms ?? null)}
+        {#if parts.tiles}
+          <div class="tiles">
+            <div class="tile">
+              <div class="label">{t('view.best_lap')}</div>
+              <div
+                class="value mono"
+                class:fastest={entry?.fastest}
+                class:personal={entry && !entry.fastest && entry.best_lap_ms !== null}
+              >
+                {formatLapTime(entry?.best_lap_ms ?? null)}
+              </div>
+              {#if speeds}
+                <div class="speed mono">{formatSpeed(speeds.best)} {t('view.kmh')}</div>
+              {/if}
             </div>
-            {#if speeds}
-              <div class="speed mono">{formatSpeed(speeds.best)} {t('view.kmh')}</div>
-            {/if}
-          </div>
-          <div class="tile">
-            <div class="label">{t(entry?.consistency ? 'view.spread' : 'view.gap')}</div>
-            <div class="value mono">{(entry && raceGapText(snapshot.kind, entry, t)) || '–'}</div>
-            {#if entry?.consistency && entry.consistency.last_off_mean_ms !== null}
-              <div class="speed mono">
-                {t('view.last_off_mean', {
-                  time: offMeanText(entry.consistency.last_off_mean_ms),
-                })}
-              </div>
-            {/if}
-            {#if entry && entry.penalty_ms > 0}
-              <div class="penalty">
-                {t('standing.penalty', { time: formatLapTime(entry.penalty_ms) })}
-              </div>
-            {/if}
-            {#if entry}
-              {#each penaltyBadges(entry, t) as badge (badge)}
-                <div class="penalty">{badge}</div>
-              {/each}
-              {#if pitBadge(entry, t)}
-                <div class="pits">{pitBadge(entry, t)}</div>
+            <div class="tile">
+              <div class="label">{t(entry?.consistency ? 'view.spread' : 'view.gap')}</div>
+              <div class="value mono">{(entry && raceGapText(snapshot.kind, entry, t)) || '–'}</div>
+              {#if entry?.consistency && entry.consistency.last_off_mean_ms !== null}
+                <div class="speed mono">
+                  {t('view.last_off_mean', {
+                    time: offMeanText(entry.consistency.last_off_mean_ms),
+                  })}
+                </div>
               {/if}
-              {#if changeBadge(entry, t)}
-                <div class="pits">{changeBadge(entry, t)}</div>
+              {#if entry && entry.penalty_ms > 0}
+                <div class="penalty">
+                  {t('standing.penalty', { time: formatLapTime(entry.penalty_ms) })}
+                </div>
               {/if}
-            {/if}
+              {#if entry}
+                {#each penaltyBadges(entry, t) as badge (badge)}
+                  <div class="penalty">{badge}</div>
+                {/each}
+                {#if pitBadge(entry, t)}
+                  <div class="pits">{pitBadge(entry, t)}</div>
+                {/if}
+                {#if changeBadge(entry, t)}
+                  <div class="pits">{changeBadge(entry, t)}</div>
+                {/if}
+              {/if}
+            </div>
           </div>
-        </div>
-        {#if entry?.fuel}
+        {/if}
+        {#if parts.gauges && entry?.fuel}
           <div class="fuel"><FuelBar fuel={entry.fuel} {t} label /></div>
           {#if entry.fuel.consumption}
             <div class="fuel-use">
@@ -147,7 +160,7 @@
             </div>
           {/if}
         {/if}
-        {#if entry?.tires}
+        {#if parts.gauges && entry?.tires}
           <div class="fuel">
             <TireBar tires={entry.tires} rules={snapshot.tires} {t} label />
           </div>

@@ -190,7 +190,7 @@ Left open until views of packages come, as no built-in view needs it and it woul
 
 ## Blocks
 
-A block is a small view in one field of a layout: a clock, the standings, the lane cards, an image. A layout places blocks on a grid; each block is a module like a view and gets the view's interface with what belongs to its field. What is there so far is the contract, the context per block, the directory, the format of a layout in the UI ([below](#the-layout-format-in-the-ui)) and the drawing of a layout ([Drawing a layout](#drawing-a-layout)); no view is a layout yet.
+A block is a small view in one field of a layout: a clock, the standings, the lane cards, an image. A layout places blocks on a grid; each block is a module like a view and gets the view's interface with what belongs to its field. What is there so far is the contract, the context per block, the directory, the format of a layout in the UI ([below](#the-layout-format-in-the-ui)), the drawing of a layout ([Drawing a layout](#drawing-a-layout)) and the blocks built in ([The blocks of the race](#the-blocks-of-the-race)); the TV big screen is the first view made of blocks.
 
 ### The block interface
 
@@ -232,7 +232,7 @@ The types have two forms that never meet, since only a plugin's has a dot:
 | built in | `a-z 0-9 -`, starting with a letter, at most 40 (`isBuiltinBlockType`) | `clock`, `lane-cards` |
 | of a plugin | `<package-id>.<name>`: the package's id as a package's id is (`isValidId`, so it may start with a digit), a dot, and a name of `a-z 0-9 -` that may start with a digit, at most 40 (`pluginBlockType`) | `club.wind`, `3d-board.wind` |
 
-`isBlockType` holds for both forms; whether there is such a block is `blockEntry`'s question. The blocks built in so far are the three parts of the TV big screen, `header`, `lane-cards` and `footer` ([below](#the-tv-big-screen-made-of-blocks)), in the group `race`, without settings; only the cards show lanes. Their modules are in `ui/src/views/builtinBlocks.ts` ([Drawing a layout](#drawing-a-layout)); a test holds the two lists to the same types.
+`isBlockType` holds for both forms; whether there is such a block is `blockEntry`'s question. The blocks built in so far are the three parts of the TV big screen, `header`, `lane-cards` and `footer` ([below](#the-tv-big-screen-made-of-blocks)), and the blocks of the race, `clock`, `laps`, `standings`, `start-lights`, `status` and `logo` ([The blocks of the race](#the-blocks-of-the-race)). Their modules are in `ui/src/views/builtinBlocks.ts` ([Drawing a layout](#drawing-a-layout)); a test holds the two lists to the same types, and another the starter layout to blocks there are.
 
 The service checks the same forms in a layout package (`layout_file::is_block_type`, [extensions.md](extensions.md#layouts)); a test there reads `BUILTIN_BLOCK_TYPE` and `PLUGIN_BLOCK_NAME` from this file, so the two stay in step.
 
@@ -279,7 +279,26 @@ A **stack** is the view's old root, an element of the class `root` names, whose 
 
 Each field is a `ui/src/views/BlockHost.svelte`, which makes the block's `BlockContext` (its area, the unit, its entry's description of settings and its settings in the layout) and mounts the module through `BlockHosting` (`hosting.ts`), as `ViewHost` mounts a view through `ViewHosting`: another block in the same field unmounts the one before, leaving the field unmounts it, and what `mount` or `unmount` throws goes to the console (“A block failed to mount”) and empties the field. A block that failed is not tried again until another is to be shown; the other blocks and the frame go on.
 
-The blocks built in are modules made by `ui/src/views/builtinBlocks.ts` with `svelteView` and `getters` (`mounting.ts`), as the views built in are, over the block's interface: `header` (`TvHeader`: snapshot, track logo, `t`), `lane-cards` (`LaneCards`: snapshot, lanes, speed, `t`) and `footer` (`TvFooter`: snapshot, log, `t`), the props each had as a child of the TV big screen. `builtinBlock(type)` gives a module, `null` for a type there is none of.
+The blocks built in are modules made by `ui/src/views/builtinBlocks.ts` with `svelteView` and `getters` (`mounting.ts`), as the views built in are, over the block's interface: `header` (`TvHeader`: snapshot, track logo, `t`), `lane-cards` (`LaneCards`: snapshot, lanes, speed, `t`, and the parts of a card its settings show) and `footer` (`TvFooter`: snapshot, log, `t`), the props each had as a child of the TV big screen, and the blocks of the race with their props ([below](#the-blocks-of-the-race)). `builtinBlock(type)` gives a module, `null` for a type there is none of.
+
+## The blocks of the race
+
+The blocks a layout of one's own is made of first, built in, in `ui/src/views/blocks/` (the components) and `ui/src/lib/blocks/` (their logic and settings, tested with Vitest). Each reuses the pieces the views built in show the same thing with, so the same thing looks the same on every display:
+
+| Block | Group | Shows | Lanes | Settings (all switches, default) | Props |
+| --- | --- | --- | --- | --- | --- |
+| `clock` | race | the race clock: the time left where the run has a time limit, else the time so far (`raceClock`, `clockText`), the caption of what it counts and a bar of the time done (`clockFace`) | no | `caption` on, `progress` on | snapshot, options, `t` |
+| `laps` | race | the leader's laps, in a race over laps with the laps to drive after them, or the laps to go (`lapCount`) | no | `caption` on, `to_go` off | snapshot, options, `t` |
+| `standings` | race | the standings as a list, leader first, of the lanes shown (`viewRows`): place, the lane's colour, the driver (`DriverName`, one line) and the columns switched on, with a heading; best laps in the colours of the lane cards, the gap (or the spread of a consistency race, `raceGapText`) only in a race, the finish and the marks of a knock-out race (`FinishMark`) in the gap's place | yes | `laps`, `last`, `best`, `gap`, all on | snapshot, lanes, options, `t` |
+| `lane-cards` | race | the cards of the TV big screen (`LaneCards`), one per lane shown | yes | `pictures` (photo and car), `tiles` (best lap and gap with penalties and pit stops), `gauges` (tank and tires), all on | snapshot, lanes, speed, `t`, `parts` |
+| `start-lights` | race | the start lights of the start mode (`StartLightsPanel` in the size `fill`) and below them the start marks of the lanes shown (`LaneStartMark` after the lane's name in its colour; `startLightsShown`) | yes | `dark` on (the lamps unlit while nothing is lit), `marks` on | snapshot, lanes, options, `t` |
+| `status` | race | the race's state as the badge of the TV's head (`StateBadge`), with what matters most on top: a chaos switch holding the race, the finish once the first driver of a race has it (a chequered dot), the end (`raceStatus`) | no | none | snapshot, `t` |
+| `logo` | design | the logo of the display's theme (`Logo`) and the track's (`TrackLogo`, when the display shows it) | no | `display` on, `track` on | snapshot, track logo, options |
+
+- **Settings.** The fields are described with SlotPilot's texts in every language as their labels (`messageText`, `switchSetting` in `lib/blocks/settings.ts`), the same form as a package's field, so the layout editor shows them as it shows a plugin's. A block reads them from `options` (`isOn`), so a layout without settings shows a block as the table's defaults say. The TV big screen's layout gives its cards none, so they show every part as before.
+- **Sizes.** The blocks of a single value or a list (`clock`, `laps`, `standings`) are a card in the surface colour (`BlockBox.svelte`, corner and padding in design pixels as the boxes of the timing tower, with the shared look of a caption and a bar of progress). It and the fields of `start-lights`, `status` and `logo` are size containers: the content sizes itself to the field (`cqw`, `cqh`), the standings by their size in `em` (`listSize`, `columnTemplate`), at most 28 design pixels. In a row of `fit_rows` these blocks have no height of their own.
+- **Shared pieces.** `StateBadge.svelte` is the badge of the TV's head, made a component for both (the dot's size its own, `--dot`); `StartLightsPanel.svelte` got the size `fill` and `dark` (`darkLamps` in `lib/startLights.ts`); the views built in look as before.
+- **What is still the frame's.** The start lights over the whole screen stay the frame's and show over a layout too unless the display switches them off; the `logo` shows the display's and the track's logos, not an image of the layout's package.
 
 ## Missing blocks
 

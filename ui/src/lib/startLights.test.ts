@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  darkLamps,
   formatGreenIn,
   isCountingDown,
   lampsShown,
@@ -230,6 +231,29 @@ describe('lampsShown', () => {
     expect(lampsShown(lights({ false_starts: [1] }))).toBeNull();
     expect(lampsShown(lights({ mode: 'traffic_light', false_starts: [0] }))).toBeNull();
     expect(lampsShown(lights({ mode: 'le_mans', false_starts: [0] }))).toBeNull();
+  });
+});
+
+describe('darkLamps', () => {
+  it('has the lamps of each start mode, none lit', () => {
+    expect(darkLamps('f1')).toEqual({ kind: 'f1', pods: ['off', 'off', 'off', 'off', 'off'] });
+    expect(darkLamps('traffic_light')).toEqual({
+      kind: 'traffic_light',
+      red: 'off',
+      yellow: 'off',
+      green: 'off',
+    });
+    for (const mode of ['drag_sportsman', 'drag_pro'] as const) {
+      expect(darkLamps(mode)).toEqual({
+        kind: 'drag_tree',
+        ambers: ['off', 'off', 'off'],
+        green: 'off',
+        red: 'off',
+      });
+    }
+    for (const mode of ['le_mans', 'race_control'] as const) {
+      expect(darkLamps(mode)).toEqual({ kind: 'single', lamp: 'off' });
+    }
   });
 });
 

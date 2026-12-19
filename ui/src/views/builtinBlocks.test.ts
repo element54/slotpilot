@@ -1,13 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { translate, type MessageKey } from '../lib/i18n';
 import type { Snapshot } from '../lib/protocol';
-import { blockEntries } from '../lib/views/blockEntries';
+import { blockEntries, blockEntry } from '../lib/views/blockEntries';
 import { BlockContext } from '../lib/views/blockContext.svelte';
 import type { LogEntry } from '../lib/views/events';
 import { ViewContext, type ViewSources } from '../lib/views/viewContext.svelte';
 import { builtinBlock, builtinBlocks } from './builtinBlocks';
 import type { SvelteMounting } from './mounting';
+import { allCardParts } from '../lib/blocks/laneCards';
+import ClockBlock from './blocks/ClockBlock.svelte';
 import LaneCards from './blocks/LaneCards.svelte';
+import LapsBlock from './blocks/LapsBlock.svelte';
+import LogoBlock from './blocks/LogoBlock.svelte';
+import StandingsBlock from './blocks/StandingsBlock.svelte';
+import StartLightsBlock from './blocks/StartLightsBlock.svelte';
+import StatusBlock from './blocks/StatusBlock.svelte';
 import TvFooter from './blocks/TvFooter.svelte';
 import TvHeader from './blocks/TvHeader.svelte';
 
@@ -27,7 +34,11 @@ function frame() {
 }
 
 /** A block's interface in a layout over `shown`, as the frame makes it. */
-function blockOf(shown: ReturnType<typeof frame>) {
+function blockOf(
+  shown: ReturnType<typeof frame>,
+  type = 'lane-cards',
+  options: () => Readonly<Record<string, unknown>> = () => ({}),
+) {
   const sources: ViewSources = {
     id: () => 'own-layout',
     snapshot: () => shown.snapshot,
@@ -62,8 +73,8 @@ function blockOf(shown: ReturnType<typeof frame>) {
   return new BlockContext(new ViewContext(sources), {
     area: () => ({ width: 640, height: 360 }),
     unit: () => 0.4,
-    settings: () => [],
-    options: () => ({}),
+    settings: () => blockEntry(type)?.settings ?? [],
+    options,
   });
 }
 
@@ -102,7 +113,7 @@ describe('the blocks built in', () => {
     expect(mounted.map((each) => each.component)).toEqual([TvHeader, LaneCards, TvFooter]);
     expect(mounted.map((each) => Object.keys(each.props).sort())).toEqual([
       ['snapshot', 't', 'trackLogo'],
-      ['lanes', 'snapshot', 'speed', 't'],
+      ['lanes', 'parts', 'snapshot', 'speed', 't'],
       ['log', 'snapshot', 't'],
     ]);
   });
@@ -118,6 +129,7 @@ describe('the blocks built in', () => {
     expect(header.trackLogo).toBe('/api/track/logo');
     expect(cards.lanes).toBe(shown.lanes);
     expect(cards.speed).toBe('scale');
+    expect(cards.parts).toEqual(allCardParts);
     expect(footer.log).toBe(shown.log);
 
     shown.snapshot = snapshot(4_000);
@@ -134,5 +146,52 @@ describe('the blocks built in', () => {
     expect(footer.log).toBe(shown.log);
     const t = footer.t as (key: MessageKey) => string;
     expect(t('view.fastest_lap')).toBe(translate('de', 'view.fastest_lap'));
+  });
+});
+
+describe('the blocks of the race', () => {
+  it('gives each its props over the interface', () => {
+    const { svelte, mounted } = fakeSvelte();
+    const modules = builtinBlocks(svelte);
+    const types = ['clock', 'laps', 'standings', 'start-lights', 'status', 'logo'];
+    for (const type of types) modules.get(type)!.mount(target, blockOf(frame(), type));
+    expect(mounted.map((each) => each.component)).toEqual([
+      ClockBlock,
+      LapsBlock,
+      StandingsBlock,
+      StartLightsBlock,
+      StatusBlock,
+      LogoBlock,
+    ]);
+    expect(mounted.map((each) => Object.keys(each.props).sort())).toEqual([
+      ['options', 'snapshot', 't'],
+      ['options', 'snapshot', 't'],
+      ['lanes', 'options', 'snapshot', 't'],
+      ['lanes', 'options', 'snapshot', 't'],
+      ['snapshot', 't'],
+      ['options', 'snapshot', 'trackLogo'],
+    ]);
+  });
+
+  it("hands on the block's own settings, as the layout gives them", () => {
+    const { svelte, mounted } = fakeSvelte();
+    const modules = builtinBlocks(svelte);
+    const given = { caption: false, progress: 'yes' };
+    const shown = frame();
+    modules.get('clock')!.mount(
+      target,
+      blockOf(shown, 'clock', () => given),
+    );
+    modules.get('lane-cards')!.mount(
+      target,
+      blockOf(shown, 'lane-cards', () => ({ tiles: false })),
+    );
+    modules.get('standings')!.mount(target, blockOf(shown, 'standings'));
+    const [clock, cards, standings] = mounted.map((each) => each.props);
+    // Valid values count, others give the default; the rest is the default.
+    expect(clock.options).toEqual({ caption: false, progress: true });
+    expect(cards.parts).toEqual({ pictures: true, tiles: false, gauges: true });
+    expect(standings.options).toEqual({ laps: true, last: true, best: true, gap: true });
+    expect(standings.lanes).toBe(shown.lanes);
   });
 });

@@ -8,10 +8,22 @@
 // the two never meet. See docs/development/views.md, "Blocks".
 
 import type { LucideIcon } from '@lucide/svelte';
+import Activity from '@lucide/svelte/icons/activity';
+import Award from '@lucide/svelte/icons/award';
+import CircleDot from '@lucide/svelte/icons/circle-dot';
 import LayoutGrid from '@lucide/svelte/icons/layout-grid';
+import ListOrdered from '@lucide/svelte/icons/list-ordered';
 import PanelBottom from '@lucide/svelte/icons/panel-bottom';
 import PanelTop from '@lucide/svelte/icons/panel-top';
+import Repeat from '@lucide/svelte/icons/repeat';
+import Timer from '@lucide/svelte/icons/timer';
 import { isValidId } from '../appearance/validate';
+import { clockSettings } from '../blocks/clock';
+import { laneCardsSettings } from '../blocks/laneCards';
+import { lapsSettings } from '../blocks/laps';
+import { logoSettings } from '../blocks/logo';
+import { standingsSettings } from '../blocks/standings';
+import { startLightsSettings } from '../blocks/startLights';
 import type { FormDescription } from '../form/described';
 import type { Label } from '../i18n';
 import type { BlockType } from './blockApi';
@@ -79,8 +91,8 @@ export function isBlockType(type: unknown): type is BlockType {
   return typeof type === 'string' && (isBuiltinBlockType(type) || pluginBlockType(type) !== null);
 }
 
-/** What the blocks built in have in common: no settings yet, no
- * commands. */
+/** What the blocks built in have in common so far: no settings unless
+ * given, no commands. */
 const builtin = { kind: 'builtin', settings: [], commands: 'none' } as const;
 
 /** The blocks built in, in the palette's order. Their modules are in
@@ -105,6 +117,7 @@ const builtinBlockEntries: readonly BlockEntry[] = [
     },
     group: 'race',
     icon: LayoutGrid,
+    settings: laneCardsSettings,
     size: { min: [3, 3], preferred: [12, 10] },
     lanes: true,
   },
@@ -115,6 +128,71 @@ const builtinBlockEntries: readonly BlockEntry[] = [
     group: 'race',
     icon: PanelBottom,
     size: { min: [6, 1], preferred: [12, 1] },
+    lanes: false,
+  },
+  // The blocks of the race.
+  {
+    ...builtin,
+    type: 'clock',
+    names: { title: { key: 'blocks.clock.title' }, note: { key: 'blocks.clock.note' } },
+    group: 'race',
+    icon: Timer,
+    settings: clockSettings,
+    size: { min: [2, 1], preferred: [4, 2] },
+    lanes: false,
+  },
+  {
+    ...builtin,
+    type: 'laps',
+    names: { title: { key: 'blocks.laps.title' }, note: { key: 'blocks.laps.note' } },
+    group: 'race',
+    icon: Repeat,
+    settings: lapsSettings,
+    size: { min: [2, 1], preferred: [3, 2] },
+    lanes: false,
+  },
+  {
+    ...builtin,
+    type: 'standings',
+    names: { title: { key: 'blocks.standings.title' }, note: { key: 'blocks.standings.note' } },
+    group: 'race',
+    icon: ListOrdered,
+    settings: standingsSettings,
+    size: { min: [3, 2], preferred: [4, 8] },
+    lanes: true,
+  },
+  {
+    ...builtin,
+    type: 'start-lights',
+    names: {
+      title: { key: 'blocks.start_lights.title' },
+      note: { key: 'blocks.start_lights.note' },
+    },
+    group: 'race',
+    icon: CircleDot,
+    settings: startLightsSettings,
+    size: { min: [2, 2], preferred: [4, 4] },
+    lanes: true,
+  },
+  {
+    ...builtin,
+    type: 'status',
+    names: { title: { key: 'blocks.status.title' }, note: { key: 'blocks.status.note' } },
+    group: 'race',
+    icon: Activity,
+    size: { min: [2, 1], preferred: [3, 1] },
+    lanes: false,
+  },
+  // The logo, for the starter layout here; the other blocks of design
+  // follow.
+  {
+    ...builtin,
+    type: 'logo',
+    names: { title: { key: 'blocks.logo.title' }, note: { key: 'blocks.logo.note' } },
+    group: 'design',
+    icon: Award,
+    settings: logoSettings,
+    size: { min: [2, 1], preferred: [3, 2] },
     lanes: false,
   },
 ];

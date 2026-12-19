@@ -877,6 +877,7 @@ It drives `ui/src/StartLightsPanel.svelte` in race control and the race views, w
 - `lampsShown` is `null` when nothing is lit and nothing counts down, as for 3 s after a start called off with only `false_starts` left (on a drag tree its red still shows): then the page shows no panel at all, only the lanes' start marks.
 - Its `aria-label` names what the light of the mode shows (`lightsLabel`), not only the reds.
 - In every live race view it is big over the whole screen while counting down and green, small at the top while yellow (`lightsSize` in `ui/src/lib/startLights.ts`), each light as large as the screen's height allows.
+- The block `start-lights` of a layout shows it in its field (size `fill`, as large as the field allows by the same measures), and, if set so, with the lamps of the start mode unlit while nothing is lit (`dark`, `darkLamps`); see [views.md](views.md#the-blocks-of-the-race).
 - It shows unless the link says `start_lights=off` (preset field `start_lights`, `ViewSettings.startLights`, a checkbox in the view chooser).
   - That hides only the panel: tones, the lanes' start marks, the phone's buttons and the chaos button still follow the countdown.
 - The race views mark the lanes in `false_starts` red with their start mark (`laneStart`, `LaneStartMark.svelte`; see [Lane start mark](ui.md#lane-start-mark)).

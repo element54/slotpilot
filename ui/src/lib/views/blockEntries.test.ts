@@ -8,6 +8,8 @@ import {
   isBuiltinBlockType,
   pluginBlockType,
 } from './blockEntries';
+import { presentVariants, starterLayout } from '../blockLayouts/format';
+import { languages } from '../i18n';
 import { settingsFit } from './directory';
 
 describe('the types of blocks', () => {
@@ -87,6 +89,42 @@ describe('the directory of the blocks', () => {
     }
     // Only the cards show lanes.
     expect(tvParts.filter((type) => blockEntry(type)?.lanes)).toEqual(['lane-cards']);
+  });
+
+  it('has the blocks of the race, those with lanes following the display', () => {
+    const race = ['clock', 'laps', 'standings', 'lane-cards', 'start-lights', 'status'];
+    for (const type of race) {
+      const entry = blockEntry(type);
+      expect(entry?.kind, type).toBe('builtin');
+      expect(entry?.group, type).toBe('race');
+      expect(entry?.commands, type).toBe('none');
+    }
+    expect(race.filter((type) => blockEntry(type)?.lanes)).toEqual([
+      'standings',
+      'lane-cards',
+      'start-lights',
+    ]);
+    expect(blockEntry('logo')?.group).toBe('design');
+  });
+
+  it('has every block the starter layout names', () => {
+    const named = new Set(
+      presentVariants(starterLayout()).flatMap(({ variant }) =>
+        variant.blocks.map((block) => block.block),
+      ),
+    );
+    for (const type of named) expect(blockEntry(type), type).not.toBeNull();
+  });
+
+  it('labels the settings of the blocks built in in every language, all switches', () => {
+    for (const entry of blockEntries().filter((each) => each.kind === 'builtin')) {
+      for (const field of entry.settings) {
+        expect(field.type, `${entry.type}.${field.key}`).toBe('switch');
+        expect(Object.keys(field.label as object).sort(), entry.type).toEqual(
+          [...languages].sort(),
+        );
+      }
+    }
   });
 
   it('gives every block settings a layout can hold and a size that fits', () => {

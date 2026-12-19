@@ -11,8 +11,15 @@ import type { LogEntry } from '../lib/views/events';
 import type { BlockModuleOf } from '../lib/blockLayouts/hosting';
 import type { BlockType } from '../lib/views/blockApi';
 import type { BuiltinBlockApi } from '../lib/views/viewContext.svelte';
+import { laneCardParts } from '../lib/blocks/laneCards';
 import { getters, svelteView, type SvelteMounting } from './mounting';
+import ClockBlock from './blocks/ClockBlock.svelte';
 import LaneCards from './blocks/LaneCards.svelte';
+import LapsBlock from './blocks/LapsBlock.svelte';
+import LogoBlock from './blocks/LogoBlock.svelte';
+import StandingsBlock from './blocks/StandingsBlock.svelte';
+import StartLightsBlock from './blocks/StartLightsBlock.svelte';
+import StatusBlock from './blocks/StatusBlock.svelte';
 import TvFooter from './blocks/TvFooter.svelte';
 import TvHeader from './blocks/TvHeader.svelte';
 
@@ -40,6 +47,8 @@ export function builtinBlocks(svelte?: SvelteMounting): ReadonlyMap<BlockType, B
           lanes: () => block.lanes.shown as number[],
           speed: () => block.speed,
           t: () => block.t,
+          // Its settings: the parts of a card, all of them by default.
+          parts: () => laneCardParts(block.options),
         }),
       svelte,
     ),
@@ -50,6 +59,69 @@ export function builtinBlocks(svelte?: SvelteMounting): ReadonlyMap<BlockType, B
           snapshot: () => block.snapshot,
           log: () => block.log as LogEntry[],
           t: () => block.t,
+        }),
+      svelte,
+    ),
+    // The blocks of the race, each with its own settings as the block's
+    // interface gives them.
+    clock: svelteView(
+      ClockBlock,
+      (block: BuiltinBlockApi) =>
+        getters({
+          snapshot: () => block.snapshot,
+          options: () => block.options,
+          t: () => block.t,
+        }),
+      svelte,
+    ),
+    laps: svelteView(
+      LapsBlock,
+      (block: BuiltinBlockApi) =>
+        getters({
+          snapshot: () => block.snapshot,
+          options: () => block.options,
+          t: () => block.t,
+        }),
+      svelte,
+    ),
+    standings: svelteView(
+      StandingsBlock,
+      (block: BuiltinBlockApi) =>
+        getters({
+          snapshot: () => block.snapshot,
+          lanes: () => block.lanes.shown as number[],
+          options: () => block.options,
+          t: () => block.t,
+        }),
+      svelte,
+    ),
+    'start-lights': svelteView(
+      StartLightsBlock,
+      (block: BuiltinBlockApi) =>
+        getters({
+          snapshot: () => block.snapshot,
+          lanes: () => block.lanes.shown as number[],
+          options: () => block.options,
+          t: () => block.t,
+        }),
+      svelte,
+    ),
+    status: svelteView(
+      StatusBlock,
+      (block: BuiltinBlockApi) =>
+        getters({
+          snapshot: () => block.snapshot,
+          t: () => block.t,
+        }),
+      svelte,
+    ),
+    logo: svelteView(
+      LogoBlock,
+      (block: BuiltinBlockApi) =>
+        getters({
+          snapshot: () => block.snapshot,
+          trackLogo: () => block.look.trackLogo,
+          options: () => block.options,
         }),
       svelte,
     ),

@@ -100,6 +100,30 @@ export function lampsShown(lights: StartLights): LampsShown | null {
   }
 }
 
+/** The lamps of the start mode `mode` with none lit, for a screen that
+ * shows the lights while they are dark too (the block `start-lights`):
+ * Formula 1's five pods, a traffic light, a drag tree, or the one lamp of
+ * a start by race control and of a Le Mans start. */
+export function darkLamps(mode: StartLights['mode']): LampsShown {
+  switch (mode) {
+    case 'f1':
+      return { kind: 'f1', pods: Array.from({ length: PODS }, (): Lamp => 'off') };
+    case 'traffic_light':
+      return { kind: 'traffic_light', red: 'off', yellow: 'off', green: 'off' };
+    case 'drag_sportsman':
+    case 'drag_pro':
+      return {
+        kind: 'drag_tree',
+        ambers: Array.from({ length: AMBERS }, (): Lamp => 'off'),
+        green: 'off',
+        red: 'off',
+      };
+    case 'le_mans':
+    case 'race_control':
+      return { kind: 'single', lamp: 'off' };
+  }
+}
+
 /** The text that names what the lights show, for screen readers. */
 export function lightsLabel(lights: StartLights): { key: MessageKey; params?: Params } {
   const drag = lights.mode === 'drag_sportsman' || lights.mode === 'drag_pro';

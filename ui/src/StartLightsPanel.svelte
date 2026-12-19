@@ -5,22 +5,28 @@
   // ("Ready" while the drivers get ready). All show green for a moment
   // after the start and flash yellow during a pause. What is lit comes
   // from `lampsShown`; the page shows the panel only when it is not null.
+  // The block `start-lights` shows it in its field (`fill`, sized to the
+  // nearest container), also while dark if set so (`dark`).
   import type { MessageKey, Params } from './lib/i18n';
   import type { StartLights } from './lib/protocol';
-  import { lampsShown, lightsLabel } from './lib/startLights';
+  import { darkLamps, lampsShown, lightsLabel } from './lib/startLights';
 
   let {
     lights,
     t,
     size = 'compact',
+    dark = false,
   }: {
     lights: StartLights;
     t: (key: MessageKey, params?: Params) => string;
-    /** `large` for a big screen, `compact` beside other content. */
-    size?: 'large' | 'compact';
+    /** `large` for a big screen, `compact` beside other content, `fill`
+     * as big as fits the nearest size container. */
+    size?: 'large' | 'compact' | 'fill';
+    /** The lamps of the start mode stay, unlit, while nothing is lit. */
+    dark?: boolean;
   } = $props();
 
-  const shown = $derived(lampsShown(lights));
+  const shown = $derived(lampsShown(lights) ?? (dark ? darkLamps(lights.mode) : null));
   const label = $derived.by(() => {
     const { key, params } = lightsLabel(lights);
     return t(key, params);
@@ -95,6 +101,27 @@
 
   .lights.large.ready {
     --lamp: min(11vw, 20vh);
+  }
+
+  /* Fill: as large, by the same measures, in the container around it. */
+  .lights.fill {
+    --lamp: min(10cqw, 28cqh);
+  }
+
+  .lights.fill.traffic_light {
+    --lamp: min(45cqw, 20cqh);
+  }
+
+  .lights.fill.drag_tree {
+    --lamp: min(45cqw, 13cqh);
+  }
+
+  .lights.fill.single {
+    --lamp: min(45cqw, 45cqh);
+  }
+
+  .lights.fill.ready {
+    --lamp: min(20cqw, 50cqh);
   }
 
   .pod {

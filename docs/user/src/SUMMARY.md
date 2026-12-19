@@ -25,6 +25,7 @@
 - [Results and analysis](race-control/results-and-analysis.md)
 - [Records, statistics and certificates](race-control/records-statistics-certificates.md)
 - [Race views and presets](race-control/race-views.md)
+  - [Own race views](race-control/own-layouts.md)
   - [Announcements and tones](race-control/announcements.md)
   - [Slide show](race-control/slide-show.md)
 

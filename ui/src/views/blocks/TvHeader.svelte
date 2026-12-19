@@ -8,6 +8,8 @@
   import type { ViewProps } from '../../lib/views/props';
   import { sessionTitle } from '../../lib/session';
   import { clockText, raceClock } from '../../lib/views/clock';
+  import { stateTone } from '../../lib/blocks/status';
+  import StateBadge from '../StateBadge.svelte';
 
   let { snapshot, trackLogo = null, t }: Pick<ViewProps, 'snapshot' | 'trackLogo' | 't'> = $props();
 
@@ -24,28 +26,9 @@
   </div>
   <div class="title">
     <WeatherBanner weather={snapshot.weather} {t} />
-    <div
-      class="state-badge"
-      class:running={snapshot.state === 'running'}
-      class:paused={snapshot.state === 'paused'}
-    >
-      <span class="dot"></span>{t(`status.${snapshot.state}`)}
-    </div>
+    <StateBadge text={t(`status.${snapshot.state}`)} tone={stateTone(snapshot.state)} />
     <div class="clock mono">
       {clockText(clock)}
     </div>
   </div>
 </header>
-
-<style>
-  .dot {
-    width: calc(12 * var(--v));
-    height: calc(12 * var(--v));
-    border-radius: 50%;
-    background: currentColor;
-  }
-
-  .running .dot {
-    background: var(--running-dot);
-  }
-</style>

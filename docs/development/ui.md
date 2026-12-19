@@ -933,6 +933,7 @@ Shared UI pieces have one look each:
 - **Downloads:** `downloadText` or `downloadUrl` in `ui/src/lib/transfer.ts`.
 - **Folding sections:** a section that opens and closes is `details.fold` (`app.css`, the side menu's turning arrow), and where its head holds buttons a toggle button `button.fold-toggle` with `aria-expanded` (the sound groups).
 - **Status dot:** a device's dot is `ui/src/StatusDot.svelte` (`role="img"` named by the state in words, also its tooltip).
+- **State badge:** the race's state as a pill with a dot is `ui/src/views/StateBadge.svelte` (`.state-badge` in `app.css`, green running, yellow paused, a chequered dot at the finish), in the head of the TV big screen and as the block `status` ([views.md](views.md#the-blocks-of-the-race)).
 
 ### Formatting
 
