@@ -19,6 +19,7 @@ use slotpilot_store::certificates::CertificateChoice;
 use slotpilot_store::{
     Appearance, CertificateDesign, CommandAction, Database, ExtensionKind, FalseStart, LightType,
     ProfileDir, RaceProfile, RaceResult, Role, StartLight, StartMode, TrackProfile,
+    pending_migrations, write_update_backup,
 };
 
 const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/a9736f8");
@@ -236,6 +237,31 @@ fn the_database_of_the_installed_version_migrates_and_reads() {
     // And opens again as it is now.
     let db = Database::open(&path).unwrap();
     assert_eq!(db.drivers().unwrap().len(), 2);
+}
+
+/// Before the new version brings the installed version's database up to
+/// date, it backs it up as it is.
+#[test]
+fn the_database_of_the_installed_version_is_backed_up_before_it_migrates() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("slotpilot.db");
+    fs::copy(Path::new(DATA).join("slotpilot.db"), &path).unwrap();
+    let before = fs::read(&path).unwrap();
+    let pending = pending_migrations(&path)
+        .unwrap()
+        .expect("migrations pending");
+    assert!(pending.from > 0 && pending.from < pending.to);
+    let written =
+        write_update_backup(folder.path(), "9.9.9", std::time::SystemTime::now()).unwrap();
+    assert_eq!(written.folder, folder.path().join("backups"));
+    assert!(written.folder.join(&written.name).is_file());
+    assert_eq!(
+        fs::read(&path).unwrap(),
+        before,
+        "the database is as it was"
+    );
+    drop(Database::open(&path).unwrap());
+    assert_eq!(pending_migrations(&path).unwrap(), None);
 }
 
 /// The design of the certificates printed last, as the installed version

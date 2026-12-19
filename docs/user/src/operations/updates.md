@@ -2,7 +2,7 @@
 
 This page shows how to update SlotPilot to a new version and what happens to your data on the way.
 
-In short: make a backup, install the new version as you installed the old one, and restart SlotPilot between races.
+In short: make a backup, install the new version as you installed the old one, and restart SlotPilot between races. Before the new version changes the database, it backs up everything by itself.
 
 New versions are on the [releases](https://github.com/element54/slotpilot/releases) page. Download the same kind of file you installed from. On macOS you build the new version yourself.
 
@@ -11,7 +11,7 @@ New versions are on the [releases](https://github.com/element54/slotpilot/releas
 1. **Pick a moment between races.** No package ends a race under way, but the new version only starts with the next start of the service.
 2. **Make a backup.** On **Admin** → **Tools** → **Backup**, click **Back up now** on the **Automatic backups** tab, or **Download backup** on the **Back up** tab. See [Backup and restore](backup-and-restore.md).
 
-> **Note:** SlotPilot does not back up by itself before an update. Make one, so your data is safe if something goes wrong on the way.
+> **Note:** SlotPilot also backs up by itself when the new version first starts, before it changes the database (see [The backup before an update](#the-backup-before-an-update)). A backup of your own, made before you install, also keeps what an update cannot: for instance if the computer fails on the way.
 
 ## Updating
 
@@ -73,7 +73,7 @@ If **Start at login** is on, delete the old folder before you start the new one:
 
 You don't need to do anything for your data. When the new version starts, it takes over what the old one left:
 
-- **The database** (users, drivers, cars, teams, results, settings) is brought up to the new version at the first start, in one step. If that fails, the database stays as it was.
+- **The database** (users, drivers, cars, teams, results, settings) is brought up to the new version at the first start, in one step, after a backup of everything (see [The backup before an update](#the-backup-before-an-update)). If that fails, the database stays as it was.
 - **Track and race profiles**, photos, melodies and voices are read as they are.
 - **Settings** made in the browser stay. A setting that is new in this version starts with its default.
 - **The tray's choices** (log files, start at login) stay.
@@ -81,6 +81,35 @@ You don't need to do anything for your data. When the new version starts, it tak
 - **The system service's settings** in `/etc/default/slotpilot` stay. Overrides made with `systemctl edit slotpilot` stay too.
 
 > **Note:** If both you and the new version changed `/etc/default/slotpilot`, `apt` asks which to keep. On Arch Linux the new one is saved beside it as `/etc/default/slotpilot.pacnew`.
+
+## The backup before an update
+
+When the new version starts for the first time and its database needs changes, it first backs up everything, as an automatic backup would: the database as the old version left it, the track and race profiles, photos, melodies and extensions, and the speech voices if the automatic backups hold them (see [Automatic backups](backup-and-restore.md#automatic-backups)). Only then does it change the database.
+
+- **Where**: into the folder of the automatic backups, by default `backups` in the data folder, named `slotpilot-before-update-<time>.zip` (the time in UTC).
+- **When**: only if the update changes the database. A new installation and an update that leaves the database as it is make none.
+- **How many**: the newest 3 stay; older ones are deleted. This does not depend on **Automatic backups to keep**, and automatic backups never delete them.
+- **Restoring**: the list **Backups** on the **Restore** tab shows them with the kind **Before an update**, to download or restore (see [Restoring a backup](backup-and-restore.md#restoring-a-backup)).
+
+### If the backup fails
+
+If the backup cannot be written, for example because the USB stick or network drive set as the folder is not there or the disk is full, the service does not start, and the database stays as it was. The log says why ("cannot back up before the database is brought up to date …"); the tray shows the message too, and the system service writes it to its journal (`journalctl -u slotpilot`).
+
+Fix the cause, for example plug in the stick, and start SlotPilot again. If that is not possible, start it once with the option `--skip-update-backup`: it then changes the database without the backup.
+
+- **With a desktop**: quit the tray and run `slotpilot-server --skip-update-backup` in a terminal. Once the service runs, stop it with **Ctrl+C** and start **SlotPilot** as always.
+- **The system service**: put `SLOTPILOT_OPTIONS=--skip-update-backup` into `/etc/default/slotpilot` and restart it with `sudo systemctl restart slotpilot`. Take the line out again afterwards.
+
+### Going back with it
+
+An older version cannot open the database of a newer one: it does not start and says the database is "newer than this SlotPilot knows". To go back to the version you had before the update:
+
+1. Copy the newest `slotpilot-before-update-<time>.zip` somewhere safe.
+2. Install the older version, and move `slotpilot.db` out of the [data folder](installation.md#where-the-data-is) (keep it, it holds what was entered since the update).
+3. Start the older version and create a [first administrator](users-and-tokens.md#the-first-administrator).
+4. Restore the copied file on the **Restore** tab with **Choose backup file (ZIP) …** (see [Restoring a backup](backup-and-restore.md#restoring-a-backup)).
+
+Everything entered since the update is then gone from SlotPilot.
 
 ## Links and presets from older versions
 

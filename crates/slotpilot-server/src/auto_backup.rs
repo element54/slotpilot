@@ -9,15 +9,19 @@
 //! A backup that fails is noted and tried again after a while; race
 //! control is told (the status's `backup`) while the last one failed or
 //! the last that worked is over a week old.
+//!
+//! [`before_update`] makes the backup before a new version brings the
+//! database of an older one up to date, at the start, into the same
+//! folder.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use slotpilot_store::auto_backup::{due, notice};
 use slotpilot_store::{
-    AutoBackupError, AutoBackupJob, AutoBackupSettings, AutoBackupState, BACKUPS_FOLDER,
-    BackupDone, BackupFailure, BackupFailureKind, Content, local_time, prune_auto_backups,
-    unix_seconds,
+    AutoBackupError, AutoBackupJob, AutoBackupSettings, AutoBackupState, BackupDone, BackupFailure,
+    BackupFailureKind, Content, db, local_time, pending_migrations, prune_auto_backups,
+    prune_update_backups, unix_seconds, write_update_backup,
 };
 
 use crate::app::App;
@@ -29,10 +33,60 @@ pub const CHECK_INTERVAL: Duration = Duration::from_secs(30);
 /// the data folder; and whether the service may make it if it is missing
 /// (only the data folder's own).
 pub fn folder(data_dir: &Path, settings: &AutoBackupSettings) -> (PathBuf, bool) {
-    match &settings.target {
-        Some(target) => (PathBuf::from(target), false),
-        None => (data_dir.join(BACKUPS_FOLDER), true),
+    settings.folder(data_dir)
+}
+
+/// Before the database in `data_dir` is opened: if it is of an older
+/// version, backs everything up into the folder of the automatic backups
+/// and keeps the newest three such backups; `skip`
+/// (`--skip-update-backup`) leaves the backup out. An error says why the
+/// service must not start: the database is then as it was.
+pub fn before_update(data_dir: &Path, skip: bool, now: SystemTime) -> Result<(), String> {
+    let path = data_dir.join(db::FILE_NAME);
+    let pending = match pending_migrations(&path) {
+        Ok(Some(pending)) => pending,
+        Ok(None) => return Ok(()),
+        // Opening it says what is wrong.
+        Err(_) if skip => return Ok(()),
+        Err(error) => {
+            return Err(format!(
+                "cannot read whether {} needs an update: {error}",
+                path.display()
+            ));
+        }
+    };
+    let update = format!(
+        "the database is brought up to date (schema version {} to {})",
+        pending.from, pending.to
+    );
+    if skip {
+        tracing::warn!("{update} without a backup before: --skip-update-backup was given");
+        return Ok(());
     }
+    tracing::info!("{update}; backing up first");
+    let written =
+        write_update_backup(data_dir, env!("CARGO_PKG_VERSION"), now).map_err(|error| {
+            format!(
+                "cannot back up before {update}: {error}. The database is unchanged; \
+             start with --skip-update-backup to update it without the backup"
+            )
+        })?;
+    tracing::info!(
+        "backup before the update written: {}",
+        written.folder.join(&written.name).display()
+    );
+    match prune_update_backups(&written.folder, &written.name) {
+        Ok(deleted) => {
+            for name in deleted {
+                tracing::info!("old backup before an update deleted: {name}");
+            }
+        }
+        Err(error) => tracing::warn!(
+            "cannot delete old backups before an update in {}: {error}",
+            written.folder.display()
+        ),
+    }
+    Ok(())
 }
 
 /// The settings and what backups did so far; `None` if the database
@@ -336,5 +390,83 @@ mod tests {
         let names = backups_in(&backups);
         assert_eq!(names.len(), 2);
         assert!(names.contains(&done.file));
+    }
+
+    /// A data folder with the database of an older version, as installed.
+    fn installed() -> TempDir {
+        let folder = tempfile::tempdir().unwrap();
+        fs::copy(
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../slotpilot-store/tests/data/a9736f8/slotpilot.db"
+            ),
+            folder.path().join(db::FILE_NAME),
+        )
+        .unwrap();
+        folder
+    }
+
+    fn update_backups_in(folder: &Path) -> Vec<String> {
+        backup_files(folder, BackupFileKind::BeforeUpdate)
+            .unwrap()
+            .into_iter()
+            .map(|file| file.name)
+            .collect()
+    }
+
+    #[test]
+    fn a_new_or_current_database_needs_no_backup_before_an_update() {
+        let folder = tempfile::tempdir().unwrap();
+        before_update(folder.path(), false, SystemTime::now()).unwrap();
+        drop(Database::open(&folder.path().join(db::FILE_NAME)).unwrap());
+        before_update(folder.path(), false, SystemTime::now()).unwrap();
+        assert!(!folder.path().join("backups").exists());
+    }
+
+    #[test]
+    fn the_database_of_an_older_version_is_backed_up_first_and_three_backups_stay() {
+        let folder = installed();
+        let path = folder.path().join(db::FILE_NAME);
+        let before = fs::read(&path).unwrap();
+        let start = SystemTime::now();
+        for second in 0..4 {
+            before_update(folder.path(), false, start + Duration::from_secs(second)).unwrap();
+        }
+        let backups = folder.path().join("backups");
+        let names = update_backups_in(&backups);
+        assert_eq!(names.len(), 3, "{names:?}");
+        assert!(names[0].starts_with("slotpilot-before-update-"));
+        assert_eq!(
+            fs::read(&path).unwrap(),
+            before,
+            "not brought up to date yet"
+        );
+        assert!(backups_in(&backups).is_empty(), "no automatic backup");
+    }
+
+    #[test]
+    fn a_failed_backup_before_an_update_stops_the_start_unless_skipped() {
+        let folder = installed();
+        let path = folder.path().join(db::FILE_NAME);
+        let stick = folder.path().join("stick");
+        let settings = serde_json::json!({ "target": stick.to_str().unwrap() });
+        rusqlite::Connection::open(&path)
+            .unwrap()
+            .execute(
+                "INSERT INTO settings (key, value) VALUES ('auto_backup', ?1)
+                 ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+                [settings.to_string()],
+            )
+            .unwrap();
+        let before = fs::read(&path).unwrap();
+        let error = before_update(folder.path(), false, SystemTime::now()).unwrap_err();
+        assert!(error.contains("stick"), "{error}");
+        assert!(error.contains("--skip-update-backup"), "{error}");
+        assert!(error.contains("unchanged"), "{error}");
+        assert_eq!(fs::read(&path).unwrap(), before);
+
+        before_update(folder.path(), true, SystemTime::now()).unwrap();
+        assert!(!stick.exists());
+        assert!(!folder.path().join("backups").exists());
     }
 }

@@ -163,8 +163,8 @@ export interface paths {
     };
     /**
      * Download a backup file of the service
-     * @description An automatic backup, or one made before a restore, by its name as
-     *     `GET /api/backup/auto` lists it.
+     * @description An automatic backup, or one made before an update or a restore, by its
+     *     name as `GET /api/backup/auto` lists it.
      *
      *     Role: administrator.
      */
@@ -189,7 +189,7 @@ export interface paths {
     /**
      * Restore a backup file of the service
      * @description As `POST /api/backup/restore` does with an upload, from an automatic
-     *     backup or one made before a restore, by its name as
+     *     backup or one made before an update or a restore, by its name as
      *     `GET /api/backup/auto` lists it; only in setup.
      *
      *     Role: administrator.
@@ -4979,8 +4979,9 @@ export interface components {
     AutoBackupOverview: {
       /**
        * @description The service's own backups, newest first by name, those named later
-       *     than the newest backup last: the automatic ones in the folder,
-       *     those made before a restore in the data folder.
+       *     than the newest backup last: the automatic ones and those made
+       *     before an update in the folder, those made before a restore in the
+       *     data folder.
        */
       files: components['schemas']['BackupFile'][];
       /** @description The folder automatic backups go to, as the service sees it. */
@@ -5076,7 +5077,7 @@ export interface components {
      * @description What kind of backup a file is, by its name.
      * @enum {string}
      */
-    BackupFileKind: 'auto' | 'safety';
+    BackupFileKind: 'auto' | 'safety' | 'before_update';
     /**
      * @description What race control is told about automatic backups.
      * @enum {string}

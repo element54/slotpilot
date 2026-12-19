@@ -25,6 +25,10 @@ options for starting the service:
                  and what became of them) to a new file in <folder>
   --no-browser   open no browser after the start, whatever the browser
                  settings say
+  --skip-update-backup
+                 bring the database of an older version up to date
+                 without the backup made before; for when that backup
+                 fails. Also for reset-password
 
 environment variables:
   SLOTPILOT_ADDR      address to listen on (default 0.0.0.0:8080)
@@ -65,6 +69,9 @@ pub struct Cli {
     pub log_level: Option<String>,
     /// Whether `--no-browser` was given: no browser opens after the start.
     pub no_browser: bool,
+    /// Whether `--skip-update-backup` was given: the database is brought
+    /// up to date without the backup made before.
+    pub skip_update_backup: bool,
     /// Whether a program controls the service through its standard input and
     /// output (see `control.rs`). Left out of [`USAGE`]: not for people.
     pub control: bool,
@@ -85,6 +92,7 @@ const CONTROLLER_LOG: &str = "--controller-log";
 const LOG_DIR: &str = "--log-dir";
 const LOG_LEVEL: &str = "--log-level";
 const NO_BROWSER: &str = "--no-browser";
+const SKIP_UPDATE_BACKUP: &str = "--skip-update-backup";
 const CONTROL: &str = slotpilot_control::CONTROL_FLAG;
 /// Options that take a value, as `--name value` or `--name=value`.
 const VALUE_OPTIONS: [&str; 3] = [CONTROLLER_LOG, LOG_DIR, LOG_LEVEL];
@@ -94,6 +102,7 @@ const VALUE_OPTIONS: [&str; 3] = [CONTROLLER_LOG, LOG_DIR, LOG_LEVEL];
 pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Cli, String> {
     let mut verbosity: u8 = 0;
     let mut no_browser = false;
+    let mut skip_update_backup = false;
     let mut control = false;
     let mut values: [Option<String>; 3] = Default::default();
     let mut words = Vec::new();
@@ -109,6 +118,10 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Cli, String> {
         }
         if arg == CONTROL {
             control = true;
+            continue;
+        }
+        if arg == SKIP_UPDATE_BACKUP {
+            skip_update_backup = true;
             continue;
         }
         if let Some(flags) = arg.strip_prefix('-')
@@ -173,6 +186,11 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Cli, String> {
             return Err(format!("{name} is only for starting the service"));
         }
     }
+    if skip_update_backup && command == Command::Help {
+        return Err(format!(
+            "{SKIP_UPDATE_BACKUP} is only for starting the service and reset-password"
+        ));
+    }
     if log_level.is_some() && log_dir.is_none() {
         return Err(format!("{LOG_LEVEL} needs {LOG_DIR}"));
     }
@@ -183,6 +201,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Cli, String> {
         log_dir: log_dir.map(PathBuf::from),
         log_level,
         no_browser,
+        skip_update_backup,
         control,
     })
 }
@@ -255,6 +274,7 @@ mod tests {
                 log_dir: None,
                 log_level: None,
                 no_browser: false,
+                skip_update_backup: false,
                 control: false,
             }
         );
@@ -288,6 +308,23 @@ mod tests {
         assert!(parse_str(&["-v", "--no-browser"]).unwrap().no_browser);
         assert!(parse_str(&["reset-password", "Anna", "--no-browser"]).is_err());
         assert!(USAGE.contains("--no-browser"));
+    }
+
+    #[test]
+    fn the_backup_before_an_update_may_be_skipped_where_the_database_opens() {
+        assert!(!parse_str(&[]).unwrap().skip_update_backup);
+        assert!(
+            parse_str(&["--skip-update-backup"])
+                .unwrap()
+                .skip_update_backup
+        );
+        assert!(
+            parse_str(&["reset-password", "Anna", "--skip-update-backup"])
+                .unwrap()
+                .skip_update_backup
+        );
+        assert!(parse_str(&["help", "--skip-update-backup"]).is_err());
+        assert!(USAGE.contains("--skip-update-backup"));
     }
 
     #[test]

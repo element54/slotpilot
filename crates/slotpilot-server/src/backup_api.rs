@@ -244,8 +244,9 @@ struct Overview {
     #[schema(required = true)]
     notice: Option<BackupNotice>,
     /// The service's own backups, newest first by name, those named later
-    /// than the newest backup last: the automatic ones in the folder,
-    /// those made before a restore in the data folder.
+    /// than the newest backup last: the automatic ones and those made
+    /// before an update in the folder, those made before a restore in the
+    /// data folder.
     files: Vec<BackupFile>,
 }
 
@@ -259,6 +260,7 @@ fn overview(app: &App) -> Result<Overview, ApiError> {
         tracing::warn!("cannot list the backups in {}: {error}", folder.display());
         Vec::new()
     });
+    files.extend(backup_files(&folder, BackupFileKind::BeforeUpdate).unwrap_or_default());
     let safety = app.data_dir().join(BACKUPS_FOLDER);
     files.extend(backup_files(&safety, BackupFileKind::Safety).unwrap_or_default());
     order_backup_files(
@@ -400,7 +402,7 @@ async fn run_auto(
 fn backup_file(app: &App, name: &str) -> Result<std::path::PathBuf, ApiError> {
     let unknown = || ApiError::Code(ErrorCode::UnknownBackup);
     let folder = match BackupFileKind::of(name).ok_or_else(unknown)? {
-        BackupFileKind::Auto => {
+        BackupFileKind::Auto | BackupFileKind::BeforeUpdate => {
             let (settings, _) = auto_backup::read(app).ok_or_else(unknown)?;
             auto_backup::folder(app.data_dir(), &settings).0
         }
@@ -416,8 +418,8 @@ fn backup_file(app: &App, name: &str) -> Result<std::path::PathBuf, ApiError> {
 
 /// Download a backup file of the service
 ///
-/// An automatic backup, or one made before a restore, by its name as
-/// `GET /api/backup/auto` lists it.
+/// An automatic backup, or one made before an update or a restore, by its
+/// name as `GET /api/backup/auto` lists it.
 ///
 /// Role: administrator.
 #[utoipa::path(
@@ -452,7 +454,7 @@ async fn download_file(
 /// Restore a backup file of the service
 ///
 /// As `POST /api/backup/restore` does with an upload, from an automatic
-/// backup or one made before a restore, by its name as
+/// backup or one made before an update or a restore, by its name as
 /// `GET /api/backup/auto` lists it; only in setup.
 ///
 /// Role: administrator.
@@ -953,6 +955,54 @@ mod tests {
             .map(|file| file["kind"].as_str().unwrap())
             .collect();
         assert!(kinds.contains(&"safety"), "{kinds:?}");
+    }
+
+    #[tokio::test]
+    async fn a_backup_made_before_an_update_is_listed_downloaded_and_restored() {
+        let f = fixture();
+        // It goes where the automatic backups go.
+        let stick = tempfile::tempdir().unwrap();
+        let reply = set_auto(&f, settings_json(Some(&stick.path().to_string_lossy()))).await;
+        assert_eq!(reply.status, StatusCode::OK);
+        f.add_driver("Anna");
+        let reply = f
+            .call(
+                Method::POST,
+                "/api/backup/auto/run",
+                Some(&f.admin),
+                Vec::new(),
+            )
+            .await;
+        let json = reply.json();
+        let made = json["last_success"]["file"].as_str().unwrap();
+        let name = "slotpilot-before-update-20261214T030000Z.zip";
+        std::fs::rename(stick.path().join(made), stick.path().join(name)).unwrap();
+
+        let files = auto(&f).await["files"].clone();
+        assert_eq!(files[0]["name"], name);
+        assert_eq!(files[0]["kind"], "before_update");
+        let reply = f
+            .call(
+                Method::GET,
+                &format!("/api/backup/files/{name}"),
+                Some(&f.admin),
+                Vec::new(),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::OK);
+        assert!(reply.body.starts_with(b"PK"));
+
+        f.add_driver("Bert");
+        let reply = f
+            .call(
+                Method::POST,
+                &format!("/api/backup/files/{name}/restore"),
+                Some(&f.admin),
+                Vec::new(),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::OK, "{:?}", reply.json());
+        assert_eq!(f.drivers(), ["Anna"]);
     }
 
     #[tokio::test]

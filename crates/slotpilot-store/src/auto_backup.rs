@@ -8,7 +8,9 @@
 //! system has mounted) under a name of its own, `slotpilot-auto-<UTC
 //! time>.zip`. Only files of that name are ever deleted, the oldest first
 //! once more than [`AutoBackupSettings::keep`] are there; backups made by
-//! hand and anything else in the folder stay.
+//! hand and anything else in the folder stay. The backups made before an
+//! update ([`crate::update_backup`]) go into the same folder under a name
+//! of their own and are pruned apart.
 //!
 //! Times of day are local (the computer's time zone): a backup planned for
 //! 3:00 is made at 3:00 on the clock. A backup missed, e.g. because the
@@ -16,14 +18,14 @@
 
 use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use crate::atomic_file::AtomicFile;
-use crate::backup::{BackupError, Content, DatabaseCopy, write_backup_of};
+use crate::backup::{BACKUPS_FOLDER, BackupError, Content, DatabaseCopy, write_backup_of};
 use crate::db::{Database, DbError};
 use crate::results::utc_timestamp;
 
@@ -31,6 +33,9 @@ use crate::results::utc_timestamp;
 pub const AUTO_BACKUP_PREFIX: &str = "slotpilot-auto-";
 /// The start of the name of the backup made before a restore.
 pub const SAFETY_BACKUP_PREFIX: &str = "before-restore-";
+/// The start of the name of the backup made before the database schema is
+/// brought up to date.
+pub const UPDATE_BACKUP_PREFIX: &str = "slotpilot-before-update-";
 /// The most automatic backups that may be kept.
 pub const MAX_KEEP: u32 = 1000;
 /// How long after a failed backup the next try comes, in seconds.
@@ -199,6 +204,17 @@ impl AutoBackupSettings {
     /// Whether the service backs up by itself at all.
     pub fn on(&self) -> bool {
         self.schedule != BackupSchedule::Off || self.after_race
+    }
+
+    /// The folder the backups go to: [`target`](Self::target), else
+    /// `backups/` in the data folder `data_dir`; and whether the service
+    /// may make it if it is missing (only the data folder's own, never one
+    /// that should be a USB stick or a network drive).
+    pub fn folder(&self, data_dir: &Path) -> (PathBuf, bool) {
+        match &self.target {
+            Some(target) => (PathBuf::from(target), false),
+            None => (data_dir.join(BACKUPS_FOLDER), true),
+        }
     }
 }
 
@@ -451,6 +467,9 @@ pub enum BackupFileKind {
     Auto,
     /// Made by the service before a restore.
     Safety,
+    /// Made by the service before it brought the database schema up to
+    /// date, for a new version.
+    BeforeUpdate,
 }
 
 impl BackupFileKind {
@@ -466,6 +485,8 @@ impl BackupFileKind {
             Some(BackupFileKind::Auto)
         } else if stamped(SAFETY_BACKUP_PREFIX) {
             Some(BackupFileKind::Safety)
+        } else if stamped(UPDATE_BACKUP_PREFIX) {
+            Some(BackupFileKind::BeforeUpdate)
         } else {
             None
         }
@@ -540,7 +561,7 @@ pub fn backup_files(folder: &Path, kind: BackupFileKind) -> io::Result<Vec<Backu
     Ok(files)
 }
 
-/// Puts backup files, of both kinds, in the order the backup page lists
+/// Puts backup files, of all kinds, in the order the backup page lists
 /// them, the one [`prune_auto_backups`] keeps them in: newest first by
 /// name, but those named later than the newest backup after all others,
 /// newest first too, each marked `named_later`.
@@ -581,10 +602,14 @@ fn stamp(time: SystemTime) -> String {
 /// A name's time, then its number (none being 1), for sorting.
 fn sort_key(name: &str) -> (String, u32) {
     let stem = name.strip_suffix(".zip").unwrap_or(name);
-    let stem = stem
-        .strip_prefix(AUTO_BACKUP_PREFIX)
-        .or_else(|| stem.strip_prefix(SAFETY_BACKUP_PREFIX))
-        .unwrap_or(stem);
+    let stem = [
+        AUTO_BACKUP_PREFIX,
+        SAFETY_BACKUP_PREFIX,
+        UPDATE_BACKUP_PREFIX,
+    ]
+    .iter()
+    .find_map(|prefix| stem.strip_prefix(prefix))
+    .unwrap_or(stem);
     match stem.split_once('-') {
         Some((stamp, number)) => (stamp.to_owned(), number.parse().unwrap_or(1)),
         None => (stem.to_owned(), 1),
@@ -594,16 +619,24 @@ fn sort_key(name: &str) -> (String, u32) {
 /// The name of an automatic backup made at `now`, numbered from 2 if one
 /// of the same second is there.
 pub fn auto_backup_name(now: SystemTime, number: u32) -> String {
+    backup_name(AUTO_BACKUP_PREFIX, now, number)
+}
+
+/// The name `prefix`, the time `now` and, from 2, `number`.
+pub(crate) fn backup_name(prefix: &str, now: SystemTime, number: u32) -> String {
     let stamp = stamp(now);
     if number <= 1 {
-        format!("{AUTO_BACKUP_PREFIX}{stamp}.zip")
+        format!("{prefix}{stamp}.zip")
     } else {
-        format!("{AUTO_BACKUP_PREFIX}{stamp}-{number}.zip")
+        format!("{prefix}{stamp}-{number}.zip")
     }
 }
 
-/// The start of the hidden name of an automatic backup being written.
-const PARTIAL_PREFIX: &str = ".slotpilot-auto-";
+/// The start of the hidden name of a backup named `prefix…` being
+/// written, such as `.slotpilot-auto-`.
+fn partial_prefix(prefix: &str) -> String {
+    format!(".{prefix}")
+}
 /// How old a hidden, half-written backup must be before it is taken for
 /// one left behind (by a crash, or a stick pulled out), in seconds.
 const PARTIAL_STALE_S: u64 = 24 * 60 * 60;
@@ -656,12 +689,21 @@ impl AutoBackupJob<'_> {
     /// hidden name, gives it its own name once complete and returns that
     /// name.
     pub fn write(&self, copy: &DatabaseCopy) -> Result<String, AutoBackupError> {
+        self.write_named(copy, AUTO_BACKUP_PREFIX)
+    }
+
+    /// As [`write`](Self::write), but named `prefix<UTC time>.zip`.
+    pub(crate) fn write_named(
+        &self,
+        copy: &DatabaseCopy,
+        prefix: &str,
+    ) -> Result<String, AutoBackupError> {
         if self.make_folder {
             fs::create_dir_all(self.folder)?;
         } else if !self.folder.is_dir() {
             return Err(AutoBackupError::TargetMissing);
         }
-        let mut file = AtomicFile::create_private_in(self.folder, PARTIAL_PREFIX)?;
+        let mut file = AtomicFile::create_private_in(self.folder, &partial_prefix(prefix))?;
         write_backup_of(
             self.data_dir,
             copy,
@@ -672,7 +714,7 @@ impl AutoBackupJob<'_> {
         )?;
         let mut number = 1;
         loop {
-            let name = auto_backup_name(self.now, number);
+            let name = backup_name(prefix, self.now, number);
             let path = self.folder.join(&name);
             // Not `commit_new`: network drives may lack the hard links it
             // needs.
@@ -700,8 +742,26 @@ impl AutoBackupJob<'_> {
 /// from the same clock (or a network drive's) and change when files are
 /// copied.
 pub fn prune_auto_backups(folder: &Path, keep: u32, written: &str) -> io::Result<Vec<String>> {
+    prune_backups(
+        folder,
+        BackupFileKind::Auto,
+        AUTO_BACKUP_PREFIX,
+        keep,
+        written,
+    )
+}
+
+/// As [`prune_auto_backups`], for the backups of `kind`, named `prefix…`.
+pub(crate) fn prune_backups(
+    folder: &Path,
+    kind: BackupFileKind,
+    prefix: &str,
+    keep: u32,
+    written: &str,
+) -> io::Result<Vec<String>> {
     let newest = sort_key(written);
-    let mut files: Vec<BackupFile> = backup_files(folder, BackupFileKind::Auto)?
+    let partial = partial_prefix(prefix);
+    let mut files: Vec<BackupFile> = backup_files(folder, kind)?
         .into_iter()
         .filter(|file| file.name != written)
         .collect();
@@ -717,7 +777,7 @@ pub fn prune_auto_backups(folder: &Path, keep: u32, written: &str) -> io::Result
         let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
             continue;
         };
-        if !(name.starts_with(PARTIAL_PREFIX) && name.ends_with(".tmp")) {
+        if !(name.starts_with(&partial) && name.ends_with(".tmp")) {
             continue;
         }
         let stale = entry
@@ -1333,6 +1393,7 @@ mod tests {
             file("slotpilot-auto-20991231T030000Z.zip"),
             file("before-restore-20261215T120000Z.zip"),
             file("slotpilot-auto-20261215T030000Z.zip"),
+            file("slotpilot-before-update-20261214T180000Z.zip"),
             file("slotpilot-auto-20991230T030000Z.zip"),
             file("slotpilot-auto-20261215T030000Z-2.zip"),
         ];
@@ -1347,6 +1408,7 @@ mod tests {
                 ("before-restore-20261215T120000Z.zip", false),
                 ("slotpilot-auto-20261215T030000Z-2.zip", false),
                 ("slotpilot-auto-20261215T030000Z.zip", false),
+                ("slotpilot-before-update-20261214T180000Z.zip", false),
                 ("slotpilot-auto-20261214T030000Z.zip", false),
                 ("slotpilot-auto-20991231T030000Z.zip", true),
                 ("slotpilot-auto-20991230T030000Z.zip", true),

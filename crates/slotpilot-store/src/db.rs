@@ -354,6 +354,21 @@ impl Database {
         Self::init(Connection::open_in_memory()?)
     }
 
+    /// Opens the database file at `path`, which must be there, as it is:
+    /// its schema stays as it was. Only to read what every version has
+    /// (the `settings` table) and to copy it, before it is brought up to
+    /// date ([`crate::update_backup`]).
+    pub(crate) fn open_as_it_is(path: &Path) -> Result<Self, DbError> {
+        // Not read-only: a journal left by a crash must be rolled back
+        // before the file reads consistently, as on every open.
+        let conn = Connection::open_with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
+        conn.busy_timeout(BUSY_TIMEOUT)?;
+        Ok(Self { conn })
+    }
+
     fn init(conn: Connection) -> Result<Self, DbError> {
         conn.busy_timeout(BUSY_TIMEOUT)?;
         conn.pragma_update(None, "foreign_keys", true)?;
@@ -420,6 +435,35 @@ impl Database {
     pub(crate) fn conn_mut(&mut self) -> &mut Connection {
         &mut self.conn
     }
+}
+
+/// The migrations a database file still needs: they bring its schema from
+/// version `from` to `to`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PendingMigrations {
+    pub from: usize,
+    pub to: usize,
+}
+
+/// Which migrations [`Database::open`] would apply to the database file at
+/// `path`, found without changing it: `None` if there is no file, if it is
+/// new (schema version 0, nothing in it yet), up to date, or from a newer
+/// SlotPilot (which `open` refuses).
+pub fn pending_migrations(path: &Path) -> Result<Option<PendingMigrations>, DbError> {
+    if !path.exists() {
+        return Ok(None);
+    }
+    let db = Database::open_as_it_is(path)?;
+    let version: i64 = db
+        .conn
+        .pragma_query_value(None, "user_version", |row| row.get(0))?;
+    let from = usize::try_from(version).unwrap_or(usize::MAX);
+    Ok(
+        (from > 0 && from < MIGRATIONS.len()).then_some(PendingMigrations {
+            from,
+            to: MIGRATIONS.len(),
+        }),
+    )
 }
 
 /// Checks the database file at `path` for damage with SQLite's

@@ -1,12 +1,12 @@
 # Operations
 
-How the service is run and looked after: backup and restore, automatic backups, the service page and shutdown, logging, the browser after the start, the address for displays, the desktop tray, the packages, the online docs and the link check of the docs. The code is in the store and the server (`crates/slotpilot-store/src/`, `crates/slotpilot-server/src/`), the tray (`crates/slotpilot-tray/`) and `crates/slotpilot-control/`, the pages in `ui/src/`, and the scripts in `packaging/`.
+How the service is run and looked after: backup and restore, automatic backups and the backup before an update, the service page and shutdown, logging, the browser after the start, the address for displays, the desktop tray, the packages, the online docs and the link check of the docs. The code is in the store and the server (`crates/slotpilot-store/src/`, `crates/slotpilot-server/src/`), the tray (`crates/slotpilot-tray/`) and `crates/slotpilot-control/`, the pages in `ui/src/`, and the scripts in `packaging/`.
 
 Sections:
 
 - [Overview](#overview)
 - [Backup and restore](#backup-and-restore)
-- [Automatic backups](#automatic-backups)
+- [Automatic backups](#automatic-backups), with the [backup before an update](#backup-before-an-update)
 - [Service page and shutdown](#service-page-and-shutdown)
 - [Logging](#logging)
 - [Browser after the start](#browser-after-the-start)
@@ -144,12 +144,23 @@ The server's `auto_backup.rs` has `check`, called every 30 s from `main.rs`, the
 
 A race ended is a `Save` of a race or the overall result of a race in heats (`App::race_ended`, cleared by a backup that worked).
 
+### Backup before an update
+
+Before a new version brings the database of an older one up to date, it backs up everything. The store's `update_backup.rs` and the server's `auto_backup::before_update` do it; `main.rs` `open_database` calls it after `recover_restore` and before `Database::open`, at the start of the service and of `reset-password`.
+
+- **Whether**: `db::pending_migrations` opens the file as it is (`Database::open_as_it_is`: read-write so a journal left by a crash is rolled back, no migration, no new file) and reads `PRAGMA user_version`. Migrations are pending for a version above 0 and below the length of `MIGRATIONS`. No file, an empty one (version 0), one up to date and one from a newer version (which `open` refuses with `TooNew`) need no backup.
+- **What**: `write_update_backup` reads the automatic backups' settings from that database (only the `settings` table, which every schema has), takes the `DatabaseCopy` from it with `VACUUM INTO` (no new schema needed) and writes a backup with the voices as `AutoBackupSettings::voices` says, into `AutoBackupSettings::folder` (a `target` that is missing is never made: `TargetMissing`). It is written like an automatic backup (`AutoBackupJob::write_named`), under a hidden `.slotpilot-before-update-*.tmp` name, then `slotpilot-before-update-<UTC time>.zip` (`UPDATE_BACKUP_PREFIX`, `-2`, … within one second).
+- **Pruning**: `prune_update_backups` keeps `UPDATE_BACKUPS_KEPT` (3) of them by the rules of `prune_auto_backups` (both use `prune_backups` for their own kind), whatever `keep` says; pruning automatic backups never touches them.
+- **Failure**: `before_update` returns the message and `main.rs` ends the service with it (`fail`, so the tray hears it too); the database is unchanged, since nothing has opened it for writing. `--skip-update-backup` (`cli.rs`, for the service and `reset-password`) leaves the backup out with a warning in the log; a database that cannot be read then fails in `Database::open` as before.
+- **Restores**: a restore opens and migrates the backup's database in `stage_restore` with `Database::open`, which makes no backup before an update: `App::restore` writes its `before-restore-*` safety backup of the current data instead, and the backup restored is still there.
+- **Tests**: `update_backup.rs` (pending, the old database in the backup, folder and voices, numbering, failure, pruning), `tests/installed.rs` (the installed version's database) and the server's `auto_backup.rs` (`before_update`: three kept, failure stops the start, the switch).
+
 ### API
 
 `backup_api.rs` also serves:
 
 - `GET`/`PUT /api/backup/auto`: the settings, `folder`, `folder_available`, last success and failure, `notice`, and `files`. Invalid settings give `invalid_backup_settings`.
-  - `files` are the automatic backups in the folder and the `before-restore-*` ones in `backups/`.
+  - `files` are the automatic backups and those before an update (kind `before_update`) in the folder, and the `before-restore-*` ones in `backups/`.
   - They are put in order by `order_backup_files` as pruning keeps them: newest first by name, but those named later than both the last backup that worked and the clock now (by a clock once ahead) after all others.
   - Those are marked `named_later`, which the page shows as a warning.
 - `POST /api/backup/auto/run`: back up at once (`not_in_setup` while live).

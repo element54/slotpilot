@@ -167,6 +167,7 @@ It prints the address it listens on; open it in a browser. Ctrl-C stops it.
 | `--log-level <level>` | What the log files get. See [Log files](logs.md#log-files). |
 | `--controller-log <folder>` | Writes everything said with the track's devices to a new file in that folder. See [Connector log](logs.md#connector-log). |
 | `--no-browser` | Opens no browser after the start, whatever the [browser settings](#opening-a-browser-after-the-start) say. |
+| `--skip-update-backup` | Changes the database of an older version without the backup made before. Only for when that backup fails, see [If the backup fails](updates.md#if-the-backup-fails). |
 
 | Environment variable | What it does | Default |
 |---|---|---|

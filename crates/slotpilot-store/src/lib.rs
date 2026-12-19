@@ -39,7 +39,9 @@
 //!   ([`certificate_file`]); whether each package is on, in the database
 //!   ([`extension_state`]);
 //! - a backup of all of it in one ZIP file, and restoring one ([`backup`]),
-//!   also made by the service itself on a schedule ([`auto_backup`]).
+//!   also made by the service itself on a schedule ([`auto_backup`]) and
+//!   before it brings the database up to date for a new version
+//!   ([`update_backup`]).
 
 pub mod api_tokens;
 pub mod atomic_file;
@@ -89,6 +91,7 @@ pub mod statistics;
 pub mod svg;
 pub mod teams;
 pub mod theme;
+pub mod update_backup;
 pub mod users;
 mod zip_paths;
 
@@ -97,8 +100,8 @@ pub use atomic_file::{AtomicFile, CommitError, write_atomic, write_atomic_new};
 pub use auto_backup::{
     AUTO_BACKUP_PREFIX, AutoBackupError, AutoBackupJob, AutoBackupSettings, AutoBackupState,
     BackupDone, BackupFailure, BackupFailureKind, BackupFile, BackupFileKind, BackupNotice,
-    BackupSchedule, MAX_KEEP, SettingsProblem, Weekday, backup_files, local_time,
-    order_backup_files, prune_auto_backups, unix_seconds,
+    BackupSchedule, MAX_KEEP, SettingsProblem, UPDATE_BACKUP_PREFIX, Weekday, backup_files,
+    local_time, order_backup_files, prune_auto_backups, unix_seconds,
 };
 pub use backup::{
     BACKUP_FORMAT, BACKUP_VERSION, BACKUPS_FOLDER, BackupError, Content, DatabaseCopy, Limits,
@@ -214,4 +217,8 @@ pub use statistics::{
 pub use svg::SvgError;
 pub use teams::{Team, TeamId, TeamInput};
 pub use theme::ThemeFile;
+pub use update_backup::{
+    PendingMigrations, UPDATE_BACKUPS_KEPT, UpdateBackup, UpdateBackupError, pending_migrations,
+    prune_update_backups, write_update_backup,
+};
 pub use users::{Role, User, UserError};

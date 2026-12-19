@@ -1150,7 +1150,7 @@
         "description": "Automatic backups as the backup page shows them.",
         "properties": {
           "files": {
-            "description": "The service's own backups, newest first by name, those named later\nthan the newest backup last: the automatic ones in the folder,\nthose made before a restore in the data folder.",
+            "description": "The service's own backups, newest first by name, those named later\nthan the newest backup last: the automatic ones and those made\nbefore an update in the folder, those made before a restore in the\ndata folder.",
             "items": {
               "$ref": "#/components/schemas/BackupFile"
             },
@@ -1368,7 +1368,8 @@
         "description": "What kind of backup a file is, by its name.",
         "enum": [
           "auto",
-          "safety"
+          "safety",
+          "before_update"
         ],
         "type": "string"
       },
@@ -20149,7 +20150,7 @@
     },
     "/api/backup/files/{name}": {
       "get": {
-        "description": "An automatic backup, or one made before a restore, by its name as\n`GET /api/backup/auto` lists it.\n\nRole: administrator.",
+        "description": "An automatic backup, or one made before an update or a restore, by its\nname as `GET /api/backup/auto` lists it.\n\nRole: administrator.",
         "operationId": "downloadBackupFile",
         "parameters": [
           {
@@ -20270,7 +20271,7 @@
     },
     "/api/backup/files/{name}/restore": {
       "post": {
-        "description": "As `POST /api/backup/restore` does with an upload, from an automatic\nbackup or one made before a restore, by its name as\n`GET /api/backup/auto` lists it; only in setup.\n\nRole: administrator.",
+        "description": "As `POST /api/backup/restore` does with an upload, from an automatic\nbackup or one made before an update or a restore, by its name as\n`GET /api/backup/auto` lists it; only in setup.\n\nRole: administrator.",
         "operationId": "restoreBackupFile",
         "parameters": [
           {

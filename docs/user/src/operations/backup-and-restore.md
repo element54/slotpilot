@@ -66,6 +66,7 @@ How automatic backups behave:
 - **Catching up**: a backup missed while the computer was off follows at the next start.
 - **Names**: the files are named `slotpilot-auto-<time>.zip` (the time in UTC).
 - **Cleaning up**: beyond the number to keep, the service deletes its oldest automatic backups, and nothing else in the folder.
+- **Before an update**: when a new version of SlotPilot changes the database, it first writes a backup of the same kind into this folder, as `slotpilot-before-update-<time>.zip`; the newest 3 of these stay, whatever the number to keep. See [The backup before an update](updates.md#the-backup-before-an-update).
 - **After a failure**: it tries again 15 minutes later at the earliest.
 
 Race control shows a notice in two cases. Administrators find a link to the backup page in it.
@@ -96,6 +97,7 @@ To restore a file you have:
 To restore one of the service's own backups, find it in the list **Backups** on the same tab and click **Restore** in its row. The list shows:
 
 - the automatic backups (kind **Automatic**);
+- the backups made before an update changed the database (kind **Before an update**), in the folder of the automatic backups;
 - the copies made before earlier restores (kind **Before a restore**).
 
 **Download** saves a copy of one.

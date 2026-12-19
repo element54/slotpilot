@@ -233,10 +233,17 @@ fn recover_restore(data_dir: &std::path::Path) {
     }
 }
 
-/// Opens the database in the data folder, creating both if needed.
-fn open_database(data_dir: &std::path::Path) -> Database {
+/// Opens the database in the data folder, creating both if needed. A
+/// database of an older version is backed up first, unless
+/// `skip_update_backup`; the service ends if that fails.
+fn open_database(data_dir: &std::path::Path, skip_update_backup: bool) -> Database {
     if let Err(error) = std::fs::create_dir_all(data_dir) {
         fail(format!("cannot create {}: {error}", data_dir.display()));
+    }
+    if let Err(message) =
+        auto_backup::before_update(data_dir, skip_update_backup, std::time::SystemTime::now())
+    {
+        fail(message);
     }
     let path = data_dir.join(db::FILE_NAME);
     Database::open(&path)
@@ -255,7 +262,7 @@ fn main() {
         Command::Help => println!("{}", cli::USAGE),
         Command::ResetPassword { name } => {
             logging::init(cli.verbosity, None);
-            reset_password(&name);
+            reset_password(&name, cli.skip_update_backup);
         }
         Command::Serve => {
             let shutdown = shutdown::Shutdown::default();
@@ -297,15 +304,21 @@ fn main() {
                 control::start(&shutdown, &logs, failed);
             }
             let _safe = SafePins;
-            let action = serve(shutdown, !cli.no_browser, console, logs);
+            let action = serve(
+                shutdown,
+                !cli.no_browser,
+                cli.skip_update_backup,
+                console,
+                logs,
+            );
             end(action);
         }
     }
 }
 
 /// Gives a user a new random password and prints it.
-fn reset_password(name: &str) {
-    let mut db = open_database(&data_dir());
+fn reset_password(name: &str, skip_update_backup: bool) {
+    let mut db = open_database(&data_dir(), skip_update_backup);
     match auth::reset_password(&mut db, name) {
         Ok((user, password)) => {
             println!("New password for {}: {password}", user.name);
@@ -359,6 +372,7 @@ fn end(action: shutdown::Action) -> ! {
 async fn serve(
     shutdown: shutdown::Shutdown,
     open_browser: bool,
+    skip_update_backup: bool,
     console: logging::LogBuffer,
     logs: Logs,
 ) -> shutdown::Action {
@@ -406,7 +420,7 @@ async fn serve(
 
     let data_dir = data_dir();
     recover_restore(&data_dir);
-    let db = Arc::new(Mutex::new(open_database(&data_dir)));
+    let db = Arc::new(Mutex::new(open_database(&data_dir, skip_update_backup)));
     let auth = Auth::shared(db.clone());
     let roster = Roster::new(db.clone(), Photos::new(&data_dir), Melodies::new(&data_dir));
     let speech = Speech::detect(&data_dir);
