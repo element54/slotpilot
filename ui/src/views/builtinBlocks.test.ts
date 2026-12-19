@@ -13,6 +13,8 @@ import { allCardParts } from '../lib/blocks/laneCards';
 import BestLapsBlock from './blocks/BestLapsBlock.svelte';
 import BestNoticeBlock from './blocks/BestNoticeBlock.svelte';
 import BracketBlock from './blocks/BracketBlock.svelte';
+import ChronoHeader from './blocks/ChronoHeader.svelte';
+import ChronoWatches from './blocks/ChronoWatches.svelte';
 import ClockBlock from './blocks/ClockBlock.svelte';
 import CockpitCards from './blocks/CockpitCards.svelte';
 import CockpitColumns from './blocks/CockpitColumns.svelte';
@@ -335,6 +337,42 @@ describe('the parts of the sport dials', () => {
     expect(t('sport.lap')).toBe(translate('de', 'sport.lap'));
     const dialsT = dials.t as (key: MessageKey) => string;
     expect(dialsT('sport.fuel')).toBe(translate('de', 'sport.fuel'));
+  });
+});
+
+describe('the parts of the chronograph', () => {
+  it('gives them the props they read as its children, the track logo to the head', () => {
+    const { svelte, mounted } = fakeSvelte();
+    const shown = frame();
+    const blocks = builtinBlocks(svelte);
+    blocks.get('chrono-header')!.mount(target, blockOf(shown, 'chrono-header'));
+    blocks.get('chrono-watches')!.mount(target, blockOf(shown, 'chrono-watches'));
+    const [{ component: first, props: head }, { component: second, props: watches }] = mounted;
+    expect(first).toBe(ChronoHeader);
+    expect(second).toBe(ChronoWatches);
+    expect(Object.keys(head).sort()).toEqual(['snapshot', 't', 'trackLogo']);
+    expect(Object.keys(watches).sort()).toEqual(['lanes', 'snapshot', 'speed', 't']);
+    expect(head.snapshot).toBe(shown.snapshot);
+    expect(head.trackLogo).toBe('/api/track/logo');
+    expect(watches.snapshot).toBe(shown.snapshot);
+    expect(watches.lanes).toBe(shown.lanes);
+    expect(watches.speed).toBe('scale');
+
+    shown.snapshot = snapshot(4_000);
+    shown.lanes = [2];
+    shown.speed = 'off';
+    shown.trackLogo = null;
+    shown.language = 'de';
+
+    expect(head.snapshot).toBe(shown.snapshot);
+    expect(head.trackLogo).toBeNull();
+    expect(watches.snapshot).toBe(shown.snapshot);
+    expect(watches.lanes).toBe(shown.lanes);
+    expect(watches.speed).toBe('off');
+    const t = head.t as (key: MessageKey) => string;
+    expect(t('chrono.lap')).toBe(translate('de', 'chrono.lap'));
+    const watchesT = watches.t as (key: MessageKey) => string;
+    expect(watchesT('chrono.fuel')).toBe(translate('de', 'chrono.fuel'));
   });
 });
 

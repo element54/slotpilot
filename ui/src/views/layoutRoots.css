@@ -69,6 +69,24 @@
   color: var(--fg);
 }
 
+/* The chronograph: the whole window as a column of its head and its
+   watches (which take the room left). */
+.chrono {
+  /* One pixel of the 1600 × 900 draft. */
+  --v: min(100vw / 1600, 100vh / 900);
+  width: 100vw;
+  height: 100vh;
+  box-sizing: border-box;
+  padding: calc(24 * var(--v)) calc(40 * var(--v));
+  display: flex;
+  flex-direction: column;
+  gap: calc(16 * var(--v));
+  font-family: var(--font-view);
+  background: var(--page-bg);
+  color: var(--fg);
+  overflow: hidden;
+}
+
 /* The timing tower: the whole window as a row of its board (which takes
    the room left) and the column beside it. */
 .tower {

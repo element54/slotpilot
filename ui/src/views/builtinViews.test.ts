@@ -127,7 +127,7 @@ const propsOf: Record<BuiltinViewName, string[]> = {
   cockpit: ['layout', 'view'],
   columns: ['layout', 'view'],
   sport: ['layout', 'view'],
-  chrono: ['snapshot', 'lanes', 'speed', 't', 'trackLogo'],
+  chrono: ['layout', 'view'],
   vintage: ['snapshot', 'lanes', 'speed', 't', 'trackLogo'],
   phone: [
     'snapshot',
@@ -202,15 +202,15 @@ describe('the built-in views', () => {
     const modules = builtinModules(svelte);
     const shown = frame();
     const view = contextOf(shown);
-    modules.get(builtinViewId('chrono'))!.mount(target, view);
+    modules.get(builtinViewId('vintage'))!.mount(target, view);
     modules.get(builtinViewId('phone'))!.mount(target, view);
-    const [chrono, phone] = mounted.map((each) => each.props);
-    expect(chrono.snapshot).toBe(shown.snapshot);
-    expect(chrono.lanes).toBe(shown.lanes);
-    expect(chrono.trackLogo).toBe('/api/track/logo');
-    expect(chrono.speed).toBe('scale');
+    const [vintage, phone] = mounted.map((each) => each.props);
+    expect(vintage.snapshot).toBe(shown.snapshot);
+    expect(vintage.lanes).toBe(shown.lanes);
+    expect(vintage.trackLogo).toBe('/api/track/logo');
+    expect(vintage.speed).toBe('scale');
     expect(phone.ghost).toBeNull();
-    const t = chrono.t as (key: MessageKey) => string;
+    const t = vintage.t as (key: MessageKey) => string;
     expect(t('view.design.tv')).toBe(translate('en', 'view.design.tv'));
 
     shown.snapshot = snapshot(4_000);
@@ -221,18 +221,18 @@ describe('the built-in views', () => {
     shown.ghost = { source: 'record', laps: null } as GhostSetup;
     shown.language = 'de';
 
-    expect(chrono.snapshot).toBe(shown.snapshot);
-    expect(chrono.lanes).toBe(shown.lanes);
-    expect(chrono.trackLogo).toBeNull();
-    expect(chrono.speed).toBe('off');
+    expect(vintage.snapshot).toBe(shown.snapshot);
+    expect(vintage.lanes).toBe(shown.lanes);
+    expect(vintage.trackLogo).toBeNull();
+    expect(vintage.speed).toBe('off');
     expect(phone.ghost).toBe(shown.ghost);
     // The same function, which reads the language at each call.
-    expect(chrono.t).toBe(t);
+    expect(vintage.t).toBe(t);
     expect(t('view.design.tv')).toBe(translate('de', 'view.design.tv'));
   });
 
-  it('draws the TV big screen, the tower, the cockpit, its columns and the sport dials as their layouts from the directory, with the interface they are given', () => {
-    for (const name of ['tv', 'tower', 'cockpit', 'columns', 'sport'] as const) {
+  it('draws the TV big screen, the tower, the cockpit, its columns, the sport dials and the chronograph as their layouts from the directory, with the interface they are given', () => {
+    for (const name of ['tv', 'tower', 'cockpit', 'columns', 'sport', 'chrono'] as const) {
       const { svelte, mounted } = fakeSvelte();
       const view = contextOf(frame());
       builtinModules(svelte).get(builtinViewId(name))!.mount(target, view);

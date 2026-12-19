@@ -159,6 +159,33 @@ const SPORT_LAYOUT: BuiltinLayout = {
   root: 'sport',
 };
 
+/** The chronograph: its head and its watches, one per lane shown in a
+ * grid of their own that takes the room left, drawn as the stack of the
+ * two parts in their old root, `.chrono` (its styles are in
+ * views/layoutRoots.css). Copied, it is a grid of the view's measures in
+ * design pixels: the head in a first row of its own height, the watches in
+ * the rows below. */
+const CHRONO_LAYOUT: BuiltinLayout = {
+  layout: {
+    variants: {
+      wide: {
+        columns: 12,
+        rows: 12,
+        fit_rows: [0],
+        fit_columns: [],
+        padding: [24, 40],
+        gap: 16,
+        blocks: [
+          { block: 'chrono-header', x: 0, y: 0, w: 12, h: 1 },
+          { block: 'chrono-watches', x: 0, y: 1, w: 12, h: 11 },
+        ],
+      },
+    },
+  },
+  arrangement: 'stack',
+  root: 'chrono',
+};
+
 /** The layouts of the views built in that are made of blocks. */
 const layouts: Partial<Record<BuiltinViewName, BuiltinLayout>> = {
   tv: TV_LAYOUT,
@@ -166,6 +193,7 @@ const layouts: Partial<Record<BuiltinViewName, BuiltinLayout>> = {
   cockpit: COCKPIT_LAYOUT,
   columns: COLUMNS_LAYOUT,
   sport: SPORT_LAYOUT,
+  chrono: CHRONO_LAYOUT,
 };
 
 /** The layout of the view built in named `name` (its short name), `null`

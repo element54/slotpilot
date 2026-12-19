@@ -428,7 +428,7 @@ describe('the race views', () => {
       'PhoneView',
       'blocks/CockpitCards',
       'blocks/CockpitColumns',
-      'ChronoView',
+      'blocks/ChronoWatches',
       'blocks/TowerList',
     ]) {
       expect(views[`../views/${name}.svelte`], name).toContain('var(--leader, ');

@@ -235,10 +235,54 @@ describe('the layout of the sport dials', () => {
   });
 });
 
+describe('the layout of the chronograph', () => {
+  const chrono = builtinLayout('chrono')!;
+
+  it('is a layout without problems, of blocks built in, as the service would keep it', () => {
+    expect(layoutProblems(chrono.layout)).toEqual([]);
+    expect(readLayout(chrono.layout)).toEqual(chrono.layout);
+    for (const { variant } of presentVariants(chrono.layout)) {
+      for (const block of variant.blocks) {
+        expect(blockEntry(block.block), block.block).toMatchObject({ kind: 'builtin' });
+      }
+    }
+  });
+
+  it("is drawn as the stack of its head and its watches in the view's old root", () => {
+    expect(chrono.arrangement).toBe('stack');
+    expect(chrono.root).toBe('chrono');
+    expect(presentVariants(chrono.layout).map(({ name }) => name)).toEqual(['wide']);
+    for (const area of [
+      { width: 1920, height: 1080 },
+      { width: 1080, height: 1920 },
+      { width: 390, height: 844 },
+    ]) {
+      const drawing = layoutDrawing(chrono, area);
+      expect(drawing.arrangement).toBe('stack');
+      expect(drawing.root).toBe('chrono');
+      expect(drawing.cells.map((cell) => cell.block.block)).toEqual([
+        'chrono-header',
+        'chrono-watches',
+      ]);
+    }
+  });
+
+  it("is copied as a grid of the view's measures: the head its height, the watches the rest", () => {
+    const wide = layoutToCopy(chrono).variants.wide;
+    expect(wide).toMatchObject({ columns: 12, rows: 12, padding: [24, 40], gap: 16 });
+    expect(wide.fit_rows).toEqual([0]);
+    expect(wide.fit_columns).toEqual([]);
+    expect(wide.blocks).toEqual([
+      { block: 'chrono-header', x: 0, y: 0, w: 12, h: 1 },
+      { block: 'chrono-watches', x: 0, y: 1, w: 12, h: 11 },
+    ]);
+  });
+});
+
 describe('the views built in', () => {
-  it('are made of blocks: so far the TV big screen, the timing tower, the driver cockpit, the cockpit in columns and the sport dials', () => {
+  it('are made of blocks: so far the TV big screen, the timing tower, the driver cockpit, the cockpit in columns, the sport dials and the chronograph', () => {
     const made = builtinViewNames.filter((name) => builtinLayout(name) !== null);
-    expect(made).toEqual(['tv', 'tower', 'cockpit', 'columns', 'sport']);
+    expect(made).toEqual(['tv', 'tower', 'cockpit', 'columns', 'sport', 'chrono']);
   });
 });
 

@@ -249,7 +249,10 @@ describe('the directory', () => {
     const sport = viewEntry(builtinViewId('sport'))!;
     expect(sport.layout).not.toBeNull();
     expect(layoutProblems(layoutToCopy(sport.layout!))).toEqual([]);
-    expect(viewEntry(builtinViewId('chrono'))!.layout).toBeNull();
+    const chrono = viewEntry(builtinViewId('chrono'))!;
+    expect(chrono.layout).not.toBeNull();
+    expect(layoutProblems(layoutToCopy(chrono.layout!))).toEqual([]);
+    expect(viewEntry(builtinViewId('vintage'))!.layout).toBeNull();
   });
 
   it('takes own settings of text, numbers, choices, colours and switches under plain keys', () => {

@@ -1755,6 +1755,12 @@ const de = {
   'blocks.sport_dials.title': 'Sportinstrumente',
   'blocks.sport_dials.note':
     'Eine Karte je Spur der Anzeige mit einem großen Zeigerinstrument der letzten Rundenzeit (die beste markiert), der Tankanzeige und der Rundenzahl auf Klappziffern, wie auf den Sportinstrumenten; alle Instrumente mit derselben Skala.',
+  'blocks.chrono_header.title': 'Kopf des Chronographen',
+  'blocks.chrono_header.note':
+    'Die Logos, die Sitzung, der Zustand (solange der Lauf nicht läuft) und das Wetter, rechts die Legende der Marken auf den Uhren (beste und letzte Runde), kleiner als auf dem TV-Großbild, wie oben auf dem Chronographen.',
+  'blocks.chrono_watches.title': 'Stoppuhren',
+  'blocks.chrono_watches.note':
+    'Eine Stoppuhr je Spur der Anzeige: der Zeiger in der Farbe der Spur läuft mit der laufenden Runde, ein grauer Zeiger steht auf der letzten Runde, die beste ist am Rand markiert; kleine Zifferblätter zählen die Runden und zeigen den Tank, wie auf dem Chronographen. Alle Uhren laufen gleich schnell.',
   'blocks.clock.title': 'Rennuhr',
   'blocks.clock.note':
     'Die Restzeit, wenn der Lauf ein Zeitlimit hat, sonst die gefahrene Zeit, mit einem Balken der abgelaufenen Zeit.',

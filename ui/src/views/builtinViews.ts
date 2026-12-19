@@ -23,7 +23,6 @@ import type { BuiltinViewApi } from '../lib/views/viewContext.svelte';
 import { getters, svelteView, type SvelteMounting } from './mounting';
 import BracketScreen from './BracketScreen.svelte';
 import ChaosView from './ChaosView.svelte';
-import ChronoView from './ChronoView.svelte';
 import LayoutView from './LayoutView.svelte';
 import PhoneView from './PhoneView.svelte';
 import VintageView from './VintageView.svelte';
@@ -69,7 +68,7 @@ export function builtinModules(svelte?: SvelteMounting): ReadonlyMap<ViewId, Bui
     cockpit: madeOfBlocks('cockpit'),
     columns: madeOfBlocks('columns'),
     sport: madeOfBlocks('sport'),
-    chrono: svelteView(ChronoView, (view) => getters(withTrackLogo(view)), svelte),
+    chrono: madeOfBlocks('chrono'),
     vintage: svelteView(VintageView, (view) => getters(withTrackLogo(view)), svelte),
     // Chaos for everyone, pause and resume for race control, and the
     // frame's lane choice where the driver may choose.

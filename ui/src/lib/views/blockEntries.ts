@@ -42,6 +42,7 @@ import Sparkles from '@lucide/svelte/icons/sparkles';
 import Split from '@lucide/svelte/icons/split';
 import Timer from '@lucide/svelte/icons/timer';
 import Type from '@lucide/svelte/icons/type';
+import Watch from '@lucide/svelte/icons/watch';
 import Zap from '@lucide/svelte/icons/zap';
 import { isValidId } from '../appearance/validate';
 import { bestLapsSettings } from '../blocks/bestLaps';
@@ -264,6 +265,31 @@ const builtinBlockEntries: readonly BlockEntry[] = [
     },
     group: 'race',
     icon: CircleGauge,
+    size: { min: [4, 4], preferred: [12, 11] },
+    lanes: true,
+  },
+  // The two parts of the chronograph.
+  {
+    ...builtin,
+    type: 'chrono-header',
+    names: {
+      title: { key: 'blocks.chrono_header.title' },
+      note: { key: 'blocks.chrono_header.note' },
+    },
+    group: 'race',
+    icon: PanelTop,
+    size: { min: [6, 1], preferred: [12, 1] },
+    lanes: false,
+  },
+  {
+    ...builtin,
+    type: 'chrono-watches',
+    names: {
+      title: { key: 'blocks.chrono_watches.title' },
+      note: { key: 'blocks.chrono_watches.note' },
+    },
+    group: 'race',
+    icon: Watch,
     size: { min: [4, 4], preferred: [12, 11] },
     lanes: true,
   },

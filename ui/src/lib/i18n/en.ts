@@ -1731,6 +1731,12 @@ const en: Record<keyof typeof de, Message> = {
   'blocks.sport_dials.title': 'Sports gauges',
   'blocks.sport_dials.note':
     'A card per lane the display shows with a large dial of the last lap time (the best marked), the fuel gauge and the lap count on flip digits, as on the sports gauges; all dials on one scale.',
+  'blocks.chrono_header.title': 'Head of the chronograph',
+  'blocks.chrono_header.note':
+    'The logos, the session, the state (while the run is not running) and the weather, on the right the legend of the marks on the watches (best and last lap), smaller than on the TV big screen, as at the top of the chronograph.',
+  'blocks.chrono_watches.title': 'Stopwatches',
+  'blocks.chrono_watches.note':
+    'A stopwatch per lane the display shows: the hand in the colour of the lane runs with the lap under way, a grey hand stands at the last lap, the best is marked on the rim; small dials count the laps and show the tank, as on the chronograph. All watches turn at the same pace.',
   'blocks.clock.title': 'Race clock',
   'blocks.clock.note':
     'The time left where the run has a time limit, else the time driven so far, with a bar of the time done.',

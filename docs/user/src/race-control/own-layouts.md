@@ -89,7 +89,7 @@ After saving, every display that shows the layout takes the change at once.
 
 ## Copying a race view of SlotPilot
 
-The **Layouts** tab lists under **Views to copy** the race views that come with SlotPilot and are made of blocks, so far the **TV big screen**, the **Timing tower**, the **Driver cockpit**, **Driver cockpit: columns** and **Analog: sports gauges**. **Copy as own layout** makes a layout of your own from one and opens the editor: a good start if you only want to add a logo or a sponsor, or leave something out.
+The **Layouts** tab lists under **Views to copy** the race views that come with SlotPilot and are made of blocks, so far the **TV big screen**, the **Timing tower**, the **Driver cockpit**, **Driver cockpit: columns**, **Analog: sports gauges** and **Analog: chronograph**. **Copy as own layout** makes a layout of your own from one and opens the editor: a good start if you only want to add a logo or a sponsor, or leave something out.
 
 The copy is drawn on its grid, like any layout. It looks like the race view it was copied from, though not to the pixel: a copy of the timing tower is a little smaller than the tower and may leave out the interval column sooner, and the margin of a copy of either driver cockpit differs a little on screens of another shape than 16:9.
 
@@ -149,6 +149,8 @@ Each block fills the rectangle of cells the layout gives it and sizes its conten
 | `track-power` | The bar below the columns of **Driver cockpit: columns**: whether the track has power and the state of the run. | none |
 | `sport-header` | The head of **Analog: sports gauges**: as the head of the TV big screen, a little smaller, the state only while the race is not running. | none |
 | `sport-dials` | The cards of **Analog: sports gauges**, one per lane the display shows, side by side and in rows as they fit: a large dial of the last lap time with the best lap marked, all dials on one scale, the fuel gauge and the lap count on flip digits, with the best lap and the gap below. | none |
+| `chrono-header` | The head of **Analog: chronograph**: the logos, the session, the state (only while the race is not running) and the weather, smaller than the head of the TV big screen, with the legend of the marks on the watches on the right instead of the race clock. | none |
+| `chrono-watches` | The stopwatches of **Analog: chronograph**, one per lane the display shows, side by side and in rows as they fit: the hand in the lane's colour runs with the lap under way, a grey hand stands at the last lap and the best lap is marked on the rim; small dials count the laps and show the tank. All watches turn at the same pace. | none |
 
 ### Blocks of times and analysis
 

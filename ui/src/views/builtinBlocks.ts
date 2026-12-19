@@ -23,6 +23,8 @@ import { getters, svelteView, type SvelteMounting } from './mounting';
 import BestLapsBlock from './blocks/BestLapsBlock.svelte';
 import BestNoticeBlock from './blocks/BestNoticeBlock.svelte';
 import BracketBlock from './blocks/BracketBlock.svelte';
+import ChronoHeader from './blocks/ChronoHeader.svelte';
+import ChronoWatches from './blocks/ChronoWatches.svelte';
 import ClockBlock from './blocks/ClockBlock.svelte';
 import CockpitCards from './blocks/CockpitCards.svelte';
 import CockpitColumns from './blocks/CockpitColumns.svelte';
@@ -207,6 +209,29 @@ export function builtinBlocks(
     ),
     'sport-dials': svelteView(
       SportDials,
+      (block: BuiltinBlockApi) =>
+        getters({
+          snapshot: () => block.snapshot,
+          lanes: () => block.lanes.shown as number[],
+          speed: () => block.speed,
+          t: () => block.t,
+        }),
+      svelte,
+    ),
+    // The two parts of the chronograph, with the props they had as the
+    // view's children: its head with the track logo, and the watches.
+    'chrono-header': svelteView(
+      ChronoHeader,
+      (block: BuiltinBlockApi) =>
+        getters({
+          snapshot: () => block.snapshot,
+          trackLogo: () => block.look.trackLogo,
+          t: () => block.t,
+        }),
+      svelte,
+    ),
+    'chrono-watches': svelteView(
+      ChronoWatches,
       (block: BuiltinBlockApi) =>
         getters({
           snapshot: () => block.snapshot,
