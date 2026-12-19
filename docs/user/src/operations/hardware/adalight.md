@@ -21,7 +21,7 @@ The LED start light only shows the lights. It has no inputs, no track power and 
 4. Click **Save**.
 
 | Field | What to enter |
-| --- | --- |
+|---|---|
 | **Port** | The serial port of the LED controller. On Linux, prefer the name under `/dev/serial/by-id` (see [Serial ports](../hardware.md#serial-ports)); the service needs the `dialout` group (`uucp` on Arch Linux; see [Access to the controller on Linux](../hardware.md#access-to-the-controller-on-linux)). |
 | **Speed (baud)** | The speed the LED controller listens at, up to 2 Mbit (2000000 baud), 115200 by default. WLED listens at 115200 unless its settings say otherwise. |
 | **Switch WLED to this speed** | Tick it for a WLED controller to run it faster. SlotPilot connects at 115200 baud and moves WLED to the speed chosen, also each time it connects again. WLED does not know 250000 and 2000000 baud. |
@@ -52,8 +52,10 @@ An LED start light has the lamps of its **Type**, chosen above its LEDs as for e
 1. Choose a lamp under **Lamp to give LEDs to**.
 2. Click or drag over the LEDs it should light. Starting on one of its LEDs takes them away again.
 
-At first the lamps share the LEDs in equal areas along the longer side, in the order above: the five reds of Formula 1 lights (green and yellow light them all), three areas for a traffic light, five for a drag tree. **Distribute again** spreads the lamps over the LEDs anew. Changing the type spreads the lamps of the new type if they were still as spread; otherwise the lamps the new type has keep their LEDs and the others lose them.
+At first the lamps share the LEDs in equal areas along the longer side, in the order above: the five reds of Formula 1 lights (green and yellow light them all), three areas for a traffic light, five for a drag tree.
 
+- **Distribute again** spreads the lamps over the LEDs anew.
+- Changing the type spreads the lamps of the new type if they were still as spread; otherwise the lamps the new type has keep their LEDs and the others lose them.
 - An LED may belong to several lamps; the dots show their colours. A drag tree's ambers are the same amber as the yellow.
 - With fewer than five reds on Formula 1 lights, the last stays on until the start.
 - Untick **Yellow flashes (otherwise steady)** for a steady yellow during a pause (**The ambers flash (otherwise steady)** for a drag tree).
@@ -66,7 +68,7 @@ Like every start light, it shows the start modes of its type and stays dark in t
 
 1. Choose the track profile in setup and wait until the LED start light is connected.
 2. Open **Admin** → **Track & devices** → **Test track profile**.
-3. In the section of the LED start light, click a lamp's button. The buttons are the lamps of its type: Formula 1 lights **Red 1** … **Red 5**, **Green**, **Yellow**; a traffic light **Red**, **Yellow**, **Green**; a drag tree **Amber 1** … **Amber 3**, **Green**, **Red**. It lights that lamp alone, so you see which LEDs it has.
+3. In the section of the LED start light, click a lamp's button (the lamps of its type, as under [Lamps](#lamps)). It lights that lamp alone, so you see which LEDs it has.
 4. Click **All off** when you are done.
 
 This works only in setup and with the device connected; the race takes the light over at the start.

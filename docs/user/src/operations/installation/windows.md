@@ -14,8 +14,6 @@ SlotPilot then sits in the tray (the notification area of the taskbar), runs the
 
 > **Note:** Without the right to allow access in the firewall, SlotPilot works on this computer only.
 
-<!-- screenshot: Windows installer, the page with "Start SlotPilot when I log in" -->
-
 ## Where things are
 
 - **Programs**: in the folder the installer chose, normally `%LOCALAPPDATA%\Programs\SlotPilot`.

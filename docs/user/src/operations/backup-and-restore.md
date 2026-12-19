@@ -16,12 +16,12 @@ A backup is one ZIP file with everything in the [data folder](installation.md#wh
 - the track profiles with their logos, and the race profiles;
 - the driver photos, car images, the slide show's own images and the [logo for printouts](../race-control/results-and-analysis.md#logo-for-printouts);
 - the winner melodies of drivers and teams;
-- the extensions: your own themes, [certificate designs](certificate-designs.md), [layouts](../race-control/own-layouts.md) (made, copied or uploaded), [plugins](plugins.md) with their settings, and any other packages, with which of them are switched off;
+- the extension packages, uploaded or made here, with their themes, [certificate designs](certificate-designs.md), [layouts](../race-control/own-layouts.md) and [plugins](plugins.md), the plugins' settings and approval, and which parts are switched off;
 - the speech voices (automatic backups only if you choose so, see below).
 
 It does not hold:
 
-- the built-in themes and certificate designs, which come with the program;
+- the themes, race view designs and certificate designs that come with SlotPilot;
 - the log files;
 - the tray's own settings (which logs it writes);
 - files the speech output prepared ahead (made anew when needed);
@@ -38,7 +38,7 @@ The browser saves the file, named after when it was made, e.g. `slotpilot-backup
 
 The service also backs up by itself into a folder. By default it does so every day at 03:00 and after each race that ended, into the folder `backups` in the data folder.
 
-![The tab Automatic backups: where the backups go, the last backup and Back up now, and the settings When, Time, after each race, with the speech voices and the folder.](../images/operations/backup-automatic.png)
+![The Automatic backups tab: where the backups go, the last backup and Back up now, and the settings When, Time, after each race, with the speech voices and the folder.](../images/operations/backup-automatic.png)
 
 The **Automatic backups** tab shows:
 
@@ -67,7 +67,7 @@ How automatic backups behave:
 - **Names**: the files are named `slotpilot-auto-<time>.zip` (the time in UTC).
 - **Cleaning up**: beyond the number to keep, the service deletes its oldest automatic backups, and nothing else in the folder.
 - **Before an update**: when a new version of SlotPilot changes the database, it first writes a backup of the same kind into this folder, as `slotpilot-before-update-<time>.zip`; the newest 3 of these stay, whatever the number to keep. See [The backup before an update](updates.md#the-backup-before-an-update).
-- **After a failure**: it tries again 15 minutes later at the earliest.
+- **After a failure**: it tries again 15 min later at the earliest.
 
 Race control shows a notice in two cases. Administrators find a link to the backup page in it.
 
@@ -111,7 +111,7 @@ What happens:
 
 A backup without voices keeps the voices that are installed.
 
-A backup made by SlotPilot 0.1.0 or earlier holds no extensions and no logo for printouts: restoring it removes the extensions and the logo there are. The other way round, SlotPilot 0.1.0 and earlier cannot restore a backup that holds themes or certificate designs of your own or other packages: they refuse it with "This file is not a usable SlotPilot backup." ([`invalid_backup`](../reference/errors.md#invalid_backup)). See [Themes and backups](updates.md#themes-and-backups) and [Printouts and certificates](updates.md#printouts-and-certificates).
+Backups of SlotPilot 0.1.0 hold less than those of newer versions, and 0.1.0 refuses a newer backup with extension packages: see [Backups and older versions](updates.md#backups-and-older-versions).
 
 The design chosen for certificates comes from the backup too. If the backup does not hold that design of your own, certificates are offered in **Classic** until it is back or another design is chosen.
 

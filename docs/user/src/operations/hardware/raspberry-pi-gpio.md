@@ -44,7 +44,7 @@ To find out which pin a sensor is on, use **Test connector** with the connector 
 Race control shows a notice for each device that is not connected, with one of the messages below, and tries again every few seconds (see [In race control](several-devices.md#in-race-control)).
 
 | Message | What to do |
-| --- | --- |
+|---|---|
 | the service does not run on a Raspberry Pi, or its system shows no GPIO pins. | Run SlotPilot on the Raspberry Pi the track is wired to. |
 | the service may not use the GPIO pins; its user must be in the group “gpio” … | Add the user to the group `gpio` and restart the service. |
 | another program or a function of the Raspberry Pi (e.g. SPI, I2C or the serial console) already uses a pin of the wiring. | Switch that function off with `raspi-config`, or end the other program, or use another pin. |

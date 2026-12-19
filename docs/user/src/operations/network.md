@@ -54,9 +54,9 @@ Links and QR codes need an address that phones and displays can reach. `localhos
 Administrators set it under **Admin** → **System** → **Network**, in **Address for displays and phones**, and click **Save** to keep the choice:
 
 - **Automatic** (the default): the service works out its address on the local network. It looks again each time, so a changed network shows at once.
-- **Fixed address**: always used. Enter it in **Address**, e.g. `http://192.168.1.20:8080`, or a host name in your home network such as `http://slotpilot.local:8080`.
+- **Fixed address**: always used. Enter it in **Address**, e.g. `http://192.168.1.20:8080`, or a host name your network gives the computer, such as `http://track-pc:8080`.
 
-![The network settings page with Automatic chosen, the line "Worked out right now: http://192.168.1.20:8080" below it, Fixed address as the other choice and the Save button](../images/operations/network-settings.png)
+![The network settings page with Automatic chosen, the line "Worked out right now: http://192.168.1.20:8080" below it, Fixed address as the other choice and the Save button.](../images/operations/network-settings.png)
 
 How **Automatic** works out the address: from the address the service listens on and the computer's network interfaces. It prefers the interface it uses towards other networks and leaves out those of virtual machines, containers and VPNs.
 
@@ -94,7 +94,7 @@ Pages from an allowed address may call every part of the API in the browser, but
 
 > **Note:**
 >
-> - An address is `http://` or `https://`, a host name and maybe a port, nothing else.
+> - An address has the same form as a fixed address: `http://` or `https://`, a host name and maybe a port.
 > - You can allow at most 32 addresses.
 > - Only an administrator logged in as a user can change this list, not a program with a token.
 

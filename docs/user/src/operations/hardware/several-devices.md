@@ -31,7 +31,7 @@ A pin typed alone stays on the field's device. With a single device it is a plai
 On the **Devices** tab, mark the **Main device** and choose for every other device what happens **On failure**, when its connection is lost during a run:
 
 | On failure | What happens |
-| --- | --- |
+|---|---|
 | **Pause the run** | The run pauses, as it does when the main device fails. It cannot be resumed until the device is back. |
 | **Only warn** | The run goes on without the device. The loss is written to the run's event log, naming the device. |
 
@@ -57,7 +57,7 @@ What you see in race control and on **Test track profile**, per device:
 How closely a clock is matched depends on the device:
 
 | Device | Matched |
-| --- | --- |
+|---|---|
 | Simulator | exactly |
 | Legacy Arduino Due | continuously |
 | OSRP device | at least once a second |

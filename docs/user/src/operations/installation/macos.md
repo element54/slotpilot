@@ -4,7 +4,7 @@ This page shows how to build SlotPilot yourself and run it on macOS 11 and later
 
 You need the Terminal, but you don't need to know how to program. Most of the time goes into waiting while the tools and SlotPilot build.
 
-> **Note:** These steps have not been tried on a Mac yet. If one of them fails, please [report it](https://github.com/element54/slotpilot/issues).
+> **Note:** These steps have not been tried on a Mac yet. If one of them fails, [report it](https://github.com/element54/slotpilot/issues).
 
 ## What you need
 
@@ -78,11 +78,9 @@ Up to macOS 14, right-click the app and choose **Open** instead.
 
 SlotPilot then sits in the menu bar (not in the Dock): this is the tray. It runs the service and, by default, opens the start page in the browser. See [Service and tray](../service-and-tray.md).
 
-<!-- screenshot: macOS menu bar with SlotPilot's menu open -->
-
 ### Without the app
 
-You can also skip step 3 and 4 of [Building](#building) and start the tray from the Terminal:
+You can also skip steps 3 and 4 of [Building](#building) and start the tray from the Terminal:
 
 ```sh
 dist/stage/aarch64-apple-darwin/slotpilot-tray

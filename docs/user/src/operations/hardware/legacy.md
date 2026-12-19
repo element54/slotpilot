@@ -5,7 +5,7 @@ SlotPilot works with two legacy controllers as they are, with their original fir
 ## Variants
 
 | Kind | Connection | Inputs / outputs |
-| --- | --- | --- |
+|---|---|---|
 | **Legacy Arduino Due** | USB serial port | 32 inputs and 15 outputs, or 47 inputs without outputs |
 | **Legacy USB-Box** | USB | 8 inputs and 8 outputs, 12 inputs and 4 relays, 16 inputs, or 16 outputs |
 
@@ -56,7 +56,7 @@ Test the wiring with **Test track profile** and **Test connector** (see [Testing
 Race control shows a notice for each device that is not connected, with one of the messages below, and tries again every few seconds (see [In race control](several-devices.md#in-race-control)).
 
 | Message | What to do |
-| --- | --- |
+|---|---|
 | the serial port cannot be opened. | Check the port name, that the controller is plugged in, and that no other program has the port open. |
 | the service may not open the device. … | On Linux, add the service's user to the `dialout` group (`uucp` on Arch Linux) for the Legacy Arduino Due, or install the udev rule for the Legacy USB-Box; see [Access to the controller on Linux](../hardware.md#access-to-the-controller-on-linux). |
 | no Legacy USB-Box with this box number is plugged in. | Check that the box is plugged in and the box number is right, or leave the number empty for a single box. |

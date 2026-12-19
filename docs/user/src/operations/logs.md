@@ -8,7 +8,7 @@ This page helps you find out what the service did and why something went wrong. 
 | [Log on the Service page](#log-on-the-service-page) | The last 200 lines of the console | **Admin** → **System** → **Service** |
 | [Log files](#log-files) | The service's log, a file per day | A folder you choose, or the tray's `logs` folder |
 | [Connector log](#connector-log) | Everything said with the track's devices | A folder you choose, or the tray's `logs` folder |
-| [Race control log](#race-control-log) | Who started, ended or corrected what | **Race control log** in the menu |
+| [Race control log](#race-control-log) | Who started, ended or corrected what | **Race control** → **Race control log** |
 
 The tray switches the log files on and off: see [Logs in the tray](#logs-in-the-tray).
 
@@ -23,7 +23,7 @@ The service prints the address it listens on when it starts, and writes warnings
 | `-vv` | Also details, such as every pass from the track. |
 | `-vvv` | Everything, such as every change at a device's inputs and outputs, also what the libraries SlotPilot uses log. |
 
-The environment variable `RUST_LOG` overrides this, e.g. `RUST_LOG=slotpilot_server=debug,warn`.
+`--verbose` is the same as `-v`. The environment variable `RUST_LOG` overrides this, e.g. `RUST_LOG=slotpilot_server=debug,warn`.
 
 A pass that took more than 200 ms to show on a display is always logged as a warning. Administrators see these times per display on **Test track profile**, under **Time until a pass shows** (see [Test track profile](hardware.md#test-track-profile)).
 
@@ -93,17 +93,18 @@ The check mark shows whether the service really writes the log. If it cannot, e.
 
 The entries are greyed out while a service runs that the tray did not start.
 
-What the service writes to its console – warnings, errors and why it crashed – is always kept in `service-errors.txt` in the same folder. When the service starts and that file is larger than 1 MB, it begins anew.
+What the service writes to its console – warnings, errors and why it crashed – is always kept in `service-errors.txt` in the same folder. When the service starts and that file is larger than 1 MiB, it begins anew.
 
 ## Race control log
 
 The race control log records who did what, and when:
 
-- who started, paused, ended or discarded runs;
+- who started, paused, resumed, ended, restarted or discarded runs, and who continued or discarded one after a crash;
+- who called chaos or the weather and changed drivers;
 - who gave or took back penalties and corrections;
 - who deleted results.
 
-Race control and administrators open it as **Race control log** in the menu, under **Race control**.
+Race control and administrators open it under **Race control** → **Race control log**.
 
 Each entry shows the **Time**, **Who** gave the command, the **Action**, the **Run**, what it is **About** and **Details**. Entries stay even when the run, result or user is deleted.
 

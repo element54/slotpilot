@@ -1,8 +1,10 @@
 # Layout format
 
-A layout is a part of an extension package: a folder with a manifest, `extension.json`, and the images it names; one package may hold several layouts, and themes, certificate designs and plugins beside them. It describes a race view of your own: blocks, small views such as the clock, the standings or the lane cards, placed on a grid. A layout can have three variants, for wide screens, for tall ones and for phones. The editor on the **Layouts** tab writes all of this for you (see [Own race views](../race-control/own-layouts.md)); this page describes what the manifest may hold, so that you can write a layout by hand or check one you were given.
+A layout is a part of an extension package: a folder with a manifest, `extension.json`, and the images it names; one package may hold several layouts, and themes, certificate designs and plugins beside them. It describes a race view of your own: blocks, small views such as the clock, the standings or the lane cards, placed on a grid.
 
-A layout is put on an installation the same way as a theme: uploaded as a ZIP file on the **Extensions** page, or its folder copied into `extensions` in the data folder (see [Themes and extensions](../operations/themes-and-extensions.md)). SlotPilot lists layouts on the **Layouts** tab of the extensions page ([Layouts](../operations/themes-and-extensions.md#layouts)) and shows each that is switched on as a race view. Other programs can read, make, change and switch layouts over the [API](api.md).
+A layout can have three variants, for wide screens, for tall ones and for phones. The editor on the **Layouts** tab writes all of this for you (see [Own race views](../race-control/own-layouts.md)); this page describes what the manifest may hold, so that you can write a layout by hand or check one you were given.
+
+A layout is put on an installation the same way as a theme: uploaded as a ZIP file on the **Installed** tab of the **Extensions** page, or its folder copied into `extensions` in the data folder (see [Themes and extensions](../operations/themes-and-extensions.md)). SlotPilot lists layouts on the **Layouts** tab of the extensions page ([Layouts](../operations/themes-and-extensions.md#layouts)) and shows each that is switched on as a race view. Other programs can read, make, change and switch layouts over the [API](api.md).
 
 ## The folder
 
@@ -72,7 +74,7 @@ These are the same rules as for a theme ([Theme format](theme-format.md#the-fold
 | `layouts` | the layouts of the package, each with its `id` (given once in the package) and `name` beside its `variants` (below) |
 | `themes`, `certificates`, `plugins` | other parts of the package, if any |
 
-A layout is known as `<package id>/<layout id>`, the one above as `club-tv/tv`: so it is named in links (`/view/club-tv/tv`), presets and the API. A layout made with the editor goes into a package made here, its id made from its name (`club-tv/club-tv`).
+A layout is known as `<package id>/<layout id>`, the one above as `club-tv/tv`: so it is named in links (`/view/club-tv/tv`), presets and the API. A layout made or copied with the editor goes into a new package or a package made here, its id made from its name (`club-tv/club-tv`).
 
 Nothing else may stand in the manifest, in a layout, in a variant or in a block.
 
@@ -122,7 +124,7 @@ The blocks that come with SlotPilot, and the settings each takes, are listed in 
 
 ## Checks
 
-SlotPilot checks a layout whenever it reads it. A layout that breaks a rule is not loaded; an upload is refused, and a layout copied in by hand is listed with its problem. The reason is one of those listed for [`extension_invalid`](errors.md#extension_invalid), with the value where it was found, named as in the manifest, e.g. `layout.variants.wide.blocks[3].x`:
+SlotPilot checks a layout whenever it reads it. A layout that breaks a rule is not loaded; an upload is refused, and a layout copied in by hand is listed with its problem. The reason is one of those listed for [`extension_invalid`](errors.md#extension_invalid), with the value where it was found, named as in the manifest, e.g. `layouts[0].variants.wide.blocks[3].x`:
 
 - `unknown_value`: a key the format does not know, in the layout, a variant or a block, also a variant of another name or an `image` on a block other than `image` and `logo`;
 - `bad_value`: `variants` or `wide` missing; a number that is not a whole number of its range; a row or column of `fit_rows` or `fit_columns` that is not on the grid or named twice; `padding` that is not two numbers; too many blocks; a type of block of another form; a block that reaches past the edge of the grid (told at `x` or `y`); settings of another form or too many;

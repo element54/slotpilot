@@ -13,7 +13,7 @@ Every user has one of two roles, **Race control** or **Administrator**:
 
 | Who | What they may do |
 |---|---|
-| Everyone, without a login | Watch the race, open race views, the phone view and the chaos button, call chaos, and read results, records, statistics, series, race evenings and the event log. Guests sign themselves up while the sign-up is open. |
+| Everyone, without a login | Watch the race, open race views, the phone view and the chaos button, call chaos, and read results, records, statistics, series, race evenings, the event log, the **About SlotPilot** page and the handbook. Guests sign themselves up while the sign-up is open. |
 | **Race control** | Everything above, plus: set up and run races (choose profiles, start, pause, resume, end, discard and restart), simulated passes, penalties and lap corrections, **Drivers**, **Teams** and **Cars**, **Sign-up**, **Race profiles**, **Slide show**, presets, race series and race evenings, naming runs, deleting results, the texts on certificates, replaying a run on every display, and the **Race control log**. |
 | **Administrator** | Everything race control may, plus the **Admin** section with its groups **Track & devices** (**Track profiles**, **OSRP devices**, **Test track profile**, **Test connector**), **Access** (**Users**, **Login**, **API tokens**), **Appearance & output** (**Extensions**, **Results & printing**, **Speech output**) and **System** (**Network**, **Browser settings**, **Backup**, **Service**), the Wi-Fi of the guest sign-up and how long the race control log keeps its entries. |
 
@@ -35,11 +35,11 @@ You are logged in, and the page you asked for opens.
 
 ## Logging in and out
 
-Click **Log in** at the bottom of the menu, enter **User name** and **Password**, and click **Log in**. Your name and role then show at the bottom of the menu, with **Log out** beside them.
+Click **Log in** at the bottom of the menu, enter **User name** and **Password**, and click **Log in**. Your name and role then show at the bottom of the menu, with **Log out** beside them. The menu's other controls are described in [Finding your way](../introduction.md#finding-your-way).
 
 A login lasts 12 hours by default (see [Login settings](#login-settings)).
 
-After three wrong passwords from one device, SlotPilot makes that device wait before the next attempt ("Too many failed attempts. Try again in … s."). The wait grows a little each time, up to a minute.
+After 3 wrong passwords from one device, SlotPilot makes that device wait before the next attempt ("Too many failed attempts. Try again in … s."). The wait doubles each time, up to a minute.
 
 To change your own password:
 

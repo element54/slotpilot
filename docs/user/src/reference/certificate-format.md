@@ -2,7 +2,7 @@
 
 A certificate design is a part of an extension package: a folder with a manifest, `extension.json`, and the images and fonts it names; one package may hold several designs, and themes, layouts and plugins beside them. It describes one A4 page, upright or across, with a background and fields placed on it: texts such as the place, the name and the values of the run, and images such as the logo or a driver's photo. This page describes what the manifest may hold, so that you can write a design by hand or check one you were given.
 
-A design is put on an installation the same way as a theme: uploaded as a ZIP file on the **Extensions** page, or its folder copied into `extensions` in the data folder (see [Certificate designs](../operations/certificate-designs.md)).
+A design is put on an installation the same way as a theme: uploaded as a ZIP file on the **Installed** tab of the **Extensions** page, or its folder copied into `extensions` in the data folder (see [Certificate designs](../operations/certificate-designs.md)).
 
 ## The folder
 
@@ -66,7 +66,7 @@ These are the same rules as for a theme ([Theme format](theme-format.md#the-fold
 | `certificates` | the certificate designs of the package, each with its `id` (given once in the package) and `name` beside the design (below) |
 | `themes`, `layouts`, `plugins` | other parts of the package, if any |
 
-A design is known as `<package id>/<design id>`, the one above as `club-frame/frame`: so it is chosen for certificates and named in the API. It never meets the name of a design that comes with SlotPilot (`classic`, …). A design made with the editor goes into a package made here, its id made from its name (`club-frame/club-frame`).
+A design is known as `<package id>/<design id>`, the one above as `club-frame/frame`: so it is chosen for certificates and named in the API. It never meets the name of a design that comes with SlotPilot (`classic`, …). A design made or copied with the editor, also a copy of one that comes with SlotPilot, goes into a new package or a package made here, its id made from its name (`club-frame/club-frame`).
 
 Nothing else may stand in the manifest, in a design or in a field.
 
@@ -87,7 +87,11 @@ A background as SVG stays sharp at any size and is small. A photo is best as Web
 
 ## Fields
 
-Every field has a `kind` and its place on the page in millimetres from the top left corner: `x` and `y` for its top left corner, `width` and `height`, each a number with at most one decimal (`12.5`). Width and height are at least 1, and the field lies wholly on the page. Instead of `y`, a field may follow another one ([Fields that follow others](#fields-that-follow-others)); `id` gives a field a name to be followed by. `rotate` turns a field about its middle, in degrees clockwise (−180 to 180, at most one decimal; 0 if left out), e.g. a logo stuck on slightly askew; a turned field still takes its room as if it were not turned.
+Every field has a `kind` and its place on the page in millimetres from the top left corner:
+
+- `x` and `y` for its top left corner, `width` and `height`, each a number with at most one decimal (`12.5`). Width and height are at least 1, and the field lies wholly on the page.
+- Instead of `y`, a field may follow another one ([Fields that follow others](#fields-that-follow-others)); `id` gives a field a name to be followed by.
+- `rotate` turns a field about its middle, in degrees clockwise (−180 to 180, at most one decimal; 0 if left out), e.g. a logo stuck on slightly askew. A turned field still takes its room as if it were not turned.
 
 The fields are drawn in their order, so a later one lies over an earlier one.
 
@@ -137,7 +141,9 @@ A place may show its parts differently:
 
 ### Placeholders
 
-A `text` and a signature's caption may hold placeholders in braces that fill in the certificate, such as `{name}`, `{drivers|comma}`, `{location_date}`, and words in the language of the page, such as `{t:awarded_to}`. `{{` and `}}` stand for the braces themselves. A line whose placeholders are all empty is left out, and the lines after it move up. A placeholder the format does not know, or a brace without its partner, keeps the design from loading (`unknown_placeholder`). How to write them and the list of what a certificate can show are in [Placeholders](placeholders.md#on-certificates); the `text` block of race views shares the way of writing and some of the names.
+A `text` and a signature's caption may hold placeholders in braces that fill in the certificate, such as `{name}`, `{drivers|comma}`, `{location_date}`, and words in the language of the page, such as `{t:awarded_to}`. `{{` and `}}` stand for the braces themselves.
+
+A line whose placeholders are all empty is left out, and the lines after it move up. A placeholder the format does not know, or a brace without its partner, keeps the design from loading (`unknown_placeholder`). How to write them and the list of what a certificate can show are in [Placeholders](placeholders.md#on-certificates); the `text` block of race views shares the way of writing and some of the names.
 
 ```json
 { "kind": "text", "text": "{t:awarded_to}\n{name}\n{drivers|comma}", "x": 30, "y": 150, "width": 150, "height": 30, "size": 14 }
@@ -185,9 +191,19 @@ A field `values` shows the values with their labels:
 | `cell` | a [box](#boxes) round each value and its label: a tile, a pill, a bubble |
 | `cell_gap` | in a row, the room between the values in mm, 0 to 20; 0 if left out |
 | `icon_size` | the size of the values' icons in mm, 1 to 50; 8 if left out |
-| `per_value` | how single values differ from the others, by their names: `laps`, `time` (the total time), `best` (the best lap), `lane`, `heats`, `points`, `wins`, `rounds`, `pole` and `fastest`. Each may have `color` (of the value), `label_color`, `fill` and `border_color` (of its `cell`), `weight` (its share of a row's width against the others', 0.1 to 10, at most two decimals, 1 if left out) and `icon` (an image of the package above the value in a row). What a value leaves out is the block's |
+| `per_value` | how single values differ from the others, by their names (below) |
 
 The values' own look is the field's: `font`, `size`, `color`, `align`, `letter_spacing` and the others.
+
+`per_value` names values by `laps`, `time` (the total time), `best` (the best lap), `lane`, `heats`, `points`, `wins`, `rounds`, `pole` and `fastest`. What a value leaves out is the block's:
+
+| Key | What it holds |
+|---|---|
+| `color` | the value's colour |
+| `label_color` | its label's colour |
+| `fill`, `border_color` | the colours of its `cell` |
+| `weight` | its share of a row's width against the others', 0.1 to 10, at most two decimals; 1 if left out |
+| `icon` | an image of the package above the value in a row |
 
 ```json
 { "kind": "values", "x": 14, "y": 202, "width": 182, "height": 19, "size": 17, "align": "left",
@@ -200,12 +216,18 @@ The values' own look is the field's: `font`, `size`, `color`, `align`, `letter_s
 
 | `kind` | Shows |
 |---|---|
-| `logo` | the design's `logo`; without one the logo for printouts, else the track's logo, else nothing |
+| `logo` | the design's `logo`; without one the [logo for printouts](../race-control/results-and-analysis.md#logo-for-printouts), else the track logo, else the light logo of the display's theme, else the SlotPilot logo |
 | `driver_photo` | the driver's photo |
 | `car_image` | the car's picture |
 | `image` | `file`, an image of the package, e.g. a sponsor's logo |
 
-`fit` says how an image fills its field: `contain` (all of it, as large as fits, the default) or `cover` (the whole field, cut where it sticks out). `align` (`left`, `center`, `right`) and `valign` (`top`, `middle`, `bottom`) say where an image that does not fill its field sits in it; in the middle if left out. `box` gives the image a frame as large as the field ([Boxes](#boxes)): the image sits inside its padding and is cut to its shape (round corners, slanted sides), the border lies over it; its border is black if `border_color` is left out. A photo cut slanted with an outline, or a logo as a sticker on white:
+How an image sits in its field:
+
+- `fit`: `contain` (all of it, as large as fits, the default) or `cover` (the whole field, cut where it sticks out).
+- `align` (`left`, `center`, `right`) and `valign` (`top`, `middle`, `bottom`): where an image that does not fill its field sits in it; in the middle if left out.
+- `box`: a frame as large as the field ([Boxes](#boxes)). The image sits inside its padding and is cut to its shape (round corners, slanted sides); the border lies over it, black if `border_color` is left out.
+
+A photo cut slanted with an outline, or a logo as a sticker on white:
 
 ```json
 { "kind": "driver_photo", "x": 92, "y": 111, "width": 33, "height": 46, "fit": "cover", "box": { "border_width": 0.45, "skew": 5 } }
@@ -239,7 +261,12 @@ A box is drawn behind a text (`box`), round an image (`box`) or round each value
 
 ## Fonts
 
-The fonts that come with SlotPilot are listed under [Theme format](theme-format.md#fonts); a design may name any of them without files. `fonts` adds up to 8 families of the design's own, each a `family` (1 to 60 letters, digits, spaces, `_` and `-`, each named once) with its `files`: 1 to 16 font files of the package, each with an optional `weight` (a number from 1 to 1000, or a range such as `"400 700"` for a variable font) and `style` (`normal` or `italic`). A family of the design's own may have the name of one that comes with SlotPilot; the design's own is used then.
+The fonts that come with SlotPilot are listed under [Theme format](theme-format.md#fonts); a design may name any of them without files.
+
+`fonts` adds up to 8 families of the design's own:
+
+- `family`: 1 to 60 letters, digits, spaces, `_` and `-`, each named once. It may have the name of a font that comes with SlotPilot; the design's own is used then.
+- `files`: 1 to 16 font files of the package, each with an optional `weight` (a number from 1 to 1000, or a range such as `"400 700"` for a variable font) and `style` (`normal` or `italic`).
 
 A design with fonts of its own passes those fonts on to everyone it is shared with: as for themes, take only fonts whose licence allows that, and put the licence text into the package ([Font licences](theme-format.md#font-licences)).
 

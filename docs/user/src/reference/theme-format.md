@@ -1,6 +1,8 @@
 # Theme format
 
-A theme is a part of an extension package: a folder with a manifest, `extension.json`, and the fonts and images it names. One package may hold several themes, and layouts, certificate designs and plugins beside them. This page describes the manifest of every package and what a theme may hold, so that you can write a theme by hand or check one you were given. How to put a theme on your installation is on [Themes and extensions](../operations/themes-and-extensions.md).
+A theme is a part of an extension package: a folder with a manifest, `extension.json`, and the fonts and images it names. One package may hold several themes, and layouts, certificate designs and plugins beside them.
+
+This page describes the manifest of every package and what a theme may hold, so that you can write a theme by hand or check one you were given. How to put a theme on your installation is on [Themes and extensions](../operations/themes-and-extensions.md).
 
 ## The folder
 
@@ -68,7 +70,7 @@ A package lists at least one part, in any of the four lists, up to 20 in each. E
 
 Nothing else may stand in the manifest or in a theme. What a theme leaves out comes from the standard look, so the smallest theme is `{ "id": "plain", "name": "Plain" }`.
 
-A theme made with the theme editor goes into a package made here, a new one or one beside other parts, its id made from its name (`club-colours/club-colours`); a package you upload can hold as many as you like.
+A theme made or copied with the theme editor goes into a new package or a package made here, its id made from its name (`club-colours/club-colours`); a package you upload can hold as many as you like.
 
 The machine-readable description is the JSON schema [`slotpilot.extension.v1.schema.json`](https://github.com/element54/slotpilot/blob/main/schemas/slotpilot.extension.v1.schema.json), with examples beside it.
 
@@ -154,16 +156,16 @@ The fonts that come with SlotPilot:
 
 ### Font licences
 
-All fonts that come with SlotPilot are under the [SIL Open Font License 1.1](https://openfontlicense.org/), which allows using and passing them on; their licence texts are on SlotPilot's about page. A theme that names them needs no files and no licence of its own.
+All fonts that come with SlotPilot are under the [SIL Open Font License 1.1](https://openfontlicense.org/), which allows using and passing them on; their licence texts are on the **Third-party licences** tab of **About SlotPilot** (see [Finding your way](../introduction.md#finding-your-way)). A theme that names them needs no files and no licence of its own.
 
 A theme with fonts of its own passes those fonts on to everyone it is shared with. Only take fonts whose licence allows that, such as the SIL Open Font License, and put the licence text into the package (e.g. `fonts/OFL.txt`). Many fonts sold for print or bundled with a system may not be passed on.
 
 ## Logo and background
 
-- `logo`: the logo per colour scheme, `light` (for light pages, usually dark lettering) and `dark`. It replaces the SlotPilot logo in the head of race control and, when the track profile has no logo, in the race views of its area (the display's `light` logo also on printouts without a logo of their own); the about page and the setup of the first administrator always show SlotPilot's.
+- `logo`: the logo per colour scheme, `light` (for light pages, usually dark lettering) and `dark`. It replaces the SlotPilot logo in the head of race control and, when the track profile has no logo, in the race views of its area (the display's `light` logo also on printouts without a logo of their own); **About SlotPilot** and the setup of the first administrator always show SlotPilot's.
 - `background`: an image under the race views per colour scheme, with `fit`: `cover` (fills the screen, the default), `contain` (whole image, may leave a margin) or `tile` (repeated). It shows only in the display area, behind the veil `background-veil`, and never in the interface or in the vintage view.
 
-If only one colour scheme has an image, it is shown in both. Images are paths in the package. A background of 1920 × 1080 pixels as WebP or JPEG, well under 1 MB, loads fast also on a small computer such as a Raspberry Pi; logos may be SVG, which SlotPilot cleans of anything but drawing.
+If only one colour scheme has an image, it is shown in both. Images are paths in the package. A background of 1920 × 1080 pixels as WebP or JPEG, well under 1 MiB, loads fast also on a small computer such as a Raspberry Pi; logos may be SVG, which SlotPilot cleans of anything but drawing.
 
 ## Checks
 

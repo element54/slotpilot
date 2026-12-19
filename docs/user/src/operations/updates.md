@@ -97,7 +97,7 @@ If the backup cannot be written, for example because the USB stick or network dr
 
 Fix the cause, for example plug in the stick, and start SlotPilot again. If that is not possible, start it once with the option `--skip-update-backup`: it then changes the database without the backup.
 
-- **With a desktop**: quit the tray and run `slotpilot-server --skip-update-backup` in a terminal. Once the service runs, stop it with **Ctrl+C** and start **SlotPilot** as always.
+- **With a desktop**: quit the tray and run `slotpilot-server --skip-update-backup` in a terminal. Once the service runs, stop it with **Ctrl** + **C** and start **SlotPilot** as always.
 - **The system service**: put `SLOTPILOT_OPTIONS=--skip-update-backup` into `/etc/default/slotpilot` and restart it with `sudo systemctl restart slotpilot`. Take the line out again afterwards.
 
 ### Going back with it
@@ -111,84 +111,76 @@ An older version cannot open the database of a newer one: it does not start and 
 
 Everything entered since the update is then gone from SlotPilot.
 
-## Links and presets from older versions
+## New after SlotPilot 0.1.0
 
-SlotPilot 0.1.0 and earlier have no themes. In later versions, a race view's link names its colour scheme with `mode=light` or `mode=dark` and may name a theme of its own with `theme=<id>`. The race views have new names in their links too: `/view/slotpilot-tv` instead of `/view/tv`, and so on for every design (`slotpilot-tower`, `slotpilot-phone`, `slotpilot-chaos` …).
+SlotPilot 0.1.0 was the first release. The changes since then need nothing from you; this section says what they change and what carries over.
+
+### Extension packages
+
+- **Packages and parts**: themes, layouts, certificate designs and plugins come in extension packages. A package may hold several of them; each is a part, known as `<package>/<part>` in links, presets and the API. The **Extensions** page lists the packages on its **Installed** tab and the parts on the **Themes**, **Certificates**, **Layouts** and **Plugins** tabs (see [Themes and extensions](themes-and-extensions.md)).
+- **Layouts**: a club can make race views of its own from blocks (see [Own race views](../race-control/own-layouts.md)), offered on **Set up a display** under **Own layouts**. The race views that come with SlotPilot look as before. The TV big screen, the timing tower, the driver cockpit, the driver cockpit in columns, the sports gauges, the chronograph and the vintage board are now made of blocks, which you can copy as layouts.
+- **Plugins** bring race views and blocks (see [Plugins](plugins.md)). SlotPilot comes with none. The plugins of a package run only after an administrator approves them, once for the whole package (see [Approving a package's plugins](plugins.md#approving-a-packages-plugins)). Their code runs in the browsers of the displays with the login of whoever looks at them: install only plugins you trust.
+- **What plugins can do**: in this version they only show. Connections to other programs, commands and race formats of their own come later (see [What a plugin is](plugins.md#what-a-plugin-is)).
+- **Plugin versions**: a plugin is made for one version of SlotPilot's interface for plugins (`"api": 1`) and loads only on a SlotPilot of that version. Updates that only add to the interface keep the version. An update that raises it says so here; a plugin made for the old version is then listed with its problem until its author brings out a new one (see [Versions](../reference/writing-plugins.md#versions)).
+- **The pages** of SlotPilot let in scripts, images, fonts and connections only from SlotPilot itself, which keeps a plugin from loading anything from the internet. Race views can still be shown in a frame of another page (see [Other programs and web pages](network.md#other-programs-and-web-pages)).
+- **Backups** hold the packages, which parts are switched off, and the plugins' settings and approval (see [What a backup holds](backup-and-restore.md#what-a-backup-holds)).
+
+### Links and presets from older versions
+
+A race view's link now names its colour scheme with `mode=light` or `mode=dark` and may name a theme with `theme=<id>`. The race views have new names in their links too: `/view/slotpilot-tv` instead of `/view/tv`, and so on for every design (`slotpilot-tower`, `slotpilot-phone`, `slotpilot-chaos` …).
 
 - **Links, QR codes and bookmarks** with the old names (`/view/tv`) still open their design, with all their settings; the address bar then shows the new name. You don't need to print QR codes again for this.
 - **New links and QR codes** use the new names.
-- **Links and QR codes** made by 0.1.0 or earlier, with `theme=light` or `theme=dark`, lose their colour scheme: the display shows the theme set for all displays in the device's colour scheme. Make them again on **Set up a display** (printed QR codes too) to get the colour scheme back.
+- **Links and QR codes** made by 0.1.0, with `theme=light` or `theme=dark`, lose their colour scheme: the display shows the theme set for all displays in the device's colour scheme. Make them again on **Set up a display** (printed QR codes too) to get the colour scheme back.
 - **Presets** keep their design and their colour scheme: SlotPilot reads the old form as it is, and saving a preset again writes the new one, with the new name. Nothing is changed in the database.
-- **One logo.** The race views show one logo instead of the SlotPilot logo or the theme's beside the track's: the track profile's, else the theme's, else the SlotPilot logo (see [The designs](../race-control/race-views.md#the-designs)). The timing tower, the vintage board and the phone show it too. The switch **Track logo** is now **Show logo** and hides the one logo; links with `track_logo=off` and presets that hid the track logo now hide it, and own layouts keep the settings of their blocks **Logo** and **Head**.
-- **Going back** to 0.1.0 or earlier: links, QR codes and presets made by the new version open there without their colour scheme (in the device's) and without their theme. A link or QR code with a new name opens the page **Set up a display** there instead of the design, and a preset saved by the new version opens as the TV big screen. Links and presets made before the update work there as before.
+- **One logo**: the race views show one logo instead of the SlotPilot logo or the theme's beside the track's: the track profile's, else the theme's, else the SlotPilot logo (see [The designs](../race-control/race-views.md#the-designs)). The timing tower, the vintage board and the phone show it too.
+- **Show logo**: the switch **Track logo** is now **Show logo** and hides the one logo. Links with `track_logo=off` and presets that hid the track logo now hide it, and layouts keep the settings of their blocks **Logo** and **Head**.
 
-## Themes and backups
-
-Since themes came, after SlotPilot 0.1.0, a backup holds the `extensions` folder of the data folder with your own themes, certificate designs, layouts and plugins (see [What a backup holds](backup-and-restore.md#what-a-backup-holds)).
-
-- **A backup made by SlotPilot 0.1.0 or earlier** holds no extensions: restoring it removes the extensions there are.
-- **Going back** to 0.1.0 or earlier: that version does not know themes and ignores them. The folder `extensions` stays in the data folder unused, and every page shows that version's look; the themes are there again when you update once more.
-- **Presets in a newer backup**: restored into 0.1.0 or earlier, every preset saved since the update opens there as the TV big screen, because that version does not know the new names of the race views (see [Links and presets from older versions](#links-and-presets-from-older-versions)).
-- **Restoring there**: if you have themes, certificate designs, layouts or plugins of your own or other packages, that version cannot restore a newer backup. It refuses it with "This file is not a usable SlotPilot backup." ([`invalid_backup`](../reference/errors.md#invalid_backup)). Restore the backup you made before the update instead.
-
-> **Tip:** To keep the data entered since the update, first export your themes, certificate designs, layouts, plugins and other packages, delete them on the **Extensions** page and make a new backup. That version can restore this one.
-
-## Own race views
-
-After SlotPilot 0.1.0, a club can make race views of its own from blocks: layouts (see [Own race views](../race-control/own-layouts.md)). You don't need to do anything:
-
-- **What the update brings**: the **Layouts** tab on the **Extensions** page with the layout editor, and the group **Own layouts** on **Set up a display**. The race views that come with SlotPilot look as before; the TV big screen, the timing tower, the driver cockpit, the driver cockpit in columns, the sports gauges, the chronograph and the vintage board are now made of blocks, which you can copy as layouts of your own.
-- **The database** gets a table that keeps which layouts are switched off, at the first start, as every update brings the database up to the new version.
-- **Backups** hold your layouts with their images, and which of them are switched off (see [What a backup holds](backup-and-restore.md#what-a-backup-holds)). Restoring a backup made by SlotPilot 0.1.0 or earlier removes them.
-
-Older versions:
-
-- **Going back** to 0.1.0 or earlier: that version does not know layouts. Their folders stay in `extensions` unused, and they are there again when you update once more. A link or QR code to a layout opens the page **Set up a display** there, and a preset that shows a layout opens as the TV big screen.
-- **Restoring there**: a newer backup with layouts that version refuses, as one with themes (see [Themes and backups](#themes-and-backups)).
-
-## Plugins
-
-After SlotPilot 0.1.0, plugins can bring race views and blocks for layouts of their own (see [Plugins](plugins.md)). You don't need to do anything:
-
-- **What the update brings**: the **Plugins** tab on the **Extensions** page, the group **Plugins** on **Set up a display**, and the blocks of plugins in the palette of the layout editor. SlotPilot comes with no plugin: nothing changes until an administrator installs one.
-- **The rules**: a plugin comes in switched off, and SlotPilot asks before it is switched on, since its code runs in the browsers of the displays with the login of whoever looks at them; install only plugins you trust. A plugin is made for one version of SlotPilot's interface for plugins (`"api": 1`) and loads only on a SlotPilot of that version. Updates that only add to the interface keep the version, so plugins keep working; an update that raises it says so here, and a plugin made for the old version is then listed with its problem until its author brings out a new one (see [Versions](../reference/writing-plugins.md#versions)).
-- **In this version** plugins only show: connections to other programs, commands and race formats of their own come later (see [What a plugin is](plugins.md#what-a-plugin-is)).
-- **The pages** of SlotPilot now let in scripts, images, fonts and connections only from SlotPilot itself, which keeps a plugin from loading anything from the internet. Race views can still be shown in a frame of another page (see [Other programs and web pages](network.md#other-programs-and-web-pages)).
-- **Backups** hold your plugins, their settings and which of them are switched on (see [What a backup holds](backup-and-restore.md#what-a-backup-holds)). Restoring a backup made by SlotPilot 0.1.0 or earlier removes them.
-
-Older versions:
-
-- **Going back** to 0.1.0 or earlier: that version does not know plugins. Their folders stay in `extensions` unused, and they are there again when you update once more. A link or QR code to a plugin's race view opens the page **Set up a display** there, and a preset that shows one opens as the TV big screen.
-- **Restoring there**: a newer backup with plugins that version refuses, as one with themes (see [Themes and backups](#themes-and-backups)).
-
-## The menu
-
-After SlotPilot 0.1.0 the menu is ordered anew. You don't need to do anything:
+### The menu
 
 - **Set up a display** is in the section **Public**, below **Race**.
 - **Pages are grouped by task.** In **Public**, **Results**, **Records**, **Statistics** and **Event log** are in the group **Evaluation**, **Series** and **Race evenings** in **Competitions**. **Admin** has only groups: **Track & devices**, **Access**, **Appearance & output** and **System**. The groups **Settings** and **Tools** are gone, and the settings page **Results** is now **Results & printing**. The admin groups start folded; which sections were open stays as it was.
-- **Displays** lists only the presets marked **Show in menu** on the **Presets** tab of **Set up a display** (see [The Presets tab](../race-control/race-views.md#the-presets-tab)). The designs and your own race views are no longer listed there; choose them on **Set up a display**. Presets saved before the update are not marked, so the section is hidden until race control marks one.
-- **The database** gets the mark of each preset at the first start, as every update brings the database up to the new version. Backups hold it with the presets.
+- **Displays** lists only the presets marked **Show in menu** on the **Presets** tab of **Set up a display** (see [The Presets tab](../race-control/race-views.md#the-presets-tab)). The designs and your layouts are no longer listed there; choose them on **Set up a display**. Presets saved before the update are not marked, so the section is hidden until race control marks one.
 
-## Printouts and certificates
-
-After SlotPilot 0.1.0, printouts changed a little. You don't need to do anything:
+### Printouts and certificates
 
 - **Always light.** Printed results, race evenings, series and the guests' sign-up notice print light on white paper, also from dark mode, and never in a theme.
 - **A logo at the top.** They show the [logo for printouts](../race-control/results-and-analysis.md#logo-for-printouts) at the top, else the track logo, else the logo of the theme set for the displays, else the SlotPilot logo. Certificates show it too, and those of race evenings and series now have a logo as well. The designs that come with SlotPilot no longer have a small SlotPilot logo of their own; their logo place shows this logo.
 - **The design chosen for certificates** stays: the five designs that come with SlotPilot keep their names, so the design race control chose last is offered first again. Designs of your own are new ([Certificate designs](certificate-designs.md)).
+- **Backups** hold the logo for printouts and your certificate designs.
 
-Backups and older versions:
+### Names of runs
 
-- **Backups** hold the logo for printouts and your certificate designs (see [What a backup holds](backup-and-restore.md#what-a-backup-holds)). Restoring a backup made by SlotPilot 0.1.0 or earlier removes both. A backup whose chosen certificate design is not in it gives **Classic**, until the design is back or another is chosen.
-- **Going back** to 0.1.0 or earlier: that version prints as it did: without the logo for printouts, whose file stays in the data folder unused, and race evenings and series from dark mode in dark. If a design of your own was chosen for certificates, that version offers **Classic** instead. It keeps the design chosen until race control chooses one there, so after you update once more your own design is offered first again.
-- **Restoring there**: a newer backup with the logo for printouts but no packages can be restored by 0.1.0; it leaves the logo alone. A backup with certificate designs it refuses, as one with themes (see [Themes and backups](#themes-and-backups)).
+Race control can name a run when it starts it, or later on its result (see [Naming a run](../race-control/practice-qualifying-race.md#naming-a-run)). Runs saved before the update have no name and show as before. Backups hold the names.
 
-## Programs that use the API
+### Browser settings
 
-Programs that talk to SlotPilot's [API](../reference/api.md), such as a stream overlay, may need changes after SlotPilot 0.1.0:
+**Admin** → **System** → **Browser settings** now ticks what opens after the service starts: the start page and any number of presets (see [Opening a browser after the start](service-and-tray.md#opening-a-browser-after-the-start)). The earlier choice stays: **Nothing** has no box ticked, **Start page** the start page, and a preset that preset.
+
+### Programs that use the API
+
+Programs that talk to SlotPilot's [API](../reference/api.md), such as a stream overlay, may need changes:
 
 - **Errors** come as problems (`application/problem+json`). The code is the part of `type` after `#`. Programs that read `error` from an error answer need updating. See [Errors](../reference/errors.md#problems).
 - **Links** to race views name the colour scheme with `mode=`, no longer with `theme=` (see above), and the design by its new name, `/view/slotpilot-tv` (the old names still work).
 - **Presets** have `in_menu`, whether the menu lists them; a program that changes a preset and leaves it out keeps it as it is. The status has `presets_revision`, which changes with every preset made, changed or deleted.
 - **Presets** name their design in `design` by the new name, such as `slotpilot-tv`; presets saved before the update still have the old one (`tv`) until they are saved again. Read both.
+- **Extensions**: themes, layouts, certificate designs and plugins are named `<package>/<part>`.
+- **Names of runs**: results, the run under way and replays have `name` (`null` without one). A CSV export of a named run begins with a title row of the name, and its file name carries the name too.
+
+## Going back to SlotPilot 0.1.0
+
+0.1.0 cannot open the database of a newer version: go back with the backup made before the update, as [Going back with it](#going-back-with-it) describes. After that:
+
+- **Extensions**: 0.1.0 knows no themes, layouts, certificate designs or plugins and ignores them. The folder `extensions` stays in the data folder unused, and every page shows 0.1.0's look. The packages are there again when you update once more.
+- **Links, QR codes and presets** made by the new version open without their colour scheme (in the device's) and without their theme. A link or QR code with a new name, to a layout or to a plugin's race view opens **Set up a display** instead, and a preset saved by the new version opens as the TV big screen. Links and presets made before the update work as before.
+- **Printouts** print as 0.1.0 did: without the logo for printouts, whose file stays in the data folder unused, and race evenings and series from dark mode in dark.
+- **Certificates**: if a design of your own was chosen, 0.1.0 offers **Classic** instead. It keeps the choice, so after you update once more your own design is offered first again.
+
+### Backups and older versions
+
+- **A backup made by 0.1.0** holds no extension packages and no logo for printouts. Restoring it into a newer version removes those there are.
+- **A newer backup restored into 0.1.0**: 0.1.0 refuses a backup that holds extension packages, with "This file is not a usable SlotPilot backup." ([`invalid_backup`](../reference/errors.md#invalid_backup)). Restore the backup made before the update instead. A backup with the logo for printouts but no packages can be restored; 0.1.0 leaves the logo alone.
+- **Presets in a newer backup** restored into 0.1.0 open as the TV big screen if they were saved since the update.
+
+> **Note:** To keep the data entered since the update, export your extension packages on the **Installed** tab, delete them and make a new backup. 0.1.0 can restore that one.

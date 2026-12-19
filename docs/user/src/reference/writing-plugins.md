@@ -8,7 +8,7 @@ The page follows an example from start to end, the plugin [`board-view`](https:/
 
 In this version a plugin **shows** things. It can bring:
 
-- **race views**, which stand in the view chooser under **Plugins** and go on displays, into presets and into the slide show like those that come with SlotPilot;
+- **race views**, which stand on **Set up a display** under **Plugins** and go on displays, into presets and into the slide show like those that come with SlotPilot;
 - **blocks**, which a layout places on its grid beside the race clock or the standings (see [Own race views](../race-control/own-layouts.md));
 - **settings** of its own, for the plugin as a whole, for each view and for each block.
 
@@ -43,7 +43,7 @@ board-view/
     └── board.css      their look
 ```
 
-**To try it**, download the folder, pack it into a ZIP file, upload it under **Admin** → **Appearance & output** → **Extensions** → **Plugins** and let it run (see [Installing a plugin](../operations/plugins.md#installing-a-plugin)). The lap board is then in the view chooser under **Plugins**, and the block **Latest event** in the palette of the layout editor.
+**To try it**, download the folder, pack it into a ZIP file, upload it on the **Installed** tab of **Admin** → **Appearance & output** → **Extensions** and approve its plugins (see [Installing a plugin](../operations/plugins.md#installing-a-plugin)). The lap board is then on **Set up a display** under **Plugins**, and the block **Latest event** in the palette of the layout editor.
 
 ## The manifest
 
@@ -267,7 +267,7 @@ Views and blocks with `lanes: true` hear the race events of their lanes and of t
 - `text`: the text a race view shows for it in its log, in the display's language, such as "Personal best: Elena Ricci, 3.265", or `null` for events without one, such as each lap;
 - `at_ms`: the race clock when it came.
 
-Like `subscribe`, it gives back the function that stops it. The example shows the latest text for ten seconds:
+Like `subscribe`, it gives back the function that stops it. The example shows the latest text for 10 s:
 
 ```js
 const hear = view.onAnnouncement((announcement) => {
@@ -297,7 +297,8 @@ A plugin's view looks right in every theme if it takes its colours and fonts fro
   }
   ```
 
-- `view.look.scheme` is `light` or `dark`, `view.look.language` the display's language, and `view.look.logo` and `view.look.trackLogo` the addresses of the theme's and the track's logo (`null` for SlotPilot's, and for no track logo or one the display hides). `view.look.shownLogo` is the one logo the views built in show: the track's, else the theme's, else SlotPilot's for the colour scheme; `null` when the display hides its logo. Should it not load, fall back to `view.look.logo`, then SlotPilot's (`/logo-light.svg`, `/logo-dark.svg`).
+- `view.look.scheme` is `light` or `dark`, and `view.look.language` the display's language.
+- `view.look.logo` and `view.look.trackLogo` are the addresses of the theme's and the track's logo (`null` for SlotPilot's, and for no track logo or one the display hides). `view.look.shownLogo` is the one logo the views built in show: the track's, else the theme's, else SlotPilot's for the colour scheme; `null` when the display hides its logo. Should it not load, fall back to `view.look.logo`, then SlotPilot's (`/logo-light.svg`, `/logo-dark.svg`).
 
 Start the name of every class and CSS variable of your own with the plugin's id (`board-view-row`, `--board-view-accent`): a view shares the page with SlotPilot's own, so a class named `row` could change what SlotPilot draws.
 
@@ -354,12 +355,12 @@ Version 1 is the first, so there are no features yet. The head of the type file 
 
 ## When something goes wrong
 
-When a module cannot be loaded, has no `mount`, takes longer than 5 seconds to load, or throws in `mount` or `unmount`, the display goes on: a view says that it cannot be shown, a block leaves its field empty.
+When a module cannot be loaded, has no `mount`, takes longer than 5 s to load, or throws in `mount` or `unmount`, the display goes on: a view says that it cannot be shown, a block leaves its field empty.
 
 The error goes into the **plugin's log**, with the file and the line where it happened, when an administrator is logged in on that display. So, to find a mistake:
 
 1. Log in as an administrator in your browser and open the view, or a layout with the block.
-2. Open **Admin** → **Appearance & output** → **Extensions** → **Plugins** and click the log button of the plugin (see [The log](../operations/plugins.md#the-log)).
-3. The browser's developer tools (usually opened with F12) show the error in their console too, with the whole way the code took to it.
+2. Open **Admin** → **Appearance & output** → **Extensions**, the **Plugins** tab, and click the log button of the plugin (see [The log](../operations/plugins.md#the-log)).
+3. The browser's developer tools (usually opened with **F12**) show the error in their console too, with the whole way the code took to it.
 
-While you work on a plugin, you need not upload it after each change: copy its folder into `extensions` in the [data folder](../operations/installation.md#where-the-data-is), let it run once on the **Plugins** tab, then change its files there and reload the page in the browser. Open displays keep the old code until they are reloaded. Pack it into a ZIP file once it is done, to hand it on.
+While you work on a plugin, you need not upload it after each change: copy its folder into `extensions` in the [data folder](../operations/installation.md#where-the-data-is), approve its plugins once (see [Approving a package's plugins](../operations/plugins.md#approving-a-packages-plugins)), then change its files there and reload the page in the browser. Open displays keep the old code until they are reloaded. Pack it into a ZIP file once it is done, to hand it on.

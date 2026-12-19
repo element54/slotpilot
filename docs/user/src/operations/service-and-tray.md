@@ -20,15 +20,13 @@ On a computer without a desktop, the service runs alone as a [system service](in
 
 The tray is SlotPilot's icon in the desktop's notification area (the menu bar on macOS). It runs the service without a console. It starts the service, and ends it when it ends itself, also when you log out.
 
-<!-- screenshot: tray menu with the service running, on Linux -->
-
 Its menu has these entries:
 
 | Entry | What it does |
 |---|---|
 | The first line | Says how the service is, e.g. "The service is running" or "The service is running – a run is under way". |
 | **Open race control** | Opens the start page in the browser. |
-| **Address for phones: …** | The address phones and displays reach SlotPilot at. A click opens the page that sets up a display at that address, with links and QR codes. See [Network and display address](network.md). |
+| **Address for phones: …** | The address phones and displays reach SlotPilot at. A click opens **Set up a display** at that address, with its links and QR codes. See [Network and display address](network.md). |
 | **Open log folder** | Opens the folder of the log files. |
 | **Open data folder** | Opens the [data folder](installation.md#where-the-data-is). |
 | **Server log**, **Connector log** | Switch the log files on and off. See [Logs](logs.md#logs-in-the-tray). |
@@ -42,13 +40,13 @@ What else the tray does:
 
 | Situation | What the tray does |
 |---|---|
-| **After a crash** | It starts the service again once and says so. If the service crashed in the ten minutes before, it leaves it stopped. |
+| **After a crash** | It starts the service again once and says so. If the service crashed in the 10 min before, it leaves it stopped. |
 | **When an administrator stops the service** on the [Service page](#the-service-page) | The tray stays and offers **Start the service**. |
 | **A service that already runs** at the address and was not started by the tray (e.g. the system service) | It leaves it alone. The first line says "The service is running, started outside this menu"; the tray opens it in the browser but does not restart or end it. |
 | **Starting SlotPilot a second time** | It opens race control in the browser instead of a second tray. |
 | **Settings in the environment**, such as `SLOTPILOT_ADDR` and `SLOTPILOT_DATA_DIR` | It hands them on to the service, so they work as without the tray. |
 
-`slotpilot-tray --quit` ends the tray that runs, with its service, and waits until it has ended. It ends with exit code 1 if SlotPilot goes on, e.g. because you declined to end a run.
+`slotpilot-tray --quit` ends the tray that runs, with its service, and waits until it has ended. It ends with exit code 1 if SlotPilot goes on, e.g. because you declined to end a run. `slotpilot-tray --version` prints its version.
 
 > **Note:** So far the tray has been tried on KDE Plasma; on Windows it has been tested by automatic tests only, and on macOS it is not tested.
 
@@ -91,7 +89,6 @@ Each ticked page opens once in the default browser of the computer the service r
 >
 > - On a computer without a display, opening the browser fails and is only logged.
 > - A preset that was deleted since is skipped; the log says so.
-> - After an update the earlier choice stays: **Nothing** has no box ticked, **Start page** the start page, and a preset that preset.
 > - The tray itself opens nothing when it starts, also at login: the setting decides.
 > - Started with the option `--no-browser`, the service opens nothing whatever the setting says. The system service starts it that way.
 
@@ -117,7 +114,7 @@ You stop the service in one of these ways:
 
 - **Quit** in the tray;
 - **Stop** on the **Service** page;
-- Ctrl-C in its console;
+- **Ctrl** + **C** in its console;
 - `sudo systemctl stop slotpilot` for the system service.
 
 Each way stops it gracefully: it takes no new connections, lets answers under way go out and closes the track's devices. An OSRP device then switches its outputs off and is free at once.
@@ -129,7 +126,7 @@ How a restart works depends on how the service runs:
 - **In the tray** and **as the system service**, the tray or systemd starts it again.
 - **In a console**, it starts itself again with the same options.
 
-When the address is still taken while the service starts, e.g. right after a restart, it waits up to 5 seconds for it.
+When the address is still taken while the service starts, e.g. right after a restart, it waits up to 5 s for it.
 
 ### Your own system unit
 
@@ -155,19 +152,19 @@ You can start the service without the tray, e.g. on a server or to try something
 ```sh
 slotpilot-server            # start the service
 slotpilot-server -v         # start it and log more
-slotpilot-server help       # list the options
+slotpilot-server help       # list the options (also --help)
 ```
 
-It prints the address it listens on; open it in a browser. Ctrl-C stops it.
+It prints the address it listens on; open it in a browser. **Ctrl** + **C** stops it.
 
 | Option | What it does |
 |---|---|
-| `-v`, `-vv`, `-vvv` | Logs more on the console. See [Logs](logs.md). |
+| `-v`, `-vv`, `-vvv` (or `--verbose`, repeated) | Logs more on the console. See [Logs](logs.md). |
 | `--log-dir <folder>` | Also writes the log into a file per day in that folder. See [Log files](logs.md#log-files). |
-| `--log-level <level>` | What the log files get. See [Log files](logs.md#log-files). |
+| `--log-level <level>` | What the log files get. Needs `--log-dir`. See [Log files](logs.md#log-files). |
 | `--controller-log <folder>` | Writes everything said with the track's devices to a new file in that folder. See [Connector log](logs.md#connector-log). |
 | `--no-browser` | Opens no browser after the start, whatever the [browser settings](#opening-a-browser-after-the-start) say. |
-| `--skip-update-backup` | Changes the database of an older version without the backup made before. Only for when that backup fails, see [If the backup fails](updates.md#if-the-backup-fails). |
+| `--skip-update-backup` | Changes the database of an older version without the backup made before. Only for when that backup fails, see [If the backup fails](updates.md#if-the-backup-fails). Also for `reset-password`. |
 
 | Environment variable | What it does | Default |
 |---|---|---|
@@ -177,5 +174,10 @@ It prints the address it listens on; open it in a browser. Ctrl-C stops it.
 | `SLOTPILOT_ESPEAK` | The eSpeak NG program, used without Piper. | `espeak-ng` on the path |
 | `SLOTPILOT_VOICES_URL` | Where the voice list and the Piper voices are downloaded from. See [Installing voices](../race-control/announcements.md#installing-voices). | the official Piper voice collection |
 | `SLOTPILOT_SUPERVISED` | `1`: a supervisor restarts the service, see [your own system unit](#your-own-system-unit). | not set |
+| `RUST_LOG` | What the console logs, overriding `-v`. See [Console log](logs.md#console-log). | not set |
+| `SLOTPILOT_UI_DIR` | Serves the browser pages from this folder instead of those built into the service; for development. | not set |
+| `SLOTPILOT_DOCS_DIR` | Serves the handbook from this folder instead of the one built into the service; for development. | not set |
+
+Options that take a value may also be written as `--log-dir=<folder>`.
 
 `slotpilot-server reset-password <user>` gives a user a new password; see [Forgotten password](users-and-tokens.md#forgotten-password).

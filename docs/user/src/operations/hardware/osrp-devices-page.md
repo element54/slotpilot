@@ -2,7 +2,7 @@
 
 This page shows how you look after an OSRP device on the **OSRP devices** page: its name, its [settings](#settings-on-the-device) and its [firmware](#firmware-update).
 
-Open **Admin** → **Track & devices** → **OSRP devices** (`/osrp-devices`, administrators only). The page lists every OSRP device:
+Open **Admin** → **Track & devices** → **OSRP devices** (administrators only). The page lists every OSRP device:
 
 1. the chosen track profile's devices first, marked as the track profile's device;
 2. the devices found: USB serial ports, devices on the network and those of the last Bluetooth search (**Bluetooth search** starts one, **Search again** refreshes the list);
@@ -13,7 +13,7 @@ The list connects to no device. A USB port shows what its USB chip says; whether
 Click **Open** (or the device's row) to see a device. It has up to three tabs, each only if the device supports it:
 
 | Tab | What it holds |
-| --- | --- |
+|---|---|
 | **Overview** | Its **Name**, **uid**, **Board**, **Firmware**, **Protocol**, **Connection**, **Configuration** and **Capabilities**, with **Rename** and **Restart the controller**. |
 | **Settings** | The settings the device describes, see [Settings on the device](#settings-on-the-device). |
 | **Firmware** | The firmware update, see [Firmware update](#firmware-update). |
@@ -41,7 +41,7 @@ Change what you need and click **Save**; everything is saved together.
 The OSC firmware offers:
 
 | Setting | What it does |
-| --- | --- |
+|---|---|
 | **Radios** | Which radios the device uses: **Wi-Fi**, **Bluetooth LE**. USB always works. |
 | **Wi-Fi network** | The network to join. Empty: the device opens a setup access point of its own. |
 | **Wi-Fi password** | Empty for an open network, else 8 to 63 bytes. |
@@ -75,6 +75,8 @@ If the new firmware does not start, the device goes back to the old one and the 
 
 A device still running the last update on trial takes another update only once it kept that one.
 
-> **Note:** A device whose firmware speaks an older OSRP (one that still had sessions and keys) is not supported any more; SlotPilot recognises it and says so. Update it over USB with the firmware's own tool. Coming from a SlotPilot of that earlier OSRP, the device keys and sessions it kept are dropped when its database is brought up to date, and every OSRP device needs a firmware of the current OSRP, put on the same way.
+> **Note:** A device whose firmware speaks an older OSRP (one that still had sessions and keys) is not supported any more; SlotPilot recognises it and says so. Update it over USB with the firmware's own tool.
+
+Coming from a SlotPilot of that earlier OSRP, the device keys and sessions it kept are dropped when its database is brought up to date, and every OSRP device needs a firmware of the current OSRP, put on the same way.
 
 ![The Firmware tab of an OSRP device reached over the network: the firmware it runs and the largest image it takes, and the note to connect it by USB for an update.](../../images/operations/osrp-device-firmware.png)

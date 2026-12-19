@@ -1,6 +1,6 @@
 # Errors
 
-What the codes of SlotPilot's errors mean, for programs that use its [API](api.md).
+This page lists the codes of SlotPilot's errors and what they mean, for programs that use its [API](api.md).
 
 ## Problems
 
@@ -49,7 +49,14 @@ Each code with its HTTP status and what it means, in alphabetical order. Each op
 
 ### certificate_design_invalid
 
-**400 Bad Request.** A certificate design, its name or a file put into it is not taken. `field` names the value in the body of the change (`name`, `design.paper`, `design.fields[3].x`, `design.background.file`), `file` the file, and `reason` says why, with the reasons of [extension_invalid](#extension_invalid): mostly `bad_value`, `bad_color`, `unknown_value`, `bad_family`, `unknown_family`, `unknown_placeholder`, `bad_id` (an id of a field), `bad_manifest` (a design that is not an object), `missing_file` (a file named that was not put into the design first, or a file taken out that the design still names), `wrong_file_kind`, `forbidden_file` (a path that is no image or font), `bad_path`, `unsafe_path`, `type_mismatch` (content that does not fit the path's extension) and `image_too_large`.
+**400 Bad Request.** A certificate design, its name or a file put into it is not taken. `field` names the value in the body of the change (`name`, `design.paper`, `design.fields[3].x`, `design.background.file`), `file` the file, and `reason` says why, with the reasons of [extension_invalid](#extension_invalid), mostly:
+
+- `bad_value`, `bad_color`, `unknown_value`, `bad_family`, `unknown_family`, `unknown_placeholder`;
+- `bad_id`: an id of a field;
+- `bad_manifest`: a design that is not an object;
+- `missing_file`: a file named that was not put into the design first, or a file taken out that the design still names;
+- `forbidden_file`: a path that is no image or font; `wrong_file_kind`, `bad_path`, `unsafe_path`;
+- `type_mismatch`: content that does not fit the path's extension; `image_too_large`.
 
 ### certificate_design_unusable
 
@@ -120,7 +127,7 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 ### extension_read_only
 
-**409 Conflict.** The theme, layout or certificate design belongs to an uploaded package, not to one made with the editor: it can be copied (which makes a package of one's own), not changed. Nor can a part be added to or removed from such a package.
+**409 Conflict.** The theme, layout or certificate design belongs to an uploaded package, not to a package made here: it can be copied into a new package or one made here, not changed. Nor can a part be added to or removed from such a package.
 
 ### firmware_on_trial
 
@@ -256,7 +263,13 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 ### layout_invalid
 
-**400 Bad Request.** A layout, its name or an image put into it is not taken. `field` names the value in the body (`name`, `layout.variants.wide.columns`, `layout.variants.wide.blocks[3].x`, `layout.variants.tall.blocks[1].image`), `file` the image, and `reason` says why, with the reasons of [extension_invalid](#extension_invalid): mostly `bad_value`, `unknown_value`, `bad_manifest` (a layout that is not an object), `missing_file` (an image named that was not put into the layout first, or an image taken out that the layout still names), `forbidden_file` (a path that is no image), `bad_path`, `unsafe_path`, `type_mismatch` (content that does not fit the path's extension) and `image_too_large`.
+**400 Bad Request.** A layout, its name or an image put into it is not taken. `field` names the value in the body (`name`, `layout.variants.wide.columns`, `layout.variants.wide.blocks[3].x`, `layout.variants.tall.blocks[1].image`), `file` the image, and `reason` says why, with the reasons of [extension_invalid](#extension_invalid), mostly:
+
+- `bad_value`, `unknown_value`;
+- `bad_manifest`: a layout that is not an object;
+- `missing_file`: an image named that was not put into the layout first, or an image taken out that the layout still names;
+- `forbidden_file`: a path that is no image; `bad_path`, `unsafe_path`;
+- `type_mismatch`: content that does not fit the path's extension; `image_too_large`.
 
 ### layout_unusable
 
@@ -376,7 +389,16 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 ### plugin_settings_invalid
 
-**400 Bad Request.** A value given for a setting of the plugin is not taken. `field` names its key and `reason` says why: `required` (a required setting without a default has no value), `too_long` (a text longer than its setting allows), `not_a_number`, `below_min`, `above_max`, `step` (a number that is not the setting's smallest value, or 0, plus a whole number of steps), `not_hex` (no colour in hex), `no_opacity` (a partly transparent colour where the setting takes none), `unknown_choice` (none of the options), `wrong_type` (a value of another kind than the setting's, such as a number for a text) and `unknown_key` (the plugin has no such setting).
+**400 Bad Request.** A value given for a setting of the plugin is not taken. `field` names its key and `reason` says why:
+
+- `required`: a required setting without a default has no value;
+- `too_long`: a text longer than its setting allows;
+- `not_a_number`, `below_min`, `above_max`;
+- `step`: a number that is not the setting's smallest value, or 0, plus a whole number of steps;
+- `not_hex`: no colour in hex; `no_opacity`: a partly transparent colour where the setting takes none;
+- `unknown_choice`: none of the options;
+- `wrong_type`: a value of another kind than the setting's, such as a number for a text;
+- `unknown_key`: the plugin has no such setting.
 
 ### plugin_unusable
 
@@ -624,7 +646,7 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 ## WebSocket
 
-A command over the WebSocket that is refused is answered only to its sender, with the message `{"type": "error", "code": "<code>"}`. These are its codes; `POST /api/commands` answers the problem of the API's code of the same name instead (`bad_message` is `bad_request` there).
+A command over the WebSocket that is refused is answered only to its sender, with the message `{"type": "error", "code": "<code>"}`. These are its codes; `POST /api/commands` answers the problem of the API's code of the same name instead (`bad_message` is `bad_request` there, `too_late` is `not_allowed`, and `unauthorized` is `forbidden` for a login whose role is too low).
 
 ### bad_message
 
@@ -664,7 +686,7 @@ The simulator is not the track's controller.
 
 ### too_late
 
-The command was held up on the way for seconds, as the WiFi stalled, so it was not run; give it again if it still fits. Only to clients that named themselves with `display`, and never for `chaos`.
+The command was held up on the way for seconds, as the Wi-Fi stalled, so it was not run; give it again if it still fits. Only to clients that named themselves with `display`, and never for `chaos`.
 
 ### unauthorized
 

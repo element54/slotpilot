@@ -12,7 +12,7 @@ OSRP (Open Slot Racing Protocol) is an open protocol between race software and t
 Choose one of three kinds for the device on the track profile's **Devices** tab (see [Choosing a device in a track profile](../hardware.md#choosing-a-device-in-a-track-profile)):
 
 | Kind | Fields | Notes |
-| --- | --- | --- |
+|---|---|---|
 | **OSRP (serial)** | **Port** | Over the USB cable. The only way to update the firmware. |
 | **OSRP (network)** | **Find the device**: **On the network by its uid (recommended)** with its **uid**, or **At a fixed address** with **Address** and **TCP port** (default 7350) | Over Wi-Fi or a network cable. |
 | **OSRP (Bluetooth LE)** | **uid** | Paired once in the operating system. |
@@ -95,7 +95,7 @@ The service then finds the device by its uid alone, never by its name or address
 ## What SlotPilot does with the device
 
 | When | What SlotPilot does |
-| --- | --- |
+|---|---|
 | **Connecting** | It greets the device, checks that it is the one the track profile names, and sets it up with the track profile's wiring: its pins, the outputs' off levels from the track profile, and its chaos inputs, which switch the outputs off in the device itself. Before the race begins, it switches every output off. |
 | **Reconnecting** | The device keeps its outputs and its setup when the connection breaks. So after a short break (a Wi-Fi drop, a moment out of Bluetooth range), after a crash of the service, or when another connection of SlotPilot's own took over, SlotPilot reconnects and the race goes on without noticing. It sets the device up anew only when its setup differs. |
 | **Another setup found** | If the device held the setup of another program, or SlotPilot's setup for other wiring, SlotPilot replaces it and race control says so. Check whether another program is meant to use the device, or whether the track profile fits how the device is wired. |
@@ -109,7 +109,7 @@ The service then finds the device by its uid alone, never by its name or address
 Race control shows a notice for each device that is not connected, with one of the messages below, and tries again every few seconds (see [In race control](several-devices.md#in-race-control)).
 
 | Message | What to do |
-| --- | --- |
+|---|---|
 | the serial port cannot be opened. | Check the port and that no other program uses it. |
 | the service may not open the device. … | On Linux, add the service's user to the `dialout` group (`uucp` on Arch Linux); see [Access to the controller on Linux](../hardware.md#access-to-the-controller-on-linux). |
 | the device cannot be reached at this address. | Check the address and that the device is on the network. |

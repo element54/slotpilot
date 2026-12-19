@@ -1,12 +1,12 @@
 # Plugin format
 
-A plugin is a part of an extension package: a folder with a manifest, `extension.json`, and its files; one package may hold several plugins, and themes, layouts and certificate designs beside them. It brings race views and blocks of its own, written in JavaScript that the browser loads, and settings of its own. A plugin view stands in the view chooser beside those that come with SlotPilot; a plugin block can be placed in a layout like the clock or the standings (see [Own race views](../race-control/own-layouts.md)). This page describes what the folder and the manifest may hold, so that you can check a plugin you were given or look up a rule; [Writing plugins](writing-plugins.md) shows how to write one.
+A plugin is a part of an extension package: a folder with a manifest, `extension.json`, and its files; one package may hold several plugins, and themes, layouts and certificate designs beside them. It brings race views and blocks of its own, written in JavaScript that the browser loads, and settings of its own.
 
-A plugin is put on an installation the same way as a theme or a layout: uploaded as a ZIP file on the **Extensions** page, or its folder copied into `extensions` in the data folder. A new package's plugins do not run until an administrator approves them, once for the whole package; then each runs while it is switched on, and an administrator fills in its settings and reads its log on the **Plugins** tab (see [Plugins](../operations/plugins.md)).
+A plugin view stands on **Set up a display** under **Plugins**, beside those that come with SlotPilot; a plugin block can be placed in a layout like the clock or the standings (see [Own race views](../race-control/own-layouts.md)). This page describes what the folder and the manifest may hold, so that you can check a plugin you were given or look up a rule; [Writing plugins](writing-plugins.md) shows how to write one.
 
-> **Plugins are new.** Once a plugin runs, its views stand in the view chooser under **Plugins**, and its blocks in the palette of the layout editor (see [In the browser](#in-the-browser)).
+A plugin is put on an installation the same way as a theme or a layout: uploaded as a ZIP file on the **Installed** tab of the **Extensions** page, or its folder copied into `extensions` in the data folder. A new package's plugins do not run until an administrator approves them, once for the whole package; then each runs while it is switched on, and an administrator fills in its settings and reads its log on the **Plugins** tab (see [Plugins](../operations/plugins.md)).
 
-> **Only install plugins you trust.** A plugin's code runs in the browser of every display and page that shows one of its views or blocks, with the login of whoever is signed in there.
+> **Warning:** Install only plugins you trust. A plugin's code runs in the browser of every display and page that shows one of its views or blocks, with the login of whoever is signed in there.
 
 ## What a plugin can do
 
@@ -107,8 +107,8 @@ A plugin brings at least one view or block. Nothing else may stand in a plugin.
 | Key | What it holds |
 |---|---|
 | `name` | 1 to 40 of `a-z 0-9 -`, starting with a letter or digit. The view's id is the plugin's id, a dot and its name (`lap-board/board.split`). One view may have no name: its id is the plugin's id (`lap-board/board`) |
-| `title` | its name in the chooser, 1 to 60 characters, or one per language (see [Texts](#texts)); required |
-| `note` | a line on its tile in the chooser, up to 200 characters; optional |
+| `title` | its name on **Set up a display**, 1 to 60 characters, or one per language (see [Texts](#texts)); required |
+| `note` | a line on its tile on **Set up a display**, up to 200 characters; optional |
 | `module` | the JavaScript module of the package that draws it (`.js` or `.mjs`); required |
 | `shape` | the screen it is made for: `wide` (the default), `tall` or `phone` |
 | `lanes` | `true` if it shows lanes, so that a display's lane choice applies to it; `false` if left out |
@@ -132,11 +132,19 @@ Names are given once among the views, and once among the blocks.
 
 A display loads the module of a view or block when it first shows it, from SlotPilot itself, at an address that names the version of the package's files (`/api/extensions/<package id>/v/<checksum>/web/board.js`). A module may import the other modules of its package by relative paths (`import { rows } from './rows.js'`), and load its stylesheets, images, sounds and data the same way. It cannot load code, data or images from other sites: the pages of SlotPilot do not let them in.
 
-A module exports a function `mount(target, view)`, or a default export with one. SlotPilot calls it with the element to draw in and what the view or block is given (the race as it stands, the lanes shown, the look, its own settings, the settings of the plugin in `view.plugin.settings`, helpers to write times and lane names), and it returns an object with `unmount()`, which takes away all it drew and ended. A block is given the size of its field besides.
+A module exports a function `mount(target, view)`, or a default export with one. SlotPilot calls it with the element to draw in and what the view or block is given:
+
+- the race as it stands and the lanes shown;
+- the look;
+- its own settings, and the settings of the plugin in `view.plugin.settings`;
+- helpers to write times and lane names;
+- for a block, the size of its field.
+
+`mount` returns an object with `unmount()`, which takes away all it drew and ended.
 
 `view.api` is the version of this interface (`1`). It rises only with a change that breaks plugins; what is added keeps it, and a plugin asks for an addition with `view.has(name)`, or names it in `features` when it cannot do without (see [What the plugin brings](#what-the-plugin-brings)).
 
-When a module cannot be loaded, has no `mount`, takes longer than 5 seconds to load, or throws when it is shown, the display goes on: a view says that it cannot be shown, a block leaves its field empty. An administrator logged in on that display sees a small mark in the block's field, "Block failed: …", and the error, with its file and line, goes into the plugin's log. Nobody else sees anything.
+When a module cannot be loaded, has no `mount`, takes longer than 5 s to load, or throws when it is shown, the display goes on: a view says that it cannot be shown, a block leaves its field empty. An administrator logged in on that display sees a small mark in the block's field, "Block failed: …", and the error, with its file and line, goes into the plugin's log. Nobody else sees anything.
 
 ### Writing the modules
 

@@ -12,7 +12,7 @@ This chapter helps you connect your track to SlotPilot.
 A track profile lists the devices your track is wired to. Each device has a kind, which you pick from the list **Kind of the new device** when you add it:
 
 | Kind | What it is | More |
-| --- | --- | --- |
+|---|---|---|
 | **Simulator (no hardware)** | Passes from keys on the **Race** page in race control. Lets you try everything without a track. | [Your first race with the simulator](../getting-started/first-race.md) |
 | **Legacy Arduino Due** | A legacy controller on an Arduino Due with its original firmware, over USB serial. | [Legacy control units](hardware/legacy.md) |
 | **Legacy USB-Box** | A legacy controller over USB, with its original firmware. | [Legacy control units](hardware/legacy.md) |
@@ -29,7 +29,7 @@ Lap times come from the device's own timestamps, to the millisecond, never from 
 ### How far each device is tested
 
 | Kind | Tested so far |
-| --- | --- |
+|---|---|
 | **Legacy Arduino Due** | Against an emulator, not yet on a real track. |
 | **Legacy USB-Box** | On a real box on Linux: the connector test and an evening of races with refuelling and chaos. Windows and macOS are still to come. |
 | **OSRP** | Against the specification's test vectors and fake devices. The earlier OSRP was tested on a real board (the OSC firmware on a Waveshare ESP32-S3-ETH-8DI-8RO, on Linux, over USB, Wi-Fi and Bluetooth LE), the current, simplified one not yet. |
@@ -111,11 +111,11 @@ To test a relay, click **Switch on** or **Switch off** beside it. This works onl
 **Time until a pass shows** measures, for each open display, how long a pass takes from the controller to the screen:
 
 1. Tick **Measuring on**.
-2. Drive or, with the simulator, press 1–8 in race control.
+2. Drive or, with the simulator, press **1** to **8** in race control.
 
-At most 200 ms are allowed. Measuring is off again after a restart of the service.
+Above 200 ms the page marks the display ("Over 200 ms") and the log warns. Measuring is off again after a restart of the service.
 
-![Test track profile with the section of its OSRP device open: what it is and can do, its clock, the pins the track profile uses with their levels, and its inputs and outputs; below, the lanes with their sensors, lane 2's occupied, and their track power relays.](../images/operations/osrp-track-test.png)
+![The Test track profile page with the section of its OSRP device open: what it is and can do, its clock, the pins the track profile uses with their levels, and its inputs and outputs; below, the lanes with their sensors, lane 2's occupied, and their track power relays.](../images/operations/osrp-track-test.png)
 
 ### Test connector
 
@@ -143,8 +143,8 @@ Click **Disconnect** when you are done.
 > - Race control shows the device as under test.
 > - No run starts while the main device or a device that pauses the run is tested.
 >
-> A test that no page asks about for 30 seconds ends by itself.
+> A test that no page asks about for 30 s ends by itself.
 
 An LED start light has no inputs or outputs, so it cannot be tested here.
 
-![Test connector with an OSRP device on the network connected: the pins table with two pins set up as outputs and their Toggle buttons, and the log with the passes on three inputs and an output switched.](../images/operations/osrp-connector-test.png)
+![The Test connector page with an OSRP device on the network connected: the pins table with two pins set up as outputs and their Toggle buttons, and the log with the passes on three inputs and an output switched.](../images/operations/osrp-connector-test.png)
