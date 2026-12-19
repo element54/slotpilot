@@ -1,0 +1,144 @@
+// How a layout is drawn as a race view (views/LayoutView.svelte): the
+// variant the screen shows, whether as a grid or as the stack of a view
+// built in, its cells, each with a key of its own, and the CSS pixels of a
+// design pixel (`layoutDrawing`); the mounting of a block in its field,
+// which leaves the field empty for a block that fails or that there is
+// none of (`BlockHosting`, which views/BlockHost.svelte drives); and
+// whether a missing block is hinted at (`missingHint`). Pure TypeScript,
+// tested without a DOM. See docs/development/views.md, "Drawing a layout"
+// and "Missing blocks".
+
+import type { Role } from '../api';
+import { ViewHosting, type HostState, type ViewModuleOf } from '../views/host';
+import type { ViewArea } from '../views/viewApi';
+import type { BuiltinBlockApi } from '../views/viewContext.svelte';
+import type { Arrangement, BuiltinLayout } from './builtin';
+import { referenceSizes, type LayoutFile, type PlacedBlock, type VariantName } from './format';
+import { cellStyle, gridStyle, variantFor } from './render';
+
+/** A layout to draw: a package's, always drawn as a grid, or one of a view
+ * built in, with its mark of how it is drawn. */
+export type DrawnLayout = LayoutFile | BuiltinLayout;
+
+/** A block's field as drawn. */
+export interface LayoutCell {
+  /** The cell's own key: the same while the screen only changes its size,
+   * another for another variant or arrangement, so that the block is then
+   * mounted anew. */
+  readonly key: string;
+  readonly block: PlacedBlock;
+  /** The CSS that places it on the grid; empty in a stack. */
+  readonly style: string;
+}
+
+/** A layout as drawn on a screen. */
+export interface LayoutDrawing {
+  readonly variant: VariantName;
+  readonly arrangement: Arrangement;
+  /** The class of the root a stack's blocks are the children of; `null`
+   * for a grid. */
+  readonly root: string | null;
+  /** The CSS of the grid's element; empty for a stack, whose root has the
+   * view's old styles. */
+  readonly style: string;
+  /** The CSS pixels of a design pixel: the screen's size against the
+   * variant's size of reference, as `--v` is. */
+  readonly unit: number;
+  /** The blocks in their order, so a later one lies over an earlier one. */
+  readonly cells: readonly LayoutCell[];
+}
+
+/** Whether `layout` is one of a view built in. A package's layout is never
+ * taken for one, whatever else it names. */
+function isBuiltin(layout: DrawnLayout): layout is BuiltinLayout {
+  return !('variants' in layout) && 'layout' in layout;
+}
+
+/** How `layout` is drawn on a screen of `area`: the variant for the
+ * screen's shape (`variantFor`), as a grid, or as a stack of its blocks in
+ * its root for a view built in so marked, with a cell per block. */
+export function layoutDrawing(layout: DrawnLayout, area: ViewArea): LayoutDrawing {
+  const builtin = isBuiltin(layout) ? layout : null;
+  const file = builtin?.layout ?? (layout as LayoutFile);
+  const { name, variant } = variantFor(area, file);
+  const stack = builtin?.arrangement === 'stack';
+  const arrangement: Arrangement = stack ? 'stack' : 'grid';
+  const size = referenceSizes[name];
+  return {
+    variant: name,
+    arrangement,
+    root: stack ? (builtin?.root ?? null) : null,
+    style: stack ? '' : gridStyle(name, variant),
+    unit: Math.min(area.width / size.width, area.height / size.height),
+    cells: variant.blocks.map((block, index) => ({
+      key: `${arrangement} ${name} ${index} ${block.block}`,
+      block,
+      style: stack ? '' : cellStyle(block),
+    })),
+  };
+}
+
+/** A module of a block as the frame mounts it: one built in, with what
+ * only those get besides the interface, or any `BlockModule`. */
+export type BlockModuleOf = ViewModuleOf<BuiltinBlockApi>;
+
+/** Whether nothing is mounted in a field, a block is, the last one failed
+ * to mount, or there is no block of the type the layout names. */
+export type BlockState = HostState | 'missing';
+
+/** Mounts a block at a time in its field's element, as `ViewHosting` mounts
+ * a view: another block unmounts the one shown first, what a block throws
+ * goes to the console and empties the field, and a block that failed is
+ * not tried again until another is to be shown. A block there is none of
+ * (`null`) leaves the field empty, as `missing`. */
+export class BlockHosting {
+  #hosting: ViewHosting<BuiltinBlockApi>;
+  #onstate: (state: BlockState) => void;
+  #missing = false;
+
+  /** `onstate` hears of every change of `state`. */
+  constructor(target: HTMLElement, onstate: (state: BlockState) => void = () => {}) {
+    this.#onstate = onstate;
+    this.#hosting = new ViewHosting<BuiltinBlockApi>(
+      target,
+      (state) => this.#onstate(state),
+      'A block',
+    );
+  }
+
+  get state(): BlockState {
+    return this.#missing ? 'missing' : this.#hosting.state;
+  }
+
+  /** Shows `module` with `block` in place of what was shown; `null` for a
+   * type there is no block of. */
+  show(module: BlockModuleOf | null, block: BuiltinBlockApi): void {
+    if (module === null) {
+      if (this.#missing) return;
+      this.#hosting.clear();
+      this.#missing = true;
+      this.#onstate('missing');
+      return;
+    }
+    if (this.#missing) {
+      this.#missing = false;
+      this.#onstate(this.#hosting.state);
+    }
+    this.#hosting.show(module, block);
+  }
+
+  /** Unmounts the block shown, if any. */
+  clear(): void {
+    const was = this.state;
+    this.#missing = false;
+    this.#hosting.clear();
+    if (was === 'missing') this.#onstate('empty');
+  }
+}
+
+/** Whether a field shows the small hint that its block is missing: only to
+ * an administrator logged in, never in a preview (there the editor marks
+ * the block), and only for a type there is no block of. */
+export function missingHint(state: BlockState, login: Role | null, preview: boolean): boolean {
+  return state === 'missing' && login === 'admin' && !preview;
+}

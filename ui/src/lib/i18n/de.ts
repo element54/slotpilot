@@ -1679,6 +1679,16 @@ const de = {
   'view.link': 'Link',
   'view.open': 'Anzeige öffnen',
   'view.failed': 'Diese Ansicht lässt sich nicht zeigen.',
+  'view.block_missing': 'Baustein fehlt: {type}',
+  'blocks.header.title': 'Kopf',
+  'blocks.header.note':
+    'Die Logos und die Sitzung, das Wetter, der Zustand und die Rennuhr, wie oben auf dem TV-Großbild.',
+  'blocks.lane_cards.title': 'Spurkarten',
+  'blocks.lane_cards.note':
+    'Eine große Karte je Spur, in Spurreihenfolge, wie auf dem TV-Großbild.',
+  'blocks.footer.title': 'Fuß',
+  'blocks.footer.note':
+    'Die schnellste Runde, das neueste Rennereignis und die Bahn, wie unten auf dem TV-Großbild.',
   'view.no_lanes': 'Diese Strecke hat keine der gewählten Spuren.',
   'view.lap': 'Runde',
   'view.last_lap': 'Letzte Runde',

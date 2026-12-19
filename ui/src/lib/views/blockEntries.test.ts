@@ -75,6 +75,20 @@ describe('the directory of the blocks', () => {
     }
   });
 
+  it('has the parts of the TV big screen as blocks of the race', () => {
+    const tvParts = ['header', 'lane-cards', 'footer'];
+    for (const type of tvParts) {
+      const entry = blockEntry(type);
+      expect(entry?.kind, type).toBe('builtin');
+      expect(entry?.group, type).toBe('race');
+      expect(entry?.commands, type).toBe('none');
+      expect(entry?.names.title, type).toHaveProperty('key');
+      expect(entry?.names.note, type).toHaveProperty('key');
+    }
+    // Only the cards show lanes.
+    expect(tvParts.filter((type) => blockEntry(type)?.lanes)).toEqual(['lane-cards']);
+  });
+
   it('gives every block settings a layout can hold and a size that fits', () => {
     for (const entry of blockEntries()) {
       expect(settingsFit(entry.settings), entry.type).toBe(true);

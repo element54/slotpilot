@@ -189,7 +189,7 @@ Left open until views of packages come, as no built-in view needs it and it woul
 
 ## Blocks
 
-A block is a small view in one field of a layout: a clock, the standings, the lane cards, an image. A layout places blocks on a grid; each block is a module like a view and gets the view's interface with what belongs to its field. What is there so far is the contract, the context per block, the directory and the format of a layout in the UI ([below](#the-layout-format-in-the-ui)); drawing a layout comes later.
+A block is a small view in one field of a layout: a clock, the standings, the lane cards, an image. A layout places blocks on a grid; each block is a module like a view and gets the view's interface with what belongs to its field. What is there so far is the contract, the context per block, the directory, the format of a layout in the UI ([below](#the-layout-format-in-the-ui)) and the drawing of a layout ([Drawing a layout](#drawing-a-layout)); no view is a layout yet.
 
 ### The block interface
 
@@ -206,11 +206,11 @@ A block is a small view in one field of a layout: a clock, the standings, the la
 
 ### The context of a block
 
-`BlockContext` in `ui/src/lib/views/blockContext.svelte.ts` is the frame's side, one per block of a layout. It is made from the view's `ViewContext` and the block's sources (`BlockSources`: `area`, `unit`, `settings` (the entry's description), `options` (as the layout gives them, unchecked) and `pluginData`, functions read at every access):
+`BlockContext` in `ui/src/lib/views/blockContext.svelte.ts` is the frame's side, one per block of a layout. It is made from the view's interface as a built-in view gets it (`BuiltinViewApi`, the frame's `ViewContext`) and the block's sources (`BlockSources`: `area`, `unit`, `settings` (the entry's description), `options` (as the layout gives them, unchecked) and `pluginData`, functions read at every access):
 
 - It overrides `area`, `unit`, `options` and `pluginData` and hands on all else of the view without a copy: the snapshot of each tick is the view's object, and `lanes`, `look` and `commands` are the very objects of the `ViewContext`. `onAnnouncement` is the view's, so a block hears the race events the frame hands the view.
 - `options` come from `blockOptions` (`options.ts`): a layout holds a text, a number or yes or no per key; a value of the field's kind that is valid counts, anything else gives the default, and keys the description does not name are ignored. So a layout that names a setting a block does not know, or one of the wrong kind, still shows the block.
-- `subscribe` watches the view's sources (`ViewContext.track()`, no part of the interface) and the block's own in one watch, made with the first listener and ended with the last (`Subscribers`, which the `ViewContext` uses too). The watch is a parameter, as for the view.
+- `subscribe` watches the view's sources (`track()` of `BuiltinViewApi`, which only views built in get, no part of the interface) and the block's own in one watch, made with the first listener and ended with the last (`Subscribers`, which the `ViewContext` uses too). The watch is a parameter, as for the view.
 - A block built in gets `BuiltinBlockApi` (in `viewContext.svelte.ts`): the interface with `t`, `commands` and `login`, the same as a built-in view gets (`BuiltinViewApi`). `login` is what the display is logged in as (`race_control`, `admin` or `null`, always `null` in a preview), read from the frame's `CommandSources.role`; it lets a layout show a missing block to administrators only.
 
 ### The directory of the blocks
@@ -231,7 +231,7 @@ The types have two forms that never meet, since only a plugin's has a dot:
 | built in | `a-z 0-9 -`, starting with a letter, at most 40 (`isBuiltinBlockType`) | `clock`, `lane-cards` |
 | of a plugin | `<package-id>.<name>`: the package's id as a package's id is (`isValidId`, so it may start with a digit), a dot, and a name of `a-z 0-9 -` that may start with a digit, at most 40 (`pluginBlockType`) | `club.wind`, `3d-board.wind` |
 
-`isBlockType` holds for both forms; whether there is such a block is `blockEntry`'s question. There are no blocks built in yet: the first come with the layout of the TV big screen.
+`isBlockType` holds for both forms; whether there is such a block is `blockEntry`'s question. The blocks built in so far are the three parts of the TV big screen, `header`, `lane-cards` and `footer` ([below](#the-parts-of-the-tv-big-screen)), in the group `race`, without settings; only the cards show lanes. Their modules are in `ui/src/views/builtinBlocks.ts` ([Drawing a layout](#drawing-a-layout)); a test holds the two lists to the same types.
 
 The service checks the same forms in a layout package (`layout_file::is_block_type`, [extensions.md](extensions.md#layouts)); a test there reads `BUILTIN_BLOCK_TYPE` and `PLUGIN_BLOCK_NAME` from this file, so the two stay in step.
 
@@ -264,9 +264,33 @@ The views built in are modules made by `ui/src/views/builtinViews.ts`:
 - `builtinView(id)` gives the module of a view: the TV big screen and the tower (snapshot, lanes, speed, track logo, log, `t`), the cockpit and the columns (snapshot, lanes, speed, ghost, `t`), the sport dials, the chrono stopwatches and the vintage board (snapshot, lanes, speed, track logo, `t`), the phone (as the cockpit, with its buttons from `commands`, chaos and pause or resume, and the lane choice when `lanes.canChoose`), the chaos button (snapshot, `t`, whether a replay shows, chaos, race control's buttons, the run to recover and the lost connection) and the bracket (`BracketScreen` in its own look, the track logo and race control's buttons at its bottom). The map of the modules is checked to have every view built in when compiled (`satisfies Record<BuiltinViewName, …>`).
 - `builtinViews.test.ts` mounts them with a fake Svelte `mount`: each gets the props it read as the frame's child, the props follow the interface, the commands of the phone and the chaos button go out as `commands` allows, and the race events the frame hears reach the log of the TV and the tower (no picture of the race views shows a log; see "Comparing the race views" in [building.md](building.md)).
 
+## Drawing a layout
+
+`ui/src/views/LayoutView.svelte` draws a layout as a race view: it is given the layout (`DrawnLayout`: a package's `LayoutFile` or a view's `BuiltinLayout`), the view's interface as a built-in view gets it, and the modules of the blocks by type (the blocks built in by default, `builtinBlock`). What it draws comes from `layoutDrawing(layout, view.area)` in `ui/src/lib/blockLayouts/hosting.ts`, which is pure and tested without a DOM:
+
+- the variant for the screen (`variantFor`), and the CSS pixels of a design pixel (`unit`): the screen against the variant's size of reference, the same value as `--v`;
+- the arrangement: a layout of a package is **always a grid**, whatever else it names; only a layout built in marked `stack` is drawn as a stack;
+- a cell per block, in the variant's order (a later one lies over an earlier one), each with a key of its own (arrangement, variant, place in the list and type). The keys stay while the screen only changes its size; a turned screen shows another variant and so other keys, and every block of the old variant is unmounted and those of the new one mounted.
+
+A **grid** is an element filling the page (`100vw` × `100vh`, `border-box`, the view's font and page background) with `gridStyle` (with `--v`, the tracks, padding and gap). Each block's field is a cell (`cellStyle`) with `min-width: 0; min-height: 0; overflow: hidden; position: relative`, so a block never makes its cell larger than the grid gives, except in a row or column of `fit_rows` or `fit_columns`, which takes its content's size. Inside the cell, the block's element is a flex column filling it, with `--v` in pixels (`unit`); so a part made as a child of a view's column, like the lane cards with `flex: 1`, fills its field as it did there. The block's `area` is the cell's size, measured with a `ResizeObserver`.
+
+A **stack** is the view's old root, an element of the class `root` names, whose styles are global ones of that class, and the blocks' elements are its children with `display: contents`. The page then has the same elements and styles as the view had as one component, and the view looks the same to the pixel. A block of a stack has no field of its own: its `area` is the view's, and it inherits `--v` from the root, which sets it for the variant's size of reference.
+
+Each field is a `ui/src/views/BlockHost.svelte`, which makes the block's `BlockContext` (its area, the unit, its entry's description of settings and its settings in the layout) and mounts the module through `BlockHosting` (`hosting.ts`), as `ViewHost` mounts a view through `ViewHosting`: another block in the same field unmounts the one before, leaving the field unmounts it, and what `mount` or `unmount` throws goes to the console (“A block failed to mount”) and empties the field. A block that failed is not tried again until another is to be shown; the other blocks and the frame go on.
+
+The blocks built in are modules made by `ui/src/views/builtinBlocks.ts` with `svelteView` and `getters` of the built-in views, over the block's interface: `header` (`TvHeader`: snapshot, track logo, `t`), `lane-cards` (`LaneCards`: snapshot, lanes, speed, `t`) and `footer` (`TvFooter`: snapshot, log, `t`), the props each had as a child of the TV big screen. `builtinBlock(type)` gives a module, `null` for a type there is none of.
+
+## Missing blocks
+
+A layout may name a block there is none of: a type no block has, or later a plugin's block whose plugin was deleted, switched off or is too old. That is no error. The block's field stays empty (`BlockHosting` in the state `missing`), and the rest of the layout shows.
+
+- An administrator logged in on the display (`login` is `admin`) sees a small puzzle icon in the field's top right corner, with the title and label “Block missing: <type>” (`view.block_missing`). Nobody else sees anything, so a display without a login never shows a hint.
+- In a preview there is no hint (`login` is always `null` there, and `missingHint` asks for `preview` too): the layout editor marks the block itself.
+- A block that throws when it mounts leaves its field empty too, without a hint.
+
 ## The parts of the TV big screen
 
-The TV big screen (`TvView.svelte`) is made of three parts in `ui/src/views/blocks/`, which will become blocks of a layout:
+The TV big screen (`TvView.svelte`) is made of three parts in `ui/src/views/blocks/`, which are also the blocks `header`, `lane-cards` and `footer` ([Drawing a layout](#drawing-a-layout)); the view itself is not a layout yet:
 
 - `TvHeader.svelte`: the view's head (`header.view-head`), the logos and the session's title on the left, the weather, the state and the race clock on the right (snapshot, track logo, `t`);
 - `LaneCards.svelte`: the grid of the lanes' cards (`.cards`), one card per lane shown, in lane order (snapshot, lanes, speed, `t`);

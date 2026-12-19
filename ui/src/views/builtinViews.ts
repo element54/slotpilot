@@ -11,7 +11,8 @@
 import { mount, unmount, type Component } from 'svelte';
 import { builtinViewId, type BuiltinViewName } from '../lib/views/viewIds';
 import type { ViewHandle, ViewId } from '../lib/views/viewApi';
-import type { BuiltinViewApi } from '../lib/views/viewContext.svelte';
+import type { ViewModuleOf } from '../lib/views/host';
+import type { BuiltinBlockApi, BuiltinViewApi } from '../lib/views/viewContext.svelte';
 import type { LogEntry } from '../lib/views/events';
 import BracketScreen from './BracketScreen.svelte';
 import ChaosView from './ChaosView.svelte';
@@ -46,14 +47,18 @@ export function getters<P extends object>(read: { [K in keyof P]: () => P[K] }):
   return props;
 }
 
-/** A design component as a view module: mounted in the target with the
- * props `props` makes from the interface (getters, see `getters`), and
- * unmounted again with Svelte. */
-export function svelteView<P extends Record<string, any>>(
+/** A design component as a view module, or as a block's module with the
+ * interface of a block (`V`): mounted in the target with the props `props`
+ * makes from the interface (getters, see `getters`), and unmounted again
+ * with Svelte. */
+export function svelteView<
+  P extends Record<string, any>,
+  V extends BuiltinViewApi | BuiltinBlockApi = BuiltinViewApi,
+>(
   component: Component<P>,
-  props: (view: BuiltinViewApi) => P,
+  props: (view: V) => P,
   svelte: SvelteMounting = { mount, unmount },
-): BuiltinViewModule {
+): ViewModuleOf<V> {
   return {
     mount(target, view) {
       const shown = svelte.mount(component, { target, props: props(view) });

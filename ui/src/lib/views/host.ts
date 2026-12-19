@@ -158,11 +158,18 @@ export class ViewHosting<V extends ViewApi = ViewApi> {
   #state: HostState = 'empty';
   #shown: { module: ViewModuleOf<V>; view: V } | null = null;
   #handle: ViewHandle | null = null;
+  #what: string;
 
-  /** `onstate` hears of every change of `state`. */
-  constructor(target: HTMLElement, onstate: (state: HostState) => void = () => {}) {
+  /** `onstate` hears of every change of `state`; `what` names what is
+   * mounted in the console's messages. */
+  constructor(
+    target: HTMLElement,
+    onstate: (state: HostState) => void = () => {},
+    what = 'A race view',
+  ) {
     this.#target = target;
     this.#onstate = onstate;
+    this.#what = what;
   }
 
   get state(): HostState {
@@ -177,7 +184,7 @@ export class ViewHosting<V extends ViewApi = ViewApi> {
     try {
       this.#handle = module.mount(this.#target, view);
     } catch (error) {
-      console.error('A race view failed to mount:', error);
+      console.error(`${this.#what} failed to mount:`, error);
       this.#target.replaceChildren();
       this.#set('failed');
       return;
@@ -194,7 +201,7 @@ export class ViewHosting<V extends ViewApi = ViewApi> {
       try {
         handle.unmount();
       } catch (error) {
-        console.error('A race view failed to unmount:', error);
+        console.error(`${this.#what} failed to unmount:`, error);
         this.#target.replaceChildren();
       }
     }

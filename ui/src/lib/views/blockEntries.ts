@@ -8,6 +8,9 @@
 // the two never meet. See docs/development/views.md, "Blocks".
 
 import type { LucideIcon } from '@lucide/svelte';
+import LayoutGrid from '@lucide/svelte/icons/layout-grid';
+import PanelBottom from '@lucide/svelte/icons/panel-bottom';
+import PanelTop from '@lucide/svelte/icons/panel-top';
 import { isValidId } from '../appearance/validate';
 import type { FormDescription } from '../form/described';
 import type { Label } from '../i18n';
@@ -76,9 +79,45 @@ export function isBlockType(type: unknown): type is BlockType {
   return typeof type === 'string' && (isBuiltinBlockType(type) || pluginBlockType(type) !== null);
 }
 
-/** The blocks built in; the first come with the layouts of the views
- * built in. */
-const builtinBlockEntries: readonly BlockEntry[] = [];
+/** What the blocks built in have in common: no settings yet, no
+ * commands. */
+const builtin = { kind: 'builtin', settings: [], commands: 'none' } as const;
+
+/** The blocks built in, in the palette's order. Their modules are in
+ * views/builtinBlocks.ts. */
+const builtinBlockEntries: readonly BlockEntry[] = [
+  // The three parts of the TV big screen.
+  {
+    ...builtin,
+    type: 'header',
+    names: { title: { key: 'blocks.header.title' }, note: { key: 'blocks.header.note' } },
+    group: 'race',
+    icon: PanelTop,
+    size: { min: [6, 1], preferred: [12, 1] },
+    lanes: false,
+  },
+  {
+    ...builtin,
+    type: 'lane-cards',
+    names: {
+      title: { key: 'blocks.lane_cards.title' },
+      note: { key: 'blocks.lane_cards.note' },
+    },
+    group: 'race',
+    icon: LayoutGrid,
+    size: { min: [3, 3], preferred: [12, 10] },
+    lanes: true,
+  },
+  {
+    ...builtin,
+    type: 'footer',
+    names: { title: { key: 'blocks.footer.title' }, note: { key: 'blocks.footer.note' } },
+    group: 'race',
+    icon: PanelBottom,
+    size: { min: [6, 1], preferred: [12, 1] },
+    lanes: false,
+  },
+];
 
 /** Every block there is. */
 export function blockEntries(): readonly BlockEntry[] {

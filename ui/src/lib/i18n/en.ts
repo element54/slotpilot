@@ -1656,6 +1656,15 @@ const en: Record<keyof typeof de, Message> = {
   'view.link': 'Link',
   'view.open': 'Open display',
   'view.failed': 'This view cannot be shown.',
+  'view.block_missing': 'Block missing: {type}',
+  'blocks.header.title': 'Head',
+  'blocks.header.note':
+    'The logos and the session, the weather, the state and the race clock, as at the top of the TV big screen.',
+  'blocks.lane_cards.title': 'Lane cards',
+  'blocks.lane_cards.note': 'A large card per lane, in lane order, as on the TV big screen.',
+  'blocks.footer.title': 'Foot',
+  'blocks.footer.note':
+    'The fastest lap, the newest race event and the track, as at the bottom of the TV big screen.',
   'view.no_lanes': 'This track has none of the chosen lanes.',
   'view.lap': 'Lap',
   'view.last_lap': 'Last lap',

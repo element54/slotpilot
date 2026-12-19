@@ -48,7 +48,11 @@ interface BuiltinExtras {
 }
 
 /** What a built-in view gets besides the interface; never published. */
-export interface BuiltinViewApi extends ViewApi, BuiltinExtras {}
+export interface BuiltinViewApi extends ViewApi, BuiltinExtras {
+  /** Reads every source of the interface, for the watch of the blocks of
+   * a layout (`BlockContext`); no part of the interface. */
+  track(): void;
+}
 
 /** What a built-in block gets besides the interface; never published. */
 export interface BuiltinBlockApi extends BlockApi, BuiltinExtras {}

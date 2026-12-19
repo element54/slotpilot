@@ -28,7 +28,7 @@ import {
   Subscribers,
   type BuiltinBlockApi,
   type BuiltinCommands,
-  type ViewContext,
+  type BuiltinViewApi,
   type Watch,
 } from './viewContext.svelte';
 
@@ -54,12 +54,12 @@ export class BlockContext implements BuiltinBlockApi {
   readonly look: ViewLook;
   readonly commands: BuiltinCommands;
 
-  #view: ViewContext;
+  #view: BuiltinViewApi;
   #sources: BlockSources;
   #options: FormValues;
   #subscribers: Subscribers;
 
-  constructor(view: ViewContext, sources: BlockSources, watch: Watch = effectWatch) {
+  constructor(view: BuiltinViewApi, sources: BlockSources, watch: Watch = effectWatch) {
     this.#view = view;
     this.#sources = sources;
     this.#options = $derived(blockOptions(sources.settings(), sources.options()));
