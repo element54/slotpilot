@@ -53,7 +53,7 @@ Administrators manage themes and other extensions under **Admin** → **Extensio
 - the version of the extension interface this SlotPilot loads packages for;
 - **Upload package …**, to add a package as a ZIP file (see [Importing and exporting](#importing-and-exporting));
 - **Other packages**, only when there are some (see [Other packages](#other-packages));
-- a tab per kind of extension this version loads: **Themes** (`/extensions/themes`, below), **Certificates** (`/extensions/certificates`, see [Certificate designs](certificate-designs.md)) and **Layouts** (`/extensions/layouts`, see [Layouts](#layouts)).
+- a tab per kind of extension this version loads: **Themes** (`/extensions/themes`, below), **Certificates** (`/extensions/certificates`, see [Certificate designs](certificate-designs.md)), **Layouts** (`/extensions/layouts`, see [Layouts](#layouts)) and **Plugins** (`/extensions/plugins`, see [Plugins](plugins.md)).
 
 ![The Extensions page: the Upload package button, the other packages (a plugin this version does not load and a folder without a manifest), and the Themes tab, beside the Certificates tab, with the theme per area, the previews of the display and the interface, and the list of themes, one of them with a problem.](../images/operations/extensions.png)
 
@@ -156,9 +156,8 @@ On a screen narrower than 900 pixels, such as a phone, the tab only shows the la
 
 ## Other packages
 
-**Other packages** lists the packages in the data folder that are neither a theme, a layout nor a certificate design SlotPilot can offer (certificate designs and layouts, also those with a problem, are on their own tabs: see [Certificate designs](certificate-designs.md) and [Layouts](#layouts)):
+**Other packages** lists the packages in the data folder that are neither a theme, a layout, a certificate design nor a plugin SlotPilot can offer (certificate designs, layouts and plugins, also those with a problem, are on their own tabs: see [Certificate designs](certificate-designs.md), [Layouts](#layouts) and [Plugins](plugins.md)):
 
-- plugins (see [Plugin format](../reference/plugin-format.md)): this version checks and keeps them, but does not show their views and blocks yet; one that asks for something this version cannot do is refused on upload, and listed with its problem if copied in by hand;
 - packages of a kind this version does not know;
 - folders SlotPilot cannot read as a package, for example without an `extension.json`.
 

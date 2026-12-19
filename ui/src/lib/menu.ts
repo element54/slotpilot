@@ -322,7 +322,7 @@ type EditorAction =
 /** The tabs of a page that has tabs in its path, by page: the first
  * opens when the path names none. */
 const pageTabs = {
-  extensions: ['themes', 'certificates', 'layouts'],
+  extensions: ['themes', 'certificates', 'layouts', 'plugins'],
 } as const satisfies Partial<Record<Page, readonly string[]>>;
 
 /** A tab of a page with tabs in its path. */
@@ -339,7 +339,13 @@ const tabActions: Record<Tab, readonly EditorAction[]> = {
   // at `<id>/edit` (and at `new`, on the starter layout, saved only with
   // Save).
   layouts: ['edit'],
+  // Plugins have no form of their own in the path: their settings and log
+  // open on the tab.
+  plugins: [],
 };
+
+/** Tabs without a form for a new entry. */
+const tabsWithoutNew: readonly Tab[] = ['plugins'];
 
 function tabsOf(page: Page): readonly Tab[] | undefined {
   return (pageTabs as Partial<Record<Page, readonly Tab[]>>)[page];
@@ -418,7 +424,8 @@ export function pageUrl(page: Page, editor: Editor | null = null, tab?: Tab): st
 function tabPlace(page: Page, tabs: readonly Tab[], rest: string[]): Place {
   const tab = tabs.find((tab) => tab === rest[0]);
   if (tab === undefined) return { page, editor: null, tab: tabs[0] };
-  const editor = rest.length > 1 ? editorFrom(rest.slice(1), tabActions[tab], true) : null;
+  const withNew = !tabsWithoutNew.includes(tab);
+  const editor = rest.length > 1 ? editorFrom(rest.slice(1), tabActions[tab], withNew) : null;
   return { page, editor, tab };
 }
 

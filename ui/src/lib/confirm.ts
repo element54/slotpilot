@@ -1,6 +1,9 @@
-// Asking before something that cannot be undone (ConfirmDialog.svelte).
+// Asking before something that cannot be undone (ConfirmDialog.svelte),
+// and before a plugin is switched on (PluginApproval.svelte).
 import { mount, unmount } from 'svelte';
 import ConfirmDialog from '../ConfirmDialog.svelte';
+import PluginApproval from '../PluginApproval.svelte';
+import type { Plugin } from './api';
 import { deleteQuestion } from './deleteQuestion';
 import type { MessageKey, Params } from './i18n';
 import { mayLeave } from './leaveGuard';
@@ -56,4 +59,28 @@ export function confirmDelete(
  * (lib/leaveGuard.ts) in the app's dialog if there is one. */
 export function confirmLeaving(t: (key: MessageKey, params?: Params) => string): Promise<boolean> {
   return mayLeave((question) => confirmDialog(t, question.text, question));
+}
+
+/** Asks before the plugin `plugin` is switched on, naming what it brings
+ * and that its code runs with the login of whoever looks at it; true if
+ * the administrator switches it on. */
+export function confirmPlugin(
+  t: (key: MessageKey, params?: Params) => string,
+  language: string,
+  plugin: Plugin,
+): Promise<boolean> {
+  return new Promise((resolve) => {
+    const dialog = mount(PluginApproval, {
+      target: document.body,
+      props: {
+        t,
+        language,
+        plugin,
+        onanswer: (yes: boolean) => {
+          void unmount(dialog);
+          resolve(yes);
+        },
+      },
+    });
+  });
 }

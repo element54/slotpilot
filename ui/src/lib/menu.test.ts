@@ -430,7 +430,7 @@ describe('tab paths', () => {
   });
 
   it('has a tab for the certificate designs, with the same forms', () => {
-    expect(extensionTabs).toEqual(['themes', 'certificates', 'layouts']);
+    expect(extensionTabs).toEqual(['themes', 'certificates', 'layouts', 'plugins']);
     expect(pageUrl('extensions', null, 'certificates')).toBe('/extensions/certificates');
     expect(pageUrl('extensions', { kind: 'new' }, 'certificates')).toBe(
       '/extensions/certificates/new',
@@ -481,6 +481,17 @@ describe('tab paths', () => {
     });
   });
 
+  it('has a tab for the plugins, without forms in the path', () => {
+    expect(pageUrl('extensions', null, 'plugins')).toBe('/extensions/plugins');
+    for (const path of [
+      '/extensions/plugins',
+      '/extensions/plugins/new',
+      '/extensions/plugins/lap-board/edit',
+    ]) {
+      expect(placeFromPath(path)).toEqual({ page: 'extensions', editor: null, tab: 'plugins' });
+    }
+  });
+
   it('reads back every tab and form it writes', () => {
     const places = [
       { page: 'extensions', editor: null, tab: 'themes' },
@@ -493,6 +504,7 @@ describe('tab paths', () => {
       { page: 'extensions', editor: { kind: 'copy', id: 'club-frame' }, tab: 'certificates' },
       { page: 'extensions', editor: null, tab: 'layouts' },
       { page: 'extensions', editor: { kind: 'edit', id: 'club-tv' }, tab: 'layouts' },
+      { page: 'extensions', editor: null, tab: 'plugins' },
     ] as const;
     for (const place of places) {
       expect(placeFromPath(pageUrl(place.page, place.editor, place.tab))).toEqual(place);
@@ -501,7 +513,7 @@ describe('tab paths', () => {
 
   it('shows the first tab for a tab or form it does not know', () => {
     for (const path of [
-      '/extensions/plugins',
+      '/extensions/wizards',
       '/extensions/themes/club',
       '/extensions/themes/club/password',
       '/extensions/themes/%E0/edit',

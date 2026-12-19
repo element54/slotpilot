@@ -42,6 +42,7 @@
 - [Backup and restore](operations/backup-and-restore.md)
 - [Themes and extensions](operations/themes-and-extensions.md)
 - [Certificate designs](operations/certificate-designs.md)
+- [Plugins](operations/plugins.md)
 - [Logs](operations/logs.md)
 - [Hardware](operations/hardware.md)
   - [Legacy control units](operations/hardware/legacy.md)

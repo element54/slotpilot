@@ -345,7 +345,7 @@ const certificateDesigns: CertificateDesignSummary[] = [
 ];
 
 describe('otherPackages', () => {
-  it('lists the packages that are no theme, layout or certificate design of the lists', () => {
+  it('lists the packages that are no theme, layout, certificate design or plugin of the lists', () => {
     const list = [
       extension('broken'),
       extension('club'),
@@ -355,6 +355,7 @@ describe('otherPackages', () => {
         problem: { code: 'missing_file', detail: 'gone', file: 'images/frame.svg' },
       }),
       extension('layout-big', { kind: 'layout' }),
+      extension('lap-board', { kind: 'plugin' }),
       extension('mess', {
         kind: null,
         name: null,
@@ -367,8 +368,11 @@ describe('otherPackages', () => {
       }),
     ];
     const layouts = [{ id: 'layout-big' }];
+    const plugins = [{ id: 'lap-board' }];
     expect(
-      otherPackages(list, themes, certificateDesigns, layouts).map((package_) => package_.id),
+      otherPackages(list, themes, certificateDesigns, layouts, plugins).map(
+        (package_) => package_.id,
+      ),
     ).toEqual(['mess', 'slotpilot-neon']);
   });
 });

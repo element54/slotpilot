@@ -1,0 +1,224 @@
+// The plugins tab of the extensions page (PluginsTab.svelte, with the
+// question before a plugin is switched on in PluginApproval.svelte): what
+// the tab offers at the width of the screen (a phone only looks: the list,
+// on and off, the log and export; the settings and deleting need a wider
+// screen), what a plugin brings (its views and blocks, named in the page's
+// language), its settings as a form and what saving them sends, a refusal
+// of a value told at its field, the log as it grows while it is open, and
+// the offer to switch on a plugin just uploaded. See docs/development/ui.md,
+// "The plugins tab".
+
+import {
+  ApiError,
+  type Api,
+  type Plugin,
+  type PluginLogEntry,
+  type PluginSettingValues,
+} from './api';
+import type { UploadOutcome } from './extensions';
+import {
+  allFields,
+  formResult,
+  problemText,
+  textIn,
+  type DescribedField,
+  type FormDescription,
+  type FormValues,
+  type ProblemCode,
+} from './form/described';
+import type { Translate } from './i18n';
+import { canEditAt } from './layoutEditor';
+
+/** How often an open log asks for new entries, in ms. */
+export const LOG_POLL_MS = 2000;
+
+/** The entries of a log the service keeps, and so the tab too. */
+export const LOG_ENTRIES = 1000;
+
+/** The longest text of a field without a `max_length` of its own, as the
+ * service takes it (`form::MAX_LENGTH`). */
+const MAX_TEXT_LENGTH = 10_000;
+
+/** Whether a screen `width` CSS pixels wide changes plugins: their
+ * settings, deleting them and uploading one on the tab. */
+export const mayChangeAt = (width: number) => canEditAt(width);
+
+/** What a row of the list offers besides switching the plugin on and
+ * off, which every screen does. */
+export type PluginAction = 'settings' | 'log' | 'export' | 'delete';
+
+/** The form of a plugin's own settings; none for one with a problem. The
+ * service checks it as `described.ts` reads it. */
+export function settingsForm(plugin: Pick<Plugin, 'plugin'>): FormDescription {
+  return (plugin.plugin?.settings ?? []) as unknown as FormDescription;
+}
+
+/** The actions of the row of `plugin` on a screen `width` CSS pixels wide,
+ * in the order of the buttons: settings only for a plugin with a form and
+ * no problem. */
+export function pluginActions(
+  plugin: Pick<Plugin, 'plugin' | 'problem'>,
+  width: number,
+): PluginAction[] {
+  const wide = mayChangeAt(width);
+  const actions: PluginAction[] = [];
+  if (wide && canSwitchOn(plugin) && allFields(settingsForm(plugin)).length > 0) {
+    actions.push('settings');
+  }
+  actions.push('log', 'export');
+  if (wide) actions.push('delete');
+  return actions;
+}
+
+/** Whether a plugin may be switched on: one the service can read, so its
+ * views and blocks can be named before. Switching off is always offered. */
+export function canSwitchOn(plugin: Pick<Plugin, 'plugin' | 'problem'>): boolean {
+  return plugin.problem === undefined && plugin.plugin !== null;
+}
+
+/** The titles of the views and blocks a plugin brings, in `language`. */
+export function brought(
+  plugin: Pick<Plugin, 'plugin'>,
+  language: string,
+): { views: string[]; blocks: string[] } {
+  return {
+    views: (plugin.plugin?.views ?? []).map((view) => textIn(view.title, language)),
+    blocks: (plugin.plugin?.blocks ?? []).map((block) => textIn(block.title, language)),
+  };
+}
+
+/** The values to send for the form's values: those given, the empty ones
+ * left out so that their defaults apply (the kinds of a plugin's form hold
+ * texts, numbers and switches only). */
+export function settingsToSend(
+  description: FormDescription,
+  values: FormValues,
+): PluginSettingValues {
+  const sent: PluginSettingValues = {};
+  for (const [key, value] of Object.entries(formResult(description, values))) {
+    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+      sent[key] = value;
+    }
+  }
+  return sent;
+}
+
+/** The reasons of the service that the form's own words tell. */
+const FORM_REASONS = [
+  'required',
+  'too_long',
+  'not_a_number',
+  'below_min',
+  'above_max',
+  'step',
+  'not_hex',
+  'no_opacity',
+  'unknown_choice',
+] as const satisfies readonly ProblemCode[];
+
+type FormReason = (typeof FORM_REASONS)[number];
+
+function isFormReason(reason: string | undefined): reason is FormReason {
+  return (FORM_REASONS as readonly string[]).includes(reason ?? '');
+}
+
+/** The numbers the text of `reason` names, from the field; `null` where
+ * the field has none (the form changed meanwhile). */
+function reasonParams(
+  reason: FormReason,
+  field: DescribedField | undefined,
+): Record<string, number> | null {
+  const number = field?.type === 'number' ? field : undefined;
+  const limit = (value: number | undefined, name: string) =>
+    value === undefined ? null : { [name]: value };
+  switch (reason) {
+    case 'too_long':
+      if (field?.type !== 'text') return null;
+      return { max: field.max_length ?? MAX_TEXT_LENGTH };
+    case 'below_min':
+      return limit(number?.min, 'min');
+    case 'above_max':
+      return limit(number?.max, 'max');
+    case 'step':
+      return limit(number?.step, 'step');
+    default:
+      return {};
+  }
+}
+
+/** A value of the settings the service did not take
+ * (`plugin_settings_invalid`), as its field shows it: the key and the
+ * reason in the words of the form (`form.problem.<code>`), or of the tab
+ * for a value of the wrong kind and a key the form has not; `null` for any
+ * other error. */
+export function settingsRefusal(
+  error: unknown,
+  description: FormDescription,
+  t: Translate,
+  language: string,
+): { field: string; text: string } | null {
+  if (!(error instanceof ApiError) || error.code !== 'plugin_settings_invalid') return null;
+  const { field, reason } = error.details;
+  if (field === undefined) return null;
+  if (reason === 'wrong_type' || reason === 'unknown_key') {
+    return { field, text: t(`plugins.problem.${reason}`) };
+  }
+  const described = allFields(description).find((each) => each.key === field);
+  const params = isFormReason(reason) ? reasonParams(reason, described) : null;
+  if (!isFormReason(reason) || params === null) {
+    return { field, text: t('api_error.plugin_settings_invalid') };
+  }
+  return { field, text: problemText(t, language, { code: reason, params }) };
+}
+
+/** The number of the last entry, which the next question asks after. */
+export function logAfter(entries: readonly PluginLogEntry[]): number | undefined {
+  return entries.at(-1)?.n;
+}
+
+/** The log with the entries that came, each once, keeping the last
+ * `max`. */
+export function appendLog(
+  entries: readonly PluginLogEntry[],
+  fresh: readonly PluginLogEntry[],
+  max = LOG_ENTRIES,
+): PluginLogEntry[] {
+  const last = logAfter(entries) ?? 0;
+  return [...entries, ...fresh.filter((entry) => entry.n > last)].slice(-max);
+}
+
+/** Where in a file of the plugin an entry is about, `file:line:column` as
+ * far as it says; `null` for none. */
+export function logPlace(entry: Pick<PluginLogEntry, 'file' | 'line' | 'column'>): string | null {
+  if (entry.file === undefined) return null;
+  if (entry.line === undefined) return entry.file;
+  if (entry.column === undefined) return `${entry.file}:${entry.line}`;
+  return `${entry.file}:${entry.line}:${entry.column}`;
+}
+
+/** The id of the plugin an upload added or replaced; `null` for any other
+ * package, or none. */
+export function uploadedPlugin(outcome: UploadOutcome): string | null {
+  if (outcome.kind === 'kept' || outcome.extension.kind !== 'plugin') return null;
+  return outcome.extension.id;
+}
+
+/** What the offer to switch on a plugin did: switched it on, left it off,
+ * or asked nothing as it is on already or cannot be used. */
+export type SwitchOnOutcome = 'on' | 'off' | 'already' | 'unusable';
+
+/** Offers to switch on the plugin `id`: asks (`ask`, the question with
+ * what the plugin brings and the hint that its code runs with the login of
+ * whoever looks) and switches it on only on yes. */
+export async function offerToSwitchOn(
+  api: Pick<Api, 'plugin' | 'setExtensionEnabled'>,
+  id: string,
+  ask: (plugin: Plugin) => Promise<boolean>,
+): Promise<SwitchOnOutcome> {
+  const plugin = await api.plugin(id);
+  if (plugin.enabled) return 'already';
+  if (!canSwitchOn(plugin)) return 'unusable';
+  if (!(await ask(plugin))) return 'off';
+  await api.setExtensionEnabled(id, true);
+  return 'on';
+}

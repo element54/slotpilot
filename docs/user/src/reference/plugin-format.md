@@ -2,9 +2,7 @@
 
 A plugin is an extension package of the kind `plugin`: a folder with a manifest, `extension.json`, and its files. It brings race views and blocks of its own, written in JavaScript that the browser loads, and settings of its own. A plugin view stands in the view chooser beside those that come with SlotPilot; a plugin block can be placed in a layout like the clock or the standings (see [Own race views](../race-control/own-layouts.md)). This page describes what the folder and the manifest may hold, so that you can write a plugin or check one you were given.
 
-A plugin is put on an installation the same way as a theme or a layout: uploaded as a ZIP file on the **Extensions** page, or its folder copied into `extensions` in the data folder (see [Themes and extensions](../operations/themes-and-extensions.md)). A new plugin starts switched off.
-
-> **Plugins are new.** This version checks the plugins it is given and keeps them with the other packages, under **Other packages** on the extensions page. Switching them on and showing their views and blocks follows.
+A plugin is put on an installation the same way as a theme or a layout: uploaded as a ZIP file on the **Extensions** page, or its folder copied into `extensions` in the data folder. A new plugin starts switched off; an administrator switches it on, fills in its settings and reads its log on the **Plugins** tab (see [Plugins](../operations/plugins.md)).
 
 > **Only install plugins you trust.** A plugin's code runs in the browser of every display and page that shows one of its views or blocks, with the login of whoever is signed in there.
 

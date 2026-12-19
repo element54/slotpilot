@@ -8,7 +8,12 @@
   // (CertificateEditor.svelte) the path opens the same way, and the layouts
   // of race views (LayoutsTab.svelte, which makes and copies them on the
   // tab and then opens their editor, LayoutEditor.svelte, by the path as
-  // well). The logic is in lib/extensions.ts and lib/blockLayouts/tab.ts.
+  // well), and the plugins (PluginsTab.svelte, with their settings and
+  // log on the tab). A plugin just uploaded is offered to be switched on,
+  // after the question that says what it brings and that its code runs
+  // with the login of whoever looks at it (PluginApproval.svelte). The
+  // logic is in lib/extensions.ts, lib/blockLayouts/tab.ts and
+  // lib/plugins.ts.
   import CertificateEditor from './CertificateEditor.svelte';
   import CertificatesTab from './CertificatesTab.svelte';
   import DeleteButton from './DeleteButton.svelte';
@@ -17,6 +22,7 @@
   import LayoutEditor from './LayoutEditor.svelte';
   import LayoutsTab from './LayoutsTab.svelte';
   import Notice from './Notice.svelte';
+  import PluginsTab from './PluginsTab.svelte';
   import Tabs from './Tabs.svelte';
   import ThemeEditor from './ThemeEditor.svelte';
   import ThemesTab from './ThemesTab.svelte';
@@ -27,10 +33,11 @@
     type Appearance,
     type CertificateDesignSummary,
     type Extension,
+    type Plugin,
     type ThemeSummary,
   } from './lib/api';
   import { loadLayouts, type ListedLayout } from './lib/blockLayouts/tab';
-  import { confirmDelete, confirmDialog } from './lib/confirm';
+  import { confirmDelete, confirmDialog, confirmPlugin } from './lib/confirm';
   import {
     extensionErrorText,
     otherPackages,
@@ -42,6 +49,7 @@
   import type { Language, MessageKey, Params } from './lib/i18n';
   import { ListPage } from './lib/listPage.svelte';
   import { extensionTabs, type Editor, type Tab } from './lib/menu';
+  import { offerToSwitchOn, uploadedPlugin, type SwitchOnOutcome } from './lib/plugins';
   import { downloadUrl } from './lib/transfer';
   import Download from '@lucide/svelte/icons/download';
   import Upload from '@lucide/svelte/icons/upload';
@@ -78,9 +86,10 @@
   /** The design certificates are printed with; `null` until loaded. */
   let chosenCertificateDesign = $state<string | null>(null);
   let layouts = $state<ListedLayout[]>([]);
+  let plugins = $state<Plugin[]>([]);
   let uploading = $state(false);
 
-  const others = $derived(otherPackages(extensions, themes, certificateDesigns, layouts));
+  const others = $derived(otherPackages(extensions, themes, certificateDesigns, layouts, plugins));
 
   /** The text of a refusal, with the reason, file and value it names. */
   function failed(problem: unknown): string {
@@ -89,13 +98,14 @@
   }
 
   const lists = new ListPage(async () => {
-    const [list, all, look, designs, printed, own] = await Promise.all([
+    const [list, all, look, designs, printed, own, plugged] = await Promise.all([
       api.extensions(),
       api.themes(),
       api.appearance(),
       api.certificateDesigns(),
       api.certificateSettings(),
       loadLayouts(api),
+      api.plugins(),
     ]);
     interfaceVersion = list.api;
     extensions = list.extensions;
@@ -104,19 +114,27 @@
     certificateDesigns = designs;
     chosenCertificateDesign = printed.design;
     layouts = own;
+    plugins = plugged;
   }, failed);
 
   void lists.change();
 
-  function outcomeText(outcome: UploadOutcome): string {
+  function outcomeText(outcome: UploadOutcome, switched: SwitchOnOutcome | null): string {
     if (outcome.kind === 'kept') return t('extensions.kept');
     const name = outcome.extension.name ?? outcome.extension.id;
-    return t(outcome.kind === 'added' ? 'extensions.added' : 'extensions.replaced', { name });
+    const text = t(outcome.kind === 'added' ? 'extensions.added' : 'extensions.replaced', {
+      name,
+    });
+    if (switched === 'on' || switched === 'already') return `${text} ${t('plugins.uploaded_on')}`;
+    if (switched === 'off') return `${text} ${t('plugins.uploaded_off')}`;
+    return text;
   }
 
+  /** Uploads a package; a plugin is then shown on its tab and offered to
+   * be switched on. */
   async function upload(file: File) {
     uploading = true;
-    const answer: { outcome?: UploadOutcome } = {};
+    const answer: { outcome?: UploadOutcome; switched?: SwitchOnOutcome } = {};
     const done = await lists.change(async () => {
       answer.outcome = await uploadPackage(api, file, () =>
         confirmDialog(t, t('extensions.confirm_replace', { file: file.name }), {
@@ -125,9 +143,17 @@
           danger: true,
         }),
       );
+      const plugin = uploadedPlugin(answer.outcome);
+      if (plugin === null) return;
+      if (tab !== 'plugins') ontab('plugins');
+      answer.switched = await offerToSwitchOn(api, plugin, (found) =>
+        confirmPlugin(t, language, found),
+      );
     });
     uploading = false;
-    if (done && answer.outcome !== undefined) lists.notice = outcomeText(answer.outcome);
+    if (done && answer.outcome !== undefined) {
+      lists.notice = outcomeText(answer.outcome, answer.switched ?? null);
+    }
   }
 
   async function remove(extension: Extension) {
@@ -310,6 +336,19 @@
             notify={(text) => (lists.notice = text)}
             onexport={exportPackage}
             onedit={(id) => onopen({ kind: 'edit', id })}
+          />
+        {:else if tab === 'plugins'}
+          <PluginsTab
+            {api}
+            {t}
+            {language}
+            {plugins}
+            loading={!lists.loaded && lists.error === null}
+            {change}
+            notify={(text) => (lists.notice = text)}
+            onexport={exportPackage}
+            onupload={(file) => void upload(file)}
+            {uploading}
           />
         {/if}
       </div>
