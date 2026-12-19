@@ -304,15 +304,65 @@ async fn a_refused_upload_says_why_with_the_file_and_the_field() {
     let reply = f.upload("/api/extensions", b"not a zip".to_vec()).await;
     assert_eq!(reply.json()["reason"], "not_a_zip");
 
-    let mut plugin = manifest("grid");
-    plugin["kind"] = json!("plugin");
+    let mut badge = manifest("grid");
+    badge["kind"] = json!("badge");
     let files = vec![(
         "extension.json".to_owned(),
-        serde_json::to_vec(&plugin).unwrap(),
+        serde_json::to_vec(&badge).unwrap(),
     )];
     let reply = f.upload("/api/extensions", zip_of(&files)).await;
     assert_problem(&reply, ErrorCode::ExtensionKindUnsupported);
+
+    // A plugin asking for what a later version runs.
+    let plugin = json!({
+        "format": "slotpilot.extension", "api": 1, "kind": "plugin", "id": "grid",
+        "name": "Grid", "version": "1.0.0",
+        "plugin": {"service": "service.js",
+                   "blocks": [{"name": "wind", "title": "Wind", "module": "wind.js"}]},
+    });
+    let files = vec![
+        (
+            "extension.json".to_owned(),
+            serde_json::to_vec(&plugin).unwrap(),
+        ),
+        ("wind.js".to_owned(), b"export function mount() {}".to_vec()),
+        (
+            "service.js".to_owned(),
+            b"export function onEvent() {}".to_vec(),
+        ),
+    ];
+    let reply = f.upload("/api/extensions", zip_of(&files)).await;
+    assert_problem(&reply, ErrorCode::ExtensionInvalid);
+    assert_eq!(reply.json()["reason"], "feature_missing");
+    assert_eq!(reply.json()["field"], "plugin.service");
     assert!(f.extensions.list().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_plugin_is_taken_and_listed() {
+    let f = fixture();
+    let plugin = json!({
+        "format": "slotpilot.extension", "api": 1, "kind": "plugin", "id": "wind",
+        "name": "Wind", "version": "1.0.0",
+        "plugin": {"blocks": [{"name": "gauge", "title": "Wind", "module": "web/wind.js"}]},
+    });
+    let files = vec![
+        (
+            "extension.json".to_owned(),
+            serde_json::to_vec(&plugin).unwrap(),
+        ),
+        (
+            "web/wind.js".to_owned(),
+            b"export function mount() {}".to_vec(),
+        ),
+    ];
+    let reply = f.upload("/api/extensions", zip_of(&files)).await;
+    assert_eq!(reply.status, StatusCode::CREATED);
+    assert_eq!(reply.json()["kind"], "plugin");
+    assert!(reply.json().get("problem").is_none());
+    // Its script is no file served to anyone (yet).
+    let reply = f.public("/api/extensions/wind/files/web/wind.js").await;
+    assert_problem(&reply, ErrorCode::NotFound);
 }
 
 #[tokio::test]

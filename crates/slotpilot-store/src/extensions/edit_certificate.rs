@@ -83,6 +83,7 @@ impl Extensions {
                     .and_then(|m| m.certificate)
                     .unwrap_or_else(starter_design),
             ),
+            plugin: None,
         };
         self.add_package(&manifest, &files)?;
         Ok(self.certificate_entry(&id))

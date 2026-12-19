@@ -158,7 +158,8 @@ On a screen narrower than 900 pixels, such as a phone, the tab only shows the la
 
 **Other packages** lists the packages in the data folder that are neither a theme, a layout nor a certificate design SlotPilot can offer (certificate designs and layouts, also those with a problem, are on their own tabs: see [Certificate designs](certificate-designs.md) and [Layouts](#layouts)):
 
-- packages of a kind this version does not load yet (plugins); uploading one is refused, but a package copied in by hand shows here;
+- plugins (see [Plugin format](../reference/plugin-format.md)): this version checks and keeps them, but does not show their views and blocks yet; one that asks for something this version cannot do is refused on upload, and listed with its problem if copied in by hand;
+- packages of a kind this version does not know;
 - folders SlotPilot cannot read as a package, for example without an `extension.json`.
 
 Each shows its kind, version, interface version, size and, if it is not loaded, why, with buttons to export and delete it. They do nothing while they are there.

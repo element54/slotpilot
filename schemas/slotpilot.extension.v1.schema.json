@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "SlotPilot extension package manifest, extension interface 1",
-  "description": "extension.json at the top of an extension package: what the package is and, for a theme, a layout or a certificate design, what it sets. api is the version of the extension interface (package format and public design values) the package was made for; a SlotPilot loads packages up to its own and brings older ones up to date. This version loads the kinds theme, layout and certificate; plugin is recognised but not loaded, so for it only the common part is described. Paths name files in the package: parts of A-Z, a-z, 0-9, ., _ and -, none starting with a dot, at most 4 parts and 120 characters, extensions in lower case. Which files a package may hold, and how large, is described on the handbook's page Theme format (https://element54.github.io/slotpilot/dev/reference/theme-format.html) and in docs/development/extensions.md.",
+  "description": "extension.json at the top of an extension package: what the package is and what it carries: for a theme what it sets, for a layout its race view, for a certificate design its page, for a plugin its views, blocks and settings. api is the version of the extension interface (package format, public design values and the interface of views and blocks) the package was made for; a SlotPilot loads packages up to its own and brings older ones up to date, and a plugin only for its own version, as code cannot be brought up to date. Additions to the interface do not raise it. Paths name files in the package: parts of A-Z, a-z, 0-9, ., _ and -, none starting with a dot, at most 4 parts and 120 characters, extensions in lower case. Which files a package may hold, and how large, is described on the handbook's page Theme format (https://element54.github.io/slotpilot/dev/reference/theme-format.html), for plugins on Plugin format (https://element54.github.io/slotpilot/dev/reference/plugin-format.html), and in docs/development/extensions.md.",
   "type": "object",
   "required": [
     "format",
@@ -16,7 +16,7 @@
       "const": "slotpilot.extension"
     },
     "api": {
-      "description": "The version of the extension interface the package was made for.",
+      "description": "The version of the extension interface the package was made for; a plugin loads only for the version it was made for.",
       "const": 1
     },
     "kind": {
@@ -65,6 +65,9 @@
     },
     "certificate": {
       "$ref": "#/$defs/certificate"
+    },
+    "plugin": {
+      "$ref": "#/$defs/plugin"
     }
   },
   "allOf": [
@@ -120,6 +123,34 @@
             "description",
             "license",
             "layout"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "plugin"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "plugin"
+        ],
+        "propertyNames": {
+          "enum": [
+            "format",
+            "api",
+            "kind",
+            "id",
+            "name",
+            "version",
+            "author",
+            "description",
+            "license",
+            "plugin"
           ]
         }
       }
@@ -1106,6 +1137,657 @@
       "minimum": 4,
       "maximum": 200,
       "multipleOf": 0.1
+    },
+    "text_label": {
+      "description": "A text for people: one for every language, or one per language code ({\"en\": \"Board\", \"de\": \"Tafel\"}), shown in the language of the page, else in English, else in any.",
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "\\S"
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 20,
+          "propertyNames": {
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "\\S"
+          }
+        }
+      ]
+    },
+    "text_title": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "pattern": "\\S"
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 20,
+          "propertyNames": {
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "pattern": "\\S"
+          }
+        }
+      ]
+    },
+    "text_note": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "\\S"
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 20,
+          "propertyNames": {
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "pattern": "\\S"
+          }
+        }
+      ]
+    },
+    "text_help": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "pattern": "\\S"
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 20,
+          "propertyNames": {
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "pattern": "\\S"
+          }
+        }
+      ]
+    },
+    "field_text": {
+      "description": "A line of text. The default keeps max_length (only the parser compares them).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "key",
+        "label"
+      ],
+      "properties": {
+        "type": {
+          "const": "text"
+        },
+        "key": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$"
+        },
+        "label": {
+          "$ref": "#/$defs/text_label"
+        },
+        "help": {
+          "$ref": "#/$defs/text_help"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "placeholder": {
+          "$ref": "#/$defs/text_help"
+        },
+        "default": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "max_length": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        }
+      }
+    },
+    "field_number": {
+      "description": "A number. Only the parser compares min, max, step and the default: min not above max, the default within them and min (or 0) plus a whole number of steps.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "key",
+        "label"
+      ],
+      "properties": {
+        "type": {
+          "const": "number"
+        },
+        "key": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$"
+        },
+        "label": {
+          "$ref": "#/$defs/text_label"
+        },
+        "help": {
+          "$ref": "#/$defs/text_help"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "placeholder": {
+          "$ref": "#/$defs/text_help"
+        },
+        "default": {
+          "type": "number"
+        },
+        "min": {
+          "type": "number"
+        },
+        "max": {
+          "type": "number"
+        },
+        "step": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "unit": {
+          "$ref": "#/$defs/text_label"
+        }
+      }
+    },
+    "field_choice": {
+      "description": "One of the options. Only the parser checks that each value is there once and that the default is one of them.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "key",
+        "label",
+        "options"
+      ],
+      "properties": {
+        "type": {
+          "const": "choice"
+        },
+        "key": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$"
+        },
+        "label": {
+          "$ref": "#/$defs/text_label"
+        },
+        "help": {
+          "$ref": "#/$defs/text_help"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "placeholder": {
+          "$ref": "#/$defs/text_help"
+        },
+        "default": {
+          "type": "string"
+        },
+        "options": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "value",
+              "label"
+            ],
+            "properties": {
+              "value": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "label": {
+                "$ref": "#/$defs/text_label"
+              }
+            }
+          }
+        }
+      }
+    },
+    "field_color": {
+      "description": "A colour in hex. A default of 8 digits only with alpha (only the parser checks this).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "key",
+        "label"
+      ],
+      "properties": {
+        "type": {
+          "const": "color"
+        },
+        "key": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$"
+        },
+        "label": {
+          "$ref": "#/$defs/text_label"
+        },
+        "help": {
+          "$ref": "#/$defs/text_help"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "placeholder": {
+          "$ref": "#/$defs/text_help"
+        },
+        "default": {
+          "type": "string",
+          "pattern": "^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$"
+        },
+        "alpha": {
+          "type": "boolean"
+        }
+      }
+    },
+    "field_switch": {
+      "description": "On or off; off unless a default is given.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "key",
+        "label"
+      ],
+      "properties": {
+        "type": {
+          "const": "switch"
+        },
+        "key": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$"
+        },
+        "label": {
+          "$ref": "#/$defs/text_label"
+        },
+        "help": {
+          "$ref": "#/$defs/text_help"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "placeholder": {
+          "$ref": "#/$defs/text_help"
+        },
+        "default": {
+          "type": "boolean"
+        }
+      }
+    },
+    "plugin_settings": {
+      "description": "The plugin's own settings, which an administrator fills in: fields and groups of fields. Secret settings are for a later version. Only the parser counts the fields of groups too (at most 32 in all) and checks that each key is there once.",
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/field_text"
+          },
+          {
+            "$ref": "#/$defs/field_number"
+          },
+          {
+            "$ref": "#/$defs/field_choice"
+          },
+          {
+            "$ref": "#/$defs/field_switch"
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "key",
+              "label",
+              "fields"
+            ],
+            "properties": {
+              "type": {
+                "const": "group"
+              },
+              "key": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,31}$"
+              },
+              "label": {
+                "$ref": "#/$defs/text_label"
+              },
+              "help": {
+                "$ref": "#/$defs/text_help"
+              },
+              "fields": {
+                "type": "array",
+                "maxItems": 32,
+                "items": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/field_text"
+                    },
+                    {
+                      "$ref": "#/$defs/field_number"
+                    },
+                    {
+                      "$ref": "#/$defs/field_choice"
+                    },
+                    {
+                      "$ref": "#/$defs/field_switch"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "view_settings": {
+      "description": "The settings of a view or a block, as a display's link or a layout gives them: fields and groups of fields. Only the parser counts the fields of groups too (at most 32 in all) and checks that each key is there once.",
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/field_text"
+          },
+          {
+            "$ref": "#/$defs/field_number"
+          },
+          {
+            "$ref": "#/$defs/field_choice"
+          },
+          {
+            "$ref": "#/$defs/field_color"
+          },
+          {
+            "$ref": "#/$defs/field_switch"
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "key",
+              "label",
+              "fields"
+            ],
+            "properties": {
+              "type": {
+                "const": "group"
+              },
+              "key": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,31}$"
+              },
+              "label": {
+                "$ref": "#/$defs/text_label"
+              },
+              "help": {
+                "$ref": "#/$defs/text_help"
+              },
+              "fields": {
+                "type": "array",
+                "maxItems": 32,
+                "items": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/field_text"
+                    },
+                    {
+                      "$ref": "#/$defs/field_number"
+                    },
+                    {
+                      "$ref": "#/$defs/field_choice"
+                    },
+                    {
+                      "$ref": "#/$defs/field_color"
+                    },
+                    {
+                      "$ref": "#/$defs/field_switch"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "module_path": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/path"
+        },
+        {
+          "pattern": "\\.(js|mjs)$"
+        }
+      ]
+    },
+    "plugin_view": {
+      "description": "A race view of the plugin, in the chooser beside those built in. Its id is the package's id, or the package's id and its name (lap-board.split); at most one view has no name (only the parser checks that names are not given twice).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "module"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
+        },
+        "title": {
+          "$ref": "#/$defs/text_title"
+        },
+        "note": {
+          "$ref": "#/$defs/text_note"
+        },
+        "module": {
+          "description": "The JavaScript module of the package that mounts the view.",
+          "$ref": "#/$defs/module_path"
+        },
+        "shape": {
+          "description": "The shape of screen it is made for.",
+          "enum": [
+            "wide",
+            "tall",
+            "phone"
+          ]
+        },
+        "lanes": {
+          "description": "Whether it shows lanes, and so follows the lanes a display shows.",
+          "type": "boolean"
+        },
+        "settings": {
+          "$ref": "#/$defs/view_settings"
+        }
+      }
+    },
+    "plugin_block": {
+      "description": "A block of the plugin, which layouts place as <package id>.<name>. Only the parser checks that names are not given twice and that the preferred size is not smaller than the min.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "title",
+        "module"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
+        },
+        "title": {
+          "$ref": "#/$defs/text_title"
+        },
+        "note": {
+          "$ref": "#/$defs/text_note"
+        },
+        "module": {
+          "description": "The JavaScript module of the package that mounts the block.",
+          "$ref": "#/$defs/module_path"
+        },
+        "size": {
+          "description": "In cells of a layout's grid, columns then rows: the smallest field it fits in, and the one it gets when placed. Without: [1, 1] and [3, 2].",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "min",
+            "preferred"
+          ],
+          "properties": {
+            "min": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 24
+                },
+                {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 24
+                }
+              ],
+              "minItems": 2,
+              "maxItems": 2,
+              "items": false
+            },
+            "preferred": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 24
+                },
+                {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 24
+                }
+              ],
+              "minItems": 2,
+              "maxItems": 2,
+              "items": false
+            }
+          }
+        },
+        "lanes": {
+          "description": "Whether it shows lanes, and so follows the lanes a display shows.",
+          "type": "boolean"
+        },
+        "settings": {
+          "$ref": "#/$defs/view_settings"
+        }
+      }
+    },
+    "plugin": {
+      "description": "What a plugin brings: race views and blocks of its own, JavaScript modules of the package that the browser loads, and settings of its own; at least one view or block. A later version adds code in the service (service), race formats (format), HTTP requests (http), secret settings and rights beyond read; this version refuses a plugin that asks for any of them (feature_missing), as it does one that asks for a feature it does not have.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "description": "The rights it needs: read, what anyone sees without a login. race_control and admin are for a later version.",
+          "enum": [
+            "read"
+          ]
+        },
+        "features": {
+          "description": "The additions to the extension interface it needs, by name; this version has none yet.",
+          "type": "array",
+          "maxItems": 0,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,39}$"
+          }
+        },
+        "http": {
+          "description": "The addresses it sends HTTP requests to: for a later version, so none in this one.",
+          "type": "array",
+          "maxItems": 0,
+          "items": {
+            "type": "string"
+          }
+        },
+        "settings": {
+          "$ref": "#/$defs/plugin_settings"
+        },
+        "views": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "$ref": "#/$defs/plugin_view"
+          }
+        },
+        "blocks": {
+          "type": "array",
+          "maxItems": 40,
+          "items": {
+            "$ref": "#/$defs/plugin_block"
+          }
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "views"
+          ],
+          "properties": {
+            "views": {
+              "minItems": 1
+            }
+          }
+        },
+        {
+          "required": [
+            "blocks"
+          ],
+          "properties": {
+            "blocks": {
+              "minItems": 1
+            }
+          }
+        }
+      ]
     }
   }
 }

@@ -637,48 +637,251 @@ fn an_svg_image_with_a_script_is_stored_without_it() {
 }
 
 #[test]
-fn themes_layouts_and_certificate_designs_are_the_kinds_loaded() {
-    let loaded: Vec<Kind> = Kind::ALL
-        .into_iter()
-        .filter(|kind| kind.is_supported())
-        .collect();
-    assert_eq!(loaded, [Kind::Theme, Kind::Layout, Kind::Certificate]);
+fn every_kind_is_loaded() {
+    assert!(Kind::ALL.into_iter().all(Kind::is_supported));
+}
+
+fn plugin_manifest(id: &str) -> Value {
+    json!({
+        "format": "slotpilot.extension",
+        "api": 1,
+        "kind": "plugin",
+        "id": id,
+        "name": "Lap board",
+        "version": "1.0.0",
+        "plugin": {
+            "views": [{"title": "Lap board", "module": "web/board.js", "lanes": true}],
+            "blocks": [{"name": "laps", "title": "Laps", "module": "web/laps.mjs"}]
+        }
+    })
+}
+
+const OGG: &[u8] = b"OggS\0\x02 a sound";
+
+/// The files of a valid plugin `id`, with a file of every kind a plugin
+/// may hold.
+fn plugin_files(id: &str) -> Vec<(String, Vec<u8>)> {
+    vec![
+        (MANIFEST_FILE.into(), json_bytes(&plugin_manifest(id))),
+        (
+            "web/board.js".into(),
+            b"export function mount() {}\n".to_vec(),
+        ),
+        (
+            "web/laps.mjs".into(),
+            b"export function mount() {}\n".to_vec(),
+        ),
+        ("web/board.css".into(), b".board { color: red; }\n".to_vec()),
+        ("sounds/go.ogg".into(), OGG.to_vec()),
+        ("data/tracks.json".into(), b"{\"tracks\": []}".to_vec()),
+        ("images/icon.png".into(), png(2, 2)),
+        ("LICENSE".into(), b"MIT\n".to_vec()),
+    ]
 }
 
 #[test]
-fn plugins_are_listed_as_unsupported_and_refused_on_import() {
-    let kind = Kind::Plugin;
-    let manifest = json!({
-        "format": "slotpilot.extension",
-        "api": 1,
-        "kind": kind.as_str(),
-        "id": "club",
-        "name": "Club",
-        "version": "1.0.0",
-        "something": {"of": "its own"}
-    });
-    let files = vec![
-        (MANIFEST_FILE.to_owned(), json_bytes(&manifest)),
-        ("main.js".to_owned(), b"export default {}".to_vec()),
-    ];
+fn a_plugin_is_imported_listed_and_read() {
     let (_dir, extensions) = data_folder();
-    match extensions.import(&zip_of(&files), false) {
-        Err(ExtensionError::KindUnsupported(named)) => assert_eq!(named, kind.as_str()),
-        other => panic!("{kind:?}: {other:?}"),
-    }
-    assert_eq!(names_in(&extensions), Vec::<String>::new());
-    copy_in(&extensions, "club", &files);
-    let listed = &extensions.list().unwrap()[0];
-    assert_eq!(listed.kind, Some(kind));
-    assert_eq!(listed.name.as_deref(), Some("Club"));
+    let package = extensions
+        .import(&zip_of(&plugin_files("lap-board")), false)
+        .unwrap();
+    assert_eq!(package.kind, Some(Kind::Plugin));
+    assert_eq!(package.problem, None);
+    let checked = extensions.read("lap-board").unwrap();
+    let plugin = checked.manifest.plugin.as_ref().unwrap();
+    assert_eq!(plugin.views[0].module, "web/board.js");
+    assert_eq!(checked.files["web/board.js"].kind, FileKind::Script);
+    assert_eq!(checked.files["web/board.css"].kind, FileKind::Style);
     assert_eq!(
-        listed.problem.as_ref().unwrap().reason,
-        Reason::KindUnsupported
+        checked.files["sounds/go.ogg"].kind,
+        FileKind::Sound(AudioType::Ogg)
     );
+    assert_eq!(checked.files["data/tracks.json"].kind, FileKind::Data);
+    let plugins = extensions.plugins().unwrap();
+    assert_eq!(plugins.len(), 1);
+    assert_eq!(plugins[0].name, "Lap board");
+    assert_eq!(plugins[0].checksum(), Some(checked.checksum.as_str()));
+    assert!(plugins[0].plugin().is_some());
+    assert_eq!(
+        extensions.plugin("lap-board").unwrap(),
+        Some(plugins[0].clone())
+    );
+    assert_eq!(extensions.plugin("other").unwrap(), None);
+    // Neither a layout nor a theme.
+    assert!(extensions.layouts().unwrap().is_empty());
+    assert!(extensions.theme("lap-board").unwrap().is_none());
+    // Its own files are not served yet, nor its scripts as files.
     assert!(matches!(
-        extensions.read("club"),
-        Err(ExtensionError::KindUnsupported(named)) if named == kind.as_str()
+        extensions.package_file("lap-board", "web/board.js"),
+        Err(ExtensionError::UnknownFile)
     ));
+    assert!(
+        extensions
+            .package_file("lap-board", "images/icon.png")
+            .is_ok()
+    );
+    // Written back, the manifest reads the same.
+    let written = Manifest::from_json(&checked.manifest.to_json()).unwrap();
+    assert_eq!(written, checked.manifest);
+}
+
+#[test]
+fn a_plugin_copied_in_by_hand_is_listed_with_its_problem() {
+    let (_dir, extensions) = data_folder();
+    let mut manifest = plugin_manifest("club");
+    manifest["plugin"]["service"] = json!("service.js");
+    let mut files = plugin_files("club");
+    files[0].1 = json_bytes(&manifest);
+    files.push((
+        "service.js".into(),
+        b"export function onEvent() {}".to_vec(),
+    ));
+    assert_eq!(
+        invalid(extensions.import(&zip_of(&files), false)).reason,
+        Reason::FeatureMissing
+    );
+    copy_in(&extensions, "club", &files);
+    let listed = &extensions.plugins().unwrap()[0];
+    let problem = listed.problem.as_ref().unwrap();
+    assert_eq!(problem.reason, Reason::FeatureMissing);
+    assert_eq!(problem.field.as_deref(), Some("plugin.service"));
+    assert_eq!(listed.plugin(), None);
+    assert_eq!(listed.checksum(), None);
+}
+
+#[test]
+fn a_plugin_loads_only_for_its_own_interface() {
+    let (_dir, extensions) = data_folder();
+    let mut manifest = plugin_manifest("club");
+    manifest["api"] = json!(2);
+    let mut files = plugin_files("club");
+    files[0].1 = json_bytes(&manifest);
+    let refused = invalid(extensions.import(&zip_of(&files), false));
+    assert_eq!(refused.reason, Reason::ApiMismatch);
+    assert_eq!(refused.field.as_deref(), Some("api"));
+    // A theme for a newer interface is told apart.
+    let newer = with_manifest("club", |m| m["api"] = json!(2));
+    assert_eq!(reason_of(&newer), Reason::ApiTooNew);
+}
+
+#[test]
+fn only_a_plugin_holds_code_sounds_and_data() {
+    for name in ["app.js", "app.mjs", "style.css", "go.ogg", "data.json"] {
+        let files = with_file(theme_files("club"), name, b"x");
+        let (_dir, extensions) = data_folder();
+        let refused = invalid(extensions.import(&zip_of(&files), false));
+        assert_eq!(refused.reason, Reason::ForbiddenFile, "{name}");
+        assert_eq!(refused.file.as_deref(), Some(name));
+        copy_in(&extensions, "club", &files);
+        let listed = &extensions.list().unwrap()[0];
+        assert_eq!(
+            listed.problem.as_ref().unwrap().reason,
+            Reason::ForbiddenFile,
+            "{name}"
+        );
+    }
+    for name in ["index.html", "app.ts", "app.JS", "run.sh", "lib.wasm"] {
+        let files = with_file(plugin_files("club"), name, b"x");
+        let (_dir, extensions) = data_folder();
+        let refused = invalid(extensions.import(&zip_of(&files), false));
+        assert_eq!(refused.reason, Reason::ForbiddenFile, "{name}");
+    }
+}
+
+#[test]
+fn a_plugins_files_must_fit_their_kind() {
+    for (name, content) in [
+        ("web/board.js", &b"\xff\xfe not text"[..]),
+        ("web/board.css", b"\xc3\x28"),
+        ("sounds/go.ogg", b"RIFF....WAVE"),
+        ("sounds/go.mp3", b"not a sound"),
+        ("data/tracks.json", b"{not json"),
+    ] {
+        let mut files: Vec<(String, Vec<u8>)> = plugin_files("club")
+            .into_iter()
+            .filter(|(path, _)| path != name)
+            .collect();
+        files.push((name.into(), content.to_vec()));
+        let (_dir, extensions) = data_folder();
+        let refused = invalid(extensions.import(&zip_of(&files), false));
+        assert_eq!(refused.reason, Reason::TypeMismatch, "{name}");
+        assert_eq!(refused.file.as_deref(), Some(name));
+    }
+    let too_large = vec![b'a'; usize::try_from(MAX_CODE_BYTES).unwrap() + 1];
+    let files = with_file(plugin_files("club"), "web/big.js", &too_large);
+    let (_dir, extensions) = data_folder();
+    assert_eq!(
+        invalid(extensions.import(&zip_of(&files), false)).reason,
+        Reason::FileTooLarge
+    );
+}
+
+#[test]
+fn a_module_a_plugin_names_must_be_there() {
+    let files: Vec<(String, Vec<u8>)> = plugin_files("club")
+        .into_iter()
+        .filter(|(path, _)| path != "web/laps.mjs")
+        .collect();
+    let (_dir, extensions) = data_folder();
+    let refused = invalid(extensions.import(&zip_of(&files), false));
+    assert_eq!(refused.reason, Reason::MissingFile);
+    assert_eq!(refused.file.as_deref(), Some("web/laps.mjs"));
+    assert_eq!(refused.field.as_deref(), Some("plugin.blocks[0].module"));
+}
+
+#[test]
+fn the_checksum_follows_the_files_and_their_paths() {
+    let checksum = |files: &[(String, Vec<u8>)]| {
+        check_package(
+            &MemorySource {
+                files: files.iter().cloned().collect(),
+            },
+            None,
+            false,
+        )
+        .unwrap()
+        .checksum
+    };
+    let files = plugin_files("club");
+    let first = checksum(&files);
+    assert_eq!(first.len(), 64);
+    assert!(first.bytes().all(|b| b.is_ascii_hexdigit()));
+    // The order the files come in does not matter.
+    let mut reversed = files.clone();
+    reversed.reverse();
+    assert_eq!(checksum(&reversed), first);
+    // Its rule, written out.
+    let mut sums: BTreeMap<String, String> = BTreeMap::new();
+    for (path, bytes) in &files {
+        sums.insert(path.clone(), hex(&Sha256::digest(bytes)));
+    }
+    let mut expected = Sha256::new();
+    for (path, sum) in &sums {
+        expected.update(format!("{path}\0{sum}\n"));
+    }
+    assert_eq!(first, hex(&expected.finalize()));
+    // A changed file, a renamed one and one more each change it.
+    let mut changed = files.clone();
+    changed[1].1.push(b' ');
+    assert_ne!(checksum(&changed), first);
+    let renamed: Vec<(String, Vec<u8>)> = files
+        .iter()
+        .map(|(path, bytes)| {
+            let path = if path == "LICENSE" {
+                "LICENSE.md"
+            } else {
+                path
+            };
+            (path.to_owned(), bytes.clone())
+        })
+        .collect();
+    assert_ne!(checksum(&renamed), first);
+    assert_ne!(
+        checksum(&with_file(files.clone(), "notes.txt", b"x")),
+        first
+    );
+    // Every package has one.
+    assert_eq!(checksum(&theme_files("club")).len(), 64);
 }
 
 #[test]

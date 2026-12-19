@@ -1560,7 +1560,8 @@ export interface paths {
      * @description The packages in the data folder (`extensions/`), each with its
      *     problem if it is not loaded: a package that breaks a rule, one copied
      *     in by hand with a file it may not hold, one of a kind this version does
-     *     not load. The themes built into SlotPilot are not listed here.
+     *     not know, a plugin that asks for what this version cannot do. The
+     *     themes built into SlotPilot are not listed here.
      *
      *     Role: administrator.
      */
@@ -6593,7 +6594,7 @@ export interface components {
      *     - `no_wifi` (404): No Wi-Fi is set for the sign-up.
      *     - `extension_exists` (409): An extension package with this id is in the data folder already; upload it with `replace` to replace it.
      *     - `extension_invalid` (400): The extension package breaks a rule of the package format: `reason` says which, `file` the file of the package and `field` the value of the manifest, where known.
-     *     - `extension_kind_unsupported` (400): An extension package of a kind this version of SlotPilot does not load (`plugin`).
+     *     - `extension_kind_unsupported` (400): An extension package of a kind this version of SlotPilot does not know, e.g. one added by a later version.
      *     - `unknown_extension` (404): No extension package with that id in the data folder.
      *     - `extension_not_switchable` (409): The extension package cannot be switched off and on: only layouts can, not themes or certificate designs, nor a package whose kind cannot be read.
      *     - `builtin_theme` (409): The standard theme and the themes built into SlotPilot can be neither changed nor deleted; copy one to change it.
@@ -6936,7 +6937,7 @@ export interface components {
       /** @description The name of its folder, which is its id if it has no problem. */
       id: string;
       /**
-       * @description What the package holds; `theme` and `certificate` are loaded by this version
+       * @description What the package holds; `null` if its manifest says no kind this version knows
        * @enum {string|null}
        */
       kind: 'theme' | 'layout' | 'plugin' | 'certificate' | null;
@@ -6991,6 +6992,8 @@ export interface components {
         | 'wrong_format'
         | 'api_too_new'
         | 'kind_unsupported'
+        | 'api_mismatch'
+        | 'feature_missing'
         | 'bad_id'
         | 'id_mismatch'
         | 'reserved_id'
@@ -17334,7 +17337,7 @@ export interface operations {
           'application/json': components['schemas']['Extension'];
         };
       };
-      /** @description The upload broke off (`bad_request`), the package breaks a rule (`extension_invalid`, with `reason` and maybe `file` and `field`), or it is of a kind this version does not load (`extension_kind_unsupported`) */
+      /** @description The upload broke off (`bad_request`), the package breaks a rule (`extension_invalid`, with `reason` and maybe `file` and `field`), or it is of a kind this version does not know (`extension_kind_unsupported`) */
       400: {
         headers: {
           [name: string]: unknown;

@@ -100,15 +100,15 @@ Each code with its HTTP status and what it means, in alphabetical order. Each op
 **400 Bad Request.** The extension package breaks a rule of the package format. `reason` says which, as a word for programs, and `file` names the file of the package and `field` the value of the manifest, where known:
 
 - the archive: `not_a_zip`, `too_many_entries`, `unpacked_too_large`;
-- a file: `file_too_large`, `image_too_large`, `unsafe_path` (a path that leaves the package, or a link), `bad_path`, `duplicate_path` (two paths that differ only in case), `forbidden_file` (a type no package may hold, such as `.js`), `type_mismatch` (content that does not fit the extension), `unreadable`;
-- the manifest: `no_manifest`, `bad_manifest`, `wrong_format`, `api_too_new` (made for a newer SlotPilot), `kind_unsupported`, `bad_id`, `id_mismatch`, `reserved_id` (an id that belongs to SlotPilot, such as `standard` or one starting with `slotpilot-`);
-- the theme, layout or certificate design: `unknown_value`, `bad_color` (colours only in hex), `bad_family`, `unknown_family`, `bad_value`, `missing_file`, `wrong_file_kind` (see [Theme format](theme-format.md#checks), [Layout format](layout-format.md#checks) and [Certificate format](certificate-format.md#checks)).
+- a file: `file_too_large`, `image_too_large`, `unsafe_path` (a path that leaves the package, or a link), `bad_path`, `duplicate_path` (two paths that differ only in case), `forbidden_file` (a type no package of its kind may hold, such as `.js` in a theme), `type_mismatch` (content that does not fit the extension), `unreadable`;
+- the manifest: `no_manifest`, `bad_manifest`, `wrong_format`, `api_too_new` (made for a newer SlotPilot), `kind_unsupported`, `api_mismatch` (a plugin made for another version of the extension interface), `feature_missing` (a plugin that asks for something this version cannot do yet, such as code in the service or HTTP requests: `field` names what), `bad_id`, `id_mismatch`, `reserved_id` (an id that belongs to SlotPilot, such as `standard` or one starting with `slotpilot-`);
+- the theme, layout, certificate design or plugin: `unknown_value`, `bad_color` (colours only in hex), `bad_family`, `unknown_family`, `bad_value`, `missing_file`, `wrong_file_kind` (see [Theme format](theme-format.md#checks), [Layout format](layout-format.md#checks), [Certificate format](certificate-format.md#checks) and [Plugin format](plugin-format.md#checks)).
 
 The same reasons are the `code` of a package's `problem` in the list of packages.
 
 ### extension_kind_unsupported
 
-**400 Bad Request.** An extension package of a kind this version of SlotPilot does not load (`plugin`).
+**400 Bad Request.** An extension package of a kind this version of SlotPilot does not know, e.g. one added by a later version.
 
 ### extension_not_switchable
 

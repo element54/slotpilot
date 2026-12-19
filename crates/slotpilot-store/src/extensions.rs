@@ -86,7 +86,9 @@ use crate::certificate_file::{self, CertificateFile, Page};
 use crate::certificates::CertificateDesign;
 use crate::db::{Database, DbError};
 use crate::layout_file::{self, LayoutFile};
+use crate::melodies::AudioType;
 use crate::photos::ImageType;
+use crate::plugin_file::{self, PluginFile};
 use crate::theme::{self, FileUse, ThemeFile};
 use crate::zip_paths::safe_path;
 
@@ -126,6 +128,17 @@ pub const MAX_IMAGE_EDGE: u32 = 8192;
 
 /// The most bytes of a text (licence, read-me).
 pub const MAX_TEXT_BYTES: u64 = 1024 * 1024;
+
+/// The most bytes of a plugin's script (`.js`, `.mjs`) or stylesheet
+/// (`.css`).
+pub const MAX_CODE_BYTES: u64 = 2 * 1024 * 1024;
+
+/// The most bytes of a plugin's sound (`.ogg`, `.mp3`, `.wav`), as of a
+/// winner melody.
+pub const MAX_SOUND_BYTES: u64 = 2 * 1024 * 1024;
+
+/// The most bytes of a plugin's data (`.json`).
+pub const MAX_DATA_BYTES: u64 = 1024 * 1024;
 
 /// The most bytes of the manifest.
 pub const MAX_MANIFEST_BYTES: u64 = 256 * 1024;
@@ -235,7 +248,8 @@ pub enum Kind {
     Theme,
     /// A race view of its own: blocks placed on a grid; loaded.
     Layout,
-    /// Code of its own; not supported by this version.
+    /// Race views and blocks of its own, in JavaScript; loaded, and on
+    /// only once approved.
     Plugin,
     /// A certificate design: a page with fields placed on it; loaded.
     Certificate,
@@ -270,19 +284,22 @@ impl Kind {
         self != Kind::Plugin
     }
 
-    /// Whether this version loads packages of this kind.
+    /// Whether this version loads packages of this kind: all it knows.
     pub fn is_supported(self) -> bool {
-        matches!(self, Kind::Theme | Kind::Layout | Kind::Certificate)
+        matches!(
+            self,
+            Kind::Theme | Kind::Layout | Kind::Plugin | Kind::Certificate
+        )
     }
 
     /// The key of the manifest that holds what a package of the kind
-    /// carries, for the kinds loaded.
-    fn part(self) -> Option<&'static str> {
+    /// carries.
+    fn part(self) -> &'static str {
         match self {
-            Kind::Theme => Some("theme"),
-            Kind::Layout => Some("layout"),
-            Kind::Certificate => Some("certificate"),
-            Kind::Plugin => None,
+            Kind::Theme => "theme",
+            Kind::Layout => "layout",
+            Kind::Plugin => "plugin",
+            Kind::Certificate => "certificate",
         }
     }
 }
@@ -321,6 +338,14 @@ pub enum Reason {
     ApiTooNew,
     /// A kind this version does not load.
     KindUnsupported,
+    /// A plugin made for another version of the extension interface: code
+    /// is never brought up to date, so a plugin loads only for its own.
+    ApiMismatch,
+    /// A plugin that asks for what this version cannot do: a feature it
+    /// does not have, or a part of the format a later version runs (code
+    /// in the service, a race format, HTTP requests, secret settings,
+    /// rights beyond `read`).
+    FeatureMissing,
     /// An id that is not `a-z 0-9 -`, 1 to 40 long, starting with no `-`.
     BadId,
     /// The id is not the folder's name.
@@ -346,7 +371,7 @@ pub enum Reason {
 }
 
 impl Reason {
-    pub const ALL: [Reason; 26] = [
+    pub const ALL: [Reason; 28] = [
         Reason::NotAZip,
         Reason::TooManyEntries,
         Reason::UnpackedTooLarge,
@@ -362,6 +387,8 @@ impl Reason {
         Reason::WrongFormat,
         Reason::ApiTooNew,
         Reason::KindUnsupported,
+        Reason::ApiMismatch,
+        Reason::FeatureMissing,
         Reason::BadId,
         Reason::IdMismatch,
         Reason::ReservedId,
@@ -393,6 +420,8 @@ impl Reason {
             Reason::WrongFormat => "wrong_format",
             Reason::ApiTooNew => "api_too_new",
             Reason::KindUnsupported => "kind_unsupported",
+            Reason::ApiMismatch => "api_mismatch",
+            Reason::FeatureMissing => "feature_missing",
             Reason::BadId => "bad_id",
             Reason::IdMismatch => "id_mismatch",
             Reason::ReservedId => "reserved_id",
@@ -572,6 +601,9 @@ pub struct Manifest {
     /// The design a package of the kind `certificate` carries.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub certificate: Option<CertificateFile>,
+    /// What a package of the kind `plugin` carries.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plugin: Option<PluginFile>,
 }
 
 #[derive(Serialize)]
@@ -700,6 +732,16 @@ impl Manifest {
             .and_then(|api| u32::try_from(api).ok())
             .filter(|api| *api >= 1)
             .ok_or_else(|| bad_manifest("api", "api is no whole number from 1"))?;
+        let kind_text = map.get("kind").and_then(Value::as_str).unwrap_or_default();
+        if Kind::parse(kind_text) == Some(Kind::Plugin) && api != EXTENSION_API {
+            return Err(Invalid::new(
+                Reason::ApiMismatch,
+                format!(
+                    "a plugin made for the extension interface {api}; this SlotPilot runs plugins of {EXTENSION_API} only"
+                ),
+            )
+            .with_field("api"));
+        }
         if api > EXTENSION_API {
             return Err(Invalid::new(
                 Reason::ApiTooNew,
@@ -709,7 +751,6 @@ impl Manifest {
             )
             .with_field("api"));
         }
-        let kind_text = map.get("kind").and_then(Value::as_str).unwrap_or_default();
         let kind = Kind::parse(kind_text)
             .filter(|kind| kind.is_supported())
             .ok_or_else(|| {
@@ -719,7 +760,7 @@ impl Manifest {
                 )
                 .with_field("kind")
             })?;
-        let part = kind.part().expect("a kind loaded has its part");
+        let part = kind.part();
         if let Some(theme) = map.remove("theme") {
             map.insert("theme".into(), theme::migrate(api, theme));
         }
@@ -731,6 +772,9 @@ impl Manifest {
                 "certificate".into(),
                 certificate_file::migrate(api, certificate),
             );
+        }
+        if let Some(plugin) = map.remove("plugin") {
+            map.insert("plugin".into(), plugin_file::migrate(api, plugin));
         }
         let known = [
             "format",
@@ -778,11 +822,12 @@ impl Manifest {
         let author = text_field(&map, "author", MAX_AUTHOR_CHARS, false)?;
         let description = text_field(&map, "description", MAX_DESCRIPTION_CHARS, false)?;
         let license = text_field(&map, "license", MAX_AUTHOR_CHARS, false)?;
-        let (mut theme, mut layout, mut certificate) = (None, None, None);
+        let (mut theme, mut layout, mut certificate, mut plugin) = (None, None, None, None);
         match kind {
+            Kind::Theme => theme = Some(ThemeFile::from_value(carried)?),
             Kind::Layout => layout = Some(LayoutFile::from_value(carried)?),
             Kind::Certificate => certificate = Some(CertificateFile::from_value(carried)?),
-            _ => theme = Some(ThemeFile::from_value(carried)?),
+            Kind::Plugin => plugin = Some(PluginFile::from_value(carried)?),
         }
         Ok(Manifest {
             api: EXTENSION_API,
@@ -796,11 +841,13 @@ impl Manifest {
             theme,
             layout,
             certificate,
+            plugin,
         })
     }
 
-    /// The files the theme, the layout or the design names, each with its
-    /// field and whether it must be a font (else an image).
+    /// The files the theme, the layout, the design or the plugin names,
+    /// each with its field and whether it must be a font (else an image,
+    /// or a plugin's module).
     pub fn files(&self) -> Vec<FileUse> {
         let mut uses = self
             .theme
@@ -812,6 +859,9 @@ impl Manifest {
         }
         if let Some(certificate) = &self.certificate {
             uses.extend(certificate.files());
+        }
+        if let Some(plugin) = &self.plugin {
+            uses.extend(plugin.files());
         }
         uses
     }
@@ -870,6 +920,14 @@ pub enum FileKind {
     Image(ImageType),
     /// A licence or read-me, never served.
     Text,
+    /// A plugin's JavaScript (`.js`, `.mjs`), UTF-8.
+    Script,
+    /// A plugin's stylesheet (`.css`), UTF-8.
+    Style,
+    /// A plugin's sound, of the types of winner melodies.
+    Sound(AudioType),
+    /// A plugin's data (`.json`), JSON in UTF-8.
+    Data,
 }
 
 impl FileKind {
@@ -880,14 +938,22 @@ impl FileKind {
             FileKind::Font(_) => MAX_FONT_BYTES,
             FileKind::Image(_) => MAX_IMAGE_BYTES,
             FileKind::Text => MAX_TEXT_BYTES,
+            FileKind::Script | FileKind::Style => MAX_CODE_BYTES,
+            FileKind::Sound(_) => MAX_SOUND_BYTES,
+            FileKind::Data => MAX_DATA_BYTES,
         }
     }
 
-    /// The MIME type of what is served: fonts and images only.
+    /// The MIME type of what may be served: all but the manifest and
+    /// texts.
     pub fn content_type(self) -> Option<&'static str> {
         match self {
             FileKind::Font(font) => Some(font.content_type()),
             FileKind::Image(image) => Some(image.content_type()),
+            FileKind::Script => Some("text/javascript; charset=utf-8"),
+            FileKind::Style => Some("text/css; charset=utf-8"),
+            FileKind::Sound(sound) => Some(sound.content_type()),
+            FileKind::Data => Some("application/json"),
             FileKind::Manifest | FileKind::Text => None,
         }
     }
@@ -914,6 +980,30 @@ pub fn kind_of(path: &str) -> Option<FileKind> {
         "webp" => FileKind::Image(ImageType::Webp),
         "svg" => FileKind::Image(ImageType::Svg),
         "txt" | "md" => FileKind::Text,
+        _ => return None,
+    })
+}
+
+/// What a file at `path` in a package of the kind `kind` is, or `None` if
+/// such a package may not hold it: [`kind_of`], and for a plugin also
+/// scripts (`.js`, `.mjs`), stylesheets (`.css`), sounds (`.ogg`, `.mp3`,
+/// `.wav`) and data (`.json`).
+pub fn file_kind_in(kind: Kind, path: &str) -> Option<FileKind> {
+    if let Some(file) = kind_of(path) {
+        return Some(file);
+    }
+    if kind != Kind::Plugin {
+        return None;
+    }
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let (_, extension) = name.rsplit_once('.')?;
+    Some(match extension {
+        "js" | "mjs" => FileKind::Script,
+        "css" => FileKind::Style,
+        "ogg" => FileKind::Sound(AudioType::Ogg),
+        "mp3" => FileKind::Sound(AudioType::Mp3),
+        "wav" => FileKind::Sound(AudioType::Wav),
+        "json" => FileKind::Data,
         _ => return None,
     })
 }
@@ -1152,6 +1242,29 @@ pub struct CheckedPackage {
     pub files: BTreeMap<String, PackageEntry>,
     /// All its files together.
     pub size_bytes: u64,
+    /// The SHA-256 of what it holds, 64 hexadecimal digits: of each file
+    /// by its path, in the order of the paths, its path, a zero byte, the
+    /// SHA-256 of its content (hexadecimal) and a line break. The same
+    /// files give the same checksum wherever the package comes from, and
+    /// any change to a file, its name or the files there changes it.
+    pub checksum: String,
+}
+
+/// The checksum of the files of a package by path, each with the SHA-256
+/// of its content ([`CheckedPackage::checksum`]).
+fn package_checksum<'a>(files: impl IntoIterator<Item = (&'a String, &'a String)>) -> String {
+    let mut hasher = Sha256::new();
+    for (path, sha256) in files {
+        hasher.update(path.as_bytes());
+        hasher.update([0]);
+        hasher.update(sha256.as_bytes());
+        hasher.update(b"\n");
+    }
+    hex(&hasher.finalize())
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 fn read_all(source: &dyn PackageSource, path: &str, limit: u64) -> Result<Vec<u8>, Invalid> {
@@ -1198,8 +1311,8 @@ fn read_head(source: &dyn PackageSource, path: &str, count: u64) -> Result<Vec<u
     Ok(head)
 }
 
-/// The start of the SHA-256 of the file's content (at most `limit` bytes
-/// read), as 16 hexadecimal digits.
+/// The SHA-256 of the file's content (at most `limit` bytes read), as 64
+/// hexadecimal digits.
 fn content_hash(source: &dyn PackageSource, path: &str, limit: u64) -> Result<String, Invalid> {
     let unreadable = |error: io::Error| {
         path_error(
@@ -1218,12 +1331,7 @@ fn content_hash(source: &dyn PackageSource, path: &str, limit: u64) -> Result<St
         }
         hasher.update(&buffer[..read]);
     }
-    Ok(hasher
-        .finalize()
-        .iter()
-        .take(8)
-        .map(|byte| format!("{byte:02x}"))
-        .collect())
+    Ok(hex(&hasher.finalize()))
 }
 
 /// Checks that the file's content fits its kind.
@@ -1231,11 +1339,24 @@ fn check_content(source: &dyn PackageSource, path: &str, kind: FileKind) -> Resu
     let mismatch = |why: &str| path_error(Reason::TypeMismatch, path, why);
     match kind {
         FileKind::Manifest => Ok(()),
-        FileKind::Text => {
-            let bytes = read_all(source, path, MAX_TEXT_BYTES)?;
+        FileKind::Text | FileKind::Script | FileKind::Style => {
+            let bytes = read_all(source, path, kind.max_bytes())?;
             std::str::from_utf8(&bytes)
                 .map(|_| ())
                 .map_err(|_| mismatch("is no UTF-8 text"))
+        }
+        FileKind::Data => {
+            let bytes = read_all(source, path, MAX_DATA_BYTES)?;
+            serde_json::from_slice::<Value>(&bytes)
+                .map(|_| ())
+                .map_err(|_| mismatch("is no JSON in UTF-8"))
+        }
+        FileKind::Sound(sound) => {
+            if AudioType::detect(&read_head(source, path, 16)?) == Some(sound) {
+                Ok(())
+            } else {
+                Err(mismatch("does not begin like a sound of its type"))
+            }
         }
         FileKind::Image(ImageType::Svg) => {
             let bytes = read_all(source, path, MAX_IMAGE_BYTES)?;
@@ -1353,9 +1474,18 @@ pub fn check_package(
     }
 
     let mut entries = BTreeMap::new();
+    let mut sums = BTreeMap::new();
     for (path, size) in &files {
-        let kind = kind_of(path)
-            .ok_or_else(|| path_error(Reason::ForbiddenFile, path, "may not be in a package"))?;
+        let kind = file_kind_in(manifest.kind, path).ok_or_else(|| {
+            path_error(
+                Reason::ForbiddenFile,
+                path,
+                &format!(
+                    "may not be in a package of the kind {}",
+                    manifest.kind.as_str()
+                ),
+            )
+        })?;
         if *size > kind.max_bytes() {
             return Err(path_error(
                 Reason::FileTooLarge,
@@ -1364,15 +1494,16 @@ pub fn check_package(
             ));
         }
         check_content(source, path, kind)?;
-        let hash = content_hash(source, path, kind.max_bytes())?;
+        let sha256 = content_hash(source, path, kind.max_bytes())?;
         entries.insert(
             path.clone(),
             PackageEntry {
                 kind,
                 size: *size,
-                hash,
+                hash: sha256[..16].to_owned(),
             },
         );
+        sums.insert(path.clone(), sha256);
     }
     // Whether each is a font or an image as its place wants was checked
     // with the manifest, by its extension; its content, with the files.
@@ -1390,6 +1521,7 @@ pub fn check_package(
         manifest,
         files: entries,
         size_bytes,
+        checksum: package_checksum(&sums),
     })
 }
 
@@ -1550,6 +1682,44 @@ impl LayoutEntry {
     }
 }
 
+/// A plugin in the data folder as the list of plugins has it: a package of
+/// the kind `plugin`, with its problem if it has one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PluginEntry {
+    pub id: String,
+    /// Its manifest's name (the folder's name if it has none it can read).
+    pub name: String,
+    pub version: Option<String>,
+    /// Why it is not loaded; `None` for a plugin that is.
+    pub problem: Option<Invalid>,
+    /// The checked package; `None` for a plugin with a problem.
+    pub checked: Option<CheckedPackage>,
+}
+
+impl PluginEntry {
+    /// The package in the data folder as a plugin; `None` unless it is of
+    /// the kind `plugin`.
+    fn of_package(package: Package) -> Option<PluginEntry> {
+        (package.kind == Some(Kind::Plugin)).then(|| PluginEntry {
+            name: package.name.unwrap_or_else(|| package.id.clone()),
+            id: package.id,
+            version: package.version,
+            problem: package.problem,
+            checked: package.checked,
+        })
+    }
+
+    /// The checked plugin; `None` for one with a problem.
+    pub fn plugin(&self) -> Option<&PluginFile> {
+        self.checked.as_ref()?.manifest.plugin.as_ref()
+    }
+
+    /// The checksum of its files; `None` for a plugin with a problem.
+    pub fn checksum(&self) -> Option<&str> {
+        Some(&self.checked.as_ref()?.checksum)
+    }
+}
+
 /// The id a built-in theme is exported under: without [`BUILTIN_PREFIX`],
 /// so that the package imports as a theme of the user's own.
 fn export_id(id: &str) -> String {
@@ -1576,10 +1746,11 @@ fn zip_files<'a>(
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
     for (name, mut content) in files {
         let packed = matches!(
-            kind_of(&name),
+            file_kind_in(Kind::Plugin, &name),
             Some(
                 FileKind::Font(_)
                     | FileKind::Image(ImageType::Png | ImageType::Jpeg | ImageType::Webp)
+                    | FileKind::Sound(AudioType::Mp3 | AudioType::Ogg)
             )
         );
         let options = SimpleFileOptions::default()
@@ -1607,7 +1778,12 @@ fn served(kind: FileKind, mut bytes: Vec<u8>) -> Result<PackageFile, ExtensionEr
     let fits = match kind {
         FileKind::Font(font) => font.fits(&bytes),
         FileKind::Image(image) => ImageType::detect(&bytes) == Some(image),
-        FileKind::Manifest | FileKind::Text => false,
+        FileKind::Manifest
+        | FileKind::Text
+        | FileKind::Script
+        | FileKind::Style
+        | FileKind::Sound(_)
+        | FileKind::Data => false,
     };
     if !fits {
         return Err(ExtensionError::UnknownFile);
@@ -1619,11 +1795,11 @@ fn served(kind: FileKind, mut bytes: Vec<u8>) -> Result<PackageFile, ExtensionEr
 }
 
 /// The kind of a file a package may serve at `path`: a font or an image,
-/// by the path rules.
+/// by the path rules. (A plugin's own files are not served yet.)
 fn servable(path: &str) -> Result<FileKind, ExtensionError> {
     check_path(path).map_err(|_| ExtensionError::UnknownFile)?;
     kind_of(path)
-        .filter(|kind| kind.content_type().is_some())
+        .filter(|kind| matches!(kind, FileKind::Font(_) | FileKind::Image(_)))
         .ok_or(ExtensionError::UnknownFile)
 }
 
@@ -1864,6 +2040,28 @@ impl Extensions {
     pub fn layout(&self, id: &str) -> io::Result<Option<LayoutEntry>> {
         match self.get(id) {
             Ok(package) => Ok(LayoutEntry::of_package(package)),
+            Err(ExtensionError::Io(error)) => Err(error),
+            Err(_) => Ok(None),
+        }
+    }
+
+    /// The plugins: the packages of the kind `plugin` in the data folder,
+    /// with their problems, sorted by id. One whose manifest cannot be read
+    /// is no plugin (it is in [`list`](Self::list)).
+    pub fn plugins(&self) -> io::Result<Vec<PluginEntry>> {
+        Ok(self
+            .list()?
+            .into_iter()
+            .filter_map(PluginEntry::of_package)
+            .collect())
+    }
+
+    /// The plugin `id` as [`plugins`](Self::plugins) lists it, with its
+    /// problem; `None` if there is no package of the kind `plugin` with
+    /// this id.
+    pub fn plugin(&self, id: &str) -> io::Result<Option<PluginEntry>> {
+        match self.get(id) {
+            Ok(package) => Ok(PluginEntry::of_package(package)),
             Err(ExtensionError::Io(error)) => Err(error),
             Err(_) => Ok(None),
         }
@@ -2115,14 +2313,18 @@ impl Extensions {
                 format!("{MANIFEST_FILE} is no UTF-8 text"),
             )
         })?;
-        Manifest::from_json(&text).map_err(|invalid| refused(invalid, Some(&text)))?;
+        let manifest =
+            Manifest::from_json(&text).map_err(|invalid| refused(invalid, Some(&text)))?;
         let mut total = 0u64;
         for entry in &entries {
-            let kind = kind_of(&entry.path).ok_or_else(|| {
+            let kind = file_kind_in(manifest.kind, &entry.path).ok_or_else(|| {
                 path_error(
                     Reason::ForbiddenFile,
                     &entry.path,
-                    "may not be in a package",
+                    &format!(
+                        "may not be in a package of the kind {}",
+                        manifest.kind.as_str()
+                    ),
                 )
             })?;
             if entry.size > kind.max_bytes() {
@@ -2145,7 +2347,7 @@ impl Extensions {
             .tempdir_in(&self.folder)?;
         let mut left = MAX_UNPACKED_BYTES;
         for entry in &entries {
-            let kind = kind_of(&entry.path).expect("checked above");
+            let kind = file_kind_in(manifest.kind, &entry.path).expect("checked above");
             let limit = kind.max_bytes().min(left);
             let mut bytes = unpack(&mut zip, entry.index, &entry.path, limit).map_err(|error| {
                 if error.reason == Reason::FileTooLarge && limit < kind.max_bytes() {
@@ -2457,6 +2659,7 @@ fn export_standard() -> io::Result<Vec<u8>> {
         theme: Some(theme::standard_theme()),
         layout: None,
         certificate: None,
+        plugin: None,
     };
     let json = manifest.to_json().into_bytes();
     zip_files(

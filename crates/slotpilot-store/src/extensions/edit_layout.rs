@@ -103,6 +103,7 @@ impl Extensions {
                     .unwrap_or_else(starter_layout),
             ),
             certificate: None,
+            plugin: None,
         };
         self.add_package(&manifest, &files)?;
         Ok(self.layout_entry(&id))

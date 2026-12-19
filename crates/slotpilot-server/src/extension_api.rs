@@ -208,7 +208,7 @@ fn kind_schema() -> Object {
         .schema_type(SchemaType::from_iter([Type::String, Type::Null]))
         .enum_values(Some(kinds))
         .description(Some(
-            "What the package holds; `theme` and `certificate` are loaded by this version",
+            "What the package holds; `null` if its manifest says no kind this version knows",
         ))
         .build()
 }
@@ -244,7 +244,8 @@ impl From<Package> for ExtensionEntry {
 /// The packages in the data folder (`extensions/`), each with its
 /// problem if it is not loaded: a package that breaks a rule, one copied
 /// in by hand with a file it may not hold, one of a kind this version does
-/// not load. The themes built into SlotPilot are not listed here.
+/// not know, a plugin that asks for what this version cannot do. The
+/// themes built into SlotPilot are not listed here.
 ///
 /// Role: administrator.
 #[utoipa::path(
@@ -300,7 +301,7 @@ struct UploadQuery {
         (status = BAD_REQUEST, description = "The upload broke off (`bad_request`), the \
                                               package breaks a rule (`extension_invalid`, with \
                                               `reason` and maybe `file` and `field`), or it is \
-                                              of a kind this version does not load \
+                                              of a kind this version does not know \
                                               (`extension_kind_unsupported`)"),
         (status = CONFLICT, description = "A package with this id is there, and `replace` \
                                            is not set (`extension_exists`)"),

@@ -1,7 +1,10 @@
+/// <reference types="node" />
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { bundledFonts } from '../bundledFonts';
 import { designValues, publicDesignValues } from '../designValues';
 import { translate } from '../i18n';
+import { SETTING_KEY, settingsFit, viewSettingKinds } from '../views/directory';
 import {
   acceptsFile,
   checkedFile,
@@ -526,5 +529,154 @@ describe('problemText', () => {
     expect(problemText(t, 'de', { code: 'required' })).toBe(
       translate('de', 'form.problem.required'),
     );
+  });
+});
+
+// The service reads the forms a package describes (a plugin's settings and
+// those of its views and blocks) by its own rules
+// (crates/slotpilot-store/src/form.rs and plugin_file.rs); the UI shows
+// them by these. Both must know the same kinds with the same keys.
+describe('the forms of packages, as the service reads them', () => {
+  const store = new URL('../../../../crates/slotpilot-store/src/', import.meta.url);
+  const form = readFileSync(new URL('form.rs', store), 'utf8');
+  const plugin = readFileSync(new URL('plugin_file.rs', store), 'utf8');
+  const strings = (list: string) => [...list.matchAll(/"([^"]*)"/g)].map((match) => match[1]);
+
+  /** The kinds the service knows, each with its keys besides the common
+   * ones. */
+  const rustKinds = new Map(
+    [...form.matchAll(/FieldKind::(\w+) => "([a-z]+)",/g)].map(([, variant, name]) => {
+      const keys = new RegExp(`FieldKind::${variant} => &\\[([^\\]]*)\\],`).exec(form);
+      if (keys === null) throw new Error(`no keys of ${variant} in form.rs`);
+      return [name, strings(keys[1])];
+    }),
+  );
+  const rustList = (source: string, name: string) => {
+    const list = new RegExp(`pub const ${name}: \\[[^\\]]*\\] = \\[([^\\]]*)\\];`).exec(source);
+    if (list === null) throw new Error(`no ${name}`);
+    return list[1];
+  };
+  const kindsOf = (name: string) =>
+    [...rustList(plugin, name).matchAll(/FieldKind::(\w+)/g)].map(([, variant]) =>
+      variant.toLowerCase(),
+    );
+
+  // Every key of each field's interface, so that a key added there fails
+  // to compile until it is listed.
+  const uiKeys: Record<string, Record<string, true>> = {
+    text: {
+      type: true,
+      key: true,
+      label: true,
+      help: true,
+      required: true,
+      placeholder: true,
+      default: true,
+      max_length: true,
+    } satisfies Record<keyof TextField, true>,
+    number: {
+      type: true,
+      key: true,
+      label: true,
+      help: true,
+      required: true,
+      placeholder: true,
+      default: true,
+      min: true,
+      max: true,
+      step: true,
+      unit: true,
+    } satisfies Record<keyof NumberField, true>,
+    choice: {
+      type: true,
+      key: true,
+      label: true,
+      help: true,
+      required: true,
+      placeholder: true,
+      default: true,
+      options: true,
+    } satisfies Record<keyof ChoiceField, true>,
+    color: {
+      type: true,
+      key: true,
+      label: true,
+      help: true,
+      required: true,
+      placeholder: true,
+      default: true,
+      alpha: true,
+    } satisfies Record<keyof ColorField, true>,
+    switch: {
+      type: true,
+      key: true,
+      label: true,
+      help: true,
+      required: true,
+      placeholder: true,
+      default: true,
+    } satisfies Record<keyof SwitchField, true>,
+    secret: {
+      type: true,
+      key: true,
+      label: true,
+      help: true,
+      required: true,
+      placeholder: true,
+      max_length: true,
+    } satisfies Record<keyof SecretField, true>,
+  };
+  const groupKeys = {
+    type: true,
+    key: true,
+    label: true,
+    help: true,
+    fields: true,
+  } satisfies Record<keyof DescribedGroup, true>;
+
+  it('know the same kinds, each with the same keys', () => {
+    const common = strings(rustList(form, 'COMMON_KEYS'));
+    expect([...rustKinds.keys()].sort()).toEqual(Object.keys(uiKeys).sort());
+    for (const [kind, own] of rustKinds) {
+      expect([...common, ...own].sort(), kind).toEqual(Object.keys(uiKeys[kind]).sort());
+      expect(
+        defaultValues([{ type: kind, key: 'a', label: 'A' } as DescribedField]).a,
+        kind,
+      ).not.toBeUndefined();
+    }
+    expect(strings(rustList(form, 'GROUP_KEYS')).sort()).toEqual(Object.keys(groupKeys).sort());
+  });
+
+  it("give views and blocks the kinds of a view's settings, with their keys", () => {
+    expect(kindsOf('VIEW_SETTING_KINDS')).toEqual([...viewSettingKinds]);
+    expect(kindsOf('SETTING_KINDS')).toEqual(['text', 'number', 'choice', 'switch', 'secret']);
+    const limit = /pub const MAX_KEY_CHARS: usize = (\d+);/.exec(form);
+    expect(SETTING_KEY.source).toBe(`^[a-z][a-z0-9_]{0,${Number(limit?.[1]) - 1}}$`);
+  });
+
+  it('take the settings of the examples of plugins as the service does', () => {
+    const example = JSON.parse(
+      readFileSync(
+        new URL('../../../../schemas/examples/extension.v1.plugin.json', import.meta.url),
+        'utf8',
+      ),
+    ) as {
+      plugin: {
+        settings: FormDescription;
+        views: { settings?: FormDescription }[];
+        blocks: { settings?: FormDescription }[];
+      };
+    };
+    const own = [...example.plugin.views, ...example.plugin.blocks].map(
+      (part) => part.settings ?? [],
+    );
+    expect(own.some((settings) => settings.length > 0)).toBe(true);
+    for (const settings of own) expect(settingsFit(settings)).toBe(true);
+    for (const settings of [example.plugin.settings, ...own]) {
+      const values = defaultValues(settings);
+      for (const field of allFields(settings)) {
+        expect(fieldProblem(field, values[field.key]), field.key).toBeNull();
+      }
+    }
   });
 });

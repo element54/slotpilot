@@ -1,0 +1,35 @@
+{
+  "format": "slotpilot.extension",
+  "api": 1,
+  "kind": "plugin",
+  "id": "lap-board",
+  "name": "Lap board",
+  "version": "1.0.0",
+  "author": "The club",
+  "license": "MIT",
+  "plugin": {
+    "role": "read",
+    "features": [],
+    "settings": [
+      { "type": "text", "key": "club", "label": { "en": "Club name", "de": "Vereinsname" }, "max_length": 40 },
+      { "type": "choice", "key": "units", "label": "Units", "default": "s",
+        "options": [ { "value": "s", "label": "Seconds" }, { "value": "ms", "label": "Milliseconds" } ] }
+    ],
+    "views": [
+      { "title": { "en": "Lap board", "de": "Rundentafel" }, "note": "The last laps of every lane", "module": "web/board.js", "lanes": true },
+      { "name": "split", "title": "Split board", "module": "web/split.mjs", "shape": "tall", "lanes": true,
+        "settings": [
+          { "type": "number", "key": "rows", "label": "Rows", "default": 8, "min": 2, "max": 20, "step": 1 },
+          { "type": "group", "key": "look", "label": "Look", "fields": [
+            { "type": "color", "key": "accent", "label": "Accent", "default": "#ffcc00" },
+            { "type": "switch", "key": "compact", "label": "Compact", "default": false }
+          ] }
+        ] }
+    ],
+    "blocks": [
+      { "name": "laps", "title": { "en": "Last laps", "de": "Letzte Runden" }, "module": "web/laps-block.js",
+        "size": { "min": [2, 1], "preferred": [4, 3] }, "lanes": true,
+        "settings": [ { "type": "text", "key": "caption", "label": "Caption", "placeholder": "Laps" } ] }
+    ]
+  }
+}

@@ -44,6 +44,8 @@ export const PROBLEM_REASONS = [
   'wrong_format',
   'api_too_new',
   'kind_unsupported',
+  'api_mismatch',
+  'feature_missing',
   'bad_id',
   'id_mismatch',
   'reserved_id',

@@ -17,11 +17,17 @@
 //! of its type and size, and that a short name stays 3
 //! characters when uppercased.
 //!
-//! For extension manifests, the schema describes every kind, but the
-//! parser loads only themes, layouts and certificate designs (a plugin is
-//! refused as not supported); whether the files a theme, a layout or a
-//! design names are in the package and fit their type, only the package's
-//! check knows.
+//! For extension manifests, the schema describes every kind; whether the
+//! files a theme, a layout, a design or a plugin names are in the package
+//! and fit their type, only the package's check knows. Of a plugin, the
+//! schema describes what this version loads: the parts a later version
+//! runs (`service`, `format`, `http`, secret settings, rights beyond
+//! `read`, features) are refused by both, by the parser as
+//! `feature_missing`. Only the parser compares a plugin's values with each
+//! other: names and keys given once, the fields of groups counted with the
+//! others, a block's preferred size not below its min, a default within
+//! its field's rules (a number's min, max and step, a choice's options, a
+//! text's max_length, a colour of 8 digits only with alpha).
 //! A font family's name is checked by the Unicode categories of letters
 //! and digits in the schema, by alphabetic and numeric characters in the
 //! parser, which also take a few combining marks; no sample here relies on
@@ -46,9 +52,13 @@ use slotpilot_store::certificate_file::{
 use slotpilot_store::extensions::{
     MAX_AUTHOR_CHARS, MAX_DESCRIPTION_CHARS, MAX_NAME_CHARS, MAX_PATH_CHARS,
 };
+use slotpilot_store::form::{self, FieldKind as FormFieldKind};
 use slotpilot_store::layout_file::{
     self, IMAGE_BLOCKS, LayoutFile, MAX_BLOCK_TYPE_CHARS, MAX_BLOCKS, MAX_GRID,
     MAX_SETTING_KEY_CHARS, MAX_SETTING_TEXT_CHARS, MAX_SETTINGS, MAX_SPACING, VariantName,
+};
+use slotpilot_store::plugin_file::{
+    self, FEATURES, MAX_FEATURE_CHARS, MAX_NOTE_CHARS, MAX_TITLE_CHARS, PluginFile, Role,
 };
 use slotpilot_store::{
     EXTENSION_API, ExtensionKind, ExtensionManifest, ExtensionReason, LED_BAUDS, LED_BRIGHTNESS,
@@ -3044,6 +3054,7 @@ const EXTENSION_EXAMPLE: &str = include_str!("../../../schemas/examples/extensio
 const CERTIFICATE_EXAMPLE: &str =
     include_str!("../../../schemas/examples/extension.v1.certificate.json");
 const LAYOUT_EXAMPLE: &str = include_str!("../../../schemas/examples/extension.v1.layout.json");
+const PLUGIN_EXAMPLE: &str = include_str!("../../../schemas/examples/extension.v1.plugin.json");
 
 /// The examples the schema takes and only the parser refuses, because
 /// they compare values with each other.
@@ -4263,4 +4274,432 @@ fn the_extension_schema_states_the_layout_rules() {
         .map(|name| name.as_str().unwrap())
         .collect();
     assert_eq!(images, IMAGE_BLOCKS);
+}
+
+#[test]
+fn each_invalid_plugin_example_is_refused_for_its_rule() {
+    let examples = extension_examples();
+    let block = "plugin.blocks[0]";
+    let expected = [
+        ("api", ExtensionReason::ApiMismatch, "api".to_owned()),
+        (
+            "feature",
+            ExtensionReason::FeatureMissing,
+            "plugin.features[0]".into(),
+        ),
+        (
+            "format",
+            ExtensionReason::FeatureMissing,
+            "plugin.format".into(),
+        ),
+        (
+            "http",
+            ExtensionReason::FeatureMissing,
+            "plugin.http[0]".into(),
+        ),
+        (
+            "module",
+            ExtensionReason::WrongFileKind,
+            format!("{block}.module"),
+        ),
+        ("none", ExtensionReason::BadValue, "plugin".into()),
+        (
+            "role",
+            ExtensionReason::FeatureMissing,
+            "plugin.role".into(),
+        ),
+        (
+            "secret",
+            ExtensionReason::FeatureMissing,
+            "plugin.settings[0]".into(),
+        ),
+        (
+            "service",
+            ExtensionReason::FeatureMissing,
+            "plugin.service".into(),
+        ),
+        (
+            "setting",
+            ExtensionReason::BadValue,
+            format!("{block}.settings[0].type"),
+        ),
+        (
+            "unknown-value",
+            ExtensionReason::UnknownValue,
+            format!("{block}.icon"),
+        ),
+    ];
+    let mut names: Vec<&str> = examples
+        .iter()
+        .filter_map(|(name, _, _)| {
+            name.strip_prefix("extension.v1.invalid-plugin-")?
+                .strip_suffix(".json")
+        })
+        .collect();
+    names.sort_unstable();
+    assert_eq!(
+        names,
+        expected
+            .iter()
+            .map(|(name, _, _)| *name)
+            .collect::<Vec<_>>()
+    );
+    for (name, reason, field) in expected {
+        let file = format!("extension.v1.invalid-plugin-{name}.json");
+        let (_, example, _) = examples.iter().find(|(n, _, _)| *n == file).unwrap();
+        let error = ExtensionManifest::from_json(&example.to_string()).unwrap_err();
+        assert_eq!((error.reason, error.field), (reason, Some(field)), "{name}");
+    }
+}
+
+#[test]
+fn schema_and_parser_agree_on_plugins() {
+    let full: Value = serde_json::from_str(PLUGIN_EXAMPLE).unwrap();
+    let kind = extension();
+    let view = "plugin/views/1";
+    let block = "plugin/blocks/0";
+    let field = "plugin/settings/0";
+    let switch = json!({"type": "switch", "key": "on", "label": "On"});
+    for (sample, expected) in [
+        (without(&full, "plugin"), false),
+        (set(&full, "plugin", json!([])), false),
+        (set(&full, "layout", json!({})), false),
+        (set(&full, "plugin/role", json!("read")), true),
+        (set(&full, "plugin/role", json!("race_control")), false),
+        (set(&full, "plugin/role", json!("admin")), false),
+        (set(&full, "plugin/role", json!("owner")), false),
+        (set(&full, "plugin/features", json!([])), true),
+        (set(&full, "plugin/features", json!(["publish"])), false),
+        (set(&full, "plugin/service", json!("service.js")), false),
+        (set(&full, "plugin/format", json!({})), false),
+        (set(&full, "plugin/http", json!([])), true),
+        (
+            set(&full, "plugin/http", json!(["https://hooks.example.net/"])),
+            false,
+        ),
+        (set(&full, "plugin/script", json!("a.js")), false),
+        (without(&full, "plugin/views"), true),
+        (without(&full, "plugin/blocks"), true),
+        (
+            without(&without(&full, "plugin/views"), "plugin/blocks"),
+            false,
+        ),
+        (
+            set(
+                &set(&full, "plugin/views", json!([])),
+                "plugin/blocks",
+                json!([]),
+            ),
+            false,
+        ),
+        (set(&full, &format!("{view}/name"), json!("Split")), false),
+        (set(&full, &format!("{view}/name"), json!("9-split")), true),
+        (
+            set(&full, &format!("{view}/name"), json!("a".repeat(41))),
+            false,
+        ),
+        (without(&full, &format!("{view}/title")), false),
+        (without(&full, &format!("{view}/module")), false),
+        (
+            set(&full, &format!("{view}/module"), json!("web/split.ts")),
+            false,
+        ),
+        (
+            set(&full, &format!("{view}/module"), json!("../split.js")),
+            false,
+        ),
+        (set(&full, &format!("{view}/shape"), json!("phone")), true),
+        (set(&full, &format!("{view}/shape"), json!("square")), false),
+        (set(&full, &format!("{view}/lanes"), json!(1)), false),
+        (set(&full, &format!("{view}/icon"), json!("x")), false),
+        (
+            set(
+                &full,
+                &format!("{view}/title"),
+                json!("x".repeat(MAX_TITLE_CHARS)),
+            ),
+            true,
+        ),
+        (
+            set(
+                &full,
+                &format!("{view}/title"),
+                json!("x".repeat(MAX_TITLE_CHARS + 1)),
+            ),
+            false,
+        ),
+        (
+            set(
+                &full,
+                &format!("{view}/title"),
+                json!({"de": "Tafel", "pt-BR": "Quadro"}),
+            ),
+            true,
+        ),
+        (set(&full, &format!("{view}/title"), json!({})), false),
+        (
+            set(&full, &format!("{view}/title"), json!({"english": "Board"})),
+            false,
+        ),
+        (set(&full, &format!("{view}/title"), json!(" ")), false),
+        (
+            set(
+                &full,
+                &format!("{view}/note"),
+                json!("x".repeat(MAX_NOTE_CHARS + 1)),
+            ),
+            false,
+        ),
+        (without(&full, &format!("{block}/name")), false),
+        (without(&full, &format!("{block}/size")), true),
+        (
+            set(&full, &format!("{block}/size/min"), json!([0, 1])),
+            false,
+        ),
+        (
+            set(&full, &format!("{block}/size/min"), json!([1, 1, 1])),
+            false,
+        ),
+        (set(&full, &format!("{block}/size/min"), json!([1])), false),
+        (
+            set(&full, &format!("{block}/size/preferred"), json!([24, 24])),
+            true,
+        ),
+        (
+            set(&full, &format!("{block}/size/preferred"), json!([25, 1])),
+            false,
+        ),
+        (without(&full, &format!("{block}/size/min")), false),
+        (set(&full, &format!("{field}/key"), json!("Club")), false),
+        (
+            set(&full, &format!("{field}/key"), json!("a".repeat(32))),
+            true,
+        ),
+        (
+            set(&full, &format!("{field}/key"), json!("a".repeat(33))),
+            false,
+        ),
+        (set(&full, &format!("{field}/type"), json!("color")), false),
+        (set(&full, &format!("{field}/type"), json!("secret")), false),
+        (set(&full, &format!("{field}/max_length"), json!(0)), false),
+        (
+            set(&full, &format!("{field}/max_length"), json!(10_001)),
+            false,
+        ),
+        (set(&full, &format!("{field}/required"), json!(true)), true),
+        (
+            set(&full, &format!("{field}/required"), json!("yes")),
+            false,
+        ),
+        (
+            set(&full, &format!("{field}/help"), json!("x".repeat(500))),
+            true,
+        ),
+        (
+            set(&full, &format!("{field}/help"), json!("x".repeat(501))),
+            false,
+        ),
+        (set(&full, &format!("{field}/unit"), json!("s")), false),
+        (set(&full, "plugin/settings/1/options", json!([])), false),
+        (
+            set(
+                &full,
+                "plugin/settings/1/options/0/value",
+                json!("x".repeat(41)),
+            ),
+            false,
+        ),
+        (without(&full, "plugin/settings/1/options"), false),
+        (
+            set(&full, &format!("{view}/settings/0/step"), json!(0)),
+            false,
+        ),
+        (
+            set(&full, &format!("{view}/settings/0/unit"), json!("rows")),
+            true,
+        ),
+        (
+            set(
+                &full,
+                &format!("{view}/settings/1/fields/0/default"),
+                json!("red"),
+            ),
+            false,
+        ),
+        (
+            set(
+                &full,
+                &format!("{view}/settings/1/fields/0/alpha"),
+                json!(true),
+            ),
+            true,
+        ),
+        (
+            set(
+                &full,
+                &format!("{view}/settings/1/fields/1"),
+                json!({"type": "group",
+                "key": "inner", "label": "Inner", "fields": []}),
+            ),
+            false,
+        ),
+        (
+            set(&full, &format!("{block}/settings"), json!([switch.clone()])),
+            true,
+        ),
+        (
+            set(
+                &full,
+                &format!("{block}/settings"),
+                json!([{"type": "secret", "key": "k", "label": "K"}]),
+            ),
+            false,
+        ),
+        (
+            set(
+                &full,
+                &format!("{block}/settings"),
+                Value::Array(vec![switch; form::MAX_FIELDS + 1]),
+            ),
+            false,
+        ),
+    ] {
+        kind.agree(&sample, expected);
+    }
+}
+
+#[test]
+fn only_the_parser_compares_a_plugins_values() {
+    let full: Value = serde_json::from_str(PLUGIN_EXAMPLE).unwrap();
+    let kind = extension();
+    let rows = "plugin/views/1/settings/0";
+    for sample in [
+        without(&full, "plugin/views/1/name"),
+        set(
+            &full,
+            "plugin/blocks",
+            json!([
+                full["plugin"]["blocks"][0].clone(),
+                full["plugin"]["blocks"][0].clone()
+            ]),
+        ),
+        set(&full, "plugin/blocks/0/size/preferred", json!([1, 1])),
+        set(&full, &format!("{rows}/default"), json!(30)),
+        set(&full, &format!("{rows}/min"), json!(40)),
+        set(&full, &format!("{rows}/default"), json!(8.5)),
+        set(&full, "plugin/settings/1/default", json!("h")),
+        set(&full, "plugin/settings/1/options/1/value", json!("s")),
+        set(&full, "plugin/settings/0/default", json!("x".repeat(41))),
+        set(
+            &full,
+            "plugin/views/1/settings/1/fields/0/default",
+            json!("#ffcc0080"),
+        ),
+        set(&full, "plugin/settings/1/key", json!("club")),
+    ] {
+        assert!(kind.validator.is_valid(&sample), "{sample:#}");
+        assert!(!(kind.parse)(&sample.to_string()), "{sample:#}");
+    }
+}
+
+#[test]
+fn a_written_plugin_matches_the_schema() {
+    let full: Value = serde_json::from_str(PLUGIN_EXAMPLE).unwrap();
+    let kind = extension();
+    let plugin = PluginFile::from_value(&full["plugin"]).unwrap();
+    let written = set(&full, "plugin", serde_json::to_value(&plugin).unwrap());
+    kind.agree(&written, true);
+    let manifest = ExtensionManifest::from_json(PLUGIN_EXAMPLE).unwrap();
+    let written: Value = serde_json::from_str(&manifest.to_json()).unwrap();
+    kind.agree(&written, true);
+}
+
+#[test]
+fn the_extension_schema_states_the_plugin_rules() {
+    let schema: Value = serde_json::from_str(EXTENSION_SCHEMA).unwrap();
+    let defs = &schema["$defs"];
+    let plugin = &defs["plugin"]["properties"];
+    assert_eq!(plugin["role"]["enum"], json!([Role::Read.as_str()]));
+    assert_eq!(plugin["features"]["maxItems"], FEATURES.len());
+    assert_eq!(plugin["http"]["maxItems"], 0);
+    assert_eq!(
+        plugin["features"]["items"]["pattern"],
+        format!("^[a-z][a-z0-9_]{{0,{}}}$", MAX_FEATURE_CHARS - 1)
+    );
+    assert_eq!(plugin["views"]["maxItems"], plugin_file::MAX_VIEWS);
+    assert_eq!(plugin["blocks"]["maxItems"], plugin_file::MAX_BLOCKS);
+    let stated = |name: &str| -> Vec<String> {
+        defs[name]["items"]["anyOf"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|entry| entry["$ref"].as_str())
+            .map(|reference| reference.trim_start_matches("#/$defs/field_").to_owned())
+            .collect()
+    };
+    let named = |kinds: &[FormFieldKind]| -> Vec<String> {
+        kinds
+            .iter()
+            .filter(|kind| **kind != FormFieldKind::Secret)
+            .map(|kind| kind.as_str().to_owned())
+            .collect()
+    };
+    assert_eq!(
+        stated("plugin_settings"),
+        named(&plugin_file::SETTING_KINDS)
+    );
+    assert_eq!(
+        stated("view_settings"),
+        named(&plugin_file::VIEW_SETTING_KINDS)
+    );
+    for kind in FormFieldKind::ALL
+        .into_iter()
+        .filter(|kind| *kind != FormFieldKind::Secret)
+    {
+        let mut keys: Vec<&str> = defs[format!("field_{}", kind.as_str())]["properties"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        let mut known: Vec<&str> = form::COMMON_KEYS.to_vec();
+        known.extend_from_slice(kind.own_keys());
+        keys.sort_unstable();
+        known.sort_unstable();
+        assert_eq!(keys, known, "{kind:?}");
+        assert_eq!(
+            defs[format!("field_{}", kind.as_str())]["properties"]["key"]["pattern"],
+            format!("^[a-z][a-z0-9_]{{0,{}}}$", form::MAX_KEY_CHARS - 1)
+        );
+    }
+    for (name, max) in [
+        ("text_label", form::MAX_LABEL_CHARS),
+        ("text_title", MAX_TITLE_CHARS),
+        ("text_note", MAX_NOTE_CHARS),
+        ("text_help", form::MAX_TEXT_CHARS),
+    ] {
+        assert_eq!(defs[name]["anyOf"][0]["maxLength"], max, "{name}");
+        assert_eq!(
+            defs[name]["anyOf"][1]["additionalProperties"]["maxLength"], max,
+            "{name}"
+        );
+        assert_eq!(defs[name]["anyOf"][1]["maxProperties"], form::MAX_LANGUAGES);
+    }
+    assert_eq!(defs["plugin_settings"]["maxItems"], form::MAX_FIELDS);
+    let choice = &defs["field_choice"]["properties"]["options"];
+    assert_eq!(choice["maxItems"], form::MAX_OPTIONS);
+    assert_eq!(
+        choice["items"]["properties"]["value"]["maxLength"],
+        form::MAX_OPTION_CHARS
+    );
+    assert_eq!(
+        defs["field_text"]["properties"]["max_length"]["maximum"],
+        form::MAX_LENGTH
+    );
+    assert_eq!(
+        defs["field_text"]["properties"]["default"]["maxLength"],
+        form::MAX_TEXT_CHARS
+    );
+    let cells = &defs["plugin_block"]["properties"]["size"]["properties"]["min"];
+    assert_eq!(cells["prefixItems"][0]["maximum"], MAX_GRID);
 }

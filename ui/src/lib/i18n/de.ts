@@ -495,6 +495,9 @@ const de = {
     'Seine extension.json ist nicht die einer SlotPilot-Erweiterung.',
   'extensions.reason.api_too_new': 'Es ist für ein neueres SlotPilot gemacht.',
   'extensions.reason.kind_unsupported': 'Diese SlotPilot-Version lädt seine Art nicht.',
+  'extensions.reason.api_mismatch': 'Es ist ein Plugin für eine andere SlotPilot-Version.',
+  'extensions.reason.feature_missing':
+    'Es ist ein Plugin, das etwas verlangt, das diese SlotPilot-Version noch nicht kann.',
   'extensions.reason.bad_id':
     'Seine Kennung ist nicht erlaubt: nur a–z, 0–9 und -, höchstens 40 Zeichen, nicht mit - am Anfang.',
   'extensions.reason.id_mismatch': 'Seine Kennung ist nicht der Name seines Ordners.',
@@ -3161,7 +3164,7 @@ const de = {
     'Ein Paket mit dieser Kennung ist schon da. Ersetze es oder lösche es zuerst.',
   'api_error.extension_invalid': 'Das Paket hält eine Regel des Paketformats nicht ein.',
   'api_error.extension_kind_unsupported':
-    'Pakete dieser Art kann diese SlotPilot-Version nicht laden; nur Themes, Layouts und Urkunden-Designs.',
+    'Pakete dieser Art kennt diese SlotPilot-Version nicht; nur Themes, Layouts, Urkunden-Designs und Plugins.',
   'api_error.unknown_extension': 'Dieses Paket gibt es nicht (mehr).',
   'api_error.extension_not_switchable':
     'Nur Layouts lassen sich aus- und einschalten, keine Themes oder Urkunden-Designs.',

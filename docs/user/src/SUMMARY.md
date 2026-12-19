@@ -59,5 +59,6 @@
 - [Errors](reference/errors.md)
 - [Theme format](reference/theme-format.md)
 - [Layout format](reference/layout-format.md)
+- [Plugin format](reference/plugin-format.md)
 - [Certificate format](reference/certificate-format.md)
 - [Firmware OSC](reference/firmware-osc.md)

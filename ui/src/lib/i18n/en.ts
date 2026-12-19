@@ -480,6 +480,9 @@ const en: Record<keyof typeof de, Message> = {
   'extensions.reason.wrong_format': 'Its extension.json is not that of a SlotPilot extension.',
   'extensions.reason.api_too_new': 'It was made for a newer SlotPilot.',
   'extensions.reason.kind_unsupported': 'This version of SlotPilot does not load its kind.',
+  'extensions.reason.api_mismatch': 'It is a plugin made for another version of SlotPilot.',
+  'extensions.reason.feature_missing':
+    'It is a plugin that asks for something this version of SlotPilot cannot do yet.',
   'extensions.reason.bad_id':
     'Its id is not allowed: only a–z, 0–9 and -, up to 40 characters, not starting with -.',
   'extensions.reason.id_mismatch': 'Its id is not the name of its folder.',
@@ -3117,7 +3120,7 @@ const en: Record<keyof typeof de, Message> = {
     'A package with this id is there already. Replace it, or delete it first.',
   'api_error.extension_invalid': 'The package breaks a rule of the package format.',
   'api_error.extension_kind_unsupported':
-    'This version of SlotPilot cannot load packages of this kind; only themes, layouts and certificate designs.',
+    'This version of SlotPilot does not know packages of this kind; only themes, layouts, certificate designs and plugins.',
   'api_error.unknown_extension': 'This package does not exist (any more).',
   'api_error.extension_not_switchable':
     'Only layouts can be switched off and on, not themes or certificate designs.',

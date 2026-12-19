@@ -403,6 +403,7 @@ impl Extensions {
             theme: Some(source.and_then(|m| m.theme).unwrap_or_default()),
             layout: None,
             certificate: None,
+            plugin: None,
         };
         self.add_package(&manifest, &files)?;
         Ok(self.theme_entry(&id))
