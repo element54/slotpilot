@@ -65,6 +65,7 @@ It builds the UI and the service's debug binary (`cargo build -p slotpilot-serve
 
 - the first administrator, a race control user, invented drivers, cars and a team, a four-lane track profile, and a practice and a race driven on the simulator in real time;
 - a short practice and a five-lap race on a three-lane "Short track" for the winner screen with three drivers on the podium and a new track record, taken with reduced motion so it shows no confetti;
+- the race on four lanes is named "Club race December" as it starts, so its result, printout, certificates and analysis show the name, and race control's setup shows it typed in;
 - on the four lanes again: a race in which the cars burn fuel fast and one stops to refuel (the README's sports gauges), a race in heats with six drivers, the first duel of a tournament bracket (discarded), a race with tire wear in which race control calls rain, a race evening of practice, qualifying and race, and a driver series of those races with two rounds still ahead;
 - a track profile with an OSRP device on USB and an LED matrix as start light, never chosen, so nothing connects, and two posters it draws itself for the slide show.
 
@@ -99,7 +100,7 @@ Afterwards the script deletes all three and chooses the standard look again, so 
 The pictures of certificates and printouts use a sample design of the club's own, "Club frame" (`sampleCertificateDesign`: a page across with a frame drawn in SVG as its background and a field of every kind, made over the API as the editor saves one), and a logo for printouts (`setPrintLogo`), each set only for these shots and deleted after:
 
 - The certificates of the first race (`race-control/certificates.png`) show the design among the previews, and they, their cut for the introduction (`intro/records.png`) and the printed result (`race-control/results-print.png`) show the logo.
-- On the **Certificates** tab (`operations/extensions-certificates.png`) the design is the one chosen, beside a design with a problem, put into the data folder by hand.
+- On the **Certificates** tab (`operations/extensions-certificates.png`, 1600 px wide and tall enough for **Designs to copy**) the design is the one chosen, beside a design with a problem, put into the data folder by hand.
 - The editor (`operations/certificate-editor.png`) edits it with the name field selected, and the certificates of the race are taken in it (`race-control/certificates-own.png`).
 
 Afterwards the design chosen before is chosen again. The fields of the sample design keep clear of each other and of the frame's corners; when changing them, check the editor's picture.
@@ -108,6 +109,7 @@ The pictures of layouts (`layoutPages`; `pnpm screenshots layout` takes them and
 
 - The script makes both over the API as the editor saves them, a third on the starter layout switched off, and puts a layout without its `layout` into the data folder by hand.
 - The **Layouts** tab (`operations/extensions-layouts.png`, 1600 px wide and tall enough for the preview) shows the list with the example's preview open.
+- **New layout** opens the question which package it goes into, taken as the dialog alone (`operations/package-dialog.png`) and cancelled.
 - The editor (`operations/layout-editor.png`, 1600×1250) edits the example with its text selected.
 
 Afterwards the script deletes all four.
@@ -116,7 +118,7 @@ The pictures of plugins (`pnpm screenshots plugin` takes them and the introducti
 
 - **During the race** the script copies the example into the data folder by hand, approves it with a club's name in its settings and makes a layout with its block (`pluginBlockLayout` in `ui/scripts/screenshotLayouts.ts`, whose test holds it to the format and to the example's block). At the moment of the designs' gallery it takes the plugin's view, dark (`operations/plugin-board-view.png`), the layout, light (`operations/plugin-news-block.png`), both 1280×720, and the card `intro/plugins.png`, and deletes both after the race.
 - **For the extensions page** (`pluginPages`, 1600 px wide) it uploads a plugin with a mistake made in the script (`pit-timer`, whose view fails when shown), approves its package over the API and opens its view as the administrator, so that the error goes into its log; it copies in a plugin without a view or block (`lap-board`, listed with its problem).
-- Then it uploads the example on the **Installed** tab, which asks to approve the package's plugins (`operations/plugin-switch-on.png`), approves them, saves the example's settings on the **Plugins** tab (`operations/plugins.png`, with the settings below the list) and opens the log of the plugin with the mistake (`operations/plugin-log.png`).
+- Then it uploads the example on the **Installed** tab, which asks to approve the package's plugins (`operations/plugin-switch-on.png`), and approves them. With a package made here of a theme and a layout added for this shot alone, it takes the tab with the example's details open below the list (`operations/extensions-installed.png`, 1600 px wide and tall enough for the details). It then saves the example's settings on the **Plugins** tab (`operations/plugins.png`, with the settings below the list) and opens the log of the plugin with the mistake (`operations/plugin-log.png`).
 
 A package is uploaded as a ZIP file the service itself made: copied in by hand, exported and deleted. Afterwards the script deletes all three.
 
@@ -139,6 +141,8 @@ Each is taken from the same moment as the page's own shot, which the script open
 | `plugins` | the example plugin's lap board whole, in a 1280×800 window, taken with the designs |
 
 It needs a Chromium or Chrome and downloads none: it takes the program `SLOTPILOT_SCREENSHOT_BROWSER` names, else Playwright's own Chromium if it is installed, else `chromium`, `chromium-browser`, `google-chrome`, `google-chrome-stable` or `chrome` on the `PATH` (and Chrome's usual place on macOS and Windows). Without any, it stops and says so; `pnpm exec playwright install chromium` installs Playwright's own.
+
+The **Browser settings** page (`operations/browser-settings.png`) shows two presets made for it, with the start page and one of them ticked; afterwards the setting is as before and the presets are gone.
 
 The service page, its log, the automatic backups and a new API token show the data folder and the address. For these shots alone the script puts in the page what a system service on Linux in a club's network would show; only paths and addresses are changed, never numbers or features (`Camera.swaps`):
 

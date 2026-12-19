@@ -66,7 +66,7 @@ Further down, as far as the run has them:
 - **Tires and rain**: when it rained, and per driver the tire changes, tire penalties and the laps on worn or wrong tires (see [Fuel and pit stops](fuel-and-pit-stops.md));
 - **Events (without passes)**: the event log of the run without the single passes.
 
-![A saved race result with the buttons for printing, certificates, exports, the analysis, the event log and the replay at the top and the classification below.](../images/race-control/results-race.png)
+![A saved race result titled with the name of the race, with the buttons for printing, certificates, exports, the analysis, the event log and the replay at the top, the field to change the name, and the classification below.](../images/race-control/results-race.png)
 
 ### Buttons of a result
 
@@ -83,7 +83,7 @@ The buttons at the top of a result:
 
 The overall result of a race in heats has no **Analysis** and **Event log** of its own; open them from its heats.
 
-![A saved race as it prints from the dark colour scheme: light on white paper, the logo for printouts at the top right, without buttons.](../images/race-control/results-print.png)
+![A saved race as it prints from the dark colour scheme: light on white paper, the logo for printouts at the top right and the name of the race in the title, without buttons.](../images/race-control/results-print.png)
 
 ### Assigning a result to a series
 

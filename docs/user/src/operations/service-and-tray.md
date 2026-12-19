@@ -81,7 +81,7 @@ Once the service has started, it can open race control and race views in a brows
    Tick nothing to open nothing.
 3. Click **Save**.
 
-![The Browser settings page with a box for the start page and one for each preset, to tick what opens after the service starts.](../images/operations/browser-settings.png)
+![The Browser settings page with a box for the start page and one for each of two presets, to tick what opens after the service starts; the start page and the preset Club room TV are ticked.](../images/operations/browser-settings.png)
 
 Each ticked page opens once in the default browser of the computer the service runs on, the start page first, a moment apart. Whether they come as tabs of one window or as windows of their own is up to the browser. SlotPilot does not place them on particular screens.
 

@@ -114,6 +114,8 @@ const adminName = 'admin';
  * listens only for the few minutes the script runs. */
 const password = randomUUID();
 const marshalName = 'marshal';
+/** The name of the race on four lanes, given as it starts. */
+const raceName = 'Club race December';
 const displayAddress = 'http://192.168.1.20:8080';
 const filter = process.argv[2] ?? '';
 
@@ -807,11 +809,14 @@ async function racing(browser: Browser, base: string, camera: Camera, seeded: Se
   });
   const marshal = await openContext(browser, base, marshalName);
   await open(marshal.page, '/');
+  const nameField = marshal.page.getByLabel('Name of the race');
+  await nameField.fill(raceName);
+  await nameField.blur();
   await camera.shot(
     marshal.page,
     'race-control/practice-qualifying-race-setup.png',
     'Race page in setup, logged in as race control, with kind, profiles and lane table',
-    { height: 1140 },
+    { height: 1230 },
   );
   await marshal.context.close();
 
@@ -858,7 +863,7 @@ async function racing(browser: Browser, base: string, camera: Camera, seeded: Se
     }),
   };
   await open(page, '/');
-  await command(api, { type: 'start' });
+  await command(api, { type: 'start', name: raceName });
   // Lane 3's sensor bounces once, lane 2's misses a pass, which race
   // control splits again; the team changes drivers halfway; lane 4 gets a
   // penalty.
@@ -1606,7 +1611,7 @@ async function raceEvening(camera: Camera, seeded: Seeded) {
     window: { width: 1000, height: 900 },
     // Up to the qualifying; the race's column is cut off.
     around: [
-      'section.evening article.sheet > :first-child',
+      'section.evening article.sheet > h2',
       'table.overview tbody tr:last-child td:nth-child(5)',
     ],
   });
@@ -1721,8 +1726,7 @@ async function adminPages(camera: Camera, api: APIRequestContext, page: Page, da
   await layoutPages(camera, api, page, dataDir);
   await pluginPages(camera, api, page, dataDir);
 
-  await open(page, '/browser-settings');
-  await camera.shot(page, 'operations/browser-settings.png', 'Browser settings page');
+  await browserSettings(camera, api, page);
   await resultSettings(camera, api, page);
   await open(page, '/service');
   await camera.shot(
@@ -1795,6 +1799,33 @@ async function adminPages(camera: Camera, api: APIRequestContext, page: Page, da
     window: { width: 1000, height: 1100 },
     around: ['.signup-poster'],
   });
+}
+
+/** The Browser settings page with two presets, the start page and one of
+ * them ticked. Afterwards the setting is as before and the presets are
+ * gone. */
+async function browserSettings(camera: Camera, api: APIRequestContext, page: Page) {
+  const before = await call(api, 'GET', '/api/settings/browser');
+  const presets = [
+    await call<{ slug: string }>(api, 'POST', '/api/presets', {
+      name: 'Club room TV',
+      settings: { design: builtinViewId('tv') },
+    }),
+    await call<{ slug: string }>(api, 'POST', '/api/presets', {
+      name: 'Pit wall',
+      settings: { design: builtinViewId('tower') },
+    }),
+  ];
+  await call(api, 'PUT', '/api/settings/browser', {
+    open: [{ kind: 'home' }, { kind: 'preset', slug: presets[0].slug }],
+  });
+  await open(page, '/browser-settings');
+  await camera.shot(page, 'operations/browser-settings.png', 'Browser settings page');
+  await call(api, 'PUT', '/api/settings/browser', before);
+  for (const { slug } of presets) {
+    const deleted = await api.delete(`/api/presets/${encodeURIComponent(slug)}`);
+    if (!deleted.ok()) fail(`DELETE /api/presets/${slug}: ${deleted.status()}`);
+  }
 }
 
 /** A track profile whose main device is an OSRP device on USB and
@@ -2364,12 +2395,19 @@ async function certificateDesigns(
   }
   await open(page, '/extensions/certificates');
   await page.locator('.certificate-preview .sheet').waitFor();
+  await page.locator('.builtin-designs .sheet').last().waitFor();
   await sleep(1500);
+  // Down to the designs to copy below the preview.
+  await page.setViewportSize({ width: 1600, height: 1040 });
+  await page.evaluate('window.scrollTo(0, 0)');
+  const toCopy = await page.locator('.builtin-designs').boundingBox();
+  if (toCopy === null) fail('No designs to copy on the Certificates tab.');
+  await page.setViewportSize(viewport);
   await camera.shot(
     page,
     'operations/extensions-certificates.png',
     'Admin → Extensions, the Certificates tab with the list of designs and the preview of one',
-    { width: 1600, height: 1040 },
+    { width: 1600, height: Math.max(1040, Math.ceil(toCopy.y + toCopy.height + 32)) },
   );
   // The editor on the sample design, its name field selected.
   await open(page, `/extensions/certificates/${id}/edit`);
@@ -2432,7 +2470,8 @@ async function layoutPages(camera: Camera, api: APIRequestContext, page: Page, d
   const example = await makeLayout(api, 'Club night', exampleLayout, exampleImages);
   const weather = await makeLayout(api, 'Weather wall', missingBlockLayout);
   const off = await call<{ id: string }>(api, 'POST', '/api/layouts', { name: 'Pit wall' });
-  await call(api, 'PUT', `/api/extensions/${packageOf(off.id)}/parts/layout/enabled`, {
+  const [offPackage, offPart] = off.id.split('/');
+  await call(api, 'PUT', `/api/extensions/${offPackage}/parts/${offPart}/enabled`, {
     enabled: false,
   });
   const broken = 'big-screen-layout';
@@ -2469,6 +2508,22 @@ async function layoutPages(camera: Camera, api: APIRequestContext, page: Page, d
     'Admin → Extensions, the Layouts tab with the list of layouts and the preview of one',
     { ...wide, height },
   );
+
+  // The question where a new layout goes, asked before it is made;
+  // cancelled, so nothing is made.
+  await page.evaluate('window.scrollTo(0, 0)');
+  await page.getByRole('button', { name: 'New layout' }).click();
+  const question = page.getByRole('dialog');
+  await question.getByRole('button', { name: 'Continue' }).waitFor();
+  await sleep(500);
+  await camera.shot(
+    page,
+    'operations/package-dialog.png',
+    'Admin → Extensions, the question which package a new layout goes into',
+    { element: 'dialog[open]' },
+  );
+  await question.getByRole('button', { name: 'Cancel' }).click();
+  await question.waitFor({ state: 'detached' });
 
   // Tall enough for the palette and the list of blocks.
   const editor = { width: 1600, height: 1250 };
@@ -2649,6 +2704,7 @@ async function pluginPages(camera: Camera, api: APIRequestContext, page: Page, d
   await question.getByRole('button', { name: 'Approve' }).click();
   await question.waitFor({ state: 'detached' });
   await settle(page);
+  await installedTab(camera, api, page);
   await open(page, '/extensions/plugins');
 
   // Its settings, the club's name filled in and saved.
@@ -2690,6 +2746,43 @@ async function pluginPages(camera: Camera, api: APIRequestContext, page: Page, d
     const deleted = await api.delete(`/api/extensions/${id}`);
     if (!deleted.ok()) fail(`DELETE /api/extensions/${id}: ${deleted.status()}`);
   }
+}
+
+/** The Installed tab with the packages of `pluginPages` and a package made
+ * here with a theme and a layout, the example's details open below the
+ * list. The package made here is gone afterwards. */
+async function installedTab(camera: Camera, api: APIRequestContext, page: Page) {
+  const theme = await call<{ id: string }>(api, 'POST', '/api/themes', {
+    name: 'Club colours',
+    copy_of: 'slotpilot-neon',
+    package: { name: 'Club' },
+  });
+  const club = packageOf(theme.id);
+  await call(api, 'POST', '/api/layouts', { name: 'Pit wall', package: { id: club } });
+  const wide = { width: 1600, height: viewport.height };
+  await page.setViewportSize(wide);
+  await open(page, '/extensions/installed');
+  await page
+    .getByRole('row', { name: /Board view/ })
+    .locator('td')
+    .first()
+    .click();
+  await page.locator('.package-panel').waitFor();
+  await sleep(500);
+  await page.evaluate('window.scrollTo(0, 0)');
+  // Down to the end of the details below the list.
+  await page.setViewportSize({ ...wide, height: 1600 });
+  const panel = await page.locator('.package-panel').boundingBox();
+  if (panel === null) fail('No details below the list of packages.');
+  await page.setViewportSize(wide);
+  await camera.shot(
+    page,
+    'operations/extensions-installed.png',
+    'Admin → Extensions, the Installed tab with the list of packages and the details of an uploaded one',
+    { ...wide, height: Math.max(viewport.height, Math.ceil(panel.y + panel.height + 32)) },
+  );
+  const deleted = await api.delete(`/api/extensions/${club}`);
+  if (!deleted.ok()) fail(`DELETE /api/extensions/${club}: ${deleted.status()}`);
 }
 
 /** The theme editor on the copy `id` of a built-in theme, with a logo of

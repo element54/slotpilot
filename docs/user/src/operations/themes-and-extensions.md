@@ -76,6 +76,8 @@ The **Installed** tab lists every package, also those that do not load, and the 
 
 A click on a row, or its details button, opens the package below the list: its description, its parts (each a link to the tab where you use it; in a package made here each with **Remove**, see [Packages made here](#packages-made-here)) and, for a package with plugins, what each plugin brings and the rights it asks for, whether they are approved, and the button to approve them or to withdraw the approval.
 
+![The Installed tab of the Extensions page: the list of packages with their version, author, contents, size, source and state, among them three uploaded packages with plugins, one with a problem, a package made here with a theme and a layout, and the themes that come with SlotPilot; below the list the details of the uploaded package Board view with its plugin, its rights and the button to withdraw the approval.](../images/operations/extensions-installed.png)
+
 **Export** (the download button) saves the package as a ZIP file. **Delete** (the bin) removes the whole package with all its parts, after asking. The question names what goes, such as "It removes 2 themes (Day, Night), 1 layout (TV).", and warns when:
 
 - a theme of it is chosen for the display or the interface: that area shows the standard look afterwards;
@@ -131,6 +133,8 @@ Whatever you make or copy here (a theme, a layout or a certificate design) goes 
 
 - **Into a new package**, under the **Name of the package**: at first the name of the part, change it to bundle more parts under another name;
 - **Into a package made here**, picked from the list: the part is added beside the others. Packages you uploaded cannot be picked, as they cannot be changed.
+
+![The dialog Package for a new layout: Into a new package chosen, with the name of the package, and Into a package made here with the list of packages, and the buttons Cancel and Continue.](../images/operations/package-dialog.png)
 
 **Cancel** makes nothing. In a package, each part has an id of its own made from its name (`club/club-tv`, a second one `club/club-tv-2`). A copy brings its images and fonts along; where the package has a file of that name already, the copy's gets another (`images/logo-2.svg`), so the parts never change each other's files. Renaming a part keeps the package's name.
 

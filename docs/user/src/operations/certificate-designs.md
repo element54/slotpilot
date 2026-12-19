@@ -14,7 +14,7 @@ The five designs that come with SlotPilot (**Classic**, **Motorsport**, **Minima
 
 Open **Admin** → **Appearance & output** → **Extensions** and the **Certificates** tab (`/extensions/certificates`). Only administrators see the page.
 
-![The Certificates tab of the Extensions page: the design chosen for printing named above the list; the list with a design across marked as chosen and a design with a problem; beside it the preview of the chosen design with a winner's certificate.](../images/operations/extensions-certificates.png)
+![The Certificates tab of the Extensions page: the design chosen for printing named above the list; the list with a design across marked as chosen and a design with a problem; beside it the preview of the chosen design with a winner's certificate; below them the five designs that come with SlotPilot, each with its button to copy it.](../images/operations/extensions-certificates.png)
 
 Above the list the tab names the design that certificates are printed with now: the one race control chose last when printing, which the print view offers first. It may be one of the five that come with SlotPilot.
 
