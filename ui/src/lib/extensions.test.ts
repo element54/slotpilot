@@ -345,7 +345,7 @@ const certificateDesigns: CertificateDesignSummary[] = [
 ];
 
 describe('otherPackages', () => {
-  it('lists the packages that are no theme or certificate design of the lists', () => {
+  it('lists the packages that are no theme, layout or certificate design of the lists', () => {
     const list = [
       extension('broken'),
       extension('club'),
@@ -366,11 +366,10 @@ describe('otherPackages', () => {
         problem: { code: 'reserved_id', detail: 'reserved' },
       }),
     ];
-    expect(otherPackages(list, themes, certificateDesigns).map((package_) => package_.id)).toEqual([
-      'layout-big',
-      'mess',
-      'slotpilot-neon',
-    ]);
+    const layouts = [{ id: 'layout-big' }];
+    expect(
+      otherPackages(list, themes, certificateDesigns, layouts).map((package_) => package_.id),
+    ).toEqual(['mess', 'slotpilot-neon']);
   });
 });
 

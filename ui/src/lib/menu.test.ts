@@ -430,7 +430,7 @@ describe('tab paths', () => {
   });
 
   it('has a tab for the certificate designs, with the same forms', () => {
-    expect(extensionTabs).toEqual(['themes', 'certificates']);
+    expect(extensionTabs).toEqual(['themes', 'certificates', 'layouts']);
     expect(pageUrl('extensions', null, 'certificates')).toBe('/extensions/certificates');
     expect(pageUrl('extensions', { kind: 'new' }, 'certificates')).toBe(
       '/extensions/certificates/new',
@@ -458,6 +458,29 @@ describe('tab paths', () => {
     });
   });
 
+  it('has a tab for the layouts, whose editor only edits', () => {
+    expect(pageUrl('extensions', null, 'layouts')).toBe('/extensions/layouts');
+    expect(pageUrl('extensions', { kind: 'edit', id: 'club-tv' }, 'layouts')).toBe(
+      '/extensions/layouts/club-tv/edit',
+    );
+    expect(placeFromPath('/extensions/layouts')).toEqual({
+      page: 'extensions',
+      editor: null,
+      tab: 'layouts',
+    });
+    expect(placeFromPath('/extensions/layouts/club-tv/edit')).toEqual({
+      page: 'extensions',
+      editor: { kind: 'edit', id: 'club-tv' },
+      tab: 'layouts',
+    });
+    // A copy is made on the tab itself.
+    expect(placeFromPath('/extensions/layouts/club-tv/copy')).toEqual({
+      page: 'extensions',
+      editor: null,
+      tab: 'layouts',
+    });
+  });
+
   it('reads back every tab and form it writes', () => {
     const places = [
       { page: 'extensions', editor: null, tab: 'themes' },
@@ -468,6 +491,8 @@ describe('tab paths', () => {
       { page: 'extensions', editor: { kind: 'new' }, tab: 'certificates' },
       { page: 'extensions', editor: { kind: 'edit', id: 'club.v2' }, tab: 'certificates' },
       { page: 'extensions', editor: { kind: 'copy', id: 'club-frame' }, tab: 'certificates' },
+      { page: 'extensions', editor: null, tab: 'layouts' },
+      { page: 'extensions', editor: { kind: 'edit', id: 'club-tv' }, tab: 'layouts' },
     ] as const;
     for (const place of places) {
       expect(placeFromPath(pageUrl(place.page, place.editor, place.tab))).toEqual(place);
@@ -476,7 +501,7 @@ describe('tab paths', () => {
 
   it('shows the first tab for a tab or form it does not know', () => {
     for (const path of [
-      '/extensions/layouts',
+      '/extensions/plugins',
       '/extensions/themes/club',
       '/extensions/themes/club/password',
       '/extensions/themes/%E0/edit',

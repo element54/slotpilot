@@ -53,7 +53,7 @@ Administrators manage themes and other extensions under **Admin** → **Extensio
 - the version of the extension interface this SlotPilot loads packages for;
 - **Upload package …**, to add a package as a ZIP file (see [Importing and exporting](#importing-and-exporting));
 - **Other packages**, only when there are some (see [Other packages](#other-packages));
-- a tab per kind of extension this version loads: **Themes** (`/extensions/themes`, below) and **Certificates** (`/extensions/certificates`, see [Certificate designs](certificate-designs.md)).
+- a tab per kind of extension this version loads: **Themes** (`/extensions/themes`, below), **Certificates** (`/extensions/certificates`, see [Certificate designs](certificate-designs.md)) and **Layouts** (`/extensions/layouts`, see [Layouts](#layouts)).
 
 ![The Extensions page: the Upload package button, the other packages (a layout this version does not load and a folder without a manifest), and the Themes tab, beside the Certificates tab, with the theme per area, the previews of the display and the interface, and the list of themes, one of them with a problem.](../images/operations/extensions.png)
 
@@ -132,11 +132,36 @@ If SlotPilot refuses a package, the page says why: what rule it breaks (for exam
 
 The themes that come with SlotPilot cannot be replaced by an upload: their ids belong to SlotPilot. To change one, copy it (see [Making and editing a theme](#making-and-editing-a-theme)).
 
+## Layouts
+
+The **Layouts** tab lists the race views of your own: layouts, made of blocks on a grid (see [Own race views](../race-control/own-layouts.md)). A layout that is on is offered as a race view in the view chooser and the menu, under **Own layouts**.
+
+Each layout in the list shows:
+
+- a **sketch** of where its blocks lie on a wide screen, each block in the colour of its kind; a block this SlotPilot does not have is a dashed outline;
+- its name, id, **Variants** (**Across**, **Upright**, **Phone**) and version;
+- **On**: switch it off to take it off the displays without deleting it. A display showing it then shows the view chooser, or a preset its first view;
+- **State**: for a layout with a problem, what is wrong and in which file or value;
+- the buttons: preview it, copy it, export it, and delete it.
+
+**Preview** (the eye, or a click on the sketch) opens one layout below the list: a sketch of each of its variants and, for a layout that is on, the race view itself at a scene of the sample race or live, as in the theme previews. The preview shows the variant across; the sketches show the others. A layout that is off is shown once you switch it on.
+
+To make a layout:
+
+- **New layout** above the list makes one named "New layout" on the starter layout: the logo, the race clock, the lane cards and the standings, with variants for wide and tall screens and phones.
+- **Copy** in a row makes a copy of that layout with its images, named "… (copy)".
+- **Views to copy** below the list shows the race views that come with SlotPilot and are made of blocks (so far the TV big screen). **Copy as own layout** makes a layout of your own from one. The copy is drawn on its grid: it looks the same as the view, though not to the pixel.
+
+The new layout is on at once. This version has no editor for layouts yet; you can change a layout over the [API](../reference/api.md) or by editing its `extension.json` (see [Layout format](../reference/layout-format.md)).
+
+Deleting asks first. Presets and links that name the layout are not counted; after a delete they show the view chooser, or a preset its first view.
+
+On a screen narrower than 900 pixels, such as a phone, the tab only shows the layouts: you can preview them, switch them on and off and export them. Making, copying and deleting need a wider screen; the tab says so.
+
 ## Other packages
 
-**Other packages** lists the packages in the data folder that are neither a theme nor a certificate design SlotPilot can offer (certificate designs, also those with a problem, are on their own tab: see [Certificate designs](certificate-designs.md)):
+**Other packages** lists the packages in the data folder that are neither a theme, a layout nor a certificate design SlotPilot can offer (certificate designs and layouts, also those with a problem, are on their own tabs: see [Certificate designs](certificate-designs.md) and [Layouts](#layouts)):
 
-- layouts of race views of your own ([Layout format](../reference/layout-format.md)): this version checks and keeps them, but does not show them as race views yet;
 - packages of a kind this version does not load yet (plugins); uploading one is refused, but a package copied in by hand shows here;
 - folders SlotPilot cannot read as a package, for example without an `extension.json`.
 

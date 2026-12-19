@@ -1,4 +1,5 @@
-// The extensions page (ExtensionsPage.svelte with ThemesTab.svelte and
+// The extensions page (ExtensionsPage.svelte with ThemesTab.svelte,
+// LayoutsTab.svelte, whose own logic is in blockLayouts/tab.ts, and
 // CertificatesTab.svelte): readable problems of packages, themes and
 // certificate designs, uploading a package with a question before one is
 // replaced, the themes to choose per area, what deleting a theme or a
@@ -14,6 +15,7 @@ import {
   type ChosenThemes,
   type Extension,
   type ExtensionProblem,
+  type LayoutSummary,
   type ProblemDetails,
   type ThemeSummary,
 } from './api';
@@ -207,17 +209,19 @@ export function deleteConsequence(t: Translate, used: readonly Area[]): string |
   return t(used.length > 1 ? 'themes.delete_used.both' : `themes.delete_used.${used[0]}`);
 }
 
-/** The packages that are no theme or certificate design of the lists:
- * layouts, packages of kinds this version does not load, unreadable ones
- * and ones under an id of SlotPilot's. */
+/** The packages that are no theme, layout or certificate design of the
+ * lists: packages of kinds this version does not load, unreadable ones and
+ * ones under an id of SlotPilot's. */
 export function otherPackages(
   extensions: readonly Extension[],
   themes: readonly ThemeSummary[],
   certificateDesigns: readonly CertificateDesignSummary[],
+  layouts: readonly Pick<LayoutSummary, 'id'>[],
 ): Extension[] {
   const own = new Set([
     ...themes.filter((theme) => !theme.builtin).map((theme) => theme.id),
     ...certificateDesigns.map((design) => design.id),
+    ...layouts.map((layout) => layout.id),
   ]);
   return extensions.filter((extension) => !own.has(extension.id));
 }

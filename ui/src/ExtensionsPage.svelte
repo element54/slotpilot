@@ -4,14 +4,17 @@
   // load ("Other packages", with export and delete), and a tab per kind of
   // extension it loads, named in the path: the themes (ThemesTab.svelte),
   // whose editor (ThemeEditor.svelte) the path opens in the page's place,
-  // and the certificate designs (CertificatesTab.svelte), whose editor
-  // (CertificateEditor.svelte) the path opens the same way. The logic is in
-  // lib/extensions.ts.
+  // the certificate designs (CertificatesTab.svelte), whose editor
+  // (CertificateEditor.svelte) the path opens the same way, and the layouts
+  // of race views (LayoutsTab.svelte, which makes and copies them on the
+  // tab; they have no editor here yet, so an address of one shows the tab).
+  // The logic is in lib/extensions.ts and lib/blockLayouts/tab.ts.
   import CertificateEditor from './CertificateEditor.svelte';
   import CertificatesTab from './CertificatesTab.svelte';
   import DeleteButton from './DeleteButton.svelte';
   import FilePicker from './FilePicker.svelte';
   import IconButton from './IconButton.svelte';
+  import LayoutsTab from './LayoutsTab.svelte';
   import Notice from './Notice.svelte';
   import Tabs from './Tabs.svelte';
   import ThemeEditor from './ThemeEditor.svelte';
@@ -25,6 +28,7 @@
     type Extension,
     type ThemeSummary,
   } from './lib/api';
+  import { loadLayouts, type ListedLayout } from './lib/blockLayouts/tab';
   import { confirmDelete, confirmDialog } from './lib/confirm';
   import {
     extensionErrorText,
@@ -61,8 +65,21 @@
     onloginchange: () => void;
   }
 
-  let { api, t, language, tab, ontab, editor, onopen, onclose, track, onloginchange }: Props =
-    $props();
+  let {
+    api,
+    t,
+    language,
+    tab,
+    ontab,
+    editor: named,
+    onopen,
+    onclose,
+    track,
+    onloginchange,
+  }: Props = $props();
+
+  /** The form shown: none on the layouts tab, which has no editor yet. */
+  const editor = $derived(tab === 'layouts' ? null : named);
 
   /** The extension interface this SlotPilot loads packages for. */
   let interfaceVersion = $state<number | null>(null);
@@ -72,9 +89,10 @@
   let certificateDesigns = $state<CertificateDesignSummary[]>([]);
   /** The design certificates are printed with; `null` until loaded. */
   let chosenCertificateDesign = $state<string | null>(null);
+  let layouts = $state<ListedLayout[]>([]);
   let uploading = $state(false);
 
-  const others = $derived(otherPackages(extensions, themes, certificateDesigns));
+  const others = $derived(otherPackages(extensions, themes, certificateDesigns, layouts));
 
   /** The text of a refusal, with the reason, file and value it names. */
   function failed(problem: unknown): string {
@@ -83,12 +101,13 @@
   }
 
   const lists = new ListPage(async () => {
-    const [list, all, look, designs, printed] = await Promise.all([
+    const [list, all, look, designs, printed, own] = await Promise.all([
       api.extensions(),
       api.themes(),
       api.appearance(),
       api.certificateDesigns(),
       api.certificateSettings(),
+      loadLayouts(api),
     ]);
     interfaceVersion = list.api;
     extensions = list.extensions;
@@ -96,6 +115,7 @@
     appearance = look;
     certificateDesigns = designs;
     chosenCertificateDesign = printed.design;
+    layouts = own;
   }, failed);
 
   void lists.change();
@@ -278,6 +298,17 @@
             notify={(text) => (lists.notice = text)}
             onexport={exportPackage}
             {onopen}
+          />
+        {:else if tab === 'layouts'}
+          <LayoutsTab
+            {api}
+            {t}
+            {language}
+            {layouts}
+            loading={!lists.loaded && lists.error === null}
+            {change}
+            notify={(text) => (lists.notice = text)}
+            onexport={exportPackage}
           />
         {/if}
       </div>
