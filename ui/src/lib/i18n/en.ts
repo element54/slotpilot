@@ -1710,6 +1710,12 @@ const en: Record<keyof typeof de, Message> = {
   'blocks.lane_cards.pictures': 'Photo of the driver and image of the car',
   'blocks.lane_cards.tiles': 'Best lap and gap, with penalties and pit stops',
   'blocks.lane_cards.gauges': 'Tank and tires',
+  'blocks.tower_list.title': 'Tower board',
+  'blocks.tower_list.note':
+    'The session, the track and the state above the standings as a table, leader first, of the lanes the display shows, as on the timing tower.',
+  'blocks.tower_side.title': 'Tower column',
+  'blocks.tower_side.note':
+    'The race clock, the fastest lap and the race events in boxes below each other, as beside the timing tower.',
   'blocks.clock.title': 'Race clock',
   'blocks.clock.note':
     'The time left where the run has a time limit, else the time driven so far, with a bar of the time done.',

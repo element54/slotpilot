@@ -68,10 +68,51 @@ describe('the layout of the TV big screen', () => {
   });
 });
 
+describe('the layout of the timing tower', () => {
+  const tower = builtinLayout('tower')!;
+
+  it('is a layout without problems, of blocks built in, as the service would keep it', () => {
+    expect(layoutProblems(tower.layout)).toEqual([]);
+    expect(readLayout(tower.layout)).toEqual(tower.layout);
+    for (const { variant } of presentVariants(tower.layout)) {
+      for (const block of variant.blocks) {
+        expect(blockEntry(block.block), block.block).toMatchObject({ kind: 'builtin' });
+      }
+    }
+  });
+
+  it("is drawn as the stack of its board and the column beside it in the view's old root", () => {
+    expect(tower.arrangement).toBe('stack');
+    expect(tower.root).toBe('tower');
+    expect(presentVariants(tower.layout).map(({ name }) => name)).toEqual(['wide']);
+    for (const area of [
+      { width: 1920, height: 1080 },
+      { width: 1080, height: 1920 },
+      { width: 390, height: 844 },
+    ]) {
+      const drawing = layoutDrawing(tower, area);
+      expect(drawing.arrangement).toBe('stack');
+      expect(drawing.root).toBe('tower');
+      expect(drawing.cells.map((cell) => cell.block.block)).toEqual(['tower-list', 'tower-side']);
+    }
+  });
+
+  it("is copied as a grid of the view's own measures: the column beside its width, the board the rest", () => {
+    const wide = layoutToCopy(tower).variants.wide;
+    expect(wide).toMatchObject({ columns: 12, rows: 12, padding: [28, 28], gap: 24 });
+    expect(wide.fit_rows).toEqual([]);
+    expect(wide.fit_columns).toEqual([11]);
+    expect(wide.blocks).toEqual([
+      { block: 'tower-list', x: 0, y: 0, w: 11, h: 12 },
+      { block: 'tower-side', x: 11, y: 0, w: 1, h: 12 },
+    ]);
+  });
+});
+
 describe('the views built in', () => {
-  it('are made of blocks: so far the TV big screen alone', () => {
+  it('are made of blocks: so far the TV big screen and the timing tower', () => {
     const made = builtinViewNames.filter((name) => builtinLayout(name) !== null);
-    expect(made).toEqual(['tv']);
+    expect(made).toEqual(['tv', 'tower']);
   });
 });
 

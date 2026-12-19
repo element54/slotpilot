@@ -34,6 +34,8 @@ import LogoBlock from './blocks/LogoBlock.svelte';
 import StandingsBlock from './blocks/StandingsBlock.svelte';
 import StartLightsBlock from './blocks/StartLightsBlock.svelte';
 import StatusBlock from './blocks/StatusBlock.svelte';
+import TowerList from './blocks/TowerList.svelte';
+import TowerSide from './blocks/TowerSide.svelte';
 import TvFooter from './blocks/TvFooter.svelte';
 import TvHeader from './blocks/TvHeader.svelte';
 import RaceControlBlock from './blocks/RaceControlBlock.svelte';
@@ -192,6 +194,45 @@ describe('the blocks built in', () => {
   });
 });
 
+describe('the parts of the timing tower', () => {
+  it('gives them the props they read as its children, the board the area of its field', () => {
+    const { svelte, mounted } = fakeSvelte();
+    const modules = builtinBlocks(svelte);
+    const shown = frame();
+    for (const type of ['tower-list', 'tower-side']) {
+      modules.get(type)!.mount(target, blockOf(shown, type));
+    }
+    expect(mounted.map((each) => each.component)).toEqual([TowerList, TowerSide]);
+    expect(mounted.map((each) => Object.keys(each.props).sort())).toEqual([
+      ['area', 'lanes', 'snapshot', 'speed', 't', 'trackLogo'],
+      ['log', 'snapshot', 't'],
+    ]);
+    const [board, column] = mounted.map((each) => each.props);
+    expect(board.snapshot).toBe(shown.snapshot);
+    expect(board.lanes).toBe(shown.lanes);
+    expect(board.speed).toBe('scale');
+    expect(board.trackLogo).toBe('/api/track/logo');
+    expect(board.area).toEqual({ width: 640, height: 360 });
+    expect(column.log).toBe(shown.log);
+
+    shown.snapshot = snapshot(4_000);
+    shown.lanes = [2];
+    shown.log = [{ id: 0, at_ms: 4_000, text: 'Fastest lap' }];
+    shown.trackLogo = null;
+    shown.speed = 'off';
+    shown.language = 'de';
+
+    expect(board.snapshot).toBe(shown.snapshot);
+    expect(board.lanes).toBe(shown.lanes);
+    expect(board.speed).toBe('off');
+    expect(board.trackLogo).toBeNull();
+    expect(column.snapshot).toBe(shown.snapshot);
+    expect(column.log).toBe(shown.log);
+    const t = column.t as (key: MessageKey) => string;
+    expect(t('view.fastest_lap')).toBe(translate('de', 'view.fastest_lap'));
+  });
+});
+
 describe('the blocks of the race', () => {
   it('gives each its props over the interface', () => {
     const { svelte, mounted } = fakeSvelte();
@@ -234,6 +275,8 @@ describe('the blocks of the race', () => {
     // Valid values count, others give the default; the rest is the default.
     expect(clock.options).toEqual({ caption: false, progress: true });
     expect(cards.parts).toEqual({ pictures: true, tiles: false, gauges: true });
+    // Worked out once for the settings, not at each card's read.
+    expect(cards.parts).toBe(cards.parts);
     expect(standings.options).toEqual({ laps: true, last: true, best: true, gap: true });
     expect(standings.lanes).toBe(shown.lanes);
   });

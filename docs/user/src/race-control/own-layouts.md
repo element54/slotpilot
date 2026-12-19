@@ -34,7 +34,7 @@ Only administrators make and change layouts, on a screen at least 900 pixels wid
 
 The new layout is switched on at once: displays can show it as soon as it is made.
 
-Instead of starting anew you can copy a layout: **Copy** in a layout's row on the **Layouts** tab, or a race view that comes with SlotPilot (see [Copying the TV big screen](#copying-the-tv-big-screen)).
+Instead of starting anew you can copy a layout: **Copy** in a layout's row on the **Layouts** tab, or a race view that comes with SlotPilot (see [Copying a race view of SlotPilot](#copying-a-race-view-of-slotpilot)).
 
 ## The editor
 
@@ -87,11 +87,11 @@ Above the preview, **Across**, **Upright** and **Phone** switch between the vari
 
 After saving, every display that shows the layout takes the change at once.
 
-## Copying the TV big screen
+## Copying a race view of SlotPilot
 
-The **Layouts** tab lists under **Views to copy** the race views that come with SlotPilot and are made of blocks, so far the **TV big screen**. **Copy as own layout** makes a layout of your own from it and opens the editor: a good start if you only want to add a logo or a sponsor, or leave something out.
+The **Layouts** tab lists under **Views to copy** the race views that come with SlotPilot and are made of blocks, so far the **TV big screen** and the **Timing tower**. **Copy as own layout** makes a layout of your own from one and opens the editor: a good start if you only want to add a logo or a sponsor, or leave something out.
 
-The copy is drawn on its grid, like any layout. It looks the same as the TV big screen, though not to the pixel.
+The copy is drawn on its grid, like any layout. It looks like the race view it was copied from, though not to the pixel: a copy of the timing tower is a little smaller than the tower and may leave out the interval column sooner.
 
 ## Showing a layout on a display
 
@@ -142,6 +142,8 @@ Each block fills the rectangle of cells the layout gives it and sizes its conten
 | `status` | The race's state as on the TV big screen: ready, running, paused, a chaos switch on, the finish once the first driver has it, over. | none |
 | `header` | The head of the TV big screen: the logos, the session, the weather, the state and the race clock. | `logos` (the display's and the track's logos), `session`, `weather`, `state`, `clock`, all on |
 | `footer` | The foot of the TV big screen: the fastest lap, the newest race event for ten seconds and the track's name. | `fastest`, `event`, `track`, all on |
+| `tower-list` | The board of the timing tower: the session, the track, the weather and the state above the standings as a table, leader first, with laps, last and best lap, speed, gap, interval and tank as there is room and as the race has them, and the legend of the lap colours. | none |
+| `tower-side` | The column beside the timing tower's board: the race clock, the fastest lap and the race events, newest first. | none |
 
 ### Blocks of times and analysis
 

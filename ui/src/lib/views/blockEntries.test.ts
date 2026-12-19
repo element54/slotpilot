@@ -91,6 +91,20 @@ describe('the directory of the blocks', () => {
     expect(tvParts.filter((type) => blockEntry(type)?.lanes)).toEqual(['lane-cards']);
   });
 
+  it('has the parts of the timing tower as blocks of the race, the board with lanes', () => {
+    const towerParts = ['tower-list', 'tower-side'];
+    for (const type of towerParts) {
+      const entry = blockEntry(type);
+      expect(entry?.kind, type).toBe('builtin');
+      expect(entry?.group, type).toBe('race');
+      expect(entry?.commands, type).toBe('none');
+      expect(entry?.settings, type).toEqual([]);
+      expect(entry?.names.title, type).toHaveProperty('key');
+      expect(entry?.names.note, type).toHaveProperty('key');
+    }
+    expect(towerParts.filter((type) => blockEntry(type)?.lanes)).toEqual(['tower-list']);
+  });
+
   it('has the blocks of the race, those with lanes following the display', () => {
     const race = ['clock', 'laps', 'standings', 'lane-cards', 'start-lights', 'status'];
     for (const type of race) {

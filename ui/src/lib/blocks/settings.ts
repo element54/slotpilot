@@ -32,6 +32,33 @@ export function isOn(options: Readonly<FormValues>, key: string, fallback = true
   return typeof value === 'boolean' ? value : fallback;
 }
 
+/** `read` of a block's settings, worked out anew only when they change: a
+ * component may read what comes of them often, as the lane cards read
+ * their parts once per card. The interface gives the same settings as the
+ * same object until they change; other settings of the same values are no
+ * change either. */
+export function readOnce<T>(
+  read: (options: Readonly<FormValues>) => T,
+): (options: Readonly<FormValues>) => T {
+  let seen: Readonly<FormValues> | null = null;
+  let value: T;
+  return (options) => {
+    if (seen === null || !sameValues(options, seen)) value = read(options);
+    seen = options;
+    return value;
+  };
+}
+
+/** Whether settings `a` and `b` hold the same values under the same
+ * keys. */
+function sameValues(a: Readonly<FormValues>, b: Readonly<FormValues>): boolean {
+  if (a === b) return true;
+  const keys = Object.keys(a);
+  return (
+    keys.length === Object.keys(b).length && keys.every((key) => key in b && a[key] === b[key])
+  );
+}
+
 /** A setting of a text of at most `maxLength` characters, empty unless
  * given; `help` is the line below the field. */
 export function textSetting(

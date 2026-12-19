@@ -28,9 +28,11 @@ import Megaphone from '@lucide/svelte/icons/megaphone';
 import Milestone from '@lucide/svelte/icons/milestone';
 import MoonStar from '@lucide/svelte/icons/moon-star';
 import PanelBottom from '@lucide/svelte/icons/panel-bottom';
+import PanelRight from '@lucide/svelte/icons/panel-right';
 import PanelTop from '@lucide/svelte/icons/panel-top';
 import QrCode from '@lucide/svelte/icons/qr-code';
 import Repeat from '@lucide/svelte/icons/repeat';
+import Rows3 from '@lucide/svelte/icons/rows-3';
 import Siren from '@lucide/svelte/icons/siren';
 import Smartphone from '@lucide/svelte/icons/smartphone';
 import Sparkles from '@lucide/svelte/icons/sparkles';
@@ -171,6 +173,31 @@ const builtinBlockEntries: readonly BlockEntry[] = [
     icon: PanelBottom,
     settings: footerSettings,
     size: { min: [6, 1], preferred: [12, 1] },
+    lanes: false,
+  },
+  // The two parts of the timing tower.
+  {
+    ...builtin,
+    type: 'tower-list',
+    names: {
+      title: { key: 'blocks.tower_list.title' },
+      note: { key: 'blocks.tower_list.note' },
+    },
+    group: 'race',
+    icon: Rows3,
+    size: { min: [6, 4], preferred: [9, 12] },
+    lanes: true,
+  },
+  {
+    ...builtin,
+    type: 'tower-side',
+    names: {
+      title: { key: 'blocks.tower_side.title' },
+      note: { key: 'blocks.tower_side.note' },
+    },
+    group: 'race',
+    icon: PanelRight,
+    size: { min: [2, 4], preferred: [3, 12] },
     lanes: false,
   },
   // The blocks of the race.

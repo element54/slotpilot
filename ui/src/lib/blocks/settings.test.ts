@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { translate } from '../i18n';
+import type { FormValues } from '../form/described';
 import {
   choiceSetting,
   chosen,
@@ -7,6 +8,7 @@ import {
   messageText,
   numberOf,
   numberSetting,
+  readOnce,
   switchSetting,
   textOf,
   textSetting,
@@ -105,5 +107,40 @@ describe('the settings of other kinds', () => {
     expect(numberOf({ count: 0 }, 'count', range)).toBe(1);
     expect(numberOf({ count: 2.6 }, 'count', range)).toBe(3);
     expect(numberOf({ count: 'many' }, 'count', range)).toBe(5);
+  });
+});
+
+describe('what a block reads from its settings', () => {
+  it('is worked out once for the same settings, and anew when they change', () => {
+    let calls = 0;
+    const read = readOnce((options: Readonly<FormValues>) => {
+      calls += 1;
+      return { tiles: isOn(options, 'tiles') };
+    });
+    const first = { tiles: false };
+    const parts = read(first);
+    expect(parts).toEqual({ tiles: false });
+    expect(read(first)).toBe(parts);
+    expect(calls).toBe(1);
+    const next = read({ tiles: true });
+    expect(next).toEqual({ tiles: true });
+    expect(calls).toBe(2);
+    expect(read(first)).not.toBe(parts);
+    expect(calls).toBe(3);
+  });
+
+  it('takes other settings of the same values as the same', () => {
+    let calls = 0;
+    const read = readOnce((options: Readonly<FormValues>) => {
+      calls += 1;
+      return { ...options };
+    });
+    const parts = read({ tiles: false, gauges: true });
+    expect(read({ tiles: false, gauges: true })).toBe(parts);
+    expect(calls).toBe(1);
+    expect(read({ tiles: false })).toEqual({ tiles: false });
+    expect(read({ tiles: false, pictures: true })).toEqual({ tiles: false, pictures: true });
+    expect(read({})).toEqual({});
+    expect(calls).toBe(4);
   });
 });

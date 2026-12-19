@@ -1734,6 +1734,12 @@ const de = {
   'blocks.lane_cards.pictures': 'Foto des Fahrers und Bild des Autos',
   'blocks.lane_cards.tiles': 'Beste Runde und Abstand, mit Strafen und Boxenstopps',
   'blocks.lane_cards.gauges': 'Tank und Reifen',
+  'blocks.tower_list.title': 'Tower-Tafel',
+  'blocks.tower_list.note':
+    'Die Sitzung, die Bahn und der Zustand über der Rangliste als Tabelle, der Führende zuerst, mit den Spuren der Anzeige, wie auf dem Timing-Tower.',
+  'blocks.tower_side.title': 'Tower-Spalte',
+  'blocks.tower_side.note':
+    'Die Rennuhr, die schnellste Runde und die Rennereignisse in Kästen untereinander, wie neben dem Timing-Tower.',
   'blocks.clock.title': 'Rennuhr',
   'blocks.clock.note':
     'Die Restzeit, wenn der Lauf ein Zeitlimit hat, sonst die gefahrene Zeit, mit einem Balken der abgelaufenen Zeit.',

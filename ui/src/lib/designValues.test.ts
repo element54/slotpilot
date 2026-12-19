@@ -429,7 +429,7 @@ describe('the race views', () => {
       'CockpitView',
       'ColumnsView',
       'ChronoView',
-      'TowerView',
+      'blocks/TowerList',
     ]) {
       expect(views[`../views/${name}.svelte`], name).toContain('var(--leader, ');
     }
@@ -461,6 +461,17 @@ describe('the race views', () => {
           .some((part) => new RegExp(`^\\.${root}(?![\\w-])[^\\s>+~]*$`).test(part.trim()));
         if (atRoot && /--[\w-]+:[^;]*var\(--lane-color\b/.test(body)) {
           wrong.push(`${fileName(path)}: ${selector}`);
+        }
+      }
+    }
+    // The roots of the views drawn as the stack of their blocks.
+    const roots = allRules(layoutRoots);
+    for (const { id, layout } of viewEntries()) {
+      if (layout?.arrangement !== 'stack') continue;
+      checked += 1;
+      for (const { selector, body } of roots) {
+        if (selector === `.${layout.root}` && /--[\w-]+:[^;]*var\(--lane-color\b/.test(body)) {
+          wrong.push(`${id}: ${selector}`);
         }
       }
     }

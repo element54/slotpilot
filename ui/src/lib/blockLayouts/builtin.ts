@@ -55,8 +55,37 @@ const TV_LAYOUT: BuiltinLayout = {
   root: 'tv',
 };
 
+/** The timing tower: its board and the column beside it, drawn as the
+ * stack of its two parts in its old root, `.tower` (its styles are in
+ * views/layoutRoots.css). Copied, it is a grid of the view's measures in
+ * design pixels: the column beside in a column of its own width, the
+ * board in the columns before it. */
+const TOWER_LAYOUT: BuiltinLayout = {
+  layout: {
+    variants: {
+      wide: {
+        columns: 12,
+        rows: 12,
+        fit_rows: [],
+        fit_columns: [11],
+        padding: [28, 28],
+        gap: 24,
+        blocks: [
+          { block: 'tower-list', x: 0, y: 0, w: 11, h: 12 },
+          { block: 'tower-side', x: 11, y: 0, w: 1, h: 12 },
+        ],
+      },
+    },
+  },
+  arrangement: 'stack',
+  root: 'tower',
+};
+
 /** The layouts of the views built in that are made of blocks. */
-const layouts: Partial<Record<BuiltinViewName, BuiltinLayout>> = { tv: TV_LAYOUT };
+const layouts: Partial<Record<BuiltinViewName, BuiltinLayout>> = {
+  tv: TV_LAYOUT,
+  tower: TOWER_LAYOUT,
+};
 
 /** The layout of the view built in named `name` (its short name), `null`
  * for one that is not made of blocks. */

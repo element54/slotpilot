@@ -21,3 +21,19 @@
   background: var(--page-bg);
   color: var(--fg);
 }
+
+/* The timing tower: the whole window as a row of its board (which takes
+   the room left) and the column beside it. */
+.tower {
+  /* One pixel of the 1280 × 800 draft. */
+  --v: min(100vw / 1280, 100vh / 800);
+  width: 100vw;
+  height: 100vh;
+  box-sizing: border-box;
+  padding: calc(28 * var(--v));
+  display: flex;
+  gap: calc(24 * var(--v));
+  font-family: var(--font-view);
+  background: var(--page-bg);
+  color: var(--fg);
+}

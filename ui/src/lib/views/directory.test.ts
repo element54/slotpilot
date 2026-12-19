@@ -237,7 +237,10 @@ describe('the directory', () => {
     const tv = viewEntry(builtinViewId('tv'))!;
     expect(tv.layout).not.toBeNull();
     expect(layoutProblems(layoutToCopy(tv.layout!))).toEqual([]);
-    expect(viewEntry(builtinViewId('tower'))!.layout).toBeNull();
+    const tower = viewEntry(builtinViewId('tower'))!;
+    expect(tower.layout).not.toBeNull();
+    expect(layoutProblems(layoutToCopy(tower.layout!))).toEqual([]);
+    expect(viewEntry(builtinViewId('cockpit'))!.layout).toBeNull();
   });
 
   it('takes own settings of text, numbers, choices, colours and switches under plain keys', () => {

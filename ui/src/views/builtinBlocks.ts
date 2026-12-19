@@ -17,6 +17,7 @@ import type { BuiltinBlockApi } from '../lib/views/viewContext.svelte';
 import { Api, type SeriesDetail } from '../lib/api';
 import { laneCardParts } from '../lib/blocks/laneCards';
 import { readSignup as readSignupOf, type SignupReader } from '../lib/blocks/signupQr';
+import { readOnce } from '../lib/blocks/settings';
 import type { ViewAnnouncement } from '../lib/views/viewApi';
 import { getters, svelteView, type SvelteMounting } from './mounting';
 import BestLapsBlock from './blocks/BestLapsBlock.svelte';
@@ -45,6 +46,8 @@ import TimeOfDayBlock from './blocks/TimeOfDayBlock.svelte';
 import TiresBlock from './blocks/TiresBlock.svelte';
 import TvFooter from './blocks/TvFooter.svelte';
 import TvHeader from './blocks/TvHeader.svelte';
+import TowerList from './blocks/TowerList.svelte';
+import TowerSide from './blocks/TowerSide.svelte';
 import RaceControlBlock from './blocks/RaceControlBlock.svelte';
 import ChaosView from './ChaosView.svelte';
 import PhoneView from './PhoneView.svelte';
@@ -96,16 +99,19 @@ export function builtinBlocks(
     ),
     'lane-cards': svelteView(
       LaneCards,
-      (block: BuiltinBlockApi) =>
-        getters({
+      (block: BuiltinBlockApi) => {
+        // Read once per card: worked out only when the settings change.
+        const parts = readOnce(laneCardParts);
+        return getters({
           snapshot: () => block.snapshot,
           // The interface's lanes as they are, without a copy.
           lanes: () => block.lanes.shown as number[],
           speed: () => block.speed,
           t: () => block.t,
           // Its settings: the parts of a card, all of them by default.
-          parts: () => laneCardParts(block.options),
-        }),
+          parts: () => parts(block.options),
+        });
+      },
       svelte,
     ),
     footer: svelteView(
@@ -115,6 +121,31 @@ export function builtinBlocks(
           snapshot: () => block.snapshot,
           log: () => block.log as LogEntry[],
           options: () => block.options,
+          t: () => block.t,
+        }),
+      svelte,
+    ),
+    // The two parts of the timing tower, with the props they had as the
+    // view's children; the board works out its columns for its area.
+    'tower-list': svelteView(
+      TowerList,
+      (block: BuiltinBlockApi) =>
+        getters({
+          snapshot: () => block.snapshot,
+          lanes: () => block.lanes.shown as number[],
+          speed: () => block.speed,
+          trackLogo: () => block.look.trackLogo,
+          area: () => block.area,
+          t: () => block.t,
+        }),
+      svelte,
+    ),
+    'tower-side': svelteView(
+      TowerSide,
+      (block: BuiltinBlockApi) =>
+        getters({
+          snapshot: () => block.snapshot,
+          log: () => block.log as LogEntry[],
           t: () => block.t,
         }),
       svelte,

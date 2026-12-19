@@ -20,7 +20,6 @@ import type { ViewEntry } from '../lib/views/directory';
 import { builtinViewId, type BuiltinViewName } from '../lib/views/viewIds';
 import type { ViewHandle, ViewId } from '../lib/views/viewApi';
 import type { BuiltinViewApi } from '../lib/views/viewContext.svelte';
-import type { LogEntry } from '../lib/views/events';
 import { getters, svelteView, type SvelteMounting } from './mounting';
 import BracketScreen from './BracketScreen.svelte';
 import ChaosView from './ChaosView.svelte';
@@ -30,7 +29,6 @@ import ColumnsView from './ColumnsView.svelte';
 import LayoutView from './LayoutView.svelte';
 import PhoneView from './PhoneView.svelte';
 import SportView from './SportView.svelte';
-import TowerView from './TowerView.svelte';
 import VintageView from './VintageView.svelte';
 
 /** A built-in view as a module: it mounts with what only built-in views
@@ -64,17 +62,13 @@ export function builtinModules(svelte?: SvelteMounting): ReadonlyMap<ViewId, Bui
     ...withLanes(view),
     trackLogo: () => view.look.trackLogo,
   });
-  const withLog = (view: BuiltinViewApi) => ({
-    ...withTrackLogo(view),
-    log: () => view.log as LogEntry[],
-  });
   const withGhost = (view: BuiltinViewApi) => ({
     ...withLanes(view),
     ghost: () => view.ghost,
   });
   const byName = {
     tv: madeOfBlocks('tv'),
-    tower: svelteView(TowerView, (view) => getters(withLog(view)), svelte),
+    tower: madeOfBlocks('tower'),
     cockpit: svelteView(CockpitView, (view) => getters(withGhost(view)), svelte),
     columns: svelteView(ColumnsView, (view) => getters(withGhost(view)), svelte),
     sport: svelteView(SportView, (view) => getters(withTrackLogo(view)), svelte),
