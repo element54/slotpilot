@@ -148,39 +148,98 @@ impl Appearance {
     }
 }
 
-/// What the service opens in a browser on the machine it runs on, once it
-/// has started.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub enum BrowserStart {
-    /// Nothing.
-    Off,
-    /// The start page: race control. The default, also for a service that
-    /// never stored a choice.
-    #[default]
+/// A page the service opens in a browser on the machine it runs on, once
+/// it has started.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum BrowserTarget {
+    /// The start page: race control.
     Home,
     /// A preset of a race view, by its slug.
     Preset(String),
 }
 
-impl BrowserStart {
-    /// As kept in the database: `off`, `home` or `preset:<slug>`.
+impl BrowserTarget {
+    /// As kept in the database: `home` or `preset:<slug>`.
     fn to_setting(&self) -> String {
         match self {
-            BrowserStart::Off => "off".to_owned(),
-            BrowserStart::Home => "home".to_owned(),
-            BrowserStart::Preset(slug) => format!("preset:{slug}"),
+            BrowserTarget::Home => "home".to_owned(),
+            BrowserTarget::Preset(slug) => format!("preset:{slug}"),
         }
     }
 
-    /// The choice kept in the database; anything unreadable is the default,
-    /// the start page.
-    fn from_setting(value: &str) -> Self {
+    /// A target as kept in the database, if it is one.
+    fn from_setting(value: &str) -> Option<Self> {
         match value.split_once(':') {
-            Some(("preset", slug)) if !slug.is_empty() => BrowserStart::Preset(slug.to_owned()),
-            _ if value == "off" => BrowserStart::Off,
-            _ if value == "home" => BrowserStart::Home,
-            _ => BrowserStart::default(),
+            Some(("preset", slug)) if !slug.is_empty() => {
+                Some(BrowserTarget::Preset(slug.to_owned()))
+            }
+            _ if value == "home" => Some(BrowserTarget::Home),
+            _ => None,
         }
+    }
+}
+
+/// What the service opens in a browser on the machine it runs on, once it
+/// has started: every target once, in this order; none opens nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BrowserStart {
+    targets: Vec<BrowserTarget>,
+}
+
+impl Default for BrowserStart {
+    /// The start page, also for a service that never stored a choice.
+    fn default() -> Self {
+        BrowserStart::new([BrowserTarget::Home])
+    }
+}
+
+impl BrowserStart {
+    /// Opens `targets` in their order, each once (a repeated one is left
+    /// out).
+    pub fn new(targets: impl IntoIterator<Item = BrowserTarget>) -> Self {
+        let mut seen = std::collections::HashSet::new();
+        let targets = targets
+            .into_iter()
+            .filter(|target| seen.insert(target.clone()))
+            .collect();
+        BrowserStart { targets }
+    }
+
+    /// Opens nothing.
+    pub fn nothing() -> Self {
+        BrowserStart::new([])
+    }
+
+    /// What opens, in order.
+    pub fn targets(&self) -> &[BrowserTarget] {
+        &self.targets
+    }
+
+    /// As kept in the database: a JSON list of the targets as texts, e.g.
+    /// `["home","preset:tv"]`.
+    fn to_setting(&self) -> String {
+        let texts: Vec<String> = self.targets.iter().map(BrowserTarget::to_setting).collect();
+        serde_json::to_string(&texts).expect("texts serialize")
+    }
+
+    /// The choice kept in the database. Before the list, one choice was
+    /// kept as a bare text: `off` opens nothing, `home` the start page and
+    /// `preset:<slug>` that preset. A target in the list that cannot be
+    /// read is left out; anything else unreadable is the default, the
+    /// start page.
+    fn from_setting(value: &str) -> Self {
+        if let Ok(texts) = serde_json::from_str::<Vec<String>>(value) {
+            return BrowserStart::new(
+                texts
+                    .iter()
+                    .filter_map(|text| BrowserTarget::from_setting(text)),
+            );
+        }
+        if value == "off" {
+            return BrowserStart::nothing();
+        }
+        BrowserTarget::from_setting(value)
+            .map_or_else(BrowserStart::default, |target| BrowserStart::new([target]))
     }
 }
 
@@ -243,7 +302,8 @@ impl Database {
     }
 
     /// What to open in a browser once the service has started; the start
-    /// page unless set otherwise.
+    /// page unless set otherwise. A choice an earlier version stored is
+    /// read as the list it stands for; saving writes the list.
     pub fn browser_start(&self) -> Result<BrowserStart, DbError> {
         Ok(self
             .setting(BROWSER_START_KEY)?
@@ -575,14 +635,70 @@ mod tests {
     #[test]
     fn the_browser_start_is_the_start_page_until_set() {
         let mut db = Database::open_in_memory().unwrap();
-        assert_eq!(db.browser_start().unwrap(), BrowserStart::Home);
+        assert_eq!(db.browser_start().unwrap().targets(), [BrowserTarget::Home]);
+        let tv = || BrowserTarget::Preset("tv-wohnzimmer".to_owned());
+        let tower = || BrowserTarget::Preset("tower".to_owned());
         for start in [
-            BrowserStart::Home,
-            BrowserStart::Preset("tv-wohnzimmer".to_owned()),
-            BrowserStart::Off,
+            BrowserStart::new([BrowserTarget::Home]),
+            BrowserStart::new([tv()]),
+            BrowserStart::new([BrowserTarget::Home, tv(), tower()]),
+            BrowserStart::nothing(),
         ] {
             db.set_browser_start(&start).unwrap();
             assert_eq!(db.browser_start().unwrap(), start);
+        }
+    }
+
+    #[test]
+    fn every_browser_target_opens_once_in_its_order() {
+        let tv = || BrowserTarget::Preset("tv".to_owned());
+        let start = BrowserStart::new([tv(), BrowserTarget::Home, tv(), BrowserTarget::Home]);
+        assert_eq!(start.targets(), [tv(), BrowserTarget::Home]);
+    }
+
+    #[test]
+    fn the_browser_start_is_kept_as_a_list() {
+        let mut db = Database::open_in_memory().unwrap();
+        db.set_browser_start(&BrowserStart::new([
+            BrowserTarget::Home,
+            BrowserTarget::Preset("tv".to_owned()),
+        ]))
+        .unwrap();
+        assert_eq!(
+            db.setting(BROWSER_START_KEY).unwrap().as_deref(),
+            Some(r#"["home","preset:tv"]"#)
+        );
+        db.set_browser_start(&BrowserStart::nothing()).unwrap();
+        assert_eq!(
+            db.setting(BROWSER_START_KEY).unwrap().as_deref(),
+            Some("[]")
+        );
+    }
+
+    #[test]
+    fn a_choice_of_an_earlier_version_becomes_a_list() {
+        let mut db = Database::open_in_memory().unwrap();
+        for (stored, targets) in [
+            ("off", vec![]),
+            ("home", vec![BrowserTarget::Home]),
+            (
+                "preset:tv-wohnzimmer",
+                vec![BrowserTarget::Preset("tv-wohnzimmer".to_owned())],
+            ),
+        ] {
+            db.set_setting(BROWSER_START_KEY, stored).unwrap();
+            let start = db.browser_start().unwrap();
+            assert_eq!(start.targets(), targets, "{stored}");
+            // Saved again, it is kept in the new form.
+            db.set_browser_start(&start).unwrap();
+            assert!(
+                db.setting(BROWSER_START_KEY)
+                    .unwrap()
+                    .unwrap()
+                    .starts_with('['),
+                "{stored}"
+            );
+            assert_eq!(db.browser_start().unwrap(), start, "{stored}");
         }
     }
 
@@ -601,10 +717,28 @@ mod tests {
     #[test]
     fn a_broken_browser_start_is_the_start_page() {
         let mut db = Database::open_in_memory().unwrap();
-        for value in ["soon", "preset:", "preset", "", "OFF"] {
+        for value in ["soon", "preset:", "preset", "", "OFF", "{}", "[1]x"] {
             db.set_setting(BROWSER_START_KEY, value).unwrap();
-            assert_eq!(db.browser_start().unwrap(), BrowserStart::Home, "{value}");
+            assert_eq!(
+                db.browser_start().unwrap(),
+                BrowserStart::default(),
+                "{value}"
+            );
         }
+    }
+
+    #[test]
+    fn a_browser_target_that_cannot_be_read_is_left_out() {
+        let mut db = Database::open_in_memory().unwrap();
+        db.set_setting(
+            BROWSER_START_KEY,
+            r#"["soon","preset:","preset:tv","home"]"#,
+        )
+        .unwrap();
+        assert_eq!(
+            db.browser_start().unwrap().targets(),
+            [BrowserTarget::Preset("tv".to_owned()), BrowserTarget::Home]
+        );
     }
 
     #[test]
@@ -641,7 +775,7 @@ mod tests {
     fn a_stored_off_stays_off() {
         let mut db = Database::open_in_memory().unwrap();
         db.set_setting(BROWSER_START_KEY, "off").unwrap();
-        assert_eq!(db.browser_start().unwrap(), BrowserStart::Off);
+        assert_eq!(db.browser_start().unwrap(), BrowserStart::nothing());
     }
 
     #[test]

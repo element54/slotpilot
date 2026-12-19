@@ -1459,14 +1459,13 @@ const en: Record<keyof typeof de, Message> = {
   'result_settings.print_logo_nothing': 'Printed now: no logo, the chosen track profile has none.',
   'browser_settings.title': 'Browser settings',
   'browser_settings.on_start': 'Open on this machine after the service starts',
-  'browser_settings.open_off': 'Nothing',
   'browser_settings.open_home': 'Start page',
-  'browser_settings.open_preset': 'Preset',
-  'browser_settings.preset': 'Preset',
+  'browser_settings.open_preset': 'Preset “{name}”',
+  'browser_settings.nothing': 'Nothing is ticked: nothing opens after the start.',
   'browser_settings.no_presets':
     'There is no preset yet. Presets are saved under “Set up a display”.',
   'browser_settings.hint':
-    'By default the start page opens. The default browser of the machine the service runs on opens. Starting with --no-browser opens nothing.',
+    'By default the start page opens. Each ticked page opens once in the default browser of the machine the service runs on, as a tab or a window as the browser does it. Starting with --no-browser opens nothing.',
   'network_settings.title': 'Network',
   'network_settings.display_address': 'Address for displays and phones',
   'network_settings.automatic': 'Automatic',

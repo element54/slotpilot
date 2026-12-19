@@ -1,8 +1,8 @@
 //! Opening a browser on the service machine once the service has started,
-//! as the administrators chose on the browser settings page: nothing, the
-//! start page, or a saved preset of a race view. The choice is kept in the
-//! database ([`BrowserStart`]); `--no-browser` on the command line skips
-//! it. The browser is the system's default, opened by its own program
+//! as the administrators chose on the browser settings page: the start
+//! page, any number of saved presets of race views, or nothing. The choice
+//! is kept in the database ([`BrowserStart`]); `--no-browser` on the
+//! command line skips it. The browser is the system's default, opened by its own program
 //! (`xdg-open`, `open`, or the URL handler on Windows); where there is
 //! none, e.g. a machine without a display, the service only logs it.
 //!
@@ -11,6 +11,7 @@
 
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use axum::Json;
 use axum::extract::State;
@@ -21,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use slotpilot_control::open;
 use slotpilot_control::place::base_url;
 use slotpilot_core::LockExt;
-use slotpilot_store::{BrowserStart, Database, Role};
+use slotpilot_store::{BrowserStart, BrowserTarget, Database, Role};
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -30,16 +31,18 @@ use crate::api::{ApiError, ApiResult, ErrorCode, credential, same_origin_only};
 use crate::auth::Auth;
 use crate::openapi::NeedsLogin;
 
-/// The page to open for `start`, if any. A preset that no longer exists
-/// (`preset_exists` false) opens the start page instead.
-pub fn start_url(addr: SocketAddr, start: &BrowserStart, preset_exists: bool) -> Option<String> {
+/// The page to open for `target`.
+pub fn target_url(addr: SocketAddr, target: &BrowserTarget) -> String {
     let base = base_url(addr);
-    match start {
-        BrowserStart::Off => None,
-        BrowserStart::Preset(slug) if preset_exists => Some(format!("{base}/preset/{slug}")),
-        BrowserStart::Home | BrowserStart::Preset(_) => Some(format!("{base}/")),
+    match target {
+        BrowserTarget::Home => format!("{base}/"),
+        BrowserTarget::Preset(slug) => format!("{base}/preset/{slug}"),
     }
 }
+
+/// How long to wait before opening the next page, so the browser the
+/// first one started is up and takes the others as tabs.
+const PAUSE_BETWEEN_PAGES: Duration = Duration::from_secs(2);
 
 /// Opens `url` in the default browser, in the background; a failure is
 /// only logged, since the service runs fine without it.
@@ -50,8 +53,32 @@ fn open(url: String) {
     });
 }
 
+/// The pages to open for `start`: every target once, a preset only while
+/// it exists (`preset_exists`); one deleted since is left out and logged.
+pub fn start_urls(
+    addr: SocketAddr,
+    start: &BrowserStart,
+    mut preset_exists: impl FnMut(&str) -> bool,
+) -> Vec<String> {
+    start
+        .targets()
+        .iter()
+        .filter(|target| match target {
+            BrowserTarget::Home => true,
+            BrowserTarget::Preset(slug) => {
+                let exists = preset_exists(slug);
+                if !exists {
+                    tracing::warn!("the preset {slug} to open is gone; skipping it");
+                }
+                exists
+            }
+        })
+        .map(|target| target_url(addr, target))
+        .collect()
+}
+
 /// Opens what the browser settings ask for, once the service listens on
-/// `addr`.
+/// `addr`: each page in turn, a moment apart, in the background.
 pub fn open_at_start(addr: SocketAddr, db: &Arc<Mutex<Database>>) {
     let db = db.lock_or_recover();
     let start = match db.browser_start() {
@@ -61,25 +88,25 @@ pub fn open_at_start(addr: SocketAddr, db: &Arc<Mutex<Database>>) {
             return;
         }
     };
-    let preset_exists = match &start {
-        BrowserStart::Preset(slug) => match db.preset(slug) {
-            Ok(preset) => preset.is_some(),
-            Err(error) => {
-                tracing::warn!("cannot look up preset {slug}: {error}");
-                false
-            }
-        },
-        _ => false,
-    };
+    let urls = start_urls(addr, &start, |slug| match db.preset(slug) {
+        Ok(preset) => preset.is_some(),
+        Err(error) => {
+            tracing::warn!("cannot look up preset {slug}: {error}");
+            false
+        }
+    });
     drop(db);
-    if let BrowserStart::Preset(slug) = &start
-        && !preset_exists
-    {
-        tracing::warn!("the preset {slug} to open is gone; opening the start page");
+    if urls.is_empty() {
+        return;
     }
-    if let Some(url) = start_url(addr, &start, preset_exists) {
-        open(url);
-    }
+    std::thread::spawn(move || {
+        for (index, url) in urls.into_iter().enumerate() {
+            if index > 0 {
+                std::thread::sleep(PAUSE_BETWEEN_PAGES);
+            }
+            open(url);
+        }
+    });
 }
 
 #[derive(Clone)]
@@ -99,39 +126,50 @@ pub(crate) fn routes() -> OpenApiRouter<BrowserState> {
     OpenApiRouter::new().routes(routes!(settings, set_settings))
 }
 
-/// What opens after the start, as the browsers see and send it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-#[schema(as = BrowserOpen)]
-enum OpenDto {
-    /// Nothing.
-    Off,
+/// A page that opens after the start, told apart by `kind`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+#[schema(as = BrowserTarget)]
+enum TargetDto {
     /// The start page.
     Home,
     /// A preset of a race view.
-    Preset,
+    Preset {
+        /// The preset's slug.
+        slug: String,
+    },
 }
 
 /// What the service opens in a browser on its own machine once it has
-/// started.
+/// started: every target once, in this order; an empty list opens
+/// nothing.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 #[schema(as = BrowserSettings)]
 struct BrowserSettingsDto {
-    open: OpenDto,
-    /// The preset's slug, with `open: preset`.
-    #[serde(default)]
-    preset: Option<String>,
+    open: Vec<TargetDto>,
 }
 
 impl From<BrowserStart> for BrowserSettingsDto {
     fn from(start: BrowserStart) -> Self {
-        let (open, preset) = match start {
-            BrowserStart::Off => (OpenDto::Off, None),
-            BrowserStart::Home => (OpenDto::Home, None),
-            BrowserStart::Preset(slug) => (OpenDto::Preset, Some(slug)),
-        };
-        BrowserSettingsDto { open, preset }
+        let open = start
+            .targets()
+            .iter()
+            .map(|target| match target {
+                BrowserTarget::Home => TargetDto::Home,
+                BrowserTarget::Preset(slug) => TargetDto::Preset { slug: slug.clone() },
+            })
+            .collect();
+        BrowserSettingsDto { open }
+    }
+}
+
+impl From<BrowserSettingsDto> for BrowserStart {
+    fn from(settings: BrowserSettingsDto) -> Self {
+        BrowserStart::new(settings.open.into_iter().map(|target| match target {
+            TargetDto::Home => BrowserTarget::Home,
+            TargetDto::Preset { slug } => BrowserTarget::Preset(slug),
+        }))
     }
 }
 
@@ -186,7 +224,9 @@ async fn settings(
 
 /// Change the browser settings
 ///
-/// What opens after the next start; a preset must exist.
+/// What opens after the next start; every preset must exist. A target
+/// given twice opens once. A preset deleted later stays in the list and is
+/// skipped at the start.
 ///
 /// Role: administrator.
 #[utoipa::path(
@@ -198,9 +238,7 @@ async fn settings(
     request_body = BrowserSettingsDto,
     responses(
         (status = OK, description = "The settings as saved", body = BrowserSettingsDto),
-        (status = BAD_REQUEST, description = "Not the expected JSON, or `preset` given without \
-                                              `open: preset` or missing with it \
-                                              (`bad_request`)"),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`)"),
         (status = NOT_FOUND, description = "No such preset (`unknown_preset`)"),
         NeedsLogin,
     )
@@ -211,17 +249,14 @@ async fn set_settings(
     body: Result<Json<BrowserSettingsDto>, JsonRejection>,
 ) -> ApiResult<Json<BrowserSettingsDto>> {
     let Json(body) = body?;
-    let start = match (body.open, body.preset) {
-        (OpenDto::Off, None) => BrowserStart::Off,
-        (OpenDto::Home, None) => BrowserStart::Home,
-        (OpenDto::Preset, Some(slug)) => BrowserStart::Preset(slug),
-        _ => return Err(ApiError::Code(ErrorCode::BadRequest)),
-    };
+    let start = BrowserStart::from(body);
     as_admin(&state, &headers, move |db| {
-        if let BrowserStart::Preset(slug) = &start
-            && db.preset(slug).map_err(internal)?.is_none()
-        {
-            return Err(ApiError::Code(ErrorCode::UnknownPreset));
+        for target in start.targets() {
+            if let BrowserTarget::Preset(slug) = target
+                && db.preset(slug).map_err(internal)?.is_none()
+            {
+                return Err(ApiError::Code(ErrorCode::UnknownPreset));
+            }
         }
         db.set_browser_start(&start).map_err(internal)?;
         Ok(Json(start.into()))
@@ -250,44 +285,59 @@ mod tests {
     }
 
     #[test]
-    fn the_start_page_or_a_preset_opens_on_this_machine() {
+    fn the_start_page_and_presets_open_on_this_machine() {
         let any = addr("0.0.0.0:8080");
-        assert_eq!(start_url(any, &BrowserStart::Off, false), None);
         assert_eq!(
-            start_url(any, &BrowserStart::Home, false).as_deref(),
-            Some("http://localhost:8080/")
+            start_urls(any, &BrowserStart::nothing(), |_| true),
+            Vec::<String>::new()
         );
-        let tv = BrowserStart::Preset("tv-wohnzimmer".to_owned());
+        let tv = || BrowserTarget::Preset("tv-wohnzimmer".to_owned());
+        let tower = || BrowserTarget::Preset("tower".to_owned());
         assert_eq!(
-            start_url(any, &tv, true).as_deref(),
-            Some("http://localhost:8080/preset/tv-wohnzimmer")
-        );
-        // A preset deleted since: the start page.
-        assert_eq!(
-            start_url(any, &tv, false).as_deref(),
-            Some("http://localhost:8080/")
+            start_urls(
+                any,
+                &BrowserStart::new([BrowserTarget::Home, tv(), tower()]),
+                |_| true
+            ),
+            [
+                "http://localhost:8080/",
+                "http://localhost:8080/preset/tv-wohnzimmer",
+                "http://localhost:8080/preset/tower",
+            ]
         );
     }
 
     #[test]
+    fn a_preset_deleted_since_is_skipped() {
+        let any = addr("0.0.0.0:8080");
+        let start = BrowserStart::new([
+            BrowserTarget::Preset("gone".to_owned()),
+            BrowserTarget::Preset("tower".to_owned()),
+        ]);
+        assert_eq!(
+            start_urls(any, &start, |slug| slug != "gone"),
+            ["http://localhost:8080/preset/tower"]
+        );
+        let only_gone = BrowserStart::new([BrowserTarget::Preset("gone".to_owned())]);
+        assert!(start_urls(any, &only_gone, |_| false).is_empty());
+    }
+
+    #[test]
     fn the_address_follows_where_the_service_listens() {
-        let home = BrowserStart::Home;
+        let home = BrowserTarget::Home;
         assert_eq!(
-            start_url(addr("[::]:9000"), &home, false).as_deref(),
-            Some("http://localhost:9000/")
+            target_url(addr("[::]:9000"), &home),
+            "http://localhost:9000/"
         );
         assert_eq!(
-            start_url(addr("127.0.0.1:8080"), &home, false).as_deref(),
-            Some("http://127.0.0.1:8080/")
+            target_url(addr("127.0.0.1:8080"), &home),
+            "http://127.0.0.1:8080/"
         );
         assert_eq!(
-            start_url(addr("192.168.1.20:8080"), &home, false).as_deref(),
-            Some("http://192.168.1.20:8080/")
+            target_url(addr("192.168.1.20:8080"), &home),
+            "http://192.168.1.20:8080/"
         );
-        assert_eq!(
-            start_url(addr("[::1]:8080"), &home, false).as_deref(),
-            Some("http://[::1]:8080/")
-        );
+        assert_eq!(target_url(addr("[::1]:8080"), &home), "http://[::1]:8080/");
     }
 
     struct Fixture {
@@ -306,13 +356,15 @@ mod tests {
             .login("Bert", "bert-password", "127.0.0.1".parse().unwrap())
             .unwrap()
             .token;
-        db.lock()
-            .unwrap()
-            .create_preset(&PresetInput {
-                name: "TV Wohnzimmer".to_owned(),
-                settings: serde_json::Map::new(),
-            })
-            .unwrap();
+        for name in ["TV Wohnzimmer", "Tower"] {
+            db.lock()
+                .unwrap()
+                .create_preset(&PresetInput {
+                    name: name.to_owned(),
+                    ..PresetInput::default()
+                })
+                .unwrap();
+        }
         Fixture {
             service: router(BrowserState { auth, db }),
             admin,
@@ -337,12 +389,16 @@ mod tests {
         let admin = Some(f.admin.as_str());
         let (status, body) = f.call(Method::GET, admin, None).await;
         assert_eq!(status, StatusCode::OK);
-        assert_eq!(body, json!({"open": "home", "preset": null}));
+        assert_eq!(body, json!({"open": [{"kind": "home"}]}));
 
+        let home = json!({"kind": "home"});
+        let tv = json!({"kind": "preset", "slug": "tv-wohnzimmer"});
+        let tower = json!({"kind": "preset", "slug": "tower"});
         for choice in [
-            json!({"open": "home", "preset": null}),
-            json!({"open": "preset", "preset": "tv-wohnzimmer"}),
-            json!({"open": "off", "preset": null}),
+            json!({"open": [tv]}),
+            json!({"open": [home, tv, tower]}),
+            json!({"open": []}),
+            json!({"open": [home]}),
         ] {
             let (status, body) = f.call(Method::PUT, admin, Some(choice.clone())).await;
             assert_eq!(status, StatusCode::OK);
@@ -353,34 +409,57 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_preset_must_exist_and_go_with_its_choice() {
+    async fn a_target_given_twice_opens_once() {
+        let f = fixture();
+        let admin = Some(f.admin.as_str());
+        let home = json!({"kind": "home"});
+        let tv = json!({"kind": "preset", "slug": "tv-wohnzimmer"});
+        let (status, body) = f
+            .call(
+                Method::PUT,
+                admin,
+                Some(json!({"open": [tv, home, tv, home]})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body, json!({"open": [tv, home]}));
+    }
+
+    #[tokio::test]
+    async fn every_preset_must_exist() {
         let f = fixture();
         let admin = Some(f.admin.as_str());
         let (status, body) = f
             .call(
                 Method::PUT,
                 admin,
-                Some(json!({"open": "preset", "preset": "gone"})),
+                Some(json!({"open": [
+                    {"kind": "home"},
+                    {"kind": "preset", "slug": "gone"},
+                ]})),
             )
             .await;
         assert_eq!(status, StatusCode::NOT_FOUND);
         assert_eq!(body, test_support::problem_named("unknown_preset"));
         for wrong in [
-            json!({"open": "preset"}),
-            json!({"open": "home", "preset": "tv-wohnzimmer"}),
-            json!({"open": "window"}),
+            json!({}),
+            json!({"open": "home"}),
+            json!({"open": [{"kind": "preset"}]}),
+            json!({"open": [{"kind": "window"}]}),
+            json!({"open": [{"kind": "preset", "slug": "tower", "name": "Tower"}]}),
+            json!({"open": [], "preset": null}),
         ] {
             let (status, _) = f.call(Method::PUT, admin, Some(wrong.clone())).await;
             assert_eq!(status, StatusCode::BAD_REQUEST, "{wrong}");
         }
         let (_, body) = f.call(Method::GET, admin, None).await;
-        assert_eq!(body["open"], "home");
+        assert_eq!(body, json!({"open": [{"kind": "home"}]}));
     }
 
     #[tokio::test]
     async fn only_administrators_see_and_change_it() {
         let f = fixture();
-        let home = json!({"open": "home"});
+        let home = json!({"open": [{"kind": "home"}]});
         let (status, _) = f.call(Method::GET, None, None).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
         let (status, _) = f.call(Method::PUT, None, Some(home.clone())).await;

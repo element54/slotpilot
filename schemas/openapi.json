@@ -1638,34 +1638,61 @@
           }
         ]
       },
-      "BrowserOpen": {
-        "description": "What opens after the start, as the browsers see and send it.",
-        "enum": [
-          "off",
-          "home",
-          "preset"
-        ],
-        "type": "string"
-      },
       "BrowserSettings": {
         "additionalProperties": false,
-        "description": "What the service opens in a browser on its own machine once it has\nstarted.",
+        "description": "What the service opens in a browser on its own machine once it has\nstarted: every target once, in this order; an empty list opens\nnothing.",
         "properties": {
           "open": {
-            "$ref": "#/components/schemas/BrowserOpen"
-          },
-          "preset": {
-            "description": "The preset's slug, with `open: preset`.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "items": {
+              "$ref": "#/components/schemas/BrowserTarget"
+            },
+            "type": "array"
           }
         },
         "required": [
           "open"
         ],
         "type": "object"
+      },
+      "BrowserTarget": {
+        "description": "A page that opens after the start, told apart by `kind`.",
+        "oneOf": [
+          {
+            "description": "The start page.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "home"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A preset of a race view.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "preset"
+                ],
+                "type": "string"
+              },
+              "slug": {
+                "description": "The preset's slug.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "slug",
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "BuiltinScheme": {
         "description": "A points scheme built in.",
@@ -38514,7 +38541,7 @@
         "x-stability": "experimental"
       },
       "put": {
-        "description": "What opens after the next start; a preset must exist.\n\nRole: administrator.",
+        "description": "What opens after the next start; every preset must exist. A target\ngiven twice opens once. A preset deleted later stays in the list and is\nskipped at the start.\n\nRole: administrator.",
         "operationId": "setBrowserSettings",
         "requestBody": {
           "content": {
@@ -38560,7 +38587,7 @@
                 }
               }
             },
-            "description": "Not the expected JSON, or `preset` given without `open: preset` or missing with it (`bad_request`)"
+            "description": "Not the expected JSON (`bad_request`)"
           },
           "401": {
             "content": {

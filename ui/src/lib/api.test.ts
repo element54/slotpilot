@@ -13,6 +13,7 @@ import {
   resultExportUrl,
   voicesFor,
   withDevice,
+  type BrowserSettings,
   type CertificateLayout,
   type LayoutChange,
   type LayoutDetail,
@@ -426,7 +427,9 @@ describe('Api', () => {
   });
 
   it('reads and changes what opens after the start', async () => {
-    const choice = { open: 'preset' as const, preset: 'tv' };
+    const choice: BrowserSettings = {
+      open: [{ kind: 'home' }, { kind: 'preset', slug: 'tv' }],
+    };
     const { api, calls } = fakeApi(() => json(200, choice));
     expect(await api.browserSettings()).toEqual(choice);
     await api.setBrowserSettings(choice);

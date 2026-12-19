@@ -47,10 +47,11 @@ export const MAX_SESSION_LIFETIME_H = 30 * 24;
 export type Settings = Required<Schemas['LoginSettings']>;
 
 /** What the service opens in a browser on its machine after the start:
- * nothing, the start page, or a preset by its slug (`preset`, with `open:
- * 'preset'`). The service always sends `preset` and takes it missing; the
- * UI always sends it. */
-export type BrowserSettings = Required<Schemas['BrowserSettings']>;
+ * every target once, in order; an empty list opens nothing. */
+export type BrowserSettings = Schemas['BrowserSettings'];
+/** A page that opens after the start: the start page, or a preset by its
+ * slug. */
+export type BrowserTarget = Schemas['BrowserTarget'];
 /** How saved results are worked out when shown. */
 export type ResultSettings = Schemas['ResultSettings'];
 /** Where the logos of printouts are served, each with a version, or

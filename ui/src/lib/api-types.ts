@@ -3170,7 +3170,9 @@ export interface paths {
     get: operations['getBrowserSettings'];
     /**
      * Change the browser settings
-     * @description What opens after the next start; a preset must exist.
+     * @description What opens after the next start; every preset must exist. A target
+     *     given twice opens once. A preset deleted later stays in the list and is
+     *     skipped at the start.
      *
      *     Role: administrator.
      */
@@ -5189,19 +5191,25 @@ export interface components {
           kind: 'open';
         };
     /**
-     * @description What opens after the start, as the browsers see and send it.
-     * @enum {string}
-     */
-    BrowserOpen: 'off' | 'home' | 'preset';
-    /**
      * @description What the service opens in a browser on its own machine once it has
-     *     started.
+     *     started: every target once, in this order; an empty list opens
+     *     nothing.
      */
     BrowserSettings: {
-      open: components['schemas']['BrowserOpen'];
-      /** @description The preset's slug, with `open: preset`. */
-      preset?: string | null;
+      open: components['schemas']['BrowserTarget'][];
     };
+    /** @description A page that opens after the start, told apart by `kind`. */
+    BrowserTarget:
+      | {
+          /** @enum {string} */
+          kind: 'home';
+        }
+      | {
+          /** @enum {string} */
+          kind: 'preset';
+          /** @description The preset's slug. */
+          slug: string;
+        };
     /** @description A points scheme built in. */
     BuiltinScheme: {
       /** @description `f1`, `linear` or `club`. */
@@ -22878,7 +22886,7 @@ export interface operations {
           'application/json': components['schemas']['BrowserSettings'];
         };
       };
-      /** @description Not the expected JSON, or `preset` given without `open: preset` or missing with it (`bad_request`) */
+      /** @description Not the expected JSON (`bad_request`) */
       400: {
         headers: {
           [name: string]: unknown;

@@ -256,17 +256,19 @@ For an OSRP device the values of `SET` are left out (`redact_osrp_sets`), as in 
 
 ## Browser after the start
 
-Once the service listens, it opens a page in the default browser of its own machine, as administrators chose on the browser settings page (`ui/src/BrowserSettingsPage.svelte`, `ui/src/lib/browserSettings.ts`):
+Once the service listens, it opens pages in the default browser of its own machine, as administrators chose on the browser settings page (`ui/src/BrowserSettingsPage.svelte`, `ui/src/lib/browserSettings.ts`), a box to tick for the start page and for each preset:
 
-- nothing, the start page or a preset (`BrowserStart` in the store's `settings.rs`, kept as the `browser_start` setting);
-- the start page is the default, also when nothing is stored or what is stored cannot be read; only a stored `off` is off.
+- a list of targets, the start page and presets by slug, each once and in order (`BrowserStart` and `BrowserTarget` in the store's `settings.rs`); an empty list opens nothing;
+- kept as the `browser_start` setting, a JSON list of texts (`["home","preset:tv"]`);
+- the start page alone is the default, also when nothing is stored or what is stored cannot be read; a target in the list that cannot be read is left out;
+- earlier versions kept one choice as a bare text; reading takes it as the list it stands for (`off` → `[]`, `home` → the start page, `preset:<slug>` → that preset), and the next save writes the list.
 
 The server's `browser.rs`:
 
-- serves `GET` and `PUT /api/settings/browser` (`{open: off|home|preset, preset}`, administrators only, `unknown_preset` for a preset that does not exist);
-- opens the browser after binding through `slotpilot_control::open` (`xdg-open`, `open`, `rundll32 url.dll,FileProtocolHandler`).
+- serves `GET` and `PUT /api/settings/browser` (`{open: [{kind: "home"} | {kind: "preset", slug}]}`, administrators only, `unknown_preset` for a preset that does not exist, a target given twice kept once); the page sends the start page first, then the presets in the order of the preset list;
+- opens the pages after binding through `slotpilot_control::open` (`xdg-open`, `open`, `rundll32 url.dll,FileProtocolHandler`), on a thread of its own, one every two seconds (`PAUSE_BETWEEN_PAGES`), so the browser the first one started takes the others and an opener that waits for the browser holds up none of them.
 
-The address is `localhost` when the service listens on every address; a preset deleted since opens the start page.
+The address is `localhost` when the service listens on every address; a preset deleted since is skipped with a warning in the log (`start_urls`).
 
 `--no-browser` (`cli.rs`) skips it. The systemd unit and every test that starts the service pass it (the tray's tests through `Config::args`). The tray itself never does, and opens nothing on its own when it starts the service, only from its menu and when it is started a second time.
 

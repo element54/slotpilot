@@ -1479,14 +1479,13 @@ const de = {
     'Gedruckt wird jetzt: kein Logo, das gewählte Bahnprofil hat keins.',
   'browser_settings.title': 'Browsereinstellungen',
   'browser_settings.on_start': 'Nach dem Start des Dienstes auf diesem Rechner öffnen',
-  'browser_settings.open_off': 'Nichts',
   'browser_settings.open_home': 'Startseite',
-  'browser_settings.open_preset': 'Preset',
-  'browser_settings.preset': 'Preset',
+  'browser_settings.open_preset': 'Preset „{name}“',
+  'browser_settings.nothing': 'Nichts angehakt: Nach dem Start öffnet sich nichts.',
   'browser_settings.no_presets':
     'Es gibt noch kein Preset. Presets werden unter „Anzeige einrichten“ gespeichert.',
   'browser_settings.hint':
-    'Ab Werk öffnet sich die Startseite. Geöffnet wird der Standardbrowser des Rechners, auf dem der Dienst läuft. Mit --no-browser beim Start öffnet sich nichts.',
+    'Ab Werk öffnet sich die Startseite. Jede angehakte Seite öffnet sich einmal im Standardbrowser des Rechners, auf dem der Dienst läuft, als Tab oder Fenster, wie es der Browser macht. Mit --no-browser beim Start öffnet sich nichts.',
   'network_settings.title': 'Netzwerk',
   'network_settings.display_address': 'Adresse für Anzeigen und Handys',
   'network_settings.automatic': 'Automatisch',

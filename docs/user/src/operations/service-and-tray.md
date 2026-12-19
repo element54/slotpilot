@@ -73,23 +73,25 @@ At login the tray starts the service as usual, and the service opens the browser
 
 ## Opening a browser after the start
 
-Once the service has started, it can open race control in a browser on the computer it runs on. Administrators choose what it opens:
+Once the service has started, it can open race control and race views in a browser on the computer it runs on. Administrators choose what it opens:
 
 1. Open **Admin** → **Settings** → **Browser settings**.
-2. Under **Open on this machine after the service starts**, choose:
-   - **Nothing**,
-   - **Start page** (the default), or
-   - **Preset**, and then which one under **Preset**. Presets are saved under **Set up a display**.
+2. Under **Open on this machine after the service starts**, tick what is to open:
+   - **Start page** (ticked by default), and
+   - any number of presets, one box each (**Preset “…”**). Presets are saved under **Set up a display**.
+
+   Tick nothing to open nothing.
 3. Click **Save**.
 
-![The Browser settings page with the choices Nothing, Start page and Preset for what opens after the service starts.](../images/operations/browser-settings.png)
+![The Browser settings page with a box for the start page and one for each preset, to tick what opens after the service starts.](../images/operations/browser-settings.png)
 
-It opens in the default browser of the computer the service runs on.
+Each ticked page opens once in the default browser of the computer the service runs on, the start page first, a moment apart. Whether they come as tabs of one window or as windows of their own is up to the browser. SlotPilot does not place them on particular screens.
 
 > **Note:**
 >
 > - On a computer without a display, opening the browser fails and is only logged.
-> - A preset that was deleted since opens the start page instead.
+> - A preset that was deleted since is skipped; the log says so.
+> - After an update the earlier choice stays: **Nothing** has no box ticked, **Start page** the start page, and a preset that preset.
 > - The tray itself opens nothing when it starts, also at login: the setting decides.
 > - Started with the option `--no-browser`, the service opens nothing whatever the setting says. The system service starts it that way.
 
