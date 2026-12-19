@@ -1,0 +1,17 @@
+// Lets an editor check the modules of the example plugins against
+// SlotPilot's type file (ui/public/slotpilot-plugin.d.ts, served by every
+// SlotPilot at /slotpilot-plugin.d.ts). Not part of a package.
+{
+  "compilerOptions": {
+    "checkJs": true,
+    "strict": true,
+    "noEmit": true,
+    "target": "es2023",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "lib": ["es2023", "dom"],
+    "types": [],
+    "paths": { "slotpilot-plugin": ["../../ui/public/slotpilot-plugin.d.ts"] }
+  },
+  "include": ["*/**/*.js", "*/**/*.mjs"]
+}

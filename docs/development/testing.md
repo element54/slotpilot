@@ -151,6 +151,8 @@ Two checks keep the API description and the UI's types in step with the code:
   git diff --exit-code -- src/lib/api-types.ts   # what CI checks
   ```
 
+- When the race data views get changed with it (`Snapshot`, `Status`, the events), `ui/scripts/plugin-types.test.ts` fails until `pnpm gen:plugin-types` has made the type file for plugins anew (`ui/public/slotpilot-plugin.d.ts`, [plugins.md](plugins.md#the-type-file)); commit it with the three.
+
 ### Timing-safe tests
 
 Tests run many at a time, on busy machines and on slower CI runners (Windows above all), where any thread may not run for a while. A test that passes only when things happen quickly enough fails now and then. So:

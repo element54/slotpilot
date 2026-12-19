@@ -35,6 +35,16 @@ warning: no handbook in docs/user/book: this binary will not contain the user ha
 
 Take these warnings seriously. Such a binary answers every page with a hint on how to build the missing part. `SLOTPILOT_UI_DIR` and `SLOTPILOT_DOCS_DIR` can point a binary at a folder to serve instead, which also helps to try another UI build without rebuilding the service.
 
+## The type file for plugins
+
+The UI carries `ui/public/slotpilot-plugin.d.ts`, the TypeScript types of what the code of a plugin is given, which every SlotPilot serves at `/slotpilot-plugin.d.ts` for the editors of plugins' authors ([plugins.md](plugins.md#the-type-file)). `pnpm build` copies it as it is; it is checked in, and made from the UI's code by:
+
+```sh
+pnpm --dir ui gen:plugin-types   # writes ui/public/slotpilot-plugin.d.ts
+```
+
+Run it after a change to the interface of views and blocks or, after `pnpm gen:api`, to the race data; `pnpm test` fails while the file differs from what it makes. The example plugins in `examples/plugins/` are no part of a build: they are packages to zip and upload ([plugins.md](plugins.md#the-example-plugins)).
+
 ## The handbook
 
 The handbook in `docs/user/` is built with mdBook 0.5.4 exactly, not just any 0.5. The reason is licensing: mdBook copies its theme, scripts, icons and fonts into the book, and the packages carry the licences of those files for this one version. They are checked in under `crates/slotpilot-server/third-party/mdbook/`, with the version in its `packages.json`. `packaging/check-mdbook.sh` compares `mdbook --version` with that entry and stops on a mismatch.

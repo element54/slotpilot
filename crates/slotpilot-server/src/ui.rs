@@ -70,6 +70,7 @@ pub fn router<E: RustEmbed + Send + Sync + 'static>(source: Source) -> Router {
         Source::Missing => Router::new().fallback(|| async { assets::missing(MISSING_TEXT) }),
     };
     ui.layer(middleware::from_fn(with_policy))
+        .layer(middleware::from_fn(type_files_as_text))
         .layer(middleware::from_fn(no_api))
 }
 
@@ -142,6 +143,21 @@ async fn with_policy(request: Request, next: Next) -> Response {
         response
             .headers_mut()
             .insert(header::CONTENT_SECURITY_POLICY, value);
+    }
+    response
+}
+
+/// Serves TypeScript's type files (`*.d.ts`, the type file for plugins,
+/// `slotpilot-plugin.d.ts`) as text, which a browser shows, rather than as
+/// the video type their extension `.ts` stands for elsewhere.
+async fn type_files_as_text(request: Request, next: Next) -> Response {
+    let type_file = request.uri().path().ends_with(".d.ts");
+    let mut response = next.run(request).await;
+    if type_file && response.headers().contains_key(header::CONTENT_TYPE) {
+        response.headers_mut().insert(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("text/plain; charset=utf-8"),
+        );
     }
     response
 }
@@ -323,6 +339,31 @@ mod tests {
         assert_eq!(reply.status, StatusCode::NOT_FOUND);
         let reply = get(router, "/api/nothing", &[]).await;
         assert_eq!(reply.status, StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn type_files_are_served_as_text() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("index.html"), "<title>from disk").unwrap();
+        std::fs::write(
+            dir.path().join("example.d.ts"),
+            "export type Example = string;\n",
+        )
+        .unwrap();
+        for router in [
+            router::<TestUi>(Source::Embedded),
+            router::<TestUi>(Source::Dir(dir.path().into())),
+        ] {
+            let reply = get(router.clone(), "/example.d.ts", &[]).await;
+            assert_eq!(reply.status, StatusCode::OK);
+            assert_eq!(
+                reply.headers[header::CONTENT_TYPE],
+                "text/plain; charset=utf-8"
+            );
+            assert_eq!(reply.body, b"export type Example = string;\n");
+            let reply = get(router, "/missing.d.ts", &[]).await;
+            assert_eq!(reply.status, StatusCode::NOT_FOUND);
+        }
     }
 
     /// The policy `reply` carries, or `""` without one.

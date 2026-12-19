@@ -525,7 +525,7 @@ The service serves the built browser UI and the handbook itself, beside the API.
   - debug builds read `ui/dist/` from disk at run time;
   - and `SLOTPILOT_UI_DIR` names a folder that wins over both.
 
-  A binary built without them answers every page with a hint on how to build them (`MISSING_TEXT`).
+  A binary built without them answers every page with a hint on how to build them (`MISSING_TEXT`). A file ending in `.d.ts` (the type file for plugins, [plugins.md](plugins.md#the-type-file)) is served as `text/plain; charset=utf-8` (`type_files_as_text`), not as the video type of `.ts`.
 - **The handbook** is `docs/user/book/`, which `mdbook build docs/user` writes with `site-url = "/docs/"` (`docs/user/book/` is ignored by git). `docs.rs` serves it under `/docs` the same way:
   - embedded in release builds;
   - read from disk in debug builds;

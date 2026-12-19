@@ -140,6 +140,20 @@ A module exports a function `mount(target, view)`, or a default export with one.
 
 When a module cannot be loaded, has no `mount`, takes longer than 5 seconds to load, or throws when it is shown, the display goes on: a view says that it cannot be shown, a block leaves its field empty. An administrator logged in on that display sees a small mark in the block's field, "Block failed: …", and the error, with its file and line, goes into the plugin's log. Nobody else sees anything.
 
+### Writing the modules
+
+Two things help with writing a plugin's modules:
+
+- **The type file.** Every SlotPilot serves the TypeScript types of what a view and a block are given, and of the race data they read, at `/slotpilot-plugin.d.ts` (for example `http://192.168.1.20:8080/slotpilot-plugin.d.ts`): the file of its own version. Save it beside your plugin's folder, not in it (a plugin may not hold `.ts` files). An editor that knows TypeScript then completes and checks your JavaScript: start each module with `// @ts-check`, name the types in a comment, `/** @import { ViewApi, ViewHandle } from 'slotpilot-plugin' */`, and add a `jsconfig.json` beside the type file that maps that name to it:
+
+  ```json
+  { "compilerOptions": { "checkJs": true, "module": "esnext", "moduleResolution": "bundler",
+                         "paths": { "slotpilot-plugin": ["./slotpilot-plugin.d.ts"] } } }
+  ```
+
+  Nothing of this reaches the browser: the comment is no import. `tsc -p jsconfig.json --noEmit` checks every module at once.
+- **An example.** [`examples/plugins/board-view`](https://github.com/element54/slotpilot/tree/main/examples/plugins/board-view) in SlotPilot's repository is a plugin with a view, a lap board, and a block with the latest race event. It uses its settings, the live race, the race events and the theme's colours, loads a stylesheet of its own and takes away all it added when it is taken down. Zip its folder and upload it to try it. The `jsconfig.json` beside it does the same for the type file in the repository.
+
 ## Settings
 
 Settings are described as a list of fields, from which SlotPilot makes a form. Fields can be put under a heading with a group: `{"type": "group", "key": "look", "label": "Look", "help": "…", "fields": […]}` (no group within a group). A form has at most 32 fields, those in groups counted too.

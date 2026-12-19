@@ -144,7 +144,9 @@ export interface ViewLook {
  * with Svelte reads it in its template, any other one hears of changes
  * through `subscribe`. */
 export interface ViewApi {
-  /** `VIEW_API`. */
+  /** The version of the interface (`VIEW_API`), the `api` a plugin's
+   * manifest names: it rises only with a change that breaks views; what
+   * is added since is asked for with `has`. */
   readonly api: number;
   /** Always the canonical id, also when the link named an older one. */
   readonly id: ViewId;
