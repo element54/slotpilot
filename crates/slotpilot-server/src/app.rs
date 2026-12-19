@@ -6,7 +6,7 @@ use std::collections::VecDeque;
 use std::fs;
 use std::io::{Seek, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -101,6 +101,9 @@ pub struct App {
     /// The theme chosen per area as the status tells every page, with
     /// the revision of the look. Held while the choice is changed.
     appearance: Arc<Mutex<AppearanceNotice>>,
+    /// The revision of the race views of packages, as the status tells
+    /// every display ([`App::views_changed`]).
+    views_revision: Arc<AtomicU64>,
     /// The series table last worked out for the winner screen: of which
     /// run, at which results stamp.
     podium_series: Arc<Mutex<Option<KeptSeries>>>,
@@ -455,6 +458,7 @@ impl App {
                 revision: first_revision(SystemTime::now()),
                 ..AppearanceNotice::default()
             })),
+            views_revision: Arc::new(AtomicU64::new(first_revision(SystemTime::now()))),
             podium_series: Arc::default(),
             evening: Arc::default(),
             replay: Arc::default(),
@@ -587,6 +591,20 @@ impl App {
         }
         self.publish_status();
         Ok(())
+    }
+
+    /// The revision of the race views of packages: what `GET /api/views`
+    /// gives changes whenever it changes.
+    pub fn views_revision(&self) -> u64 {
+        self.views_revision.load(Ordering::SeqCst)
+    }
+
+    /// The race views of packages changed through the service: a layout
+    /// made, changed or switched on or off, a package uploaded or deleted,
+    /// a backup restored. Every display loads them again.
+    pub fn views_changed(&self) {
+        self.views_revision.fetch_add(1, Ordering::SeqCst);
+        self.publish_status();
     }
 
     /// Takes the setup choices kept from the last run of the service.
@@ -866,6 +884,8 @@ impl App {
         self.load_appearance();
         self.restore_choices();
         self.load_evening();
+        // The packages and whether each is on came with the backup.
+        self.views_revision.fetch_add(1, Ordering::SeqCst);
         self.refresh_lanes();
         Ok(safety)
     }
@@ -1038,6 +1058,7 @@ impl App {
         status.backup = *self.backup_notice.lock_or_recover();
         status.signups = *self.signup_notice.lock_or_recover();
         status.appearance = self.appearance();
+        status.views_revision = self.views_revision();
         status
     }
 

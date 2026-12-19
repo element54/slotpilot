@@ -2864,8 +2864,10 @@ const de = {
     'Ein Paket mit dieser Kennung ist schon da. Ersetze es oder lösche es zuerst.',
   'api_error.extension_invalid': 'Das Paket hält eine Regel des Paketformats nicht ein.',
   'api_error.extension_kind_unsupported':
-    'Pakete dieser Art kann diese SlotPilot-Version nicht laden; nur Themes und Urkunden-Designs.',
+    'Pakete dieser Art kann diese SlotPilot-Version nicht laden; nur Themes, Layouts und Urkunden-Designs.',
   'api_error.unknown_extension': 'Dieses Paket gibt es nicht (mehr).',
+  'api_error.extension_not_switchable':
+    'Nur Layouts lassen sich aus- und einschalten, keine Themes oder Urkunden-Designs.',
   'api_error.builtin_theme':
     'Eingebaute Themes lassen sich weder ändern noch löschen. Kopiere eines, um es zu ändern.',
   'api_error.unknown_theme': 'Dieses Theme gibt es nicht (mehr).',
@@ -2876,6 +2878,9 @@ const de = {
     'Dieses Urkunden-Design hat ein Problem und lässt sich nicht verwenden.',
   'api_error.certificate_design_invalid':
     'Ein Wert, der Name oder eine Datei des Urkunden-Designs wird nicht angenommen.',
+  'api_error.unknown_layout': 'Dieses Layout gibt es nicht (mehr).',
+  'api_error.layout_unusable': 'Dieses Layout hat ein Problem und lässt sich nicht verwenden.',
+  'api_error.layout_invalid': 'Ein Wert, der Name oder ein Bild des Layouts wird nicht angenommen.',
   'api_error.run_under_way': 'Der Lauf ist noch in der Rennleitung; Strafen und Korrekturen dort.',
   'service.title': 'Dienst',
   'service.status': 'Status',

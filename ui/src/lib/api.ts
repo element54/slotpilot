@@ -6,6 +6,7 @@
 
 import { licenseEntries, type LicenseEntry } from './about';
 import type { components } from './api-types';
+import type { LayoutFile } from './blockLayouts/format';
 import type { MessageKey, Params } from './i18n';
 import type { Profile, RaceFile, TrackFile } from './profiles';
 import type { RosterKind } from './transfer';
@@ -235,6 +236,10 @@ const knownCodes: Record<ApiErrorCode, true> = {
   unknown_certificate_design: true,
   certificate_design_invalid: true,
   certificate_design_unusable: true,
+  unknown_layout: true,
+  layout_invalid: true,
+  layout_unusable: true,
+  extension_not_switchable: true,
   too_large: true,
   not_found: true,
   method_not_allowed: true,
@@ -592,6 +597,29 @@ export type NewCertificateDesign = Schemas['NewCertificateDesign'];
  * `CertificateDesignDetail` read is taken as it is. */
 export type CertificateDesignChange = Schemas['CertificateDesignChange'];
 
+/** A layout, a race view of one's own, in the list: whether it is on, the
+ * variants it has, or its `problem` if it cannot be used. */
+export type LayoutSummary = Schemas['LayoutSummary'];
+/** A layout as the UI draws it: the layout as its manifest holds it
+ * (`layout`, every default filled in, images as paths in the package),
+ * whether it is on and the address of each image by its path (`files`,
+ * `?v=` changes with each image). Its `layout` has the shape of
+ * `LayoutFile` in `blockLayouts/format.ts`. */
+export type LayoutDetail = Schemas['LayoutDetail'];
+export type LayoutVariantName = Schemas['LayoutVariantName'];
+/** What displays read to show the race views of packages: the layouts
+ * that are on and usable, and the revision `status.views_revision`
+ * carries. */
+export type ViewPackages = Schemas['ViewPackages'];
+/** Whether an extension package is on. */
+export type ExtensionEnabled = Schemas['ExtensionEnabled'];
+/** A layout to make: its name and, at most one of them, the id of a
+ * layout to copy or a layout to start from (neither: the starter layout). */
+export type NewLayout = Omit<Schemas['NewLayout'], 'layout'> & { layout?: LayoutFile };
+/** What a layout's name and layout become, all at once; a `LayoutDetail`
+ * read is taken as it is. */
+export type LayoutChange = Omit<Schemas['LayoutChange'], 'layout'> & { layout: LayoutFile };
+
 /** Where a result downloads as a file. */
 export function resultExportUrl(id: number, format: 'json' | 'csv'): string {
   return `/api/results/${id}/export.${format}`;
@@ -638,6 +666,13 @@ export function extensionExportUrl(id: string): string {
 function certificateFilePath(id: string, path: string): string {
   const parts = path.split('/').map(encodeURIComponent).join('/');
   return `/api/certificate-designs/${encodeURIComponent(id)}/files/${parts}`;
+}
+
+/** Where administrators put or delete the image `path` of the layout
+ * `id`. */
+function layoutFilePath(id: string, path: string): string {
+  const parts = path.split('/').map(encodeURIComponent).join('/');
+  return `/api/layouts/${encodeURIComponent(id)}/files/${parts}`;
 }
 
 /** Where anyone reads the file `path` (e.g. `images/logo.svg`) of the
@@ -999,6 +1034,13 @@ export class Api {
    * refused with `builtin_theme`. */
   deleteExtension(id: string): Promise<void> {
     return this.#request('DELETE', `/api/extensions/${encodeURIComponent(id)}`);
+  }
+
+  /** Switches the package `id` off or on (administrators); only a layout
+   * can be switched (`extension_not_switchable` otherwise). */
+  setExtensionEnabled(id: string, enabled: boolean): Promise<ExtensionEnabled> {
+    const body: ExtensionEnabled = { enabled };
+    return this.#request('PUT', `/api/extensions/${encodeURIComponent(id)}/enabled`, body);
   }
 
   /** The look of every page (anyone). */
@@ -1567,6 +1609,59 @@ export class Api {
    * `certificate_design_invalid`, `reason` `missing_file`. */
   deleteCertificateFile(id: string, path: string): Promise<CertificateDesignDetail> {
     return this.#request('DELETE', certificateFilePath(id, path));
+  }
+
+  /** The layouts (anyone), sorted by id, those that are off or have a
+   * problem too. */
+  layouts(): Promise<LayoutSummary[]> {
+    return this.#request('GET', '/api/layouts');
+  }
+
+  /** The layout `id` as the UI draws it (anyone), also one that is off;
+   * `unknown_layout` if there is none, `layout_unusable` if it has a
+   * problem. */
+  layout(id: string): Promise<LayoutDetail> {
+    return this.#request('GET', `/api/layouts/${encodeURIComponent(id)}`);
+  }
+
+  /** What displays need for the race views of packages (anyone): the
+   * layouts that are on and usable, with the revision of the views. */
+  viewPackages(): Promise<ViewPackages> {
+    return this.#request('GET', '/api/views');
+  }
+
+  /** Makes a layout (administrators), on at once: the starter layout, a
+   * copy of the layout `copy_of` with its images (`unknown_layout`,
+   * `layout_unusable`) or the `layout` given (`layout_invalid` with
+   * `details.field`); its id comes from the name. */
+  createLayout(layout: NewLayout): Promise<LayoutDetail> {
+    return this.#request('POST', '/api/layouts', layout);
+  }
+
+  /** Replaces the name and the whole layout of the layout `id`
+   * (administrators); the images it no longer names are removed.
+   * `layout_invalid` with `details.field` (`name`,
+   * `layout.variants.wide.blocks[3].x`) for a value against the rules. */
+  updateLayout(id: string, change: LayoutChange): Promise<LayoutDetail> {
+    return this.#request('PUT', `/api/layouts/${encodeURIComponent(id)}`, change);
+  }
+
+  /** Puts the image `file` into the layout `id` at `path`
+   * (administrators), e.g. `images/sponsor.png`, its content fitting the
+   * extension. The layout names it with `updateLayout` after; until then
+   * the answer's `files` do not list it. */
+  putLayoutFile(id: string, path: string, file: Blob): Promise<LayoutDetail> {
+    return this.#send('PUT', layoutFilePath(id, path), {
+      headers: { 'Content-Type': file.type || 'application/octet-stream' },
+      body: file,
+    });
+  }
+
+  /** Takes the image at `path` out of the layout `id` (administrators);
+   * one the layout still names is refused with `layout_invalid`, `reason`
+   * `missing_file`. */
+  deleteLayoutFile(id: string, path: string): Promise<LayoutDetail> {
+    return this.#request('DELETE', layoutFilePath(id, path));
   }
 
   /** The service's version and source; needs no login. */

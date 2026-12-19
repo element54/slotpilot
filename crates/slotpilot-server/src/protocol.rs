@@ -742,6 +742,13 @@ pub struct Status {
     /// The theme chosen per area, and the revision of the look: every
     /// page loads `GET /api/appearance` again when it changes.
     pub appearance: AppearanceNotice,
+    /// The revision of the race views of packages: every display loads
+    /// `GET /api/views` again when it changes. It changes whenever they
+    /// change through the service: a layout made, changed, switched on or
+    /// off, a package uploaded or deleted, a backup restored. It starts
+    /// anew at each start of the service, so compare it for being
+    /// different, not larger.
+    pub views_revision: u64,
 }
 
 /// The theme chosen per area, as the status tells every page.
@@ -2807,6 +2814,7 @@ mod tests {
                 interface: None,
                 revision: 1_766_000_000_000,
             },
+            views_revision: 1_766_000_000_007,
         };
         let value = serde_json::to_value(ServerMessage::Status(Box::new(status))).unwrap();
         assert_message(&value);
@@ -2879,6 +2887,7 @@ mod tests {
                 "signups": {"open": true, "pending": 2},
                 "appearance": {"display": "slotpilot-neon", "interface": null,
                                "revision": 1_766_000_000_000u64},
+                "views_revision": 1_766_000_000_007u64,
             })
         );
     }

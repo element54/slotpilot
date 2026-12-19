@@ -89,6 +89,9 @@ const PUBLIC_READS: &[&str] = &[
     "/api/themes/{id}",
     "/api/certificate-designs",
     "/api/certificate-designs/{id}",
+    "/api/layouts",
+    "/api/layouts/{id}",
+    "/api/views",
 ];
 
 /// How many web addresses may be allowed.
@@ -561,6 +564,28 @@ mod tests {
         assert!(!read(Method::POST, "/api/certificate-designs"));
         assert!(!read(Method::PUT, "/api/certificate-designs/club-frame"));
         let file = "/api/certificate-designs/club-frame/files/images/frame.svg";
+        assert!(!read(Method::GET, file));
+        assert!(!read(Method::PUT, file));
+        assert!(!read(Method::DELETE, file));
+    }
+
+    #[test]
+    fn layouts_and_the_views_of_displays_are_public_but_not_changing_them() {
+        let read = |method: Method, path: &str| {
+            let request = Request::builder()
+                .method(method)
+                .uri(path)
+                .body(Body::empty())
+                .unwrap();
+            is_public_read(&request)
+        };
+        assert!(read(Method::GET, "/api/layouts"));
+        assert!(read(Method::GET, "/api/layouts/club-tv"));
+        assert!(read(Method::GET, "/api/views"));
+        assert!(!read(Method::POST, "/api/layouts"));
+        assert!(!read(Method::PUT, "/api/layouts/club-tv"));
+        assert!(!read(Method::PUT, "/api/extensions/club-tv/enabled"));
+        let file = "/api/layouts/club-tv/files/images/sponsor.png";
         assert!(!read(Method::GET, file));
         assert!(!read(Method::PUT, file));
         assert!(!read(Method::DELETE, file));

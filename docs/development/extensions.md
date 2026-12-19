@@ -21,7 +21,7 @@ Where it lives:
 - `crates/slotpilot-store/src/extension_state.rs`: whether each package is on, in the database;
 - `crates/slotpilot-store/src/settings.rs`: the theme chosen per area (`Appearance`);
 - `builtin/extensions/<id>/`: the themes built into the program, which `crates/slotpilot-store/src/builtin_themes.rs` carries inside it;
-- `crates/slotpilot-server/src/extension_api.rs`, `theme_api.rs` and `preview_api.rs`: the HTTP APIs of packages, themes and previews; `sample.rs`: the sample race; `app.rs`: the choice per area and the revision of the look;
+- `crates/slotpilot-server/src/extension_api.rs`, `theme_api.rs`, `layout_api.rs`, `views_api.rs` and `preview_api.rs`: the HTTP APIs of packages, themes, layouts, the views of displays and previews; `sample.rs`: the sample race; `app.rs`: the choice per area, the revision of the look and that of the views;
 - `ui/src/lib/look.ts`: the area of each page;
 - `ui/src/lib/appearance/`: applying a theme in the browser: the CSS generator, the mirror of the service's rules, the look each page shows;
 - `ui/src/Logo.svelte`: the logo of the page's area;
@@ -36,7 +36,7 @@ Sections:
 - [Extension packages](#extension-packages): the manifest, the extensions folder, rules and limits, import and export, the write lock, the HTTP API.
 - [Built-in themes](#built-in-themes) and how to add one.
 - [Themes in the service](#themes-in-the-service): the theme of each area, the status and the revision, the theme API, making and changing themes.
-- [Layouts](#layouts): the format of a package of the kind `layout`, its variants, grid and blocks, limits and checks, the starter layout, the layouts in the store, making and changing them, switching them off and on.
+- [Layouts](#layouts): the format of a package of the kind `layout`, its variants, grid and blocks, limits and checks, the starter layout, the layouts in the store, making and changing them, switching them off and on, the layouts in the service (the API, what displays read and the revision of the views).
 - [Certificate designs](#certificate-designs): the format of a package of the kind `certificate`, its fields, limits and checks, the designs in the store, making and changing them.
 - [Applying a theme](#applying-a-theme) in the browser: the CSS, no flicker, the live switch, a view's own theme, the logo.
 - [Previews](#previews): the preview frame, race views as previews, the sample page, the messages.
@@ -271,6 +271,7 @@ Reading takes no lock, so a reader may meet a package while it is written: a rep
 | `POST /api/extensions[?replace=true]` | administrator | the body is the ZIP archive (`application/zip`); 201 with the package as listed |
 | `GET /api/extensions/{id}/export.zip` | administrator | `Extensions::export`, named `<export_name>.zip`; also a built-in theme and `standard` |
 | `DELETE /api/extensions/{id}` | administrator | 204; a built-in theme or `standard` is `builtin_theme` |
+| `PUT /api/extensions/{id}/enabled` | administrator | `{enabled}` (`ExtensionEnabled`), answered as sent: `Extensions::set_enabled` ([On and off](#on-and-off)); `NotSwitchable` is `extension_not_switchable` (409), `Unknown` `unknown_extension` |
 | `GET /api/extensions/{id}/files/{*path}` | none | a font or an image (`Extensions::package_file`) |
 
 - The writing endpoints come only from the service's own pages or with a token (`same_origin_only`). An upload checks the login before it reads the body, then refuses one whose `Content-Length` is over `MAX_ARCHIVE_BYTES` (20 MiB) unread, and counts the rest while it comes (`too_large` either way), as restoring a backup does.
@@ -279,9 +280,9 @@ Reading takes no lock, so a reader may meet a package while it is written: a rep
 - Each file's answer has the type of the file's content (checked against its extension), `X-Content-Type-Options: nosniff` and `Cache-Control: public, max-age=86400`. The addresses a theme gives carry `?v=<version>`, which the endpoint ignores. An SVG image is sanitised on the way out and gets the policy of photos (`SVG_POLICY`).
 - A package with a problem serves nothing. A path against the rules (`..`, also percent-encoded, which axum decodes before the store sees it), a link on the way or a file outside the package after `canonicalize` is `not_found`.
 - The service calls `Extensions::remove_left_behind()` at the start (`main.rs`), logging what it put back or removed.
-- There is one `Extensions` for the whole service: `App` makes it on the data folder and lends it out (`App::extensions`), so the extension API, the theme API, the certificate design API and the status share what was checked. `ExtensionState` holds the `App`. An upload calls `App::themes_changed` and a delete `App::theme_deleted(id)` (below).
+- There is one `Extensions` for the whole service: `App` makes it on the data folder and lends it out (`App::extensions`), so the extension API, the theme API, the certificate design API and the status share what was checked. `ExtensionState` holds the `App`. An upload calls `App::themes_changed` and a delete `App::theme_deleted(id)` (below); both, and switching a package, call `App::views_changed` too ([Layouts in the service](#layouts-in-the-service)), whatever the package's kind.
 
-`ui/src/lib/api.ts` has `extensions()`, `uploadExtension(file, replace)`, `deleteExtension(id)`, `extensionExportUrl(id)` and `extensionFileUrl(id, path, version?)`; an `ApiError` keeps the problem's `reason`, `file` and `field` in `details`.
+`ui/src/lib/api.ts` has `extensions()`, `uploadExtension(file, replace)`, `deleteExtension(id)`, `setExtensionEnabled(id, enabled)`, `extensionExportUrl(id)` and `extensionFileUrl(id, path, version?)`; an `ApiError` keeps the problem's `reason`, `file` and `field` in `details`.
 
 ## Built-in themes
 
@@ -488,6 +489,28 @@ What the service keeps of a package beside its files is in the database, in the 
 - **A row is removed only when its package is deleted** through the service (`Extensions::delete`), never by itself, at the start or when a listing misses the package: a folder that cannot be read for a moment, or a package taken out by hand, must not lose what was kept of it. A row without a package has no effect while there is none, and holds again once a package of its id and kind is back. Replacing a package by an import keeps its row.
 - The rows are in the database, so every backup holds them and a restore brings them back with the packages of its `extensions/` ([operations.md](operations.md#what-a-backup-holds)).
 - The table came with a migration of its own; a database of before has no rows, so every layout stays on.
+- Over the API, administrators switch a package with `PUT /api/extensions/{id}/enabled` ([The HTTP API](#the-http-api)); the layouts say whether each is on (`enabled`), and displays are given only those that are.
+
+### Layouts in the service
+
+`layout_api.rs` (tag `layouts`) and `views_api.rs` (tag `views`), all `experimental`, serve the layouts to anyone, since every display may show one; the three reads are in `PUBLIC_READS` (`cors.rs`). Administrators make and change layouts there by the store's functions above (`same_origin_only`, not in `PUBLIC_READS`). The race views built into the UI are no packages and are not served.
+
+| Endpoint | Role | What it does |
+| --- | --- | --- |
+| `GET /api/layouts` | none | `[{id, name, version, enabled, variants, problem?}]` (`LayoutSummary`): `Extensions::layouts()`; `variants` the names of those it has (`wide`, `tall`, `phone`), none for a layout with a problem; `enabled` from one read of `Database::extension_states()` |
+| `GET /api/layouts/{id}` | none | a `LayoutDetail`, also of a layout that is off; `unknown_layout` (404, also for a theme's id or a built-in view's), `layout_unusable` (409, with `reason`) |
+| `POST /api/layouts` | administrator | `{name, copy_of?, layout?}` (`NewLayout`): `create_layout` with `LayoutStart::CopyOf`, `Given` or, with neither, `Starter`; both together are `bad_request`; 201 with the detail |
+| `PUT /api/layouts/{id}` | administrator | `{name, layout}` (`LayoutChange`): `update_layout`; 200 with the detail |
+| `PUT /api/layouts/{id}/files/{*path}` | administrator | the body is the image: `put_layout_file`; 200 with the detail |
+| `DELETE /api/layouts/{id}/files/{*path}` | administrator | `delete_layout_file`; 200 with the detail |
+| `GET /api/views` | none | `{revision, layouts}` (`ViewPackages`): every layout that is on and has no problem, sorted by id, each as `GET /api/layouts/{id}` gives it |
+
+- **A `LayoutDetail`** (`layout_api::DetailDto`) is `{id, name, version, enabled, layout, files}`. `layout` is the store's `LayoutFile` as it serializes, every default filled in (the manifest's form, so the store reads it back as it is and the editor can send it back changed); its schema comes from the store's types (`Layout`, `LayoutVariants`, `LayoutVariant`, `LayoutBlock`, `LayoutSettingValue`, derived behind the store's feature `openapi`), with `padding` a pair (`prefixItems`), so the UI's generated type has the shape of `LayoutFile` in `ui/src/lib/blockLayouts/format.ts` (a test in `api.test.ts` holds both ways). `files` gives the address of each image the layout names (`LayoutFile::files()`) by its path, as a certificate design's.
+- **The body of a change** goes to the store as JSON (`LayoutChange.layout`), not through a typed DTO, so every refusal has its field and reason from `LayoutFile::from_value`. The store names fields as the manifest does (`layout.variants.wide.blocks[3].x`), which is the body's form too, so they go out as they are. `Invalid` is `layout_invalid` (400) with `reason`, `file` and `field`, `Unknown` `unknown_layout`, `Unusable` `layout_unusable` with `reason`.
+- **Images** go by their path in the package, as a certificate design's files; the route takes a body of up to 10 MiB (`DefaultBodyLimit`, the largest image), more is `too_large` (413).
+- **The revision of the views.** `App` keeps a revision of the race views of packages beside that of the look (`App::views_revision`), which the status carries as `views_revision`. Like the look's it starts at the time of the start in milliseconds, so compare it for being different. `App::views_changed()` raises it and sends the status: after each layout made or changed (each answer of the four writing endpoints above), each package uploaded, deleted or switched, and `App::restore` raises it (the packages and the rows of `extension_state` come with the backup). A layout copied into the data folder by hand changes no revision. `GET /api/views` reads the revision before the layouts, so a change while it reads gives a status with a revision that differs from the one it answered, and the display reads again.
+
+`ui/src/lib/api.ts` has `layouts()`, `layout(id)` and `viewPackages()`, and for administrators `createLayout({name, copy_of?, layout?})`, `updateLayout(id, {name, layout})`, `putLayoutFile(id, path, file)`, `deleteLayoutFile(id, path)` and `setExtensionEnabled(id, enabled)`, each layout answer a `LayoutDetail`; the types `LayoutSummary`, `LayoutDetail`, `LayoutVariantName`, `ViewPackages`, `ExtensionEnabled`, `NewLayout` and `LayoutChange` (the last two with the layout typed as the UI's `LayoutFile`, so a layout of the editor goes as it is).
 
 The handbook describes the format for clubs in `docs/user/src/reference/layout-format.md`; keep it in step with this section.
 
@@ -620,7 +643,7 @@ Making and changing over the API:
 - **Refusals.** `ExtensionError::Invalid` becomes `certificate_design_invalid` (400) with `reason`, `file` and `field`; the store names a field as in the manifest (`certificate.fields[3].x`), the service as in the body (`certificate_api::body_field`: `design.fields[3].x`, `design` for a design that is not an object; `name` stays). `Unknown` is `unknown_certificate_design` (also a theme's id or a built-in design's name, to change or to copy), `Unusable` is `certificate_design_unusable` with `reason`.
 - **Files** go by their path in the package (`{*path}`, e.g. `images/frame.svg`): the type comes from the first bytes and the path's extension, the store's rules hold. The route takes a body of up to 10 MiB, the largest image (`DefaultBodyLimit`, as the theme's file route); a font over 5 MiB (`FileKind::max_bytes` for the path's kind) is refused with `too_large` (413) before the store sees it.
 - **Answers.** Each answers the design as `GET /api/certificate-designs/{id}` gives it (`detail_dto`), with a new `?v=` for each file whose content changed. A file put but not yet named by the design is not in its `files`; the editor shows it from its own `blob:` address until the design that names it is saved.
-- **Nothing is told** to other pages: no revision changes, unlike a theme's change (`App::themes_changed()`). The print view and the extensions page read the designs when they open; no page shows them live. Uploading or deleting a package through `extension_api.rs` still raises the revision of the look, whatever its kind.
+- **Nothing is told** to other pages: no revision changes, unlike a theme's change (`App::themes_changed()`). The print view and the extensions page read the designs when they open; no page shows them live. Uploading or deleting a package through `extension_api.rs` still raises the revision of the look and that of the views, whatever its kind.
 
 `ui/src/lib/api.ts` has `certificateDesigns()` and `certificateDesign(id)`, and for administrators `createCertificateDesign(name, copyOf?)`, `updateCertificateDesign(id, {name, design})`, `putCertificateFile(id, path, file)` and `deleteCertificateFile(id, path)`, each answering the detail, with the types `CertificateDesignSummary`, `CertificateDesignDetail`, `CertificateLayout`, `CertificateField`, `CertificateFieldKind`, `CertificatePage`, `CertificateFont`, `CertificateTextStyle`, `NewCertificateDesign` and `CertificateDesignChange`.
 

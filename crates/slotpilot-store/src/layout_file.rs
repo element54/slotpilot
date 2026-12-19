@@ -72,6 +72,8 @@ const VARIANT_KEYS: [&str; 7] = [
 
 /// A variant of a layout, by the shape of the screen it is drawn on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "openapi", schema(as = LayoutVariantName))]
 #[serde(rename_all = "snake_case")]
 pub enum VariantName {
     /// Screens at least as wide as high; every layout has it.
@@ -112,17 +114,27 @@ impl VariantName {
 
 /// A layout as a package of the kind `layout` carries it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "openapi", schema(as = Layout))]
 pub struct LayoutFile {
     pub variants: Variants,
 }
 
 /// The variants of a layout: `wide` always, `tall` and `phone` if given.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "openapi", schema(as = LayoutVariants))]
 pub struct Variants {
+    /// Screens at least as wide as high.
     pub wide: Variant,
+    /// Screens higher than wide; left out: such a screen shows `wide`.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "openapi", schema(required = false, nullable = false))]
     pub tall: Option<Variant>,
+    /// Screens higher than wide and narrower than 600 pixels; left out:
+    /// such a screen shows `tall`, else `wide`.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "openapi", schema(required = false, nullable = false))]
     pub phone: Option<Variant>,
 }
 
@@ -146,10 +158,12 @@ impl Variants {
 
 /// A grid with its blocks.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "openapi", schema(as = LayoutVariant))]
 pub struct Variant {
-    /// 1 to [`MAX_GRID`].
+    /// 1 to 24 (`MAX_GRID`).
     pub columns: u8,
-    /// 1 to [`MAX_GRID`].
+    /// 1 to 24 (`MAX_GRID`).
     pub rows: u8,
     /// Rows, from 0, that take the height of their content, each once;
     /// the others share the room left equally.
@@ -158,6 +172,7 @@ pub struct Variant {
     pub fit_columns: Vec<u8>,
     /// The room around the grid in design pixels: top and bottom, then left
     /// and right, as CSS writes two values.
+    #[cfg_attr(feature = "openapi", schema(schema_with = openapi::pair))]
     pub padding: [u16; 2],
     /// The room between two cells in design pixels.
     pub gap: u16,
@@ -167,9 +182,11 @@ pub struct Variant {
 
 /// A block and the cells it covers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "openapi", schema(as = LayoutBlock))]
 pub struct PlacedBlock {
     /// Its type: one built in (`clock`) or a plugin's
-    /// (`<package id>.<name>`), see [`is_block_type`].
+    /// (`<package id>.<name>`), of the forms `is_block_type` tells.
     pub block: String,
     /// Its first column, from 0.
     pub x: u8,
@@ -179,11 +196,14 @@ pub struct PlacedBlock {
     pub w: u8,
     /// How many rows it spans, at least 1.
     pub h: u8,
-    /// An image of the package, only for [`IMAGE_BLOCKS`].
+    /// An image of the package, only for the blocks `image` and `logo`
+    /// (`IMAGE_BLOCKS`): its path in the package.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "openapi", schema(required = false, nullable = false))]
     pub image: Option<String>,
-    /// Its settings, by key.
+    /// Its settings, by key; left out when there are none.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    #[cfg_attr(feature = "openapi", schema(required = false))]
     pub settings: BTreeMap<String, SettingValue>,
 }
 
@@ -522,6 +542,57 @@ const STARTER: &str = include_str!("../../../schemas/examples/extension.v1.layou
 pub fn starter_layout() -> LayoutFile {
     let manifest: Value = serde_json::from_str(STARTER).expect("the starter layout is JSON");
     LayoutFile::from_value(&manifest[AT]).expect("the starter layout is valid")
+}
+
+/// How the service's OpenAPI specification describes what serde alone
+/// cannot tell: a pair of numbers and a setting's value.
+#[cfg(feature = "openapi")]
+mod openapi {
+    use std::borrow::Cow;
+
+    use utoipa::openapi::schema::{
+        ArrayBuilder, ObjectBuilder, OneOfBuilder, Schema, SchemaType, Type,
+    };
+    use utoipa::openapi::{Array, RefOr};
+
+    use super::SettingValue;
+
+    /// Two whole numbers from 0, a list of exactly two.
+    pub(super) fn pair() -> Array {
+        let number = || {
+            ObjectBuilder::new()
+                .schema_type(Type::Integer)
+                .minimum(Some(0))
+                .build()
+        };
+        ArrayBuilder::new()
+            .prefix_items([number(), number()])
+            .items(utoipa::openapi::schema::ArrayItems::False)
+            .min_items(Some(2))
+            .max_items(Some(2))
+            .build()
+    }
+
+    impl utoipa::PartialSchema for SettingValue {
+        fn schema() -> RefOr<Schema> {
+            let of = |kind: Type| ObjectBuilder::new().schema_type(SchemaType::from(kind));
+            OneOfBuilder::new()
+                .item(of(Type::String))
+                .item(of(Type::Number))
+                .item(of(Type::Boolean))
+                .description(Some(
+                    "The value of a block's setting: a text of up to 500 characters, a \
+                     number, or yes or no.",
+                ))
+                .into()
+        }
+    }
+
+    impl utoipa::ToSchema for SettingValue {
+        fn name() -> Cow<'static, str> {
+            Cow::Borrowed("LayoutSettingValue")
+        }
+    }
 }
 
 #[cfg(test)]

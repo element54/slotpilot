@@ -575,6 +575,10 @@ error_codes! {
     ExtensionKindUnsupported = (BAD_REQUEST, "Extension kind unsupported"),
     /// No extension package with that id in the data folder.
     UnknownExtension = (NOT_FOUND, "Unknown extension"),
+    /// The extension package cannot be switched off and on: only layouts
+    /// can, not themes or certificate designs, nor a package whose kind
+    /// cannot be read.
+    ExtensionNotSwitchable = (CONFLICT, "Extension not switchable"),
     /// The standard theme and the themes built into SlotPilot can be
     /// neither changed nor deleted; copy one to change it.
     BuiltinTheme = (CONFLICT, "Built-in theme"),
@@ -600,6 +604,17 @@ error_codes! {
     /// `name`), `file` the file, and `reason` says why, as for
     /// `extension_invalid`.
     CertificateDesignInvalid = (BAD_REQUEST, "Invalid certificate design"),
+    /// No layout with that id: no extension package of the kind `layout`
+    /// (the race views built into SlotPilot are no packages).
+    UnknownLayout = (NOT_FOUND, "Unknown layout"),
+    /// The layout has a problem and can be neither shown, changed nor
+    /// copied; `reason` says which, as the list of extensions does.
+    LayoutUnusable = (CONFLICT, "Layout unusable"),
+    /// The layout, its name or an image put into it is not taken: `field`
+    /// names the value in the body (`layout.variants.wide.blocks[3].x`,
+    /// `name`), `file` the file, and `reason` says why, as for
+    /// `extension_invalid`.
+    LayoutInvalid = (BAD_REQUEST, "Invalid layout"),
     /// The request body is larger than the service accepts.
     TooLarge = (PAYLOAD_TOO_LARGE, "Request too large"),
     /// No such endpoint.

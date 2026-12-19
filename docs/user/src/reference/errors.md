@@ -110,6 +110,10 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 **400 Bad Request.** An extension package of a kind this version of SlotPilot does not load (`plugin`).
 
+### extension_not_switchable
+
+**409 Conflict.** The extension package cannot be switched off and on: only layouts can, not themes or certificate designs, nor a package whose kind cannot be read.
+
 ### firmware_on_trial
 
 **409 Conflict.** The OSRP device still runs the firmware of its last update on trial: it takes another only once it kept that one (or restarted).
@@ -241,6 +245,14 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 ### last_profile
 
 **409 Conflict.** The last track or race profile cannot be deleted.
+
+### layout_invalid
+
+**400 Bad Request.** A layout, its name or an image put into it is not taken. `field` names the value in the body (`name`, `layout.variants.wide.columns`, `layout.variants.wide.blocks[3].x`, `layout.variants.tall.blocks[1].image`), `file` the image, and `reason` says why, with the reasons of [extension_invalid](#extension_invalid): mostly `bad_value`, `unknown_value`, `bad_manifest` (a layout that is not an object), `missing_file` (an image named that was not put into the layout first, or an image taken out that the layout still names), `forbidden_file` (a path that is no image), `bad_path`, `unsafe_path`, `type_mismatch` (content that does not fit the path's extension) and `image_too_large`.
+
+### layout_unusable
+
+**409 Conflict.** The layout has a problem and can be neither shown, changed nor copied; `reason` says which, as the list of extensions does.
 
 ### login_only
 
@@ -481,6 +493,10 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 ### unknown_lane
 
 **404 Not Found.** The track has no such lane.
+
+### unknown_layout
+
+**404 Not Found.** No layout with that id: no extension package of the kind `layout` (the race views built into SlotPilot are no packages).
 
 ### unknown_penalty
 

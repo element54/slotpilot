@@ -1595,12 +1595,37 @@ export interface paths {
     /**
      * Delete an extension package
      * @description Also one with a problem. An area whose chosen theme it was gets the
-     *     standard. The standard theme and the themes built into SlotPilot
-     *     cannot be deleted.
+     *     standard; whether a layout was on is forgotten. The standard theme
+     *     and the themes built into SlotPilot cannot be deleted.
      *
      *     Role: administrator.
      */
     delete: operations['deleteExtension'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/extensions/{id}/enabled': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Switch an extension package off or on
+     * @description Only a layout can be switched; a new layout is on. It stays as it is
+     *     switched when it is changed or replaced by an upload, and it is
+     *     forgotten when the package is deleted. Also a layout with a problem can
+     *     be switched. Changes the revision of the views in the status.
+     *
+     *     Role: administrator.
+     */
+    put: operations['setExtensionEnabled'];
+    post?: never;
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -1655,6 +1680,118 @@ export interface paths {
     put?: never;
     post?: never;
     delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/layouts': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List the layouts
+     * @description The layouts, race views of one's own: the packages of the kind
+     *     `layout` in the data folder, sorted by id, each with whether it is on
+     *     and the variants it has; one with a problem is listed with it and
+     *     without variants, and can be neither shown nor changed. The race views
+     *     built into the UI are not listed.
+     *
+     *     Role: none.
+     */
+    get: operations['listLayouts'];
+    put?: never;
+    /**
+     * Make a layout
+     * @description A layout of one's own, on at once: the starter layout (the logo, the
+     *     clock, the lane cards and the standings, in all three variants), a
+     *     copy of another layout with its layout and images (`copy_of`), or the
+     *     layout given (`layout`, such as a race view built into the UI as a
+     *     template). Its id comes from the name: letters and digits in lower
+     *     case, the rest `-`, at most 40 characters, `-2`, `-3`, … where it is
+     *     taken, never one reserved, so never the id of a race view built into
+     *     the UI (`TV` gives `tv-2`).
+     *
+     *     Role: administrator.
+     */
+    post: operations['createLayout'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/layouts/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * A layout
+     * @description The layout as the UI draws it: its variants with their grids and
+     *     blocks as the manifest holds them, every default filled in, whether it
+     *     is on, and the address of each image it names. Also a layout that is
+     *     off.
+     *
+     *     Role: none.
+     */
+    get: operations['getLayout'];
+    /**
+     * Change a layout
+     * @description Its name and the whole layout at once: every variant with its grid
+     *     and blocks; a variant left out is gone, a value with a default left out
+     *     gets it. The layout names images by their path in the package, so put
+     *     an image first (`PUT /api/layouts/{id}/files/{*path}`) and name it
+     *     here. The images the layout named and names no longer are removed. Its
+     *     version, author, description and licence stay, and so does whether it
+     *     is on.
+     *
+     *     Role: administrator.
+     */
+    put: operations['updateLayout'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/layouts/{id}/files/{*path}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Put an image into a layout
+     * @description The request body is the image, its type told by its first bytes, which
+     *     must fit the extension of the path: `.png`, `.jpg`, `.jpeg`, `.webp`
+     *     or `.svg`, at most 10 MiB and 8192 pixels a side; an SVG image is kept
+     *     with only its harmless parts. An image at the path is replaced. The
+     *     layout is not changed: name the image with `PUT /api/layouts/{id}`
+     *     after (blocks `image` and `logo`); until then the answer does not list
+     *     it. Paths such as `images/sponsor.png` are suggested.
+     *
+     *     Role: administrator.
+     */
+    put: operations['putLayoutFile'];
+    post?: never;
+    /**
+     * Take an image out of a layout
+     * @description The image at the path is removed; one the layout still names is
+     *     refused, so change the layout first. A path with no image changes
+     *     nothing.
+     *
+     *     Role: administrator.
+     */
+    delete: operations['deleteLayoutFile'];
     options?: never;
     head?: never;
     patch?: never;
@@ -4283,6 +4420,34 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/views': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The race views of packages
+     * @description What a display needs to show the race views of packages besides those
+     *     built into the UI: every layout that is on and has no problem, sorted
+     *     by id, as `GET /api/layouts/{id}` gives it, and the revision of the
+     *     views. A display reads it at its start and again whenever
+     *     `status.views_revision` differs from `revision`. A layout that is off
+     *     or has a problem is not given: a link to it is one to a view that is
+     *     not there.
+     *
+     *     Role: none.
+     */
+    get: operations['getViewPackages'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -6405,6 +6570,7 @@ export interface components {
      *     - `extension_invalid` (400): The extension package breaks a rule of the package format: `reason` says which, `file` the file of the package and `field` the value of the manifest, where known.
      *     - `extension_kind_unsupported` (400): An extension package of a kind this version of SlotPilot does not load (`plugin`).
      *     - `unknown_extension` (404): No extension package with that id in the data folder.
+     *     - `extension_not_switchable` (409): The extension package cannot be switched off and on: only layouts can, not themes or certificate designs, nor a package whose kind cannot be read.
      *     - `builtin_theme` (409): The standard theme and the themes built into SlotPilot can be neither changed nor deleted; copy one to change it.
      *     - `unknown_theme` (404): No theme with that id: neither the standard, nor one built into SlotPilot, nor an extension package of the kind `theme`.
      *     - `theme_unusable` (409): The theme has a problem and cannot be used; `reason` says which, as the list of extensions does.
@@ -6412,6 +6578,9 @@ export interface components {
      *     - `unknown_certificate_design` (404): No certificate design of one's own with that id: no extension package of the kind `certificate` (the designs built into the UI are no packages).
      *     - `certificate_design_unusable` (409): The certificate design has a problem and can be neither chosen nor printed; `reason` says which, as the list of extensions does.
      *     - `certificate_design_invalid` (400): The certificate design, its name or a file put into it is not taken: `field` names the value in the body (`design.fields[3].x`, `name`), `file` the file, and `reason` says why, as for `extension_invalid`.
+     *     - `unknown_layout` (404): No layout with that id: no extension package of the kind `layout` (the race views built into SlotPilot are no packages).
+     *     - `layout_unusable` (409): The layout has a problem and can be neither shown, changed nor copied; `reason` says which, as the list of extensions does.
+     *     - `layout_invalid` (400): The layout, its name or an image put into it is not taken: `field` names the value in the body (`layout.variants.wide.blocks[3].x`, `name`), `file` the file, and `reason` says why, as for `extension_invalid`.
      *     - `too_large` (413): The request body is larger than the service accepts.
      *     - `not_found` (404): No such endpoint.
      *     - `method_not_allowed` (405): The endpoint does not take this method; `Allow` lists those it takes.
@@ -6546,6 +6715,7 @@ export interface components {
       | 'extension_invalid'
       | 'extension_kind_unsupported'
       | 'unknown_extension'
+      | 'extension_not_switchable'
       | 'builtin_theme'
       | 'unknown_theme'
       | 'theme_unusable'
@@ -6553,6 +6723,9 @@ export interface components {
       | 'unknown_certificate_design'
       | 'certificate_design_unusable'
       | 'certificate_design_invalid'
+      | 'unknown_layout'
+      | 'layout_unusable'
+      | 'layout_invalid'
       | 'too_large'
       | 'not_found'
       | 'method_not_allowed'
@@ -6751,6 +6924,14 @@ export interface components {
        */
       size_bytes: number;
       version: string | null;
+    };
+    /** @description Whether an extension package is on. */
+    ExtensionEnabled: {
+      /**
+       * @description On: a layout is shown on displays (`GET /api/views`); off: it is
+       *     not, and a link to it is one to a view that is not there.
+       */
+      enabled: boolean;
     };
     /** @description The packages in the data folder. */
     ExtensionList: {
@@ -7308,6 +7489,152 @@ export interface components {
     LatencySwitch: {
       on: boolean;
     };
+    /** @description A layout as a package of the kind `layout` carries it. */
+    Layout: {
+      variants: components['schemas']['LayoutVariants'];
+    };
+    /** @description A block and the cells it covers. */
+    LayoutBlock: {
+      /**
+       * @description Its type: one built in (`clock`) or a plugin's
+       *     (`<package id>.<name>`), of the forms `is_block_type` tells.
+       */
+      block: string;
+      /**
+       * Format: int32
+       * @description How many rows it spans, at least 1.
+       */
+      h: number;
+      /**
+       * @description An image of the package, only for the blocks `image` and `logo`
+       *     (`IMAGE_BLOCKS`): its path in the package.
+       */
+      image?: string;
+      /** @description Its settings, by key; left out when there are none. */
+      settings?: {
+        [key: string]: components['schemas']['LayoutSettingValue'];
+      };
+      /**
+       * Format: int32
+       * @description How many columns it spans, at least 1.
+       */
+      w: number;
+      /**
+       * Format: int32
+       * @description Its first column, from 0.
+       */
+      x: number;
+      /**
+       * Format: int32
+       * @description Its first row, from 0.
+       */
+      y: number;
+    };
+    /**
+     * @description What a layout's name and layout become. The shape of a `LayoutDetail`
+     *     is taken as it is (`id`, `version`, `enabled` and `files` are ignored),
+     *     so a layout read can be sent back changed.
+     */
+    LayoutChange: {
+      /**
+       * @description The whole layout, as `GET` gives it; a value with a default may be
+       *     left out. Images are paths in the package, put there first.
+       */
+      layout: components['schemas']['Layout'];
+      /** @description 1 to 60 characters. */
+      name: string;
+    };
+    /**
+     * @description A layout as the UI draws it: the layout as its manifest holds it, every
+     *     default filled in, whether it is on, and the address of each image it
+     *     names.
+     */
+    LayoutDetail: {
+      /** @description Whether it is on: only a layout that is on is shown on displays. */
+      enabled: boolean;
+      /**
+       * @description Where each image the layout names is served, by its path in the
+       *     package: `/api/extensions/<id>/files/<path>?v=<hash>`.
+       */
+      files: {
+        [key: string]: string;
+      };
+      id: string;
+      layout: components['schemas']['Layout'];
+      /** @description The name its manifest gives. */
+      name: string;
+      /** @description Its manifest's version. */
+      version: string;
+    };
+    /** @description The value of a block's setting: a text of up to 500 characters, a number, or yes or no. */
+    LayoutSettingValue: string | number | boolean;
+    /** @description A layout in the list of layouts. */
+    LayoutSummary: {
+      /**
+       * @description Whether it is on: only a layout that is on is shown on displays
+       *     (`GET /api/views`). A new layout is on.
+       */
+      enabled: boolean;
+      id: string;
+      /**
+       * @description The name its manifest gives (the folder's name if the manifest
+       *     cannot say it).
+       */
+      name: string;
+      /** @description Why it cannot be used; missing for one that can. */
+      problem?: components['schemas']['ExtensionProblem'];
+      /**
+       * @description The variants it has, in the order `wide`, `tall`, `phone`; none for
+       *     a layout with a problem.
+       */
+      variants: components['schemas']['LayoutVariantName'][];
+      version: string | null;
+    };
+    /** @description A grid with its blocks. */
+    LayoutVariant: {
+      /** @description Drawn in their order. */
+      blocks: components['schemas']['LayoutBlock'][];
+      /**
+       * Format: int32
+       * @description 1 to 24 (`MAX_GRID`).
+       */
+      columns: number;
+      /** @description Columns, from 0, that take the width of their content, each once. */
+      fit_columns: number[];
+      /**
+       * @description Rows, from 0, that take the height of their content, each once;
+       *     the others share the room left equally.
+       */
+      fit_rows: number[];
+      /**
+       * Format: int32
+       * @description The room between two cells in design pixels.
+       */
+      gap: number;
+      padding: [number, number];
+      /**
+       * Format: int32
+       * @description 1 to 24 (`MAX_GRID`).
+       */
+      rows: number;
+    };
+    /**
+     * @description A variant of a layout, by the shape of the screen it is drawn on.
+     * @enum {string}
+     */
+    LayoutVariantName: 'wide' | 'tall' | 'phone';
+    /** @description The variants of a layout: `wide` always, `tall` and `phone` if given. */
+    LayoutVariants: {
+      /**
+       * @description Screens higher than wide and narrower than 600 pixels; left out:
+       *     such a screen shows `tall`, else `wide`.
+       */
+      phone?: components['schemas']['LayoutVariant'];
+      /** @description Screens higher than wide; left out: such a screen shows `wide`. */
+      tall?: components['schemas']['LayoutVariant'];
+      /** @description Screens at least as wide as high. */
+      wide: components['schemas']['LayoutVariant'];
+    };
     /** @description A licence or notice file of a package. */
     LicenseFile: {
       /** @description The file's path within the package. */
@@ -7728,6 +8055,23 @@ export interface components {
        *     the starter layout.
        */
       copy_of?: string;
+      /** @description Its name, 1 to 60 characters; its id is made from it. */
+      name: string;
+    };
+    /** @description A layout to make. */
+    NewLayout: {
+      /**
+       * @description The id of a layout to copy, with its layout and images: one of
+       *     `GET /api/layouts` without a problem, also one that is off. Not
+       *     together with `layout`.
+       */
+      copy_of?: string;
+      /**
+       * @description The layout to start from, given whole, as `GET` gives one, such as
+       *     a race view built into the UI as a template; it can name no image.
+       *     Not together with `copy_of`. Neither: the starter layout.
+       */
+      layout?: components['schemas']['Layout'];
       /** @description Its name, 1 to 60 characters; its id is made from it. */
       name: string;
     };
@@ -8280,6 +8624,7 @@ export interface components {
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#extension_invalid'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#extension_kind_unsupported'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_extension'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#extension_not_switchable'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#builtin_theme'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_theme'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#theme_unusable'
@@ -8287,6 +8632,9 @@ export interface components {
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_certificate_design'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#certificate_design_unusable'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#certificate_design_invalid'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_layout'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#layout_unusable'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#layout_invalid'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#too_large'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_found'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#method_not_allowed'
@@ -10741,6 +11089,16 @@ export interface components {
       signups: components['schemas']['SignupNotice'];
       /** @description What the displays speak, as administrators set it. */
       speech: components['schemas']['Speech'];
+      /**
+       * Format: int64
+       * @description The revision of the race views of packages: every display loads
+       *     `GET /api/views` again when it changes. It changes whenever they
+       *     change through the service: a layout made, changed, switched on or
+       *     off, a package uploaded or deleted, a backup restored. It starts
+       *     anew at each start of the service, so compare it for being
+       *     different, not larger.
+       */
+      views_revision: number;
     };
     /** @description A stop-and-go a driver still has to serve. */
     StopAndGo: {
@@ -11557,6 +11915,21 @@ export interface components {
       id: number;
       name: string;
       role: components['schemas']['Role'];
+    };
+    /** @description The race views of packages a display can show. */
+    ViewPackages: {
+      /**
+       * @description The layouts that are on and have no problem, sorted by id, each as
+       *     `GET /api/layouts/{id}` gives it.
+       */
+      layouts: components['schemas']['LayoutDetail'][];
+      /**
+       * Format: int64
+       * @description The revision of the views when they were read, as
+       *     `status.views_revision` carries it: when that differs from this,
+       *     read them again.
+       */
+      revision: number;
     };
     /** @description A voice that can speak. */
     Voice: {
@@ -17060,6 +17433,96 @@ export interface operations {
       };
     };
   };
+  setExtensionEnabled: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The package's id */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ExtensionEnabled'];
+      };
+    };
+    responses: {
+      /** @description Switched */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ExtensionEnabled'];
+        };
+      };
+      /** @description Not the expected JSON (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description No such package (`unknown_extension`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_extension';
+          };
+        };
+      };
+      /** @description A package that cannot be switched: a theme, a certificate design, or one whose kind cannot be read (`extension_not_switchable`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#extension_not_switchable';
+          };
+        };
+      };
+    };
+  };
   exportExtension: {
     parameters: {
       query?: never;
@@ -17168,6 +17631,450 @@ export interface operations {
             type?:
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_extension'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_found';
+          };
+        };
+      };
+    };
+  };
+  listLayouts: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The layouts */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['LayoutSummary'][];
+        };
+      };
+    };
+  };
+  createLayout: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['NewLayout'];
+      };
+    };
+    responses: {
+      /** @description The layout made */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['LayoutDetail'];
+        };
+      };
+      /** @description Not the expected JSON, or both `copy_of` and `layout` (`bad_request`), or a name that is blank or too long, or a layout given against the rules (`layout_invalid`, with `field`, e.g. `name` or `layout.variants.wide.blocks[3].x`, and `reason`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#layout_invalid';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description No layout to copy with that id (`unknown_layout`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_layout';
+          };
+        };
+      };
+      /** @description The layout to copy has a problem (`layout_unusable`, with `reason`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#layout_unusable';
+          };
+        };
+      };
+    };
+  };
+  getLayout: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The layout's id */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The layout */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['LayoutDetail'];
+        };
+      };
+      /** @description No such layout (`unknown_layout`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_layout';
+          };
+        };
+      };
+      /** @description The layout has a problem (`layout_unusable`, with `reason`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#layout_unusable';
+          };
+        };
+      };
+    };
+  };
+  updateLayout: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The layout's id */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['LayoutChange'];
+      };
+    };
+    responses: {
+      /** @description The layout as changed */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['LayoutDetail'];
+        };
+      };
+      /** @description Not the expected JSON (`bad_request`), or a value against the rules (`layout_invalid`, with `field`, e.g. `layout.variants.wide.blocks[3].x` or `name`, and `reason`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#layout_invalid';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description No such layout (`unknown_layout`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_layout';
+          };
+        };
+      };
+      /** @description The layout has a problem (`layout_unusable`, with `reason`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#layout_unusable';
+          };
+        };
+      };
+    };
+  };
+  putLayoutFile: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The layout's id */
+        id: string;
+        /** @description The image's path in the package, e.g. `images/sponsor.png`: letters, digits, `.`, `_` and `-` in each part, no part starting with `.` */
+        path: string;
+      };
+      cookie?: never;
+    };
+    /** @description The image */
+    requestBody?: {
+      content: {
+        'image/jpeg': unknown;
+        'image/png': unknown;
+        'image/svg+xml': unknown;
+        'image/webp': unknown;
+      };
+    };
+    responses: {
+      /** @description The layout; its `files` have the image's new address once the layout names it */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['LayoutDetail'];
+        };
+      };
+      /** @description A path against the rules or not of an image, content that does not fit its extension, or an image too large in pixels (`layout_invalid`, with `file` and `reason`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#layout_invalid';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description No such layout (`unknown_layout`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_layout';
+          };
+        };
+      };
+      /** @description The layout has a problem (`layout_unusable`, with `reason`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#layout_unusable';
+          };
+        };
+      };
+      /** @description An image over 10 MiB (`too_large`) */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#too_large';
+          };
+        };
+      };
+    };
+  };
+  deleteLayoutFile: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The layout's id */
+        id: string;
+        /** @description The image's path in the package */
+        path: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The layout without the image */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['LayoutDetail'];
+        };
+      };
+      /** @description A path against the rules or not of an image, or an image the layout still names (`layout_invalid`, with `file`, `reason` and, for one named, `missing_file` with the `field` that names it) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#layout_invalid';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description No such layout (`unknown_layout`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_layout';
+          };
+        };
+      };
+      /** @description The layout has a problem (`layout_unusable`, with `reason`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#layout_unusable';
           };
         };
       };
@@ -25952,6 +26859,26 @@ export interface operations {
             /** @enum {string} */
             type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#last_admin';
           };
+        };
+      };
+    };
+  };
+  getViewPackages: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The race views of packages */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ViewPackages'];
         };
       };
     };

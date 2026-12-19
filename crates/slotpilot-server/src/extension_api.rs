@@ -4,13 +4,17 @@
 //! standard as a template) and delete one. The files of a package (its
 //! fonts and images) are served to anyone at
 //! `/api/extensions/{id}/files/{*path}`, from the program for a built-in
-//! theme. Uploading and deleting a package change the revision of the
-//! look in the status, and deleting a theme chosen for an area gives that
-//! area the standard. `ui/src/lib/api.ts` mirrors it; the packages
-//! themselves are `slotpilot_store::extensions`.
+//! theme. A layout is switched off and on with
+//! `PUT /api/extensions/{id}/enabled`. Uploading and deleting a package
+//! change the revision of the look and that of the views in the status,
+//! switching one that of the views, and deleting a theme chosen for an
+//! area gives that area the standard. `ui/src/lib/api.ts` mirrors it; the
+//! packages themselves are `slotpilot_store::extensions`, whether each is
+//! on `slotpilot_store::extension_state`.
 
 use axum::Json;
 use axum::body::Body;
+use axum::extract::rejection::JsonRejection;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware;
@@ -69,6 +73,7 @@ pub(crate) fn routes() -> OpenApiRouter<ExtensionState> {
         .routes(routes!(list, upload))
         .routes(routes!(delete))
         .routes(routes!(export))
+        .routes(routes!(set_enabled))
         .routes(routes!(file))
 }
 
@@ -94,7 +99,10 @@ fn refusal(error: ExtensionError) -> ApiError {
             .with_detail(detail),
         ExtensionError::UnknownFile => ApiError::Code(ErrorCode::NotFound),
         ExtensionError::Io(error) => internal(error),
-        error @ (ExtensionError::NotSwitchable(_) | ExtensionError::Db(_)) => internal(error),
+        ExtensionError::NotSwitchable(_) => {
+            ApiError::Code(ErrorCode::ExtensionNotSwitchable).with_detail(detail)
+        }
+        ExtensionError::Db(error) => internal(error),
     }
 }
 
@@ -332,6 +340,7 @@ async fn upload(
             .import(&archive, query.replace)
             .map_err(refusal)?;
         state.app.themes_changed();
+        state.app.views_changed();
         Ok(package)
     })
     .await?;
@@ -388,8 +397,8 @@ async fn export(
 /// Delete an extension package
 ///
 /// Also one with a problem. An area whose chosen theme it was gets the
-/// standard. The standard theme and the themes built into SlotPilot
-/// cannot be deleted.
+/// standard; whether a layout was on is forgotten. The standard theme
+/// and the themes built into SlotPilot cannot be deleted.
 ///
 /// Role: administrator.
 #[utoipa::path(
@@ -418,7 +427,62 @@ async fn delete(
             .delete(&id, &state.app.roster().db())
             .map_err(refusal)?;
         state.app.theme_deleted(&id).map_err(internal)?;
+        state.app.views_changed();
         Ok(StatusCode::NO_CONTENT)
+    })
+    .await
+}
+
+/// Whether an extension package is on.
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+#[schema(as = ExtensionEnabled)]
+struct EnabledDto {
+    /// On: a layout is shown on displays (`GET /api/views`); off: it is
+    /// not, and a link to it is one to a view that is not there.
+    enabled: bool,
+}
+
+/// Switch an extension package off or on
+///
+/// Only a layout can be switched; a new layout is on. It stays as it is
+/// switched when it is changed or replaced by an upload, and it is
+/// forgotten when the package is deleted. Also a layout with a problem can
+/// be switched. Changes the revision of the views in the status.
+///
+/// Role: administrator.
+#[utoipa::path(
+    put,
+    path = "/api/extensions/{id}/enabled",
+    tag = "extensions",
+    operation_id = "setExtensionEnabled",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("id" = String, Path, description = "The package's id")),
+    request_body = EnabledDto,
+    responses(
+        (status = OK, description = "Switched", body = EnabledDto),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`)"),
+        (status = NOT_FOUND, description = "No such package (`unknown_extension`)"),
+        (status = CONFLICT, description = "A package that cannot be switched: a theme, a \
+                                           certificate design, or one whose kind cannot be \
+                                           read (`extension_not_switchable`)"),
+        NeedsLogin,
+    )
+)]
+async fn set_enabled(
+    State(state): State<ExtensionState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    body: Result<Json<EnabledDto>, JsonRejection>,
+) -> ApiResult<Json<EnabledDto>> {
+    let body = body.map(|Json(body)| body);
+    admin(&state, &headers, move |state| {
+        let enabled = body?.enabled;
+        state
+            .extensions()
+            .set_enabled(&state.app.roster().db(), &id, enabled)
+            .map_err(refusal)?;
+        state.app.views_changed();
+        Ok(Json(EnabledDto { enabled }))
     })
     .await
 }
@@ -500,4 +564,4 @@ fn file_response(file: PackageFile) -> Response {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

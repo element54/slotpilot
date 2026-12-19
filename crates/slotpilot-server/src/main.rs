@@ -62,6 +62,7 @@ mod json_errors;
 mod keep_awake;
 mod lap_timing;
 mod latency;
+mod layout_api;
 mod live;
 mod logging;
 mod logs;
@@ -103,6 +104,7 @@ mod test_support;
 mod theme_api;
 mod token_api;
 mod ui;
+mod views_api;
 mod voice_api;
 mod voice_install;
 
@@ -135,6 +137,7 @@ use crate::diag_api::DiagState;
 use crate::display_address::DisplayAddressState;
 use crate::evening_api::EveningState;
 use crate::extension_api::ExtensionState;
+use crate::layout_api::LayoutState;
 use crate::logs::Logs;
 use crate::preset_api::PresetState;
 use crate::print_api::PrintState;
@@ -151,6 +154,7 @@ use crate::speech_prepare::Preparer;
 use crate::speech_settings_api::SpeechSettingsState;
 use crate::statistics_api::StatisticsState;
 use crate::theme_api::ThemeState;
+use crate::views_api::ViewsState;
 use crate::voice_api::VoiceState;
 use crate::voice_install::VoiceInstaller;
 
@@ -694,6 +698,11 @@ async fn serve(
             auth: auth.clone(),
             app: app.clone(),
         }))
+        .merge(layout_api::router(LayoutState {
+            auth: auth.clone(),
+            app: app.clone(),
+        }))
+        .merge(views_api::router(ViewsState { app: app.clone() }))
         .merge(controller_api::router(
             controller_api::ControllerState::new(
                 auth.clone(),
