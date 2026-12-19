@@ -69,6 +69,7 @@ pub mod layout_file;
 pub mod melodies;
 pub mod photo_image;
 pub mod photos;
+pub mod placeholders;
 pub mod plugin_file;
 pub mod presets;
 pub mod profile;

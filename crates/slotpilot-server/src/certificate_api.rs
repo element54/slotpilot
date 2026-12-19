@@ -40,8 +40,8 @@ use axum::middleware;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use slotpilot_store::certificate_file::{
-    Align, CertificateFile, Field, FieldContent, ImageFit, ImageSource, Page, Tenths, TextSource,
-    TextStyle, ValuesLayout,
+    Align, CertificateFile, Field, FieldContent, FieldFont, Fixed, ImageFit, ImageSource, Page,
+    Placement, Size, Tenths, TextSource, TextStyle, VAlign, ValuesLayout, ValuesStyle,
 };
 use slotpilot_store::extensions::CertificateEntry;
 use slotpilot_store::extensions::{CertificateChange, FileKind, MAX_IMAGE_BYTES, kind_of};
@@ -220,18 +220,42 @@ pub struct FontFileDto {
     pub style: Option<FontStyleDto>,
 }
 
-/// Where a field is, in mm from the page's top left corner, to a tenth.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+/// Where a field is, in mm from the page's top left corner, to a tenth:
+/// at `y`, or below an earlier field (`follows`), never both.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 #[schema(as = CertificateFieldFrame)]
 pub struct FrameDto {
+    /// A name other fields can follow this one by; missing for none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false, nullable = false)]
+    pub id: Option<String>,
     #[schema(value_type = f64)]
     pub x: Tenths,
-    #[schema(value_type = f64)]
-    pub y: Tenths,
+    /// Missing for a field that follows another.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<f64>, required = false, nullable = false)]
+    pub y: Option<Tenths>,
+    /// Missing for a field at its `y`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false, nullable = false)]
+    pub follows: Option<FollowsDto>,
     #[schema(value_type = f64)]
     pub width: Tenths,
     #[schema(value_type = f64)]
     pub height: Tenths,
+}
+
+/// A field below an earlier one: `field` (by its id; the field before it
+/// if missing) and `gap` mm; a field that shows nothing takes no room.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = CertificateFollows)]
+pub struct FollowsDto {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false, nullable = false)]
+    pub field: Option<String>,
+    /// In mm, to a tenth; below zero overlaps the field followed.
+    #[schema(value_type = f64)]
+    pub gap: Fixed<1>,
 }
 
 /// How a text field's text looks.
@@ -239,15 +263,31 @@ pub struct FrameDto {
 #[schema(as = CertificateTextStyle)]
 pub struct TextStyleDto {
     pub font: FieldFontDto,
-    /// In pt, to a tenth.
+    /// In pt, to a hundredth.
     #[schema(value_type = f64)]
-    pub size: Tenths,
-    /// In pt, to a tenth: how small the text may get before it is wrapped.
+    pub size: Size,
+    /// In pt, to a hundredth: how small the text may get when it does not
+    /// fit.
     #[schema(value_type = f64)]
-    pub min_size: Tenths,
+    pub min_size: Size,
+    /// In pt, to a hundredth: the size it is wrapped at when even
+    /// `min_size` does not fit on a line.
+    #[schema(value_type = f64)]
+    pub wrap_size: Size,
     /// In hex.
     pub color: String,
     pub align: AlignDto,
+    pub valign: VAlignDto,
+    /// As a share of the size, to a hundredth.
+    #[schema(value_type = f64)]
+    pub line_height: Fixed<2>,
+    /// In em, to a thousandth, added after each letter.
+    #[schema(value_type = f64)]
+    pub letter_spacing: Fixed<3>,
+    /// A centred text's letter spacing balanced: as much room before its
+    /// first letter as after its last.
+    pub balance_spacing: bool,
+    pub uppercase: bool,
 }
 
 /// A text field's font: a bundled or generic family or one of the
@@ -260,7 +300,7 @@ pub struct FieldFontDto {
     pub style: FontStyleDto,
 }
 
-/// How a text sits in its field across; down, it is always in the middle.
+/// How a text or an image sits in its field across.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[schema(as = CertificateAlign)]
 #[serde(rename_all = "snake_case")]
@@ -268,6 +308,16 @@ pub enum AlignDto {
     Left,
     Center,
     Right,
+}
+
+/// How a text or an image sits in its field down.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = CertificateVAlign)]
+#[serde(rename_all = "snake_case")]
+pub enum VAlignDto {
+    Top,
+    Middle,
+    Bottom,
 }
 
 /// How an image fills its field: all of it as large as fits (`contain`),
@@ -280,23 +330,101 @@ pub enum ImageFitDto {
     Cover,
 }
 
+/// How an image field's image sits in it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = CertificateImageStyle)]
+pub struct ImageStyleDto {
+    pub fit: ImageFitDto,
+    pub align: AlignDto,
+    pub valign: VAlignDto,
+}
+
 /// How the values block lays out its values: side by side, each value
-/// over its label (`row`), or a line each, "label: value" (`column`).
+/// over its label (`row`), a line each, "label: value" (`column`), or a
+/// line each, the label left and the value right (`table`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[schema(as = CertificateValuesLayout)]
 #[serde(rename_all = "snake_case")]
 pub enum ValuesLayoutDto {
     Row,
     Column,
+    Table,
+}
+
+/// The suffix of the place ("st" of "1st").
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = CertificatePlaceSuffix)]
+pub struct PlaceSuffixDto {
+    /// Its size as a share of the number's, to a hundredth.
+    #[schema(value_type = f64)]
+    pub scale: Fixed<2>,
+    /// In hex.
+    pub color: String,
+    /// The room before it, in em of the suffix, to a thousandth.
+    #[schema(value_type = f64)]
+    pub gap: Fixed<3>,
+}
+
+/// The word "Place" after the place's number, on its line.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = CertificatePlaceWord)]
+pub struct PlaceWordDto {
+    /// In pt, to a hundredth.
+    #[schema(value_type = f64)]
+    pub size: Size,
+    /// In hex.
+    pub color: String,
+    /// The room before it, in mm, to a tenth.
+    #[schema(value_type = f64)]
+    pub gap: Tenths,
+    /// In em, to a thousandth.
+    #[schema(value_type = f64)]
+    pub letter_spacing: Fixed<3>,
+}
+
+/// How the values block looks besides its text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = CertificateValuesStyle)]
+pub struct ValuesStyleDto {
+    pub layout: ValuesLayoutDto,
+    /// In pt, to a hundredth.
+    #[schema(value_type = f64)]
+    pub label_size: Size,
+    /// In hex.
+    pub label_color: String,
+    pub label_font: FieldFontDto,
+    /// In em, to a thousandth.
+    #[schema(value_type = f64)]
+    pub label_letter_spacing: Fixed<3>,
+    pub label_uppercase: bool,
+    /// The room between a value and its label in a row, in mm.
+    #[schema(value_type = f64)]
+    pub label_gap: Tenths,
+    /// The colour of the lines above and below the block and between its
+    /// values, in hex.
+    pub rule_color: String,
+    /// The lines above and below the block, in mm; 0 for none.
+    #[schema(value_type = f64)]
+    pub rule_width: Fixed<2>,
+    /// The lines between the values, in mm; 0 for none.
+    #[schema(value_type = f64)]
+    pub divider_width: Fixed<2>,
+    /// The room inside the lines (`row`) or above and below each value
+    /// (`table`), in mm.
+    #[schema(value_type = f64)]
+    pub padding: Tenths,
 }
 
 /// A field placed on the page, told apart by `kind`: a text (`text`, a
-/// free text, and what the certificate says) or an image.
+/// free text with placeholders, and what the certificate says), an image,
+/// a line or a box.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 #[schema(as = CertificateField)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum FieldDto {
-    /// A text of the design's own, line breaks kept.
+    /// A text of the design's own, line breaks kept, with placeholders in
+    /// braces (`{name}`, `{t:title}`); a line whose placeholders are all
+    /// empty is left out.
     Text {
         text: String,
         #[serde(flatten)]
@@ -310,6 +438,13 @@ pub enum FieldDto {
         frame: FrameDto,
         #[serde(flatten)]
         style: TextStyleDto,
+        /// Two digits at 70 % of the size, three or more at 50 %.
+        scale_by_digits: bool,
+        suffix: PlaceSuffixDto,
+        /// Missing for none.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[schema(required = false, nullable = false)]
+        word: Option<PlaceWordDto>,
     },
     /// The driver's or the team's name.
     Name {
@@ -356,14 +491,19 @@ pub enum FieldDto {
         #[serde(flatten)]
         style: TextStyleDto,
     },
-    /// A line at the top of the field, the signature's caption under it.
+    /// A line at the top of the field, the caption `text` under it.
     Signature {
+        /// With placeholders, as of `text`.
+        text: String,
         #[serde(flatten)]
         frame: FrameDto,
         #[serde(flatten)]
         style: TextStyleDto,
         /// The line's colour, in hex.
         line_color: String,
+        /// In mm, to a hundredth.
+        #[schema(value_type = f64)]
+        line_width: Fixed<2>,
     },
     /// The values of the run the built-in designs show, each with its
     /// label.
@@ -372,28 +512,27 @@ pub enum FieldDto {
         frame: FrameDto,
         #[serde(flatten)]
         style: TextStyleDto,
-        layout: ValuesLayoutDto,
-        /// In pt, to a tenth.
-        #[schema(value_type = f64)]
-        label_size: Tenths,
-        /// In hex.
-        label_color: String,
+        #[serde(flatten)]
+        values: ValuesStyleDto,
     },
     /// The design's logo, else the logo for printouts, else the track's.
     Logo {
         #[serde(flatten)]
         frame: FrameDto,
-        fit: ImageFitDto,
+        #[serde(flatten)]
+        image: ImageStyleDto,
     },
     DriverPhoto {
         #[serde(flatten)]
         frame: FrameDto,
-        fit: ImageFitDto,
+        #[serde(flatten)]
+        image: ImageStyleDto,
     },
     CarImage {
         #[serde(flatten)]
         frame: FrameDto,
-        fit: ImageFitDto,
+        #[serde(flatten)]
+        image: ImageStyleDto,
     },
     /// An image of the package.
     Image {
@@ -401,7 +540,25 @@ pub enum FieldDto {
         file: String,
         #[serde(flatten)]
         frame: FrameDto,
-        fit: ImageFitDto,
+        #[serde(flatten)]
+        image: ImageStyleDto,
+    },
+    /// A line along the top of the field.
+    Line {
+        #[serde(flatten)]
+        frame: FrameDto,
+        /// In hex.
+        color: String,
+        /// In mm, to a hundredth.
+        #[schema(value_type = f64)]
+        thickness: Fixed<2>,
+    },
+    /// The field filled with a colour.
+    Box {
+        #[serde(flatten)]
+        frame: FrameDto,
+        /// In hex.
+        color: String,
     },
 }
 
@@ -412,28 +569,82 @@ fn font_style(style: FontStyle) -> FontStyleDto {
     }
 }
 
+fn font_dto(font: &FieldFont) -> FieldFontDto {
+    FieldFontDto {
+        family: font.family.clone(),
+        weight: font.weight,
+        style: font_style(font.style),
+    }
+}
+
+fn align_dto(align: Align) -> AlignDto {
+    match align {
+        Align::Left => AlignDto::Left,
+        Align::Center => AlignDto::Center,
+        Align::Right => AlignDto::Right,
+    }
+}
+
+fn valign_dto(valign: VAlign) -> VAlignDto {
+    match valign {
+        VAlign::Top => VAlignDto::Top,
+        VAlign::Middle => VAlignDto::Middle,
+        VAlign::Bottom => VAlignDto::Bottom,
+    }
+}
+
 fn style_dto(style: &TextStyle) -> TextStyleDto {
     TextStyleDto {
-        font: FieldFontDto {
-            family: style.font.family.clone(),
-            weight: style.font.weight,
-            style: font_style(style.font.style),
-        },
+        font: font_dto(&style.font),
         size: style.size,
         min_size: style.min_size,
+        wrap_size: style.wrap_size,
         color: style.color.clone(),
-        align: match style.align {
-            Align::Left => AlignDto::Left,
-            Align::Center => AlignDto::Center,
-            Align::Right => AlignDto::Right,
+        align: align_dto(style.align),
+        valign: valign_dto(style.valign),
+        line_height: style.line_height,
+        letter_spacing: style.letter_spacing,
+        balance_spacing: style.balance_spacing,
+        uppercase: style.uppercase,
+    }
+}
+
+fn values_dto(values: &ValuesStyle) -> ValuesStyleDto {
+    ValuesStyleDto {
+        layout: match values.layout {
+            ValuesLayout::Row => ValuesLayoutDto::Row,
+            ValuesLayout::Column => ValuesLayoutDto::Column,
+            ValuesLayout::Table => ValuesLayoutDto::Table,
         },
+        label_size: values.label_size,
+        label_color: values.label_color.clone(),
+        label_font: font_dto(&values.label_font),
+        label_letter_spacing: values.label_letter_spacing,
+        label_uppercase: values.label_uppercase,
+        label_gap: values.label_gap,
+        rule_color: values.rule_color.clone(),
+        rule_width: values.rule_width,
+        divider_width: values.divider_width,
+        padding: values.padding,
     }
 }
 
 fn field_dto(field: &Field) -> FieldDto {
+    let (y, follows) = match &field.y {
+        Placement::At(y) => (Some(*y), None),
+        Placement::Follows(follows) => (
+            None,
+            Some(FollowsDto {
+                field: follows.field.clone(),
+                gap: follows.gap,
+            }),
+        ),
+    };
     let frame = FrameDto {
+        id: field.id.clone(),
         x: field.x,
-        y: field.y,
+        y,
+        follows,
         width: field.width,
         height: field.height,
     };
@@ -446,7 +657,22 @@ fn field_dto(field: &Field) -> FieldDto {
                     frame,
                     style,
                 },
-                TextSource::Place => FieldDto::Place { frame, style },
+                TextSource::Place(place) => FieldDto::Place {
+                    frame,
+                    style,
+                    scale_by_digits: place.scale_by_digits,
+                    suffix: PlaceSuffixDto {
+                        scale: place.suffix.scale,
+                        color: place.suffix.color.clone(),
+                        gap: place.suffix.gap,
+                    },
+                    word: place.word.as_ref().map(|word| PlaceWordDto {
+                        size: word.size,
+                        color: word.color.clone(),
+                        gap: word.gap,
+                        letter_spacing: word.letter_spacing,
+                    }),
+                },
                 TextSource::Name => FieldDto::Name { frame, style },
                 TextSource::Drivers => FieldDto::Drivers { frame, style },
                 TextSource::Car => FieldDto::Car { frame, style },
@@ -454,43 +680,58 @@ fn field_dto(field: &Field) -> FieldDto {
                 TextSource::Event => FieldDto::Event { frame, style },
                 TextSource::Location => FieldDto::Location { frame, style },
                 TextSource::Date => FieldDto::Date { frame, style },
-                TextSource::Signature { line_color } => FieldDto::Signature {
+                TextSource::Signature {
+                    text,
+                    line_color,
+                    line_width,
+                } => FieldDto::Signature {
+                    text: text.clone(),
                     frame,
                     style,
                     line_color: line_color.clone(),
+                    line_width: *line_width,
                 },
-                TextSource::Values {
-                    layout,
-                    label_size,
-                    label_color,
-                } => FieldDto::Values {
+                TextSource::Values(values) => FieldDto::Values {
                     frame,
                     style,
-                    layout: match layout {
-                        ValuesLayout::Row => ValuesLayoutDto::Row,
-                        ValuesLayout::Column => ValuesLayoutDto::Column,
-                    },
-                    label_size: *label_size,
-                    label_color: label_color.clone(),
+                    values: values_dto(values),
                 },
             }
         }
-        FieldContent::Image { source, fit } => {
-            let fit = match fit {
-                ImageFit::Contain => ImageFitDto::Contain,
-                ImageFit::Cover => ImageFitDto::Cover,
+        FieldContent::Image {
+            source,
+            fit,
+            align,
+            valign,
+        } => {
+            let image = ImageStyleDto {
+                fit: match fit {
+                    ImageFit::Contain => ImageFitDto::Contain,
+                    ImageFit::Cover => ImageFitDto::Cover,
+                },
+                align: align_dto(*align),
+                valign: valign_dto(*valign),
             };
             match source {
-                ImageSource::Logo => FieldDto::Logo { frame, fit },
-                ImageSource::DriverPhoto => FieldDto::DriverPhoto { frame, fit },
-                ImageSource::CarImage => FieldDto::CarImage { frame, fit },
+                ImageSource::Logo => FieldDto::Logo { frame, image },
+                ImageSource::DriverPhoto => FieldDto::DriverPhoto { frame, image },
+                ImageSource::CarImage => FieldDto::CarImage { frame, image },
                 ImageSource::Image(file) => FieldDto::Image {
                     file: file.clone(),
                     frame,
-                    fit,
+                    image,
                 },
             }
         }
+        FieldContent::Line { color, thickness } => FieldDto::Line {
+            frame,
+            color: color.clone(),
+            thickness: *thickness,
+        },
+        FieldContent::Box { color } => FieldDto::Box {
+            frame,
+            color: color.clone(),
+        },
     }
 }
 

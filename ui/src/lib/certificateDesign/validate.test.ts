@@ -36,9 +36,11 @@ const refused: Record<string, [Reason, string]> = {
   'invalid-certificate-color': ['bad_color', `${inManifest}[0].color`],
   'invalid-certificate-family': ['bad_family', `${inManifest}[0].font.family`],
   'invalid-certificate-field-kind': ['bad_value', `${inManifest}[0].kind`],
+  'invalid-certificate-follows': ['bad_value', `${inManifest}[1].follows.field`],
   'invalid-certificate-min-size': ['bad_value', `${inManifest}[0].min_size`],
   'invalid-certificate-no-text': ['bad_value', `${inManifest}[0].text`],
   'invalid-certificate-outside': ['bad_value', `${inManifest}[0].x`],
+  'invalid-certificate-placeholder': ['unknown_placeholder', `${inManifest}[0].text`],
   'invalid-certificate-too-many-fields': ['bad_value', inManifest],
   'invalid-certificate-unknown-family': ['unknown_family', `${inManifest}[0].font.family`],
   'invalid-certificate-unknown-value': ['unknown_value', `${inManifest}[0].rotate`],
@@ -177,7 +179,7 @@ describe('a certificate design', () => {
     [set('/page', 'portrait'), 'bad_value', `${at}[0].width`],
     [without('/fields/1/size'), 'bad_value', `${at}[1].size`],
     [set('/fields/1/size', 3.9), 'bad_value', `${at}[1].size`],
-    [set('/fields/1/size', 200.1), 'bad_value', `${at}[1].size`],
+    [set('/fields/1/size', 400.1), 'bad_value', `${at}[1].size`],
     [set('/fields/1/min_size', 12.1), 'bad_value', `${at}[1].min_size`],
     [set('/fields/1/min_size', 3), 'bad_value', `${at}[1].min_size`],
     [set('/fields/1/color', '#12345'), 'bad_color', `${at}[1].color`],
@@ -208,6 +210,37 @@ describe('a certificate design', () => {
     [set('/fields/8/label_size', 2), 'bad_value', `${at}[8].label_size`],
     [set('/fields/8/label_color', 'grey'), 'bad_color', `${at}[8].label_color`],
     [set('/fields/14/line_color', 'black'), 'bad_color', `${at}[14].line_color`],
+    [set('/fields/14/line_width', 5.01), 'bad_value', `${at}[14].line_width`],
+    [set('/fields/14/text', '{sig}'), 'unknown_placeholder', `${at}[14].text`],
+    [set('/fields/0/text', '{t:titel}'), 'unknown_placeholder', `${at}[0].text`],
+    [set('/fields/1/size', 12.345), 'bad_value', `${at}[1].size`],
+    [set('/fields/1/wrap_size', 12.1), 'bad_value', `${at}[1].wrap_size`],
+    [set('/fields/1/wrap_size', 5), 'bad_value', `${at}[1].wrap_size`],
+    [set('/fields/1/valign', 'baseline'), 'bad_value', `${at}[1].valign`],
+    [set('/fields/1/line_height', 3.01), 'bad_value', `${at}[1].line_height`],
+    [set('/fields/1/letter_spacing', 0.0005), 'bad_value', `${at}[1].letter_spacing`],
+    [set('/fields/1/balance_spacing', 1), 'bad_value', `${at}[1].balance_spacing`],
+    [set('/fields/1/uppercase', 'yes'), 'bad_value', `${at}[1].uppercase`],
+    [set('/fields/1/scale_by_digits', true), 'unknown_value', `${at}[1].scale_by_digits`],
+    [set('/fields/3/suffix', { scale: 0.05 }), 'bad_value', `${at}[3].suffix.scale`],
+    [set('/fields/3/word', { size: 10, bold: true }), 'unknown_value', `${at}[3].word.bold`],
+    [set('/fields/8/rule_width', -1), 'bad_value', `${at}[8].rule_width`],
+    [
+      set('/fields/8/label_font', { family: 'Arial' }),
+      'unknown_family',
+      `${at}[8].label_font.family`,
+    ],
+    [set('/fields/2/valign', 'center'), 'bad_value', `${at}[2].valign`],
+    [set('/fields/15/thickness', 0), 'bad_value', `${at}[15].thickness`],
+    [set('/fields/16/size', 10), 'unknown_value', `${at}[16].size`],
+    [set('/fields/16/color', 'gold'), 'bad_color', `${at}[16].color`],
+    [set('/fields/18/follows', { field: 'nobody' }), 'bad_value', `${at}[18].follows.field`],
+    [set('/fields/18/follows/gap', 0.25), 'bad_value', `${at}[18].follows.gap`],
+    [set('/fields/18/follows/after', 1), 'unknown_value', `${at}[18].follows.after`],
+    [set('/fields/18/y', 190), 'bad_value', `${at}[18].y`],
+    [set('/fields/17/id', 'Crew'), 'bad_id', `${at}[17].id`],
+    [set('/fields/18/follows/gap', 200), 'bad_value', `${at}[18].follows.gap`],
+    [set('/fields/17/follows', { gap: 2 }), 'bad_value', `${at}[17].y`],
   ];
 
   it('is refused first for each rule with the reason and field the service gives', () => {
@@ -240,8 +273,14 @@ describe('a certificate design', () => {
       set('/fields/1/x', 0),
       set('/fields/1/y', 202),
       set('/fields/1/size', 4),
-      set('/fields/1/size', 200),
+      set('/fields/1/size', 400),
       set('/fields/1/size', 12.5),
+      set('/fields/1/size', 268.93),
+      set('/fields/1/letter_spacing', -0.06),
+      set('/fields/1/line_height', 0.73),
+      set('/fields/8/layout', 'table'),
+      set('/fields/18/follows/gap', -2.5),
+      set('/fields/18/follows', {}),
       set('/fields/1/min_size', 12),
       set('/fields/1/x', 20.1),
       set('/fields/0/text', `${'x'.repeat(MAX_TEXT_CHARS - 2)}\nä`),
@@ -277,24 +316,36 @@ describe('the rules of a design', () => {
   });
 
   it('know the kinds of fields and the keys of each', () => {
-    expect(fieldKinds).toHaveLength(15);
+    expect(fieldKinds).toHaveLength(17);
     expect(fieldKinds.filter(isTextKind)).toHaveLength(11);
     expect(fieldKeys('text')).toEqual([
       'kind',
+      'id',
       'x',
       'y',
+      'follows',
       'width',
       'height',
       'text',
       'font',
       'size',
       'min_size',
+      'wrap_size',
       'color',
       'align',
+      'valign',
+      'line_height',
+      'letter_spacing',
+      'balance_spacing',
+      'uppercase',
     ]);
-    expect(fieldKeys('image')).toEqual(['kind', 'x', 'y', 'width', 'height', 'file', 'fit']);
-    expect(fieldKeys('values').slice(-3)).toEqual(['layout', 'label_size', 'label_color']);
-    expect(fieldKeys('signature').at(-1)).toBe('line_color');
+    expect(fieldKeys('image').slice(7)).toEqual(['file', 'fit', 'align', 'valign']);
+    expect(fieldKeys('values').slice(-11, -8)).toEqual(['layout', 'label_size', 'label_color']);
+    expect(fieldKeys('signature').slice(-2)).toEqual(['line_color', 'line_width']);
+    expect(fieldKeys('signature')).toContain('text');
+    expect(fieldKeys('place').slice(-3)).toEqual(['scale_by_digits', 'suffix', 'word']);
+    expect(fieldKeys('line').slice(7)).toEqual(['color', 'thickness']);
+    expect(fieldKeys('box').slice(7)).toEqual(['color']);
   });
 
   it('take half the size, to a tenth below and at least 4 pt, as the smallest size', () => {

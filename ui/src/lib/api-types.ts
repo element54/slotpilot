@@ -5457,7 +5457,7 @@ export interface components {
       speakers: number;
     };
     /**
-     * @description How a text sits in its field across; down, it is always in the middle.
+     * @description How a text or an image sits in its field across.
      * @enum {string}
      */
     CertificateAlign: 'left' | 'center' | 'right';
@@ -5529,7 +5529,8 @@ export interface components {
     };
     /**
      * @description A field placed on the page, told apart by `kind`: a text (`text`, a
-     *     free text, and what the certificate says) or an image.
+     *     free text with placeholders, and what the certificate says), an image,
+     *     a line or a box.
      */
     CertificateField:
       | (components['schemas']['CertificateFieldFrame'] &
@@ -5541,6 +5542,12 @@ export interface components {
           })
       | (components['schemas']['CertificateFieldFrame'] &
           components['schemas']['CertificateTextStyle'] & {
+            /** @description Two digits at 70 % of the size, three or more at 50 %. */
+            scale_by_digits: boolean;
+            suffix: components['schemas']['CertificatePlaceSuffix'];
+            /** @description Missing for none. */
+            word?: components['schemas']['CertificatePlaceWord'];
+          } & {
             /** @enum {string} */
             kind: 'place';
           })
@@ -5583,49 +5590,64 @@ export interface components {
           components['schemas']['CertificateTextStyle'] & {
             /** @description The line's colour, in hex. */
             line_color: string;
+            /**
+             * Format: double
+             * @description In mm, to a hundredth.
+             */
+            line_width: number;
+            /** @description With placeholders, as of `text`. */
+            text: string;
           } & {
             /** @enum {string} */
             kind: 'signature';
           })
       | (components['schemas']['CertificateFieldFrame'] &
-          components['schemas']['CertificateTextStyle'] & {
-            /** @description In hex. */
-            label_color: string;
-            /**
-             * Format: double
-             * @description In pt, to a tenth.
-             */
-            label_size: number;
-            layout: components['schemas']['CertificateValuesLayout'];
-          } & {
+          components['schemas']['CertificateTextStyle'] &
+          components['schemas']['CertificateValuesStyle'] & {
             /** @enum {string} */
             kind: 'values';
           })
+      | (components['schemas']['CertificateFieldFrame'] &
+          components['schemas']['CertificateImageStyle'] & {
+            /** @enum {string} */
+            kind: 'logo';
+          })
+      | (components['schemas']['CertificateFieldFrame'] &
+          components['schemas']['CertificateImageStyle'] & {
+            /** @enum {string} */
+            kind: 'driver_photo';
+          })
+      | (components['schemas']['CertificateFieldFrame'] &
+          components['schemas']['CertificateImageStyle'] & {
+            /** @enum {string} */
+            kind: 'car_image';
+          })
+      | (components['schemas']['CertificateFieldFrame'] &
+          components['schemas']['CertificateImageStyle'] & {
+            /** @description The path in the package. */
+            file: string;
+          } & {
+            /** @enum {string} */
+            kind: 'image';
+          })
       | (components['schemas']['CertificateFieldFrame'] & {
-          fit: components['schemas']['CertificateImageFit'];
+          /** @description In hex. */
+          color: string;
+          /**
+           * Format: double
+           * @description In mm, to a hundredth.
+           */
+          thickness: number;
         } & {
           /** @enum {string} */
-          kind: 'logo';
+          kind: 'line';
         })
       | (components['schemas']['CertificateFieldFrame'] & {
-          fit: components['schemas']['CertificateImageFit'];
+          /** @description In hex. */
+          color: string;
         } & {
           /** @enum {string} */
-          kind: 'driver_photo';
-        })
-      | (components['schemas']['CertificateFieldFrame'] & {
-          fit: components['schemas']['CertificateImageFit'];
-        } & {
-          /** @enum {string} */
-          kind: 'car_image';
-        })
-      | (components['schemas']['CertificateFieldFrame'] & {
-          /** @description The path in the package. */
-          file: string;
-          fit: components['schemas']['CertificateImageFit'];
-        } & {
-          /** @enum {string} */
-          kind: 'image';
+          kind: 'box';
         });
     /**
      * @description A text field's font: a bundled or generic family or one of the
@@ -5637,16 +5659,38 @@ export interface components {
       /** Format: int32 */
       weight: number;
     };
-    /** @description Where a field is, in mm from the page's top left corner, to a tenth. */
+    /**
+     * @description Where a field is, in mm from the page's top left corner, to a tenth:
+     *     at `y`, or below an earlier field (`follows`), never both.
+     */
     CertificateFieldFrame: {
+      /** @description Missing for a field at its `y`. */
+      follows?: components['schemas']['CertificateFollows'];
       /** Format: double */
       height: number;
+      /** @description A name other fields can follow this one by; missing for none. */
+      id?: string;
       /** Format: double */
       width: number;
       /** Format: double */
       x: number;
-      /** Format: double */
-      y: number;
+      /**
+       * Format: double
+       * @description Missing for a field that follows another.
+       */
+      y?: number;
+    };
+    /**
+     * @description A field below an earlier one: `field` (by its id; the field before it
+     *     if missing) and `gap` mm; a field that shows nothing takes no room.
+     */
+    CertificateFollows: {
+      field?: string;
+      /**
+       * Format: double
+       * @description In mm, to a tenth; below zero overlaps the field followed.
+       */
+      gap: number;
     };
     /** @description A font family of a certificate design's own. */
     CertificateFont: {
@@ -5671,6 +5715,12 @@ export interface components {
      * @enum {string}
      */
     CertificateImageFit: 'contain' | 'cover';
+    /** @description How an image field's image sits in it. */
+    CertificateImageStyle: {
+      align: components['schemas']['CertificateAlign'];
+      fit: components['schemas']['CertificateImageFit'];
+      valign: components['schemas']['CertificateVAlign'];
+    };
     /**
      * @description What a certificate design shows, as the manifest's `certificate` holds
      *     it, with every default filled in; files are paths in the package (their
@@ -5698,6 +5748,41 @@ export interface components {
      * @enum {string}
      */
     CertificatePage: 'portrait' | 'landscape';
+    /** @description The suffix of the place ("st" of "1st"). */
+    CertificatePlaceSuffix: {
+      /** @description In hex. */
+      color: string;
+      /**
+       * Format: double
+       * @description The room before it, in em of the suffix, to a thousandth.
+       */
+      gap: number;
+      /**
+       * Format: double
+       * @description Its size as a share of the number's, to a hundredth.
+       */
+      scale: number;
+    };
+    /** @description The word "Place" after the place's number, on its line. */
+    CertificatePlaceWord: {
+      /** @description In hex. */
+      color: string;
+      /**
+       * Format: double
+       * @description The room before it, in mm, to a tenth.
+       */
+      gap: number;
+      /**
+       * Format: double
+       * @description In em, to a thousandth.
+       */
+      letter_spacing: number;
+      /**
+       * Format: double
+       * @description In pt, to a hundredth.
+       */
+      size: number;
+    };
     /** @description How certificates are printed. */
     CertificateSettings: {
       /**
@@ -5711,19 +5796,43 @@ export interface components {
     /** @description How a text field's text looks. */
     CertificateTextStyle: {
       align: components['schemas']['CertificateAlign'];
+      /**
+       * @description A centred text's letter spacing balanced: as much room before its
+       *     first letter as after its last.
+       */
+      balance_spacing: boolean;
       /** @description In hex. */
       color: string;
       font: components['schemas']['CertificateFieldFont'];
       /**
        * Format: double
-       * @description In pt, to a tenth: how small the text may get before it is wrapped.
+       * @description In em, to a thousandth, added after each letter.
+       */
+      letter_spacing: number;
+      /**
+       * Format: double
+       * @description As a share of the size, to a hundredth.
+       */
+      line_height: number;
+      /**
+       * Format: double
+       * @description In pt, to a hundredth: how small the text may get when it does not
+       *     fit.
        */
       min_size: number;
       /**
        * Format: double
-       * @description In pt, to a tenth.
+       * @description In pt, to a hundredth.
        */
       size: number;
+      uppercase: boolean;
+      valign: components['schemas']['CertificateVAlign'];
+      /**
+       * Format: double
+       * @description In pt, to a hundredth: the size it is wrapped at when even
+       *     `min_size` does not fit on a line.
+       */
+      wrap_size: number;
     };
     /** @description The texts on the certificates of a result, as race control set them. */
     CertificateTexts: {
@@ -5737,11 +5846,61 @@ export interface components {
       signature: string;
     };
     /**
-     * @description How the values block lays out its values: side by side, each value
-     *     over its label (`row`), or a line each, "label: value" (`column`).
+     * @description How a text or an image sits in its field down.
      * @enum {string}
      */
-    CertificateValuesLayout: 'row' | 'column';
+    CertificateVAlign: 'top' | 'middle' | 'bottom';
+    /**
+     * @description How the values block lays out its values: side by side, each value
+     *     over its label (`row`), a line each, "label: value" (`column`), or a
+     *     line each, the label left and the value right (`table`).
+     * @enum {string}
+     */
+    CertificateValuesLayout: 'row' | 'column' | 'table';
+    /** @description How the values block looks besides its text. */
+    CertificateValuesStyle: {
+      /**
+       * Format: double
+       * @description The lines between the values, in mm; 0 for none.
+       */
+      divider_width: number;
+      /** @description In hex. */
+      label_color: string;
+      label_font: components['schemas']['CertificateFieldFont'];
+      /**
+       * Format: double
+       * @description The room between a value and its label in a row, in mm.
+       */
+      label_gap: number;
+      /**
+       * Format: double
+       * @description In em, to a thousandth.
+       */
+      label_letter_spacing: number;
+      /**
+       * Format: double
+       * @description In pt, to a hundredth.
+       */
+      label_size: number;
+      label_uppercase: boolean;
+      layout: components['schemas']['CertificateValuesLayout'];
+      /**
+       * Format: double
+       * @description The room inside the lines (`row`) or above and below each value
+       *     (`table`), in mm.
+       */
+      padding: number;
+      /**
+       * @description The colour of the lines above and below the block and between its
+       *     values, in hex.
+       */
+      rule_color: string;
+      /**
+       * Format: double
+       * @description The lines above and below the block, in mm; 0 for none.
+       */
+      rule_width: number;
+    };
     /**
      * @description A rule of driver changes in the race profile.
      * @enum {string}
@@ -7358,6 +7517,7 @@ export interface components {
         | 'bad_family'
         | 'unknown_family'
         | 'bad_value'
+        | 'unknown_placeholder'
         | 'missing_file'
         | 'wrong_file_kind'
         | 'unreadable';

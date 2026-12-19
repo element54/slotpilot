@@ -37,7 +37,7 @@
     origin?: string;
     /** A field moved or resized, while it is dragged and per arrow key:
      * its new frame in mm. */
-    onframe?: (index: number, frame: Frame) => void;
+    onframe?: (index: number, frame: Frame, top: number) => void;
     /** Delete pressed on a field. */
     onremove?: (index: number) => void;
     /** The fields whose text runs out of them, whenever that changes. */
@@ -71,7 +71,13 @@
 
   const page = $derived(design.design.page);
   const size = $derived(pageSize(page));
-  const fields = $derived(design.design.fields);
+  /** Where each field starts down the page as drawn, in mm. */
+  let tops = $state<number[]>([]);
+  /** The fields where they are drawn: a field following another at the
+   * place it follows to. */
+  const fields = $derived(
+    design.design.fields.map((field, index) => ({ ...field, y: tops[index] ?? field.y ?? 0 })),
+  );
   /** Pixels on the screen per mm. */
   const scale = $derived(Math.max(0, width - 2 * MARGIN) / size.width);
   const over = $derived(overflowing.filter((index) => index < fields.length));
@@ -115,7 +121,7 @@
 
   function change(index: number, frame: Frame) {
     if (drag !== null) drag.last = frame;
-    onframe?.(index, frame);
+    onframe?.(index, frame, fields[index]?.y ?? frame.y);
   }
 
   function pointerdown(event: PointerEvent) {
@@ -172,7 +178,7 @@
     if (drag === null) return;
     const { index, start, last } = drag;
     drag = null;
-    if (!same(start, last)) onframe?.(index, start);
+    if (!same(start, last)) onframe?.(index, start, fields[index]?.y ?? start.y);
   }
 
   async function keydown(event: KeyboardEvent, index: number) {
@@ -196,7 +202,7 @@
     if (frame === null) return;
     event.preventDefault();
     selected = index;
-    if (!same(frame, frameOf(fields[index]))) onframe?.(index, frame);
+    if (!same(frame, frameOf(fields[index]))) onframe?.(index, frame, fields[index].y);
   }
 
   function overflow(index: number, runsOut: boolean) {
@@ -224,7 +230,13 @@
         aria-hidden="true"
       >
         <div class="scaled" style="transform: scale({scale / CSS_PX_PER_MM});">
-          <OwnDesign {design} {origin} {...data} onoverflow={overflow} />
+          <OwnDesign
+            {design}
+            {origin}
+            {...data}
+            onoverflow={overflow}
+            onlayout={(next) => (tops = next)}
+          />
         </div>
       </div>
       <div

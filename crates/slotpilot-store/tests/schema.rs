@@ -3079,8 +3079,10 @@ const PLUGIN_EXAMPLE: &str = include_str!("../../../schemas/examples/extension.v
 
 /// The examples the schema takes and only the parser refuses, because
 /// they compare values with each other.
-const PARSER_ONLY: [&str; 4] = [
+const PARSER_ONLY: [&str; 6] = [
+    "extension.v1.invalid-certificate-follows.json",
     "extension.v1.invalid-certificate-min-size.json",
+    "extension.v1.invalid-certificate-placeholder.json",
     "extension.v1.invalid-certificate-unknown-family.json",
     "extension.v1.invalid-layout-fit-row.json",
     "extension.v1.invalid-layout-outside.json",
@@ -3157,6 +3159,11 @@ fn each_invalid_certificate_example_is_refused_for_its_rule() {
             format!("{at}[0].kind"),
         ),
         (
+            "follows",
+            ExtensionReason::BadValue,
+            format!("{at}[1].follows.field"),
+        ),
+        (
             "min-size",
             ExtensionReason::BadValue,
             format!("{at}[0].min_size"),
@@ -3167,6 +3174,11 @@ fn each_invalid_certificate_example_is_refused_for_its_rule() {
             format!("{at}[0].text"),
         ),
         ("outside", ExtensionReason::BadValue, format!("{at}[0].x")),
+        (
+            "placeholder",
+            ExtensionReason::UnknownPlaceholder,
+            format!("{at}[0].text"),
+        ),
         ("too-many-fields", ExtensionReason::BadValue, at.to_owned()),
         (
             "unknown-family",
@@ -3629,8 +3641,131 @@ fn schema_and_parser_agree_on_certificate_designs() {
         (set(&full, &format!("{fields}/1/size"), json!(200)), true),
         (set(&full, &format!("{fields}/1/size"), json!(12.5)), true),
         (set(&full, &format!("{fields}/1/size"), json!(3.9)), false),
-        (set(&full, &format!("{fields}/1/size"), json!(200.1)), false),
-        (set(&full, &format!("{fields}/1/size"), json!(12.25)), false),
+        (set(&full, &format!("{fields}/1/size"), json!(400)), true),
+        (set(&full, &format!("{fields}/1/size"), json!(400.1)), false),
+        (set(&full, &format!("{fields}/1/size"), json!(12.25)), true),
+        (
+            set(&full, &format!("{fields}/1/size"), json!(12.345)),
+            false,
+        ),
+        (
+            set(&full, &format!("{fields}/1/letter_spacing"), json!(-0.06)),
+            true,
+        ),
+        (
+            set(&full, &format!("{fields}/1/letter_spacing"), json!(2.5)),
+            false,
+        ),
+        (
+            set(&full, &format!("{fields}/1/line_height"), json!(0.73)),
+            true,
+        ),
+        (
+            set(&full, &format!("{fields}/1/line_height"), json!(0.4)),
+            false,
+        ),
+        (
+            set(&full, &format!("{fields}/1/uppercase"), json!(true)),
+            true,
+        ),
+        (
+            set(&full, &format!("{fields}/1/uppercase"), json!(1)),
+            false,
+        ),
+        (
+            set(&full, &format!("{fields}/1/valign"), json!("bottom")),
+            true,
+        ),
+        (
+            set(&full, &format!("{fields}/1/valign"), json!("center")),
+            false,
+        ),
+        (set(&full, &format!("{fields}/1/wrap_size"), json!(8)), true),
+        (set(&full, &format!("{fields}/1/suffix"), json!({})), false),
+        (
+            set(
+                &full,
+                &format!("{fields}/3/suffix"),
+                json!({"scale": 0.3, "color": "#e0301e", "gap": 0.15}),
+            ),
+            true,
+        ),
+        (
+            set(&full, &format!("{fields}/3/suffix"), json!({"scale": 1.5})),
+            false,
+        ),
+        (
+            set(
+                &full,
+                &format!("{fields}/3/word"),
+                json!({"size": 26, "gap": 6, "letter_spacing": -0.01}),
+            ),
+            true,
+        ),
+        (
+            set(&full, &format!("{fields}/3/word"), json!({"bold": true})),
+            false,
+        ),
+        (
+            set(&full, &format!("{fields}/3/scale_by_digits"), json!(true)),
+            true,
+        ),
+        (
+            set(&full, &format!("{fields}/8/layout"), json!("table")),
+            true,
+        ),
+        (
+            set(&full, &format!("{fields}/8/rule_width"), json!(0.3)),
+            true,
+        ),
+        (
+            set(&full, &format!("{fields}/8/divider_width"), json!(5.5)),
+            false,
+        ),
+        (
+            set(
+                &full,
+                &format!("{fields}/8/label_font"),
+                json!({"family": "Inter", "weight": 400}),
+            ),
+            true,
+        ),
+        (
+            set(&full, &format!("{fields}/14/text"), json!("{t:date}")),
+            true,
+        ),
+        (
+            set(&full, &format!("{fields}/14/line_width"), json!(0.35)),
+            true,
+        ),
+        (
+            set(&full, &format!("{fields}/2/align"), json!("left")),
+            true,
+        ),
+        (set(&full, &format!("{fields}/2/size"), json!(10)), false),
+        (
+            set(&full, &format!("{fields}/15/thickness"), json!(0)),
+            false,
+        ),
+        (
+            set(&full, &format!("{fields}/16/thickness"), json!(1)),
+            false,
+        ),
+        (set(&full, &format!("{fields}/18/y"), json!(190)), false),
+        (without(&full, &format!("{fields}/18/follows")), false),
+        (
+            set(&full, &format!("{fields}/18/follows/gap"), json!(-2.5)),
+            true,
+        ),
+        (
+            set(&full, &format!("{fields}/18/follows/gap"), json!(0.25)),
+            false,
+        ),
+        (
+            set(&full, &format!("{fields}/18/follows/after"), json!("crew")),
+            false,
+        ),
+        (set(&full, &format!("{fields}/17/id"), json!("Crew")), false),
         (set(&full, &format!("{fields}/1/min_size"), json!(12)), true),
         (set(&full, &format!("{fields}/1/min_size"), json!(3)), false),
         (

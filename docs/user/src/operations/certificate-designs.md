@@ -8,7 +8,7 @@ This page shows the tab, the editor, how designs come and go, and how a design i
 
 A certificate design is a part of an extension package (a package may hold several, and themes, layouts and plugins beside them): one A4 page, upright or across, with a paper colour, a background image, fonts and images of its own, and fields placed on it: texts such as the place, the name, the car and the values of the run, and pictures such as the logo or the driver's photo.
 
-The five designs that come with SlotPilot (**Classic**, **Motorsport**, **Minimal**, **Retro** and **Kids**) are part of the program, not packages: they are always there and are not listed on this tab.
+The five designs that come with SlotPilot (**Classic**, **Motorsport**, **Minimal**, **Retro** and **Kids**) are part of the program, not packages: they are always there and are not listed on this tab. Classic and Minimal are made of the same fields as a design of your own, with their ornaments as images.
 
 ## The Certificates tab
 
@@ -54,12 +54,15 @@ The tab **Fields** lists the fields in the order they are drawn: a field further
 
 The form below shows the field selected:
 
-- **Kind**: what the field shows (a free text, the place, the name, the drivers of a team, the car, the run, the event, the location, the date, the signature, the values of the run; or a picture: the logo, the driver's photo, the car's image or an image of the design). Changing the kind keeps the field's place and the look of its text.
-- **Place and size** in mm from the page's top left corner.
-- For a text: the text of a free text field (line breaks are kept), the **Font** with its **Weight** (400 regular, 700 bold) and **Style**, the **Size** and the **Smallest size** in pt, the **Colour** and the **Alignment**. A text too long for its field gets smaller down to the smallest size, then wraps; what still does not fit runs out of the field at the bottom and is never cut off. The values also have their **Layout** (side by side, or one below the other) and the size and colour of their labels, the signature the colour of its line.
-- For a picture: **How the image fills the field**: whole, with margins where its shape differs, or filling the field with the edges cut off. An image of the design also has its file.
+- **Kind**: what the field shows (a free text, the place, the name, the drivers of a team, the car, the run, the event, the location, the date, the signature, the values of the run; a picture: the logo, the driver's photo, the car's image or an image of the design; or a line or a box of one colour). Changing the kind keeps the field's place and the look of its text.
+- **Place and size** in mm from the page's top left corner. A field that follows another (see below) has **Below the field before** instead of its distance from the top.
+- For a text: the text of a free text field (line breaks are kept), the **Font** with its **Weight** (400 regular, 700 bold) and **Style**, the **Size**, the **Smallest size** and the **Size when wrapped** in pt, the **Colour**, the **Alignment** across and **Down the field**, the **Line height**, the **Letter spacing** (in em, a share of the size; **Balance the spacing when centred** keeps a centred spaced text in the middle) and **Capitals**. A text too long for its field gets smaller down to the smallest size, then wraps; what still does not fit runs out of the field and is never cut off. The place may get **Smaller with more digits**. The values also have their **Layout** (side by side, one below the other, or as a table with the label left and the value right), the size, colour, letter spacing and capitals of their labels, the room between value and label, and lines above, below and between them; the signature has the caption under its line and the line's colour and thickness.
+- For a picture: **How the image fills the field**: whole, with margins where its shape differs, or filling the field with the edges cut off, and where it sits in the field. An image of the design also has its file.
+- For a line or a box: its colour, and a line's thickness.
 
-Some fields can be empty on a certificate, such as the drivers for a single driver or a missing photo; the field keeps its place anyway, so plan the page with that in mind.
+A free text and the caption of a signature may hold placeholders in braces that fill in the certificate: `{name}`, `{drivers}`, `{car}`, `{location_date}` and the others, and `{t:title}` and other words in the language of the certificate. A line whose placeholders are all empty is left out. The list is in [Certificate format](../reference/certificate-format.md#placeholders).
+
+Some fields can be empty on a certificate, such as the drivers for a single driver or a missing photo. A field keeps its place anyway, unless it follows another: a field written with `follows` in the design starts below the field it follows and moves up when that one shows nothing, so a column of lines closes up ([Fields that follow others](../reference/certificate-format.md#fields-that-follow-others)). The editor keeps such a field following when you move it; set it up by writing the design by hand, or start from a copy.
 
 ### Page, paper, background and logo
 

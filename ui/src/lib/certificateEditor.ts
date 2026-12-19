@@ -114,12 +114,37 @@ function textStyle(
   family = DEFAULT_FAMILY,
   weight = 400,
 ): CertificateTextStyle {
+  const min = defaultMinSize(size);
   return {
     font: { family, weight, style: 'normal' },
     size,
-    min_size: defaultMinSize(size),
+    min_size: min,
+    wrap_size: min,
     color,
     align: 'center',
+    valign: 'middle',
+    line_height: 1.15,
+    letter_spacing: 0,
+    balance_spacing: true,
+    uppercase: false,
+  };
+}
+
+/** How a values block looks besides its text, every default filled in:
+ * labels of `size` pt in `color` and `font`. */
+function valuesLook(size: number, color: string, font: CertificateTextStyle['font']) {
+  return {
+    layout: 'row' as const,
+    label_size: size,
+    label_color: color,
+    label_font: { ...font },
+    label_letter_spacing: 0,
+    label_uppercase: false,
+    label_gap: 0.5,
+    rule_color: color,
+    rule_width: 0,
+    divider_width: 0,
+    padding: 0,
   };
 }
 
@@ -131,16 +156,27 @@ function starterLayout(title: string): CertificateLayout {
   const grey = '#4b5563';
   const at = (x: number, y: number, width: number, height: number) => ({ x, y, width, height });
   const style = (size: number, min: number, color: string, family = DEFAULT_FAMILY, weight = 400) =>
-    ({ ...textStyle(size, color, family, weight), min_size: min }) satisfies CertificateTextStyle;
+    ({
+      ...textStyle(size, color, family, weight),
+      min_size: min,
+      wrap_size: min,
+    }) satisfies CertificateTextStyle;
+  const image = { fit: 'contain', align: 'center', valign: 'middle' } as const;
   return {
     page: 'portrait',
     paper: '#ffffff',
     fonts: [],
     fields: [
-      { kind: 'logo', ...at(80, 15, 50, 25), fit: 'contain' },
+      { kind: 'logo', ...at(80, 15, 50, 25), ...image },
       { kind: 'text', text: title, ...at(15, 45, 180, 22), ...style(44, 24, dark, SERIF, 600) },
       { kind: 'event', ...at(15, 70, 180, 10), ...style(16, 9, grey) },
-      { kind: 'place', ...at(55, 90, 100, 35), ...style(64, 32, dark, SERIF, 700) },
+      {
+        kind: 'place',
+        ...at(55, 90, 100, 35),
+        ...style(64, 32, dark, SERIF, 700),
+        scale_by_digits: false,
+        suffix: { scale: 1, color: dark, gap: 0 },
+      },
       { kind: 'name', ...at(15, 135, 180, 20), ...style(32, 16, dark, SERIF, 600) },
       { kind: 'drivers', ...at(15, 157, 180, 9), ...style(13, 8, grey) },
       { kind: 'car', ...at(15, 168, 180, 9), ...style(13, 8, grey) },
@@ -148,13 +184,18 @@ function starterLayout(title: string): CertificateLayout {
         kind: 'values',
         ...at(20, 190, 170, 25),
         ...style(16, 10, dark, DEFAULT_FAMILY, 600),
-        layout: 'row',
-        label_size: 9,
-        label_color: grey,
+        ...valuesLook(9, grey, { family: DEFAULT_FAMILY, weight: 600, style: 'normal' }),
       },
       { kind: 'location', ...at(20, 240, 85, 8), ...style(11, 7, grey), align: 'left' },
       { kind: 'date', ...at(20, 249, 85, 8), ...style(11, 7, grey), align: 'left' },
-      { kind: 'signature', ...at(120, 243, 70, 14), ...style(10, 7, grey), line_color: dark },
+      {
+        kind: 'signature',
+        text: '{signature}',
+        ...at(120, 243, 70, 14),
+        ...style(10, 7, grey),
+        line_color: dark,
+        line_width: 0.3,
+      },
     ],
   };
 }
@@ -403,6 +444,7 @@ export function removeFont(draft: CertificateDraft, family: string): Certificate
 // ---- fields ----
 
 type ImageKind = 'logo' | 'driver_photo' | 'car_image' | 'image';
+type ShapeKind = 'line' | 'box';
 
 /** The size of a new field of each kind in mm, and of its text in pt. */
 const NEW_FIELD: Record<CertificateFieldKind, { width: number; height: number; size?: number }> = {
@@ -421,6 +463,8 @@ const NEW_FIELD: Record<CertificateFieldKind, { width: number; height: number; s
   driver_photo: { width: 40, height: 50 },
   car_image: { width: 60, height: 35 },
   image: { width: 50, height: 30 },
+  line: { width: 170, height: 1 },
+  box: { width: 20, height: 20 },
 };
 
 /** What a field of the kinds `text` and `image` needs besides: its text
@@ -430,24 +474,78 @@ export interface FieldExtra {
   file?: string;
 }
 
-const frameOf = ({ x, y, width, height }: Frame): Frame => ({ x, y, width, height });
+/** Where a field is: its frame, and whom it follows if it does. */
+type Placing = Frame & { id?: string; follows?: { field?: string; gap: number } };
 
-/** The look of a text field's text; `null` for an image. */
+/** Where `field` is, at `top` down the page when it follows another. */
+const placingOf = (field: CertificateField, top = field.y ?? 0): Placing => {
+  const { x, width, height, id, follows } = field;
+  return {
+    x,
+    y: top,
+    width,
+    height,
+    ...(id === undefined ? {} : { id }),
+    ...(follows === undefined ? {} : { follows: { ...follows } }),
+  };
+};
+
+/** A field's place as the field holds it: its `y`, or whom it follows. */
+const placed = ({ y, follows, ...rest }: Placing) =>
+  follows === undefined ? { ...rest, y } : { ...rest, follows };
+
+/** The look of a text field's text; `null` for an image or a shape. */
 function styleOf(field: CertificateField): CertificateTextStyle | null {
   if (!isTextKind(field.kind) || !('font' in field)) return null;
-  const { font, size, min_size, color, align } = field;
-  return { font: { ...font }, size, min_size, color, align };
+  const {
+    font,
+    size,
+    min_size,
+    wrap_size,
+    color,
+    align,
+    valign,
+    line_height,
+    letter_spacing,
+    balance_spacing,
+    uppercase,
+  } = field;
+  return {
+    font: { ...font },
+    size,
+    min_size,
+    wrap_size,
+    color,
+    align,
+    valign,
+    line_height,
+    letter_spacing,
+    balance_spacing,
+    uppercase,
+  };
 }
 
-/** A field of `kind` at `frame`, its text in `style`. */
+/** A field of `kind` at `at`, its text in `style`. */
 function fieldOf(
   kind: CertificateFieldKind,
-  frame: Frame,
+  at: Placing,
   style: CertificateTextStyle,
   extra: FieldExtra,
 ): CertificateField {
+  const frame = placed(at);
+  if (kind === 'line' || kind === 'box') {
+    const shape = { ...frame, color: style.color };
+    return kind === 'line'
+      ? { kind, ...shape, thickness: 0.3 }
+      : { kind: kind as Exclude<ShapeKind, 'line'>, ...shape };
+  }
   if (!isTextKind(kind)) {
-    const image = { ...frame, fit: 'contain' as const };
+    const image = {
+      ...frame,
+      fit: 'contain' as const,
+      align: 'center' as const,
+      valign: 'middle' as const,
+    };
     return kind === 'image'
       ? { kind, ...image, file: extra.file ?? '' }
       : { kind: kind as Exclude<ImageKind, 'image'>, ...image };
@@ -456,15 +554,28 @@ function fieldOf(
     case 'text':
       return { kind, ...frame, ...style, text: extra.text ?? 'Text' };
     case 'signature':
-      return { kind, ...frame, ...style, line_color: style.color };
+      return {
+        kind,
+        ...frame,
+        ...style,
+        text: '{signature}',
+        line_color: style.color,
+        line_width: 0.3,
+      };
+    case 'place':
+      return {
+        kind,
+        ...frame,
+        ...style,
+        scale_by_digits: false,
+        suffix: { scale: 1, color: style.color, gap: 0 },
+      };
     case 'values':
       return {
         kind,
         ...frame,
         ...style,
-        layout: 'row',
-        label_size: defaultMinSize(style.size),
-        label_color: style.color,
+        ...valuesLook(defaultMinSize(style.size), style.color, style.font),
       };
     default:
       return { kind: kind as 'name', ...frame, ...style };
@@ -493,7 +604,7 @@ export function withKind(
 ): CertificateField {
   if (field.kind === kind) return field;
   const style = styleOf(field) ?? textStyle(NEW_FIELD[kind].size ?? 16);
-  return fieldOf(kind, frameOf(field), style, extra);
+  return fieldOf(kind, placingOf(field), style, extra);
 }
 
 /** Whether `design` takes one more field. */
@@ -653,7 +764,7 @@ export function frameLabel(field: CertificateField, t: Translate, language: Lang
   return t('certificate.canvas.field', {
     name,
     x: mm(field.x),
-    y: mm(field.y),
+    y: mm(field.y ?? 0),
     width: mm(field.width),
     height: mm(field.height),
   });
@@ -671,15 +782,30 @@ export function fieldName(field: CertificateField, t: Translate): string {
   return t('certificate.canvas.text_field', { text: shown });
 }
 
-/** `frame` kept on a `page` page: no wider or higher than it, pushed back
- * onto it. */
-function onPage<F extends Frame>(frame: F, page: CertificatePage): F {
+/** `field` kept on a `page` page: no wider or higher than it, pushed
+ * back onto it (a field following another keeps where it follows). */
+function onPage(field: CertificateField, page: CertificatePage): CertificateField {
   const size = pageSize(page);
-  const width = Math.min(frame.width, size.width);
-  const height = Math.min(frame.height, size.height);
-  const x = Math.min(frame.x, (tenths(size.width) - tenths(width)) / 10);
-  const y = Math.min(frame.y, (tenths(size.height) - tenths(height)) / 10);
-  return { ...frame, x, y, width, height };
+  const width = Math.min(field.width, size.width);
+  const height = Math.min(field.height, size.height);
+  const x = Math.min(field.x, (tenths(size.width) - tenths(width)) / 10);
+  if (field.follows !== undefined) {
+    const { y: _y, ...following } = field;
+    return { ...following, x, width, height };
+  }
+  const y = Math.min(field.y ?? 0, (tenths(size.height) - tenths(height)) / 10);
+  return { ...field, x, y, width, height };
+}
+
+/** `field` at `frame` (as the canvas has it, `top` its start down the
+ * page): a field that follows another keeps following it, its gap
+ * changed by as much as it moved down. */
+export function framed(field: CertificateField, frame: Frame, top: number): CertificateField {
+  const { x, width, height } = frame;
+  if (field.follows === undefined) return { ...field, x, y: frame.y, width, height };
+  const gap = Math.round((field.follows.gap + frame.y - top) * 10) / 10;
+  const { y: _y, ...following } = field;
+  return { ...following, x, width, height, follows: { ...field.follows, gap } };
 }
 
 /** `design` on a `page` page, its fields kept on it. */
@@ -1058,6 +1184,7 @@ export function setFontFile(
 export type FieldFormKey =
   | 'x'
   | 'y'
+  | 'gap'
   | 'width'
   | 'height'
   | 'text'
@@ -1067,12 +1194,28 @@ export type FieldFormKey =
   | 'style'
   | 'size'
   | 'min_size'
+  | 'wrap_size'
   | 'color'
   | 'align'
+  | 'valign'
+  | 'line_height'
+  | 'letter_spacing'
+  | 'balance_spacing'
+  | 'uppercase'
+  | 'scale_by_digits'
   | 'layout'
   | 'label_size'
   | 'label_color'
+  | 'label_letter_spacing'
+  | 'label_uppercase'
+  | 'label_gap'
+  | 'rule_color'
+  | 'rule_width'
+  | 'divider_width'
+  | 'padding'
   | 'line_color'
+  | 'line_width'
+  | 'thickness'
   | 'fit';
 
 const FONT_KEYS: readonly string[] = ['family', 'weight', 'style'];
@@ -1098,15 +1241,26 @@ export function fieldForm(
     value,
     label: t(`certificate_designs.editor.${key}.${value}` as MessageKey),
   });
-  const number = (key: FieldFormKey, min: number, max: number, unit: string): DescribedField => ({
+  const number = (
+    key: FieldFormKey,
+    min: number,
+    max: number,
+    unit: string,
+    step = 0.1,
+  ): DescribedField => ({
     type: 'number',
     key,
     label: label(key),
     min,
     max,
-    step: 0.1,
+    step,
     unit,
     required: true,
+  });
+  const toggle = (key: FieldFormKey): DescribedField => ({
+    type: 'switch',
+    key,
+    label: label(key),
   });
   const color = (key: FieldFormKey): DescribedField => ({
     type: 'color',
@@ -1131,11 +1285,19 @@ export function fieldForm(
   const groups = [
     group('frame', [
       number('x', 0, size.width - MIN_FIELD_EDGE, 'mm'),
-      number('y', 0, size.height - MIN_FIELD_EDGE, 'mm'),
+      field.follows === undefined
+        ? number('y', 0, size.height - MIN_FIELD_EDGE, 'mm')
+        : { ...number('gap', -size.height, size.height, 'mm'), help: help('gap') },
       number('width', MIN_FIELD_EDGE, size.width, 'mm'),
       number('height', MIN_FIELD_EDGE, size.height, 'mm'),
     ]),
   ];
+  if (field.kind === 'line' || field.kind === 'box') {
+    const shape = [color('color')];
+    if (field.kind === 'line') shape.push(number('thickness', 0.05, 10, 'mm', 0.01));
+    groups.push(group('shape', shape));
+    return groups;
+  }
   if (!isTextKind(field.kind)) {
     const image: DescribedField[] =
       field.kind === 'image'
@@ -1150,7 +1312,14 @@ export function fieldForm(
             },
           ]
         : [];
-    groups.push(group('image', [...image, choice('fit', ['contain', 'cover'])]));
+    groups.push(
+      group('image', [
+        ...image,
+        choice('fit', ['contain', 'cover']),
+        choice('align', ['left', 'center', 'right']),
+        choice('valign', ['top', 'middle', 'bottom']),
+      ]),
+    );
     return groups;
   }
   const own = families.map((family) => ({
@@ -1167,11 +1336,12 @@ export function fieldForm(
     offered.unshift({ value: current, label: current });
   }
   const text: DescribedField[] = [];
-  if (field.kind === 'text') {
+  if (field.kind === 'text' || field.kind === 'signature') {
     text.push({
       type: 'text',
       key: 'text',
       label: label('text'),
+      help: help('text'),
       required: true,
       max_length: MAX_TEXT_CHARS,
     });
@@ -1190,31 +1360,59 @@ export function fieldForm(
     },
     choice('style', ['normal', 'italic']),
     number('size', MIN_TEXT_SIZE, MAX_TEXT_SIZE, 'pt'),
-    { ...number('min_size', MIN_TEXT_SIZE, MAX_TEXT_SIZE, 'pt'), help: help('min_size') },
+    { ...number('min_size', MIN_TEXT_SIZE, MAX_TEXT_SIZE, 'pt', 0.01), help: help('min_size') },
+    { ...number('wrap_size', MIN_TEXT_SIZE, MAX_TEXT_SIZE, 'pt', 0.01), help: help('wrap_size') },
     color('color'),
     choice('align', ['left', 'center', 'right']),
+    { ...choice('valign', ['top', 'middle', 'bottom']), help: help('valign') },
+    number('line_height', 0.5, 3, '', 0.01),
+    number('letter_spacing', -0.5, 2, 'em', 0.001),
+    { ...toggle('balance_spacing'), help: help('balance_spacing') },
+    toggle('uppercase'),
   );
+  if (field.kind === 'place')
+    text.push({ ...toggle('scale_by_digits'), help: help('scale_by_digits') });
+  // Sizes in pt to a hundredth.
+  const pt = text.find((each) => each.key === 'size');
+  if (pt !== undefined && pt.type === 'number') pt.step = 0.01;
   groups.push(group('text', text));
   if (field.kind === 'values') {
     groups.push(
       group('values', [
-        choice('layout', ['row', 'column']),
-        number('label_size', MIN_TEXT_SIZE, MAX_TEXT_SIZE, 'pt'),
+        choice('layout', ['row', 'column', 'table']),
+        number('label_size', MIN_TEXT_SIZE, MAX_TEXT_SIZE, 'pt', 0.01),
         color('label_color'),
+        number('label_letter_spacing', -0.5, 2, 'em', 0.001),
+        toggle('label_uppercase'),
+        number('label_gap', 0, 20, 'mm'),
+        color('rule_color'),
+        number('rule_width', 0, 5, 'mm', 0.01),
+        number('divider_width', 0, 5, 'mm', 0.01),
+        number('padding', 0, 20, 'mm'),
       ]),
     );
   }
-  if (field.kind === 'signature') groups.push(group('line', [color('line_color')]));
+  if (field.kind === 'signature') {
+    groups.push(group('line', [color('line_color'), number('line_width', 0, 5, 'mm', 0.01)]));
+  }
   return groups;
 }
 
-/** The value of `field` the form names `key`; `null` where it has none. */
-export function fieldValue(field: CertificateField, key: FieldFormKey): string | number | null {
+/** The value of `field` the form names `key`; `null` where it has none.
+ * `gap` is that of the field it follows. */
+export function fieldValue(
+  field: CertificateField,
+  key: FieldFormKey,
+): string | number | boolean | null {
   const record = field as unknown as Record<string, unknown>;
   const value = FONT_KEYS.includes(key)
     ? (record.font as Record<string, unknown> | undefined)?.[key]
-    : record[key];
-  return typeof value === 'string' || typeof value === 'number' ? value : null;
+    : key === 'gap'
+      ? field.follows?.gap
+      : record[key];
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+    ? value
+    : null;
 }
 
 /** `field` with the value the form names `key` set to `value` (as it is,
@@ -1223,9 +1421,13 @@ export function fieldValue(field: CertificateField, key: FieldFormKey): string |
 export function withFieldValue(
   field: CertificateField,
   key: FieldFormKey,
-  value: string | number | null,
+  value: string | number | boolean | null,
 ): CertificateField {
   const keys = fieldKeys(field.kind);
+  if (key === 'gap') {
+    if (field.follows === undefined) return field;
+    return { ...field, follows: { ...field.follows, gap: value } } as CertificateField;
+  }
   if (FONT_KEYS.includes(key)) {
     if (!keys.includes('font') || !('font' in field)) return field;
     return { ...field, font: { ...field.font, [key]: value } } as CertificateField;

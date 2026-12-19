@@ -24,6 +24,7 @@
   import ColorField from './form/ColorField.svelte';
   import FieldFrame from './form/FieldFrame.svelte';
   import NumberField from './form/NumberField.svelte';
+  import SwitchField from './form/SwitchField.svelte';
   import type {
     Api,
     CertificateDesignDetail,
@@ -49,6 +50,7 @@
     fieldForm,
     fieldName,
     fieldValue,
+    framed,
     fileUrl,
     formKeyOf,
     lowContrastFields,
@@ -240,9 +242,9 @@
     setDesign(replaceField(draft.design, index, next));
   }
 
-  function setFrame(index: number, frame: Frame) {
+  function setFrame(index: number, frame: Frame, top: number) {
     const current = draft.design.fields[index];
-    if (current !== undefined) setField(index, { ...current, ...frame });
+    if (current !== undefined) setField(index, framed(current, frame, top));
   }
 
   function setPage(page: CertificatePage) {
@@ -290,7 +292,7 @@
     setField(index, withKind(current, kind, text));
   }
 
-  function setValue(index: number, key: FieldFormKey, value: string | number | null) {
+  function setValue(index: number, key: FieldFormKey, value: string | number | boolean | null) {
     const current = draft.design.fields[index];
     if (current !== undefined) setField(index, withFieldValue(current, key, value));
   }
@@ -545,8 +547,18 @@
     {help}
     {problem}
     group={described.type === 'image'}
+    check={described.type === 'switch'}
   >
-    {#if described.type === 'text'}
+    {#if described.type === 'switch'}
+      <SwitchField
+        field={described}
+        {id}
+        {describedBy}
+        {invalid}
+        bind:value={() => fieldValue(current, key) === true, (value) => setValue(index, key, value)}
+        ontouch={() => {}}
+      />
+    {:else if described.type === 'text'}
       <textarea
         {id}
         rows="3"

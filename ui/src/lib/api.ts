@@ -603,6 +603,8 @@ export type CertificateFieldKind = CertificateField['kind'];
 export type CertificatePage = Schemas['CertificatePage'];
 export type CertificateFont = Schemas['CertificateFont'];
 export type CertificateTextStyle = Schemas['CertificateTextStyle'];
+export type CertificateFieldFont = Schemas['CertificateFieldFont'];
+export type CertificateValuesStyle = Schemas['CertificateValuesStyle'];
 /** A certificate design to make: its name, maybe the id of a design of
  * one's own to copy (left out: the starter layout). */
 export type NewCertificateDesign = Schemas['NewCertificateDesign'];

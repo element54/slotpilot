@@ -2083,7 +2083,7 @@
         "type": "object"
       },
       "CertificateAlign": {
-        "description": "How a text sits in its field across; down, it is always in the middle.",
+        "description": "How a text or an image sits in its field across.",
         "enum": [
           "left",
           "center",
@@ -2205,7 +2205,7 @@
         "type": "object"
       },
       "CertificateField": {
-        "description": "A field placed on the page, told apart by `kind`: a text (`text`, a\nfree text, and what the certificate says) or an image.",
+        "description": "A field placed on the page, told apart by `kind`: a text (`text`, a\nfree text with placeholders, and what the certificate says), an image,\na line or a box.",
         "oneOf": [
           {
             "allOf": [
@@ -2227,7 +2227,7 @@
                 "type": "object"
               },
               {
-                "description": "A text of the design's own, line breaks kept.",
+                "description": "A text of the design's own, line breaks kept, with placeholders in\nbraces (`{name}`, `{t:title}`); a line whose placeholders are all\nempty is left out.",
                 "properties": {
                   "kind": {
                     "enum": [
@@ -2242,7 +2242,7 @@
                 "type": "object"
               }
             ],
-            "description": "A text of the design's own, line breaks kept."
+            "description": "A text of the design's own, line breaks kept, with placeholders in\nbraces (`{name}`, `{t:title}`); a line whose placeholders are all\nempty is left out."
           },
           {
             "allOf": [
@@ -2251,6 +2251,26 @@
               },
               {
                 "$ref": "#/components/schemas/CertificateTextStyle"
+              },
+              {
+                "properties": {
+                  "scale_by_digits": {
+                    "description": "Two digits at 70 % of the size, three or more at 50 %.",
+                    "type": "boolean"
+                  },
+                  "suffix": {
+                    "$ref": "#/components/schemas/CertificatePlaceSuffix"
+                  },
+                  "word": {
+                    "$ref": "#/components/schemas/CertificatePlaceWord",
+                    "description": "Missing for none."
+                  }
+                },
+                "required": [
+                  "scale_by_digits",
+                  "suffix"
+                ],
+                "type": "object"
               },
               {
                 "description": "The place as an ordinal (\"1st\").",
@@ -2457,15 +2477,26 @@
                   "line_color": {
                     "description": "The line's colour, in hex.",
                     "type": "string"
+                  },
+                  "line_width": {
+                    "description": "In mm, to a hundredth.",
+                    "format": "double",
+                    "type": "number"
+                  },
+                  "text": {
+                    "description": "With placeholders, as of `text`.",
+                    "type": "string"
                   }
                 },
                 "required": [
-                  "line_color"
+                  "text",
+                  "line_color",
+                  "line_width"
                 ],
                 "type": "object"
               },
               {
-                "description": "A line at the top of the field, the signature's caption under it.",
+                "description": "A line at the top of the field, the caption `text` under it.",
                 "properties": {
                   "kind": {
                     "enum": [
@@ -2480,7 +2511,7 @@
                 "type": "object"
               }
             ],
-            "description": "A line at the top of the field, the signature's caption under it."
+            "description": "A line at the top of the field, the caption `text` under it."
           },
           {
             "allOf": [
@@ -2491,26 +2522,7 @@
                 "$ref": "#/components/schemas/CertificateTextStyle"
               },
               {
-                "properties": {
-                  "label_color": {
-                    "description": "In hex.",
-                    "type": "string"
-                  },
-                  "label_size": {
-                    "description": "In pt, to a tenth.",
-                    "format": "double",
-                    "type": "number"
-                  },
-                  "layout": {
-                    "$ref": "#/components/schemas/CertificateValuesLayout"
-                  }
-                },
-                "required": [
-                  "layout",
-                  "label_size",
-                  "label_color"
-                ],
-                "type": "object"
+                "$ref": "#/components/schemas/CertificateValuesStyle"
               },
               {
                 "description": "The values of the run the built-in designs show, each with its\nlabel.",
@@ -2536,15 +2548,7 @@
                 "$ref": "#/components/schemas/CertificateFieldFrame"
               },
               {
-                "properties": {
-                  "fit": {
-                    "$ref": "#/components/schemas/CertificateImageFit"
-                  }
-                },
-                "required": [
-                  "fit"
-                ],
-                "type": "object"
+                "$ref": "#/components/schemas/CertificateImageStyle"
               },
               {
                 "description": "The design's logo, else the logo for printouts, else the track's.",
@@ -2570,15 +2574,7 @@
                 "$ref": "#/components/schemas/CertificateFieldFrame"
               },
               {
-                "properties": {
-                  "fit": {
-                    "$ref": "#/components/schemas/CertificateImageFit"
-                  }
-                },
-                "required": [
-                  "fit"
-                ],
-                "type": "object"
+                "$ref": "#/components/schemas/CertificateImageStyle"
               },
               {
                 "properties": {
@@ -2602,15 +2598,7 @@
                 "$ref": "#/components/schemas/CertificateFieldFrame"
               },
               {
-                "properties": {
-                  "fit": {
-                    "$ref": "#/components/schemas/CertificateImageFit"
-                  }
-                },
-                "required": [
-                  "fit"
-                ],
-                "type": "object"
+                "$ref": "#/components/schemas/CertificateImageStyle"
               },
               {
                 "properties": {
@@ -2634,18 +2622,17 @@
                 "$ref": "#/components/schemas/CertificateFieldFrame"
               },
               {
+                "$ref": "#/components/schemas/CertificateImageStyle"
+              },
+              {
                 "properties": {
                   "file": {
                     "description": "The path in the package.",
                     "type": "string"
-                  },
-                  "fit": {
-                    "$ref": "#/components/schemas/CertificateImageFit"
                   }
                 },
                 "required": [
-                  "file",
-                  "fit"
+                  "file"
                 ],
                 "type": "object"
               },
@@ -2666,6 +2653,82 @@
               }
             ],
             "description": "An image of the package."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CertificateFieldFrame"
+              },
+              {
+                "properties": {
+                  "color": {
+                    "description": "In hex.",
+                    "type": "string"
+                  },
+                  "thickness": {
+                    "description": "In mm, to a hundredth.",
+                    "format": "double",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "color",
+                  "thickness"
+                ],
+                "type": "object"
+              },
+              {
+                "description": "A line along the top of the field.",
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "line"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "type": "object"
+              }
+            ],
+            "description": "A line along the top of the field."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CertificateFieldFrame"
+              },
+              {
+                "properties": {
+                  "color": {
+                    "description": "In hex.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "color"
+                ],
+                "type": "object"
+              },
+              {
+                "description": "The field filled with a colour.",
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "box"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "type": "object"
+              }
+            ],
+            "description": "The field filled with a colour."
           }
         ]
       },
@@ -2692,11 +2755,19 @@
         "type": "object"
       },
       "CertificateFieldFrame": {
-        "description": "Where a field is, in mm from the page's top left corner, to a tenth.",
+        "description": "Where a field is, in mm from the page's top left corner, to a tenth:\nat `y`, or below an earlier field (`follows`), never both.",
         "properties": {
+          "follows": {
+            "$ref": "#/components/schemas/CertificateFollows",
+            "description": "Missing for a field at its `y`."
+          },
           "height": {
             "format": "double",
             "type": "number"
+          },
+          "id": {
+            "description": "A name other fields can follow this one by; missing for none.",
+            "type": "string"
           },
           "width": {
             "format": "double",
@@ -2707,15 +2778,32 @@
             "type": "number"
           },
           "y": {
+            "description": "Missing for a field that follows another.",
             "format": "double",
             "type": "number"
           }
         },
         "required": [
           "x",
-          "y",
           "width",
           "height"
+        ],
+        "type": "object"
+      },
+      "CertificateFollows": {
+        "description": "A field below an earlier one: `field` (by its id; the field before it\nif missing) and `gap` mm; a field that shows nothing takes no room.",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "gap": {
+            "description": "In mm, to a tenth; below zero overlaps the field followed.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "gap"
         ],
         "type": "object"
       },
@@ -2767,6 +2855,26 @@
         ],
         "type": "string"
       },
+      "CertificateImageStyle": {
+        "description": "How an image field's image sits in it.",
+        "properties": {
+          "align": {
+            "$ref": "#/components/schemas/CertificateAlign"
+          },
+          "fit": {
+            "$ref": "#/components/schemas/CertificateImageFit"
+          },
+          "valign": {
+            "$ref": "#/components/schemas/CertificateVAlign"
+          }
+        },
+        "required": [
+          "fit",
+          "align",
+          "valign"
+        ],
+        "type": "object"
+      },
       "CertificateLayout": {
         "description": "What a certificate design shows, as the manifest's `certificate` holds\nit, with every default filled in; files are paths in the package (their\naddresses are in the design's `files`).",
         "properties": {
@@ -2816,6 +2924,62 @@
         ],
         "type": "string"
       },
+      "CertificatePlaceSuffix": {
+        "description": "The suffix of the place (\"st\" of \"1st\").",
+        "properties": {
+          "color": {
+            "description": "In hex.",
+            "type": "string"
+          },
+          "gap": {
+            "description": "The room before it, in em of the suffix, to a thousandth.",
+            "format": "double",
+            "type": "number"
+          },
+          "scale": {
+            "description": "Its size as a share of the number's, to a hundredth.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "scale",
+          "color",
+          "gap"
+        ],
+        "type": "object"
+      },
+      "CertificatePlaceWord": {
+        "description": "The word \"Place\" after the place's number, on its line.",
+        "properties": {
+          "color": {
+            "description": "In hex.",
+            "type": "string"
+          },
+          "gap": {
+            "description": "The room before it, in mm, to a tenth.",
+            "format": "double",
+            "type": "number"
+          },
+          "letter_spacing": {
+            "description": "In em, to a thousandth.",
+            "format": "double",
+            "type": "number"
+          },
+          "size": {
+            "description": "In pt, to a hundredth.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "size",
+          "color",
+          "gap",
+          "letter_spacing"
+        ],
+        "type": "object"
+      },
       "CertificateSettings": {
         "additionalProperties": false,
         "description": "How certificates are printed.",
@@ -2837,6 +3001,10 @@
           "align": {
             "$ref": "#/components/schemas/CertificateAlign"
           },
+          "balance_spacing": {
+            "description": "A centred text's letter spacing balanced: as much room before its\nfirst letter as after its last.",
+            "type": "boolean"
+          },
           "color": {
             "description": "In hex.",
             "type": "string"
@@ -2844,13 +3012,34 @@
           "font": {
             "$ref": "#/components/schemas/CertificateFieldFont"
           },
+          "letter_spacing": {
+            "description": "In em, to a thousandth, added after each letter.",
+            "format": "double",
+            "type": "number"
+          },
+          "line_height": {
+            "description": "As a share of the size, to a hundredth.",
+            "format": "double",
+            "type": "number"
+          },
           "min_size": {
-            "description": "In pt, to a tenth: how small the text may get before it is wrapped.",
+            "description": "In pt, to a hundredth: how small the text may get when it does not\nfit.",
             "format": "double",
             "type": "number"
           },
           "size": {
-            "description": "In pt, to a tenth.",
+            "description": "In pt, to a hundredth.",
+            "format": "double",
+            "type": "number"
+          },
+          "uppercase": {
+            "type": "boolean"
+          },
+          "valign": {
+            "$ref": "#/components/schemas/CertificateVAlign"
+          },
+          "wrap_size": {
+            "description": "In pt, to a hundredth: the size it is wrapped at when even\n`min_size` does not fit on a line.",
             "format": "double",
             "type": "number"
           }
@@ -2859,8 +3048,14 @@
           "font",
           "size",
           "min_size",
+          "wrap_size",
           "color",
-          "align"
+          "align",
+          "valign",
+          "line_height",
+          "letter_spacing",
+          "balance_spacing",
+          "uppercase"
         ],
         "type": "object"
       },
@@ -2893,13 +3088,89 @@
         ],
         "type": "object"
       },
-      "CertificateValuesLayout": {
-        "description": "How the values block lays out its values: side by side, each value\nover its label (`row`), or a line each, \"label: value\" (`column`).",
+      "CertificateVAlign": {
+        "description": "How a text or an image sits in its field down.",
         "enum": [
-          "row",
-          "column"
+          "top",
+          "middle",
+          "bottom"
         ],
         "type": "string"
+      },
+      "CertificateValuesLayout": {
+        "description": "How the values block lays out its values: side by side, each value\nover its label (`row`), a line each, \"label: value\" (`column`), or a\nline each, the label left and the value right (`table`).",
+        "enum": [
+          "row",
+          "column",
+          "table"
+        ],
+        "type": "string"
+      },
+      "CertificateValuesStyle": {
+        "description": "How the values block looks besides its text.",
+        "properties": {
+          "divider_width": {
+            "description": "The lines between the values, in mm; 0 for none.",
+            "format": "double",
+            "type": "number"
+          },
+          "label_color": {
+            "description": "In hex.",
+            "type": "string"
+          },
+          "label_font": {
+            "$ref": "#/components/schemas/CertificateFieldFont"
+          },
+          "label_gap": {
+            "description": "The room between a value and its label in a row, in mm.",
+            "format": "double",
+            "type": "number"
+          },
+          "label_letter_spacing": {
+            "description": "In em, to a thousandth.",
+            "format": "double",
+            "type": "number"
+          },
+          "label_size": {
+            "description": "In pt, to a hundredth.",
+            "format": "double",
+            "type": "number"
+          },
+          "label_uppercase": {
+            "type": "boolean"
+          },
+          "layout": {
+            "$ref": "#/components/schemas/CertificateValuesLayout"
+          },
+          "padding": {
+            "description": "The room inside the lines (`row`) or above and below each value\n(`table`), in mm.",
+            "format": "double",
+            "type": "number"
+          },
+          "rule_color": {
+            "description": "The colour of the lines above and below the block and between its\nvalues, in hex.",
+            "type": "string"
+          },
+          "rule_width": {
+            "description": "The lines above and below the block, in mm; 0 for none.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "layout",
+          "label_size",
+          "label_color",
+          "label_font",
+          "label_letter_spacing",
+          "label_uppercase",
+          "label_gap",
+          "rule_color",
+          "rule_width",
+          "divider_width",
+          "padding"
+        ],
+        "type": "object"
       },
       "ChangeRule": {
         "description": "A rule of driver changes in the race profile.",
@@ -6374,6 +6645,7 @@
               "bad_family",
               "unknown_family",
               "bad_value",
+              "unknown_placeholder",
               "missing_file",
               "wrong_file_kind",
               "unreadable"

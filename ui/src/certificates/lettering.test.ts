@@ -3,10 +3,10 @@ import type { Component } from 'svelte';
 import { describe, expect, it } from 'vitest';
 import type { CertificateTexts } from '../lib/api';
 import type { Certificate } from '../lib/certificates';
+import { builtinFieldDesigns } from '../lib/certificateDesign/builtin';
+import { fieldText, fieldTops } from '../lib/certificateDesign/render';
 import { translate, type MessageKey, type Params } from '../lib/i18n';
-import Classic from './Classic.svelte';
 import Kids from './Kids.svelte';
-import Minimal from './Minimal.svelte';
 import Motorsport from './Motorsport.svelte';
 import Retro from './Retro.svelte';
 import type { DesignProps } from './props';
@@ -25,30 +25,33 @@ const certificate: Certificate = {
   stats: [{ id: 'laps', value: '40' }],
 };
 
-/** The design's page as HTML, signed by `signature`. */
-function page(design: Component<DesignProps>, signature: string): string {
+/** What a design is given, signed by `signature`. */
+function props(signature: string): DesignProps {
   const texts: CertificateTexts = {
     date: '11 December 2026',
     event: 'Club race',
     location: 'Cellar',
     signature,
   };
-  return render(design, {
-    props: {
-      certificate,
-      texts,
-      subtitle: '',
-      photo: null,
-      carImage: null,
-      logo: null,
-      language: 'en',
-      t,
-    },
-  }).body;
+  return {
+    certificate,
+    texts,
+    subtitle: '',
+    photo: null,
+    carImage: null,
+    logo: null,
+    language: 'en',
+    t,
+  };
+}
+
+/** The design's page as HTML, signed by `signature`. */
+function page(design: Component<DesignProps>, signature: string): string {
+  return render(design, { props: props(signature) }).body;
 }
 
 describe('the built-in certificate designs', () => {
-  const designs = { Classic, Kids, Minimal, Motorsport, Retro };
+  const designs = { Kids, Motorsport, Retro };
 
   it('carry no product lettering', () => {
     for (const [name, design] of Object.entries(designs)) {
@@ -56,10 +59,28 @@ describe('the built-in certificate designs', () => {
         expect(page(design, signature), name).not.toContain('SlotPilot');
       }
     }
+    for (const [name, { design }] of Object.entries(builtinFieldDesigns)) {
+      for (const signature of ['', 'Race control']) {
+        const texts = design.fields.map((field) => fieldText(field, props(signature)));
+        expect(texts.join(' '), name).not.toContain('SlotPilot');
+      }
+    }
   });
 
   it('head the classic one with the signature text, and leave the line out without one', () => {
-    expect(page(Classic, 'Race control')).toMatch(/class="kicker[^"]*"[^>]*>\s*Race control\s*</);
-    expect(page(Classic, '')).not.toContain('kicker');
+    const { fields } = builtinFieldDesigns.classic.design;
+    const kicker = fields.findIndex(
+      (field) => field.kind === 'text' && field.text === '{signature}',
+    );
+    expect(fieldText(fields[kicker], props('Race control'))).toBe('Race control');
+    expect(fieldText(fields[kicker], props(''))).toBe('');
+    // The title moves up into its place.
+    const title = kicker + 1;
+    const top = (signature: string) =>
+      fieldTops(
+        fields,
+        (index) => fieldText(fields[index], props(signature)) !== '' || index !== kicker,
+      )[title];
+    expect(top('')).toBeLessThan(top('Race control'));
   });
 });

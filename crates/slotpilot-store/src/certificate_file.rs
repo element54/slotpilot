@@ -5,23 +5,28 @@
 //! A design is one A4 page, portrait or landscape ([`Page`]): a paper
 //! colour, a background image that covers the page, a logo of its own,
 //! fonts of its own, and fields placed on the page in millimetres
-//! ([`Field`]). A field shows a text ([`TextSource`]: a free text, or
-//! something of the certificate such as the place, the name or the values
-//! of the run) or an image ([`ImageSource`]); the fields are drawn in their
-//! order. A text is made smaller down to its minimum size when it does not
-//! fit its field, then wrapped; nothing is cut off.
+//! ([`Field`]). A field shows a text ([`TextSource`]: a free text with
+//! placeholders, or something of the certificate such as the place, the
+//! name or the values of the run), an image ([`ImageSource`]), a line or a
+//! filled box; the fields are drawn in their order. A field sits at its
+//! `y`, or follows an earlier field ([`Placement::Follows`]): it starts
+//! below it, and moves up when that one shows nothing. A text is made
+//! smaller down to its minimum size when it does not fit its field, then
+//! wrapped; nothing is cut off.
 //!
 //! The values follow the rules of themes ([`crate::theme`]): colours only
 //! in hex, font families only of letters, digits, spaces, `_` and `-`,
 //! fonts bundled, generic or of the package's own, files only as paths
-//! inside the package. Lengths and sizes have at most one decimal
-//! ([`Tenths`]). Every value has its field in an [`Invalid`], named as in
+//! inside the package. Lengths in mm have at most one decimal
+//! ([`Tenths`]), sizes in pt and line widths two, spacing in em three
+//! ([`Fixed`]). Every value has its field in an [`Invalid`], named as in
 //! the manifest (`certificate.fields[3].x`).
 
 use serde::{Serialize, Serializer, ser::SerializeMap};
 use serde_json::{Map, Value};
 
-use crate::extensions::{Invalid, Reason};
+use crate::extensions::{Invalid, Reason, is_valid_id};
+use crate::placeholders::{self, Vocabulary};
 use crate::theme::{
     FileUse, FontChoice, FontStyle, MAX_FONT_FILES, file_path, font, font_style, invalid, is_color,
     is_family, is_known_family, join, object, only_keys,
@@ -37,31 +42,76 @@ pub const MAX_FONTS: usize = 8;
 pub const MAX_TEXT_CHARS: usize = 500;
 
 /// The smallest size of a text, in pt.
-pub const MIN_TEXT_SIZE: Tenths = Tenths::whole(4);
+pub const MIN_TEXT_SIZE: Size = Fixed::whole(4);
 
 /// The largest size of a text, in pt.
-pub const MAX_TEXT_SIZE: Tenths = Tenths::whole(200);
+pub const MAX_TEXT_SIZE: Size = Fixed::whole(400);
 
-/// The smallest width and height of a field, in mm.
+/// The shortest edge of a field, in mm.
 pub const MIN_FIELD_EDGE: Tenths = Tenths::whole(1);
 
-/// The paper's colour if the design gives none.
+/// The paper's colour if a design gives none.
 pub const DEFAULT_PAPER: &str = "#ffffff";
 
 /// A text's colour if its field gives none.
 pub const DEFAULT_COLOR: &str = "#000000";
 
-/// A text's font if its field gives none: a bundled family.
+/// A text's font family if its field gives none.
 pub const DEFAULT_FAMILY: &str = "Inter";
 
-/// A text's weight if its field gives none.
+/// A text's font weight if its field gives none.
 pub const DEFAULT_WEIGHT: u16 = 400;
+
+/// A text's line height, as a share of its size, if its field gives none.
+pub const DEFAULT_LINE_HEIGHT: Fixed<2> = Fixed(115);
+
+/// The line of a signature and of a line field if they give none, in mm.
+pub const DEFAULT_LINE_WIDTH: Fixed<2> = Fixed(30);
+
+/// The room between a value and its label in the values block, in mm.
+pub const DEFAULT_LABEL_GAP: Tenths = Tenths(5);
+
+/// The values a certificate's text may name, each with the formats it
+/// may be given in: `{name}`, `{drivers|comma}`.
+pub const PLACEHOLDERS: [(&str, &[&str]); 10] = [
+    ("place", &[]),
+    ("name", &[]),
+    ("drivers", &["comma"]),
+    ("car", &[]),
+    ("run", &[]),
+    ("event", &[]),
+    ("location", &[]),
+    ("date", &[]),
+    ("signature", &[]),
+    ("location_date", &[]),
+];
+
+/// The words of the page's language a text may name as `{t:word}`.
+pub const WORDS: [&str; 17] = [
+    "title",
+    "place",
+    "placing",
+    "date",
+    "awarded_to",
+    "driven_by",
+    "cheer",
+    "result",
+    "slot_car_race",
+    "where_when",
+    "where_when_short",
+    "document",
+    "race",
+    "driver",
+    "team",
+    "entrant",
+    "confirmed",
+];
 
 /// Where in the manifest the design is.
 const AT: &str = "certificate";
 
-/// A length in mm or a size in pt to a tenth, as a count of tenths:
-/// `Tenths(125)` is 12.5. Written as a number, whole where it is.
+/// A length in mm to a tenth, as a count of tenths: `Tenths(125)` is
+/// 12.5. Written as a number, whole where it is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct Tenths(pub u32);
 
@@ -74,11 +124,6 @@ impl Tenths {
     /// The value as a number (`12.5`).
     pub fn get(self) -> f64 {
         f64::from(self.0) / 10.0
-    }
-
-    /// Half of it, to a tenth below, but not less than `floor`.
-    fn half(self, floor: Tenths) -> Tenths {
-        Tenths(self.0 / 2).max(floor)
     }
 }
 
@@ -95,6 +140,56 @@ impl Serialize for Tenths {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         if self.0.is_multiple_of(10) {
             serializer.serialize_u32(self.0 / 10)
+        } else {
+            serializer.serialize_f64(self.get())
+        }
+    }
+}
+
+/// A number to `P` decimals, maybe below zero, as a count of its smallest
+/// steps: `Fixed::<2>(125)` is 1.25. Written as a number, whole where it
+/// is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+pub struct Fixed<const P: u32>(pub i32);
+
+/// A size in pt, to a hundredth.
+pub type Size = Fixed<2>;
+
+impl<const P: u32> Fixed<P> {
+    /// Steps in one whole.
+    const STEPS: i32 = 10_i32.pow(P);
+
+    /// `n` whole units.
+    pub const fn whole(n: i32) -> Fixed<P> {
+        Fixed(n * 10_i32.pow(P))
+    }
+
+    /// The value as a number (`1.25`).
+    pub fn get(self) -> f64 {
+        f64::from(self.0) / f64::from(Self::STEPS)
+    }
+
+    /// Half of it, to a tenth below, but not less than `floor`.
+    fn half(self, floor: Fixed<P>) -> Fixed<P> {
+        let tenth = (Self::STEPS / 10).max(1);
+        Fixed(self.0 / 2 / tenth * tenth).max(floor)
+    }
+}
+
+impl<const P: u32> std::fmt::Display for Fixed<P> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.0 % Self::STEPS == 0 {
+            write!(f, "{}", self.0 / Self::STEPS)
+        } else {
+            write!(f, "{}", self.get())
+        }
+    }
+}
+
+impl<const P: u32> Serialize for Fixed<P> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if self.0 % Self::STEPS == 0 {
+            serializer.serialize_i32(self.0 / Self::STEPS)
         } else {
             serializer.serialize_f64(self.get())
         }
@@ -174,11 +269,35 @@ pub struct Background {
 /// corner, and what it shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Field {
+    /// A name other fields can follow it by.
+    pub id: Option<String>,
     pub x: Tenths,
-    pub y: Tenths,
+    /// Its top: a `y`, or below an earlier field.
+    pub y: Placement,
     pub width: Tenths,
     pub height: Tenths,
     pub content: FieldContent,
+}
+
+/// Where a field's top is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Placement {
+    /// At `y` mm from the top of the page.
+    At(Tenths),
+    /// Below an earlier field.
+    Follows(Follows),
+}
+
+/// A field following another: its top is the bottom of `field` (by its
+/// id; the field before it if `None`) and `gap` mm. A field that shows
+/// nothing takes no room: what follows it moves up to where it would
+/// have started.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Follows {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
+    /// In mm, to a tenth; below zero overlaps the field followed.
+    pub gap: Fixed<1>,
 }
 
 /// What a field shows.
@@ -191,17 +310,30 @@ pub enum FieldContent {
     Image {
         source: ImageSource,
         fit: ImageFit,
+        /// Where the image sits in its field across and down when it does
+        /// not fill it.
+        align: Align,
+        valign: VAlign,
     },
+    /// A line along the top of the field, as wide as the field.
+    Line {
+        color: String,
+        /// In mm.
+        thickness: Fixed<2>,
+    },
+    /// The field filled with a colour.
+    Box { color: String },
 }
 
 /// Where a text field's text comes from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TextSource {
     /// A text of the design's own, as the club wrote it (line breaks
-    /// kept), in no particular language.
+    /// kept), with placeholders in braces: `{name}`, `{t:title}`. A line
+    /// whose placeholders all are empty is left out.
     Text(String),
     /// The place as an ordinal ("1st").
-    Place,
+    Place(PlaceStyle),
     /// The driver's or the team's name.
     Name,
     /// A team's drivers, joined by " · "; empty for a driver alone.
@@ -212,17 +344,73 @@ pub enum TextSource {
     Event,
     Location,
     Date,
-    /// A line at the top of the field, the signature's caption under it.
+    /// A line at the top of the field, the caption under it: `text`, the
+    /// signature's caption if left out.
     Signature {
+        text: String,
         line_color: String,
+        line_width: Fixed<2>,
     },
     /// The values of the run the built-in designs show, each with its
     /// label.
-    Values {
-        layout: ValuesLayout,
-        label_size: Tenths,
-        label_color: String,
-    },
+    Values(Box<ValuesStyle>),
+}
+
+/// How the place is shown: its number and its suffix ("1" and "st").
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PlaceStyle {
+    /// Two digits at 70 % of the size, three or more at 50 %.
+    pub scale_by_digits: bool,
+    pub suffix: PlaceSuffix,
+    /// The word "Place" after the number, on its line.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub word: Option<PlaceWord>,
+}
+
+/// How the suffix of the place looks.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PlaceSuffix {
+    /// Its size as a share of the number's.
+    pub scale: Fixed<2>,
+    pub color: String,
+    /// The room before it, in em of the suffix.
+    pub gap: Fixed<3>,
+}
+
+/// The word "Place" after the place's number.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PlaceWord {
+    /// In pt.
+    pub size: Size,
+    pub color: String,
+    /// The room before it, in mm.
+    pub gap: Tenths,
+    /// In em.
+    pub letter_spacing: Fixed<3>,
+}
+
+/// How the values block looks.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ValuesStyle {
+    pub layout: ValuesLayout,
+    /// In pt.
+    pub label_size: Size,
+    pub label_color: String,
+    pub label_font: FieldFont,
+    /// In em.
+    pub label_letter_spacing: Fixed<3>,
+    pub label_uppercase: bool,
+    /// The room between a value and its label in a row, in mm.
+    pub label_gap: Tenths,
+    /// The lines above and below the block and between its values.
+    pub rule_color: String,
+    /// In mm; 0 for none.
+    pub rule_width: Fixed<2>,
+    /// In mm; 0 for none.
+    pub divider_width: Fixed<2>,
+    /// The room inside the lines (`row`) or above and below each value
+    /// (`table`), in mm.
+    pub padding: Tenths,
 }
 
 /// Where an image field's image comes from.
@@ -241,12 +429,24 @@ pub enum ImageSource {
 pub struct TextStyle {
     pub font: FieldFont,
     /// In pt.
-    pub size: Tenths,
-    /// In pt: how small the text may get before it is wrapped.
-    pub min_size: Tenths,
+    pub size: Size,
+    /// In pt: how small the text may get when it does not fit.
+    pub min_size: Size,
+    /// In pt: the size it is wrapped at when even `min_size` does not fit
+    /// on one line.
+    pub wrap_size: Size,
     /// In hex.
     pub color: String,
     pub align: Align,
+    pub valign: VAlign,
+    /// As a share of the size.
+    pub line_height: Fixed<2>,
+    /// In em, added after each letter.
+    pub letter_spacing: Fixed<3>,
+    /// A centred text's letter spacing balanced: as much room before its
+    /// first letter as after its last, so it stands in the middle.
+    pub balance_spacing: bool,
+    pub uppercase: bool,
 }
 
 /// A text field's font: a bundled or generic family or one of the
@@ -268,7 +468,7 @@ impl Default for FieldFont {
     }
 }
 
-/// How a text sits in its field across; down, it is always in the middle.
+/// How a text or an image sits in its field across.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Align {
@@ -276,6 +476,16 @@ pub enum Align {
     #[default]
     Center,
     Right,
+}
+
+/// How a text or an image sits in its field down.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VAlign {
+    Top,
+    #[default]
+    Middle,
+    Bottom,
 }
 
 /// How an image fills its field.
@@ -298,6 +508,8 @@ pub enum ValuesLayout {
     Row,
     /// One line each: "label: value".
     Column,
+    /// One line each, the label on the left, the value on the right.
+    Table,
 }
 
 /// The kinds of fields, as `kind` names them.
@@ -318,16 +530,30 @@ pub enum FieldKind {
     DriverPhoto,
     CarImage,
     Image,
+    Line,
+    Box,
 }
 
 /// The keys every field has.
-const FRAME_KEYS: [&str; 5] = ["kind", "x", "y", "width", "height"];
+const FRAME_KEYS: [&str; 7] = ["kind", "id", "x", "y", "follows", "width", "height"];
 
 /// The keys of how a text looks.
-const STYLE_KEYS: [&str; 5] = ["font", "size", "min_size", "color", "align"];
+const STYLE_KEYS: [&str; 11] = [
+    "font",
+    "size",
+    "min_size",
+    "wrap_size",
+    "color",
+    "align",
+    "valign",
+    "line_height",
+    "letter_spacing",
+    "balance_spacing",
+    "uppercase",
+];
 
 impl FieldKind {
-    pub const ALL: [FieldKind; 15] = [
+    pub const ALL: [FieldKind; 17] = [
         FieldKind::Text,
         FieldKind::Place,
         FieldKind::Name,
@@ -343,6 +569,8 @@ impl FieldKind {
         FieldKind::DriverPhoto,
         FieldKind::CarImage,
         FieldKind::Image,
+        FieldKind::Line,
+        FieldKind::Box,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -362,6 +590,8 @@ impl FieldKind {
             FieldKind::DriverPhoto => "driver_photo",
             FieldKind::CarImage => "car_image",
             FieldKind::Image => "image",
+            FieldKind::Line => "line",
+            FieldKind::Box => "box",
         }
     }
 
@@ -371,9 +601,14 @@ impl FieldKind {
             .find(|kind| kind.as_str() == text)
     }
 
-    /// Whether a field of the kind shows a text (else an image).
+    /// Whether a field of the kind shows a text.
     pub fn is_text(self) -> bool {
-        !matches!(
+        !self.is_image() && !matches!(self, FieldKind::Line | FieldKind::Box)
+    }
+
+    /// Whether a field of the kind shows an image.
+    pub fn is_image(self) -> bool {
+        matches!(
             self,
             FieldKind::Logo | FieldKind::DriverPhoto | FieldKind::CarImage | FieldKind::Image
         )
@@ -383,18 +618,34 @@ impl FieldKind {
     pub fn keys(self) -> Vec<&'static str> {
         let mut keys = FRAME_KEYS.to_vec();
         match self {
-            FieldKind::Text => keys.push("text"),
+            FieldKind::Text | FieldKind::Signature => keys.push("text"),
             FieldKind::Image => keys.push("file"),
             _ => {}
         }
         if self.is_text() {
             keys.extend(STYLE_KEYS);
+        } else if self.is_image() {
+            keys.extend(["fit", "align", "valign"]);
         } else {
-            keys.push("fit");
+            keys.push("color");
         }
         match self {
-            FieldKind::Signature => keys.push("line_color"),
-            FieldKind::Values => keys.extend(["layout", "label_size", "label_color"]),
+            FieldKind::Place => keys.extend(["scale_by_digits", "suffix", "word"]),
+            FieldKind::Signature => keys.extend(["line_color", "line_width"]),
+            FieldKind::Values => keys.extend([
+                "layout",
+                "label_size",
+                "label_color",
+                "label_font",
+                "label_letter_spacing",
+                "label_uppercase",
+                "label_gap",
+                "rule_color",
+                "rule_width",
+                "divider_width",
+                "padding",
+            ]),
+            FieldKind::Line => keys.push("thickness"),
             _ => {}
         }
         keys
@@ -406,7 +657,7 @@ impl Field {
         match &self.content {
             FieldContent::Text { source, .. } => match source {
                 TextSource::Text(_) => FieldKind::Text,
-                TextSource::Place => FieldKind::Place,
+                TextSource::Place(_) => FieldKind::Place,
                 TextSource::Name => FieldKind::Name,
                 TextSource::Drivers => FieldKind::Drivers,
                 TextSource::Car => FieldKind::Car,
@@ -415,7 +666,7 @@ impl Field {
                 TextSource::Location => FieldKind::Location,
                 TextSource::Date => FieldKind::Date,
                 TextSource::Signature { .. } => FieldKind::Signature,
-                TextSource::Values { .. } => FieldKind::Values,
+                TextSource::Values(_) => FieldKind::Values,
             },
             FieldContent::Image { source, .. } => match source {
                 ImageSource::Logo => FieldKind::Logo,
@@ -423,6 +674,8 @@ impl Field {
                 ImageSource::CarImage => FieldKind::CarImage,
                 ImageSource::Image(_) => FieldKind::Image,
             },
+            FieldContent::Line { .. } => FieldKind::Line,
+            FieldContent::Box { .. } => FieldKind::Box,
         }
     }
 }
@@ -433,9 +686,12 @@ impl Serialize for Field {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let mut map = serializer.serialize_map(None)?;
         map.serialize_entry("kind", self.kind().as_str())?;
+        if let Some(id) = &self.id {
+            map.serialize_entry("id", id)?;
+        }
         match &self.content {
             FieldContent::Text {
-                source: TextSource::Text(text),
+                source: TextSource::Text(text) | TextSource::Signature { text, .. },
                 ..
             } => map.serialize_entry("text", text)?,
             FieldContent::Image {
@@ -445,7 +701,10 @@ impl Serialize for Field {
             _ => {}
         }
         map.serialize_entry("x", &self.x)?;
-        map.serialize_entry("y", &self.y)?;
+        match &self.y {
+            Placement::At(y) => map.serialize_entry("y", y)?,
+            Placement::Follows(follows) => map.serialize_entry("follows", follows)?,
+        }
         map.serialize_entry("width", &self.width)?;
         map.serialize_entry("height", &self.height)?;
         match &self.content {
@@ -453,25 +712,58 @@ impl Serialize for Field {
                 map.serialize_entry("font", &style.font)?;
                 map.serialize_entry("size", &style.size)?;
                 map.serialize_entry("min_size", &style.min_size)?;
+                map.serialize_entry("wrap_size", &style.wrap_size)?;
                 map.serialize_entry("color", &style.color)?;
                 map.serialize_entry("align", &style.align)?;
+                map.serialize_entry("valign", &style.valign)?;
+                map.serialize_entry("line_height", &style.line_height)?;
+                map.serialize_entry("letter_spacing", &style.letter_spacing)?;
+                map.serialize_entry("balance_spacing", &style.balance_spacing)?;
+                map.serialize_entry("uppercase", &style.uppercase)?;
                 match source {
-                    TextSource::Signature { line_color } => {
-                        map.serialize_entry("line_color", line_color)?;
+                    TextSource::Place(place) => {
+                        map.serialize_entry("scale_by_digits", &place.scale_by_digits)?;
+                        map.serialize_entry("suffix", &place.suffix)?;
+                        if let Some(word) = &place.word {
+                            map.serialize_entry("word", word)?;
+                        }
                     }
-                    TextSource::Values {
-                        layout,
-                        label_size,
-                        label_color,
+                    TextSource::Signature {
+                        line_color,
+                        line_width,
+                        ..
                     } => {
-                        map.serialize_entry("layout", layout)?;
-                        map.serialize_entry("label_size", label_size)?;
-                        map.serialize_entry("label_color", label_color)?;
+                        map.serialize_entry("line_color", line_color)?;
+                        map.serialize_entry("line_width", line_width)?;
+                    }
+                    TextSource::Values(values) => {
+                        map.serialize_entry("layout", &values.layout)?;
+                        map.serialize_entry("label_size", &values.label_size)?;
+                        map.serialize_entry("label_color", &values.label_color)?;
+                        map.serialize_entry("label_font", &values.label_font)?;
+                        map.serialize_entry("label_letter_spacing", &values.label_letter_spacing)?;
+                        map.serialize_entry("label_uppercase", &values.label_uppercase)?;
+                        map.serialize_entry("label_gap", &values.label_gap)?;
+                        map.serialize_entry("rule_color", &values.rule_color)?;
+                        map.serialize_entry("rule_width", &values.rule_width)?;
+                        map.serialize_entry("divider_width", &values.divider_width)?;
+                        map.serialize_entry("padding", &values.padding)?;
                     }
                     _ => {}
                 }
             }
-            FieldContent::Image { fit, .. } => map.serialize_entry("fit", fit)?,
+            FieldContent::Image {
+                fit, align, valign, ..
+            } => {
+                map.serialize_entry("fit", fit)?;
+                map.serialize_entry("align", align)?;
+                map.serialize_entry("valign", valign)?;
+            }
+            FieldContent::Line { color, thickness } => {
+                map.serialize_entry("color", color)?;
+                map.serialize_entry("thickness", thickness)?;
+            }
+            FieldContent::Box { color } => map.serialize_entry("color", color)?,
         }
         map.end()
     }
@@ -506,6 +798,80 @@ fn tenths(value: Option<&Value>, field: &str, min: Tenths, max: Tenths) -> Resul
     }
     // Within `min` and `max`, so a whole number that fits.
     Ok(Tenths(rounded as u32))
+}
+
+/// A number at `field` from `min` to `max` with at most `P` decimals.
+fn fixed<const P: u32>(
+    value: Option<&Value>,
+    field: &str,
+    min: Fixed<P>,
+    max: Fixed<P>,
+) -> Result<Fixed<P>, Invalid> {
+    let decimals = match P {
+        1 => "one decimal".to_owned(),
+        n => format!("{n} decimals"),
+    };
+    let bad = || {
+        bad_value(
+            field,
+            format!("{field} is no number from {min} to {max} with at most {decimals}"),
+        )
+    };
+    let number = value.and_then(Value::as_f64).ok_or_else(bad)?;
+    let scaled = number * f64::from(Fixed::<P>::STEPS);
+    let rounded = scaled.round();
+    if !scaled.is_finite() || (scaled - rounded).abs() > 1e-6 {
+        return Err(bad());
+    }
+    if rounded < f64::from(min.0) || rounded > f64::from(max.0) {
+        return Err(bad());
+    }
+    // Within `min` and `max`, so a whole number that fits.
+    Ok(Fixed(rounded as i32))
+}
+
+/// `fixed` at `key` of `map`, `default` if it is not given.
+fn fixed_or<const P: u32>(
+    map: &Map<String, Value>,
+    at: &str,
+    key: &str,
+    range: (Fixed<P>, Fixed<P>),
+    default: Fixed<P>,
+) -> Result<Fixed<P>, Invalid> {
+    match map.get(key) {
+        None => Ok(default),
+        Some(value) => fixed(Some(value), &join(at, key), range.0, range.1),
+    }
+}
+
+/// `tenths` at `key` of `map`, `default` if it is not given.
+fn tenths_or(
+    map: &Map<String, Value>,
+    at: &str,
+    key: &str,
+    max: Tenths,
+    default: Tenths,
+) -> Result<Tenths, Invalid> {
+    match map.get(key) {
+        None => Ok(default),
+        Some(value) => tenths(Some(value), &join(at, key), Tenths(0), max),
+    }
+}
+
+/// `true` or `false` at `key`, `false` if it is not given.
+fn flag(map: &Map<String, Value>, at: &str, key: &str) -> Result<bool, Invalid> {
+    flag_or(map, at, key, false)
+}
+
+/// `true` or `false` at `key`, `default` if it is not given.
+fn flag_or(map: &Map<String, Value>, at: &str, key: &str, default: bool) -> Result<bool, Invalid> {
+    match map.get(key) {
+        None => Ok(default),
+        Some(value) => value.as_bool().ok_or_else(|| {
+            let field = join(at, key);
+            bad_value(&field, format!("{field} is neither true nor false"))
+        }),
+    }
 }
 
 /// A colour at `field`, `default` if it is not given.
@@ -546,6 +912,57 @@ fn choice<T: Copy + Default>(
             let names: Vec<&str> = choices.iter().map(|(name, _)| *name).collect();
             bad_value(&field, format!("{field} is none of {}", names.join(", ")))
         })
+}
+
+const ALIGNS: [(&str, Align); 3] = [
+    ("left", Align::Left),
+    ("center", Align::Center),
+    ("right", Align::Right),
+];
+
+const VALIGNS: [(&str, VAlign); 3] = [
+    ("top", VAlign::Top),
+    ("middle", VAlign::Middle),
+    ("bottom", VAlign::Bottom),
+];
+
+/// What a certificate's text may name: [`PLACEHOLDERS`] and [`WORDS`].
+pub const VOCABULARY: Vocabulary<'static> = Vocabulary {
+    names: &PLACEHOLDERS,
+    words: &WORDS,
+};
+
+/// What is wrong with the placeholders of a certificate's `text`, as a
+/// sentence about `field`; `None` if nothing (see [`crate::placeholders`]).
+pub fn placeholder_problem(text: &str, field: &str) -> Option<String> {
+    placeholders::problem(text, field, &VOCABULARY)
+}
+
+/// A text with placeholders at `key` (1 to [`MAX_TEXT_CHARS`]
+/// characters), `default` if it is not given.
+fn placeholder_text(
+    map: &Map<String, Value>,
+    at: &str,
+    key: &str,
+    default: Option<&str>,
+) -> Result<String, Invalid> {
+    let field = join(at, key);
+    let text = match (map.get(key), default) {
+        (None, Some(default)) => return Ok(default.to_owned()),
+        (value, _) => value
+            .and_then(Value::as_str)
+            .filter(|text| (1..=MAX_TEXT_CHARS).contains(&text.chars().count()))
+            .ok_or_else(|| {
+                bad_value(
+                    &field,
+                    format!("{field} is no text of 1 to {MAX_TEXT_CHARS} characters"),
+                )
+            })?,
+    };
+    match placeholder_problem(text, &field) {
+        Some(detail) => Err(invalid(Reason::UnknownPlaceholder, &field, detail)),
+        None => Ok(text.to_owned()),
+    }
 }
 
 /// The design's own font families, each with files.
@@ -631,6 +1048,9 @@ fn field_font(value: &Value, at: &str, own: &[FontChoice]) -> Result<FieldFont, 
     })
 }
 
+/// Letter spacing in em: from -0.5 to 2 em, to a thousandth.
+const LETTER_SPACING: (Fixed<3>, Fixed<3>) = (Fixed(-500), Fixed(2000));
+
 fn text_style(
     map: &Map<String, Value>,
     at: &str,
@@ -641,42 +1061,205 @@ fn text_style(
         .map(|font| field_font(font, &join(at, "font"), own))
         .transpose()?
         .unwrap_or_default();
-    let size = tenths(
+    let size = fixed(
         map.get("size"),
         &join(at, "size"),
         MIN_TEXT_SIZE,
         MAX_TEXT_SIZE,
     )?;
-    let min_size = match map.get("min_size") {
-        None => size.half(MIN_TEXT_SIZE),
+    let at_most_size = |key: &str, smallest: Size, default: Size| match map.get(key) {
+        None => Ok(default),
         Some(value) => {
-            let field = join(at, "min_size");
-            let min_size = tenths(Some(value), &field, MIN_TEXT_SIZE, MAX_TEXT_SIZE)?;
-            if min_size > size {
+            let field = join(at, key);
+            let value = fixed(Some(value), &field, MIN_TEXT_SIZE, MAX_TEXT_SIZE)?;
+            if value > size {
                 return Err(bad_value(
                     &field,
-                    format!("{field} ({min_size}) is more than the size ({size})"),
+                    format!("{field} ({value}) is more than the size ({size})"),
                 ));
             }
-            min_size
+            if value < smallest {
+                return Err(bad_value(
+                    &field,
+                    format!("{field} ({value}) is less than the smallest size ({smallest})"),
+                ));
+            }
+            Ok(value)
         }
     };
+    let min_size = at_most_size("min_size", MIN_TEXT_SIZE, size.half(MIN_TEXT_SIZE))?;
+    let wrap_size = at_most_size("wrap_size", min_size, min_size)?;
     Ok(TextStyle {
         font,
         size,
         min_size,
+        wrap_size,
         color: color(map, at, "color", DEFAULT_COLOR)?,
-        align: choice(
+        align: choice(map, at, "align", &ALIGNS)?,
+        valign: choice(map, at, "valign", &VALIGNS)?,
+        line_height: fixed_or(
             map,
             at,
-            "align",
+            "line_height",
+            (Fixed(50), Fixed(300)),
+            DEFAULT_LINE_HEIGHT,
+        )?,
+        letter_spacing: fixed_or(map, at, "letter_spacing", LETTER_SPACING, Fixed(0))?,
+        balance_spacing: flag_or(map, at, "balance_spacing", true)?,
+        uppercase: flag(map, at, "uppercase")?,
+    })
+}
+
+/// How a place field shows its suffix and the word "Place".
+fn place_style(
+    map: &Map<String, Value>,
+    at: &str,
+    style: &TextStyle,
+) -> Result<PlaceStyle, Invalid> {
+    let suffix = match map.get("suffix") {
+        None => PlaceSuffix {
+            scale: Fixed::whole(1),
+            color: style.color.clone(),
+            gap: Fixed(0),
+        },
+        Some(value) => {
+            let at = join(at, "suffix");
+            let suffix = object(value, &at)?;
+            only_keys(suffix, &at, &["scale", "color", "gap"])?;
+            PlaceSuffix {
+                scale: fixed_or(
+                    suffix,
+                    &at,
+                    "scale",
+                    (Fixed(10), Fixed::whole(1)),
+                    Fixed::whole(1),
+                )?,
+                color: color(suffix, &at, "color", &style.color)?,
+                gap: fixed_or(suffix, &at, "gap", (Fixed(0), Fixed::whole(2)), Fixed(0))?,
+            }
+        }
+    };
+    let word = match map.get("word") {
+        None => None,
+        Some(value) => {
+            let at = join(at, "word");
+            let word = object(value, &at)?;
+            only_keys(word, &at, &["size", "color", "gap", "letter_spacing"])?;
+            Some(PlaceWord {
+                size: fixed_or(
+                    word,
+                    &at,
+                    "size",
+                    (MIN_TEXT_SIZE, MAX_TEXT_SIZE),
+                    style.size,
+                )?,
+                color: color(word, &at, "color", &style.color)?,
+                gap: tenths_or(word, &at, "gap", Tenths::whole(100), Tenths(0))?,
+                letter_spacing: fixed_or(word, &at, "letter_spacing", LETTER_SPACING, Fixed(0))?,
+            })
+        }
+    };
+    Ok(PlaceStyle {
+        scale_by_digits: flag(map, at, "scale_by_digits")?,
+        suffix,
+        word,
+    })
+}
+
+/// A line's width in mm: from 0 (none) to 5, to a hundredth.
+const LINE_WIDTH: (Fixed<2>, Fixed<2>) = (Fixed(0), Fixed::whole(5));
+
+/// How a values block looks.
+fn values_style(
+    map: &Map<String, Value>,
+    at: &str,
+    style: &TextStyle,
+    own: &[FontChoice],
+) -> Result<ValuesStyle, Invalid> {
+    let label_color = color(map, at, "label_color", &style.color)?;
+    Ok(ValuesStyle {
+        layout: choice(
+            map,
+            at,
+            "layout",
             &[
-                ("left", Align::Left),
-                ("center", Align::Center),
-                ("right", Align::Right),
+                ("row", ValuesLayout::Row),
+                ("column", ValuesLayout::Column),
+                ("table", ValuesLayout::Table),
             ],
         )?,
+        label_size: fixed_or(
+            map,
+            at,
+            "label_size",
+            (MIN_TEXT_SIZE, MAX_TEXT_SIZE),
+            style.size.half(MIN_TEXT_SIZE),
+        )?,
+        rule_color: color(map, at, "rule_color", &label_color)?,
+        label_color,
+        label_font: map
+            .get("label_font")
+            .map(|font| field_font(font, &join(at, "label_font"), own))
+            .transpose()?
+            .unwrap_or_else(|| style.font.clone()),
+        label_letter_spacing: fixed_or(map, at, "label_letter_spacing", LETTER_SPACING, Fixed(0))?,
+        label_uppercase: flag(map, at, "label_uppercase")?,
+        label_gap: tenths_or(map, at, "label_gap", Tenths::whole(20), DEFAULT_LABEL_GAP)?,
+        rule_width: fixed_or(map, at, "rule_width", LINE_WIDTH, Fixed(0))?,
+        divider_width: fixed_or(map, at, "divider_width", LINE_WIDTH, Fixed(0))?,
+        padding: tenths_or(map, at, "padding", Tenths::whole(20), Tenths(0))?,
     })
+}
+
+/// Where a field's top is: its `y`, or below the field it follows (an id
+/// checked against the earlier fields later).
+fn placement(map: &Map<String, Value>, at: &str, page: Page) -> Result<Placement, Invalid> {
+    let y_field = join(at, "y");
+    let Some(follows) = map.get("follows") else {
+        return Ok(Placement::At(tenths(
+            map.get("y"),
+            &y_field,
+            Tenths(0),
+            Tenths(page.height().0 - MIN_FIELD_EDGE.0),
+        )?));
+    };
+    if map.contains_key("y") {
+        return Err(bad_value(
+            &y_field,
+            format!("{y_field} is not for a field that follows another: it has its follows"),
+        ));
+    }
+    let at = join(at, "follows");
+    let follows = object(follows, &at)?;
+    only_keys(follows, &at, &["field", "gap"])?;
+    let field = match follows.get("field") {
+        None => None,
+        Some(value) => Some(
+            value
+                .as_str()
+                .filter(|id| is_valid_id(id))
+                .ok_or_else(|| {
+                    let field = join(&at, "field");
+                    invalid(
+                        Reason::BadId,
+                        &field,
+                        format!("{field} is no id: 1 to 40 of a-z, 0-9 and -, not first"),
+                    )
+                })?
+                .to_owned(),
+        ),
+    };
+    let height = i32::try_from(page.height().0).unwrap_or(i32::MAX);
+    Ok(Placement::Follows(Follows {
+        field,
+        gap: fixed_or(
+            follows,
+            &at,
+            "gap",
+            (Fixed(-height), Fixed(height)),
+            Fixed(0),
+        )?,
+    }))
 }
 
 /// The field at `at` on `page`.
@@ -695,6 +1278,23 @@ fn field(value: &Value, at: &str, page: Page, own: &[FontChoice]) -> Result<Fiel
             )
         })?;
     only_keys(map, at, &kind.keys())?;
+    let id = match map.get("id") {
+        None => None,
+        Some(value) => Some(
+            value
+                .as_str()
+                .filter(|id| is_valid_id(id))
+                .ok_or_else(|| {
+                    let field = join(at, "id");
+                    invalid(
+                        Reason::BadId,
+                        &field,
+                        format!("{field} is no id: 1 to 40 of a-z, 0-9 and -, not first"),
+                    )
+                })?
+                .to_owned(),
+        ),
+    };
     let (page_width, page_height) = (page.width(), page.height());
     let x = tenths(
         map.get("x"),
@@ -702,12 +1302,7 @@ fn field(value: &Value, at: &str, page: Page, own: &[FontChoice]) -> Result<Fiel
         Tenths(0),
         Tenths(page_width.0 - MIN_FIELD_EDGE.0),
     )?;
-    let y = tenths(
-        map.get("y"),
-        &join(at, "y"),
-        Tenths(0),
-        Tenths(page_height.0 - MIN_FIELD_EDGE.0),
-    )?;
+    let y = placement(map, at, page)?;
     let width = tenths(
         map.get("width"),
         &join(at, "width"),
@@ -730,7 +1325,9 @@ fn field(value: &Value, at: &str, page: Page, own: &[FontChoice]) -> Result<Fiel
             ),
         ));
     }
-    if y.0 + height.0 > page_height.0 {
+    if let Placement::At(y) = y
+        && y.0 + height.0 > page_height.0
+    {
         let field = join(at, "y");
         return Err(bad_value(
             &field,
@@ -741,25 +1338,14 @@ fn field(value: &Value, at: &str, page: Page, own: &[FontChoice]) -> Result<Fiel
     }
     let content = if kind.is_text() {
         let free_text = if kind == FieldKind::Text {
-            let field = join(at, "text");
-            let text = map
-                .get("text")
-                .and_then(Value::as_str)
-                .filter(|text| (1..=MAX_TEXT_CHARS).contains(&text.chars().count()))
-                .ok_or_else(|| {
-                    bad_value(
-                        &field,
-                        format!("{field} is no text of 1 to {MAX_TEXT_CHARS} characters"),
-                    )
-                })?;
-            Some(text.to_owned())
+            Some(placeholder_text(map, at, "text", None)?)
         } else {
             None
         };
         let style = text_style(map, at, own)?;
         let source = match kind {
             FieldKind::Text => TextSource::Text(free_text.unwrap_or_default()),
-            FieldKind::Place => TextSource::Place,
+            FieldKind::Place => TextSource::Place(place_style(map, at, &style)?),
             FieldKind::Name => TextSource::Name,
             FieldKind::Drivers => TextSource::Drivers,
             FieldKind::Car => TextSource::Car,
@@ -768,52 +1354,29 @@ fn field(value: &Value, at: &str, page: Page, own: &[FontChoice]) -> Result<Fiel
             FieldKind::Location => TextSource::Location,
             FieldKind::Date => TextSource::Date,
             FieldKind::Signature => TextSource::Signature {
+                text: placeholder_text(map, at, "text", Some("{signature}"))?,
                 line_color: color(map, at, "line_color", &style.color)?,
+                line_width: fixed_or(map, at, "line_width", LINE_WIDTH, DEFAULT_LINE_WIDTH)?,
             },
-            FieldKind::Values => TextSource::Values {
-                layout: choice(
-                    map,
-                    at,
-                    "layout",
-                    &[("row", ValuesLayout::Row), ("column", ValuesLayout::Column)],
-                )?,
-                label_size: match map.get("label_size") {
-                    None => style.size.half(MIN_TEXT_SIZE),
-                    Some(value) => tenths(
-                        Some(value),
-                        &join(at, "label_size"),
-                        MIN_TEXT_SIZE,
-                        MAX_TEXT_SIZE,
-                    )?,
-                },
-                label_color: color(map, at, "label_color", &style.color)?,
-            },
-            FieldKind::Logo | FieldKind::DriverPhoto | FieldKind::CarImage | FieldKind::Image => {
-                unreachable!("an image's kind")
-            }
+            FieldKind::Values => TextSource::Values(Box::new(values_style(map, at, &style, own)?)),
+            FieldKind::Logo
+            | FieldKind::DriverPhoto
+            | FieldKind::CarImage
+            | FieldKind::Image
+            | FieldKind::Line
+            | FieldKind::Box => unreachable!("no text's kind"),
         };
         FieldContent::Text { source, style }
-    } else {
+    } else if kind.is_image() {
         let source = match kind {
             FieldKind::Logo => ImageSource::Logo,
             FieldKind::DriverPhoto => ImageSource::DriverPhoto,
             FieldKind::CarImage => ImageSource::CarImage,
-            FieldKind::Image => ImageSource::Image(file_path(
+            _ => ImageSource::Image(file_path(
                 map.get("file").unwrap_or(&Value::Null),
                 &join(at, "file"),
                 false,
             )?),
-            FieldKind::Text
-            | FieldKind::Place
-            | FieldKind::Name
-            | FieldKind::Drivers
-            | FieldKind::Car
-            | FieldKind::Run
-            | FieldKind::Event
-            | FieldKind::Location
-            | FieldKind::Date
-            | FieldKind::Signature
-            | FieldKind::Values => unreachable!("a text's kind"),
         };
         let fit = choice(
             map,
@@ -821,15 +1384,98 @@ fn field(value: &Value, at: &str, page: Page, own: &[FontChoice]) -> Result<Fiel
             "fit",
             &[("contain", ImageFit::Contain), ("cover", ImageFit::Cover)],
         )?;
-        FieldContent::Image { source, fit }
+        FieldContent::Image {
+            source,
+            fit,
+            align: choice(map, at, "align", &ALIGNS)?,
+            valign: choice(map, at, "valign", &VALIGNS)?,
+        }
+    } else if kind == FieldKind::Line {
+        FieldContent::Line {
+            color: color(map, at, "color", DEFAULT_COLOR)?,
+            thickness: fixed_or(
+                map,
+                at,
+                "thickness",
+                (Fixed(5), Fixed::whole(10)),
+                DEFAULT_LINE_WIDTH,
+            )?,
+        }
+    } else {
+        FieldContent::Box {
+            color: color(map, at, "color", DEFAULT_COLOR)?,
+        }
     };
     Ok(Field {
+        id,
         x,
         y,
         width,
         height,
         content,
     })
+}
+
+/// Checks the ids of `fields` and whom they follow, and that a following
+/// field stays on the page while every field shows something.
+fn check_order(fields: &[Field], at: &str, page: Page) -> Result<(), Invalid> {
+    // The top and bottom of each field in tenths, every field showing.
+    let mut spans: Vec<(i64, i64)> = Vec::with_capacity(fields.len());
+    for (index, field) in fields.iter().enumerate() {
+        let here = format!("{at}[{index}]");
+        if let Some(id) = &field.id
+            && fields[..index]
+                .iter()
+                .any(|other| other.id.as_ref() == Some(id))
+        {
+            let field = join(&here, "id");
+            return Err(bad_value(
+                &field,
+                format!("{field} {id:?} is the id of an earlier field too"),
+            ));
+        }
+        let top = match &field.y {
+            Placement::At(y) => i64::from(y.0),
+            Placement::Follows(follows) => {
+                let followed = match &follows.field {
+                    None => index.checked_sub(1).ok_or_else(|| {
+                        let field = join(&here, "follows");
+                        bad_value(
+                            &field,
+                            format!("{field}: the first field has none before it to follow"),
+                        )
+                    })?,
+                    Some(id) => fields[..index]
+                        .iter()
+                        .position(|other| other.id.as_ref() == Some(id))
+                        .ok_or_else(|| {
+                            let field = format!("{here}.follows.field");
+                            bad_value(
+                                &field,
+                                format!("{field} {id:?} is the id of no field before this one"),
+                            )
+                        })?,
+                };
+                spans[followed].1 + i64::from(follows.gap.0)
+            }
+        };
+        let bottom = top + i64::from(field.height.0);
+        if matches!(field.y, Placement::Follows(_))
+            && (top < 0 || bottom > i64::from(page.height().0))
+        {
+            let field = format!("{here}.follows.gap");
+            return Err(bad_value(
+                &field,
+                format!(
+                    "{field} puts the field at {} mm, so it reaches past the {} page",
+                    Fixed::<1>(i32::try_from(top).unwrap_or(i32::MAX)),
+                    page.as_str()
+                ),
+            ));
+        }
+        spans.push((top, bottom));
+    }
+    Ok(())
 }
 
 impl CertificateFile {
@@ -894,11 +1540,12 @@ impl CertificateFile {
                     format!("{fields_field} must list at most {MAX_FIELDS} fields"),
                 )
             })?;
-        let fields = list
+        let fields: Vec<Field> = list
             .iter()
             .enumerate()
             .map(|(index, entry)| field(entry, &format!("{fields_field}[{index}]"), page, &fonts))
             .collect::<Result<_, _>>()?;
+        check_order(&fields, &fields_field, page)?;
         Ok(CertificateFile {
             page,
             paper,
@@ -958,12 +1605,13 @@ pub fn starter_design() -> CertificateFile {
     let text = |source: TextSource,
                 frame: [u32; 4],
                 font: (&str, u16),
-                sizes: [u32; 2],
+                sizes: [i32; 2],
                 color: &str,
                 align: Align| {
         Field {
+            id: None,
             x: Tenths::whole(frame[0]),
-            y: Tenths::whole(frame[1]),
+            y: Placement::At(Tenths::whole(frame[1])),
             width: Tenths::whole(frame[2]),
             height: Tenths::whole(frame[3]),
             content: FieldContent::Text {
@@ -974,10 +1622,16 @@ pub fn starter_design() -> CertificateFile {
                         weight: font.1,
                         style: FontStyle::Normal,
                     },
-                    size: Tenths::whole(sizes[0]),
-                    min_size: Tenths::whole(sizes[1]),
+                    size: Fixed::whole(sizes[0]),
+                    min_size: Fixed::whole(sizes[1]),
+                    wrap_size: Fixed::whole(sizes[1]),
                     color: color.to_owned(),
                     align,
+                    valign: VAlign::Middle,
+                    line_height: DEFAULT_LINE_HEIGHT,
+                    letter_spacing: Fixed(0),
+                    balance_spacing: true,
+                    uppercase: false,
                 },
             },
         }
@@ -992,13 +1646,16 @@ pub fn starter_design() -> CertificateFile {
         fonts: Vec::new(),
         fields: vec![
             Field {
+                id: None,
                 x: Tenths::whole(80),
-                y: Tenths::whole(15),
+                y: Placement::At(Tenths::whole(15)),
                 width: Tenths::whole(50),
                 height: Tenths::whole(25),
                 content: FieldContent::Image {
                     source: ImageSource::Logo,
                     fit: ImageFit::Contain,
+                    align: Align::Center,
+                    valign: VAlign::Middle,
                 },
             },
             text(
@@ -1018,7 +1675,15 @@ pub fn starter_design() -> CertificateFile {
                 center,
             ),
             text(
-                TextSource::Place,
+                TextSource::Place(PlaceStyle {
+                    scale_by_digits: false,
+                    suffix: PlaceSuffix {
+                        scale: Fixed::whole(1),
+                        color: dark.to_owned(),
+                        gap: Fixed(0),
+                    },
+                    word: None,
+                }),
                 [55, 90, 100, 35],
                 (serif, 700),
                 [64, 32],
@@ -1050,11 +1715,23 @@ pub fn starter_design() -> CertificateFile {
                 center,
             ),
             text(
-                TextSource::Values {
+                TextSource::Values(Box::new(ValuesStyle {
                     layout: ValuesLayout::Row,
-                    label_size: Tenths::whole(9),
+                    label_size: Fixed::whole(9),
                     label_color: grey.to_owned(),
-                },
+                    label_font: FieldFont {
+                        family: DEFAULT_FAMILY.to_owned(),
+                        weight: 600,
+                        style: FontStyle::Normal,
+                    },
+                    label_letter_spacing: Fixed(0),
+                    label_uppercase: false,
+                    label_gap: DEFAULT_LABEL_GAP,
+                    rule_color: grey.to_owned(),
+                    rule_width: Fixed(0),
+                    divider_width: Fixed(0),
+                    padding: Tenths(0),
+                })),
                 [20, 190, 170, 25],
                 (DEFAULT_FAMILY, 600),
                 [16, 10],
@@ -1079,7 +1756,9 @@ pub fn starter_design() -> CertificateFile {
             ),
             text(
                 TextSource::Signature {
+                    text: "{signature}".to_owned(),
                     line_color: dark.to_owned(),
+                    line_width: DEFAULT_LINE_WIDTH,
                 },
                 [120, 243, 70, 14],
                 (DEFAULT_FAMILY, 400),
@@ -1153,14 +1832,20 @@ mod tests {
         );
         let mut kinds: Vec<&str> = design.fields.iter().map(|f| f.kind().as_str()).collect();
         kinds.sort_unstable();
+        kinds.dedup();
         let mut all: Vec<&str> = FieldKind::ALL.iter().map(|k| k.as_str()).collect();
         all.sort_unstable();
         assert_eq!(kinds, all);
 
         let title = &design.fields[0];
         assert_eq!(
-            (title.x, title.y, title.width, title.height),
-            (Tenths(200), Tenths(180), Tenths(2570), Tenths(240))
+            (title.x, &title.y, title.width, title.height),
+            (
+                Tenths(200),
+                &Placement::At(Tenths(180)),
+                Tenths(2570),
+                Tenths(240)
+            )
         );
         assert_eq!(
             title.content,
@@ -1172,10 +1857,16 @@ mod tests {
                         weight: 700,
                         style: FontStyle::Normal,
                     },
-                    size: Tenths(440),
-                    min_size: Tenths(280),
+                    size: Fixed(4400),
+                    min_size: Fixed(2800),
+                    wrap_size: Fixed(2800),
                     color: "#1f2937".into(),
                     align: Align::Center,
+                    valign: VAlign::Middle,
+                    line_height: DEFAULT_LINE_HEIGHT,
+                    letter_spacing: Fixed(0),
+                    balance_spacing: true,
+                    uppercase: false,
                 },
             }
         );
@@ -1187,20 +1878,15 @@ mod tests {
             .find(|f| f.kind() == FieldKind::Values)
             .unwrap();
         let FieldContent::Text {
-            source:
-                TextSource::Values {
-                    layout,
-                    label_size,
-                    label_color,
-                },
+            source: TextSource::Values(style),
             ..
         } = &values.content
         else {
             panic!("values")
         };
         assert_eq!(
-            (*layout, *label_size, label_color.as_str()),
-            (ValuesLayout::Row, Tenths(90), "#6b7280")
+            (style.layout, style.label_size, style.label_color.as_str()),
+            (ValuesLayout::Row, Fixed(900), "#6b7280")
         );
         let sponsor = design
             .fields
@@ -1212,6 +1898,8 @@ mod tests {
             FieldContent::Image {
                 source: ImageSource::Image("images/sponsor.png".into()),
                 fit: ImageFit::Contain,
+                align: Align::Center,
+                valign: VAlign::Middle,
             }
         );
     }
@@ -1235,10 +1923,16 @@ mod tests {
                     weight: 400,
                     style: FontStyle::Normal,
                 },
-                size: Tenths(320),
-                min_size: Tenths(160),
+                size: Fixed(3200),
+                min_size: Fixed(1600),
+                wrap_size: Fixed(1600),
                 color: "#000000".into(),
                 align: Align::Center,
+                valign: VAlign::Middle,
+                line_height: Fixed(115),
+                letter_spacing: Fixed(0),
+                balance_spacing: true,
+                uppercase: false,
             }
         );
 
@@ -1256,22 +1950,30 @@ mod tests {
         // Half the size, to a tenth below, never under 4 pt.
         let min_size = |size: Value| match field(json!({"kind": "name", "size": size})) {
             FieldContent::Text { style, .. } => style.min_size,
-            FieldContent::Image { .. } => panic!("a text"),
+            _ => panic!("a text"),
         };
-        assert_eq!(min_size(json!(12.3)), Tenths(61));
-        assert_eq!(min_size(json!(6)), Tenths(40));
+        assert_eq!(min_size(json!(12.3)), Fixed(610));
+        assert_eq!(min_size(json!(6)), Fixed(400));
         assert_eq!(
             field(json!({"kind": "signature", "size": 10, "color": "#123456"})),
             FieldContent::Text {
                 source: TextSource::Signature {
-                    line_color: "#123456".into()
+                    text: "{signature}".into(),
+                    line_color: "#123456".into(),
+                    line_width: Fixed(30),
                 },
                 style: TextStyle {
                     font: FieldFont::default(),
-                    size: Tenths(100),
-                    min_size: Tenths(50),
+                    size: Fixed(1000),
+                    min_size: Fixed(500),
+                    wrap_size: Fixed(500),
                     color: "#123456".into(),
                     align: Align::Center,
+                    valign: VAlign::Middle,
+                    line_height: Fixed(115),
+                    letter_spacing: Fixed(0),
+                    balance_spacing: true,
+                    uppercase: false,
                 },
             }
         );
@@ -1282,17 +1984,27 @@ mod tests {
         };
         assert_eq!(
             source,
-            TextSource::Values {
+            TextSource::Values(Box::new(ValuesStyle {
                 layout: ValuesLayout::Row,
-                label_size: Tenths(80),
+                label_size: Fixed(800),
                 label_color: "#abcdef".into(),
-            }
+                label_font: FieldFont::default(),
+                label_letter_spacing: Fixed(0),
+                label_uppercase: false,
+                label_gap: Tenths(5),
+                rule_color: "#abcdef".into(),
+                rule_width: Fixed(0),
+                divider_width: Fixed(0),
+                padding: Tenths(0),
+            }))
         );
         assert_eq!(
             field(json!({"kind": "driver_photo"})),
             FieldContent::Image {
                 source: ImageSource::DriverPhoto,
                 fit: ImageFit::Contain,
+                align: Align::Center,
+                valign: VAlign::Middle,
             }
         );
         let FieldContent::Text { style, .. } =
@@ -1510,7 +2222,7 @@ mod tests {
                 format!("{field}[1].size"),
             ),
             (
-                set("/fields/1/size", json!(200.1)),
+                set("/fields/1/size", json!(400.1)),
                 Reason::BadValue,
                 format!("{field}[1].size"),
             ),
@@ -1630,6 +2342,141 @@ mod tests {
                 Reason::BadColor,
                 format!("{field}[14].line_color"),
             ),
+            (
+                set("/fields/14/line_width", json!(5.01)),
+                Reason::BadValue,
+                format!("{field}[14].line_width"),
+            ),
+            (
+                set("/fields/14/text", json!("{sig}")),
+                Reason::UnknownPlaceholder,
+                format!("{field}[14].text"),
+            ),
+            (
+                set("/fields/0/text", json!("{t:titel}")),
+                Reason::UnknownPlaceholder,
+                format!("{field}[0].text"),
+            ),
+            (
+                set("/fields/1/size", json!(12.345)),
+                Reason::BadValue,
+                format!("{field}[1].size"),
+            ),
+            (
+                set("/fields/1/wrap_size", json!(12.1)),
+                Reason::BadValue,
+                format!("{field}[1].wrap_size"),
+            ),
+            (
+                set("/fields/1/wrap_size", json!(5)),
+                Reason::BadValue,
+                format!("{field}[1].wrap_size"),
+            ),
+            (
+                set("/fields/1/valign", json!("baseline")),
+                Reason::BadValue,
+                format!("{field}[1].valign"),
+            ),
+            (
+                set("/fields/1/line_height", json!(3.01)),
+                Reason::BadValue,
+                format!("{field}[1].line_height"),
+            ),
+            (
+                set("/fields/1/letter_spacing", json!(0.0005)),
+                Reason::BadValue,
+                format!("{field}[1].letter_spacing"),
+            ),
+            (
+                set("/fields/1/balance_spacing", json!(1)),
+                Reason::BadValue,
+                format!("{field}[1].balance_spacing"),
+            ),
+            (
+                set("/fields/1/uppercase", json!("yes")),
+                Reason::BadValue,
+                format!("{field}[1].uppercase"),
+            ),
+            (
+                set("/fields/1/scale_by_digits", json!(true)),
+                Reason::UnknownValue,
+                format!("{field}[1].scale_by_digits"),
+            ),
+            (
+                set("/fields/3/suffix", json!({"scale": 0.05})),
+                Reason::BadValue,
+                format!("{field}[3].suffix.scale"),
+            ),
+            (
+                set("/fields/3/word", json!({"size": 10, "bold": true})),
+                Reason::UnknownValue,
+                format!("{field}[3].word.bold"),
+            ),
+            (
+                set("/fields/8/rule_width", json!(-1)),
+                Reason::BadValue,
+                format!("{field}[8].rule_width"),
+            ),
+            (
+                set("/fields/8/label_font", json!({"family": "Arial"})),
+                Reason::UnknownFamily,
+                format!("{field}[8].label_font.family"),
+            ),
+            (
+                set("/fields/2/valign", json!("center")),
+                Reason::BadValue,
+                format!("{field}[2].valign"),
+            ),
+            (
+                set("/fields/15/thickness", json!(0)),
+                Reason::BadValue,
+                format!("{field}[15].thickness"),
+            ),
+            (
+                set("/fields/16/size", json!(10)),
+                Reason::UnknownValue,
+                format!("{field}[16].size"),
+            ),
+            (
+                set("/fields/16/color", json!("gold")),
+                Reason::BadColor,
+                format!("{field}[16].color"),
+            ),
+            (
+                set("/fields/18/follows", json!({"field": "nobody"})),
+                Reason::BadValue,
+                format!("{field}[18].follows.field"),
+            ),
+            (
+                set("/fields/18/follows/gap", json!(0.25)),
+                Reason::BadValue,
+                format!("{field}[18].follows.gap"),
+            ),
+            (
+                set("/fields/18/follows/gap", json!(200)),
+                Reason::BadValue,
+                format!("{field}[18].follows.gap"),
+            ),
+            (
+                set("/fields/17/follows", json!({"gap": 2})),
+                Reason::BadValue,
+                format!("{field}[17].y"),
+            ),
+            (
+                set("/fields/18/y", json!(190)),
+                Reason::BadValue,
+                format!("{field}[18].y"),
+            ),
+            (
+                set("/fields/17/id", json!("Crew")),
+                Reason::BadId,
+                format!("{field}[17].id"),
+            ),
+            (
+                set("/fields/18/follows/after", json!(1)),
+                Reason::UnknownValue,
+                format!("{field}[18].follows.after"),
+            ),
         ] {
             assert_eq!(refusal(&sample), (reason, Some(at.clone())), "{at}");
         }
@@ -1733,12 +2580,168 @@ mod tests {
                 "kind": "text", "text": "Certificate",
                 "x": 20, "y": 18, "width": 257, "height": 24,
                 "font": {"family": "Club Serif", "weight": 700, "style": "normal"},
-                "size": 44, "min_size": 28, "color": "#1f2937", "align": "center"
+                "size": 44, "min_size": 28, "wrap_size": 28, "color": "#1f2937",
+                "align": "center", "valign": "middle", "line_height": 1.15,
+                "letter_spacing": 0, "balance_spacing": true, "uppercase": false
             })
         );
         assert_eq!(written["fields"][13]["file"], json!("images/sponsor.png"));
         assert_eq!(written["fields"][13]["fit"], json!("contain"));
         assert_eq!(written["fields"][14]["line_color"], json!("#1f2937"));
+        assert_eq!(written["fields"][14]["text"], json!("{signature}"));
+        assert_eq!(written["fields"][15]["thickness"], json!(0.35));
+        assert_eq!(written["fields"][17]["id"], json!("crew"));
+        assert_eq!(written["fields"][17]["letter_spacing"], json!(0.05));
+        assert_eq!(
+            written["fields"][18]["follows"],
+            json!({"field": "crew", "gap": 0.5})
+        );
+        assert_eq!(written["fields"][18].get("y"), None);
+    }
+
+    #[test]
+    fn a_field_follows_an_earlier_one() {
+        let design = CertificateFile::from_value(&certificate_of(EXAMPLE)).unwrap();
+        assert_eq!(design.fields[17].id.as_deref(), Some("crew"));
+        assert_eq!(
+            design.fields[18].y,
+            Placement::Follows(Follows {
+                field: Some("crew".into()),
+                gap: Fixed(5),
+            })
+        );
+        let read = |fields: Value| {
+            CertificateFile::from_value(&json!({"page": "portrait", "fields": fields}))
+        };
+        let at = |y: Value| json!({"kind": "box", "x": 0, "y": y, "width": 10, "height": 10});
+        let after = |follows: Value| json!({"kind": "box", "x": 0, "follows": follows, "width": 10, "height": 10});
+        // Without a field named, the one before; a gap below zero overlaps.
+        let design = read(json!([at(json!(5)), after(json!({"gap": -3}))])).unwrap();
+        assert_eq!(
+            design.fields[1].y,
+            Placement::Follows(Follows {
+                field: None,
+                gap: Fixed(-30),
+            })
+        );
+        assert_eq!(
+            read(json!([after(json!({}))]))
+                .unwrap_err()
+                .field
+                .as_deref(),
+            Some("certificate.fields[0].follows")
+        );
+        // Only an earlier field, by an id it has.
+        let named = |id: &str| {
+            let mut field = at(json!(5));
+            field["id"] = json!(id);
+            field
+        };
+        let refused = |fields: Value| {
+            let error = read(fields).unwrap_err();
+            (error.reason, error.field.unwrap_or_default())
+        };
+        assert_eq!(
+            refused(json!([after(json!({"field": "top"})), named("top")])),
+            (
+                Reason::BadValue,
+                "certificate.fields[0].follows.field".into()
+            )
+        );
+        assert_eq!(
+            refused(json!([named("top"), named("top")])),
+            (Reason::BadValue, "certificate.fields[1].id".into())
+        );
+        assert_eq!(
+            refused(json!([named("Top")])),
+            (Reason::BadId, "certificate.fields[0].id".into())
+        );
+        // Every field showing, it must stay on the page.
+        let mut chain = vec![at(json!(250))];
+        chain.extend((0..3).map(|_| after(json!({"gap": 5}))));
+        assert_eq!(
+            refused(json!(chain)),
+            (Reason::BadValue, "certificate.fields[3].follows.gap".into())
+        );
+        let mut both = after(json!({}));
+        both["y"] = json!(3);
+        assert_eq!(
+            refused(json!([at(json!(5)), both])),
+            (Reason::BadValue, "certificate.fields[1].y".into())
+        );
+    }
+
+    /// The UI fills in and checks the same placeholders
+    /// (`ui/src/lib/certificateDesign/vocabulary.ts`).
+    #[test]
+    fn the_ui_knows_the_same_placeholders_and_words() {
+        let source = include_str!("../../../ui/src/lib/certificateDesign/vocabulary.ts");
+        let block = |start: &str| -> Vec<(String, String)> {
+            let (_, rest) = source.split_once(start).unwrap();
+            let (block, _) = rest.split_once("} as const").unwrap();
+            block
+                .lines()
+                .map(str::trim)
+                .filter(|line| !line.starts_with("/") && !line.starts_with('*'))
+                .filter_map(|line| line.split_once(": "))
+                .map(|(key, value)| (key.to_owned(), value.trim_end_matches(',').to_owned()))
+                .collect()
+        };
+        let names: Vec<(String, Vec<String>)> = block("CERTIFICATE_PLACEHOLDERS = {")
+            .into_iter()
+            .map(|(name, formats)| {
+                let formats = formats
+                    .trim_matches(['[', ']'])
+                    .split(',')
+                    .map(|format| format.trim().trim_matches('\'').to_owned())
+                    .filter(|format| !format.is_empty())
+                    .collect();
+                (name, formats)
+            })
+            .collect();
+        let ours: Vec<(String, Vec<String>)> = PLACEHOLDERS
+            .iter()
+            .map(|(name, formats)| {
+                (
+                    (*name).to_owned(),
+                    formats.iter().map(|format| (*format).to_owned()).collect(),
+                )
+            })
+            .collect();
+        assert_eq!(names, ours);
+        let words: Vec<String> = block("CERTIFICATE_WORDS = {")
+            .into_iter()
+            .map(|(word, _)| word)
+            .collect();
+        assert_eq!(words, WORDS.map(str::to_owned));
+    }
+
+    #[test]
+    fn placeholders_are_known_names_and_words() {
+        for text in [
+            "Hello",
+            "{name}",
+            "{t:awarded_to}\n{drivers}\n{drivers|comma}",
+            "{{braces}} and {location_date}",
+        ] {
+            assert_eq!(placeholder_problem(text, "f"), None, "{text}");
+        }
+        for text in [
+            "{nam}",
+            "{t:hello}",
+            "{t}",
+            "{name|comma}",
+            "{drivers|}",
+            "{drivers|semicolon}",
+            "{name",
+            "name}",
+            "{}",
+        ] {
+            assert!(placeholder_problem(text, "f").is_some(), "{text}");
+        }
+        let problem = placeholder_problem("Hi {nmae}", "certificate.fields[0].text").unwrap();
+        assert!(problem.contains("{nmae}"), "{problem}");
+        assert!(problem.contains("{name}"), "{problem}");
     }
 
     #[test]

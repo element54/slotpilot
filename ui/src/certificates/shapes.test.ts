@@ -1,15 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { confetti, laurel, sunburst } from './shapes';
+import { confetti, sunburst } from './shapes';
 
 describe('certificate drawings', () => {
-  it('draws a laurel of two branches', () => {
-    const { stems, leaves, buds } = laurel();
-    expect(stems).toHaveLength(2);
-    expect(buds).toHaveLength(2);
-    expect(leaves).toHaveLength(56);
-    expect(leaves.filter((leaf) => leaf.light)).toHaveLength(28);
-  });
-
   it('draws every other ray of a sunburst', () => {
     const rays = sunburst(85, 142, 80);
     expect(rays).toHaveLength(18);

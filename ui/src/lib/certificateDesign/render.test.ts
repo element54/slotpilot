@@ -15,15 +15,27 @@ import { translate } from '../i18n';
 import { SLOTPILOT_PRINT_LOGO, certificateLogos } from '../printLogo';
 import {
   backgroundImage,
+  balanceStyle,
+  spacingStyle,
   designFile,
   designFontCss,
   designLogo,
   fieldImage,
   fieldText,
   fieldValues,
+  fieldTops,
   fitOptions,
+  savedRoom,
+  followedIndex,
   fontStack,
   frameStyle,
+  imageStyle,
+  labelStyle,
+  placeParts,
+  placeScale,
+  placeStyles,
+  valignStyle,
+  valuesBlockStyle,
   ownFamilyName,
   textStyle,
   type DesignData,
@@ -380,8 +392,35 @@ describe('styles', () => {
     });
     expect(textStyle(field, detail)).toBe(
       'font-family: "slotpilot-certificate-club-frame_certificate-0", system-ui, sans-serif; ' +
-        'font-weight: 700; font-style: italic; font-size: 36pt; color: #1f2937; text-align: left;',
+        'font-weight: 700; font-style: italic; font-size: 36pt; color: #1f2937; text-align: left; ' +
+        'line-height: 1.15;',
     );
+  });
+
+  it('sets the line height, letter spacing and capitals, and a scale of the size', () => {
+    const field = text('place', { line_height: 0.9, letter_spacing: -0.06, uppercase: true });
+    expect(textStyle(field, detail, 0.7)).toBe(
+      'font-family: "Inter", system-ui, sans-serif; font-weight: 400; font-style: normal; ' +
+        'font-size: 14pt; color: #000000; text-align: center; line-height: 0.9; ' +
+        'text-transform: uppercase;',
+    );
+    expect(spacingStyle(field)).toBe('letter-spacing: -0.06em; text-indent: -0.06em;');
+    expect(spacingStyle(text('name'))).toBe('');
+    expect(valignStyle(text('name', { valign: 'top' }))).toBe(
+      'margin-top: 0; margin-bottom: auto;',
+    );
+    expect(valignStyle(text('name', { valign: 'bottom' }))).toBe(
+      'margin-top: auto; margin-bottom: 0;',
+    );
+    expect(valignStyle(text('name'))).toBe('');
+  });
+
+  it("balances a centred text's letter spacing unless told not to", () => {
+    expect(balanceStyle(text('name', { letter_spacing: 0.2 }))).toBe('text-indent: 0.2em;');
+    expect(balanceStyle(text('name', { letter_spacing: 0.2, balance_spacing: false }))).toBe('');
+    expect(balanceStyle(text('name', { letter_spacing: 0.2, align: 'left' }))).toBe('');
+    expect(balanceStyle(text('name'))).toBe('');
+    expect(balanceStyle(text('values', { letter_spacing: 0 }), 0.22)).toBe('text-indent: 0.22em;');
   });
 
   it('writes nothing against the rules into the style', () => {
@@ -393,7 +432,7 @@ describe('styles', () => {
     });
     expect(textStyle(field, detail)).toBe(
       'font-family: "Inter", system-ui, sans-serif; font-weight: 400; font-style: normal; ' +
-        'color: #000000; text-align: center;',
+        'color: #000000; text-align: center; line-height: 1.15;',
     );
     expect(frameStyle({ ...text('name'), x: '1;' } as never)).toBe(
       'top: 20mm; width: 100mm; height: 12.5mm;',
@@ -403,5 +442,133 @@ describe('styles', () => {
   it('shrinks a text down to its smallest size, then wraps it there', () => {
     expect(fitOptions(text('name', { size: 36, min_size: 18 }))).toEqual({ min: 0.5, wrap: 0.5 });
     expect(fitOptions(text('name', { size: 20, min_size: 20 }))).toEqual({ min: 1, wrap: 1 });
+    expect(fitOptions(text('name', { size: 40, min_size: 18, wrap_size: 28 }))).toEqual({
+      min: 0.45,
+      wrap: 0.7,
+    });
+  });
+
+  it('draws a values block with its lines, room and labels', () => {
+    const values = text('values', {
+      layout: 'row',
+      label_size: 8.5,
+      label_color: '#a8802f',
+      label_font: { family: 'Inter', weight: 400, style: 'normal' },
+      label_letter_spacing: 0.22,
+      label_uppercase: true,
+      label_gap: 1,
+      rule_color: '#d9c18a',
+      rule_width: 0.3,
+      divider_width: 0.2,
+      padding: 3,
+      size: 17,
+    });
+    expect(valuesBlockStyle(values)).toBe(
+      'border-top: 0.3mm solid #d9c18a; border-bottom: 0.3mm solid #d9c18a; padding-block: 3mm; ' +
+        '--divider: 0.2mm solid #d9c18a; --label-gap: 1mm;',
+    );
+    expect(labelStyle(values, detail)).toBe(
+      'font-family: "Inter", system-ui, sans-serif; font-weight: 400; font-style: normal; ' +
+        'font-size: 0.5em; color: #a8802f; letter-spacing: 0.22em; text-transform: uppercase;',
+    );
+    expect(
+      valuesBlockStyle({ ...values, layout: 'table', rule_width: 0, padding: 1.6 } as never),
+    ).toBe('--cell-padding: 1.6mm; --divider: 0.2mm solid #d9c18a; --label-gap: 1mm;');
+  });
+
+  it('places an image in its field', () => {
+    expect(imageStyle(image('logo', { align: 'left', valign: 'top' }))).toBe(
+      'object-position: left top;',
+    );
+    expect(imageStyle(image('logo'))).toBe('object-position: center center;');
+  });
+
+  it("styles a place's suffix and word against its number", () => {
+    const place = text('place', {
+      color: '#111111',
+      suffix: { scale: 0.3, color: '#e0301e', gap: 0.15 },
+      word: { size: 26, color: '#111111', gap: 6, letter_spacing: -0.01 },
+    });
+    expect(placeStyles(place)).toEqual({
+      plain: false,
+      suffix: 'font-size: 0.3em; color: #e0301e; margin-left: 0.15em; letter-spacing: normal;',
+      word: 'font-size: 26pt; color: #111111; margin-left: 6mm; letter-spacing: -0.01em;',
+    });
+    expect(
+      placeStyles(text('place', { suffix: { scale: 1, color: '#000000', gap: 0 } })).plain,
+    ).toBe(true);
+    expect(placeScale(text('place', { scale_by_digits: true }), data)).toBe(1);
+    const tenth = { ...data, certificate: { ...certificate, place: 10 } };
+    expect(placeScale(text('place', { scale_by_digits: true }), tenth)).toBe(0.7);
+    expect(placeScale(text('place'), tenth)).toBe(1);
+    expect(placeParts(tenth)).toEqual({ number: '10', suffix: 'th' });
+  });
+});
+
+describe('fields following others', () => {
+  const box = (extra: object) => ({ kind: 'box', x: 0, width: 10, color: '#000', ...extra });
+  const fields = [
+    box({ id: 'top', y: 10, height: 5 }),
+    box({ follows: { gap: 2 }, height: 4 }),
+    box({ follows: { gap: 1 }, height: 3 }),
+    box({ follows: { field: 'top', gap: -5 }, height: 5 }),
+    box({ y: 50, height: 5 }),
+    box({ follows: { gap: 1 }, height: 5 }),
+  ] as CertificateField[];
+
+  it('start below the field they follow, with its gap', () => {
+    expect(fieldTops(fields, () => true)).toEqual([10, 17, 22, 10, 50, 56]);
+  });
+
+  it('move up where a field shows nothing, its gap left out too', () => {
+    expect(fieldTops(fields, (index) => index !== 1)).toEqual([10, 17, 16, 10, 50, 56]);
+    expect(fieldTops(fields, (index) => index !== 1 && index !== 4)).toEqual([
+      10, 17, 16, 10, 50, 51,
+    ]);
+    expect(fieldTops(fields, (index) => index !== 0)).toEqual([10, 12, 17, 5, 50, 56]);
+  });
+
+  it('move up by the room a field aligned to the top leaves free below its text', () => {
+    const saved = (index: number) => (index === 1 ? 1.5 : 0);
+    expect(fieldTops(fields, () => true, saved)).toEqual([10, 17, 20.5, 10, 50, 56]);
+    expect(savedRoom(72, 66)).toBe(6);
+    expect(savedRoom(72, 100)).toBe(0);
+  });
+
+  it('draw a field that follows nothing it may at the top', () => {
+    expect(
+      fieldTops([box({ follows: { field: 'none' }, height: 5 })] as never, () => true),
+    ).toEqual([0]);
+    expect(followedIndex(fields, 3)).toBe(0);
+    expect(followedIndex(fields, 1)).toBe(0);
+    expect(followedIndex(fields, 0)).toBe(-1);
+  });
+});
+
+describe('placeholders of a text', () => {
+  const free = (value: string, over: Partial<DesignData> = {}) =>
+    fieldText(text('text', { text: value }), { ...data, ...over });
+
+  it('fill in the certificate and the words of its language', () => {
+    expect(free('{t:awarded_to} {name}, {place}')).toBe('is awarded to Anna Berg, 2nd');
+    expect(free('{location_date}')).toBe('Home track, 11 December 2026');
+    expect(free('{location_date}', { texts: { ...texts, location: '' } })).toBe('11 December 2026');
+    expect(
+      free('{t:title}', { language: 'de', t: (key, params) => translate('de', key, params) }),
+    ).toBe('Urkunde');
+    expect(free('{t:entrant}')).toBe('Driver');
+    const team = { ...certificate, team: true, drivers: ['Anna', 'Bert'] };
+    expect(free('{t:entrant}: {drivers|comma}', { certificate: team })).toBe('Team: Anna, Bert');
+    expect(free('{drivers}', { certificate: team })).toBe('Anna · Bert');
+  });
+
+  it('leave out a line that names only what the certificate lacks', () => {
+    expect(free('{name}\n{drivers}\n{car}')).toBe('Anna Berg\nPorsche 917K · 1:32');
+    expect(free('{drivers}')).toBe('');
+  });
+
+  it("give a signature its caption, the signature's if it names none", () => {
+    expect(fieldText(text('signature', { text: '{t:date}' }), data)).toBe('Date');
+    expect(fieldText(text('signature'), data)).toBe('Race control');
   });
 });

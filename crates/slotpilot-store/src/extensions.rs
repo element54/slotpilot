@@ -418,6 +418,9 @@ pub enum Reason {
     UnknownFamily,
     /// Another value of the manifest of the wrong form.
     BadValue,
+    /// A text of a certificate design that names a placeholder the format
+    /// does not know, or has a brace without its partner.
+    UnknownPlaceholder,
     /// A file the manifest names is not in the package.
     MissingFile,
     /// A file the manifest names is of the wrong kind for its use.
@@ -427,7 +430,7 @@ pub enum Reason {
 }
 
 impl Reason {
-    pub const ALL: [Reason; 28] = [
+    pub const ALL: [Reason; 29] = [
         Reason::NotAZip,
         Reason::TooManyEntries,
         Reason::UnpackedTooLarge,
@@ -453,6 +456,7 @@ impl Reason {
         Reason::BadFamily,
         Reason::UnknownFamily,
         Reason::BadValue,
+        Reason::UnknownPlaceholder,
         Reason::MissingFile,
         Reason::WrongFileKind,
         Reason::Unreadable,
@@ -486,6 +490,7 @@ impl Reason {
             Reason::BadFamily => "bad_family",
             Reason::UnknownFamily => "unknown_family",
             Reason::BadValue => "bad_value",
+            Reason::UnknownPlaceholder => "unknown_placeholder",
             Reason::MissingFile => "missing_file",
             Reason::WrongFileKind => "wrong_file_kind",
             Reason::Unreadable => "unreadable",

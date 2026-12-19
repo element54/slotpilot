@@ -7,7 +7,9 @@
 // schemas/examples/ and the service's table of rules. See
 // docs/development/extensions.md, "Certificate designs".
 
-import type { CertificateFieldKind, CertificatePage } from '../api';
+import type { CertificateField, CertificateFieldKind, CertificatePage } from '../api';
+import { templateProblem } from '../placeholders';
+import { certificateVocabulary } from './vocabulary';
 import {
   Problems,
   isColor,
@@ -26,7 +28,7 @@ export const MAX_FONTS = 8;
 export const MAX_TEXT_CHARS = 500;
 /** The smallest and the largest size of a text, in pt. */
 export const MIN_TEXT_SIZE = 4;
-export const MAX_TEXT_SIZE = 200;
+export const MAX_TEXT_SIZE = 400;
 /** The smallest width and height of a field, in mm. */
 export const MIN_FIELD_EDGE = 1;
 
@@ -41,7 +43,8 @@ export function pageSize(page: CertificatePage): PageSize {
   return page === 'landscape' ? { width: 297, height: 210 } : { width: 210, height: 297 };
 }
 
-/** Whether each kind of field shows a text (else an image). */
+/** Whether each kind of field shows a text (else an image or a
+ * shape). */
 const TEXT_KINDS = {
   text: true,
   place: true,
@@ -58,27 +61,73 @@ const TEXT_KINDS = {
   driver_photo: false,
   car_image: false,
   image: false,
+  line: false,
+  box: false,
 } satisfies Record<CertificateFieldKind, boolean>;
+
+/** The kinds of fields that show an image. */
+const IMAGE_KINDS: readonly CertificateFieldKind[] = ['logo', 'driver_photo', 'car_image', 'image'];
 
 /** Every kind of field, texts first. */
 export const fieldKinds = Object.keys(TEXT_KINDS) as CertificateFieldKind[];
 
-/** Whether a field of `kind` shows a text (else an image). */
+/** Whether a field of `kind` shows a text. */
 export function isTextKind(kind: CertificateFieldKind): boolean {
   return TEXT_KINDS[kind];
 }
 
+/** Whether a field of `kind` shows an image. */
+export function isImageKind(kind: CertificateFieldKind): boolean {
+  return IMAGE_KINDS.includes(kind);
+}
+
+/** The keys of how a text looks. */
+const STYLE_KEYS = [
+  'font',
+  'size',
+  'min_size',
+  'wrap_size',
+  'color',
+  'align',
+  'valign',
+  'line_height',
+  'letter_spacing',
+  'balance_spacing',
+  'uppercase',
+];
+
+/** The keys of a values block besides those of its text. */
+const VALUES_KEYS = [
+  'layout',
+  'label_size',
+  'label_color',
+  'label_font',
+  'label_letter_spacing',
+  'label_uppercase',
+  'label_gap',
+  'rule_color',
+  'rule_width',
+  'divider_width',
+  'padding',
+];
+
 /** The keys a field of `kind` may have, `kind` and its place first. */
 export function fieldKeys(kind: CertificateFieldKind): string[] {
-  const keys = ['kind', 'x', 'y', 'width', 'height'];
-  if (kind === 'text') keys.push('text');
+  const keys = ['kind', 'id', 'x', 'y', 'follows', 'width', 'height'];
+  if (kind === 'text' || kind === 'signature') keys.push('text');
   if (kind === 'image') keys.push('file');
-  if (isTextKind(kind)) keys.push('font', 'size', 'min_size', 'color', 'align');
-  else keys.push('fit');
-  if (kind === 'signature') keys.push('line_color');
-  if (kind === 'values') keys.push('layout', 'label_size', 'label_color');
+  if (isTextKind(kind)) keys.push(...STYLE_KEYS);
+  else if (isImageKind(kind)) keys.push('fit', 'align', 'valign');
+  else keys.push('color');
+  if (kind === 'place') keys.push('scale_by_digits', 'suffix', 'word');
+  if (kind === 'signature') keys.push('line_color', 'line_width');
+  if (kind === 'values') keys.push(...VALUES_KEYS);
+  if (kind === 'line') keys.push('thickness');
   return keys;
 }
+
+/** An id a field may have and others follow it by. */
+const FIELD_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 /** The smallest size a text takes if its field gives none: half its
  * size, to a tenth below, at least 4 pt. */
@@ -90,25 +139,65 @@ const join = (field: string, key: string) => `${field}.${key}`;
 
 /** The checks of one design, at `at` (`certificate` in a manifest). */
 class DesignProblems extends Problems {
-  /** A number at `field` from `min` to `max` with at most one decimal, as
-   * tenths; `null` (and a problem) if it is none. */
-  tenths(value: unknown, field: string, min: number, max: number): number | null {
-    const scaled = typeof value === 'number' ? value * 10 : NaN;
+  /** A number at `field` from `min` to `max` with at most `places`
+   * decimals, as a count of its smallest steps; `null` (and a problem) if
+   * it is none. */
+  decimal(value: unknown, field: string, min: number, max: number, places = 1): number | null {
+    const steps = 10 ** places;
+    const scaled = typeof value === 'number' ? value * steps : NaN;
     const rounded = Math.round(scaled);
     if (
       !Number.isFinite(scaled) ||
       Math.abs(scaled - rounded) > 1e-6 ||
-      rounded < min * 10 ||
-      rounded > max * 10
+      rounded < Math.round(min * steps) ||
+      rounded > Math.round(max * steps)
     ) {
+      const decimals = places === 1 ? 'one decimal' : `${places} decimals`;
       this.add(
         'bad_value',
         field,
-        `${field} is no number from ${min} to ${max} with at most one decimal`,
+        `${field} is no number from ${min} to ${max} with at most ${decimals}`,
       );
       return null;
     }
     return rounded;
+  }
+
+  /** A number at `field` from `min` to `max` with at most one decimal, as
+   * tenths; `null` (and a problem) if it is none. */
+  tenths(value: unknown, field: string, min: number, max: number): number | null {
+    return this.decimal(value, field, min, max, 1);
+  }
+
+  /** `decimal` at `key` of `map`, if it is given. */
+  optional(
+    map: Record<string, unknown>,
+    at: string,
+    key: string,
+    min: number,
+    max: number,
+    places: number,
+  ): void {
+    if (key in map) this.decimal(map[key], join(at, key), min, max, places);
+  }
+
+  flag(map: Record<string, unknown>, at: string, key: string): void {
+    if (key in map && typeof map[key] !== 'boolean') {
+      this.add('bad_value', join(at, key), `${join(at, key)} is neither true nor false`);
+    }
+  }
+
+  /** A text with placeholders at `key`, required unless `optional`. */
+  template(map: Record<string, unknown>, at: string, key: string, optional = false): void {
+    if (optional && !(key in map)) return;
+    const field = join(at, key);
+    const text = map[key];
+    if (typeof text !== 'string' || [...text].length < 1 || [...text].length > MAX_TEXT_CHARS) {
+      this.add('bad_value', field, `${field} is no text of 1 to ${MAX_TEXT_CHARS} characters`);
+      return;
+    }
+    const problem = templateProblem(text, field, certificateVocabulary);
+    if (problem !== null) this.add('unknown_placeholder', field, problem);
   }
 
   color(map: Record<string, unknown>, at: string, key: string): void {
@@ -191,9 +280,10 @@ class DesignProblems extends Problems {
     }
   }
 
-  field(value: unknown, at: string, page: PageSize | null, own: readonly string[]): void {
+  /** The checks of one field; `false` if it is no object of a known kind. */
+  field(value: unknown, at: string, page: PageSize | null, own: readonly string[]): boolean {
     const map = this.object(value, at);
-    if (map === null) return;
+    if (map === null) return false;
     const kind = map.kind as CertificateFieldKind;
     if (typeof kind !== 'string' || !Object.hasOwn(TEXT_KINDS, kind)) {
       this.add(
@@ -201,13 +291,37 @@ class DesignProblems extends Problems {
         join(at, 'kind'),
         `${join(at, 'kind')} is none of ${fieldKinds.join(', ')}`,
       );
-      return;
+      return false;
     }
     this.onlyKeys(map, at, fieldKeys(kind));
+    if ('id' in map && !(typeof map.id === 'string' && FIELD_ID.test(map.id))) {
+      this.add('bad_id', join(at, 'id'), `${join(at, 'id')} is no id: 1 to 40 of a-z, 0-9 and -`);
+    }
     // A page against the rules: no field is longer than A4's long edge.
     const { width: pageWidth, height: pageHeight } = page ?? { width: 297, height: 297 };
     const x = this.tenths(map.x, join(at, 'x'), 0, pageWidth - MIN_FIELD_EDGE);
-    const y = this.tenths(map.y, join(at, 'y'), 0, pageHeight - MIN_FIELD_EDGE);
+    const follows = 'follows' in map;
+    if (follows && 'y' in map) {
+      this.add(
+        'bad_value',
+        join(at, 'y'),
+        `${join(at, 'y')} is not for a field that follows another: it has its follows`,
+      );
+    }
+    const y = follows ? null : this.tenths(map.y, join(at, 'y'), 0, pageHeight - MIN_FIELD_EDGE);
+    if (follows) {
+      const where = join(at, 'follows');
+      const followed = this.object(map.follows, where);
+      if (followed !== null && this.onlyKeys(followed, where, ['field', 'gap'])) {
+        if (
+          'field' in followed &&
+          !(typeof followed.field === 'string' && FIELD_ID.test(followed.field))
+        ) {
+          this.add('bad_id', join(where, 'field'), `${join(where, 'field')} is no id`);
+        }
+        this.optional(followed, where, 'gap', -pageHeight, pageHeight, 1);
+      }
+    }
     const width = this.tenths(map.width, join(at, 'width'), MIN_FIELD_EDGE, pageWidth);
     const height = this.tenths(map.height, join(at, 'height'), MIN_FIELD_EDGE, pageHeight);
     if (page !== null && x !== null && width !== null && x + width > pageWidth * 10) {
@@ -216,40 +330,127 @@ class DesignProblems extends Problems {
     if (page !== null && y !== null && height !== null && y + height > pageHeight * 10) {
       this.add('bad_value', join(at, 'y'), `${join(at, 'y')} and the height reach past the page`);
     }
-    if (!isTextKind(kind)) {
+    if (isImageKind(kind)) {
       if (kind === 'image') this.path(map.file, join(at, 'file'), 'image');
       this.choice(map, at, 'fit', ['contain', 'cover']);
-      return;
+      this.choice(map, at, 'align', ['left', 'center', 'right']);
+      this.choice(map, at, 'valign', ['top', 'middle', 'bottom']);
+      return true;
     }
-    if (kind === 'text') {
-      const text = map.text;
-      if (typeof text !== 'string' || [...text].length < 1 || [...text].length > MAX_TEXT_CHARS) {
-        this.add(
-          'bad_value',
-          join(at, 'text'),
-          `${join(at, 'text')} is no text of 1 to ${MAX_TEXT_CHARS} characters`,
-        );
-      }
+    if (!isTextKind(kind)) {
+      this.color(map, at, 'color');
+      if (kind === 'line') this.optional(map, at, 'thickness', 0.05, 10, 2);
+      return true;
     }
+    if (kind === 'text') this.template(map, at, 'text');
     if ('font' in map) this.fieldFont(map.font, join(at, 'font'), own);
-    const size = this.tenths(map.size, join(at, 'size'), MIN_TEXT_SIZE, MAX_TEXT_SIZE);
-    if ('min_size' in map) {
-      const field = join(at, 'min_size');
-      const minSize = this.tenths(map.min_size, field, MIN_TEXT_SIZE, MAX_TEXT_SIZE);
-      if (minSize !== null && size !== null && minSize > size) {
+    const size = this.decimal(map.size, join(at, 'size'), MIN_TEXT_SIZE, MAX_TEXT_SIZE, 2);
+    // In tenths of a pt, as `decimal` gives them with two decimals.
+    let minSize: number | null = size === null ? null : defaultMinSize(size / 100) * 100;
+    for (const key of ['min_size', 'wrap_size']) {
+      if (!(key in map)) continue;
+      const field = join(at, key);
+      const value = this.decimal(map[key], field, MIN_TEXT_SIZE, MAX_TEXT_SIZE, 2);
+      if (value !== null && size !== null && value > size) {
         this.add('bad_value', field, `${field} is more than the size`);
+      } else if (key === 'min_size') {
+        minSize = value;
+      } else if (value !== null && minSize !== null && value < minSize) {
+        this.add('bad_value', field, `${field} is less than the smallest size`);
       }
     }
     this.color(map, at, 'color');
     this.choice(map, at, 'align', ['left', 'center', 'right']);
-    if (kind === 'signature') this.color(map, at, 'line_color');
-    if (kind === 'values') {
-      this.choice(map, at, 'layout', ['row', 'column']);
-      if ('label_size' in map) {
-        this.tenths(map.label_size, join(at, 'label_size'), MIN_TEXT_SIZE, MAX_TEXT_SIZE);
-      }
-      this.color(map, at, 'label_color');
+    this.choice(map, at, 'valign', ['top', 'middle', 'bottom']);
+    this.optional(map, at, 'line_height', 0.5, 3, 2);
+    this.optional(map, at, 'letter_spacing', -0.5, 2, 3);
+    this.flag(map, at, 'balance_spacing');
+    this.flag(map, at, 'uppercase');
+    if (kind === 'place') {
+      this.flag(map, at, 'scale_by_digits');
+      this.part(map, at, 'suffix', ['scale', 'color', 'gap'], (part, where) => {
+        this.optional(part, where, 'scale', 0.1, 1, 2);
+        this.color(part, where, 'color');
+        this.optional(part, where, 'gap', 0, 2, 3);
+      });
+      this.part(map, at, 'word', ['size', 'color', 'gap', 'letter_spacing'], (part, where) => {
+        this.optional(part, where, 'size', MIN_TEXT_SIZE, MAX_TEXT_SIZE, 2);
+        this.color(part, where, 'color');
+        this.optional(part, where, 'gap', 0, 100, 1);
+        this.optional(part, where, 'letter_spacing', -0.5, 2, 3);
+      });
     }
+    if (kind === 'signature') {
+      this.template(map, at, 'text', true);
+      this.color(map, at, 'line_color');
+      this.optional(map, at, 'line_width', 0, 5, 2);
+    }
+    if (kind === 'values') {
+      this.choice(map, at, 'layout', ['row', 'column', 'table']);
+      this.optional(map, at, 'label_size', MIN_TEXT_SIZE, MAX_TEXT_SIZE, 2);
+      this.color(map, at, 'label_color');
+      if ('label_font' in map) this.fieldFont(map.label_font, join(at, 'label_font'), own);
+      this.optional(map, at, 'label_letter_spacing', -0.5, 2, 3);
+      this.flag(map, at, 'label_uppercase');
+      this.optional(map, at, 'label_gap', 0, 20, 1);
+      this.color(map, at, 'rule_color');
+      this.optional(map, at, 'rule_width', 0, 5, 2);
+      this.optional(map, at, 'divider_width', 0, 5, 2);
+      this.optional(map, at, 'padding', 0, 20, 1);
+    }
+    return true;
+  }
+
+  /** An object at `key` of `map` with `keys`, checked by `check`. */
+  part(
+    map: Record<string, unknown>,
+    at: string,
+    key: string,
+    keys: string[],
+    check: (part: Record<string, unknown>, where: string) => void,
+  ): void {
+    if (!(key in map)) return;
+    const where = join(at, key);
+    const part = this.object(map[key], where);
+    if (part !== null && this.onlyKeys(part, where, keys)) check(part, where);
+  }
+
+  /** The ids of the fields and whom they follow, and that a following
+   * field stays on the page while every field shows something. */
+  order(fields: readonly CertificateField[], at: string, page: PageSize): void {
+    const ends: number[] = [];
+    fields.forEach((field, index) => {
+      const here = `${at}[${index}]`;
+      if (field.id !== undefined && fields.slice(0, index).some((other) => other.id === field.id)) {
+        this.add(
+          'bad_value',
+          join(here, 'id'),
+          `${join(here, 'id')} is the id of an earlier field too`,
+        );
+      }
+      let top = typeof field.y === 'number' ? field.y : 0;
+      if (field.follows !== undefined) {
+        const followed =
+          field.follows.field === undefined
+            ? index - 1
+            : fields.slice(0, index).findIndex((other) => other.id === field.follows?.field);
+        if (followed < 0) {
+          const where =
+            field.follows.field === undefined ? join(here, 'follows') : `${here}.follows.field`;
+          this.add('bad_value', where, `${where} names no field before this one to follow`);
+        } else {
+          top = ends[followed] + (field.follows.gap ?? 0);
+          if (top < -1e-6 || top + field.height > page.height + 1e-6) {
+            this.add(
+              'bad_value',
+              `${here}.follows.gap`,
+              `${here}.follows.gap puts the field past the page`,
+            );
+          }
+        }
+      }
+      ends.push(top + field.height);
+    });
   }
 
   design(value: unknown, at: string): void {
@@ -282,9 +483,14 @@ class DesignProblems extends Problems {
       this.add('bad_value', fieldsAt, `${fieldsAt} must list at most ${MAX_FIELDS} fields`);
       return;
     }
-    map.fields.forEach((entry: unknown, index) => {
-      this.field(entry, `${fieldsAt}[${index}]`, page, own);
-    });
+    const before = this.list.length;
+    const read = map.fields.map((entry: unknown, index) =>
+      this.field(entry, `${fieldsAt}[${index}]`, page, own),
+    );
+    // In order only when every field could be read, as the service does.
+    if (page !== null && this.list.length === before && read.every(Boolean)) {
+      this.order(map.fields as CertificateField[], fieldsAt, page);
+    }
   }
 }
 

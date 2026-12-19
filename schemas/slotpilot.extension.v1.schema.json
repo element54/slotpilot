@@ -785,14 +785,25 @@
       }
     },
     "certificate_field": {
-      "description": "A field: where it is and what it shows. Texts: text (a free text), place, name, drivers, car, run, event, location, date, signature (a line at the top, the caption under it) and values (the values of the run with their labels). Images: logo, driver_photo, car_image and image (a file of the package).",
+      "description": "A field: where it is and what it shows. Texts: text (a free text with placeholders), place, name, drivers, car, run, event, location, date, signature (a line at the top, the caption under it) and values (the values of the run with their labels). Images: logo, driver_photo, car_image and image (a file of the package). Shapes: line (a line along the top of the field) and box (the field filled). A field has a y or follows an earlier one.",
       "type": "object",
       "required": [
         "kind",
         "x",
-        "y",
         "width",
         "height"
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "y"
+          ]
+        },
+        {
+          "required": [
+            "follows"
+          ]
+        }
       ],
       "properties": {
         "kind": {
@@ -811,14 +822,24 @@
             "logo",
             "driver_photo",
             "car_image",
-            "image"
+            "image",
+            "line",
+            "box"
           ]
+        },
+        "id": {
+          "description": "A name other fields can follow this one by, unique in the design.",
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
         },
         "x": {
           "$ref": "#/$defs/certificate_mm"
         },
         "y": {
           "$ref": "#/$defs/certificate_mm"
+        },
+        "follows": {
+          "$ref": "#/$defs/certificate_follows"
         },
         "width": {
           "allOf": [
@@ -841,7 +862,7 @@
           ]
         },
         "text": {
-          "description": "Line breaks are kept.",
+          "description": "Line breaks are kept. Placeholders in braces: {place}, {name}, {drivers} (or {drivers|comma}), {car}, {run}, {event}, {location}, {date}, {signature}, {location_date}, and {t:word} for a word in the page's language (title, place, placing, date, awarded_to, driven_by, cheer, result, slot_car_race, where_when, where_when_short, document, race, driver, team, entrant, confirmed); {{ and }} for the braces. A line whose placeholders are all empty is left out. Of a signature: its caption, {signature} if not given.",
           "type": "string",
           "minLength": 1,
           "maxLength": 500
@@ -856,27 +877,111 @@
           "description": "How small the text may get before it is wrapped; half the size if not given, but not less than 4.",
           "$ref": "#/$defs/certificate_pt"
         },
+        "wrap_size": {
+          "description": "The size the text is wrapped at when even min_size does not fit on a line; min_size if not given.",
+          "$ref": "#/$defs/certificate_pt"
+        },
         "color": {
-          "description": "#000000 if not given.",
+          "description": "#000000 if not given; of a line or a box, its colour.",
           "$ref": "#/$defs/color"
         },
         "align": {
-          "description": "center if not given.",
+          "description": "center if not given; of an image, where it sits across when it does not fill the field.",
           "enum": [
             "left",
             "center",
             "right"
           ]
         },
+        "valign": {
+          "description": "middle if not given: where the text or the image sits down the field.",
+          "enum": [
+            "top",
+            "middle",
+            "bottom"
+          ]
+        },
+        "line_height": {
+          "description": "As a share of the size, from 0.5 to 3, at most two decimals; 1.15 if not given.",
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 3,
+          "multipleOf": 0.01
+        },
+        "letter_spacing": {
+          "description": "Added after each letter.",
+          "$ref": "#/$defs/certificate_em"
+        },
+        "balance_spacing": {
+          "description": "A centred text's letter spacing balanced: as much room before its first letter as after its last, so it stands in the middle; true if not given.",
+          "type": "boolean"
+        },
+        "uppercase": {
+          "description": "Shown in capitals; false if not given.",
+          "type": "boolean"
+        },
+        "scale_by_digits": {
+          "description": "Of a place: two digits at 70 % of the size, three or more at 50 %; false if not given.",
+          "type": "boolean"
+        },
+        "suffix": {
+          "description": "Of a place: its suffix (st of 1st): scale (its size as a share of the number's, 0.1 to 1, 1 if not given), color (the text's if not given) and gap (room before it in em of the suffix, 0 to 2, 0 if not given).",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "scale": {
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 1,
+              "multipleOf": 0.01
+            },
+            "color": {
+              "$ref": "#/$defs/color"
+            },
+            "gap": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 2,
+              "multipleOf": 0.001
+            }
+          }
+        },
+        "word": {
+          "description": "Of a place: the word Place after the number, on its line: size (the place's if not given), color (the text's if not given), gap (room before it in mm, 0 to 100) and letter_spacing.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "size": {
+              "$ref": "#/$defs/certificate_pt"
+            },
+            "color": {
+              "$ref": "#/$defs/color"
+            },
+            "gap": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100,
+              "multipleOf": 0.1
+            },
+            "letter_spacing": {
+              "$ref": "#/$defs/certificate_em"
+            }
+          }
+        },
         "line_color": {
           "description": "The signature's line; the text's colour if not given.",
           "$ref": "#/$defs/color"
         },
+        "line_width": {
+          "description": "The signature's line, 0.3 if not given.",
+          "$ref": "#/$defs/certificate_line"
+        },
         "layout": {
-          "description": "row (each value over its label, side by side) if not given, or column (label: value, a line each).",
+          "description": "row (each value over its label, side by side) if not given, column (label: value, a line each) or table (a line each, the label left and the value right).",
           "enum": [
             "row",
-            "column"
+            "column",
+            "table"
           ]
         },
         "label_size": {
@@ -887,6 +992,42 @@
           "description": "The text's colour if not given.",
           "$ref": "#/$defs/color"
         },
+        "label_font": {
+          "description": "The labels' font; the text's if not given.",
+          "$ref": "#/$defs/certificate_field_font"
+        },
+        "label_letter_spacing": {
+          "$ref": "#/$defs/certificate_em"
+        },
+        "label_uppercase": {
+          "type": "boolean"
+        },
+        "label_gap": {
+          "description": "Room between a value and its label in a row, in mm; 0.5 if not given.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 20,
+          "multipleOf": 0.1
+        },
+        "rule_color": {
+          "description": "The values' lines; the labels' colour if not given.",
+          "$ref": "#/$defs/color"
+        },
+        "rule_width": {
+          "description": "Lines above and below the block; 0 (none) if not given.",
+          "$ref": "#/$defs/certificate_line"
+        },
+        "divider_width": {
+          "description": "Lines between the values; 0 (none) if not given.",
+          "$ref": "#/$defs/certificate_line"
+        },
+        "padding": {
+          "description": "Room inside the lines (row) or above and below each value (table), in mm; 0 if not given.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 20,
+          "multipleOf": 0.1
+        },
         "fit": {
           "description": "contain if not given.",
           "enum": [
@@ -896,6 +1037,13 @@
         },
         "file": {
           "$ref": "#/$defs/image_path"
+        },
+        "thickness": {
+          "description": "A line's thickness in mm, 0.05 to 10, at most two decimals; 0.3 if not given.",
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 10,
+          "multipleOf": 0.01
         }
       },
       "allOf": [
@@ -911,16 +1059,24 @@
             "propertyNames": {
               "enum": [
                 "kind",
+                "id",
                 "x",
                 "y",
+                "follows",
                 "width",
                 "height",
                 "text",
                 "font",
                 "size",
                 "min_size",
+                "wrap_size",
                 "color",
-                "align"
+                "align",
+                "valign",
+                "line_height",
+                "letter_spacing",
+                "balance_spacing",
+                "uppercase"
               ]
             },
             "required": [
@@ -933,8 +1089,46 @@
           "if": {
             "properties": {
               "kind": {
+                "const": "place"
+              }
+            }
+          },
+          "then": {
+            "propertyNames": {
+              "enum": [
+                "kind",
+                "id",
+                "x",
+                "y",
+                "follows",
+                "width",
+                "height",
+                "font",
+                "size",
+                "min_size",
+                "wrap_size",
+                "color",
+                "align",
+                "valign",
+                "line_height",
+                "letter_spacing",
+                "balance_spacing",
+                "uppercase",
+                "scale_by_digits",
+                "suffix",
+                "word"
+              ]
+            },
+            "required": [
+              "size"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
                 "enum": [
-                  "place",
                   "name",
                   "drivers",
                   "car",
@@ -950,15 +1144,23 @@
             "propertyNames": {
               "enum": [
                 "kind",
+                "id",
                 "x",
                 "y",
+                "follows",
                 "width",
                 "height",
                 "font",
                 "size",
                 "min_size",
+                "wrap_size",
                 "color",
-                "align"
+                "align",
+                "valign",
+                "line_height",
+                "letter_spacing",
+                "balance_spacing",
+                "uppercase"
               ]
             },
             "required": [
@@ -978,16 +1180,26 @@
             "propertyNames": {
               "enum": [
                 "kind",
+                "id",
                 "x",
                 "y",
+                "follows",
                 "width",
                 "height",
+                "text",
                 "font",
                 "size",
                 "min_size",
+                "wrap_size",
                 "color",
                 "align",
-                "line_color"
+                "valign",
+                "line_height",
+                "letter_spacing",
+                "balance_spacing",
+                "uppercase",
+                "line_color",
+                "line_width"
               ]
             },
             "required": [
@@ -1007,18 +1219,34 @@
             "propertyNames": {
               "enum": [
                 "kind",
+                "id",
                 "x",
                 "y",
+                "follows",
                 "width",
                 "height",
                 "font",
                 "size",
                 "min_size",
+                "wrap_size",
                 "color",
                 "align",
+                "valign",
+                "line_height",
+                "letter_spacing",
+                "balance_spacing",
+                "uppercase",
                 "layout",
                 "label_size",
-                "label_color"
+                "label_color",
+                "label_font",
+                "label_letter_spacing",
+                "label_uppercase",
+                "label_gap",
+                "rule_color",
+                "rule_width",
+                "divider_width",
+                "padding"
               ]
             },
             "required": [
@@ -1042,11 +1270,15 @@
             "propertyNames": {
               "enum": [
                 "kind",
+                "id",
                 "x",
                 "y",
+                "follows",
                 "width",
                 "height",
-                "fit"
+                "fit",
+                "align",
+                "valign"
               ]
             }
           }
@@ -1063,17 +1295,68 @@
             "propertyNames": {
               "enum": [
                 "kind",
+                "id",
                 "x",
                 "y",
+                "follows",
                 "width",
                 "height",
                 "file",
-                "fit"
+                "fit",
+                "align",
+                "valign"
               ]
             },
             "required": [
               "file"
             ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "line"
+              }
+            }
+          },
+          "then": {
+            "propertyNames": {
+              "enum": [
+                "kind",
+                "id",
+                "x",
+                "y",
+                "follows",
+                "width",
+                "height",
+                "color",
+                "thickness"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "box"
+              }
+            }
+          },
+          "then": {
+            "propertyNames": {
+              "enum": [
+                "kind",
+                "id",
+                "x",
+                "y",
+                "follows",
+                "width",
+                "height",
+                "color"
+              ]
+            }
           }
         }
       ]
@@ -1110,11 +1393,42 @@
       "multipleOf": 0.1
     },
     "certificate_pt": {
-      "description": "pt, at most one decimal.",
+      "description": "pt, at most two decimals.",
       "type": "number",
       "minimum": 4,
-      "maximum": 200,
-      "multipleOf": 0.1
+      "maximum": 400,
+      "multipleOf": 0.01
+    },
+    "certificate_em": {
+      "description": "em, from -0.5 to 2, at most three decimals; 0 if not given.",
+      "type": "number",
+      "minimum": -0.5,
+      "maximum": 2,
+      "multipleOf": 0.001
+    },
+    "certificate_line": {
+      "description": "mm, from 0 (none) to 5, at most two decimals.",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 5,
+      "multipleOf": 0.01
+    },
+    "certificate_follows": {
+      "description": "Below an earlier field instead of a y: field, the id of an earlier field (the field before if not given), and gap, in mm (0 if not given; below zero it overlaps). A field that shows nothing takes no room: what follows it moves up.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
+        },
+        "gap": {
+          "type": "number",
+          "minimum": -297,
+          "maximum": 297,
+          "multipleOf": 0.1
+        }
+      }
     },
     "text_label": {
       "description": "A text for people: one for every language, or one per language code ({\"en\": \"Board\", \"de\": \"Tafel\"}), shown in the language of the page, else in English, else in any.",

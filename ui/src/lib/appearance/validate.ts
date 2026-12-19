@@ -21,6 +21,7 @@ export type Reason =
   | 'bad_family'
   | 'unknown_family'
   | 'bad_value'
+  | 'unknown_placeholder'
   | 'bad_path'
   | 'unsafe_path'
   | 'wrong_file_kind';

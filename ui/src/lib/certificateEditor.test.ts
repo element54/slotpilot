@@ -59,6 +59,7 @@ import {
   tidyFiles,
   withKind,
   withPage,
+  framed,
   type CertificateDraft,
   type Frame,
 } from './certificateEditor';
@@ -73,8 +74,14 @@ const textStyle = {
   font: { family: 'Inter', weight: 400, style: 'normal' as const },
   size: 20,
   min_size: 10,
+  wrap_size: 10,
   color: '#000000',
   align: 'center' as const,
+  valign: 'middle' as const,
+  line_height: 1.15,
+  letter_spacing: 0,
+  balance_spacing: true,
+  uppercase: false,
 };
 
 /** A design of one's own as `GET /api/certificate-designs/club-frame`
@@ -107,6 +114,8 @@ function clubFrame(): CertificateDesignDetail {
           width: 50,
           height: 25,
           fit: 'contain',
+          align: 'center',
+          valign: 'middle',
         },
       ],
     },
@@ -351,6 +360,8 @@ describe('fields', () => {
       'driver_photo',
       'car_image',
       'image',
+      'line',
+      'box',
     ]);
   });
 
@@ -365,8 +376,14 @@ describe('fields', () => {
       font: { family: 'Inter', weight: 400, style: 'normal' },
       size: 28,
       min_size: 14,
+      wrap_size: 14,
       color: '#000000',
       align: 'center',
+      valign: 'middle',
+      line_height: 1.15,
+      letter_spacing: 0,
+      balance_spacing: true,
+      uppercase: false,
     });
     expect(newField('text', 'landscape', { text: 'Well done' })).toMatchObject({
       text: 'Well done',
@@ -380,7 +397,11 @@ describe('fields', () => {
       size: 14,
       min_size: 7,
     });
-    expect(newField('signature', 'portrait')).toMatchObject({ line_color: '#000000' });
+    expect(newField('signature', 'portrait')).toMatchObject({
+      text: '{signature}',
+      line_color: '#000000',
+      line_width: 0.3,
+    });
     expect(newField('logo', 'portrait')).toEqual({
       kind: 'logo',
       x: 80,
@@ -388,6 +409,22 @@ describe('fields', () => {
       width: 50,
       height: 30,
       fit: 'contain',
+      align: 'center',
+      valign: 'middle',
+    });
+    expect(newField('line', 'portrait')).toEqual({
+      kind: 'line',
+      x: 20,
+      y: 148,
+      width: 170,
+      height: 1,
+      color: '#000000',
+      thickness: 0.3,
+    });
+    expect(newField('box', 'portrait')).toMatchObject({ kind: 'box', color: '#000000' });
+    expect(newField('place', 'portrait')).toMatchObject({
+      scale_by_digits: false,
+      suffix: { scale: 1, color: '#000000', gap: 0 },
     });
     expect(newField('image', 'portrait', { file: 'images/x.png' })).toMatchObject({
       file: 'images/x.png',
@@ -397,7 +434,7 @@ describe('fields', () => {
       const field = newField(kind, 'portrait');
       expect(field.kind).toBe(kind);
       expect(field.x + field.width).toBeLessThanOrEqual(210);
-      expect(field.y + field.height).toBeLessThanOrEqual(297);
+      expect((field.y ?? 0) + field.height).toBeLessThanOrEqual(297);
     }
   });
 
@@ -439,12 +476,65 @@ describe('fields', () => {
       label_color: '#000000',
     });
     const logo = withKind(name, 'logo');
-    expect(logo).toEqual({ kind: 'logo', x: 30, y: 85, width: 237, height: 20, fit: 'contain' });
+    expect(logo).toEqual({
+      kind: 'logo',
+      x: 30,
+      y: 85,
+      width: 237,
+      height: 20,
+      fit: 'contain',
+      align: 'center',
+      valign: 'middle',
+    });
+    // Where it follows another, it keeps following it.
+    const following = { ...name, y: undefined, follows: { field: 'top', gap: 2 } };
+    expect(withKind(following as CertificateField, 'car')).toMatchObject({
+      kind: 'car',
+      follows: { field: 'top', gap: 2 },
+    });
+    expect(withKind(following as CertificateField, 'car')).not.toHaveProperty('y');
     expect(withKind(logo, 'text', { text: 'Hello' })).toMatchObject({
       kind: 'text',
       text: 'Hello',
       size: 16,
     });
+  });
+});
+
+describe('a field following another', () => {
+  const name = clubFrame().design.fields[1];
+  const following = {
+    ...name,
+    y: undefined,
+    follows: { field: 'top', gap: 2 },
+  } as unknown as CertificateField;
+
+  it('moves by its gap, and a field at its y by its y', () => {
+    const moved = framed(following, { x: 40, y: 103, width: 100, height: 10 }, 100);
+    expect(moved).toMatchObject({
+      x: 40,
+      width: 100,
+      height: 10,
+      follows: { field: 'top', gap: 5 },
+    });
+    expect(moved).not.toHaveProperty('y');
+    expect(framed(name, { x: 40, y: 103, width: 100, height: 10 }, 85)).toMatchObject({ y: 103 });
+  });
+
+  it('has its gap in the form', () => {
+    expect(fieldValue(following, 'gap')).toBe(2);
+    expect(withFieldValue(following, 'gap', 4)).toMatchObject({
+      follows: { field: 'top', gap: 4 },
+    });
+    expect(withFieldValue(name, 'gap', 4)).toBe(name);
+    expect(fieldValue(name, 'gap')).toBeNull();
+  });
+
+  it('keeps following on a page of another side', () => {
+    const design = { ...clubFrame().design, fields: [following] };
+    const turned = withPage(design, 'portrait').fields[0];
+    expect(turned).not.toHaveProperty('y');
+    expect(turned.follows).toEqual({ field: 'top', gap: 2 });
   });
 });
 
@@ -902,24 +992,60 @@ describe('the editor’s form', () => {
 
   it('describes the values of each kind of field', () => {
     const [text, name, image] = clubFrame().design.fields;
+    const look = [
+      'family',
+      'weight',
+      'style',
+      'size',
+      'min_size',
+      'wrap_size',
+      'color',
+      'align',
+      'valign',
+      'line_height',
+      'letter_spacing',
+      'balance_spacing',
+      'uppercase',
+    ];
     expect(keysOf(text)).toEqual([
       ['frame', ['x', 'y', 'width', 'height']],
-      ['text', ['text', 'family', 'weight', 'style', 'size', 'min_size', 'color', 'align']],
+      ['text', ['text', ...look]],
     ]);
-    expect(keysOf(name)[1]).toEqual([
+    expect(keysOf(name)[1]).toEqual(['text', look]);
+    expect(keysOf(newField('place', 'landscape'))[1]).toEqual([
       'text',
-      ['family', 'weight', 'style', 'size', 'min_size', 'color', 'align'],
+      [...look, 'scale_by_digits'],
     ]);
     expect(keysOf(newField('values', 'landscape'))[2]).toEqual([
       'values',
-      ['layout', 'label_size', 'label_color'],
+      [
+        'layout',
+        'label_size',
+        'label_color',
+        'label_letter_spacing',
+        'label_uppercase',
+        'label_gap',
+        'rule_color',
+        'rule_width',
+        'divider_width',
+        'padding',
+      ],
     ]);
-    expect(keysOf(newField('signature', 'landscape'))[2]).toEqual(['line', ['line_color']]);
+    expect(keysOf(newField('signature', 'landscape'))[1]).toEqual(['text', ['text', ...look]]);
+    expect(keysOf(newField('signature', 'landscape'))[2]).toEqual([
+      'line',
+      ['line_color', 'line_width'],
+    ]);
     expect(keysOf(image)).toEqual([
       ['frame', ['x', 'y', 'width', 'height']],
-      ['image', ['file', 'fit']],
+      ['image', ['file', 'fit', 'align', 'valign']],
     ]);
-    expect(keysOf(newField('logo', 'landscape'))[1]).toEqual(['image', ['fit']]);
+    expect(keysOf(newField('logo', 'landscape'))[1]).toEqual(['image', ['fit', 'align', 'valign']]);
+    expect(keysOf(newField('line', 'landscape'))[1]).toEqual(['shape', ['color', 'thickness']]);
+    expect(keysOf(newField('box', 'landscape'))[1]).toEqual(['shape', ['color']]);
+    // A field that follows another shows its gap instead of its y.
+    const following = { ...name, y: undefined, follows: { gap: 2 } } as CertificateField;
+    expect(keysOf(following)[0]).toEqual(['frame', ['x', 'gap', 'width', 'height']]);
   });
 
   it('keeps the frame on the page and the sizes within the rules', () => {
@@ -933,7 +1059,7 @@ describe('the editor’s form', () => {
     expect(fields('landscape').x).toMatchObject({ type: 'number', min: 0, max: 296, step: 0.1 });
     expect(fields('portrait').x).toMatchObject({ max: 209 });
     expect(fields('portrait').height).toMatchObject({ min: 1, max: 297, step: 0.1 });
-    expect(fields('portrait').size).toMatchObject({ min: 4, max: 200, step: 0.1, required: true });
+    expect(fields('portrait').size).toMatchObject({ min: 4, max: 400, step: 0.01, required: true });
     expect(fields('portrait').weight).toMatchObject({ min: 1, max: 1000, step: 1 });
     expect(fields('portrait').text).toMatchObject({
       type: 'text',

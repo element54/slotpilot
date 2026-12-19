@@ -1,13 +1,14 @@
 <script lang="ts">
   // One certificate, an A4 page, in the design chosen: one built in by its
   // name, or a design of one's own by its id, drawn from `own`. Without the
-  // design of one's own it names, the classic one.
+  // design of one's own it names, the classic one. Classic and minimal
+  // are field designs (lib/certificateDesign/builtin/), drawn like a
+  // design of one's own.
 
   import type { CertificateDesignDetail } from '../lib/api';
-  import { isBuiltinDesign, type BuiltinCertificateDesign } from '../lib/certificates';
-  import Classic from './Classic.svelte';
+  import { isBuiltinDesign } from '../lib/certificates';
+  import { builtinFieldDesign, isBuiltinFieldDesign } from '../lib/certificateDesign/builtin';
   import Kids from './Kids.svelte';
-  import Minimal from './Minimal.svelte';
   import Motorsport from './Motorsport.svelte';
   import OwnDesign from './OwnDesign.svelte';
   import Retro from './Retro.svelte';
@@ -33,20 +34,23 @@
     t,
   }: Props = $props();
 
-  const designs = {
-    classic: Classic,
-    motorsport: Motorsport,
-    minimal: Minimal,
-    retro: Retro,
-    kids: Kids,
-  } satisfies Record<BuiltinCertificateDesign, unknown>;
-  const ownDesign = $derived(own !== null && own.id === design ? own : null);
-  const Design = $derived(isBuiltinDesign(design) ? designs[design] : Classic);
+  const components = { motorsport: Motorsport, retro: Retro, kids: Kids };
+  /** The field design to draw: one's own, or one built in (classic for a
+   * design that is neither). */
+  const fieldDesign = $derived.by(() => {
+    if (own !== null && own.id === design) return own;
+    if (isBuiltinFieldDesign(design)) return builtinFieldDesign(design);
+    if (isBuiltinDesign(design)) return null;
+    return builtinFieldDesign('classic');
+  });
+  const Design = $derived(
+    isBuiltinDesign(design) && !isBuiltinFieldDesign(design) ? components[design] : null,
+  );
 </script>
 
-{#if ownDesign}
+{#if fieldDesign}
   <OwnDesign
-    design={ownDesign}
+    design={fieldDesign}
     {certificate}
     {texts}
     {subtitle}
@@ -56,6 +60,6 @@
     {language}
     {t}
   />
-{:else}
+{:else if Design}
   <Design {certificate} {texts} {subtitle} {photo} {carImage} {logo} {language} {t} />
 {/if}

@@ -243,19 +243,23 @@ async fn a_design_gives_every_value_and_the_addresses_of_its_files() {
         ]}])
     );
     let fields = design["fields"].as_array().unwrap();
-    assert_eq!(fields.len(), 15);
+    assert_eq!(fields.len(), 19);
     // Every default filled in, as the manifest's form.
     assert_eq!(
         fields[0],
         json!({
             "kind": "text", "text": "Certificate", "x": 20, "y": 18, "width": 257, "height": 24,
             "font": {"family": "Club Serif", "weight": 700, "style": "normal"},
-            "size": 44, "min_size": 28, "color": "#1f2937", "align": "center",
+            "size": 44, "min_size": 28, "wrap_size": 28, "color": "#1f2937", "align": "center",
+            "valign": "middle", "line_height": 1.15, "letter_spacing": 0, "balance_spacing": true, "uppercase": false,
         })
     );
     assert_eq!(
         fields[2],
-        json!({"kind": "driver_photo", "x": 20, "y": 52, "width": 30, "height": 30, "fit": "cover"})
+        json!({
+            "kind": "driver_photo", "x": 20, "y": 52, "width": 30, "height": 30, "fit": "cover",
+            "align": "center", "valign": "middle",
+        })
     );
     assert_eq!(fields[3]["x"], 118.5);
     assert_eq!(fields[3]["min_size"], 30);
@@ -265,14 +269,29 @@ async fn a_design_gives_every_value_and_the_addresses_of_its_files() {
         json!({
             "kind": "values", "x": 40, "y": 122, "width": 217, "height": 22,
             "font": {"family": "Inter", "weight": 400, "style": "normal"},
-            "size": 16, "min_size": 8, "color": "#000000", "align": "center",
+            "size": 16, "min_size": 8, "wrap_size": 8, "color": "#000000", "align": "center",
+            "valign": "middle", "line_height": 1.15, "letter_spacing": 0, "balance_spacing": true, "uppercase": false,
             "layout": "row", "label_size": 9, "label_color": "#6b7280",
+            "label_font": {"family": "Inter", "weight": 400, "style": "normal"},
+            "label_letter_spacing": 0, "label_uppercase": false, "label_gap": 0.5,
+            "rule_color": "#6b7280", "rule_width": 0, "divider_width": 0, "padding": 0,
         })
     );
     assert_eq!(fields[13]["kind"], "image");
     assert_eq!(fields[13]["file"], "images/sponsor.png");
     assert_eq!(fields[13]["fit"], "contain");
     assert_eq!(fields[14]["line_color"], "#1f2937");
+    assert_eq!(fields[14]["text"], "{signature}");
+    assert_eq!(
+        fields[15],
+        json!({
+            "kind": "line", "x": 197, "y": 194, "width": 80, "height": 1,
+            "color": "#c9a961", "thickness": 0.35,
+        })
+    );
+    assert_eq!(fields[17]["id"], "crew");
+    assert_eq!(fields[18]["follows"], json!({"field": "crew", "gap": 0.5}));
+    assert_eq!(fields[18].get("y"), None);
     // What the design is: the manifest's form, so the store reads it back
     // as it is.
     let read = slotpilot_store::certificate_file::CertificateFile::from_value(design).unwrap();

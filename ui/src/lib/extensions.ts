@@ -57,6 +57,7 @@ export const PROBLEM_REASONS = [
   'bad_family',
   'unknown_family',
   'bad_value',
+  'unknown_placeholder',
   'missing_file',
   'wrong_file_kind',
   'unreadable',
