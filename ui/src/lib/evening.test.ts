@@ -35,6 +35,7 @@ const section = (
   status,
   result,
   started_at: result === null ? null : '2026-12-11T18:00:00Z',
+  name: null,
 });
 
 const row = (patch: Partial<EveningRow>): EveningRow => ({

@@ -2927,6 +2927,10 @@
           {
             "description": "Start the chosen kind; in qualifying between runs, the next run; in\na race in heats between heats, the next heat.\n\nRole: race control.",
             "properties": {
+              "name": {
+                "description": "The name of the run it begins, e.g. \"Club race December\", which\nall its results share (at most 60 characters, trimmed; empty or\nleft out: none). Ignored where no new run begins (the next run\nof qualifying, the next heat); a restart begins a new run, which\nits start names anew.",
+                "type": "string"
+              },
               "type": {
                 "enum": [
                   "start"
@@ -3842,6 +3846,13 @@
             "description": "A mini race, set up without a race profile.",
             "type": "boolean"
           },
+          "name": {
+            "description": "The name race control gave the run, as it is now (read from the\nnames of runs, not kept with the command).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "race_profile": {
             "description": "The race profile's name; empty for a mini race.",
             "type": "string"
@@ -3874,7 +3885,8 @@
           "heat",
           "started_at",
           "track",
-          "race_profile"
+          "race_profile",
+          "name"
         ],
         "type": "object"
       },
@@ -7056,6 +7068,13 @@
           "kind": {
             "$ref": "#/components/schemas/ResultKind"
           },
+          "name": {
+            "description": "The name of its run, as the file gives it, if any.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "slot": {
             "$ref": "#/components/schemas/RoundSlot",
             "description": "Where it goes in a round."
@@ -7070,6 +7089,7 @@
           }
         },
         "required": [
+          "name",
           "kind",
           "slot",
           "started_at",
@@ -7862,6 +7882,13 @@
       "LiveRun": {
         "description": "The run under way, as a saved result is read, without an id.",
         "properties": {
+          "name": {
+            "description": "The name race control gave the run, if any.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "result": {
             "$ref": "#/components/schemas/RaceResult",
             "description": "The result so far, in the `slotpilot.result` format."
@@ -7873,6 +7900,7 @@
         },
         "required": [
           "run",
+          "name",
           "result"
         ],
         "type": "object"
@@ -9042,6 +9070,13 @@
           "kind": {
             "$ref": "#/components/schemas/SectionKind"
           },
+          "name": {
+            "description": "The name race control gave its run, if any.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "profile_name": {
             "type": "string"
           },
@@ -9073,7 +9108,8 @@
           "profile_name",
           "status",
           "result",
-          "started_at"
+          "started_at",
+          "name"
         ],
         "type": "object"
       },
@@ -12103,6 +12139,11 @@
             "description": "A mini race: a race set up without a race profile. Left out otherwise.",
             "type": "boolean"
           },
+          "name": {
+            "description": "The name race control gave the run (all results of a run share it), as an exported file carries it; left out without one. Importing the file names the run with it.",
+            "maxLength": 60,
+            "type": "string"
+          },
           "penalties": {
             "description": "Every penalty given in the run or afterwards, in order, also those taken back. Missing when there were none.",
             "items": {
@@ -13245,6 +13286,13 @@
             "description": "A mini race, set up without a race profile.",
             "type": "boolean"
           },
+          "name": {
+            "description": "The name race control gave the run, if any.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "podium": {
             "description": "The first places, at most three, those disqualified left out.",
             "items": {
@@ -13268,6 +13316,7 @@
           "kind",
           "mini",
           "started_at",
+          "name",
           "track",
           "race_profile",
           "podium",
@@ -13368,6 +13417,13 @@
           "mini": {
             "type": "boolean"
           },
+          "name": {
+            "description": "The name race control gave the run, if any.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "result": {
             "description": "The id of the saved result it is part of.",
             "format": "int64",
@@ -13407,7 +13463,8 @@
           "kind",
           "heat",
           "mini",
-          "started_at"
+          "started_at",
+          "name"
         ],
         "type": "object"
       },
@@ -13475,6 +13532,13 @@
             "minimum": 0,
             "type": "integer"
           },
+          "name": {
+            "description": "The name race control gave the run played back, if any.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "parts": {
             "description": "Where each run begins, in ms: one, or each heat of a race in heats.",
             "items": {
@@ -13508,6 +13572,7 @@
         },
         "required": [
           "result",
+          "name",
           "scope",
           "at_ms",
           "length_ms",
@@ -13528,6 +13593,13 @@
             "minimum": 0,
             "type": "integer"
           },
+          "name": {
+            "description": "The name race control gave the run, if any.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "parts": {
             "description": "Where each run begins, in ms: one, or each heat of a race in heats.",
             "items": {
@@ -13543,6 +13615,7 @@
           }
         },
         "required": [
+          "name",
           "length_ms",
           "parts",
           "snapshot"
@@ -13933,6 +14006,13 @@
             "description": "A mini race, set up without a race profile.",
             "type": "boolean"
           },
+          "name": {
+            "description": "The name race control gave the run, if any; `null`: the UI titles\nthe result by its kind.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "race_profile": {
             "$ref": "#/components/schemas/ResultProfile"
           },
@@ -13962,6 +14042,7 @@
         "required": [
           "id",
           "run",
+          "name",
           "kind",
           "heat",
           "started_at",
@@ -14037,6 +14118,44 @@
         ],
         "type": "object"
       },
+      "RunName": {
+        "description": "A run and its name.",
+        "properties": {
+          "name": {
+            "description": "The name kept; `null`: none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "run": {
+            "description": "The run's id, as its results carry it (`run`).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run",
+          "name"
+        ],
+        "type": "object"
+      },
+      "RunNameBody": {
+        "additionalProperties": false,
+        "description": "The name to give a run.",
+        "properties": {
+          "name": {
+            "description": "At most 60 characters, trimmed; empty or `null` takes the name\naway.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
       "SavedRaceProfile": {
         "description": "A race profile with its id.",
         "properties": {
@@ -14085,6 +14204,13 @@
             "description": "Imported from another installation (into a series): it counts for\nno records.",
             "type": "boolean"
           },
+          "name": {
+            "description": "The name race control gave the run, if any.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "result": {
             "$ref": "#/components/schemas/RaceResult",
             "description": "The result, in the `slotpilot.result` format."
@@ -14104,6 +14230,7 @@
         "required": [
           "id",
           "run",
+          "name",
           "result",
           "certificate",
           "consistency",
@@ -14556,6 +14683,13 @@
           "kind": {
             "$ref": "#/components/schemas/ResultKind"
           },
+          "name": {
+            "description": "The name race control gave its run, if any.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "started_at": {
             "description": "When the run began, in UTC.",
             "type": "string"
@@ -14566,6 +14700,7 @@
         },
         "required": [
           "id",
+          "name",
           "kind",
           "started_at",
           "track",
@@ -33503,7 +33638,7 @@
     },
     "/api/results/{id}": {
       "delete": {
-        "description": "Its laps leave the records.\n\nRole: race control.",
+        "description": "Its laps leave the records. The last result of a run takes the name of\nthe run along, unless the run is still under way.\n\nRole: race control.",
         "operationId": "deleteResult",
         "parameters": [
           {
@@ -34280,7 +34415,7 @@
     },
     "/api/results/{id}/events.csv": {
       "get": {
-        "description": "One row per event of the run.\n\nRole: none.",
+        "description": "One row per event of the run; a title row with the name of the run\nfirst if it has one. Named as the JSON file is, with `-events`.\n\nRole: none.",
         "operationId": "exportResultEventsCsv",
         "parameters": [
           {
@@ -34348,7 +34483,7 @@
     },
     "/api/results/{id}/export.csv": {
       "get": {
-        "description": "One row per entry.\n\nRole: none.",
+        "description": "One row per entry, after a header row; a run with a name begins with\na title row of the name alone. Named as the JSON file is.\n\nRole: none.",
         "operationId": "exportResultCsv",
         "parameters": [
           {
@@ -34416,7 +34551,7 @@
     },
     "/api/results/{id}/export.json": {
       "get": {
-        "description": "The result as a `slotpilot.result` file.\n\nRole: none.",
+        "description": "The result as a `slotpilot.result` file, with the name of its run if\nit has one (`name`). The file name is `slotpilot-result-<id>.json`, the\nname of the run made fit for a file name before `.json` if it has one\n(e.g. `slotpilot-result-12-club-race.json`).\n\nRole: none.",
         "operationId": "exportResultJson",
         "parameters": [
           {
@@ -34916,7 +35051,7 @@
     },
     "/api/results/{id}/timing.csv": {
       "get": {
-        "description": "One row per lap.\n\nRole: none.",
+        "description": "One row per lap; a title row with the name of the run first if it has\none. Named as the JSON file is, with `-timing`.\n\nRole: none.",
         "operationId": "exportResultTimingCsv",
         "parameters": [
           {
@@ -35028,6 +35163,159 @@
           "run"
         ],
         "x-stability": "stable"
+      }
+    },
+    "/api/runs/{run}/name": {
+      "put": {
+        "description": "Gives a run (every result of it: the heats of a race in heats and its\noverall result) a name, e.g. \"Club race December\", or takes it away\n(empty or `null`). The run has a result saved, or is the run under way.\nThe results, their exports and the replays carry the name; the start\ncommand names a run as it begins.\n\nRole: race control.",
+        "operationId": "setRunName",
+        "parameters": [
+          {
+            "description": "The run's id, as its results carry it",
+            "in": "path",
+            "name": "run",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunNameBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunName"
+                }
+              }
+            },
+            "description": "The name kept"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request",
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#name_too_long"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No body of a name (`bad_request`); a name too long (`name_too_long`)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_result"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No result of the run is saved and it is not the run under way (`unknown_result`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Name a run",
+        "tags": [
+          "results"
+        ],
+        "x-stability": "experimental"
       }
     },
     "/api/series": {

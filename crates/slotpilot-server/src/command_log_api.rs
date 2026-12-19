@@ -259,6 +259,7 @@ mod tests {
                     started_at: None,
                     track: "Home".into(),
                     race_profile: "2 laps".into(),
+                    name: None,
                 },
                 lane: None,
                 driver: None,

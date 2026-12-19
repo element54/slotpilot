@@ -736,7 +736,13 @@ impl Database {
                 results.insert(run.to_owned(), (id.0, result));
             }
         }
-        Ok(crate::evening_overview::evening_overview(evening, &results))
+        let mut overview = crate::evening_overview::evening_overview(evening, &results);
+        for (section, run) in overview.sections.iter_mut().zip(evening.runs()) {
+            if let Some(run) = run {
+                section.name = self.run_name(run)?;
+            }
+        }
+        Ok(overview)
     }
 
     /// Assigns the final race of `evening` and the qualifying before it to
@@ -1253,6 +1259,11 @@ mod tests {
         let id = db.save_result("p", &practice).unwrap();
         let overview = db.evening_overview(&evening).unwrap();
         assert_eq!(overview.sections[0].result, Some(id.0));
+        assert_eq!(overview.sections[0].name, None);
         assert_eq!(overview.rows.len(), 1);
+        db.set_run_name("p", Some("Warm-up")).unwrap();
+        let overview = db.evening_overview(&evening).unwrap();
+        assert_eq!(overview.sections[0].name.as_deref(), Some("Warm-up"));
+        assert_eq!(overview.sections[1].name, None);
     }
 }

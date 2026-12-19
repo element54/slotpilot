@@ -39,6 +39,7 @@ const lap = (time_s: number, lane: number) => ({
   heat: null,
   mini: false,
   started_at: '2026-12-01T18:00:00Z',
+  name: null,
 });
 
 const recent = (id: number) => ({
@@ -46,6 +47,7 @@ const recent = (id: number) => ({
   kind: 'race' as const,
   mini: false,
   started_at: '2026-12-01T18:00:00Z',
+  name: null,
   track: { id: 'home', name: 'Home' },
   race_profile: { id: 'gp', name: 'GP' },
   podium: [],

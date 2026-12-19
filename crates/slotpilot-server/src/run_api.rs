@@ -38,6 +38,9 @@ pub(crate) fn routes() -> OpenApiRouter<RunState> {
 struct LiveRun {
     /// The run's id; its results will carry it.
     run: String,
+    /// The name race control gave the run, if any.
+    #[schema(required = true)]
+    name: Option<String>,
     /// The result so far, in the `slotpilot.result` format.
     #[schema(value_type = ResultFormat)]
     result: RaceResult,
@@ -62,14 +65,21 @@ struct LiveRun {
 )]
 async fn run(State(state): State<RunState>) -> ApiResult<Json<LiveRun>> {
     let app = state.app.clone();
-    let found = tokio::task::spawn_blocking(move || app.run_result())
-        .await
-        .map_err(|error| {
-            tracing::error!("{error}");
-            ApiError::Code(ErrorCode::Internal)
-        })?;
-    let (run, result) = found.ok_or(ApiError::Code(ErrorCode::NoRun))?;
-    Ok(Json(LiveRun { run, result }))
+    let found = tokio::task::spawn_blocking(move || {
+        app.run_result().map(|(run, result)| {
+            let name = app.roster().db().run_name(&run).unwrap_or_else(|error| {
+                tracing::error!("cannot read the name of run {run}: {error}");
+                None
+            });
+            LiveRun { run, name, result }
+        })
+    })
+    .await
+    .map_err(|error| {
+        tracing::error!("{error}");
+        ApiError::Code(ErrorCode::Internal)
+    })?;
+    Ok(Json(found.ok_or(ApiError::Code(ErrorCode::NoRun))?))
 }
 
 #[cfg(test)]
@@ -110,6 +120,7 @@ mod tests {
         let (status, body) = get_run(&service).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(body["run"].as_str().map(str::len), Some(16));
+        assert_eq!(body["name"], Value::Null);
         assert_eq!(body["result"]["format"], "slotpilot.result");
         assert_eq!(body["result"]["kind"], "practice");
         let kinds: Vec<&Value> = body["result"]["events"]
@@ -119,6 +130,21 @@ mod tests {
             .map(|event| &event["kind"])
             .collect();
         assert_eq!(kinds, ["start", "pass", "pause", "power_off"]);
+    }
+
+    #[tokio::test]
+    async fn the_run_carries_its_name() {
+        let (app, _events, _folder) = app();
+        let service = router(RunState { app: app.clone() }).split_for_parts().0;
+        let staff = Some(Role::RaceControl);
+        app.handle(r#"{"type":"select_kind","kind":"practice"}"#, staff)
+            .unwrap();
+        app.handle(r#"{"type":"start","name":"Club practice"}"#, staff)
+            .unwrap();
+        let (status, body) = get_run(&service).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["name"], "Club practice");
+        crate::openapi::assert_matches(json!({"$ref": "#/components/schemas/LiveRun"}), &body);
     }
 
     #[tokio::test]

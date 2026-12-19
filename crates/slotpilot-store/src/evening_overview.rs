@@ -46,6 +46,9 @@ pub struct OverviewSection {
     /// When its run began, in UTC.
     #[cfg_attr(feature = "openapi", schema(required = true))]
     pub started_at: Option<String>,
+    /// The name race control gave its run, if any.
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub name: Option<String>,
 }
 
 /// Who a row is about.
@@ -173,7 +176,8 @@ fn less(a: Option<f64>, b: Option<f64>) -> Ordering {
 }
 
 /// The overview of `evening` with `results`, the result that counts for
-/// each run (its id and document).
+/// each run (its id and document); the names of the runs are left to
+/// [`crate::Database::evening_overview`].
 pub fn evening_overview(
     evening: &Evening,
     results: &HashMap<String, (i64, RaceResult)>,
@@ -194,6 +198,7 @@ pub fn evening_overview(
             status: section.status,
             result: result.map(|(id, _)| *id),
             started_at: result.map(|(_, result)| result.started_at.clone()),
+            name: None,
         })
         .collect();
     let decided = evening.final_race();

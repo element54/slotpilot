@@ -242,6 +242,9 @@ pub struct RecentResult {
     pub mini: bool,
     /// When the run began, in UTC.
     pub started_at: String,
+    /// The name race control gave the run, if any.
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub name: Option<String>,
     pub track: ResultProfile,
     pub race_profile: ResultProfile,
     /// The first places, at most three, those disqualified left out.
@@ -310,6 +313,7 @@ pub fn recent_results(results: &[SavedResult], count: usize) -> Vec<RecentResult
                 kind: result.kind,
                 mini: result.mini,
                 started_at: result.started_at.clone(),
+                name: saved.name.clone(),
                 track: result.track.clone(),
                 race_profile: result.race_profile.clone(),
                 podium,
@@ -516,6 +520,7 @@ mod tests {
                 result,
                 certificate: None,
                 imported: false,
+                name: None,
             })
             .collect();
         saved.reverse();
@@ -706,6 +711,18 @@ mod tests {
             (Some("Ben"), Some(4.9))
         );
         assert_eq!(best.place, 2);
+    }
+
+    #[test]
+    fn a_latest_race_carries_the_name_of_its_run() {
+        let mut results = saved(vec![race(
+            ResultKind::Race,
+            "2026-03-01T18:00:00Z",
+            vec![entry(1, anna(), &[5.0])],
+        )]);
+        results[0].name = Some("Club race".to_owned());
+        let recent = recent_results(&results, 3);
+        assert_eq!(recent[0].name.as_deref(), Some("Club race"));
     }
 
     #[test]

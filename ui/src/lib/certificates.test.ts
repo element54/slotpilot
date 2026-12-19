@@ -338,6 +338,7 @@ describe('certificates', () => {
     const saved = (certificate: SavedResult['certificate']): SavedResult => ({
       id: 1,
       run: 'r',
+      name: null,
       result: result({}),
       certificate,
       consistency: [],

@@ -149,6 +149,8 @@ A result downloads in three files:
 
 The event log of a run downloads as CSV on its own page (see [Event log of a run](#event-log-of-a-run)). Every CSV uses times in seconds with a decimal point, for spreadsheets.
 
+When race control gave the run a name, such as "Club race December", every file carries it: the file name ends in the name, written with lowercase letters, digits and hyphens (`slotpilot-result-12-club-race-december.csv`), each CSV begins with a title row holding only the name, before the row of column names, and the JSON file has it as `name`. All results of a run share its name, so the heats of a race in heats and its overall result carry the same one. Deleting the last result of a run deletes its name too.
+
 > **Note:** Names come from guests too. A field that a spreadsheet would read as a formula (beginning with `=`, `+`, `-` or `@`) gets a `'` in front, so it stays text.
 
 ## Event log of a run

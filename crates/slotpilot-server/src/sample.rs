@@ -76,6 +76,7 @@ fn sample() -> &'static Sample {
             result,
             certificate: None,
             imported: true,
+            name: None,
         };
         let replay = Replay::new(&saved, std::slice::from_ref(&saved), Known::default());
         let scenes = scenes_of(&replay);

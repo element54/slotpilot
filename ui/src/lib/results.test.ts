@@ -22,6 +22,7 @@ function summary(id: number, run: string, extra: Partial<ResultSummary> = {}): R
   return {
     id,
     run,
+    name: null,
     kind: 'race',
     heat: null,
     started_at: '2026-12-06T14:00:00Z',

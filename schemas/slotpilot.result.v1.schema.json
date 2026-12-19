@@ -57,6 +57,11 @@
       "description": "A mini race: a race set up without a race profile. Left out otherwise.",
       "type": "boolean"
     },
+    "name": {
+      "description": "The name race control gave the run (all results of a run share it), as an exported file carries it; left out without one. Importing the file names the run with it.",
+      "type": "string",
+      "maxLength": 60
+    },
     "length": {
       "description": "How long the run was meant to last; null for open-ended practice, a knock-out race and the knock-out final of a race in heats, which last until one driver is left.",
       "oneOf": [

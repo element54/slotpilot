@@ -1121,6 +1121,7 @@ mod tests {
                 result,
                 certificate: None,
                 imported: false,
+                name: None,
             })
             .collect()
     }

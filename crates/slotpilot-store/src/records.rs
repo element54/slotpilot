@@ -38,6 +38,9 @@ pub struct RecordLap {
     pub mini: bool,
     /// When the run began, in UTC.
     pub started_at: String,
+    /// The name race control gave the run, if any.
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub name: Option<String>,
     /// For the best time of a sector: which, counting from 1.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "openapi", schema(nullable = false))]
@@ -282,6 +285,7 @@ fn laps_of(saved: &SavedResult) -> impl Iterator<Item = RecordLap> + '_ {
                     heat: result.heat,
                     mini: result.mini,
                     started_at: result.started_at.clone(),
+                    name: saved.name.clone(),
                     sector: None,
                     speed_m_s: None,
                     scale: None,
@@ -310,6 +314,7 @@ fn timing_of(saved: &SavedResult) -> impl Iterator<Item = RecordLap> + '_ {
                     heat: result.heat,
                     mini: result.mini,
                     started_at: result.started_at.clone(),
+                    name: saved.name.clone(),
                     sector: None,
                     speed_m_s: None,
                     scale: entry.scale,
@@ -394,6 +399,7 @@ mod tests {
             result,
             certificate: None,
             imported: false,
+            name: None,
         }
     }
 
@@ -408,6 +414,25 @@ mod tests {
         result.entries[0].lap_times_s = laps.to_vec();
         result.entries[1].lap_times_s = other.to_vec();
         result
+    }
+
+    #[test]
+    fn a_record_names_its_run() {
+        let mut named = saved(1, run("home", &[4.0], &[]));
+        named.name = Some("Club race".to_owned());
+        let results = [named, saved(2, run("club", &[3.0], &[]))];
+        let records = track_records(&results);
+        let of = |track: &str| {
+            records
+                .iter()
+                .find(|records| records.track.id == track)
+                .unwrap()
+                .fastest
+                .name
+                .clone()
+        };
+        assert_eq!(of("home").as_deref(), Some("Club race"));
+        assert_eq!(of("club"), None);
     }
 
     #[test]

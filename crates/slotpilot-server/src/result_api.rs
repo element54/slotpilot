@@ -6,7 +6,8 @@
 //! still under way go through race control instead). `GET /api/records`
 //! gives the lap records worked out from them, also for everyone, and
 //! `GET /api/records/ghosts` the laps the race views' ghost drives against.
-//! `ui/src/lib/api.ts` mirrors it.
+//! Race control names runs under `PUT /api/runs/{run}/name`; every result
+//! of a run carries its name. `ui/src/lib/api.ts` mirrors it.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -23,9 +24,10 @@ use slotpilot_core::LockExt;
 use slotpilot_store::certificates::CertificateChoice;
 use slotpilot_store::{
     Assignment, CertificateTexts, CommandGiver, Database, EntryConsistency, Extensions, GhostLaps,
-    OUTLIER_PERCENTS, PenaltyTarget, RaceResult, ResultCorrectionError, ResultCorrectionKind,
-    ResultDriver, ResultHeat, ResultId, ResultKind, ResultLength, ResultPenaltyError,
-    ResultPenaltyKind, ResultProfile, Role, SavedResult, TrackRecords, ghost_laps, track_records,
+    Invalid, OUTLIER_PERCENTS, PenaltyTarget, RaceResult, RecordError, ResultCorrectionError,
+    ResultCorrectionKind, ResultDriver, ResultHeat, ResultId, ResultKind, ResultLength,
+    ResultPenaltyError, ResultPenaltyKind, ResultProfile, Role, SavedResult, TrackRecords,
+    ghost_laps, run_name_slug, titled_csv, track_records,
 };
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
@@ -84,6 +86,7 @@ pub(crate) fn routes() -> OpenApiRouter<ResultState> {
         .routes(routes!(set_certificate, forget_certificate))
         .routes(routes!(certificate_settings, set_certificate_settings))
         .routes(routes!(result_settings, set_result_settings))
+        .routes(routes!(set_run_name))
 }
 
 /// A result as the list shows it.
@@ -94,6 +97,10 @@ struct Summary {
     id: i64,
     /// Results of the same run share it, e.g. the heats of a race in heats.
     run: String,
+    /// The name race control gave the run, if any; `null`: the UI titles
+    /// the result by its kind.
+    #[schema(required = true)]
+    name: Option<String>,
     kind: ResultKind,
     /// Which heat it is, for a heat of a race in heats.
     #[schema(required = true)]
@@ -128,6 +135,7 @@ impl From<SavedResult> for Summary {
         Summary {
             id: saved.id.0,
             run: saved.run,
+            name: saved.name,
             kind: result.kind,
             heat: result.heat,
             started_at: result.started_at,
@@ -154,6 +162,9 @@ struct Detail {
     id: i64,
     /// Results of the same run share it, e.g. the heats of a race in heats.
     run: String,
+    /// The name race control gave the run, if any.
+    #[schema(required = true)]
+    name: Option<String>,
     /// The result, in the `slotpilot.result` format.
     #[schema(value_type = ResultFormat)]
     result: RaceResult,
@@ -179,6 +190,7 @@ fn detail(db: &Database, saved: SavedResult) -> Result<Detail, ApiError> {
     Ok(Detail {
         id: saved.id.0,
         run: saved.run,
+        name: saved.name,
         result: saved.result,
         certificate: saved.certificate,
         consistency,
@@ -399,6 +411,9 @@ struct ReplayAt {
 /// A moment of a saved run's replay.
 #[derive(Debug, Serialize, ToSchema)]
 struct ReplayFrame {
+    /// The name race control gave the run, if any.
+    #[schema(required = true)]
+    name: Option<String>,
     /// How long the replay lasts with its end screens, in ms.
     length_ms: u64,
     /// Where each run begins, in ms: one, or each heat of a race in heats.
@@ -445,16 +460,30 @@ async fn replay(
         _ => ApiError::Code(ErrorCode::Internal),
     })?;
     Ok(Json(ReplayFrame {
+        name: replay.name().map(str::to_owned),
         length_ms: replay.length_ms(),
         parts: replay.part_starts(),
         snapshot: replay.snapshot(at.at_ms.unwrap_or(0)),
     }))
 }
 
-/// A file to download, named after the result: `slotpilot-result-<id>`
-/// and `suffix`, e.g. `.csv`.
-fn download(id: i64, suffix: &str, content_type: &'static str, body: String) -> Response {
-    let disposition = format!("attachment; filename=\"slotpilot-result-{id}{suffix}\"");
+/// A file to download, named after the result: `slotpilot-result-<id>`,
+/// the name of its run made fit for a file name if it has one, and
+/// `suffix`, e.g. `.csv`.
+fn download(
+    saved: &SavedResult,
+    suffix: &str,
+    content_type: &'static str,
+    body: String,
+) -> Response {
+    let id = saved.id.0;
+    let slug = saved.name.as_deref().map(run_name_slug).unwrap_or_default();
+    let named = if slug.is_empty() {
+        String::new()
+    } else {
+        format!("-{slug}")
+    };
+    let disposition = format!("attachment; filename=\"slotpilot-result-{id}{named}{suffix}\"");
     let mut response = body.into_response();
     let headers = response.headers_mut();
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
@@ -466,7 +495,10 @@ fn download(id: i64, suffix: &str, content_type: &'static str, body: String) -> 
 
 /// Download a result as JSON
 ///
-/// The result as a `slotpilot.result` file.
+/// The result as a `slotpilot.result` file, with the name of its run if
+/// it has one (`name`). The file name is `slotpilot-result-<id>.json`, the
+/// name of the run made fit for a file name before `.json` if it has one
+/// (e.g. `slotpilot-result-12-club-race.json`).
 ///
 /// Role: none.
 #[utoipa::path(
@@ -489,15 +521,17 @@ async fn export_json(
     Path(id): Path<i64>,
 ) -> ApiResult<Response> {
     with_db(&state, &headers, false, move |db| {
-        let json = find(db, id)?.result.to_json();
-        Ok(download(id, ".json", "application/json", json))
+        let saved = find(db, id)?;
+        let json = saved.result.to_file_json(saved.name.as_deref());
+        Ok(download(&saved, ".json", "application/json", json))
     })
     .await
 }
 
 /// Download a result as CSV
 ///
-/// One row per entry.
+/// One row per entry, after a header row; a run with a name begins with
+/// a title row of the name alone. Named as the JSON file is.
 ///
 /// Role: none.
 #[utoipa::path(
@@ -522,14 +556,16 @@ async fn export_csv(
     with_db(&state, &headers, false, move |db| {
         let saved = find(db, id)?;
         let csv = saved.result.to_csv(&rate(db, &saved)?);
-        Ok(download(id, ".csv", "text/csv; charset=utf-8", csv))
+        let csv = titled_csv(saved.name.as_deref(), csv);
+        Ok(download(&saved, ".csv", "text/csv; charset=utf-8", csv))
     })
     .await
 }
 
 /// Download the event log of a result as CSV
 ///
-/// One row per event of the run.
+/// One row per event of the run; a title row with the name of the run
+/// first if it has one. Named as the JSON file is, with `-events`.
 ///
 /// Role: none.
 #[utoipa::path(
@@ -552,15 +588,22 @@ async fn events_csv(
     Path(id): Path<i64>,
 ) -> ApiResult<Response> {
     with_db(&state, &headers, false, move |db| {
-        let csv = find(db, id)?.result.events_csv();
-        Ok(download(id, "-events.csv", "text/csv; charset=utf-8", csv))
+        let saved = find(db, id)?;
+        let csv = titled_csv(saved.name.as_deref(), saved.result.events_csv());
+        Ok(download(
+            &saved,
+            "-events.csv",
+            "text/csv; charset=utf-8",
+            csv,
+        ))
     })
     .await
 }
 
 /// Download the sector times and top speeds of a result as CSV
 ///
-/// One row per lap.
+/// One row per lap; a title row with the name of the run first if it has
+/// one. Named as the JSON file is, with `-timing`.
 ///
 /// Role: none.
 #[utoipa::path(
@@ -583,8 +626,14 @@ async fn timing_csv(
     Path(id): Path<i64>,
 ) -> ApiResult<Response> {
     with_db(&state, &headers, false, move |db| {
-        let csv = find(db, id)?.result.timing_csv();
-        Ok(download(id, "-timing.csv", "text/csv; charset=utf-8", csv))
+        let saved = find(db, id)?;
+        let csv = titled_csv(saved.name.as_deref(), saved.result.timing_csv());
+        Ok(download(
+            &saved,
+            "-timing.csv",
+            "text/csv; charset=utf-8",
+            csv,
+        ))
     })
     .await
 }
@@ -1164,7 +1213,8 @@ async fn set_result_settings(
 
 /// Delete a saved result
 ///
-/// Its laps leave the records.
+/// Its laps leave the records. The last result of a run takes the name of
+/// the run along, unless the run is still under way.
 ///
 /// Role: race control.
 #[utoipa::path(
@@ -1185,17 +1235,102 @@ async fn delete(
     headers: HeaderMap,
     Path(id): Path<i64>,
 ) -> ApiResult<StatusCode> {
+    let under_way = state.run_under_way.clone();
     with_giver(&state, &headers, true, move |db, giver| {
         // One that cannot be read can still be deleted.
         let saved = db.result(ResultId(id)).map_err(internal)?;
         if !db.delete_result(ResultId(id)).map_err(internal)? {
             return Err(ApiError::Code(ErrorCode::UnknownResult));
         }
+        // The run under way keeps its name for the results to come.
+        if let Some(saved) = &saved
+            && let Some(name) = &saved.name
+            && under_way().as_deref() == Some(saved.run.as_str())
+        {
+            db.set_run_name(&saved.run, Some(name))
+                .map_err(|error| internal(format!("{error:?}")))?;
+        }
         if let Some(saved) = saved {
             let deleted = command_log::on_result(&saved, ResultChange::Deleted, giver);
             command_log::write(db, &deleted);
         }
         Ok(StatusCode::NO_CONTENT)
+    })
+    .await
+}
+
+/// The name to give a run.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+#[schema(as = RunNameBody)]
+struct RunNameBody {
+    /// At most 60 characters, trimmed; empty or `null` takes the name
+    /// away.
+    #[schema(required = true)]
+    name: Option<String>,
+}
+
+/// A run and its name.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = RunName)]
+struct RunName {
+    /// The run's id, as its results carry it (`run`).
+    run: String,
+    /// The name kept; `null`: none.
+    #[schema(required = true)]
+    name: Option<String>,
+}
+
+/// Name a run
+///
+/// Gives a run (every result of it: the heats of a race in heats and its
+/// overall result) a name, e.g. "Club race December", or takes it away
+/// (empty or `null`). The run has a result saved, or is the run under way.
+/// The results, their exports and the replays carry the name; the start
+/// command names a run as it begins.
+///
+/// Role: race control.
+#[utoipa::path(
+    put,
+    path = "/api/runs/{run}/name",
+    tag = "results",
+    operation_id = "setRunName",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("run" = String, Path, description = "The run's id, as its results carry it")),
+    request_body = RunNameBody,
+    responses(
+        (status = OK, description = "The name kept", body = RunName),
+        (status = BAD_REQUEST, description = "No body of a name (`bad_request`); a name too \
+                                              long (`name_too_long`)"),
+        (status = NOT_FOUND, description = "No result of the run is saved and it is not \
+                                            the run under way (`unknown_result`)"),
+        NeedsLogin,
+    )
+)]
+async fn set_run_name(
+    State(state): State<ResultState>,
+    headers: HeaderMap,
+    Path(run): Path<String>,
+    body: Result<Json<RunNameBody>, JsonRejection>,
+) -> ApiResult<Json<RunName>> {
+    let Json(RunNameBody { name }) = body?;
+    let under_way = state.run_under_way.clone();
+    with_db(&state, &headers, true, move |db| {
+        let known = db.run_has_results(&run).map_err(internal)?
+            || under_way().as_deref() == Some(run.as_str());
+        if !known {
+            return Err(ApiError::Code(ErrorCode::UnknownResult));
+        }
+        let name = db
+            .set_run_name(&run, name.as_deref())
+            .map_err(|error| match error {
+                RecordError::Invalid(Invalid::NameTooLong) => {
+                    ApiError::Code(ErrorCode::NameTooLong)
+                }
+                RecordError::Invalid(_) => ApiError::Code(ErrorCode::BadRequest),
+                other => internal(format!("{other:?}")),
+            })?;
+        Ok(Json(RunName { run, name }))
     })
     .await
 }
@@ -1689,6 +1824,198 @@ mod tests {
             .call(Method::GET, "/api/results/5/events.csv", false)
             .await;
         assert_eq!(reply.status, StatusCode::NOT_FOUND);
+    }
+
+    fn named(f: &Fixture, run: &str, name: &str) {
+        f.db.lock().unwrap().set_run_name(run, Some(name)).unwrap();
+    }
+
+    #[tokio::test]
+    async fn results_carry_the_name_of_their_run() {
+        let f = fixture();
+        let first = f.save("run-a");
+        let second = f.save("run-a");
+        let other = f.save("run-b");
+        named(&f, "run-a", "Club race");
+        let list = f.call(Method::GET, "/api/results", false).await.json();
+        assert_eq!(list[0]["id"], other);
+        assert_eq!(list[0]["name"], Value::Null);
+        assert_eq!(list[1]["name"], "Club race");
+        assert_eq!(list[2]["name"], "Club race");
+        crate::openapi::assert_matches(
+            json!({"type": "array", "items": {"$ref": "#/components/schemas/ResultSummary"}}),
+            &list,
+        );
+        let detail = f
+            .call(Method::GET, &format!("/api/results/{first}"), false)
+            .await
+            .json();
+        assert_eq!(detail["name"], "Club race");
+        crate::openapi::assert_matches(
+            json!({"$ref": "#/components/schemas/SavedResult"}),
+            &detail,
+        );
+        let frame = f
+            .call(Method::GET, &format!("/api/results/{second}/replay"), false)
+            .await
+            .json();
+        assert_eq!(frame["name"], "Club race");
+        crate::openapi::assert_matches(json!({"$ref": "#/components/schemas/ReplayFrame"}), &frame);
+        let records = f.call(Method::GET, "/api/records", false).await.json();
+        assert_eq!(records[0]["fastest"]["name"], "Club race");
+    }
+
+    #[tokio::test]
+    async fn race_control_names_and_renames_a_run() {
+        let f = fixture();
+        let id = f.save("run-a");
+        let path = "/api/runs/run-a/name";
+        let body = json!({"name": "  Club race "});
+        let reply = f.send(Method::PUT, path, false, Some(body.clone())).await;
+        assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
+        let reply = f.send(Method::PUT, path, true, Some(body)).await;
+        assert_eq!(reply.status, StatusCode::OK);
+        assert_eq!(reply.json(), json!({"run": "run-a", "name": "Club race"}));
+        crate::openapi::assert_matches(
+            json!({"$ref": "#/components/schemas/RunName"}),
+            &reply.json(),
+        );
+        let detail = f
+            .call(Method::GET, &format!("/api/results/{id}"), false)
+            .await
+            .json();
+        assert_eq!(detail["name"], "Club race");
+        // Empty or null takes it away.
+        for name in [json!(""), json!(null)] {
+            named(&f, "run-a", "Again");
+            let reply = f
+                .send(Method::PUT, path, true, Some(json!({ "name": name })))
+                .await;
+            assert_eq!(reply.status, StatusCode::OK);
+            assert_eq!(reply.json(), json!({"run": "run-a", "name": null}));
+            assert_eq!(f.db.lock().unwrap().run_name("run-a").unwrap(), None);
+        }
+        // The run under way has no result yet.
+        let reply = f
+            .send(
+                Method::PUT,
+                "/api/runs/live/name",
+                true,
+                Some(json!({"name": "Live"})),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::OK);
+        assert_eq!(
+            f.db.lock().unwrap().run_name("live").unwrap().as_deref(),
+            Some("Live")
+        );
+    }
+
+    #[tokio::test]
+    async fn a_run_name_needs_a_run_and_a_short_name() {
+        let f = fixture();
+        f.save("run-a");
+        let reply = f
+            .send(
+                Method::PUT,
+                "/api/runs/nothing/name",
+                true,
+                Some(json!({"name": "x"})),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::NOT_FOUND);
+        assert_eq!(reply.json(), test_support::problem_named("unknown_result"));
+        let long = "x".repeat(slotpilot_store::MAX_RUN_NAME_CHARS + 1);
+        let reply = f
+            .send(
+                Method::PUT,
+                "/api/runs/run-a/name",
+                true,
+                Some(json!({ "name": long })),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::BAD_REQUEST);
+        assert_eq!(reply.json(), test_support::problem_named("name_too_long"));
+        let reply = f
+            .send(
+                Method::PUT,
+                "/api/runs/run-a/name",
+                true,
+                Some(json!({"title": "x"})),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn named_exports_carry_the_name() {
+        let f = fixture();
+        let id = f.save("run");
+        named(&f, "run", "Club race, December");
+        let reply = f
+            .call(
+                Method::GET,
+                &format!("/api/results/{id}/export.json"),
+                false,
+            )
+            .await;
+        assert_eq!(
+            reply.headers[header::CONTENT_DISPOSITION],
+            format!("attachment; filename=\"slotpilot-result-{id}-club-race-december.json\"")
+        );
+        assert_eq!(reply.json()["name"], "Club race, December");
+        for (file, header_row) in [
+            ("export.csv", "position,lane,driver"),
+            ("events.csv", "at_s,kind,lane,driver"),
+            ("timing.csv", "position,lane,driver,lap,"),
+        ] {
+            let reply = f
+                .call(Method::GET, &format!("/api/results/{id}/{file}"), false)
+                .await;
+            assert_eq!(reply.status, StatusCode::OK);
+            let suffix = file.strip_prefix("export").unwrap_or(file);
+            let suffix = if suffix.starts_with('.') {
+                suffix.to_owned()
+            } else {
+                format!("-{suffix}")
+            };
+            assert_eq!(
+                reply.headers[header::CONTENT_DISPOSITION],
+                format!(
+                    "attachment; filename=\"slotpilot-result-{id}-club-race-december{suffix}\""
+                )
+            );
+            let (title, rest) = reply.body.split_once("\r\n").unwrap();
+            assert_eq!(title, "\"Club race, December\"");
+            assert!(rest.starts_with(header_row), "{file}: {rest}");
+        }
+        // A name of nothing a file name can hold leaves the id alone.
+        named(&f, "run", "***");
+        let reply = f
+            .call(Method::GET, &format!("/api/results/{id}/export.csv"), false)
+            .await;
+        assert_eq!(
+            reply.headers[header::CONTENT_DISPOSITION],
+            format!("attachment; filename=\"slotpilot-result-{id}.csv\"")
+        );
+    }
+
+    #[tokio::test]
+    async fn deleting_the_last_result_of_a_run_takes_its_name_but_not_of_the_run_under_way() {
+        let f = fixture();
+        let old = f.save("run-a");
+        let live = f.save("live");
+        named(&f, "run-a", "Old");
+        named(&f, "live", "Live");
+        for id in [old, live] {
+            let reply = f
+                .call(Method::DELETE, &format!("/api/results/{id}"), true)
+                .await;
+            assert_eq!(reply.status, StatusCode::NO_CONTENT);
+        }
+        let db = f.db.lock().unwrap();
+        assert_eq!(db.run_name("run-a").unwrap(), None);
+        assert_eq!(db.run_name("live").unwrap().as_deref(), Some("Live"));
     }
 
     #[tokio::test]

@@ -1645,6 +1645,22 @@ fn result_sample() -> slotpilot_store::RaceResult {
 }
 
 #[test]
+fn a_result_file_with_the_name_of_its_run_matches_the_schema() {
+    let validator = validator(RESULT_SCHEMA);
+    let result = result_sample();
+    let named: Value =
+        serde_json::from_str(&result.to_file_json(Some("Club race December"))).unwrap();
+    assert!(validator.is_valid(&named), "{named:#}");
+    let long = "x".repeat(slotpilot_store::MAX_RUN_NAME_CHARS + 1);
+    assert!(!validator.is_valid(&set(&named, "/name", json!(long))));
+    assert!(!validator.is_valid(&set(&named, "/name", json!(3))));
+    // The parser takes what the schema takes.
+    let (read, name) = slotpilot_store::RaceResult::from_file(&named).unwrap();
+    assert_eq!(read, result);
+    assert_eq!(name.as_deref(), Some("Club race December"));
+}
+
+#[test]
 fn written_results_match_the_schema() {
     let validator = validator(RESULT_SCHEMA);
     let mut result = result_sample();
@@ -2999,6 +3015,7 @@ fn evening_files_match_the_schema() {
                 status: SectionStatus::Done,
                 result: Some(4),
                 started_at: Some("2026-12-16T19:00:00Z".to_owned()),
+                name: None,
             },
             OverviewSection {
                 kind: SectionKind::Practice,
@@ -3007,6 +3024,7 @@ fn evening_files_match_the_schema() {
                 status: SectionStatus::Skipped,
                 result: None,
                 started_at: None,
+                name: None,
             },
         ],
         final_race: Some(0),

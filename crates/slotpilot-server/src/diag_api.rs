@@ -1414,7 +1414,10 @@ mod tests {
 
         // Never while a run is under way.
         f.app
-            .command(crate::protocol::ClientMessage::Start, Some(Role::Admin))
+            .command(
+                crate::protocol::ClientMessage::Start { name: None },
+                Some(Role::Admin),
+            )
             .unwrap();
         let (status, json) = f.send(admin, Method::POST, path, None).await;
         assert_eq!(status, StatusCode::CONFLICT);

@@ -121,7 +121,7 @@ impl App {
                 ResultChange::Save { .. } => {}
                 ResultChange::Forget { run } => changed |= evening.run_forgotten(run),
                 // Resolved before by `App::missing_results`.
-                ResultChange::SaveIfMissing { .. } => {}
+                ResultChange::SaveIfMissing { .. } | ResultChange::Name { .. } => {}
             }
         }
         if run.is_none() {

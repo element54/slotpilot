@@ -17,7 +17,8 @@
 //! - drivers and cars exported to and imported from a file each
 //!   ([`DriversFile`], [`CarsFile`]);
 //! - results of finished runs in the database, exported as JSON and CSV
-//!   ([`RaceResult`]), with the records and the statistics of drivers, cars
+//!   ([`RaceResult`]), the names race control gives runs ([`run_names`]),
+//!   with the records and the statistics of drivers, cars
 //!   and teams worked out from them ([`statistics`]);
 //! - race series with their rounds and points schemes, their tables worked
 //!   out from the results assigned ([`series`]);
@@ -80,6 +81,7 @@ pub mod result_import;
 pub mod result_penalties;
 pub mod results;
 pub mod roster_file;
+pub mod run_names;
 pub mod scale;
 pub mod series;
 pub mod series_file;
@@ -176,13 +178,14 @@ pub use results::{
     ResultPenaltyKind, ResultPenaltyStatus, ResultPitStop, ResultProfile, ResultRain,
     ResultRanking, ResultRefuel, ResultRound, ResultSharedPlace, ResultTeam, ResultTimedLap,
     ResultTireChange, ResultTireGauge, ResultTires, SavedResult, TireKind, UnreadResults,
-    utc_timestamp,
+    titled_csv, utc_timestamp,
 };
 pub use roster_file::{
     CARS_FORMAT, CARS_VERSION, CarsFile, DRIVERS_FORMAT, DRIVERS_VERSION, DriversFile,
     ImportCounts, ImportError, Replace, RosterCar, RosterDriver, RosterFileError, RosterPhoto,
     same_name,
 };
+pub use run_names::{MAX_RUN_NAME_CHARS, checked_run_name, run_name_slug};
 pub use scale::{SCALES, valid_scale};
 pub use series::{
     Assignment, BUILTIN_SCHEMES, MAX_DROP_RESULTS, MAX_POINTS, MAX_SCHEME_PLACES,

@@ -157,6 +157,8 @@ pub fn people_of<'a>(
 #[derive(Debug, Clone)]
 pub struct Replay {
     result: i64,
+    /// The name race control gave the run, if any.
+    name: Option<String>,
     parts: Vec<Part>,
     /// The overall result of a race in heats: when its winner screen
     /// begins, and the screen.
@@ -265,6 +267,7 @@ impl Replay {
         cues.sort_by_key(|(at, _)| *at);
         Replay {
             result: chosen.id.0,
+            name: chosen.name.clone(),
             parts,
             finale,
             meeting,
@@ -282,6 +285,11 @@ impl Replay {
     /// The id of the result replayed.
     pub fn result(&self) -> i64 {
         self.result
+    }
+
+    /// The name of the run played back, if it has one.
+    pub fn name(&self) -> Option<&str> {
+        self.name.as_deref()
     }
 
     /// Where each part (run, heat) begins, in ms of the replay.
@@ -2007,6 +2015,7 @@ impl ReplayPlayer {
         ReplayDto {
             events,
             result: self.replay.result(),
+            name: self.replay.name().map(str::to_owned),
             scope,
             at_ms: self.at_ms,
             length_ms: self.replay.length_ms(),
@@ -2188,6 +2197,7 @@ mod tests {
             result,
             certificate: None,
             imported: false,
+            name: None,
         }
     }
 

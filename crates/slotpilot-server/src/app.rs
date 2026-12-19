@@ -18,7 +18,7 @@ use slotpilot_store::{
     Appearance, AtomicFile, BACKUPS_FOLDER, BackupError, BackupNotice, CarId, CommandAction,
     CommandGiver, Content, Database, DatabaseCopy, DevicePin, DriverId, Extensions, Invalid,
     JournalWrite, LaneAssignment, LoggedCommand, OnFailure, ProfileDir, Profiles, RecordError,
-    ResultKind, Role, SpeechSettings, StagedRestore, TeamId, db, utc_timestamp,
+    ResultKind, Role, SpeechSettings, StagedRestore, TeamId, checked_run_name, db, utc_timestamp,
 };
 use tokio::sync::broadcast::{self, error::RecvError};
 
@@ -1643,6 +1643,13 @@ impl App {
                     })
                 }
                 ResultChange::Forget { run } => db.delete_run(run).map(drop),
+                ResultChange::Name { run, name } => match db.set_run_name(run, Some(name)) {
+                    Ok(_) => Ok(()),
+                    Err(error) => {
+                        tracing::error!("cannot name run {run}: {error:?}");
+                        Ok(())
+                    }
+                },
                 // Resolved before by `missing_results`.
                 ResultChange::SaveIfMissing { .. } => Ok(()),
             };
@@ -1996,12 +2003,13 @@ impl App {
             return Err(ErrorCode::NotSimulated);
         }
         // The device answers nothing else while it checks a new image.
-        if matches!(message, ClientMessage::Start | ClientMessage::Resume)
+        if matches!(message, ClientMessage::Start { .. } | ClientMessage::Resume)
             && self.firmware_updating.load(Ordering::SeqCst)
         {
             return Err(ErrorCode::UpdateRunning);
         }
-        if matches!(message, ClientMessage::Start | ClientMessage::Resume) && !self.devices_ready()
+        if matches!(message, ClientMessage::Start { .. } | ClientMessage::Resume)
+            && !self.devices_ready()
         {
             return Err(ErrorCode::NotConnected);
         }
@@ -2156,7 +2164,17 @@ impl App {
             }
             ClientMessage::DiscardHeat => (CommandAction::DiscardHeat, Command::DiscardHeat),
             ClientMessage::EndRun => (CommandAction::EndRun, Command::EndRun),
-            ClientMessage::Start => (CommandAction::Start, Command::Start),
+            ClientMessage::Start { name } => {
+                let name = checked_run_name(name.as_deref()).map_err(|_| ErrorCode::Invalid)?;
+                return change_run(CommandAction::Start, &|session| {
+                    let before = session.name_next_run(name.clone());
+                    let started = session.command(Command::Start);
+                    if started.is_err() {
+                        session.name_next_run(before);
+                    }
+                    started
+                });
+            }
             ClientMessage::Pause => (CommandAction::Pause, Command::Pause),
             ClientMessage::Chaos => (CommandAction::Chaos, Command::Pause),
             ClientMessage::Resume => (CommandAction::Resume, Command::Resume),
@@ -2375,7 +2393,7 @@ fn required_role(message: &ClientMessage) -> Option<Role> {
     let race_control = Some(Role::RaceControl);
     match message {
         ClientMessage::Chaos | ClientMessage::ProbeAck { .. } => None,
-        ClientMessage::Start
+        ClientMessage::Start { .. }
         | ClientMessage::Pause
         | ClientMessage::Resume
         | ClientMessage::End
@@ -3385,7 +3403,8 @@ pub(crate) mod tests {
     #[test]
     fn race_control_replays_a_saved_run_on_every_display_until_a_run_starts() {
         let (app, _events, _folder) = app();
-        app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+        app.handle(r#"{"type":"start","name":"Club race"}"#, STAFF)
+            .unwrap();
         app.handle(r#"{"type":"sim_pass","lane":0}"#, STAFF)
             .unwrap();
         // A replay waits until no run is under way.
@@ -3409,6 +3428,7 @@ pub(crate) mod tests {
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0]["replay"]["result"], id);
         assert_eq!(sent[0]["replay"]["scope"], "all");
+        assert_eq!(sent[0]["replay"]["name"], "Club race");
         assert_eq!(sent[0]["replay"]["snapshot"]["kind"], "race");
         // A display connecting now gets it too.
         assert_eq!(app.feed().pending.len(), 3);
@@ -3435,6 +3455,36 @@ pub(crate) mod tests {
         app.handle(&start, STAFF).unwrap();
         app.handle(r#"{"type":"replay_stop"}"#, STAFF).unwrap();
         assert_eq!(replays(&mut updates).last().unwrap()["replay"], Value::Null);
+    }
+
+    #[test]
+    fn a_start_names_its_run() {
+        let (app, _events, _folder) = app();
+        let db = || app.roster().db();
+        app.handle(r#"{"type":"select_kind","kind":"practice"}"#, STAFF)
+            .unwrap();
+        let long = format!(r#"{{"type":"start","name":"{}"}}"#, "x".repeat(61));
+        assert_eq!(app.handle(&long, STAFF), Err(ErrorCode::Invalid));
+        assert!(app.in_setup());
+        app.handle(r#"{"type":"start","name":"  Club practice "}"#, STAFF)
+            .unwrap();
+        let run = app.run_id().unwrap();
+        assert_eq!(
+            db().run_name(&run).unwrap().as_deref(),
+            Some("Club practice")
+        );
+        app.handle(r#"{"type":"end"}"#, STAFF).unwrap();
+        let results = db().results().unwrap();
+        assert_eq!(results[0].name.as_deref(), Some("Club practice"));
+        // Discarded, the run takes its name along.
+        app.handle(r#"{"type":"discard"}"#, STAFF).unwrap();
+        assert_eq!(db().run_name(&run).unwrap(), None);
+        // A start without a name names nothing.
+        app.handle(r#"{"type":"start","name":"  "}"#, STAFF)
+            .unwrap();
+        let next = app.run_id().unwrap();
+        assert_ne!(next, run);
+        assert_eq!(db().run_name(&next).unwrap(), None);
     }
 
     #[test]

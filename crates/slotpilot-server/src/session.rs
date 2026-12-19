@@ -96,6 +96,8 @@ pub enum ResultChange {
     },
     /// Race control threw the run away: delete everything saved of it.
     Forget { run: String },
+    /// Race control named `run` as it started it: keep the name.
+    Name { run: String, name: String },
     /// A replay of the journal rebuilt this result of `run`: save it only
     /// if the run has none of its kind and heat, since the service may
     /// have stopped after writing the journal and before saving it.
@@ -293,6 +295,9 @@ pub struct Session {
     journal_changes: Vec<JournalChange>,
     /// Runs begun by the command being applied, for the journal.
     new_runs: Vec<(String, String)>,
+    /// The name the start command being applied gives the run it begins,
+    /// now or when the start lights go out.
+    next_run_name: Option<String>,
     /// Journal entries made while no run is under way, e.g. for the
     /// countdown of the start lights: journaled once the next run begins.
     pending_journal: Vec<JournalEntry>,
@@ -614,6 +619,7 @@ impl Session {
             commands: Vec::new(),
             journal_changes: Vec::new(),
             new_runs: Vec::new(),
+            next_run_name: None,
             pending_journal: Vec::new(),
             replay: None,
             wall_clock: results::now_utc,
@@ -1309,6 +1315,15 @@ impl Session {
         }
     }
 
+    /// Names the run the next start begins `name` (none: no name), e.g.
+    /// "Club race December": asked for as a [`ResultChange::Name`] once the
+    /// run begins (when the start lights go out). Each start says it anew;
+    /// a start that begins no new run (the next heat) leaves it unused.
+    /// Answers the name it replaces, to put back if the start is refused.
+    pub fn name_next_run(&mut self, name: Option<String>) -> Option<String> {
+        std::mem::replace(&mut self.next_run_name, name)
+    }
+
     /// The results to save or delete since the last call, oldest first.
     /// Every run, and every heat of a race in heats, is saved once, when
     /// it is over.
@@ -1644,8 +1659,15 @@ impl Session {
             .replay
             .as_mut()
             .and_then(|replay| replay.runs.pop_front());
+        let name = self.next_run_name.take().filter(|_| replayed.is_none());
         let (id, started_at) = replayed.unwrap_or_else(|| (run_id(), self.utc()));
         self.new_runs.push((id.clone(), started_at.clone()));
+        if let Some(name) = name {
+            self.result_changes.push(ResultChange::Name {
+                run: id.clone(),
+                name,
+            });
+        }
         self.log = std::mem::take(&mut self.log).next_run();
         self.timing = LapTiming::new(&self.track);
         self.pits = PitStops::default();
@@ -3825,6 +3847,7 @@ impl Session {
             started_at: self.run.as_ref().map(|run| run.info.started_at.clone()),
             track: self.track.name.clone(),
             race_profile: self.profile().name.clone(),
+            name: None,
         }
     }
 
@@ -8720,7 +8743,7 @@ mod tests {
             match change {
                 ResultChange::Save { result, .. } => saved.push(*result),
                 ResultChange::Forget { run } => forgotten.push(run),
-                ResultChange::SaveIfMissing { .. } => {}
+                ResultChange::SaveIfMissing { .. } | ResultChange::Name { .. } => {}
             }
         }
         (saved, forgotten)
@@ -11468,6 +11491,43 @@ mod tests {
         );
         tick_at(&mut setup, 8_200);
         assert_eq!(shown_lights(&setup), None);
+    }
+
+    /// The names given to runs since the last look, by run.
+    fn names(setup: &mut Setup) -> Vec<(String, String)> {
+        setup
+            .session
+            .take_result_changes()
+            .into_iter()
+            .filter_map(|change| match change {
+                ResultChange::Name { run, name } => Some((run, name)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_run_is_named_when_it_begins() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        setup.session.name_next_run(Some("Club race".to_owned()));
+        setup.command_at(0, Command::Start).unwrap();
+        let run = setup.session.run_id().unwrap();
+        assert_eq!(names(&mut setup), [(run, "Club race".to_owned())]);
+        // Once only.
+        setup.command_at(1_000, Command::Restart).unwrap();
+        setup.command_at(2_000, Command::Start).unwrap();
+        assert_eq!(names(&mut setup), []);
+    }
+
+    #[test]
+    fn a_run_is_named_when_the_lights_go_out() {
+        let mut setup = with_lights(FalseStart::Abort);
+        setup.session.name_next_run(Some("Club race".to_owned()));
+        setup.command_at(1_000, Command::Start).unwrap();
+        assert_eq!(names(&mut setup), []);
+        tick_at(&mut setup, 6_200);
+        let run = setup.session.run_id().unwrap();
+        assert_eq!(names(&mut setup), [(run, "Club race".to_owned())]);
     }
 
     #[test]
@@ -16285,6 +16345,7 @@ mod tests {
             result,
             certificate: None,
             imported: false,
+            name: None,
         };
         let replay = crate::replay::Replay::new(
             &saved,

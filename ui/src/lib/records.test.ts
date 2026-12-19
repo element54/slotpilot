@@ -18,6 +18,7 @@ function lap(time_s: number, extra: Partial<RecordLap> = {}): RecordLap {
     heat: null,
     mini: false,
     started_at: '2026-12-06T14:00:00Z',
+    name: null,
     ...extra,
   };
 }

@@ -125,6 +125,7 @@ pub fn on_result(
         started_at: Some(result.started_at.clone()),
         track: result.track.name.clone(),
         race_profile: result.race_profile.name.clone(),
+        name: None,
     };
     command(action, by, run, concern.unwrap_or_default())
 }

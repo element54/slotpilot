@@ -27,6 +27,7 @@ function command(change: Partial<LoggedCommand> = {}): LoggedCommand {
       started_at: null,
       track: 'Home',
       race_profile: 'Ten laps',
+      name: null,
     },
     lane: null,
     driver: null,

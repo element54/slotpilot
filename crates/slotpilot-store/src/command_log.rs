@@ -6,6 +6,8 @@
 //! time administrators set ([`Database::command_log_days`]), never one by
 //! one.
 
+use std::collections::HashMap;
+
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
 
@@ -90,6 +92,11 @@ pub struct CommandRun {
     pub track: String,
     /// The race profile's name; empty for a mini race.
     pub race_profile: String,
+    /// The name race control gave the run, as it is now (read from the
+    /// names of runs, not kept with the command).
+    #[serde(default)]
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub name: Option<String>,
 }
 
 /// A penalty given or taken back.
@@ -185,13 +192,25 @@ impl Database {
         let more = rows.len() > limit;
         rows.truncate(limit);
         let older = more.then(|| rows.last().map(|row| row.0)).flatten();
-        let entries = rows
-            .into_iter()
-            .filter_map(|(id, at, document)| {
-                let command = serde_json::from_str(&document).ok()?;
-                Some(CommandLogEntry { id, at, command })
-            })
-            .collect();
+        let mut names: HashMap<String, Option<String>> = HashMap::new();
+        let mut entries = Vec::new();
+        for (id, at, document) in rows {
+            let Ok(mut command) = serde_json::from_str::<LoggedCommand>(&document) else {
+                continue;
+            };
+            command.run.name = match &command.run.id {
+                Some(run) => match names.get(run) {
+                    Some(name) => name.clone(),
+                    None => {
+                        let name = self.run_name(run)?;
+                        names.insert(run.clone(), name.clone());
+                        name
+                    }
+                },
+                None => None,
+            };
+            entries.push(CommandLogEntry { id, at, command });
+        }
         Ok(CommandLogPage { entries, older })
     }
 
@@ -228,6 +247,7 @@ mod tests {
                 started_at: Some("2026-12-06T14:00:00Z".to_owned()),
                 track: "Home".to_owned(),
                 race_profile: "2 laps".to_owned(),
+                name: None,
             },
             lane: None,
             driver: None,
@@ -268,6 +288,31 @@ mod tests {
         assert_eq!(page.older, Some(id));
         let rest = db.command_log(page.older, 2).unwrap();
         assert_eq!((actions(&rest), rest.older), (vec![Start], None));
+    }
+
+    #[test]
+    fn a_command_carries_the_name_its_run_has_now() {
+        let db = Database::open_in_memory().unwrap();
+        db.log_command(100, &command(CommandAction::Start)).unwrap();
+        let countdown = LoggedCommand {
+            run: CommandRun {
+                id: None,
+                ..command(CommandAction::Start).run
+            },
+            ..command(CommandAction::Start)
+        };
+        db.log_command(101, &countdown).unwrap();
+        let name_of = |index: usize| {
+            db.command_log(None, 10).unwrap().entries[index]
+                .command
+                .run
+                .name
+                .clone()
+        };
+        assert_eq!(name_of(1), None);
+        db.set_run_name("run-1", Some("Club race")).unwrap();
+        assert_eq!(name_of(1).as_deref(), Some("Club race"));
+        assert_eq!(name_of(0), None);
     }
 
     #[test]

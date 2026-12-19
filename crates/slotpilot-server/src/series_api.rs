@@ -122,6 +122,9 @@ async fn with_app<T: Send + 'static>(
 #[schema(as = SeriesResult)]
 struct SeriesResultDto {
     id: i64,
+    /// The name race control gave its run, if any.
+    #[schema(required = true)]
+    name: Option<String>,
     kind: ResultKind,
     /// When the run began, in UTC.
     started_at: String,
@@ -153,6 +156,7 @@ fn detail_of(db: &Database, series: Series) -> Result<SeriesDetailDto, ApiError>
         if let Some(saved) = db.result(ResultId(id)).map_err(internal)? {
             results.push(SeriesResultDto {
                 id,
+                name: saved.name.clone(),
                 kind: saved.result.kind,
                 started_at: saved.result.started_at.clone(),
                 track: saved.result.track.clone(),
@@ -954,6 +958,9 @@ struct ImportDriverDto {
 #[derive(Debug, Serialize, ToSchema)]
 #[schema(as = ImportPreview)]
 struct ImportPreviewDto {
+    /// The name of its run, as the file gives it, if any.
+    #[schema(required = true)]
+    name: Option<String>,
     kind: ResultKind,
     /// Where it goes in a round.
     slot: RoundSlot,
@@ -976,14 +983,17 @@ fn result_validator() -> &'static jsonschema::Validator {
     })
 }
 
-/// The result of an imported file, if it is a result file that may go to
-/// series `series`.
-fn read_file(series: &Series, file: &serde_json::Value) -> Result<RaceResult, ApiError> {
+/// The result of an imported file and the name of its run, if it is a
+/// result file that may go to series `series`.
+fn read_file(
+    series: &Series,
+    file: &serde_json::Value,
+) -> Result<(RaceResult, Option<String>), ApiError> {
     let invalid = || ApiError::Code(ErrorCode::InvalidResultFile);
     if !result_validator().is_valid(file) {
         return Err(invalid());
     }
-    let result: RaceResult = serde_json::from_value(file.clone()).map_err(|_| invalid())?;
+    let (result, name) = RaceResult::from_file(file).map_err(|_| invalid())?;
     if !places_fit(&result) {
         return Err(invalid());
     }
@@ -996,7 +1006,7 @@ fn read_file(series: &Series, file: &serde_json::Value) -> Result<RaceResult, Ap
     if !fits(series.kind, &result) {
         return Err(ApiError::Code(ErrorCode::WrongEntrants));
     }
-    Ok(result)
+    Ok((result, name))
 }
 
 /// Check a result file to import
@@ -1036,7 +1046,7 @@ async fn import_preview(
     with_app(&state, &headers, true, move |app| {
         let db = app.roster().db();
         let series = find(&db, id)?;
-        let result = read_file(&series, &file)?;
+        let (result, name) = read_file(&series, &file)?;
         let known = db.drivers().map_err(internal)?;
         let drivers = foreign_drivers(&result)
             .into_iter()
@@ -1051,6 +1061,7 @@ async fn import_preview(
             })
             .collect();
         Ok(Json(ImportPreviewDto {
+            name,
             kind: result.kind,
             slot: RoundSlot::of(&result).expect("checked"),
             started_at: result.started_at,
@@ -1160,7 +1171,7 @@ async fn import(
     with_app(&state, &headers, true, move |app| {
         let db = app.roster().db();
         let series = find(&db, id)?;
-        let result = read_file(&series, &body.file)?;
+        let (result, name) = read_file(&series, &body.file)?;
         if let Some(round) = body.round {
             check_round(&db, id, round)?;
         }
@@ -1254,6 +1265,10 @@ async fn import(
             }
             let run = format!("import-{}", hex(&random_bytes::<8>()));
             let saved = db.save_imported_result(&run, &result).map_err(internal)?;
+            if name.is_some() {
+                db.set_run_name(&run, name.as_deref())
+                    .map_err(|_| ApiError::Code(ErrorCode::InvalidResultFile))?;
+            }
             let round = db
                 .assign_result(SeriesId(id), body.round.map(RoundId), saved)
                 .map_err(series_error)?;
@@ -1786,6 +1801,59 @@ mod tests {
             "a foreign track is no track here"
         );
         assert!(slotpilot_store::track_records(&db.results().unwrap()).is_empty());
+        assert_eq!(saved.name, None);
+    }
+
+    #[tokio::test]
+    async fn an_imported_file_names_its_run() {
+        let f = fixture();
+        let (_, series) = f.call(Method::POST, "/api/series", Some(cup())).await;
+        let id = series["id"].as_i64().unwrap();
+        let mut file = serde_json::to_value(race(&[(51, "Anna Berg")])).unwrap();
+        file["name"] = json!("Club race December");
+        let (status, preview) = f
+            .call(
+                Method::POST,
+                &format!("/api/series/{id}/import/preview"),
+                Some(file.clone()),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{preview}");
+        assert_matches(schema("ImportPreview"), &preview);
+        assert_eq!(preview["name"], "Club race December");
+        let (status, imported) = f
+            .call(
+                Method::POST,
+                &format!("/api/series/{id}/import"),
+                Some(json!({"file": file})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{imported}");
+        let result = imported["result"].as_i64().unwrap();
+        let saved = f
+            .app
+            .roster()
+            .db()
+            .result(ResultId(result))
+            .unwrap()
+            .unwrap();
+        assert_eq!(saved.name.as_deref(), Some("Club race December"));
+        let (_, detail) = f
+            .call(Method::GET, &format!("/api/series/{id}"), None)
+            .await;
+        assert_matches(schema("SeriesDetail"), &detail);
+        assert_eq!(detail["results"][0]["name"], "Club race December");
+        // A name too long is no valid file.
+        file["name"] = json!("x".repeat(61));
+        let (status, body) = f
+            .call(
+                Method::POST,
+                &format!("/api/series/{id}/import/preview"),
+                Some(file),
+            )
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body, test_support::problem_named("invalid_result_file"));
     }
 
     #[tokio::test]

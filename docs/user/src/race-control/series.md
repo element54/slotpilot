@@ -92,4 +92,4 @@ A round may be driven on another track with another SlotPilot. Bring its result 
 3. Check the drivers: **In the file** beside **Here**. Drivers are matched by their full name, ignoring case and extra spaces; choose another driver by hand, or **New driver**.
 4. Choose the **Round** and click **Import**.
 
-The imported result counts for the series and the statistics, not for the records. It shows as **imported**.
+The imported result counts for the series and the statistics, not for the records. It shows as **imported**. If the file carries the name of its run, the imported result keeps it.

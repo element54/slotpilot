@@ -176,6 +176,7 @@ const MIGRATIONS: &[Migration] = &[
     Migration::sql(SIGNUPS),
     Migration::sql(EXTENSION_STATE),
     Migration::sql(PRESETS_IN_MENU),
+    Migration::sql(RUN_NAMES),
 ];
 
 /// Which device each device of a track profile connected to last.
@@ -328,6 +329,15 @@ CREATE TABLE extension_state (
 const PRESETS_IN_MENU: &str = "
 ALTER TABLE view_presets
     ADD COLUMN in_menu INTEGER NOT NULL DEFAULT 0 CHECK (in_menu IN (0, 1));
+";
+
+/// The names race control gives runs: one per run, shared by all its
+/// results (`results.run`), not part of their documents.
+const RUN_NAMES: &str = "
+CREATE TABLE run_names (
+    run TEXT PRIMARY KEY,
+    name TEXT NOT NULL
+) STRICT;
 ";
 
 /// Splits the names that were one text.
@@ -793,6 +803,33 @@ mod tests {
         let presets = db.presets().unwrap();
         assert_eq!(presets[0].name, "TV");
         assert!(!presets[0].in_menu);
+    }
+
+    #[test]
+    fn results_of_before_the_names_of_runs_have_none() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join(FILE_NAME);
+        let before = migration_of(RUN_NAMES);
+        {
+            let conn = Connection::open(&path).unwrap();
+            for migration in &MIGRATIONS[..before] {
+                conn.execute_batch(migration.sql).unwrap();
+            }
+            conn.pragma_update(None, "user_version", before as i64)
+                .unwrap();
+            let document = serde_json::to_string(&crate::results::tests::sample()).unwrap();
+            conn.execute(
+                "INSERT INTO results (run, document) VALUES ('r1', ?1)",
+                [document],
+            )
+            .unwrap();
+        }
+        let db = Database::open(&path).unwrap();
+        let saved = db.results().unwrap();
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0].name, None);
+        db.set_run_name("r1", Some("Club race")).unwrap();
+        assert_eq!(db.results().unwrap()[0].name.as_deref(), Some("Club race"));
     }
 
     #[test]

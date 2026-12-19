@@ -2358,7 +2358,8 @@ export interface paths {
     post?: never;
     /**
      * Delete a saved result
-     * @description Its laps leave the records.
+     * @description Its laps leave the records. The last result of a run takes the name of
+     *     the run along, unless the run is still under way.
      *
      *     Role: race control.
      */
@@ -2454,7 +2455,8 @@ export interface paths {
     };
     /**
      * Download the event log of a result as CSV
-     * @description One row per event of the run.
+     * @description One row per event of the run; a title row with the name of the run
+     *     first if it has one. Named as the JSON file is, with `-events`.
      *
      *     Role: none.
      */
@@ -2476,7 +2478,8 @@ export interface paths {
     };
     /**
      * Download a result as CSV
-     * @description One row per entry.
+     * @description One row per entry, after a header row; a run with a name begins with
+     *     a title row of the name alone. Named as the JSON file is.
      *
      *     Role: none.
      */
@@ -2498,7 +2501,10 @@ export interface paths {
     };
     /**
      * Download a result as JSON
-     * @description The result as a `slotpilot.result` file.
+     * @description The result as a `slotpilot.result` file, with the name of its run if
+     *     it has one (`name`). The file name is `slotpilot-result-<id>.json`, the
+     *     name of the run made fit for a file name before `.json` if it has one
+     *     (e.g. `slotpilot-result-12-club-race.json`).
      *
      *     Role: none.
      */
@@ -2594,7 +2600,8 @@ export interface paths {
     };
     /**
      * Download the sector times and top speeds of a result as CSV
-     * @description One row per lap.
+     * @description One row per lap; a title row with the name of the run first if it has
+     *     one. Named as the JSON file is, with `-timing`.
      *
      *     Role: none.
      */
@@ -2623,6 +2630,32 @@ export interface paths {
      */
     get: operations['getRun'];
     put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/runs/{run}/name': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Name a run
+     * @description Gives a run (every result of it: the heats of a race in heats and its
+     *     overall result) a name, e.g. "Club race December", or takes it away
+     *     (empty or `null`). The run has a result saved, or is the run under way.
+     *     The results, their exports and the replays carry the name; the start
+     *     command names a run as it begins.
+     *
+     *     Role: race control.
+     */
+    put: operations['setRunName'];
     post?: never;
     delete?: never;
     options?: never;
@@ -5641,6 +5674,14 @@ export interface components {
      */
     Command:
       | {
+          /**
+           * @description The name of the run it begins, e.g. "Club race December", which
+           *     all its results share (at most 60 characters, trimmed; empty or
+           *     left out: none). Ignored where no new run begins (the next run
+           *     of qualifying, the next heat); a restart begins a new run, which
+           *     its start names anew.
+           */
+          name?: string;
           /** @enum {string} */
           type: 'start';
         }
@@ -5919,6 +5960,11 @@ export interface components {
       kind: components['schemas']['ResultKind'];
       /** @description A mini race, set up without a race profile. */
       mini: boolean;
+      /**
+       * @description The name race control gave the run, as it is now (read from the
+       *     names of runs, not kept with the command).
+       */
+      name: string | null;
       /** @description The race profile's name; empty for a mini race. */
       race_profile: string;
       /**
@@ -7528,6 +7574,8 @@ export interface components {
     ImportPreview: {
       drivers: components['schemas']['ImportDriver'][];
       kind: components['schemas']['ResultKind'];
+      /** @description The name of its run, as the file gives it, if any. */
+      name: string | null;
       /** @description Where it goes in a round. */
       slot: components['schemas']['RoundSlot'];
       /** @description When the run began, in UTC. */
@@ -7908,6 +7956,8 @@ export interface components {
     };
     /** @description The run under way, as a saved result is read, without an id. */
     LiveRun: {
+      /** @description The name race control gave the run, if any. */
+      name: string | null;
       /** @description The result so far, in the `slotpilot.result` format. */
       result: components['schemas']['RaceResult'];
       /** @description The run's id; its results will carry it. */
@@ -8349,6 +8399,8 @@ export interface components {
     /** @description A section as the overview shows it. */
     OverviewSection: {
       kind: components['schemas']['SectionKind'];
+      /** @description The name race control gave its run, if any. */
+      name: string | null;
       profile_name: string;
       race_profile: string;
       /**
@@ -9541,6 +9593,8 @@ export interface components {
           };
       /** @description A mini race: a race set up without a race profile. Left out otherwise. */
       mini?: boolean;
+      /** @description The name race control gave the run (all results of a run share it), as an exported file carries it; left out without one. Importing the file names the run with it. */
+      name?: string;
       /** @description Every penalty given in the run or afterwards, in order, also those taken back. Missing when there were none. */
       penalties?: components['schemas']['RaceResultPenalty'][];
       /** @description For a mini race, set up without a race profile, id and name are empty. */
@@ -9931,6 +9985,8 @@ export interface components {
       kind: components['schemas']['ResultKind'];
       /** @description A mini race, set up without a race profile. */
       mini: boolean;
+      /** @description The name race control gave the run, if any. */
+      name: string | null;
       /** @description The first places, at most three, those disqualified left out. */
       podium: components['schemas']['PodiumPlace'][];
       race_profile: components['schemas']['ResultProfile'];
@@ -9965,6 +10021,8 @@ export interface components {
       /** @description The lap of the run it was, counting from 1. */
       lap: number;
       mini: boolean;
+      /** @description The name race control gave the run, if any. */
+      name: string | null;
       /**
        * Format: int64
        * @description The id of the saved result it is part of.
@@ -10025,6 +10083,8 @@ export interface components {
        * @description How long it lasts with its end screens, in ms.
        */
       length_ms: number;
+      /** @description The name race control gave the run played back, if any. */
+      name: string | null;
       /** @description Where each run begins, in ms: one, or each heat of a race in heats. */
       parts: number[];
       paused: boolean;
@@ -10055,6 +10115,8 @@ export interface components {
        * @description How long the replay lasts with its end screens, in ms.
        */
       length_ms: number;
+      /** @description The name race control gave the run, if any. */
+      name: string | null;
       /** @description Where each run begins, in ms: one, or each heat of a race in heats. */
       parts: number[];
       /** @description What the race views show then, as the WebSocket's `replay` has it. */
@@ -10196,6 +10258,11 @@ export interface components {
        * @default false
        */
       mini?: boolean;
+      /**
+       * @description The name race control gave the run, if any; `null`: the UI titles
+       *     the result by its kind.
+       */
+      name: string | null;
       race_profile: components['schemas']['ResultProfile'];
       /** @description Results of the same run share it, e.g. the heats of a race in heats. */
       run: string;
@@ -10230,6 +10297,21 @@ export interface components {
       round: components['schemas']['Round'];
       standings: components['schemas']['MeetingStanding'][];
     };
+    /** @description A run and its name. */
+    RunName: {
+      /** @description The name kept; `null`: none. */
+      name: string | null;
+      /** @description The run's id, as its results carry it (`run`). */
+      run: string;
+    };
+    /** @description The name to give a run. */
+    RunNameBody: {
+      /**
+       * @description At most 60 characters, trimmed; empty or `null` takes the name
+       *     away.
+       */
+      name: string | null;
+    };
     /** @description A race profile with its id. */
     SavedRaceProfile: {
       /** @description The profile's id: its file name without `.json`. */
@@ -10256,6 +10338,8 @@ export interface components {
        *     no records.
        */
       imported: boolean;
+      /** @description The name race control gave the run, if any. */
+      name: string | null;
       /** @description The result, in the `slotpilot.result` format. */
       result: components['schemas']['RaceResult'];
       /** @description Results of the same run share it, e.g. the heats of a race in heats. */
@@ -10469,6 +10553,8 @@ export interface components {
       /** @description Imported from another installation. */
       imported: boolean;
       kind: components['schemas']['ResultKind'];
+      /** @description The name race control gave its run, if any. */
+      name: string | null;
       /** @description When the run began, in UTC. */
       started_at: string;
       track: components['schemas']['ResultProfile'];
@@ -20962,6 +21048,86 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
             type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#no_run';
+          };
+        };
+      };
+    };
+  };
+  setRunName: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The run's id, as its results carry it */
+        run: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RunNameBody'];
+      };
+    };
+    responses: {
+      /** @description The name kept */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RunName'];
+        };
+      };
+      /** @description No body of a name (`bad_request`); a name too long (`name_too_long`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#name_too_long';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description No result of the run is saved and it is not the run under way (`unknown_result`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_result';
           };
         };
       };

@@ -3,7 +3,7 @@
 How finished runs are saved and replayed, and how records, statistics, race series and race evenings are worked out from them. The store (`slotpilot-store`) keeps the results and works records, statistics, series tables and evening overviews out from them. The server builds replays and serves each area through an API module of its own (`result_api.rs` and others); each area has its page in `ui/src/`.
 
 - [Overview](#overview)
-- [Saved results](#saved-results): saving, storage, CSV exports, certificates.
+- [Saved results](#saved-results): saving, storage, names of runs, CSV exports, certificates.
 - [Replays](#replays): what a replay shows, playing it on every display or on one, the sample race.
 - [Records](#records): working them out, ghost laps, the records page, the track record during a run.
 - [Statistics](#statistics): facts and figures, rules, API, caching.
@@ -40,7 +40,8 @@ The session gives each run a random id and, at each publish, hands over `ResultC
 
 - `Save` once per finished run or heat;
 - `Forget` when race control discards a run (or restarts one not yet over);
-- `SaveIfMissing` from a replay of the journal (see [crash recovery](architecture.md#crash-recovery)).
+- `SaveIfMissing` from a replay of the journal (see [crash recovery](architecture.md#crash-recovery));
+- `Name` when a run begins that its start command named (see [Names of runs](#names-of-runs)).
 
 A result that cannot be saved is handed over again at the next publish while its run is still there (`Session::result_not_saved`).
 
@@ -58,6 +59,15 @@ The server's `results.rs` builds results from the core types, with what the sess
 
 - list, detail, `export.json`, `export.csv` for everyone;
 - delete for race control and admins.
+
+### Names of runs
+
+Race control may name a run; all results of the run (`results.run`) share the name. It lives in a table of its own, `run_names (run TEXT PRIMARY KEY, name TEXT NOT NULL)`, not in the result document (`RaceResult` refuses unknown fields, and a name changes without touching the results). `slotpilot-store/src/run_names.rs` has the rules (`checked_run_name`: trimmed, empty is none, at most `MAX_RUN_NAME_CHARS` = 60 characters, as a preset's name) and `Database::run_name`, `set_run_name` (none deletes; it changes the results stamp), `run_has_results`. Every read of saved results joins the table, so `SavedResult::name` reaches whatever is worked out from them: the records' laps (`RecordLap::name`), the slide show's latest races (`RecentResult::name`), the results of a series, the sections of an evening's overview (filled in by `Database::evening_overview`) and the runs of the log of commands (`CommandRun::name`, filled in when the log is read, never kept with the command). `delete_run` deletes the name; `delete_result` deletes it with the run's last result, except that `DELETE /api/results/{id}` keeps it for the run under way.
+
+- **Naming at the start:** the WebSocket's `start` takes an optional `name`. `App::dispatch` checks it and hands it to `Session::name_next_run` before the start (put back if the start is refused); `Session::new_run` takes it and hands it over as `ResultChange::Name`, which `App::store_results` writes, so a run that waits for the start lights is named once they go out, and a start that begins no new run (the next heat) leaves it unused. A replay of the journal names nothing: the name was written when the run began.
+- **Naming later:** `PUT /api/runs/{run}/name` (`result_api.rs`, race control) for a run with a saved result or the run under way.
+- **Where it shows:** `name` in `ResultSummary`, `SavedResult`, `LiveRun` (`GET /api/run`), `ReplayFrame` and the WebSocket's `replay` (`Replay::name`), the series' results and the import preview.
+- **Exports:** `download` puts the name's slug (`run_name_slug`, as an id is made of a name) after the id in the file name; `titled_csv` puts a title row of the name alone before every result CSV of a named run; `RaceResult::to_file_json` writes it as `name` after the document, which `schemas/slotpilot.result.v1.schema.json` allows (optional, so older files stay valid). `RaceResult::from_file` takes it off before the document is read, and the import into a series names the new run with it.
 
 ### CSV exports
 

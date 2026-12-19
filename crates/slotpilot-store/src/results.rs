@@ -916,6 +916,8 @@ pub struct SavedResult {
     /// Imported from another installation: it counts for no records, and
     /// its best laps go under a track of its own in the statistics.
     pub imported: bool,
+    /// The name race control gave its run, if any ([`crate::run_names`]).
+    pub name: Option<String>,
 }
 
 /// Counts every change to the saved results of any database opened by this
@@ -978,7 +980,7 @@ impl Database {
         let row = self
             .conn()
             .query_row(
-                "SELECT id, run, document, certificate, imported FROM results WHERE id = ?1",
+                "SELECT results.id, results.run, results.document, results.certificate, results.imported, run_names.name FROM results LEFT JOIN run_names ON run_names.run = results.run WHERE results.id = ?1",
                 [id.0],
                 |row| {
                     Ok((
@@ -987,6 +989,7 @@ impl Database {
                         row.get(2)?,
                         row.get(3)?,
                         row.get(4)?,
+                        row.get(5)?,
                     ))
                 },
             )
@@ -1005,7 +1008,7 @@ impl Database {
     /// documents takes much longer than fetching them.
     pub fn unread_results(&self) -> Result<UnreadResults, DbError> {
         let mut statement = self.conn().prepare(
-            "SELECT id, run, document, certificate, imported FROM results ORDER BY id DESC",
+            "SELECT results.id, results.run, results.document, results.certificate, results.imported, run_names.name FROM results LEFT JOIN run_names ON run_names.run = results.run ORDER BY results.id DESC",
         )?;
         let rows = statement
             .query_map([], |row| {
@@ -1015,6 +1018,7 @@ impl Database {
                     row.get(2)?,
                     row.get(3)?,
                     row.get(4)?,
+                    row.get(5)?,
                 ))
             })?
             .collect::<Result<Vec<_>, _>>()?;
@@ -1026,7 +1030,7 @@ impl Database {
     /// be read are left out.
     pub fn run_results(&self, run: &str) -> Result<Vec<SavedResult>, DbError> {
         let mut statement = self.conn().prepare(
-            "SELECT id, run, document, certificate, imported FROM results WHERE run = ?1 ORDER BY id",
+            "SELECT results.id, results.run, results.document, results.certificate, results.imported, run_names.name FROM results LEFT JOIN run_names ON run_names.run = results.run WHERE results.run = ?1 ORDER BY results.id",
         )?;
         let rows = statement
             .query_map([run], |row| {
@@ -1036,6 +1040,7 @@ impl Database {
                     row.get(2)?,
                     row.get(3)?,
                     row.get(4)?,
+                    row.get(5)?,
                 ))
             })?
             .collect::<Result<Vec<_>, _>>()?;
@@ -1076,29 +1081,41 @@ impl Database {
     }
 
     /// Deletes one result; `false` if there is no such result.
+    /// The name of its run goes with the last result of the run.
     pub fn delete_result(&self, id: ResultId) -> Result<bool, DbError> {
+        let run: Option<String> = self
+            .conn()
+            .query_row("SELECT run FROM results WHERE id = ?1", [id.0], |row| {
+                row.get(0)
+            })
+            .optional()?;
         let deleted = self
             .conn()
             .execute("DELETE FROM results WHERE id = ?1", [id.0])?
             > 0;
+        if let Some(run) = run {
+            self.forget_unused_run_name(&run)?;
+        }
         results_touched();
         Ok(deleted)
     }
 
     /// Deletes every result of `run`, e.g. when race control throws the
-    /// run away.
+    /// run away, and its name.
     pub fn delete_run(&self, run: &str) -> Result<usize, DbError> {
         let deleted = self
             .conn()
             .execute("DELETE FROM results WHERE run = ?1", [run])?;
+        self.conn()
+            .execute("DELETE FROM run_names WHERE run = ?1", [run])?;
         results_touched();
         Ok(deleted)
     }
 }
 
-/// A row of the results table: id, run, document, certificate texts and
-/// whether it was imported.
-type Row = (i64, String, String, Option<String>, bool);
+/// A row of the results table: id, run, document, certificate texts,
+/// whether it was imported, and the name of its run.
+type Row = (i64, String, String, Option<String>, bool, Option<String>);
 
 /// Saved results as stored, not read yet ([`Database::unread_results`]).
 pub struct UnreadResults(Vec<Row>);
@@ -1110,7 +1127,7 @@ impl UnreadResults {
     }
 }
 
-fn saved((id, run, document, certificate, imported): Row) -> Option<SavedResult> {
+fn saved((id, run, document, certificate, imported, name): Row) -> Option<SavedResult> {
     let result = serde_json::from_str(&document).ok()?;
     Some(SavedResult {
         id: ResultId(id),
@@ -1118,15 +1135,52 @@ fn saved((id, run, document, certificate, imported): Row) -> Option<SavedResult>
         result,
         certificate: parse_texts(certificate),
         imported,
+        name,
     })
 }
 
+/// A result as its file has it: the document and, after it, the name of
+/// its run if it has one.
+#[derive(Serialize)]
+struct ResultFile<'a> {
+    #[serde(flatten)]
+    result: &'a RaceResult,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<&'a str>,
+}
+
 impl RaceResult {
-    /// The result as a JSON file, as it is exported.
+    /// The result as a JSON file, without the name of its run.
     pub fn to_json(&self) -> String {
-        let mut json = serde_json::to_string_pretty(self).expect("a result serializes");
+        self.to_file_json(None)
+    }
+
+    /// The result as a JSON file, as it is exported, with `name`, the
+    /// name of its run, if it has one.
+    pub fn to_file_json(&self, name: Option<&str>) -> String {
+        let file = ResultFile { result: self, name };
+        let mut json = serde_json::to_string_pretty(&file).expect("a result serializes");
         json.push('\n');
         json
+    }
+
+    /// The result of a result file and the name of its run, if the file
+    /// gives one (trimmed; empty counts as none). Files without a name, as
+    /// older versions wrote them, read as before.
+    pub fn from_file(
+        file: &serde_json::Value,
+    ) -> Result<(RaceResult, Option<String>), serde_json::Error> {
+        let mut file = file.clone();
+        let name = file
+            .as_object_mut()
+            .and_then(|fields| fields.remove("name"))
+            .map(serde_json::from_value::<String>)
+            .transpose()?;
+        let result = serde_json::from_value(file)?;
+        let name = name
+            .map(|name| name.trim().to_owned())
+            .filter(|name| !name.is_empty());
+        Ok((result, name))
     }
 
     /// The result as CSV for spreadsheets: a header row, then one row per
@@ -1398,6 +1452,15 @@ impl RaceResult {
 }
 
 /// The name a unit variant is written with in JSON.
+/// `csv` with a title row before it, a single field with `name`, the
+/// name of the run, if it has one; as it was without.
+pub fn titled_csv(name: Option<&str>, csv: String) -> String {
+    match name {
+        Some(name) => csv_row(&[name.to_owned()]) + &csv,
+        None => csv,
+    }
+}
+
 fn name_of(value: &impl Serialize) -> String {
     match serde_json::to_value(value) {
         Ok(serde_json::Value::String(name)) => name,
@@ -1731,6 +1794,46 @@ pub(crate) mod tests {
         let read: RaceResult = serde_json::from_str(&json).unwrap();
         assert_eq!(read, sample());
         assert!(json.contains("\"format\": \"slotpilot.result\""));
+    }
+
+    #[test]
+    fn a_result_file_carries_the_name_of_its_run() {
+        let json = sample().to_file_json(Some("Club race"));
+        let file: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(file["name"], "Club race");
+        assert_eq!(file["format"], "slotpilot.result");
+        assert_eq!(
+            RaceResult::from_file(&file).unwrap(),
+            (sample(), Some("Club race".to_owned()))
+        );
+        // Without a name, as before.
+        let json = sample().to_file_json(None);
+        assert_eq!(json, sample().to_json());
+        let file: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert!(file.get("name").is_none());
+        assert_eq!(RaceResult::from_file(&file).unwrap(), (sample(), None));
+    }
+
+    #[test]
+    fn a_blank_name_in_a_file_is_none_and_a_wrong_one_is_refused() {
+        let mut file: serde_json::Value = serde_json::from_str(&sample().to_json()).unwrap();
+        file["name"] = "  ".into();
+        assert_eq!(RaceResult::from_file(&file).unwrap(), (sample(), None));
+        file["name"] = 3.into();
+        assert!(RaceResult::from_file(&file).is_err());
+        file["name"] = "x".into();
+        file["other"] = "y".into();
+        assert!(RaceResult::from_file(&file).is_err());
+    }
+
+    #[test]
+    fn a_named_csv_begins_with_a_title_row() {
+        let csv = sample().to_csv(&[]);
+        assert_eq!(titled_csv(None, csv.clone()), csv);
+        let titled = titled_csv(Some("Club race, December"), csv.clone());
+        assert_eq!(titled, format!("\"Club race, December\"\r\n{csv}"));
+        // Made safe as every field.
+        assert!(titled_csv(Some("=1+1"), csv).starts_with("'=1+1\r\n"));
     }
 
     #[test]

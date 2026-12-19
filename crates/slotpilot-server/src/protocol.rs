@@ -23,7 +23,16 @@ pub enum ClientMessage {
     /// a race in heats between heats, the next heat.
     ///
     /// Role: race control.
-    Start,
+    Start {
+        /// The name of the run it begins, e.g. "Club race December", which
+        /// all its results share (at most 60 characters, trimmed; empty or
+        /// left out: none). Ignored where no new run begins (the next run
+        /// of qualifying, the next heat); a restart begins a new run, which
+        /// its start names anew.
+        #[serde(default)]
+        #[schema(nullable = false)]
+        name: Option<String>,
+    },
     /// Pause what runs: every lane stops.
     ///
     /// Role: race control.
@@ -500,6 +509,9 @@ pub struct ReplayDto {
     /// The saved result played back; 0 for the sample race, which only a
     /// display replays for itself (`GET /api/preview/sample`).
     pub result: i64,
+    /// The name race control gave the run played back, if any.
+    #[schema(required = true)]
+    pub name: Option<String>,
     pub scope: ReplayScope,
     /// Where the replay stands, in ms from its beginning.
     pub at_ms: u64,
