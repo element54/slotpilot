@@ -461,6 +461,10 @@ export type SlideImage = Schemas['SlideImage'];
 /** The guests' sign-up as the slide show has it: the key of the opening
  * and the Wi-Fi's name, while it is open and its slide is on. */
 export type SignupSlide = Schemas['SignupSlide'];
+/** What the QR codes of the guests' sign-up carry while it is open, for
+ * displays: the key of the opening and the Wi-Fi's name, whatever the
+ * slide show's settings; from `GET /api/signup/codes`. */
+export type SignupCodes = Schemas['SignupCodes'];
 /** One of the latest races, with its podium and best lap. */
 export type RecentResult = Schemas['RecentResult'];
 export type PodiumPlace = Schemas['PodiumPlace'];
@@ -1788,6 +1792,17 @@ export class Api {
     if (photo) form.append('photo', photo, 'photo');
     if (carPhoto) form.append('car_photo', carPhoto, 'car');
     return this.#send('POST', `/api/signup?key=${encodeURIComponent(key)}`, { body: form });
+  }
+
+  /** What the sign-up's QR codes carry while it is open; needs no login,
+   * for displays. `null` while it is closed. */
+  async signupCodes(): Promise<SignupCodes | null> {
+    try {
+      return await this.#request('GET', '/api/signup/codes');
+    } catch (error) {
+      if (error instanceof ApiError && error.code === 'signup_closed') return null;
+      throw error;
+    }
   }
 
   /** What became of a guest's sign-up, by its token. */

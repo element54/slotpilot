@@ -14,9 +14,9 @@ import type { LogEntry } from '../lib/views/events';
 import type { BlockModuleOf } from '../lib/blockLayouts/hosting';
 import type { BlockType } from '../lib/views/blockApi';
 import type { BuiltinBlockApi } from '../lib/views/viewContext.svelte';
-import { Api, type SeriesDetail, type SignupSlide } from '../lib/api';
-import { linkBase } from '../lib/displayAddress';
+import { Api, type SeriesDetail } from '../lib/api';
 import { laneCardParts } from '../lib/blocks/laneCards';
+import { readSignup as readSignupOf, type SignupReader } from '../lib/blocks/signupQr';
 import type { ViewAnnouncement } from '../lib/views/viewApi';
 import { getters, svelteView, type SvelteMounting } from './mounting';
 import BestLapsBlock from './blocks/BestLapsBlock.svelte';
@@ -53,19 +53,11 @@ import PhoneView from './PhoneView.svelte';
  * login. */
 export type SeriesReader = (id: number) => Promise<SeriesDetail>;
 
-/** How the block `signup-qr` reads the guests' sign-up: the opening as
- * the slide show has it, and where phones reach the service. */
-export type SignupReader = () => Promise<{ signup: SignupSlide | null; origin: string }>;
+export type { SignupReader };
 
 const api = new Api();
 const readSeries: SeriesReader = (id) => api.series(id);
-const readSignup: SignupReader = async () => {
-  const [show, display] = await Promise.all([
-    api.slideshow(),
-    api.displayAddress().catch(() => null),
-  ]);
-  return { signup: show.signup, origin: linkBase(window.location, display).origin };
-};
+const readSignup: SignupReader = () => readSignupOf(api, window.location);
 
 /** The blocks built in, by type; `svelte` mounts them, `series` reads a
  * series for the block `series`, `signup` the sign-up for `signup-qr`. */

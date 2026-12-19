@@ -178,7 +178,7 @@ Blocks that have nothing to show now, such as the tank in a race without fuel or
 | `signup-qr` | The QR codes of the [guests' sign-up](guest-sign-up.md) as the slide show shows them: the Wi-Fi's code first if a Wi-Fi is set, then the code of the sign-up page. | `wifi` (the Wi-Fi's code too, on) |
 | `ticker` | A band of the newest race events, newest first, as the log of the race views says them. When they do not fit, they run across the band from right to left (not on devices set to reduce motion). | `count` (how many race events, 1 to 12; 5), `move` (run across when too wide, on) |
 
-The QR codes of the block `signup-qr` show only while the sign-up is open and the slide **QR codes of the sign-up** of the [slide show](slide-show.md) is switched on: race control decides there whether displays show the codes. While the sign-up is closed, the block stays empty.
+The QR codes of the block `signup-qr` show whenever the sign-up is open, whether or not the slide **QR codes of the sign-up** of the [slide show](slide-show.md) is switched on. While the sign-up is closed, the block stays empty; to stop showing the codes, close the sign-up or take the block out of the layout.
 
 The start lights over the whole screen show on every display while they count down, but not over a layout that has the block `start-lights` in each of its variants: there they show in the block. If only some variants have it, the start lights over the whole screen show on all of them; switch **Start lights on the display** off when setting up the display to show them only in the block.
 

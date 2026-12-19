@@ -316,6 +316,16 @@ describe('Api', () => {
     await expect(api.result(9)).rejects.toMatchObject({ code: 'unknown_result' });
   });
 
+  it('reads the codes of the sign-up while it is open, and nothing while closed', async () => {
+    const open = fakeApi(() => json(200, { key: 'k3y', wifi_name: 'Club' }));
+    expect(await open.api.signupCodes()).toEqual({ key: 'k3y', wifi_name: 'Club' });
+    expect(open.calls[0].url).toBe('/api/signup/codes');
+    const closed = fakeApi(() => refusal(410, 'signup_closed'));
+    expect(await closed.api.signupCodes()).toBeNull();
+    const failed = fakeApi(() => refusal(500, 'internal'));
+    await expect(failed.api.signupCodes()).rejects.toMatchObject({ code: 'internal' });
+  });
+
   it('reads the voices of the speech output', async () => {
     const voices: Voice[] = [{ id: 'espeak-ng', language: null, engine: 'espeak-ng' }];
     const { api, calls } = fakeApi(() => json(200, { voices }));

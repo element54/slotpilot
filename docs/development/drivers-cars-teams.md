@@ -298,6 +298,7 @@ Public (in `PUBLIC_READS`):
 - `POST /api/signup?key=`: multipart `data` JSON, `photo`, `car_photo`; raster images only, at most 10 MiB each, through `photo_image`; answers the guest's token once.
 - `GET /api/signup/status?token=`.
 - `GET /api/signup/wifi-qr?key=` (SVG; the password never goes out as text to the public).
+- `GET /api/signup/codes`: what the QR codes carry while the desk is open, `SignupCodes {key, wifi_name}`, for displays (the block `signup-qr`); `signup_closed` (410) while closed. It gives what the slide show's sign-up slide gives (`GET /api/slideshow`, `signup`), but whatever the slide show's settings, so the key of an open desk is public; the handbook says so.
 
 Keys are compared in constant time; `signup_closed` (410) for a key not open.
 

@@ -37,7 +37,9 @@ The page now says **Sign-up open** and until when, and shows:
 - the **Link of the sign-up page**, to copy and send;
 - **Print a notice**: an A4 page with both codes, the network's name and password and until when the sign-up is open. Above the title stands the logo for printouts (see [Result settings](results-and-analysis.md#result-settings)), else the logo of the chosen track profile, else none. Click **Print**, or **Back** to return. The notice prints light, also in dark mode; a theme does not print.
 
-While the sign-up is open, the slide show of the race views also shows the two codes, unless its slide is switched off (see [Slide show](slide-show.md)). A race view of your own can show them too, with the block `signup-qr` (see [Own race views](own-layouts.md)); it follows the same slide.
+While the sign-up is open, the slide show of the race views also shows the two codes, unless its slide is switched off (see [Slide show](slide-show.md)). A race view of your own can show them too, with the block `signup-qr` (see [Own race views](own-layouts.md)), whenever the sign-up is open, whatever the slide show's settings.
+
+> **Note:** While the sign-up is open, anyone who can open the race views can read its key, which the codes carry: displays need no login. Switching the slide show's slide off does not hide it. Whoever has the key can sign up and see the Wi-Fi's code (and so its password). Close the sign-up when you no longer need it.
 
 The sign-up closes by itself when its time is up.
 

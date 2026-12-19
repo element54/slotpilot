@@ -2,13 +2,14 @@
 // (SignupPoster.svelte, as the slide show shows them), the Wi-Fi's first
 // if one is set and wished, then the sign-up page's, while race control
 // has the sign-up open. A display learns of the opening from the status
-// (`Status.signups.open`) and reads its key as the slide show does
-// (`GET /api/slideshow`, which gives it while the sign-up's slide is on):
-// race control decides there whether displays show the codes. While the
-// sign-up is closed the field stays empty; a preview shows the codes of an
+// (`Status.signups.open`) and reads what the codes carry, the key and the
+// Wi-Fi's name, from `GET /api/signup/codes`, which gives them while the
+// sign-up is open, whatever the slide show's settings. While the sign-up
+// is closed the field stays empty; a preview shows the codes of an
 // example opening.
 
-import type { SignupSlide } from '../api';
+import type { Api, SignupCodes } from '../api';
+import { linkBase } from '../displayAddress';
 import type { FormDescription, FormValues } from '../form/described';
 import type { Status } from '../protocol';
 import { isOn, switchSetting } from './settings';
@@ -17,7 +18,7 @@ import { isOn, switchSetting } from './settings';
 export const signupQrSettings: FormDescription = [switchSetting('wifi', 'blocks.signup_qr.wifi')];
 
 /** The opening a preview shows: an example key, without a Wi-Fi. */
-export const SAMPLE_SIGNUP: SignupSlide = { key: 'example', wifi_name: null };
+export const SAMPLE_SIGNUP: SignupCodes = { key: 'example', wifi_name: null };
 
 /** What the block needs: the example of a preview, the opening read from
  * the service (while the sign-up is open, or before the status tells),
@@ -35,7 +36,7 @@ export function signupWanted(status: Status | null, preview: boolean): SignupWan
  * without its code); `null` for none, the field stays empty. */
 export function signupShown(
   wanted: SignupWanted,
-  read: SignupSlide | null,
+  read: SignupCodes | null,
   options: Readonly<FormValues>,
 ): { key: string; wifiName: string | null } | null {
   const opening = wanted === 'sample' ? SAMPLE_SIGNUP : wanted === 'read' ? read : null;
@@ -44,4 +45,28 @@ export function signupShown(
     key: opening.key,
     wifiName: isOn(options, 'wifi') ? opening.wifi_name : null,
   };
+}
+
+/** What the block reads: the codes of the opening (`null` while the
+ * sign-up is closed) and where phones reach the service. */
+export interface SignupSight {
+  signup: SignupCodes | null;
+  origin: string;
+}
+
+/** How the block reads the sign-up. */
+export type SignupReader = () => Promise<SignupSight>;
+
+/** Reads the sign-up from `api` without a login, for a page at `page`:
+ * the codes, and the address of the links as the slide show's (the
+ * page's own while the address for displays cannot be read). */
+export async function readSignup(
+  api: Pick<Api, 'signupCodes' | 'displayAddress'>,
+  page: { origin: string; hostname: string },
+): Promise<SignupSight> {
+  const [signup, display] = await Promise.all([
+    api.signupCodes(),
+    api.displayAddress().catch(() => null),
+  ]);
+  return { signup, origin: linkBase(page, display).origin };
 }

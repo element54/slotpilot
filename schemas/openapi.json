@@ -14767,6 +14767,27 @@
         ],
         "type": "object"
       },
+      "SignupCodes": {
+        "description": "What the QR codes of the guests' sign-up carry while it is open, for\ndisplays: as much as the slide show's sign-up slide gives.",
+        "properties": {
+          "key": {
+            "description": "The key of the opening, for the link (`/signup?key=`) and the\nWi-Fi's QR code (`/api/signup/wifi-qr?key=`).",
+            "type": "string"
+          },
+          "wifi_name": {
+            "description": "The Wi-Fi's name; `null` without one, when only the link's code\nshows.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "wifi_name"
+        ],
+        "type": "object"
+      },
       "SignupDecision": {
         "description": "What race control does with a sign-up.",
         "oneOf": [
@@ -39730,6 +39751,54 @@
           }
         },
         "summary": "Sign up",
+        "tags": [
+          "signups"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/signup/codes": {
+      "get": {
+        "description": "What a display needs to show the QR codes of the guests' sign-up while\nit is open: the key of the opening and the Wi-Fi's name, as the slide\nshow's sign-up slide gives them, but whatever the slide show's\nsettings. Nothing while the sign-up is closed.\n\nRole: none.",
+        "operationId": "getSignupCodes",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignupCodes"
+                }
+              }
+            },
+            "description": "What the codes carry"
+          },
+          "410": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#signup_closed"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The sign-up is closed (`signup_closed`)"
+          }
+        },
+        "summary": "The sign-up's QR codes",
         "tags": [
           "signups"
         ],

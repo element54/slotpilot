@@ -15,7 +15,9 @@
 //! with a driver of the same name, or rejects it. The status tells race
 //! control whether the desk is open and how many sign-ups wait
 //! (`App::refresh_signups`). The Wi-Fi shown beside the link is set by
-//! administrators; its QR code is served to whoever has the key.
+//! administrators; its QR code is served to whoever has the key. While the
+//! desk is open, displays read its key and the Wi-Fi's name without a
+//! login to show the codes (`GET /api/signup/codes`).
 //! `ui/src/lib/api.ts` mirrors it.
 
 use std::collections::{HashMap, VecDeque};
@@ -128,6 +130,7 @@ pub(crate) fn routes() -> OpenApiRouter<SignupApiState> {
         )
         .routes(routes!(status))
         .routes(routes!(wifi_qr))
+        .routes(routes!(codes))
 }
 
 fn now() -> i64 {
@@ -1001,6 +1004,55 @@ async fn wifi_qr(
     }
 }
 
+/// What the QR codes of the guests' sign-up carry while it is open, for
+/// displays: as much as the slide show's sign-up slide gives.
+#[derive(Debug, Serialize, ToSchema)]
+struct SignupCodes {
+    /// The key of the opening, for the link (`/signup?key=`) and the
+    /// Wi-Fi's QR code (`/api/signup/wifi-qr?key=`).
+    key: String,
+    /// The Wi-Fi's name; `null` without one, when only the link's code
+    /// shows.
+    #[schema(required = true)]
+    wifi_name: Option<String>,
+}
+
+/// The sign-up's QR codes
+///
+/// What a display needs to show the QR codes of the guests' sign-up while
+/// it is open: the key of the opening and the Wi-Fi's name, as the slide
+/// show's sign-up slide gives them, but whatever the slide show's
+/// settings. Nothing while the sign-up is closed.
+///
+/// Role: none.
+#[utoipa::path(
+    get,
+    path = "/api/signup/codes",
+    tag = "signups",
+    operation_id = "getSignupCodes",
+    extensions(("x-stability" = json!("experimental"))),
+    responses(
+        (status = OK, description = "What the codes carry", body = SignupCodes),
+        (status = GONE, description = "The sign-up is closed (`signup_closed`)"),
+    )
+)]
+async fn codes(
+    State(state): State<SignupApiState>,
+    headers: HeaderMap,
+) -> ApiResult<Json<SignupCodes>> {
+    blocking(&state, &headers, None, move |app| {
+        let desk = app.roster().db().signup_desk().map_err(internal)?;
+        let key = desk
+            .open_key(now())
+            .ok_or(ApiError::Code(ErrorCode::SignupClosed))?;
+        Ok(Json(SignupCodes {
+            key: key.to_owned(),
+            wifi_name: desk.wifi.as_ref().map(|wifi| wifi.name.clone()),
+        }))
+    })
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use std::net::Ipv4Addr;
@@ -1408,6 +1460,41 @@ mod tests {
             .guest_call(&format!("/api/signup/wifi-qr?key={key}"))
             .await;
         assert_eq!(reply.status, StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn displays_read_the_codes_while_the_sign_up_is_open_whatever_the_slide_show() {
+        let f = fixture();
+        let closed = || test_support::problem_named("signup_closed");
+        let reply = f.guest_call("/api/signup/codes").await;
+        assert_eq!((reply.status, reply.json()), (StatusCode::GONE, closed()));
+        // The slide show's sign-up slide off does not hide them.
+        {
+            let mut db = f.db.lock_or_recover();
+            let mut settings = slotpilot_store::SlideshowSettings::default();
+            for slide in &mut settings.slides {
+                slide.on = false;
+            }
+            db.set_slideshow_settings(&settings).unwrap();
+        }
+        let key = f.open().await;
+        let reply = f.guest_call("/api/signup/codes").await;
+        assert_eq!(reply.status, StatusCode::OK);
+        let body = reply.json();
+        assert_matches(schema("SignupCodes"), &body);
+        assert_eq!(body, json!({"key": key, "wifi_name": null}));
+        f.call(
+            Method::PUT,
+            "/api/signups/wifi",
+            Some(json!({"wifi": {"name": "Club", "password": "secret12"}})),
+        )
+        .await;
+        // The Wi-Fi's name, never its password.
+        let reply = f.guest_call("/api/signup/codes").await;
+        assert_eq!(reply.json(), json!({"key": key, "wifi_name": "Club"}));
+        f.call(Method::POST, "/api/signups/close", None).await;
+        let reply = f.guest_call("/api/signup/codes").await;
+        assert_eq!((reply.status, reply.json()), (StatusCode::GONE, closed()));
     }
 
     #[tokio::test]

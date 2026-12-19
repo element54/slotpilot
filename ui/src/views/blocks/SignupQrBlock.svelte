@@ -1,23 +1,15 @@
 <script lang="ts">
   // The block `signup-qr`: the QR codes of the guests' sign-up as the slide
   // show shows them (SignupPoster.svelte), sized to the field, while race
-  // control has the sign-up open (lib/blocks/signupQr.ts). The opening is
-  // read (`load`, without a login) when the block mounts and whenever the
-  // sign-up opens; while it is closed, or cannot be read, the field stays
-  // empty. A preview shows an example.
-  import type { SignupSlide } from '../../lib/api';
+  // control has the sign-up open (lib/blocks/signupQr.ts). What the codes
+  // carry is read (`load`, without a login) when the block mounts and
+  // whenever the sign-up opens; while it is closed, or cannot be read, the
+  // field stays empty. A preview shows an example.
   import type { FormValues } from '../../lib/form/described';
   import type { MessageKey, Params } from '../../lib/i18n';
   import type { Status } from '../../lib/protocol';
-  import { signupShown, signupWanted } from '../../lib/blocks/signupQr';
+  import { signupShown, signupWanted, type SignupSight } from '../../lib/blocks/signupQr';
   import SignupPoster from '../../SignupPoster.svelte';
-
-  /** The opening as the service gives it, and where phones reach the
-   * service. */
-  interface SignupSight {
-    signup: SignupSlide | null;
-    origin: string;
-  }
 
   let {
     status,
@@ -29,7 +21,7 @@
     status: Status | null;
     preview: boolean;
     options: Readonly<FormValues>;
-    /** Reads the opening and the address of the links. */
+    /** Reads the codes of the opening and the address of the links. */
     load: () => Promise<SignupSight>;
     t: (key: MessageKey, params?: Params) => string;
   } = $props();

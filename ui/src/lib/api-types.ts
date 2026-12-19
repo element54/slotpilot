@@ -3433,6 +3433,31 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/signup/codes': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The sign-up's QR codes
+     * @description What a display needs to show the QR codes of the guests' sign-up while
+     *     it is open: the key of the opening and the Wi-Fi's name, as the slide
+     *     show's sign-up slide gives them, but whatever the slide show's
+     *     settings. Nothing while the sign-up is closed.
+     *
+     *     Role: none.
+     */
+    get: operations['getSignupCodes'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/signup/status': {
     parameters: {
       query?: never;
@@ -10341,6 +10366,22 @@ export interface components {
       /** Format: int64 */
       id: number;
       name: string;
+    };
+    /**
+     * @description What the QR codes of the guests' sign-up carry while it is open, for
+     *     displays: as much as the slide show's sign-up slide gives.
+     */
+    SignupCodes: {
+      /**
+       * @description The key of the opening, for the link (`/signup?key=`) and the
+       *     Wi-Fi's QR code (`/api/signup/wifi-qr?key=`).
+       */
+      key: string;
+      /**
+       * @description The Wi-Fi's name; `null` without one, when only the link's code
+       *     shows.
+       */
+      wifi_name: string | null;
     };
     /** @description What race control does with a sign-up. */
     SignupDecision:
@@ -23434,6 +23475,38 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
             type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#too_many_signups';
+          };
+        };
+      };
+    };
+  };
+  getSignupCodes: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description What the codes carry */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SignupCodes'];
+        };
+      };
+      /** @description The sign-up is closed (`signup_closed`) */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#signup_closed';
           };
         };
       };

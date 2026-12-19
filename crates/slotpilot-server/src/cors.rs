@@ -76,6 +76,7 @@ const PUBLIC_READS: &[&str] = &[
     "/api/signup",
     "/api/signup/status",
     "/api/signup/wifi-qr",
+    "/api/signup/codes",
     "/api/display-address",
     "/api/settings/certificates",
     "/api/settings/print",

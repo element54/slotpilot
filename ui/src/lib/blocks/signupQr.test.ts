@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Status } from '../protocol';
-import { SAMPLE_SIGNUP, signupShown, signupWanted } from './signupQr';
+import type { DisplayAddress, SignupCodes } from '../api';
+import { readSignup, SAMPLE_SIGNUP, signupShown, signupWanted } from './signupQr';
 
 const status = (open: boolean) => ({ signups: { open, pending: 0 } }) as Status;
 const opening = { key: 'k3y', wifi_name: 'Club' };
@@ -29,8 +30,32 @@ describe('the block signup-qr', () => {
     });
   });
 
-  it('shows nothing while closed, or when the slide show gives no opening', () => {
+  it('shows nothing while closed, or when the service gives no opening', () => {
     expect(signupShown('closed', opening, {})).toBeNull();
     expect(signupShown('read', null, {})).toBeNull();
+  });
+
+  it('reads the codes of the opening, whatever the slide show, with the address of the links', async () => {
+    const page = { origin: 'http://localhost:8080', hostname: 'localhost' };
+    const display: DisplayAddress = { address: 'http://192.168.1.2:8080', source: 'automatic' };
+    const reads: string[] = [];
+    const api = (codes: SignupCodes | null, address: DisplayAddress | null) => ({
+      signupCodes: () => {
+        reads.push('codes');
+        return Promise.resolve(codes);
+      },
+      displayAddress: () =>
+        address === null ? Promise.reject(new Error('none')) : Promise.resolve(address),
+    });
+    await expect(readSignup(api(opening, display), page)).resolves.toEqual({
+      signup: opening,
+      origin: 'http://192.168.1.2:8080',
+    });
+    expect(reads).toEqual(['codes']);
+    // Closed: no codes; without the display address, the page's own.
+    await expect(readSignup(api(null, null), page)).resolves.toEqual({
+      signup: null,
+      origin: 'http://localhost:8080',
+    });
   });
 });
