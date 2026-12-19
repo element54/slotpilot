@@ -26,4 +26,4 @@ Each block fills the rectangle of cells the layout gives it and sizes its conten
 |---|---|---|
 | `logo` | The logo of the display's theme, and the track's logo beside it. | `display` (the theme's logo, on), `track` (the track's logo, on) |
 
-The start lights over the whole screen still show on every display while they count down, also over a layout with the block `start-lights`; switch **Start lights on the display** off when setting up the display to show them only in the block.
+The start lights over the whole screen show on every display while they count down, but not over a layout that has the block `start-lights` in each of its variants: there they show in the block. If only some variants have it, the start lights over the whole screen show on all of them; switch **Start lights on the display** off when setting up the display to show them only in the block.

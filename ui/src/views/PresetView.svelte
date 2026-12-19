@@ -3,11 +3,15 @@
   // Needs no login. A display that starts before the service keeps trying.
   // The view mounts once the theme the preset names is shown, or after the
   // deadline of the look (`DEADLINE_MS`), so that its first frame has it.
+  // A preset naming a view of a package the page does not have yet waits
+  // for them in the view's page, which then shows that view or else the
+  // first (`resolvePending`).
   import { Api, ApiError } from '../lib/api';
   import { appearance } from '../lib/appearance/state.svelte';
   import { translate, type MessageKey, type Params } from '../lib/i18n';
   import { browserLanguage, browserScheme, showPageIn } from '../lib/look';
   import { openPreset } from '../lib/views/preset';
+  import { viewPackages } from '../lib/views/packages.svelte';
   import type { ViewSettings } from '../lib/views/route';
   import ViewPage from './ViewPage.svelte';
 
@@ -29,6 +33,7 @@
       settings = await openPreset(
         () => api.preset(slug),
         (id) => appearance.showOwnTheme(id),
+        () => viewPackages.loaded,
       );
     } catch (error) {
       if (error instanceof ApiError && error.code === 'unknown_preset') missing = true;

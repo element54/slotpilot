@@ -120,9 +120,17 @@ describe('what a layout can do', () => {
       Object.keys(tv)
         .filter(
           (key) =>
-            !['id', 'aliases', 'kind', 'names', 'group', 'icon', 'settings', 'layout'].includes(
-              key,
-            ),
+            ![
+              'id',
+              'aliases',
+              'kind',
+              'names',
+              'group',
+              'icon',
+              'settings',
+              'layout',
+              'layoutPackage',
+            ].includes(key),
         )
         .sort(),
     );
@@ -143,6 +151,17 @@ describe('what a layout can do', () => {
     expect(layoutCapabilities(only({ wide, tall: withBlock('ghost', tall!) }), lookup).ghost).toBe(
       true,
     );
+  });
+
+  it('shows the start lights in its own block only when every variant has that block', () => {
+    expect(layoutCapabilities(only({ wide }), lookup).startLights).toBe('frame');
+    expect(layoutCapabilities(only({ wide: withBlock('start-lights') }), lookup).startLights).toBe(
+      'block',
+    );
+    const both = only({ wide: withBlock('start-lights'), tall: withBlock('start-lights', tall!) });
+    expect(layoutCapabilities(both, lookup).startLights).toBe('block');
+    const one = only({ wide: withBlock('start-lights'), tall: tall! });
+    expect(layoutCapabilities(one, lookup).startLights).toBe('frame');
   });
 
   it('takes blocks there are none of as no blocks at all', () => {

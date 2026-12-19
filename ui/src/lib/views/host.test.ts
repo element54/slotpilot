@@ -154,6 +154,16 @@ describe('shownScreen', () => {
     });
     expect(shownScreen({ ...commands, slide: true, idle: true, entry: tv }).overlay).toBe(false);
   });
+
+  it('lays no commands over a layout that has them in a block of its own', () => {
+    const layout = { covered: true, controls: 'block' } as const;
+    const commands = { ...racing, commands: true };
+    expect(shownScreen({ ...commands, entry: layout })).toEqual({ screen: 'view', overlay: false });
+    expect(shownScreen({ ...commands, lanes: 0, entry: layout })).toEqual({
+      screen: 'no_lanes',
+      overlay: false,
+    });
+  });
 });
 
 describe('viewSource', () => {

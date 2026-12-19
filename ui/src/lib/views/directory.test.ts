@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import { readdirSync, readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { FormDescription } from '../form/described';
 import de from '../i18n/de';
 import en from '../i18n/en';
@@ -9,6 +9,10 @@ import type { Snapshot } from '../protocol';
 import { previewSize } from '../preview';
 import { builtinLayout, layoutToCopy } from '../blockLayouts/builtin';
 import { layoutProblems } from '../blockLayouts/validate';
+import { starterLayout } from '../blockLayouts/format';
+import { layoutCapabilities } from '../blockLayouts/render';
+import type { LayoutDetail } from '../api';
+import { entriesRevision } from './entriesRevision.svelte';
 import { alarmAudible, warnsOfLostConnection } from './connectionAlarm';
 import { hasGhost } from './ghost';
 import { keyCommand, showsRaceCommands } from './raceCommands';
@@ -19,6 +23,7 @@ import { stepDesign } from './switch';
 import {
   defaultView,
   isViewId,
+  registerPackageEntries,
   replayEntries,
   resolveViewId,
   rotationOf,
@@ -83,6 +88,7 @@ interface Row {
   laneChoice: 'link' | 'pick';
   controls: 'overlay' | 'phone' | 'footer' | 'chaos';
   arming: boolean;
+  startLights: 'frame';
 }
 
 /** A row of the table: a view with lanes that has none of the extras,
@@ -103,6 +109,7 @@ function row(group: Row['group'], shape: Row['shape'], extras: Partial<Row>): Ro
     laneChoice: 'link',
     controls: 'overlay',
     arming: false,
+    startLights: 'frame',
     ...extras,
   };
 }
@@ -179,11 +186,14 @@ describe('the directory', () => {
     for (const entry of viewEntries()) {
       const name = shortName(entry.id);
       expect(entry.names).toEqual({
-        title: `view.design.${name}`,
-        tile: `view.design_tile.${name}`,
-        note: `view.design_note.${name}`,
+        title: { key: `view.design.${name}` },
+        tile: { key: `view.design_tile.${name}` },
+        note: { key: `view.design_note.${name}` },
       });
-      const keys = [...Object.values(entry.names), ...(entry.hint ? [entry.hint] : [])];
+      const keys = [
+        ...Object.values(entry.names).map((label) => ('key' in label ? label.key : '')),
+        ...(entry.hint ? [entry.hint] : []),
+      ];
       for (const key of keys) {
         expect(de).toHaveProperty([key]);
         expect(en).toHaveProperty([key]);
@@ -321,6 +331,100 @@ describe('the directory', () => {
         .map((entry) => entry.id)
         .sort(),
     );
+  });
+});
+
+/** A layout of a package as `GET /api/views` gives it. */
+const layoutDetail = (id: string, name = 'Club TV', layout: unknown = starterLayout()) =>
+  ({ id, name, version: '1.0.0', enabled: true, layout, files: {} }) as LayoutDetail;
+
+describe('the entries of packages', () => {
+  afterEach(() => registerPackageEntries({ layouts: [] }));
+
+  it('puts each layout after the views built in, by the name of its package', () => {
+    const builtin = viewEntries();
+    registerPackageEntries({
+      layouts: [layoutDetail('club-tv'), layoutDetail('9-board', 'Board')],
+    });
+    expect(viewEntries().slice(0, builtin.length)).toEqual(builtin);
+    expect(viewEntries().map((entry) => entry.id)).toEqual([
+      ...builtin.map((entry) => entry.id),
+      'club-tv',
+      '9-board',
+    ]);
+    const entry = viewEntry('club-tv')!;
+    expect(entry).toMatchObject({
+      id: 'club-tv',
+      aliases: [],
+      kind: 'layout',
+      names: {
+        title: { text: 'Club TV' },
+        tile: { text: 'Club TV' },
+        note: { key: 'view_packages.layout_note' },
+      },
+      group: 'own',
+      settings: [],
+      layout: null,
+      ...layoutCapabilities(starterLayout()),
+    });
+    expect(entry.layoutPackage).toEqual(layoutDetail('club-tv'));
+    expect(de).toHaveProperty(['view_packages.layout_note']);
+    expect(en).toHaveProperty(['view_packages.layout_note']);
+  });
+
+  it('finds them as it finds those built in, and steps and replays in them', () => {
+    registerPackageEntries({ layouts: [layoutDetail('club-tv')] });
+    expect(isViewId('club-tv')).toBe(true);
+    expect(resolveViewId('club-tv')).toBe('club-tv');
+    expect(rotationOf().at(-1)).toBe('club-tv');
+    expect(stepDesign('club-tv', 1)).toBe(rotationOf()[0]);
+    expect(replayEntries().at(-1)?.id).toBe('club-tv');
+    expect(showsLanes('club-tv')).toBe(true);
+    expect(hasRainEffect('club-tv')).toBe(true);
+    expect(previewSize({ area: 'display', view: 'club-tv', scene: null })).toEqual(sizes.wide);
+    expect(defaultView().id).toBe('slotpilot-tv');
+  });
+
+  it('offers no tiles of them in the chooser yet', () => {
+    const before = viewGroups();
+    registerPackageEntries({ layouts: [layoutDetail('club-tv')] });
+    expect(viewGroups()).toEqual(before);
+  });
+
+  it('replaces those put there before, and forgets one no longer given', () => {
+    registerPackageEntries({ layouts: [layoutDetail('club-tv'), layoutDetail('board')] });
+    const old = viewEntry('club-tv');
+    registerPackageEntries({ layouts: [layoutDetail('club-tv', 'Club TV 2')] });
+    expect(viewEntry('board')).toBeNull();
+    expect(viewEntry('club-tv')).not.toBe(old);
+    expect(viewEntry('club-tv')!.names.title).toEqual({ text: 'Club TV 2' });
+    registerPackageEntries({ layouts: [] });
+    expect(viewEntry('club-tv')).toBeNull();
+    expect(resolveViewId('club-tv')).toBeNull();
+  });
+
+  it('leaves out reserved ids, ids given twice and layouts it cannot read', () => {
+    const count = viewEntries().length;
+    registerPackageEntries({
+      layouts: [
+        layoutDetail('slotpilot-tv', 'Fake'),
+        layoutDetail('tv', 'Fake'),
+        layoutDetail('club-tv'),
+        layoutDetail('club-tv', 'Again'),
+        layoutDetail('broken', 'Broken', { variants: {} }),
+      ],
+    });
+    expect(viewEntries().length).toBe(count + 1);
+    expect(viewEntry('slotpilot-tv')!.kind).toBe('builtin');
+    expect(resolveViewId('tv')).toBe('slotpilot-tv');
+    expect(viewEntry('club-tv')!.names.title).toEqual({ text: 'Club TV' });
+    expect(viewEntry('broken')).toBeNull();
+  });
+
+  it('counts its revision up with each change, for the UI to follow', () => {
+    const before = entriesRevision.current;
+    registerPackageEntries({ layouts: [layoutDetail('club-tv')] });
+    expect(entriesRevision.current).toBe(before + 1);
   });
 });
 

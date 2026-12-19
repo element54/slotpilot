@@ -81,6 +81,7 @@
   import StartLightsPanel from './StartLightsPanel.svelte';
   import { Connection, serviceUrl } from './lib/connection.svelte';
   import { appearance } from './lib/appearance/state.svelte';
+  import { viewPackages } from './lib/views/packages.svelte';
   import { formatLapTime, formatRaceClock, formatWhen } from './lib/format';
   import { translate, type Language, type MessageKey, type Params } from './lib/i18n';
   import { browserLanguage, browserScheme } from './lib/look';
@@ -329,6 +330,9 @@
   // A theme chosen, changed or deleted: the status's revision of the look
   // changes, and the page takes the new look at once.
   $effect(() => appearance.follow(status?.appearance.revision));
+  // A layout made, changed, switched or deleted: the views of packages
+  // are loaded again.
+  $effect(() => viewPackages.follow(status?.views_revision));
   /** The devices of the chosen track profile and how each is connected. */
   const devices = $derived(status?.devices ?? []);
   /** The main device, whose clock times the race: starting and simulated

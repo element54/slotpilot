@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectLanguage, languages, translate } from './i18n';
+import { detectLanguage, labelText, languages, textIn, translate } from './i18n';
 import de from './i18n/de';
 
 describe('translate', () => {
@@ -125,5 +125,21 @@ describe('detectLanguage', () => {
   it('falls back to English', () => {
     expect(detectLanguage(null, ['fr', 'it'])).toBe('en');
     expect(detectLanguage(null, [])).toBe('en');
+  });
+});
+
+describe('labelText', () => {
+  const t = (key: string) => translate('de', key as keyof typeof de);
+
+  it('gives the text of a key as the UI says it', () => {
+    expect(labelText({ key: 'action.resume' }, t, 'de')).toBe('Fortsetzen');
+  });
+
+  it("gives a package's own text in the language, else in English, else in any", () => {
+    expect(labelText({ text: 'Club TV' }, t, 'de')).toBe('Club TV');
+    expect(labelText({ text: { de: 'Vereins-TV', en: 'Club TV' } }, t, 'de')).toBe('Vereins-TV');
+    expect(labelText({ text: { fr: 'Télé', en: 'Club TV' } }, t, 'de')).toBe('Club TV');
+    expect(labelText({ text: { fr: 'Télé' } }, t, 'de')).toBe('Télé');
+    expect(textIn(undefined, 'de')).toBe('');
   });
 });

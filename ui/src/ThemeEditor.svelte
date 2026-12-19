@@ -28,7 +28,7 @@
     type FormValues,
   } from './lib/form/described';
   import { formatNumber } from './lib/format';
-  import type { MessageKey, Params } from './lib/i18n';
+  import { labelText, type MessageKey, type Params } from './lib/i18n';
   import type { Editor } from './lib/menu';
   import { sampleScenes, type PreviewTarget } from './lib/preview';
   import type { ColorScheme } from './lib/theme';
@@ -388,7 +388,7 @@
               <span>{t('preview.design')}</span>
               <select bind:value={view}>
                 {#each replayEntries() as each (each.id)}
-                  <option value={each.id}>{t(each.names.title)}</option>
+                  <option value={each.id}>{labelText(each.names.title, t, language)}</option>
                 {/each}
               </select>
             </label>

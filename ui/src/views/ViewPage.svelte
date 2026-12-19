@@ -31,6 +31,12 @@
   // acts on nothing (lib/views/preview.ts): no login, keys, swipes, chaos,
   // sound or slide show, no menu, replay notice or bar, and its link stays
   // as it is; it shows the theme the page around it sends (lib/preview.ts).
+  // A link or preset naming a view of a package the page does not have yet
+  // (`settings.pending`) shows the message of a lost connection until the
+  // views of packages are there, then that view, or else, for a link, the
+  // chooser (`onunknown`) and, for a preset, the first view; its link keeps
+  // the id and own settings as they came meanwhile. A new revision of the
+  // views of packages draws a layout shown anew.
   import { untrack } from 'svelte';
   import { announcementText } from '../lib/announcements';
   import { Api, voicesFor, type Me } from '../lib/api';
@@ -49,7 +55,7 @@
     viewShowsSlideshow,
     viewSwipe,
   } from '../lib/views/preview';
-  import { translate, type Language, type MessageKey, type Params } from '../lib/i18n';
+  import { labelText, translate, type Language, type MessageKey, type Params } from '../lib/i18n';
   import { browserLanguage, browserScheme, showPageIn } from '../lib/look';
   import { laneLabel, laneSpokenLabel } from '../lib/lanes';
   import { roleOf } from '../lib/permissions';
@@ -88,7 +94,8 @@
     type ViewSoundMakers,
   } from '../lib/views/announce';
   import { PHONE_LANES_KEY, lanesToPick, rememberedLanes } from '../lib/views/phone';
-  import { toggleLane, viewUrl, type ViewSettings } from '../lib/views/route';
+  import { resolvePending, toggleLane, viewUrl, type ViewSettings } from '../lib/views/route';
+  import { viewPackages } from '../lib/views/packages.svelte';
   import { giveCommand } from '../lib/raceControl';
   import { resultScreen } from '../lib/views/heatScreen';
   import { runSlideshow, sleep, type Slide } from '../lib/views/slideshow';
@@ -112,7 +119,7 @@
   import SlideshowScreen from './SlideshowScreen.svelte';
   import ViewCommands from './ViewCommands.svelte';
   import ViewHost from './ViewHost.svelte';
-  import { builtinView } from './builtinViews';
+  import { viewModule } from './builtinViews';
   import WinnerScreen from './WinnerScreen.svelte';
   import SideMenu from '../SideMenu.svelte';
   import StartLightsPanel from '../StartLightsPanel.svelte';
@@ -132,12 +139,17 @@
     settings: initial,
     replay: ownReplay = null,
     preview: asPreview = false,
+    onunknown = null,
   }: {
     settings: ViewSettings;
     /** The saved result this display replays for itself; `null`: the race. */
     replay?: number | null;
     /** Whether the view is a preview in a frame, which acts on nothing. */
     preview?: boolean;
+    /** Opens the chooser in place of the page, for a link to a view no
+     * package has (`settings.pending`); `null`: the first view shows, as
+     * for a preset. */
+    onunknown?: (() => void) | null;
   } = $props();
   /** Fixed for the page's life. */
   const preview = untrack(() => asPreview);
@@ -174,8 +186,22 @@
 
   function showDesign(design: ViewId) {
     menuOpen = false;
-    if (design !== settings.design) change({ design });
+    if (design !== settings.design) change({ design, pending: false });
   }
+
+  // A view pending is decided once the views of packages are there.
+  $effect(() => {
+    if (!settings.pending || !viewPackages.loaded) return;
+    untrack(() => {
+      const unknown = onunknown;
+      const resolved = resolvePending(
+        $state.snapshot(settings),
+        unknown === null ? 'first' : 'chooser',
+      );
+      if (resolved === null) unknown?.();
+      else settings = resolved;
+    });
+  });
 
   const language = $derived(settings.language ?? browserLanguage());
   const mode = $derived(settings.mode ?? browserScheme());
@@ -351,6 +377,9 @@
   // A theme chosen, changed or deleted: the status's revision of the look
   // changes, and the view takes the new look at once.
   $effect(() => appearance.follow(connection.status?.appearance.revision));
+  // A layout made, changed, switched or deleted: the views of packages
+  // are loaded again, and a layout shown is drawn anew.
+  $effect(() => viewPackages.follow(connection.status?.views_revision));
   const recovery = $derived(connection.status?.recovery != null);
   const send = (message: ClientMessage) => connection.send(message);
 
@@ -546,7 +575,8 @@
    * race control's commands lie over it. */
   const shown = $derived(
     shownScreen({
-      snapshot: snapshot !== null,
+      // A view pending shows the message of a lost connection.
+      snapshot: snapshot !== null && !settings.pending,
       choosing,
       entry,
       result,
@@ -739,7 +769,7 @@
     },
   });
   /** The module of the view shown. */
-  const hosted = $derived(builtinView(entry.id));
+  const hosted = $derived(viewModule(entry));
 </script>
 
 <svelte:window
@@ -761,7 +791,7 @@
 />
 
 <svelte:head>
-  <title>SlotPilot · {t(entry.names.title)}</title>
+  <title>SlotPilot · {labelText(entry.names.title, t, language)}</title>
 </svelte:head>
 
 {#snippet raceCommands(locked = false)}
@@ -888,7 +918,7 @@
   </div>
 {/if}
 
-{#if snapshot?.start_lights && lampsShown(snapshot.start_lights) && settings.startLights && !choosing && withLanes && lanes.length > 0}
+{#if snapshot?.start_lights && lampsShown(snapshot.start_lights) && settings.startLights && !choosing && withLanes && entry.startLights === 'frame' && !settings.pending && lanes.length > 0}
   {@const size = lightsSize(snapshot.start_lights)}
   <div class="start-lights" class:big={size === 'large'}>
     <StartLightsPanel lights={snapshot.start_lights} {t} {size} />
@@ -923,7 +953,11 @@
     current={{ view: settings.design }}
     overlay
     viewHref={(design) =>
-      viewUrl({ ...$state.snapshot(settings), design }, ownResult, connection.replay)}
+      viewUrl(
+        { ...$state.snapshot(settings), design, pending: false },
+        ownResult,
+        connection.replay,
+      )}
     onview={showDesign}
     onclose={() => (menuOpen = false)}
     onlogout={logout}

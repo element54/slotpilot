@@ -4,8 +4,11 @@
 // about a view (the chooser, the menu, links and presets, the arrow keys
 // and swipes, the slide show, rain, ghost, the warning of a lost
 // connection, race control's commands, previews and replays) asks here,
-// never by comparing a view's id with a name. For now every entry is one
-// of the views built into SlotPilot; the lookups are synchronous. See
+// never by comparing a view's id with a name. The views built into
+// SlotPilot come first; the layouts of packages follow them once the page
+// has loaded them (`registerPackageEntries`, lib/views/packages.svelte.ts).
+// The lookups are synchronous; each reads the revision of the entries as
+// state, so that what the UI derives from them follows a change. See
 // docs/development/views.md.
 
 import type { LucideIcon } from '@lucide/svelte';
@@ -13,15 +16,22 @@ import Clock3 from '@lucide/svelte/icons/clock-3';
 import CircleGauge from '@lucide/svelte/icons/circle-gauge';
 import Columns3 from '@lucide/svelte/icons/columns-3';
 import Gauge from '@lucide/svelte/icons/gauge';
+import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
 import ListOrdered from '@lucide/svelte/icons/list-ordered';
 import Network from '@lucide/svelte/icons/network';
 import Siren from '@lucide/svelte/icons/siren';
 import Smartphone from '@lucide/svelte/icons/smartphone';
 import Timer from '@lucide/svelte/icons/timer';
 import Tv from '@lucide/svelte/icons/tv';
+import type { LayoutDetail } from '../api';
+import { isReservedId } from '../appearance/validate';
 import { builtinLayout, type BuiltinLayout } from '../blockLayouts/builtin';
+import type { LayoutFile } from '../blockLayouts/format';
+import { layoutCapabilities } from '../blockLayouts/render';
+import { readLayout } from '../blockLayouts/validate';
 import type { FormDescription } from '../form/described';
-import type { MessageKey } from '../i18n';
+import type { Label, MessageKey } from '../i18n';
+import { entriesRevision } from './entriesRevision.svelte';
 import type { ViewId } from './viewApi';
 import { builtinViewId, builtinViewNames, type BuiltinViewName } from './viewIds';
 
@@ -31,7 +41,9 @@ export type { ViewId };
 /** The groups the chooser offers the views in, in its order: big screens,
  * the drivers' own, the analog ones and the others. */
 export const viewGroupIds = ['big', 'driver', 'analog', 'other'] as const;
-export type ViewGroup = (typeof viewGroupIds)[number];
+/** The group of a view: one of the chooser's, or `own` for the layouts of
+ * one's own, which the chooser does not offer as tiles yet. */
+export type ViewGroup = (typeof viewGroupIds)[number] | 'own';
 
 /** The kinds of field the own settings of a view or a block may have. */
 export const viewSettingKinds = ['text', 'number', 'choice', 'color', 'switch'] as const;
@@ -45,11 +57,13 @@ export interface ViewEntry {
   /** Older names still understood in links and presets, never written;
    * they are never to be dropped. */
   aliases: readonly string[];
-  /** Built into SlotPilot; later also layouts and views of packages. */
-  kind: 'builtin';
+  /** Built into SlotPilot, or a layout of a package. */
+  kind: 'builtin' | 'layout';
   /** Its names in the UI: in the menu and titles, on its tile in the
-   * chooser (without what its group already says), and the tile's note. */
-  names: { title: MessageKey; tile: MessageKey; note: MessageKey };
+   * chooser (without what its group already says), and the tile's note;
+   * texts of SlotPilot by their keys, a layout's by its own name
+   * (`labelText` in i18n.ts). */
+  names: { title: Label; tile: Label; note: Label };
   /** Its group in the chooser. */
   group: ViewGroup;
   icon: LucideIcon;
@@ -80,11 +94,15 @@ export interface ViewEntry {
   /** How its lanes are chosen: by the link, or picked on the display. */
   laneChoice: 'link' | 'pick';
   /** Where race control's commands show on it: the frame's overlay, the
-   * phone's own buttons beside it, the frame's footer, or in place of the
-   * chaos button (without keys). */
-  controls: 'overlay' | 'phone' | 'footer' | 'chaos';
+   * phone's own buttons beside it, the frame's footer, in place of the
+   * chaos button (without keys), or in a block of a layout (no overlay). */
+  controls: 'overlay' | 'phone' | 'footer' | 'chaos' | 'block';
   /** Whether the display is armed first, before it acts on a press. */
   arming: boolean;
+  /** Where the start lights show while they count down: the frame's over
+   * the view, or a block of a layout that shows them in every variant
+   * (`block`), so the frame's stay away. */
+  startLights: 'frame' | 'block';
   /** A line the chooser shows under the tiles while it is chosen. */
   hint: MessageKey | null;
   /** Its own settings; none for those built in. */
@@ -93,7 +111,15 @@ export interface ViewEntry {
    * drawn as, and which can be copied as a layout of one's own; `null`
    * for the others. */
   layout: BuiltinLayout | null;
+  /** The layout of a package as `GET /api/views` gives it, which the view
+   * is drawn from (its layout and the addresses of its images); `null`
+   * for the views built in. */
+  layoutPackage: PackageLayout | null;
 }
+
+/** The layout of a package as `GET /api/views` gives it, its layout as
+ * this UI read it (`readLayout`). */
+export type PackageLayout = Omit<LayoutDetail, 'layout'> & { layout: LayoutFile };
 
 /** The groups' views in the order of their tiles in the chooser; each
  * built-in view is in exactly one (checked when compiled and by a test). */
@@ -102,16 +128,19 @@ const groupTiles = {
   driver: ['cockpit', 'columns', 'phone'],
   analog: ['sport', 'chrono', 'vintage'],
   other: ['chaos', 'bracket'],
-} as const satisfies Record<ViewGroup, readonly BuiltinViewName[]>;
+} as const satisfies Record<(typeof viewGroupIds)[number], readonly BuiltinViewName[]>;
 
 // Fails to compile when a built-in view is in no group.
-type Ungrouped = Exclude<BuiltinViewName, (typeof groupTiles)[ViewGroup][number]>;
+type Ungrouped = Exclude<
+  BuiltinViewName,
+  (typeof groupTiles)[(typeof viewGroupIds)[number]][number]
+>;
 const allGrouped: [Ungrouped] extends [never] ? true : Ungrouped = true;
 void allGrouped;
 
 type Capabilities = Omit<
   ViewEntry,
-  'id' | 'aliases' | 'kind' | 'names' | 'group' | 'settings' | 'layout'
+  'id' | 'aliases' | 'kind' | 'names' | 'group' | 'settings' | 'layout' | 'layoutPackage'
 >;
 
 /** A view with lanes and none of the extras. */
@@ -129,6 +158,7 @@ const withLanes = {
   laneChoice: 'link',
   controls: 'overlay',
   arming: false,
+  startLights: 'frame',
   hint: null,
 } as const satisfies Omit<Capabilities, 'icon'>;
 
@@ -184,80 +214,149 @@ const builtins: Record<BuiltinViewName, Capabilities> = {
   },
 };
 
-const groupOf = (name: BuiltinViewName): ViewGroup =>
+const groupOf = (name: BuiltinViewName): (typeof viewGroupIds)[number] =>
   viewGroupIds.find((group) => (groupTiles[group] as readonly string[]).includes(name))!;
 
-const entries: readonly ViewEntry[] = builtinViewNames.map((name) => ({
+const builtinEntries: readonly ViewEntry[] = builtinViewNames.map((name) => ({
   id: builtinViewId(name),
   // Its name before the ids had `slotpilot-`, which old links, QR codes,
   // bookmarks and presets still hold: never to be dropped.
   aliases: [name],
   kind: 'builtin',
   names: {
-    title: `view.design.${name}`,
-    tile: `view.design_tile.${name}`,
-    note: `view.design_note.${name}`,
+    title: { key: `view.design.${name}` },
+    tile: { key: `view.design_tile.${name}` },
+    note: { key: `view.design_note.${name}` },
   },
   group: groupOf(name),
   ...builtins[name],
   settings: [],
   layout: builtinLayout(name),
+  layoutPackage: null,
 }));
 
-const byId = new Map(entries.map((entry) => [entry.id, entry]));
-const byAlias = new Map(entries.flatMap((entry) => entry.aliases.map((alias) => [alias, entry])));
-const rotation: readonly ViewId[] = entries
-  .filter((entry) => entry.rotation)
-  .map((entry) => entry.id);
-const withLaneEntries: readonly ViewEntry[] = entries.filter((entry) => entry.lanes);
+const builtinById = new Map(builtinEntries.map((entry) => [entry.id, entry]));
+const byAlias = new Map(
+  builtinEntries.flatMap((entry) => entry.aliases.map((alias) => [alias, entry])),
+);
 const groups = viewGroupIds.map((id) => ({
   id,
-  entries: groupTiles[id].map((name) => byId.get(builtinViewId(name))!),
+  entries: groupTiles[id].map((name) => builtinById.get(builtinViewId(name))!),
 }));
 
-/** Every view, in the order of the arrow keys and the menu. */
+/** The entry of the layout of a package: named by the package, in the
+ * group `own`, with what its blocks let it do (`layoutCapabilities`);
+ * `null` for one whose id is reserved for what is built in, or whose
+ * layout this UI cannot read. */
+function layoutEntry(detail: LayoutDetail): ViewEntry | null {
+  const layout = readLayout(detail.layout);
+  if (layout === null || isReservedId(detail.id)) return null;
+  const name: Label = { text: detail.name };
+  return {
+    id: detail.id,
+    aliases: [],
+    kind: 'layout',
+    names: { title: name, tile: name, note: { key: 'view_packages.layout_note' } },
+    group: 'own',
+    icon: LayoutDashboard,
+    ...layoutCapabilities(layout),
+    settings: [],
+    layout: null,
+    layoutPackage: { ...detail, layout },
+  };
+}
+
+/** The lists the lookups read, made anew only when the entries change. */
+interface Lists {
+  entries: readonly ViewEntry[];
+  byId: ReadonlyMap<ViewId, ViewEntry>;
+  rotation: readonly ViewId[];
+  withLanes: readonly ViewEntry[];
+}
+
+function listsOf(entries: readonly ViewEntry[]): Lists {
+  return {
+    entries,
+    byId: new Map(entries.map((entry) => [entry.id, entry])),
+    rotation: entries.filter((entry) => entry.rotation).map((entry) => entry.id),
+    withLanes: entries.filter((entry) => entry.lanes),
+  };
+}
+
+let lists = listsOf(builtinEntries);
+
+/** The lists, read as state: what reads them in a derivation or an effect
+ * is run again when the entries change. */
+function current(): Lists {
+  void entriesRevision.current;
+  return lists;
+}
+
+/** Puts the views of packages into the directory, in place of those put
+ * there before: the layouts of `packages` (as `GET /api/views` gives them,
+ * those that are on and usable), after the views built in, in the order
+ * given. A layout with a reserved id or one this UI cannot read is left
+ * out, as is one whose id came before. */
+export function registerPackageEntries(packages: { layouts: readonly LayoutDetail[] }): void {
+  const seen = new Set(builtinEntries.map((entry) => entry.id));
+  const added: ViewEntry[] = [];
+  for (const detail of packages.layouts) {
+    const entry = layoutEntry(detail);
+    if (entry === null || seen.has(entry.id)) continue;
+    seen.add(entry.id);
+    added.push(entry);
+  }
+  lists = listsOf([...builtinEntries, ...added]);
+  entriesRevision.current += 1;
+}
+
+/** Every view, in the order of the arrow keys and the menu: those built
+ * in, then those of packages. */
 export function viewEntries(): readonly ViewEntry[] {
-  return entries;
+  return current().entries;
 }
 
 /** The view with id `id`, `null` if there is none; an alias is no id
  * here (`resolveViewId`). */
 export function viewEntry(id: ViewId): ViewEntry | null {
-  return byId.get(id) ?? null;
+  return current().byId.get(id) ?? null;
 }
 
 /** Whether `value` is the id of a view. */
 export function isViewId(value: string | null | undefined): value is ViewId {
-  return value !== null && value !== undefined && byId.has(value);
+  return value !== null && value !== undefined && current().byId.has(value);
 }
 
 /** The id of the view a link or preset names by its id or by an older
  * name; `null` if it names none. */
 export function resolveViewId(idOrAlias: string | null | undefined): ViewId | null {
   if (idOrAlias === null || idOrAlias === undefined) return null;
-  return (byId.get(idOrAlias) ?? byAlias.get(idOrAlias))?.id ?? null;
+  return (current().byId.get(idOrAlias) ?? byAlias.get(idOrAlias))?.id ?? null;
 }
 
 /** The views the arrow keys and swipes step through, in a circle. */
 export function rotationOf(): readonly ViewId[] {
-  return rotation;
+  return current().rotation;
 }
 
 /** The views a saved run can be replayed in on a display alone: those with
  * lanes. */
 export function replayEntries(): readonly ViewEntry[] {
-  return withLaneEntries;
+  return current().withLanes;
 }
 
 /** The view a preset without a known view shows, and the chooser offers
  * first: the first one, the TV big screen. */
 export function defaultView(): ViewEntry {
-  return entries[0];
+  return builtinEntries[0];
 }
 
 /** The chooser's groups in its order, each with its views in the order of
- * their tiles. */
-export function viewGroups(): readonly { id: ViewGroup; entries: readonly ViewEntry[] }[] {
+ * their tiles; the views built in only, for now. */
+export function viewGroups(): readonly {
+  id: (typeof viewGroupIds)[number];
+  entries: readonly ViewEntry[];
+}[] {
   return groups;
 }
 

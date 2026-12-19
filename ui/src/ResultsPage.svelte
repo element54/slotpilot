@@ -20,7 +20,7 @@
   import { loadPrintSettings, printTrackLogo, printoutLogo } from './lib/printLogo';
   import PrintHeader from './PrintHeader.svelte';
   import { roundLabel, slotOf } from './lib/series';
-  import type { Language, MessageKey, Params } from './lib/i18n';
+  import { labelText, type Language, type MessageKey, type Params } from './lib/i18n';
   import { laneNumber } from './lib/lanes';
   import { can } from './lib/permissions';
   import { pageUrl, type Editor } from './lib/menu';
@@ -465,7 +465,7 @@
         {/if}
         <select bind:value={replayView} aria-label={t('replay.design')}>
           {#each replayEntries() as entry (entry.id)}
-            <option value={entry.id}>{t(entry.names.title)}</option>
+            <option value={entry.id}>{labelText(entry.names.title, t, language)}</option>
           {/each}
         </select>
         <a class="button" href={replayViewUrl(replayView, open.id)} target="_blank">

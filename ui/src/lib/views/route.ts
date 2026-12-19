@@ -6,20 +6,31 @@
 // service holds the same settings as a JSON object and opens with
 // `/preset/<slug>`. Links and presets saved before the built-in views'
 // ids had `slotpilot-` name them by their older names (`/view/tv`), which
-// are still read and never written. `/design-sample` is the sample page of
-// the interface that previews show. Everything else is race control.
+// are still read and never written. A link or preset may name the layout
+// of a package, which the page knows only once it has loaded the views of
+// packages: until then its settings are pending (`ViewSettings.pending`),
+// with the id and the view's own settings kept as they came, and
+// `resolvePending` decides once the directory has them.
+// `/design-sample` is the sample page of the interface that previews show.
+// Everything else is race control.
 
 import { languages, type Language } from '../i18n';
 import { MAX_LANES } from '../profiles';
 import type { ColorScheme } from '../theme';
-import { isValidId } from '../appearance/validate';
+import { isReservedId, isValidId } from '../appearance/validate';
 import { defaultSay, formatSay, parseSay, sayFrom, type SayKind } from './say';
 import { defaultTones, formatTones, parseTones, tonesFrom, type ToneKind } from './signals';
 import { defaultSpeed, speedFrom, type SpeedMode } from './speed';
 import { replayLink, replayLinkQuery, type ReplayPosition } from '../replay';
 import { ghostFrom, type GhostMode } from './ghost';
 import { defaultView, resolveViewId, viewEntry, type ViewId } from './directory';
-import { linkOptions, optionsQuery, presetOptions, writtenOptions } from './options';
+import {
+  linkOptions,
+  optionsQuery,
+  presetOptions,
+  rawOptionsQuery,
+  writtenOptions,
+} from './options';
 
 /** Whether a view shows lanes, and so has lanes, speeds, sound, the start
  * lights and the winner screen to choose; the chaos button shows only the
@@ -83,8 +94,15 @@ export interface ViewSettings {
   ghost: GhostMode;
   /** The view's own settings as the link or preset gives them (`o.<key>`,
    * `options`), unchecked; kept when another view is shown, written only
-   * as far as the view shown describes them (lib/views/options.ts). */
+   * as far as the view shown describes them (lib/views/options.ts), or
+   * all as they came while pending. */
   options: Record<string, string>;
+  /** Whether `design` names a view the directory did not know when the
+   * link or preset was read, but a package may have: the id of a package
+   * (`isPackageViewId`). Until the page has the views of packages it
+   * shows none, and writes the id and `options` back as they came;
+   * `resolvePending` decides then. */
+  pending: boolean;
 }
 
 /** View settings while they are being chosen: the design may be missing. */
@@ -128,6 +146,13 @@ export function formatLanes(lanes: number[]): string {
 /** The view a link or preset names by its id or an older name, `null` if
  * the directory has none of that name. */
 const designOf = (value: string | null): ViewId | null => resolveViewId(value);
+
+/** Whether `value` may be the id of a view of a package, which the
+ * directory knows only once the page has loaded them: an id of a package
+ * (`isValidId`) that is not reserved for what is built in. */
+export function isPackageViewId(value: string | null): value is string {
+  return value !== null && isValidId(value) && !isReservedId(value);
+}
 const isLanguage = (value: string | null): value is Language =>
   (languages as readonly (string | null)[]).includes(value);
 const isScheme = (value: string | null): value is ColorScheme =>
@@ -164,6 +189,7 @@ function linkSettings(params: URLSearchParams): Omit<ViewSettings, 'design'> {
     rain: params.get('rain') !== 'off',
     ghost: ghostFrom(params.get('ghost')),
     options: linkOptions(params),
+    pending: false,
   };
 }
 
@@ -188,14 +214,18 @@ export function parseRoute(pathname: string, search: string): Route {
     return { page: 'design-sample', mode: isScheme(mode) ? mode : null };
   }
   if (first !== 'view' || more.length > 0) return { page: 'control' };
-  const design = designOf(second ?? null);
+  const known = designOf(second ?? null);
   const params = new URLSearchParams(search);
   const rest = linkSettings(params);
+  // An id no view has yet may be a package's, to be known once the page
+  // has their views; any other the chooser takes.
+  const pending = known === null && isPackageViewId(second ?? null);
+  const design = known ?? (pending ? second! : null);
   if (design === null) return { page: 'chooser', settings: { design: null, ...rest } };
   const replay = replayLink(params);
   return {
     page: 'view',
-    settings: { design, ...rest },
+    settings: { ...rest, design, pending },
     ...(replay === null ? {} : { replay }),
     ...(params.get('preview') === '1' ? { preview: true as const } : {}),
   };
@@ -280,7 +310,11 @@ export function viewUrl(
   if (!settings.slideshow) parts.push('slideshow=off');
   if (!settings.rain) parts.push('rain=off');
   if (settings.ghost !== 'off') parts.push(`ghost=${settings.ghost}`);
-  parts.push(...optionsQuery(ownSettings(settings.design), settings.options));
+  parts.push(
+    ...(settings.pending
+      ? rawOptionsQuery(settings.options)
+      : optionsQuery(ownSettings(settings.design), settings.options)),
+  );
   const path = viewPath(settings.design);
   return parts.length === 0 ? path : `${path}?${parts.join('&')}`;
 }
@@ -303,7 +337,9 @@ export function presetUrl(slug: string): string {
  * any to write, so that a preset of a view without them is stored as
  * before. */
 export function presetSettings(settings: ViewSettings): Record<string, unknown> {
-  const options = writtenOptions(ownSettings(settings.design), settings.options);
+  const options = settings.pending
+    ? { ...settings.options }
+    : writtenOptions(ownSettings(settings.design), settings.options);
   return {
     design: settings.design,
     lanes: settings.lanes,
@@ -326,7 +362,8 @@ export function presetSettings(settings: ViewSettings): Record<string, unknown> 
 }
 
 /** The view settings of a stored preset: missing or unknown values get their
- * defaults (the first view for an unknown one), unknown fields are ignored.
+ * defaults (the first view for an unknown one, but one that may be a
+ * package's stays, pending), unknown fields are ignored.
  * A preset saved before the built-in views' ids had `slotpilot-` names its
  * view by an older name (`tv`), read as the view's id. A preset saved
  * before themes held its colour scheme in `theme` (`light` or `dark`);
@@ -339,7 +376,8 @@ export function viewFromPreset(stored: unknown): ViewSettings {
     unknown
   >;
   const text = (key: string) => (typeof value[key] === 'string' ? (value[key] as string) : null);
-  const design = designOf(text('design'));
+  const known = designOf(text('design'));
+  const pending = known === null && isPackageViewId(text('design'));
   const mode = text('mode');
   const theme = text('theme');
   const oldScheme = !isScheme(mode) && isScheme(theme);
@@ -354,7 +392,7 @@ export function viewFromPreset(stored: unknown): ViewSettings {
       ].sort((a, b) => a - b)
     : null;
   return {
-    design: design ?? defaultView().id,
+    design: known ?? (pending ? text('design')! : defaultView().id),
     lanes,
     mode: isScheme(mode) ? mode : oldScheme ? theme : null,
     theme: oldScheme ? null : themeId(theme),
@@ -372,5 +410,39 @@ export function viewFromPreset(stored: unknown): ViewSettings {
     ghost: ghostFrom(value.ghost),
     // A preset saved before views had own settings has no `options`.
     options: presetOptions(value.options),
+    pending,
   };
+}
+
+/** What becomes of pending settings once the directory has the views of
+ * packages: the view they name, if it is known now; else, as for any view
+ * not known, the first view for a preset (`unknown: 'first'`) and `null`
+ * for a link (`'chooser'`: the chooser opens). A layout that is off is not
+ * known. The view's own settings stay as they came. Settings not pending
+ * come back as they are. */
+export function resolvePending(settings: ViewSettings, unknown: 'first'): ViewSettings;
+export function resolvePending(settings: ViewSettings, unknown: 'chooser'): ViewSettings | null;
+export function resolvePending(
+  settings: ViewSettings,
+  unknown: 'first' | 'chooser',
+): ViewSettings | null;
+export function resolvePending(
+  settings: ViewSettings,
+  unknown: 'first' | 'chooser',
+): ViewSettings | null {
+  if (!settings.pending) return settings;
+  const design = resolveViewId(settings.design);
+  if (design !== null) return { ...settings, design, pending: false };
+  return unknown === 'first' ? { ...settings, design: defaultView().id, pending: false } : null;
+}
+
+/** The page a link opens once the directory has the views of packages:
+ * for a view it named pending, that view if known now, else the chooser
+ * with the rest of the link, as for any view not known. Every other route
+ * as it is. */
+export function resolveRoute(route: Route): Route {
+  if (route.page !== 'view' || !route.settings.pending) return route;
+  const settings = resolvePending(route.settings, 'chooser');
+  if (settings !== null) return { ...route, settings };
+  return { page: 'chooser', settings: { ...route.settings, design: null, pending: false } };
 }

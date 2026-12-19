@@ -15,6 +15,9 @@
   // standard, a built-in or an own one; one that is missing or has a
   // problem is kept, with a warning. Links and QR codes carry the address displays
   // reach the service at where the page's own would not do (`linkBase`).
+  // A preset loaded that names a view of a package the page does not have
+  // yet keeps its view and own settings as they are (pending), says that it
+  // waits, and shows that view, or else the first, once they are there.
   import DescribedForm from '../DescribedForm.svelte';
   import HelpTip from '../HelpTip.svelte';
   import { confirmDelete } from '../lib/confirm';
@@ -49,7 +52,7 @@
     type Voice,
   } from '../lib/api';
   import { browserSynth, speechHint } from '../lib/speech';
-  import { languages, type Language, type Translate } from '../lib/i18n';
+  import { labelText, languages, type Language, type Translate } from '../lib/i18n';
   import { laneLabel } from '../lib/lanes';
   import type { Lane, SpeechOutput } from '../lib/protocol';
   import type { ColorScheme } from '../lib/theme';
@@ -57,6 +60,7 @@
     MAX_LANES,
     presetUrl,
     presetSettings,
+    resolvePending,
     showsTrackLogo,
     toggleLane,
     viewFromPreset,
@@ -66,6 +70,7 @@
   } from '../lib/views/route';
   import type { SayKind } from '../lib/views/say';
   import { defaultView, viewEntry, type ViewId } from '../lib/views/directory';
+  import { viewPackages } from '../lib/views/packages.svelte';
   import { formOptions, hasOwnSettings, viewOptions } from '../lib/views/options';
   import type { FormValues } from '../lib/form/described';
   import { defaultGhostSource, ghostModes, type GhostSource } from '../lib/views/ghost';
@@ -105,8 +110,11 @@
   // later changes of it.
   const start = untrack(() => $state.snapshot(initial));
   let lanes = $state<number[] | null>(start.lanes);
-  // The directory holds only the views built in.
   let design = $state<ViewId>(start.design ?? defaultView().id);
+  /** Whether `design` names a view of a package not known yet: it and the
+   * own settings are kept as they are until the views of packages are
+   * there. */
+  let pending = $state(start.pending);
   let mode = $state<ColorScheme | null>(start.mode);
   let theme = $state<string | null>(start.theme);
   let language = $state<Language | null>(start.language);
@@ -137,6 +145,7 @@
   function chooseDesign(next: ViewId) {
     options = formOptions(entry.settings, optionForm, options);
     design = next;
+    pending = false;
     optionForm = viewOptions(entry.settings, options);
   }
 
@@ -158,6 +167,7 @@
     rain,
     ghost: ghostOn ? ghostSource : 'off',
     options: formOptions(entry.settings, optionForm, options),
+    pending,
   });
   const sectionLabels = {
     design: 'view.design',
@@ -269,9 +279,11 @@
   }
 
   function loadPreset(preset: Preset) {
-    const loaded = viewFromPreset(preset.settings);
+    const read = viewFromPreset(preset.settings);
+    const loaded = viewPackages.loaded ? resolvePending(read, 'first') : read;
     lanes = loaded.lanes;
     design = loaded.design;
+    pending = loaded.pending;
     mode = loaded.mode;
     theme = loaded.theme;
     language = loaded.language;
@@ -293,6 +305,17 @@
     presetError = null;
     presetSaved = null;
   }
+
+  // A view pending is decided once the views of packages are there: its
+  // own, if known, else the first view; its own settings stay.
+  $effect(() => {
+    if (!pending || !viewPackages.loaded) return;
+    untrack(() => {
+      design = resolvePending($state.snapshot(settings), 'first').design;
+      pending = false;
+      optionForm = viewOptions(entry.settings, options);
+    });
+  });
 
   /** Loads `preset` into the setup tab, to change and save it again. */
   function editPreset(preset: Preset) {
@@ -417,9 +440,13 @@
               <div class="sections">
                 <DesignTiles
                   {t}
+                  language={uiLanguage}
                   legend={legendOf('design')}
                   bind:design={() => design, chooseDesign}
                 />
+                {#if pending}
+                  <p class="hint" role="status">{t('view_packages.waiting')}</p>
+                {/if}
                 {#if entry.hint !== null}
                   <p class="hint">{t(entry.hint)}</p>
                 {/if}
@@ -600,7 +627,7 @@
               </div>
               <ChooserActions
                 {t}
-                title={t(entry.names.title)}
+                title={labelText(entry.names.title, t, uiLanguage)}
                 {summary}
                 {address}
                 {link}

@@ -4,16 +4,19 @@
   // group already says) and a short note, as its entry names them. The
   // tiles are one group of radio buttons, so the arrow keys move the
   // choice; the chosen tile has the accent's border.
-  import type { Translate } from '../lib/i18n';
+  import { labelText, type Language, type Translate } from '../lib/i18n';
   import { viewGroups, type ViewId } from '../lib/views/directory';
   import DesignPreview from './DesignPreview.svelte';
 
   let {
     t,
+    language,
     legend,
     design = $bindable(),
   }: {
     t: Translate;
+    /** The language of the page. */
+    language: Language;
     /** The section's heading. */
     legend: string;
     design: ViewId;
@@ -38,8 +41,8 @@
               bind:group={design}
             />
             <DesignPreview view={entry.id} />
-            <span class="name">{t(entry.names.tile)}</span>
-            <span class="note">{t(entry.names.note)}</span>
+            <span class="name">{labelText(entry.names.tile, t, language)}</span>
+            <span class="note">{labelText(entry.names.note, t, language)}</span>
           </label>
         {/each}
       </div>

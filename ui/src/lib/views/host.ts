@@ -55,7 +55,8 @@ export interface ScreenInput {
  * then the view. The commands lie over the view and over the message about
  * the lanes, for views that have them in the frame's overlay (`controls`:
  * `overlay`, or `phone` beside the phone's own buttons); the result
- * screens and the slide show have them in their footer. */
+ * screens and the slide show have them in their footer, and a layout with
+ * a block of commands (`block`) has them in that block, never over it. */
 export function shownScreen(input: ScreenInput): { screen: FrameScreen; overlay: boolean } {
   const screen = screenOf(input);
   const controls = input.entry.controls;

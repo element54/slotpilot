@@ -1,16 +1,33 @@
 import de from './i18n/de';
 import en from './i18n/en';
 import type { Message } from './i18n/message';
-import type { Text } from './form/described';
 
 export const languages = ['de', 'en'] as const;
 export type Language = (typeof languages)[number];
 export type MessageKey = keyof typeof de;
 export type Params = Record<string, string | number>;
 
+/** A text for people: one for every language, or one per language code
+ * (`{de, en, …}`), shown in the UI's language, else in English, else in
+ * any. */
+export type Text = string | { [language: string]: string };
+
+/** The text in `language`, else in English, else in any language. */
+export function textIn(text: Text | undefined, language: string): string {
+  if (text === undefined) return '';
+  if (typeof text === 'string') return text;
+  return text[language] ?? text.en ?? Object.values(text)[0] ?? '';
+}
+
 /** A name in the UI: a text of SlotPilot by its key, or a text of its own
  * (a package's), one for every language or one per language. */
 export type Label = { key: MessageKey } | { text: Text };
+
+/** `label` in `language`: the text of its key as `t` gives it, or its own
+ * text in that language (`textIn`). */
+export function labelText(label: Label, t: Translate, language: string): string {
+  return 'key' in label ? t(label.key) : textIn(label.text, language);
+}
 
 /** Gives the text for a key in the language chosen, as `translate` does. */
 export type Translate = (key: MessageKey, params?: Params) => string;

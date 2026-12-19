@@ -3681,6 +3681,8 @@ const de = {
   'slideshow.signup': 'Jetzt anmelden',
   'slideshow.signup_lead': 'Mit dem Handy scannen und selbst als Fahrer anmelden.',
   'slideshow_settings.kind.signup': 'QR-Codes der Anmeldung (nur solange sie offen ist)',
+  'view_packages.layout_note': 'Eigenes Layout aus Bausteinen',
+  'view_packages.waiting': 'Warte auf die Ansichten der Pakete …',
 } as const satisfies Record<string, Message>;
 
 export default de;

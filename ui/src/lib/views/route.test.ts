@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   canonicalViewAddress,
   chooserDraft,
@@ -7,6 +7,8 @@ import {
   parseRoute,
   presetUrl,
   presetSettings,
+  resolvePending,
+  resolveRoute,
   showsTrackLogo,
   toggleLane,
   viewFromPreset,
@@ -15,7 +17,9 @@ import {
   replayViewUrl,
   type ViewSettings,
 } from './route';
-import { defaultView, replayEntries, viewEntries } from './directory';
+import { defaultView, registerPackageEntries, replayEntries, viewEntries } from './directory';
+import { starterLayout } from '../blockLayouts/format';
+import type { LayoutDetail } from '../api';
 
 /** The ids of the views of the directory, in its order. */
 const viewIds = viewEntries().map((entry) => entry.id);
@@ -38,6 +42,7 @@ const quiet = {
   rain: true,
   ghost: 'off' as const,
   options: {},
+  pending: false,
 };
 
 describe('parseLanes', () => {
@@ -88,7 +93,8 @@ describe('parseRoute', () => {
       page: 'chooser',
       settings: { design: null, lanes: [1] },
     });
-    expect(parseRoute('/view/nonsense', '')).toMatchObject({ page: 'chooser' });
+    expect(parseRoute('/view/Non Sense', '')).toMatchObject({ page: 'chooser' });
+    expect(resolveRoute(parseRoute('/view/nonsense', ''))).toMatchObject({ page: 'chooser' });
   });
 
   it('opens a preset by its slug', () => {
@@ -183,7 +189,7 @@ describe('parseRoute', () => {
 
   it('is no place for the analysis: an old analysis link opens the chooser', () => {
     for (const search of ['', '?result=12']) {
-      const route = parseRoute('/view/analysis', search);
+      const route = resolveRoute(parseRoute('/view/analysis', search));
       expect(route.page).toBe('chooser');
       expect(route.page === 'chooser' && route.settings.design).toBeNull();
     }
@@ -191,7 +197,9 @@ describe('parseRoute', () => {
 
   it('offers the analysis neither in the chooser nor in presets', () => {
     expect(viewIds).not.toContain('analysis');
-    expect(viewFromPreset({ design: 'analysis' }).design).toBe(defaultView().id);
+    expect(resolvePending(viewFromPreset({ design: 'analysis' }), 'first').design).toBe(
+      defaultView().id,
+    );
   });
 
   it("reads the sound and announced events; the voice is the service's", () => {
@@ -217,6 +225,7 @@ describe('parseRoute', () => {
         rain: true,
         ghost: 'off' as const,
         options: {},
+        pending: false,
       },
     });
   });
@@ -347,7 +356,7 @@ describe('parseRoute', () => {
       page: 'chooser',
       settings: { design: null, lanes: null, mode: null, theme: null, language: null, ...quiet },
     });
-    expect(parseRoute('/view/gauges', '?lanes=2&lang=en')).toEqual({
+    expect(resolveRoute(parseRoute('/view/gauges', '?lanes=2&lang=en'))).toEqual({
       page: 'chooser',
       settings: { design: null, lanes: [1], mode: null, theme: null, language: 'en', ...quiet },
     });
@@ -453,6 +462,7 @@ describe('viewUrl', () => {
       rain: false,
       ghost: 'record',
       options: {},
+      pending: false,
     };
     const url = new URL(viewUrl(settings), 'http://track');
     expect(parseRoute(url.pathname, url.search)).toEqual({ page: 'view', settings });
@@ -533,6 +543,7 @@ describe('viewUrl', () => {
       rain: true,
       ghost: 'off' as const,
       options: {},
+      pending: false,
     };
     expect(viewUrl(sound)).toBe('/view/slotpilot-tv?sound=on');
     expect(viewUrl({ ...sound, say: [] })).toBe('/view/slotpilot-tv?sound=on&say=');
@@ -578,6 +589,7 @@ describe('presets', () => {
     rain: false,
     ghost: 'run',
     options: {},
+    pending: false,
   };
 
   it('links to a preset by its slug', () => {
@@ -601,7 +613,7 @@ describe('presets', () => {
     });
     expect(
       viewFromPreset({
-        design: 'gauges',
+        design: 'Gauges!',
         lanes: [3, 'x', 16, -1, 3, 1.5, 0],
         mode: 'pink',
         theme: 'Pink!',
@@ -638,6 +650,7 @@ describe('presets', () => {
       rain: true,
       ghost: 'off' as const,
       options: {},
+      pending: false,
     });
     expect(viewFromPreset(null).design).toBe('slotpilot-tv');
   });
@@ -721,6 +734,7 @@ describe('views without own settings', () => {
     rain: false,
     ghost: 'run',
     options: { title: 'Final', laps: '3' },
+    pending: false,
   });
 
   it('have the links they had before, by their ids', () => {
@@ -894,9 +908,12 @@ describe('the older names of the views', () => {
   });
 
   it('give a preset of an unknown view the first view', () => {
-    for (const design of ['gauges', '%74v', 'TV', 'slotpilot-neon', 7]) {
-      expect(viewFromPreset({ design }).design).toBe('slotpilot-tv');
+    for (const design of ['%74v', 'TV', 'slotpilot-neon', 7]) {
+      expect(viewFromPreset({ design })).toMatchObject({ design: 'slotpilot-tv', pending: false });
     }
+    expect(resolvePending(viewFromPreset({ design: 'gauges' }), 'first').design).toBe(
+      'slotpilot-tv',
+    );
   });
 
   it('are never written: links, replays and presets read back as they were', () => {
@@ -924,5 +941,118 @@ describe('the older names of the views', () => {
       }
       expect(aliases).not.toContain(presetSettings(settings).design);
     }
+  });
+});
+
+describe('views of packages, named before the page has them', () => {
+  /** Puts the layouts `ids` into the directory, as the views of packages. */
+  const loaded = (...ids: string[]) =>
+    registerPackageEntries({
+      layouts: ids.map(
+        (id) =>
+          ({
+            id,
+            name: id,
+            version: '1.0.0',
+            enabled: true,
+            layout: starterLayout(),
+            files: {},
+          }) as LayoutDetail,
+      ),
+    });
+  afterEach(() => loaded());
+
+  const query = '?lanes=2&mode=dark&o.size=big&o.shown=on&o.empty=';
+  const raw = { size: 'big', shown: 'on', empty: '' };
+
+  it('keeps the id and the own settings of a link as they came, pending', () => {
+    expect(parseRoute('/view/club-tv', query)).toEqual({
+      page: 'view',
+      settings: {
+        design: 'club-tv',
+        lanes: [1],
+        mode: 'dark',
+        theme: null,
+        language: null,
+        ...quiet,
+        options: raw,
+        pending: true,
+      },
+    });
+    expect(parseRoute('/view/9-board', '?replay=4&preview=1')).toMatchObject({
+      page: 'view',
+      replay: 4,
+      preview: true,
+      settings: { design: '9-board', pending: true },
+    });
+  });
+
+  it('opens the chooser at once for a name no package can have', () => {
+    for (const path of ['/view/Club', '/view/slotpilot-neon', '/view/new', '/view/-x']) {
+      expect(parseRoute(path, '').page).toBe('chooser');
+    }
+  });
+
+  it('writes a pending link and preset back as they came, and reads them again', () => {
+    const route = parseRoute('/view/club-tv', query);
+    const settings = route.page === 'view' ? route.settings : null;
+    const url = new URL(viewUrl(settings!), 'http://track');
+    expect(url.pathname).toBe('/view/club-tv');
+    expect(parseRoute(url.pathname, url.search)).toEqual(route);
+    const stored = JSON.parse(JSON.stringify(presetSettings(settings!)));
+    expect(stored).toMatchObject({ design: 'club-tv', options: raw });
+    expect(viewFromPreset(stored)).toEqual(settings);
+  });
+
+  it('opens the layout once the page has it, with the own settings of the link', () => {
+    const route = parseRoute('/view/club-tv', query);
+    loaded('club-tv');
+    expect(resolveRoute(route)).toEqual({
+      page: 'view',
+      settings: { ...(route.page === 'view' ? route.settings : {}), pending: false },
+    });
+    // Known from the start, it is not pending at all.
+    expect(parseRoute('/view/club-tv', query)).toMatchObject({
+      settings: { design: 'club-tv', pending: false },
+    });
+  });
+
+  it('opens the chooser with the rest of the link for a layout no package has', () => {
+    const route = parseRoute('/view/club-tv', '?lanes=2&lang=en');
+    loaded('board');
+    expect(resolveRoute(route)).toEqual(parseRoute('/view', '?lanes=2&lang=en'));
+    expect(
+      resolvePending(route.page === 'view' ? route.settings : viewFromPreset({}), 'chooser'),
+    ).toBeNull();
+  });
+
+  it('shows the layout of a preset once the page has it, else the first view', () => {
+    const pending = viewFromPreset({ design: 'club-tv', mode: 'dark', options: { size: 'big' } });
+    expect(pending).toMatchObject({ design: 'club-tv', pending: true, options: { size: 'big' } });
+    loaded('club-tv');
+    expect(resolvePending(pending, 'first')).toEqual({ ...pending, pending: false });
+    loaded();
+    expect(resolvePending(pending, 'first')).toEqual({
+      ...pending,
+      design: 'slotpilot-tv',
+      pending: false,
+    });
+  });
+
+  it('takes a layout switched off as one no package has', () => {
+    const route = parseRoute('/view/club-tv', '');
+    loaded('club-tv');
+    // Switched off, the views of packages come without it.
+    loaded();
+    expect(resolveRoute(route).page).toBe('chooser');
+  });
+
+  it('leaves settings and routes that are not pending as they are', () => {
+    const route = parseRoute('/view/slotpilot-tv', '?lanes=2');
+    expect(resolveRoute(route)).toBe(route);
+    const settings = viewFromPreset({ design: 'tower' });
+    expect(resolvePending(settings, 'first')).toBe(settings);
+    const chooser = parseRoute('/view', '');
+    expect(resolveRoute(chooser)).toBe(chooser);
   });
 });

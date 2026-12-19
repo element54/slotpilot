@@ -60,11 +60,14 @@ describe('areaOf', () => {
     expect(area('/view/tv')).toBe('display');
     expect(area('/view/tv?mode=dark&lanes=1,2')).toBe('display');
     expect(area('/preset/x')).toBe('display');
+    // One that may be a package's, until the page has the views of packages.
+    expect(area('/view/club-tv')).toBe('display');
   });
 
   it('puts every other page in the interface', () => {
     expect(area('/view')).toBe('interface');
-    expect(area('/view/unknown')).toBe('interface');
+    expect(area('/view/Unknown')).toBe('interface');
+    expect(area('/view/slotpilot-neon')).toBe('interface');
     expect(area('/signup')).toBe('interface');
     expect(area('/design-sample')).toBe('interface');
     expect(area('/design-sample?mode=dark')).toBe('interface');

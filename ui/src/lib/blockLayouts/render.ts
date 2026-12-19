@@ -22,6 +22,8 @@ export const PHONE_WIDTH = 600;
 
 /** The block whose layout may show the ghost. */
 const GHOST_BLOCK = 'ghost';
+/** The type of the block that shows the start lights. */
+const START_LIGHTS_BLOCK = 'start-lights';
 
 /** The variant `layout` shows on a screen of `area`, by its shape: `wide`
  * when it is at least as wide as high, otherwise `phone` under
@@ -76,19 +78,25 @@ export function cellStyle(block: PlacedBlock): string {
  * control's commands are in a block of the layout, not over it. */
 export type LayoutCapabilities = Omit<
   ViewEntry,
-  'id' | 'aliases' | 'kind' | 'names' | 'group' | 'icon' | 'settings' | 'layout' | 'controls'
-> & { controls: ViewEntry['controls'] | 'block' };
+  'id' | 'aliases' | 'kind' | 'names' | 'group' | 'icon' | 'settings' | 'layout' | 'layoutPackage'
+>;
 
 /** What `layout` can do: what the TV big screen can, but with race
  * control's commands in a block of its own (`controls: 'block'`, no
- * overlay) when a variant has a block that gives commands, and the ghost
- * when a variant has the ghost's block. `entryOf` finds a block's entry
+ * overlay) when a variant has a block that gives commands, the ghost
+ * when a variant has the ghost's block, and the start lights in a block
+ * of its own (`startLights: 'block'`, not the frame's over it) when every
+ * variant has the block of the start lights. `entryOf` finds a block's entry
  * (`blockEntry`); a type there is none of counts as no block. */
 export function layoutCapabilities(
   layout: LayoutFile,
   entryOf: (type: string) => BlockEntry | null = blockEntry,
 ): LayoutCapabilities {
-  const blocks = presentVariants(layout).flatMap(({ variant }) => variant.blocks);
+  const variants = presentVariants(layout);
+  const blocks = variants.flatMap(({ variant }) => variant.blocks);
+  const ownLights = variants.every(({ variant }) =>
+    variant.blocks.some((block) => block.block === START_LIGHTS_BLOCK),
+  );
   const commands = blocks.some((block) => (entryOf(block.block)?.commands ?? 'none') !== 'none');
   return {
     shape: 'wide',
@@ -104,6 +112,7 @@ export function layoutCapabilities(
     laneChoice: 'link',
     controls: commands ? 'block' : 'overlay',
     arming: false,
+    startLights: ownLights ? 'block' : 'frame',
     hint: null,
   };
 }

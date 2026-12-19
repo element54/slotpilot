@@ -255,6 +255,7 @@
           <ThemesTab
             {api}
             {t}
+            {language}
             {themes}
             {appearance}
             loading={!lists.loaded && lists.error === null}

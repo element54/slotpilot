@@ -7,10 +7,12 @@
 // the frame. A view made of blocks is its layout from the directory, drawn
 // by LayoutView.svelte with the interface the view is given. The phone, the
 // chaos button and the bracket get their commands from what only built-in
-// views are given (`BuiltinViewApi.commands`). See
-// docs/development/views.md, "Mounting".
+// views are given (`BuiltinViewApi.commands`). The layout of a package is
+// drawn by LayoutView.svelte too, as a grid (`viewModule`). See
+// docs/development/views.md, "Mounting" and "Entries of packages".
 
 import { builtinLayout } from '../lib/blockLayouts/builtin';
+import type { ViewEntry } from '../lib/views/directory';
 import { builtinViewId, type BuiltinViewName } from '../lib/views/viewIds';
 import type { ViewHandle, ViewId } from '../lib/views/viewApi';
 import type { BuiltinViewApi } from '../lib/views/viewContext.svelte';
@@ -132,4 +134,28 @@ const modules = builtinModules();
 /** The module of built-in view `id`; `null` for none. */
 export function builtinView(id: ViewId): BuiltinViewModule | null {
   return modules.get(id) ?? null;
+}
+
+/** The modules of the layouts of packages, one per entry: the same entry
+ * gives the same module, so the view stays mounted; a new revision of the
+ * views of packages gives new entries, and so mounts the view anew. */
+const packageModules = new WeakMap<ViewEntry, BuiltinViewModule>();
+
+/** The module of the view of `entry`: the one built in, or for a layout of
+ * a package its layout drawn by `LayoutView`; `null` for none. `svelte`
+ * mounts it. */
+export function viewModule(entry: ViewEntry, svelte?: SvelteMounting): BuiltinViewModule | null {
+  if (entry.kind === 'builtin') return builtinView(entry.id);
+  const shown = entry.layoutPackage;
+  if (shown === null) return null;
+  let module = packageModules.get(entry);
+  if (module === undefined) {
+    module = svelteView(
+      LayoutView,
+      (view) => getters({ layout: () => shown.layout, view: () => view }),
+      svelte,
+    );
+    if (svelte === undefined) packageModules.set(entry, module);
+  }
+  return module;
 }

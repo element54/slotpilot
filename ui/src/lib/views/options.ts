@@ -150,6 +150,14 @@ export function optionsQuery(description: FormDescription, raw: RawOptions): str
   );
 }
 
+/** The parameters of a link for own settings kept as they came (`raw`),
+ * as for a view not known yet: each key with its text, encoded. */
+export function rawOptionsQuery(raw: RawOptions): string[] {
+  return Object.entries(raw).map(
+    ([key, value]) => `${OPTION_PREFIX}${key}=${encodeURIComponent(value)}`,
+  );
+}
+
 /** The own settings a preset stores (its field `options`): texts, and
  * numbers as texts, of keys of the right form; none for anything else. */
 export function presetOptions(stored: unknown): Record<string, string> {

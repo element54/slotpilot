@@ -5,7 +5,9 @@ import type { Role } from '../lib/api';
 import type { Announcement, ClientMessage, Snapshot } from '../lib/protocol';
 import { builtinLayout } from '../lib/blockLayouts/builtin';
 import { BlockContext } from '../lib/views/blockContext.svelte';
-import { viewEntry } from '../lib/views/directory';
+import { registerPackageEntries, viewEntry } from '../lib/views/directory';
+import { starterLayout } from '../lib/blockLayouts/format';
+import type { LayoutDetail } from '../lib/api';
 import { heardEvents } from '../lib/views/announce';
 import type { LogEntry } from '../lib/views/events';
 import type { GhostSetup } from '../lib/views/ghost';
@@ -13,7 +15,7 @@ import { heardLog } from '../lib/views/host';
 import type { ViewArea } from '../lib/views/viewApi';
 import { ViewContext, type RaceControl, type ViewSources } from '../lib/views/viewContext.svelte';
 import { builtinViewId, builtinViewNames, type BuiltinViewName } from '../lib/views/viewIds';
-import { builtinModules, builtinView } from './builtinViews';
+import { builtinModules, builtinView, viewModule } from './builtinViews';
 import { getters, svelteView, type SvelteMounting } from './mounting';
 import BracketScreen from './BracketScreen.svelte';
 import ChaosView from './ChaosView.svelte';
@@ -239,6 +241,34 @@ describe('the built-in views', () => {
     expect(props.layout).toBe(builtinLayout('tv'));
     expect(props.layout).toBe(viewEntry(builtinViewId('tv'))!.layout);
     expect(props.view).toBe(view);
+  });
+
+  it('draws the layout of a package as its entry has it, with the interface it is given', () => {
+    const detail = {
+      id: 'club-tv',
+      name: 'Club TV',
+      version: '1.0.0',
+      enabled: true,
+      layout: starterLayout(),
+      files: {},
+    } as LayoutDetail;
+    registerPackageEntries({ layouts: [detail] });
+    try {
+      const entry = viewEntry('club-tv')!;
+      const { svelte, mounted } = fakeSvelte();
+      const view = contextOf(frame());
+      viewModule(entry, svelte)!.mount(target, view);
+      const [{ component, props }] = mounted;
+      expect(component).toBe(LayoutView);
+      expect(props.layout).toEqual(starterLayout());
+      expect(props.layout).toBe(entry.layoutPackage!.layout);
+      expect(props.view).toBe(view);
+      expect(viewModule(viewEntry(builtinViewId('tower'))!)).toBe(
+        builtinView(builtinViewId('tower')),
+      );
+    } finally {
+      registerPackageEntries({ layouts: [] });
+    }
   });
 
   it("shows in the log of the TV big screen's foot and the tower the race events the frame heard", () => {

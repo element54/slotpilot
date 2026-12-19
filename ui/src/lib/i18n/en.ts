@@ -3623,6 +3623,8 @@ const en: Record<keyof typeof de, Message> = {
   'slideshow.signup': 'Sign up now',
   'slideshow.signup_lead': 'Scan with your phone and sign yourself up as a driver.',
   'slideshow_settings.kind.signup': 'QR codes of the sign-up (only while it is open)',
+  'view_packages.layout_note': 'A layout of your own, made of blocks',
+  'view_packages.waiting': 'Waiting for the views of packages…',
 };
 
 export default en;

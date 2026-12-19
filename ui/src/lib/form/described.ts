@@ -20,13 +20,19 @@ import {
 } from '../designValues';
 import type { ImageChange } from '../imageChange';
 import { formatNumber } from '../format';
-import { languages, translate, type MessageKey, type Params, type Translate } from '../i18n';
+import {
+  languages,
+  textIn,
+  translate,
+  type MessageKey,
+  type Params,
+  type Text,
+  type Translate,
+} from '../i18n';
 import { photoKind } from '../photo';
 
-/** A text for people: one for every language, or one per language code
- * (`{de, en, …}`), shown in the UI's language, else in English, else in
- * any. */
-export type Text = string | { [language: string]: string };
+/** A text for people (`i18n.ts`), as descriptions hold their labels. */
+export type { Text };
 
 interface FieldCommon {
   /** Where the value goes in the values and in the result. */
@@ -179,11 +185,7 @@ export const THEME_FONT_BYTES = 5 * 1024 * 1024;
 export const THEME_IMAGE_BYTES = 10 * 1024 * 1024;
 
 /** The text in `language`, else in English, else in any language. */
-export function textIn(text: Text | undefined, language: string): string {
-  if (text === undefined) return '';
-  if (typeof text === 'string') return text;
-  return text[language] ?? text.en ?? Object.values(text)[0] ?? '';
-}
+export { textIn };
 
 /** A text of the UI in every language it has, for a description. */
 export function textInEveryLanguage(key: MessageKey, params?: Params): Text {

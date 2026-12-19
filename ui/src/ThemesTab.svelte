@@ -33,7 +33,7 @@
     themeName,
     unappliedAreas,
   } from './lib/extensions';
-  import type { MessageKey, Params } from './lib/i18n';
+  import { labelText, type Language, type MessageKey, type Params } from './lib/i18n';
   import type { Editor } from './lib/menu';
   import { sampleScenes, type PreviewTarget } from './lib/preview';
   import type { Column } from './lib/table';
@@ -48,6 +48,8 @@
   interface Props {
     api: Api;
     t: (key: MessageKey, params?: Params) => string;
+    /** The language of the page. */
+    language: Language;
     /** The themes as listed: the standard, built-in ones, own ones. */
     themes: ThemeSummary[];
     /** The look as it applies, with the choice stored; `null` until loaded. */
@@ -71,6 +73,7 @@
   let {
     api,
     t,
+    language,
     themes,
     appearance,
     loading,
@@ -248,7 +251,7 @@
               <span>{t('preview.design')}</span>
               <select bind:value={view}>
                 {#each replayEntries() as each (each.id)}
-                  <option value={each.id}>{t(each.names.title)}</option>
+                  <option value={each.id}>{labelText(each.names.title, t, language)}</option>
                 {/each}
               </select>
             </label>

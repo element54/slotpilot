@@ -6,7 +6,7 @@
   // instead.
   import { untrack } from 'svelte';
   import type { Me, Role } from './lib/api';
-  import { languages, type Language, type MessageKey, type Params } from './lib/i18n';
+  import { labelText, languages, type Language, type MessageKey, type Params } from './lib/i18n';
   import {
     entriesOf,
     foldOpen,
@@ -176,7 +176,7 @@
       onclick={(event) => inPlace(event, viewHandler(view))}
     >
       <Icon />
-      {t(shown.names.title)}
+      {labelText(shown.names.title, t, language)}
     </a>
   {/if}
 {/snippet}

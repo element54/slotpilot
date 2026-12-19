@@ -31,9 +31,10 @@ export function showPageIn(language: Language, scheme: ColorScheme): void {
 }
 
 /** The area of the page `route` opens, by its kind, not by its address: a
- * race view and a preset are the display; the chooser (`/view`, also with
- * a design it does not know), the sample page of the interface
- * (`/design-sample`) and every other page are the interface. */
+ * race view and a preset are the display, also a view that may be a
+ * package's until the page has the views of packages; the chooser
+ * (`/view`, also with a view no package can have), the sample page of the
+ * interface (`/design-sample`) and every other page are the interface. */
 export function areaOf(route: Route): Area {
   return route.page === 'view' || route.page === 'preset' ? 'display' : 'interface';
 }

@@ -42,7 +42,6 @@ import { reasonOnlyText } from './extensions';
 import {
   allFields,
   defaultValues,
-  textIn,
   type DescribedField,
   type DescribedGroup,
   type FormValues,
@@ -59,7 +58,7 @@ import {
   type Point,
   type Room,
 } from './frameGeometry';
-import type { Label, Language, MessageKey, Translate } from './i18n';
+import { labelText, type Language, type MessageKey, type Translate } from './i18n';
 import {
   blockEntries,
   blockEntry,
@@ -362,10 +361,6 @@ export function paletteGroups(
   });
 }
 
-/** `label` in the UI language. */
-const labelIn = (label: Label, t: Translate, language: Language) =>
-  'key' in label ? t(label.key) : textIn(label.text, language);
-
 /** A block's short name: its title, or for a block there is none of
  * `view.block_missing` with its type. */
 export function blockTitle(
@@ -377,7 +372,7 @@ export function blockTitle(
   const entry = entryOf(block.block);
   return entry === null
     ? t('view.block_missing', { type: block.block })
-    : labelIn(entry.names.title, t, language);
+    : labelText(entry.names.title, t, language);
 }
 
 /** A block's accessible name: its title, its first column and row
