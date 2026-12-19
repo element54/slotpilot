@@ -427,7 +427,7 @@ describe('the race views', () => {
       'SportView',
       'PhoneView',
       'blocks/CockpitCards',
-      'ColumnsView',
+      'blocks/CockpitColumns',
       'ChronoView',
       'blocks/TowerList',
     ]) {

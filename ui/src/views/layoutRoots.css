@@ -36,6 +36,22 @@
   color: var(--fg);
 }
 
+/* The driver cockpit in columns: the whole window as a column of its
+   lanes' columns (which take the room left) and the bar of the track
+   power below them. */
+.columns-view {
+  box-sizing: border-box;
+  width: 100vw;
+  height: 100vh;
+  padding: min(1.5vw, 2vh);
+  display: flex;
+  flex-direction: column;
+  gap: min(1.5vw, 2vh);
+  font-family: var(--font-view);
+  background: var(--page-bg);
+  color: var(--fg);
+}
+
 /* The timing tower: the whole window as a row of its board (which takes
    the room left) and the column beside it. */
 .tower {

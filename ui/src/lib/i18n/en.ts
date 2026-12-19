@@ -1719,6 +1719,12 @@ const en: Record<keyof typeof de, Message> = {
   'blocks.cockpit_cards.title': 'Cockpit cards',
   'blocks.cockpit_cards.note':
     "A large card per lane the display shows, with the last lap, the difference to the driver's own best, the latest laps, the tank and the gap, as in the driver cockpit; with the ghost lap where the display shows it.",
+  'blocks.cockpit_columns.title': 'Cockpit columns',
+  'blocks.cockpit_columns.note':
+    "A column per lane the display shows, side by side, with the lane, the driver, the lap and the place, the last lap, the difference to the driver's own best, the latest laps, the tank and the gap, as in the driver cockpit in columns; with the ghost lap where the display shows it.",
+  'blocks.track_power.title': 'Track power',
+  'blocks.track_power.note':
+    'A bar with the track power (on or off) and the state of the run, as below the columns of the driver cockpit in columns.',
   'blocks.clock.title': 'Race clock',
   'blocks.clock.note':
     'The time left where the run has a time limit, else the time driven so far, with a bar of the time done.',

@@ -147,10 +147,54 @@ describe('the layout of the driver cockpit', () => {
   });
 });
 
+describe('the layout of the cockpit in columns', () => {
+  const columns = builtinLayout('columns')!;
+
+  it('is a layout without problems, of blocks built in, as the service would keep it', () => {
+    expect(layoutProblems(columns.layout)).toEqual([]);
+    expect(readLayout(columns.layout)).toEqual(columns.layout);
+    for (const { variant } of presentVariants(columns.layout)) {
+      for (const block of variant.blocks) {
+        expect(blockEntry(block.block), block.block).toMatchObject({ kind: 'builtin' });
+      }
+    }
+  });
+
+  it("is drawn as the stack of its columns and its bar in the view's old root", () => {
+    expect(columns.arrangement).toBe('stack');
+    expect(columns.root).toBe('columns-view');
+    expect(presentVariants(columns.layout).map(({ name }) => name)).toEqual(['wide']);
+    for (const area of [
+      { width: 1920, height: 1080 },
+      { width: 1080, height: 1920 },
+      { width: 390, height: 844 },
+    ]) {
+      const drawing = layoutDrawing(columns, area);
+      expect(drawing.arrangement).toBe('stack');
+      expect(drawing.root).toBe('columns-view');
+      expect(drawing.cells.map((cell) => cell.block.block)).toEqual([
+        'cockpit-columns',
+        'track-power',
+      ]);
+    }
+  });
+
+  it("is copied as a grid of the view's own margin: the bar its height, the columns the rest", () => {
+    const wide = layoutToCopy(columns).variants.wide;
+    expect(wide).toMatchObject({ columns: 12, rows: 12, padding: [18, 18], gap: 18 });
+    expect(wide.fit_rows).toEqual([11]);
+    expect(wide.fit_columns).toEqual([]);
+    expect(wide.blocks).toEqual([
+      { block: 'cockpit-columns', x: 0, y: 0, w: 12, h: 11 },
+      { block: 'track-power', x: 0, y: 11, w: 12, h: 1 },
+    ]);
+  });
+});
+
 describe('the views built in', () => {
-  it('are made of blocks: so far the TV big screen, the timing tower and the driver cockpit', () => {
+  it('are made of blocks: so far the TV big screen, the timing tower, the driver cockpit and the cockpit in columns', () => {
     const made = builtinViewNames.filter((name) => builtinLayout(name) !== null);
-    expect(made).toEqual(['tv', 'tower', 'cockpit']);
+    expect(made).toEqual(['tv', 'tower', 'cockpit', 'columns']);
   });
 });
 

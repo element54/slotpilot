@@ -1743,6 +1743,12 @@ const de = {
   'blocks.cockpit_cards.title': 'Cockpit-Karten',
   'blocks.cockpit_cards.note':
     'Eine große Karte je Spur der Anzeige mit der letzten Runde, dem Vergleich zur eigenen besten, den letzten Runden, Tank und Abstand, wie im Fahrer-Cockpit; mit Geisterauto, wenn die Anzeige es zeigt.',
+  'blocks.cockpit_columns.title': 'Cockpit-Spalten',
+  'blocks.cockpit_columns.note':
+    'Eine Spalte je Spur der Anzeige nebeneinander mit Spur, Fahrer, Runde und Platz, der letzten Runde, dem Vergleich zur eigenen besten, den letzten Runden, Tank und Abstand, wie im Fahrer-Cockpit in Spalten; mit Geisterauto, wenn die Anzeige es zeigt.',
+  'blocks.track_power.title': 'Fahrstrom',
+  'blocks.track_power.note':
+    'Eine Leiste mit dem Fahrstrom (an oder aus) und dem Stand des Laufs, wie unter den Spalten des Fahrer-Cockpits in Spalten.',
   'blocks.clock.title': 'Rennuhr',
   'blocks.clock.note':
     'Die Restzeit, wenn der Lauf ein Zeitlimit hat, sonst die gefahrene Zeit, mit einem Balken der abgelaufenen Zeit.',

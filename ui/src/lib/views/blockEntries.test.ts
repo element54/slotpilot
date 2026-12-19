@@ -118,6 +118,22 @@ describe('the directory of the blocks', () => {
     expect(entry?.names.note).toHaveProperty('key');
   });
 
+  it('has the two parts of the cockpit in columns as blocks of the race, the columns with lanes', () => {
+    const columnsParts = ['cockpit-columns', 'track-power'];
+    for (const type of columnsParts) {
+      const entry = blockEntry(type);
+      expect(entry, type).toMatchObject({
+        kind: 'builtin',
+        group: 'race',
+        commands: 'none',
+        settings: [],
+      });
+      expect(entry?.names.title, type).toHaveProperty('key');
+      expect(entry?.names.note, type).toHaveProperty('key');
+    }
+    expect(columnsParts.filter((type) => blockEntry(type)?.lanes)).toEqual(['cockpit-columns']);
+  });
+
   it('has the blocks of the race, those with lanes following the display', () => {
     const race = ['clock', 'laps', 'standings', 'lane-cards', 'start-lights', 'status'];
     for (const type of race) {

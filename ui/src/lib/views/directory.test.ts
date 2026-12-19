@@ -243,7 +243,10 @@ describe('the directory', () => {
     const cockpit = viewEntry(builtinViewId('cockpit'))!;
     expect(cockpit.layout).not.toBeNull();
     expect(layoutProblems(layoutToCopy(cockpit.layout!))).toEqual([]);
-    expect(viewEntry(builtinViewId('columns'))!.layout).toBeNull();
+    const columns = viewEntry(builtinViewId('columns'))!;
+    expect(columns.layout).not.toBeNull();
+    expect(layoutProblems(layoutToCopy(columns.layout!))).toEqual([]);
+    expect(viewEntry(builtinViewId('sport'))!.layout).toBeNull();
   });
 
   it('takes own settings of text, numbers, choices, colours and switches under plain keys', () => {

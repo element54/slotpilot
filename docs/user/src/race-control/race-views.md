@@ -111,7 +111,7 @@ Open the link on the display, send it, or scan the QR code with a phone. The lin
 | **Start lights on the display** | Shows the [start lights](#start-lights-on-the-displays) over the view. | on |
 | **Slide show while idle** | Shows the [slide show](slide-show.md) between races. Not on the phone. | on |
 | **Rain animation** | Lets it rain over the view while it rains in the race (see [Fuel and pit stops](fuel-and-pit-stops.md)). Not on the phone and the timing tower. | on |
-| **Ghost lap** | In the driver cockpits, the phone and layouts with the block `ghost`, `cockpit-cards` or `phone`: a [ghost lap](#ghost-lap) to drive against, with **Drive against**. | off |
+| **Ghost lap** | In the driver cockpits, the phone and layouts with the block `ghost`, `cockpit-cards`, `cockpit-columns` or `phone`: a [ghost lap](#ghost-lap) to drive against, with **Drive against**. | off |
 | **Track logo** | The track profile's logo in the header (TV big screen, timing tower, the analog designs and the bracket) and on the winner screen. | on |
 
 The page offers only the settings the chosen design has.
@@ -234,7 +234,7 @@ When the lights count down, and lamps at the track, are set in the [race profile
 
 ## Ghost lap
 
-In practice and qualifying, the **Driver cockpit**, **Driver cockpit: columns** and **Phone**, and layouts of your own with the block `ghost`, `cockpit-cards` or `phone`, can show a ghost lap: under each driver a slim bar fills in the time of a reference lap, as if a ghost car drove it.
+In practice and qualifying, the **Driver cockpit**, **Driver cockpit: columns** and **Phone**, and layouts of your own with the block `ghost`, `cockpit-cards`, `cockpit-columns` or `phone`, can show a ghost lap: under each driver a slim bar fills in the time of a reference lap, as if a ghost car drove it.
 
 - It shows the gap to it at every timing point and at start/finish: green ahead, red behind.
 - Once the ghost has finished its lap, the bar shows how late the driver is.

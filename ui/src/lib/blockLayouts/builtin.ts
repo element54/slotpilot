@@ -104,11 +104,40 @@ const COCKPIT_LAYOUT: BuiltinLayout = {
   root: 'cockpit',
 };
 
+/** The driver cockpit in columns: its columns, one per lane shown in a
+ * grid of their own that takes the room left, and the bar of the track
+ * power below them, drawn as the stack of its two parts in its old root,
+ * `.columns-view` (its styles are in views/layoutRoots.css). Copied, it
+ * is a grid of the view's margin and gap in design pixels (2 % of the
+ * window's height at the size of reference), the bar as high as it is,
+ * the columns the rest. */
+const COLUMNS_LAYOUT: BuiltinLayout = {
+  layout: {
+    variants: {
+      wide: {
+        columns: 12,
+        rows: 12,
+        fit_rows: [11],
+        fit_columns: [],
+        padding: [18, 18],
+        gap: 18,
+        blocks: [
+          { block: 'cockpit-columns', x: 0, y: 0, w: 12, h: 11 },
+          { block: 'track-power', x: 0, y: 11, w: 12, h: 1 },
+        ],
+      },
+    },
+  },
+  arrangement: 'stack',
+  root: 'columns-view',
+};
+
 /** The layouts of the views built in that are made of blocks. */
 const layouts: Partial<Record<BuiltinViewName, BuiltinLayout>> = {
   tv: TV_LAYOUT,
   tower: TOWER_LAYOUT,
   cockpit: COCKPIT_LAYOUT,
+  columns: COLUMNS_LAYOUT,
 };
 
 /** The layout of the view built in named `name` (its short name), `null`

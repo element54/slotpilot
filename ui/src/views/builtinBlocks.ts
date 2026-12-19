@@ -25,6 +25,7 @@ import BestNoticeBlock from './blocks/BestNoticeBlock.svelte';
 import BracketBlock from './blocks/BracketBlock.svelte';
 import ClockBlock from './blocks/ClockBlock.svelte';
 import CockpitCards from './blocks/CockpitCards.svelte';
+import CockpitColumns from './blocks/CockpitColumns.svelte';
 import EveningBlock from './blocks/EveningBlock.svelte';
 import FuelBlock from './blocks/FuelBlock.svelte';
 import GhostBlock from './blocks/GhostBlock.svelte';
@@ -49,6 +50,7 @@ import TvFooter from './blocks/TvFooter.svelte';
 import TvHeader from './blocks/TvHeader.svelte';
 import TowerList from './blocks/TowerList.svelte';
 import TowerSide from './blocks/TowerSide.svelte';
+import TrackPower from './blocks/TrackPower.svelte';
 import RaceControlBlock from './blocks/RaceControlBlock.svelte';
 import ChaosView from './ChaosView.svelte';
 import PhoneView from './PhoneView.svelte';
@@ -161,6 +163,30 @@ export function builtinBlocks(
           lanes: () => block.lanes.shown as number[],
           speed: () => block.speed,
           ghost: () => block.ghost,
+          t: () => block.t,
+        }),
+      svelte,
+    ),
+    // The two parts of the cockpit in columns, with the props they had as
+    // the view's children: its columns with the display's ghost, and the
+    // bar of the track power across them.
+    'cockpit-columns': svelteView(
+      CockpitColumns,
+      (block: BuiltinBlockApi) =>
+        getters({
+          snapshot: () => block.snapshot,
+          lanes: () => block.lanes.shown as number[],
+          speed: () => block.speed,
+          ghost: () => block.ghost,
+          t: () => block.t,
+        }),
+      svelte,
+    ),
+    'track-power': svelteView(
+      TrackPower,
+      (block: BuiltinBlockApi) =>
+        getters({
+          snapshot: () => block.snapshot,
           t: () => block.t,
         }),
       svelte,

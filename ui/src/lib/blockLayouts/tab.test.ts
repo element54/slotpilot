@@ -113,17 +113,19 @@ describe('what the tab offers at a width', () => {
 });
 
 describe('the templates', () => {
-  it('are the views built in that are made of blocks, today the TV big screen, the tower and the cockpit', () => {
+  it('are the views built in that are made of blocks, today the TV big screen, the tower, the cockpit and its columns', () => {
     const templates = layoutTemplates();
     expect(templates.map((template) => template.id)).toEqual([
       tv,
       builtinViewId('tower'),
       builtinViewId('cockpit'),
+      builtinViewId('columns'),
     ]);
     expect(templates[0].layout).toBe(builtinLayout('tv'));
     expect(templates[0].title).toEqual(viewEntry(tv)!.names.title);
     expect(templates[1].layout).toBe(builtinLayout('tower'));
     expect(templates[2].layout).toBe(builtinLayout('cockpit'));
+    expect(templates[3].layout).toBe(builtinLayout('columns'));
   });
 
   it('leave out every entry without a layout', () => {

@@ -15,6 +15,7 @@ import ChartLine from '@lucide/svelte/icons/chart-line';
 import CircleDot from '@lucide/svelte/icons/circle-dot';
 import Clock from '@lucide/svelte/icons/clock';
 import ClockArrowDown from '@lucide/svelte/icons/clock-arrow-down';
+import Columns3 from '@lucide/svelte/icons/columns-3';
 import Disc3 from '@lucide/svelte/icons/disc-3';
 import Flag from '@lucide/svelte/icons/flag';
 import Fuel from '@lucide/svelte/icons/fuel';
@@ -40,6 +41,7 @@ import Sparkles from '@lucide/svelte/icons/sparkles';
 import Split from '@lucide/svelte/icons/split';
 import Timer from '@lucide/svelte/icons/timer';
 import Type from '@lucide/svelte/icons/type';
+import Zap from '@lucide/svelte/icons/zap';
 import { isValidId } from '../appearance/validate';
 import { bestLapsSettings } from '../blocks/bestLaps';
 import { bestNoticeSettings } from '../blocks/bestNotice';
@@ -213,6 +215,31 @@ const builtinBlockEntries: readonly BlockEntry[] = [
     icon: Gauge,
     size: { min: [4, 4], preferred: [12, 12] },
     lanes: true,
+  },
+  // The two parts of the cockpit in columns.
+  {
+    ...builtin,
+    type: 'cockpit-columns',
+    names: {
+      title: { key: 'blocks.cockpit_columns.title' },
+      note: { key: 'blocks.cockpit_columns.note' },
+    },
+    group: 'race',
+    icon: Columns3,
+    size: { min: [4, 4], preferred: [12, 11] },
+    lanes: true,
+  },
+  {
+    ...builtin,
+    type: 'track-power',
+    names: {
+      title: { key: 'blocks.track_power.title' },
+      note: { key: 'blocks.track_power.note' },
+    },
+    group: 'race',
+    icon: Zap,
+    size: { min: [3, 1], preferred: [12, 1] },
+    lanes: false,
   },
   // The blocks of the race.
   {

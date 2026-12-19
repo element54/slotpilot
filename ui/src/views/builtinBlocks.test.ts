@@ -15,6 +15,7 @@ import BestNoticeBlock from './blocks/BestNoticeBlock.svelte';
 import BracketBlock from './blocks/BracketBlock.svelte';
 import ClockBlock from './blocks/ClockBlock.svelte';
 import CockpitCards from './blocks/CockpitCards.svelte';
+import CockpitColumns from './blocks/CockpitColumns.svelte';
 import EveningBlock from './blocks/EveningBlock.svelte';
 import FuelBlock from './blocks/FuelBlock.svelte';
 import GhostBlock from './blocks/GhostBlock.svelte';
@@ -37,6 +38,7 @@ import StartLightsBlock from './blocks/StartLightsBlock.svelte';
 import StatusBlock from './blocks/StatusBlock.svelte';
 import TowerList from './blocks/TowerList.svelte';
 import TowerSide from './blocks/TowerSide.svelte';
+import TrackPower from './blocks/TrackPower.svelte';
 import TvFooter from './blocks/TvFooter.svelte';
 import TvHeader from './blocks/TvHeader.svelte';
 import RaceControlBlock from './blocks/RaceControlBlock.svelte';
@@ -259,6 +261,42 @@ describe('the cards of the driver cockpit', () => {
     expect(cards.ghost).toBe(shown.ghost);
     const t = cards.t as (key: MessageKey) => string;
     expect(t('view.last_lap')).toBe(translate('de', 'view.last_lap'));
+  });
+});
+
+describe('the parts of the cockpit in columns', () => {
+  it('gives them the props they read as its children, the ghost of the display to the columns', () => {
+    const { svelte, mounted } = fakeSvelte();
+    const shown = frame();
+    const blocks = builtinBlocks(svelte);
+    blocks.get('cockpit-columns')!.mount(target, blockOf(shown, 'cockpit-columns'));
+    blocks.get('track-power')!.mount(target, blockOf(shown, 'track-power'));
+    const [{ component: first, props: columns }, { component: second, props: bar }] = mounted;
+    expect(first).toBe(CockpitColumns);
+    expect(second).toBe(TrackPower);
+    expect(Object.keys(columns).sort()).toEqual(['ghost', 'lanes', 'snapshot', 'speed', 't']);
+    expect(Object.keys(bar).sort()).toEqual(['snapshot', 't']);
+    expect(columns.snapshot).toBe(shown.snapshot);
+    expect(columns.lanes).toBe(shown.lanes);
+    expect(columns.speed).toBe('scale');
+    expect(columns.ghost).toBeNull();
+    expect(bar.snapshot).toBe(shown.snapshot);
+
+    shown.snapshot = snapshot(4_000);
+    shown.lanes = [2];
+    shown.speed = 'off';
+    shown.ghost = { source: 'run', laps: null };
+    shown.language = 'de';
+
+    expect(columns.snapshot).toBe(shown.snapshot);
+    expect(columns.lanes).toBe(shown.lanes);
+    expect(columns.speed).toBe('off');
+    expect(columns.ghost).toBe(shown.ghost);
+    expect(bar.snapshot).toBe(shown.snapshot);
+    const t = bar.t as (key: MessageKey) => string;
+    expect(t('power.on')).toBe(translate('de', 'power.on'));
+    const columnsT = columns.t as (key: MessageKey) => string;
+    expect(columnsT('view.last_lap')).toBe(translate('de', 'view.last_lap'));
   });
 });
 

@@ -21,8 +21,8 @@ import {
 export const PHONE_WIDTH = 600;
 
 /** The blocks whose layout may show the ghost: the ghost's own, and the
- * driver cockpit's cards with their ghost bars. */
-const GHOST_BLOCKS: readonly string[] = ['ghost', 'cockpit-cards'];
+ * driver cockpit's cards and columns with their ghost bars. */
+const GHOST_BLOCKS: readonly string[] = ['ghost', 'cockpit-cards', 'cockpit-columns'];
 /** The type of the block that shows the start lights. */
 const START_LIGHTS_BLOCK = 'start-lights';
 /** The block of race control's buttons. */
@@ -100,7 +100,7 @@ export type LayoutCapabilities = Omit<
  * - a warning of a lost connection always when every variant has the chaos
  *   button;
  * - the ghost when a variant has the ghost's block, the cockpit's cards
- *   or the phone;
+ *   or columns, or the phone;
  * - the start lights in a block of its own (`startLights: 'block'`, not
  *   the frame's over it) when every variant has the block of the start
  *   lights.
