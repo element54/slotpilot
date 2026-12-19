@@ -1,12 +1,15 @@
 <script lang="ts">
   // The views of the view chooser as tiles in the directory's groups
-  // (`viewGroups`), each with a small sketch, its name (without what its
-  // group already says) and a short note, as its entry names them. The
+  // (`viewGroups`), each with a small sketch (a view built in drawn by
+  // DesignPreview, a layout of one's own by the places of its blocks,
+  // LayoutSketch), its name (without what its group already says) and a
+  // short note, as its entry names them. The
   // tiles are one group of radio buttons, so the arrow keys move the
   // choice; the chosen tile has the accent's border.
   import { labelText, type Language, type Translate } from '../lib/i18n';
   import { viewGroups, type ViewId } from '../lib/views/directory';
   import DesignPreview from './DesignPreview.svelte';
+  import LayoutSketch from './LayoutSketch.svelte';
 
   let {
     t,
@@ -40,7 +43,11 @@
               value={entry.id}
               bind:group={design}
             />
-            <DesignPreview view={entry.id} />
+            {#if entry.layoutPackage !== null}
+              <LayoutSketch layout={entry.layoutPackage.layout} />
+            {:else}
+              <DesignPreview view={entry.id} />
+            {/if}
             <span class="name">{labelText(entry.names.tile, t, language)}</span>
             <span class="note">{labelText(entry.names.note, t, language)}</span>
           </label>

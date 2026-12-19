@@ -1544,6 +1544,7 @@ const en: Record<keyof typeof de, Message> = {
   'view.design_group.driver': 'Drivers',
   'view.design_group.analog': 'Analog',
   'view.design_group.other': 'Others',
+  'view.design_group.own': 'Own layouts',
   'view.design_tile.tv': 'TV big screen',
   'view.design_tile.tower': 'Timing tower',
   'view.design_tile.cockpit': 'Driver cockpit',

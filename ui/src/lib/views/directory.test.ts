@@ -316,7 +316,9 @@ describe('the directory', () => {
   });
 
   it('offers the views in the groups and tiles of the chooser', () => {
-    expect(viewGroups().map((group) => group.id)).toEqual([...viewGroupIds]);
+    expect(viewGroupIds).toEqual(['big', 'driver', 'analog', 'other', 'own']);
+    // Without layouts of packages, no group of one's own.
+    expect(viewGroups().map((group) => group.id)).toEqual(['big', 'driver', 'analog', 'other']);
     expect(viewGroups().map((group) => [group.id, group.entries.map((entry) => entry.id)])).toEqual(
       [
         ['big', ids(['tv', 'tower'])],
@@ -385,10 +387,25 @@ describe('the entries of packages', () => {
     expect(defaultView().id).toBe('slotpilot-tv');
   });
 
-  it('offers no tiles of them in the chooser yet', () => {
+  it('offers them as tiles in a group of their own, after the others', () => {
     const before = viewGroups();
-    registerPackageEntries({ layouts: [layoutDetail('club-tv')] });
+    registerPackageEntries({
+      layouts: [layoutDetail('club-tv'), layoutDetail('9-board', 'Board')],
+    });
+    const groups = viewGroups();
+    expect(groups.slice(0, before.length)).toEqual(before);
+    expect(groups.map((group) => group.id)).toEqual([...viewGroupIds]);
+    expect(groups.at(-1)!.entries.map((entry) => entry.id)).toEqual(['club-tv', '9-board']);
+    expect(groups.at(-1)!.entries.every((entry) => entry.group === 'own')).toBe(true);
+    registerPackageEntries({ layouts: [] });
     expect(viewGroups()).toEqual(before);
+  });
+
+  it('names every group of the chooser in both languages', () => {
+    for (const group of viewGroupIds) {
+      expect(de).toHaveProperty([`view.design_group.${group}`]);
+      expect(en).toHaveProperty([`view.design_group.${group}`]);
+    }
   });
 
   it('replaces those put there before, and forgets one no longer given', () => {

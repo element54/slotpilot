@@ -2,7 +2,7 @@
 
 Besides the designs that come with SlotPilot ([Race views and presets](race-views.md)), a club can put together race views of its own: **layouts**. A layout places blocks, small views such as the race clock, the standings or the lane cards, on a grid, with a variant for wide screens and, if you like, for tall screens and phones. A layout is an extension package; its format is described in [Layout format](../reference/layout-format.md).
 
-> **Note:** This version keeps and checks layouts, and other programs can make and change them over the [API](../reference/api.md), but it does not show them as race views yet.
+> **Note:** This version shows a layout that is switched on as a race view: in the view chooser under **Own layouts**, its tile a sketch of where its blocks lie, and in the menu after the designs that come with SlotPilot. It has no editor for layouts yet; other programs can make and change them over the [API](../reference/api.md).
 
 ## The blocks
 

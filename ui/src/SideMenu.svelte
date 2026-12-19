@@ -167,17 +167,21 @@
     </a>
   {:else}
     {@const view = entry.view}
-    {@const shown = viewEntry(view)!}
-    {@const Icon = shown.icon}
-    <a
-      class="entry"
-      href={viewHref(view)}
-      aria-current={isCurrent(entry) ? 'page' : undefined}
-      onclick={(event) => inPlace(event, viewHandler(view))}
-    >
-      <Icon />
-      {labelText(shown.names.title, t, language)}
-    </a>
+    <!-- The views follow the directory (`menuFor`): a layout switched off
+         leaves the menu with it, and is never looked up after. -->
+    {@const shown = viewEntry(view)}
+    {#if shown !== null}
+      {@const Icon = shown.icon}
+      <a
+        class="entry"
+        href={viewHref(view)}
+        aria-current={isCurrent(entry) ? 'page' : undefined}
+        onclick={(event) => inPlace(event, viewHandler(view))}
+      >
+        <Icon />
+        {labelText(shown.names.title, t, language)}
+      </a>
+    {/if}
   {/if}
 {/snippet}
 

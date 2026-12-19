@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { LayoutDetail } from './api';
+import { starterLayout } from './blockLayouts/format';
 import {
   entriesOf,
   extensionTabs,
@@ -16,7 +18,7 @@ import {
   storeFold,
   type Entry,
 } from './menu';
-import { viewEntries } from './views/directory';
+import { registerPackageEntries, viewEntries } from './views/directory';
 
 const nameOf = (entry: Entry) => ('page' in entry ? entry.page : `view:${entry.view}`);
 
@@ -126,6 +128,32 @@ describe('menuFor', () => {
         ],
       ],
     ]);
+  });
+});
+
+describe('the views of packages in the menu', () => {
+  afterEach(() => registerPackageEntries({ layouts: [] }));
+
+  const layout = (id: string) =>
+    ({
+      id,
+      name: id,
+      version: '1.0.0',
+      enabled: true,
+      layout: starterLayout(),
+      files: {},
+    }) as LayoutDetail;
+  const views = () =>
+    entriesOf(menuFor(null).find((section) => section.section === 'views')!.items).map(nameOf);
+
+  it('follow the views built in, and change with the directory', () => {
+    const builtin = views();
+    registerPackageEntries({ layouts: [layout('club-tv'), layout('board')] });
+    expect(views()).toEqual([...builtin, 'view:club-tv', 'view:board']);
+    registerPackageEntries({ layouts: [layout('board')] });
+    expect(views()).toEqual([...builtin, 'view:board']);
+    registerPackageEntries({ layouts: [] });
+    expect(views()).toEqual(builtin);
   });
 });
 

@@ -309,9 +309,10 @@ Setting up a view goes in numbered sections:
    - big screens tv and tower;
    - drivers cockpit, columns and phone;
    - analog sport, chrono and vintage;
-   - others chaos and bracket.
+   - others chaos and bracket;
+   - own layouts (`own`): the layouts of packages, in the order of the directory, a group shown only while there are any.
 
-   `DesignTiles.svelte` shows them as radio buttons, named by their entries (`names.tile`, `names.note`), with a sketch of each view drawn in the page's colours by `DesignPreview.svelte` (by the view's id). A link that names no view starts on `defaultView()`, the TV big screen; a view without lanes shows its entry's `hint` below the tiles.
+   `DesignTiles.svelte` shows them as radio buttons, named by their entries (`names.tile`, `names.note`), with a sketch of each view drawn in the page's colours: a view built in by `DesignPreview.svelte` (by the view's id), a layout by `LayoutSketch.svelte` from its entry's `layoutPackage`. A layout's sketch is no live preview: `layoutSketch(layout, variant)` (`ui/src/lib/blockLayouts/sketch.ts`) places each block of the variant (the wide one on a tile; a missing variant falls back as on a screen, to `tall`, then `wide`) as a rectangle on the grid, with the padding and gaps, in a box whose longer side is 160 like the other sketches, every row and column an equal share (also those sized by their content, which only the drawn blocks know). Each rectangle has the colour of its block's group in the editor's palette (`race`, `times`, `extras`, `design`, `commands`, `plugin`, mixed from the theme's colours), a type no block has a dashed outline. A link that names no view starts on `defaultView()`, the TV big screen; a view without lanes shows its entry's `hint` below the tiles.
 2. The lanes.
 3. The display options (colour scheme, theme, language, speeds and the switches the design has). The theme offers "As set: <name>" (`null`, the installation's display theme by `appearance.name('display')`), Standard, then the built-in and the own themes without a problem from `GET /api/themes` (`themeChoices`); a chosen theme that is missing or has a problem stays chosen, marked missing, with a warning.
 4. The sound (`SoundSettings.svelte`):

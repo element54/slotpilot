@@ -11,9 +11,11 @@
 // A run builds the UI and the service's debug binary, starts the service on
 // a free port with a fresh data folder in the system's temporary folder,
 // seeds it over the HTTP API (a race control user, four drivers on a
-// four-lane track with a logo and the lanes' lengths, in setup) and takes
-// the pictures `viewshots-lib.ts` lists: the previews of the sample race,
-// the sample race replayed by each view on its own, and each view live.
+// four-lane track with a logo and the lanes' lengths, in setup; and the
+// starter layout as a package, a race view of one's own) and takes the
+// pictures `viewshots-lib.ts` lists: the previews of the sample race (the
+// layout's last), the sample race replayed by each view on its own, and
+// each view live.
 // Each page runs on a stopped clock at a fixed time, with reduced motion
 // and without animations, and is taken twice: pixels that differ between
 // the two go into a mask beside the picture (`<name>.mask.png`). The folder
@@ -208,8 +210,13 @@ const clubTrack = {
   ],
 };
 
-/** The first administrator, race control's user, and the club track with
- * four drivers on it, chosen, in setup. */
+/** The name of the seeded layout, which its id is made from. */
+const layoutName = 'Club layout';
+
+/** The first administrator, race control's user, the club track with four
+ * drivers on it, chosen, in setup, and the starter layout as a package
+ * (before set A, which takes it): the times of the sample race's scenes
+ * and the layout's id. */
 async function seed(browser: Browser, base: string) {
   const context = await browser.newContext({ baseURL: base });
   const api = context.request;
@@ -229,6 +236,7 @@ async function seed(browser: Browser, base: string) {
     const car = await call<{ id: number }>(api, 'POST', '/api/cars', cars[lane]);
     await command(api, { type: 'assign_lane', lane, driver: id, car: car.id });
   }
+  const layout = await call<{ id: string }>(api, 'POST', '/api/layouts', { name: layoutName });
   const sample = await call<{ scenes: { scene: string; at_ms: number }[] }>(
     api,
     'GET',
@@ -241,7 +249,7 @@ async function seed(browser: Browser, base: string) {
     if (found === undefined) fail(`The sample race has no scene "${scene}".`);
     at[scene] = found.at_ms;
   }
-  return at as SceneTimes;
+  return { at: at as SceneTimes, layoutId: layout.id };
 }
 
 // ---------------------------------------------------------------------------
@@ -406,9 +414,9 @@ async function run(folder: string, filter: string) {
     server = startServer(binary, port, dataDir);
     await waitForServer(base, server);
     browser = await chromium.launch({ executablePath });
-    const at = await seed(browser, base);
+    const { at, layoutId } = await seed(browser, base);
     const pictures = await picturePage(browser);
-    const shots = allShots(at).filter((shot) => shot.file.includes(filter));
+    const shots = allShots(at, layoutId).filter((shot) => shot.file.includes(filter));
     const steady = shots.filter((shot) => !shot.lost);
     const taken = await pool(steady, (shot) => shoot(browser!, base, pictures, folder, shot));
     // Last, as the service stops for them: the page notices the lost
@@ -425,7 +433,7 @@ async function run(folder: string, filter: string) {
     }
     writeFileSync(
       join(folder, 'viewshots.json'),
-      `${JSON.stringify({ scenes: at, pictures: taken }, null, 2)}\n`,
+      `${JSON.stringify({ scenes: at, layout: layoutId, pictures: taken }, null, 2)}\n`,
     );
     const seconds = Math.round((Date.now() - started) / 1000);
     console.log(`\nTook ${taken.length} picture(s) into ${folder} in ${seconds} s.`);

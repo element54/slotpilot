@@ -99,6 +99,8 @@ const pageNeeds: Record<Exclude<Page, 'account' | 'login'>, Action | null> = {
   about: null,
 };
 
+/** The sections of the menu; the views section's items besides the
+ * chooser are the directory's views, put in by `sections`. */
 const layout: MenuSection[] = [
   {
     section: 'public',
@@ -112,11 +114,7 @@ const layout: MenuSection[] = [
       { page: 'log' },
     ],
   },
-  {
-    section: 'views',
-    // The directory holds only the views built in.
-    items: [{ page: 'view_chooser' }, ...viewEntries().map((entry) => ({ view: entry.id }))],
-  },
+  { section: 'views', items: [{ page: 'view_chooser' }] },
   {
     section: 'race_control',
     items: [
@@ -160,6 +158,17 @@ const layout: MenuSection[] = [
   },
 ];
 
+/** The sections with the views of the directory as it is now: those
+ * built in, then the layouts of packages. It reads the directory's
+ * revision as state, so a menu drawn from it follows a change. */
+function sections(): MenuSection[] {
+  return layout.map(({ section, items }) =>
+    section === 'views'
+      ? { section, items: [...items, ...viewEntries().map((entry) => ({ view: entry.id }))] }
+      : { section, items },
+  );
+}
+
 /** The entry below all sections, for everyone. */
 export const lastEntry: Entry = { page: 'about' };
 
@@ -180,7 +189,7 @@ export function pageAllowed(page: Page, role: Role | null, loggedIn = role !== n
  * entries the role may open, and without empty sections or groups. */
 export function menuFor(role: Role | null, loggedIn = role !== null): MenuSection[] {
   const allowed = (entry: Entry) => !('page' in entry) || pageAllowed(entry.page, role, loggedIn);
-  return layout
+  return sections()
     .map(({ section, items }) => ({
       section,
       items: items

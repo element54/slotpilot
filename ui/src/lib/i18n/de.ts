@@ -1565,6 +1565,7 @@ const de = {
   'view.design_group.driver': 'Fahrer',
   'view.design_group.analog': 'Analog',
   'view.design_group.other': 'Sonstiges',
+  'view.design_group.own': 'Eigene Layouts',
   'view.design_tile.tv': 'TV-Großbild',
   'view.design_tile.tower': 'Timing-Tower',
   'view.design_tile.cockpit': 'Fahrer-Cockpit',

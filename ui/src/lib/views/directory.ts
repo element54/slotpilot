@@ -39,11 +39,14 @@ import { builtinViewId, builtinViewNames, type BuiltinViewName } from './viewIds
 export type { ViewId };
 
 /** The groups the chooser offers the views in, in its order: big screens,
- * the drivers' own, the analog ones and the others. */
-export const viewGroupIds = ['big', 'driver', 'analog', 'other'] as const;
-/** The group of a view: one of the chooser's, or `own` for the layouts of
- * one's own, which the chooser does not offer as tiles yet. */
-export type ViewGroup = (typeof viewGroupIds)[number] | 'own';
+ * the drivers' own, the analog ones and the others, then the layouts of
+ * one's own. */
+export const viewGroupIds = ['big', 'driver', 'analog', 'other', 'own'] as const;
+/** The group of a view in the chooser. */
+export type ViewGroup = (typeof viewGroupIds)[number];
+/** The groups of the views built in. */
+type BuiltinGroup = Exclude<ViewGroup, 'own'>;
+const builtinGroupIds = viewGroupIds.filter((group): group is BuiltinGroup => group !== 'own');
 
 /** The kinds of field the own settings of a view or a block may have. */
 export const viewSettingKinds = ['text', 'number', 'choice', 'color', 'switch'] as const;
@@ -128,13 +131,10 @@ const groupTiles = {
   driver: ['cockpit', 'columns', 'phone'],
   analog: ['sport', 'chrono', 'vintage'],
   other: ['chaos', 'bracket'],
-} as const satisfies Record<(typeof viewGroupIds)[number], readonly BuiltinViewName[]>;
+} as const satisfies Record<BuiltinGroup, readonly BuiltinViewName[]>;
 
 // Fails to compile when a built-in view is in no group.
-type Ungrouped = Exclude<
-  BuiltinViewName,
-  (typeof groupTiles)[(typeof viewGroupIds)[number]][number]
->;
+type Ungrouped = Exclude<BuiltinViewName, (typeof groupTiles)[BuiltinGroup][number]>;
 const allGrouped: [Ungrouped] extends [never] ? true : Ungrouped = true;
 void allGrouped;
 
@@ -214,8 +214,8 @@ const builtins: Record<BuiltinViewName, Capabilities> = {
   },
 };
 
-const groupOf = (name: BuiltinViewName): (typeof viewGroupIds)[number] =>
-  viewGroupIds.find((group) => (groupTiles[group] as readonly string[]).includes(name))!;
+const groupOf = (name: BuiltinViewName): BuiltinGroup =>
+  builtinGroupIds.find((group) => (groupTiles[group] as readonly string[]).includes(name))!;
 
 const builtinEntries: readonly ViewEntry[] = builtinViewNames.map((name) => ({
   id: builtinViewId(name),
@@ -239,10 +239,16 @@ const builtinById = new Map(builtinEntries.map((entry) => [entry.id, entry]));
 const byAlias = new Map(
   builtinEntries.flatMap((entry) => entry.aliases.map((alias) => [alias, entry])),
 );
-const groups = viewGroupIds.map((id) => ({
+const builtinGroups: readonly ChooserGroup[] = builtinGroupIds.map((id) => ({
   id,
   entries: groupTiles[id].map((name) => builtinById.get(builtinViewId(name))!),
 }));
+
+/** A group of the chooser with its views in the order of their tiles. */
+export interface ChooserGroup {
+  id: ViewGroup;
+  entries: readonly ViewEntry[];
+}
 
 /** The entry of the layout of a package: named by the package, in the
  * group `own`, with what its blocks let it do (`layoutCapabilities`);
@@ -272,10 +278,13 @@ interface Lists {
   byId: ReadonlyMap<ViewId, ViewEntry>;
   rotation: readonly ViewId[];
   withLanes: readonly ViewEntry[];
+  groups: readonly ChooserGroup[];
 }
 
 function listsOf(entries: readonly ViewEntry[]): Lists {
+  const own = entries.filter((entry) => entry.group === 'own');
   return {
+    groups: own.length === 0 ? builtinGroups : [...builtinGroups, { id: 'own', entries: own }],
     entries,
     byId: new Map(entries.map((entry) => [entry.id, entry])),
     rotation: entries.filter((entry) => entry.rotation).map((entry) => entry.id),
@@ -352,12 +361,10 @@ export function defaultView(): ViewEntry {
 }
 
 /** The chooser's groups in its order, each with its views in the order of
- * their tiles; the views built in only, for now. */
-export function viewGroups(): readonly {
-  id: (typeof viewGroupIds)[number];
-  entries: readonly ViewEntry[];
-}[] {
-  return groups;
+ * their tiles: those of the views built in, then, if there are any, the
+ * layouts of packages (`own`) in the order of `viewEntries()`. */
+export function viewGroups(): readonly ChooserGroup[] {
+  return current().groups;
 }
 
 /** Whether a view's own settings keep the rules: fields of the kinds of

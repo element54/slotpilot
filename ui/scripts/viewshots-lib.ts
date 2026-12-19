@@ -20,6 +20,11 @@ export type ViewName = BuiltinViewName;
 /** The path of view `view`, by its id (slotpilot-<name>). */
 const viewPath = (view: ViewName) => `/view/${builtinViewId(view)}`;
 
+/** The name the pictures of the layout of one's own are named after: the
+ * starter layout, which the run seeds as a package before it takes set A
+ * (no view built in has this name). */
+export const LAYOUT_NAME = 'layout';
+
 /** The scenes of the sample race, in the order of the replay. */
 export const sceneNames = ['start_lights', 'racing', 'paused', 'finished'] as const;
 export type SceneName = (typeof sceneNames)[number];
@@ -61,7 +66,8 @@ export interface Shot {
    * that runs compare across a change of the views' addresses. */
   file: string;
   set: ShotSet;
-  view: ViewName;
+  /** The view's short name, or `LAYOUT_NAME` for the seeded layout. */
+  view: ViewName | typeof LAYOUT_NAME;
   /** The address opened, from the service's root. */
   path: string;
   /** The window. */
@@ -77,23 +83,33 @@ export interface Shot {
   lost: boolean;
 }
 
+/** A picture of a view built in. */
+export type BuiltinShot = Shot & { view: ViewName };
+
 const sizeName = (size: Size) => `${size.width}x${size.height}`;
 
-function shot(fields: Pick<Shot, 'file' | 'set' | 'view' | 'path' | 'size'> & Partial<Shot>): Shot {
+function shot<V extends Shot['view']>(
+  fields: Pick<Shot, 'file' | 'set' | 'path' | 'size'> & { view: V } & Partial<Omit<Shot, 'view'>>,
+): Shot & { view: V } {
   return { scheme: 'dark', login: false, arm: false, lost: false, ...fields };
 }
 
-/** The link of a preview of `view` at the sample race's moment `at`, as
- * the previews open it (`lib/preview.ts`), with `extra` at the end. */
+/** The link of a preview of the view at `path` at the sample race's
+ * moment `at`, as the previews open it (`lib/preview.ts`), with `extra` at
+ * the end. */
+const previewAt = (path: string, at: number, scheme: Scheme, extra = '') =>
+  `${path}?preview=1&replay=0&replay_at=${at}&replay_paused=on&mode=${scheme}${extra}`;
+
+/** The link of a preview of `view` (`previewAt`). */
 const previewPath = (view: ViewName, at: number, scheme: Scheme, extra = '') =>
-  `${viewPath(view)}?preview=1&replay=0&replay_at=${at}&replay_paused=on&mode=${scheme}${extra}`;
+  previewAt(viewPath(view), at, scheme, extra);
 
 /** Set A, the previews of the sample race: each view at each scene, light
  * and dark, at its own size and at `wideSize`; each at each scene in the
  * theme Neon, dark; the finish without the winner screen on the views with
  * lanes; and a few links with more in them. */
-export function previewShots(at: SceneTimes): Shot[] {
-  const shots: Shot[] = [];
+export function previewShots(at: SceneTimes): BuiltinShot[] {
+  const shots: BuiltinShot[] = [];
   const add = (view: ViewName, name: string, scheme: Scheme, size: Size, path: string) =>
     shots.push(
       shot({
@@ -138,11 +154,48 @@ export function previewShots(at: SceneTimes): Shot[] {
   return shots;
 }
 
+/** The rest of set A, the previews of the starter layout seeded as a
+ * package with the id `layoutId`, opened by it as a view of one's own is:
+ * its wide variant at each scene, light and dark, at 1920×1080 and at
+ * `wideSize`; its upright variants at each scene, dark, at 1080×1920 and
+ * as a phone; at each scene in the theme Neon, dark; and the finish
+ * without the winner screen. */
+export function layoutShots(at: SceneTimes, layoutId: string): Shot[] {
+  const path = `/view/${encodeURIComponent(layoutId)}`;
+  const wide: Size = { width: 1920, height: 1080 };
+  const shots: Shot[] = [];
+  const add = (name: string, scheme: Scheme, size: Size, link: string) =>
+    shots.push(
+      shot({
+        file: `${LAYOUT_NAME}-${name}-${scheme}-${sizeName(size)}.png`,
+        set: 'preview',
+        view: LAYOUT_NAME,
+        path: link,
+        size,
+        scheme,
+      }),
+    );
+  for (const scene of sceneNames) {
+    for (const scheme of ['light', 'dark'] as const) {
+      for (const size of [wide, wideSize])
+        add(scene, scheme, size, previewAt(path, at[scene], scheme));
+    }
+  }
+  for (const size of [{ width: 1080, height: 1920 }, phoneSize]) {
+    for (const scene of sceneNames) add(scene, 'dark', size, previewAt(path, at[scene], 'dark'));
+  }
+  for (const scene of sceneNames) {
+    add(`${scene}-neon`, 'dark', wide, previewAt(path, at[scene], 'dark', '&theme=slotpilot-neon'));
+  }
+  add('finished-nowinner', 'dark', wide, previewAt(path, at.finished, 'dark', '&winner=off'));
+  return shots;
+}
+
 /** Set B, the sample race replayed by each view on its own (not as a
  * preview), paused while racing: with the replay's notice and bar. The
  * phone has lanes chosen and the chaos button is armed, else they would
  * ask for lanes or a tap over the replay. */
-export function replayShots(at: SceneTimes): Shot[] {
+export function replayShots(at: SceneTimes): BuiltinShot[] {
   return viewNames.map((view) =>
     shot({
       file: `replay-${view}-dark.png`,
@@ -165,8 +218,13 @@ export function replayShots(at: SceneTimes): Shot[] {
  * control the TV, the phone, the chaos button and the bracket with race
  * control's buttons; last the armed chaos button warning of the lost
  * connection. */
-export function liveShots(): Shot[] {
-  const live = (view: ViewName, name: string, extra = '', more: Partial<Shot> = {}): Shot => {
+export function liveShots(): BuiltinShot[] {
+  const live = (
+    view: ViewName,
+    name: string,
+    extra = '',
+    more: Partial<Omit<Shot, 'view'>> = {},
+  ): BuiltinShot => {
     const small = view === 'phone' || view === 'chaos';
     return shot({
       file: `live-${view}${name === '' ? '' : `-${name}`}-dark.png`,
@@ -192,9 +250,10 @@ export function liveShots(): Shot[] {
   ];
 }
 
-/** Every picture of a run, in the order taken. */
-export function allShots(at: SceneTimes): Shot[] {
-  return [...previewShots(at), ...replayShots(at), ...liveShots()];
+/** Every picture of a run, in the order taken: set A with the seeded
+ * layout (id `layoutId`) last, then sets B and C. */
+export function allShots(at: SceneTimes, layoutId: string): Shot[] {
+  return [...previewShots(at), ...layoutShots(at, layoutId), ...replayShots(at), ...liveShots()];
 }
 
 // ---------------------------------------------------------------------------
