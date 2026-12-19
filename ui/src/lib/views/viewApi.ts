@@ -1,14 +1,14 @@
 // The interface a race view is given: what the frame around it
 // (ViewPage.svelte) tells it, and the contract by which the frame shows it
 // in an element and takes it away again. Plain TypeScript without Svelte,
-// texts or commands, so that it can later be published as it is for views
-// of packages: only types and the version, which a guard test holds to.
-// The frame's side is `ViewContext` (viewContext.svelte.ts); see
-// docs/development/views.md.
+// texts or commands, published as it is for the views of plugins: only
+// types, the version and the list of features, which a guard test holds
+// to. The frame's side is `ViewContext` (viewContext.svelte.ts); see
+// docs/development/views.md, "The version".
 
 import { extensionApi } from '../designValues';
 import type { FormValues } from '../form/described';
-import type { Language } from '../i18n';
+import type { Language, Text } from '../i18n';
 import type { Announcement, Snapshot, Status } from '../protocol';
 import type { GhostSetup } from './ghost';
 import type { SpeedMode } from './speed';
@@ -16,9 +16,22 @@ import type { SpeedMode } from './speed';
 /** The id of a view: a built-in's, later a package's. */
 export type ViewId = string;
 
+/** A text for people: one for every language, or one per language code
+ * (`{"de": "Tafel", "en": "Board"}`), as a plugin's manifest names its
+ * views and blocks. */
+export type { Text };
+
 /** The version of the view interface: the one version of the extension
- * interface, which a package names as its `api`. */
+ * interface, which a package names as its `api`. It rises only with a
+ * change that breaks views; an addition keeps it and is named in
+ * `VIEW_FEATURES`. */
 export const VIEW_API: number = extensionApi;
+
+/** The additions to the interface since its version came, by name, which a
+ * view asks for with `has` and a plugin names in its manifest's `features`
+ * when it needs them; the service's list (`FEATURES` of the store's
+ * plugin_file.rs) is the same, which a test holds to. Empty in version 1. */
+export const VIEW_FEATURES: readonly string[] = [];
 
 /**
  * A view as a module: what a built-in view is through its adapter and what
@@ -65,6 +78,36 @@ export interface ViewAnnouncement {
  * sample race of a preview. */
 export type ViewSource = 'live' | 'replay' | 'sample';
 
+/** How a replay plays (`source` `replay` or `sample`). */
+export interface ViewReplay {
+  readonly paused: boolean;
+  /** How many times as fast as the race it plays: 1, 2, 4, …. */
+  readonly speed: number;
+}
+
+/** Times and names written as SlotPilot's own views write them, in the
+ * display's language. */
+export interface ViewFormat {
+  /** A lap time: `4.000` below a minute, `1:04.321` from a minute; `–`
+   * for none. */
+  lapTime(ms: number | null): string;
+  /** The race clock: `02:21.4`, or `1:02:21.4` from an hour. */
+  raceClock(ms: number): string;
+  /** What a view calls a lane (counted from 0): its driver, else the
+   * lane's name in the track profile, else its number (`Lane 2`). */
+  laneName(lane: number): string;
+}
+
+/** The plugin a view or block is of. */
+export interface ViewPlugin {
+  readonly id: string;
+  /** Its manifest's version. */
+  readonly version: string;
+  /** The values of the plugin's settings an administrator gave, else
+   * their defaults, by key; a setting with neither is left out. */
+  readonly settings: Readonly<Record<string, string | number | boolean>>;
+}
+
 /** The area a view has, in CSS pixels. */
 export interface ViewArea {
   readonly width: number;
@@ -110,6 +153,8 @@ export interface ViewApi {
   readonly snapshot: Snapshot;
   readonly status: Status | null;
   readonly source: ViewSource;
+  /** How the replay plays; `null` for the race (`source` `live`). */
+  readonly replay: ViewReplay | null;
   /** A preview in a frame: the view acts on nothing. */
   readonly preview: boolean;
   /** Whether the connection to the service stands. */
@@ -134,6 +179,12 @@ export interface ViewApi {
   /** The view's own settings, by the description of its entry: each valid
    * value given, else its default. */
   readonly options: Readonly<FormValues>;
+  /** The plugin the view is of: its id, version and settings; `null` for
+   * a view built in. */
+  readonly plugin: ViewPlugin | null;
+  readonly format: ViewFormat;
+  /** Whether the interface has the addition `feature` (`VIEW_FEATURES`). */
+  has(feature: string): boolean;
   /** Calls `listener` after any change of the fields above; for views
    * without Svelte. Returns the function that stops it. */
   subscribe(listener: () => void): () => void;

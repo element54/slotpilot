@@ -1,6 +1,7 @@
-// The views of packages a page knows: the layouts that are on and usable,
-// as the service gives them (`GET /api/views`), put into the directory of
-// the views (`registerPackageEntries`), with the revision they belong to.
+// The views of packages a page knows: the layouts and plugins that are on
+// and usable, as the service gives them (`GET /api/views`), put into the
+// directory of the views and, for the blocks of plugins, of the blocks
+// (`registerPackageEntries`), with the revision they belong to.
 //
 // `main.ts` starts the load before any page mounts and waits for it at
 // most `PACKAGES_DEADLINE_MS`, beside the look, so that a link or preset

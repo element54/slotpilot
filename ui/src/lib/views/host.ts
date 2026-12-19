@@ -2,8 +2,8 @@
 // screen shows, the view or one of the frame's own (`shownScreen`), which
 // lanes it shows and whether they are chosen on the display
 // (`laneChoiceOf`), where the data comes from (`viewSource`), and the
-// mounting of a view in its
-// element by the contract of viewApi.ts, catching what a view throws
+// mounting of a view in its element by the contract of viewApi.ts, also of
+// one whose module is loaded first, catching what a view throws
 // (`ViewHosting`, which ViewHost.svelte drives). Pure TypeScript, tested
 // without a DOM. See docs/development/views.md, "What the frame keeps" and
 // "Mounting".
@@ -147,17 +147,20 @@ export type HostState = 'empty' | 'mounted' | 'failed';
  *
  * `show` unmounts the view shown before it mounts another, and does
  * nothing for the module and interface already shown, so that a view is
- * never mounted twice. Should a view's `mount` or `unmount` throw, the
- * error goes to the console and whatever the view left in `target` goes
- * too; a failed mount leaves the state `failed` (the frame says the view
- * cannot be shown) and is not tried again until another module or
- * interface is to be shown or the host was cleared, and a failed unmount
- * does not keep the next mount from being tried. */
+ * never mounted twice. A module loaded later (`DeferredModule`, a plugin's)
+ * is loaded first, with the interface it is to be mounted with, and
+ * mounted once it came, unless another was shown or the host cleared
+ * meanwhile. Should a view's `mount` or `unmount` throw, or its module not
+ * load, the error goes to the console and whatever the view left in
+ * `target` goes too; a failed mount or load leaves the state `failed` (the
+ * frame says the view cannot be shown) and is not tried again until
+ * another module or interface is to be shown or the host was cleared, and
+ * a failed unmount does not keep the next mount from being tried. */
 export class ViewHosting<V extends ViewApi = ViewApi> {
   #target: HTMLElement;
   #onstate: (state: HostState) => void;
   #state: HostState = 'empty';
-  #shown: { module: ViewModuleOf<V>; view: V } | null = null;
+  #shown: { module: HostedModule<V>; view: V } | null = null;
   #handle: ViewHandle | null = null;
   #what: string;
 
@@ -178,10 +181,34 @@ export class ViewHosting<V extends ViewApi = ViewApi> {
   }
 
   /** Shows `module` with `view`, in place of what was shown. */
-  show(module: ViewModuleOf<V>, view: V): void {
+  show(module: HostedModule<V>, view: V): void {
     if (this.#shown?.module === module && this.#shown.view === view) return;
     this.clear();
-    this.#shown = { module, view };
+    const shown = { module, view };
+    this.#shown = shown;
+    if (!isDeferred(module)) {
+      this.#mount(module, view);
+      return;
+    }
+    let loading: Promise<ViewModuleOf<V>>;
+    try {
+      loading = module.load(view);
+    } catch (error) {
+      loading = Promise.reject(error);
+    }
+    loading.then(
+      (loaded) => {
+        if (this.#shown === shown) this.#mount(loaded, view);
+      },
+      (error: unknown) => {
+        if (this.#shown !== shown) return;
+        console.error(`${this.#what} failed to load:`, error);
+        this.#set('failed');
+      },
+    );
+  }
+
+  #mount(module: ViewModuleOf<V>, view: V): void {
     try {
       this.#handle = module.mount(this.#target, view);
     } catch (error) {
@@ -220,4 +247,17 @@ export class ViewHosting<V extends ViewApi = ViewApi> {
  * for `ViewApi`, or one of a built-in view that takes what only those get. */
 export interface ViewModuleOf<V extends ViewApi> {
   mount(target: HTMLElement, view: V): ViewHandle;
+}
+
+/** A module that is loaded first, a plugin's (pluginModules.ts): `load`
+ * gives it, with the interface it is to be mounted with, or fails. */
+export interface DeferredModule<V extends ViewApi> {
+  load(view: V): Promise<ViewModuleOf<V>>;
+}
+
+/** What a host shows: a module at hand, or one loaded first. */
+export type HostedModule<V extends ViewApi> = ViewModuleOf<V> | DeferredModule<V>;
+
+function isDeferred<V extends ViewApi>(module: HostedModule<V>): module is DeferredModule<V> {
+  return !('mount' in module) && 'load' in module;
 }

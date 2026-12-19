@@ -4,11 +4,12 @@
   // (lib/views/host.ts, `ViewHosting`). The element is `display: contents`,
   // so the view lays itself out as a child of the page, as before. Another
   // module or interface unmounts the view and mounts the next; leaving the
-  // frame's tree (a screen of the frame covers the view) unmounts it. A view
-  // that fails to mount leaves the message that it cannot be shown.
+  // frame's tree (a screen of the frame covers the view) unmounts it. A
+  // plugin's view is mounted once its module came. A view that fails to
+  // load or mount leaves the message that it cannot be shown.
   import { untrack } from 'svelte';
   import type { Translate } from '../lib/i18n';
-  import { ViewHosting, type HostState, type ViewModuleOf } from '../lib/views/host';
+  import { ViewHosting, type HostState, type HostedModule } from '../lib/views/host';
   import type { ViewApi } from '../lib/views/viewApi';
 
   let {
@@ -16,7 +17,7 @@
     view,
     t,
   }: {
-    module: ViewModuleOf<V>;
+    module: HostedModule<V>;
     view: V;
     t: Translate;
   } = $props();

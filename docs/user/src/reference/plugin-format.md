@@ -4,6 +4,8 @@ A plugin is an extension package of the kind `plugin`: a folder with a manifest,
 
 A plugin is put on an installation the same way as a theme or a layout: uploaded as a ZIP file on the **Extensions** page, or its folder copied into `extensions` in the data folder. A new plugin starts switched off; an administrator switches it on, fills in its settings and reads its log on the **Plugins** tab (see [Plugins](../operations/plugins.md)).
 
+> **Plugins are new.** Once a plugin is switched on, its views stand in the view chooser under **Plugins** and in the menu, and its blocks in the palette of the layout editor (see [In the browser](#in-the-browser)).
+
 > **Only install plugins you trust.** A plugin's code runs in the browser of every display and page that shows one of its views or blocks, with the login of whoever is signed in there.
 
 ## What a plugin can do
@@ -127,6 +129,16 @@ A plugin brings at least one view or block. Nothing else may stand in `plugin`.
 | `settings` | its own settings, which a layout gives: fields of the kinds `text`, `number`, `choice`, `color` and `switch`. Optional |
 
 Names are given once among the views, and once among the blocks.
+
+## In the browser
+
+A display loads the module of a view or block when it first shows it, from SlotPilot itself, at an address that names the version of the plugin's files (`/api/extensions/<id>/v/<checksum>/web/board.js`). A module may import the other modules of its package by relative paths (`import { rows } from './rows.js'`), and load its stylesheets, images, sounds and data the same way. It cannot load code, data or images from other sites: the pages of SlotPilot do not let them in.
+
+A module exports a function `mount(target, view)`, or a default export with one. SlotPilot calls it with the element to draw in and what the view or block is given (the race as it stands, the lanes shown, the look, its own settings, the settings of the plugin in `view.plugin.settings`, helpers to write times and lane names), and it returns an object with `unmount()`, which takes away all it drew and ended. A block is given the size of its field besides.
+
+`view.api` is the version of this interface (`1`). It rises only with a change that breaks plugins; what is added keeps it, and a plugin asks for an addition with `view.has(name)`, or names it in `features` when it cannot do without (see [What the plugin brings](#what-the-plugin-brings)).
+
+When a module cannot be loaded, has no `mount`, takes longer than 5 seconds to load, or throws when it is shown, the display goes on: a view says that it cannot be shown, a block leaves its field empty. An administrator logged in on that display sees a small mark in the block's field, "Block failed: …", and the error, with its file and line, goes into the plugin's log. Nobody else sees anything.
 
 ## Settings
 

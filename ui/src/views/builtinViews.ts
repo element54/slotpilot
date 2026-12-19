@@ -9,14 +9,18 @@
 // chaos button and the bracket get their commands from what only built-in
 // views are given (`BuiltinViewApi.commands`). The layout of a package is
 // drawn by LayoutView.svelte too, as a grid (`viewModule`), and so is the
-// layout editor's draft in its preview (`layoutDraftModule`). See
-// docs/development/views.md, "Mounting" and "Entries of packages".
+// layout editor's draft in its preview (`layoutDraftModule`); the view of a
+// plugin is its own module, loaded first (lib/views/pluginModules.ts). See
+// docs/development/views.md, "Mounting", "Entries of packages" and "Views
+// and blocks of plugins".
 
 import { builtinLayout } from '../lib/blockLayouts/builtin';
 import type { LayoutFile } from '../lib/blockLayouts/format';
 import type { LayoutFiles } from '../lib/blockLayouts/hosting';
 import type { PreviewMeasure } from '../lib/layoutEditor';
 import type { ViewEntry } from '../lib/views/directory';
+import type { HostedModule } from '../lib/views/host';
+import { pluginModules } from '../lib/views/pluginModules';
 import { builtinViewId, type BuiltinViewName } from '../lib/views/viewIds';
 import type { ViewHandle, ViewId } from '../lib/views/viewApi';
 import type { BuiltinViewApi } from '../lib/views/viewContext.svelte';
@@ -130,12 +134,16 @@ export function builtinView(id: ViewId): BuiltinViewModule | null {
  * views of packages gives new entries, and so mounts the view anew. */
 const packageModules = new WeakMap<ViewEntry, BuiltinViewModule>();
 
-/** The module of the view of `entry`: the one built in, or for a layout of
- * a package its layout drawn by `LayoutView` with the package's files;
- * `null` for none. `svelte`
- * mounts it. */
-export function viewModule(entry: ViewEntry, svelte?: SvelteMounting): BuiltinViewModule | null {
+/** The module of the view of `entry`: the one built in, for a layout of a
+ * package its layout drawn by `LayoutView` with the package's files, or a
+ * plugin's own, loaded when first shown; `null` for none. `svelte` mounts
+ * those drawn by Svelte. */
+export function viewModule(
+  entry: ViewEntry,
+  svelte?: SvelteMounting,
+): HostedModule<BuiltinViewApi> | null {
   if (entry.kind === 'builtin') return builtinView(entry.id);
+  if (entry.pluginView !== null) return pluginModules.view(entry.pluginView);
   const shown = entry.layoutPackage;
   if (shown === null) return null;
   let module = packageModules.get(entry);

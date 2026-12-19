@@ -162,6 +162,14 @@ describe('BlockContext', () => {
     expect(bare.pluginData).toBeNull();
   });
 
+  it('names the plugin it is of, none unless given, whatever the view is of', () => {
+    const { view } = setup();
+    const plugin = { id: 'club', version: '2.0.0', settings: {} };
+    const block = new BlockContext(view, { ...blockSources(field(), []), plugin: () => plugin });
+    expect(block.plugin).toBe(plugin);
+    expect(new BlockContext(view, blockSources(field(), [])).plugin).toBeNull();
+  });
+
   it("has the image its layout gives it, served from the layout's package, none unless given", () => {
     const { given, block, view } = setup();
     expect(block.image).toBeNull();
@@ -184,6 +192,9 @@ describe('BlockContext', () => {
     expect(block.status).toBe(shown.status);
     expect(block.lanes).toBe(view.lanes);
     expect(block.look).toBe(view.look);
+    expect(block.format).toBe(view.format);
+    expect(block.replay).toBe(view.replay);
+    expect(block.has('publish')).toBe(view.has('publish'));
     expect(block).toMatchObject({
       source: 'live',
       preview: false,

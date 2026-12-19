@@ -85,7 +85,16 @@ export function cellStyle(block: PlacedBlock): string {
  * control's buttons are in a block of the layout, not over it. */
 export type LayoutCapabilities = Omit<
   ViewEntry,
-  'id' | 'aliases' | 'kind' | 'names' | 'group' | 'icon' | 'settings' | 'layout' | 'layoutPackage'
+  | 'id'
+  | 'aliases'
+  | 'kind'
+  | 'names'
+  | 'group'
+  | 'icon'
+  | 'settings'
+  | 'layout'
+  | 'layoutPackage'
+  | 'pluginView'
 >;
 
 /** What `layout` can do: what the TV big screen can, but

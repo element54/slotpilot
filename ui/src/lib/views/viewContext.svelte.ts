@@ -15,8 +15,10 @@
 import { untrack, type Snippet } from 'svelte';
 import type { Role } from '../api';
 import { designValue } from '../designValues';
+import { formatLapTime, formatRaceClock } from '../format';
 import type { FormDescription, FormValues } from '../form/described';
 import type { Language, Translate } from '../i18n';
+import { laneLabel } from '../lanes';
 import type { ClientMessage, ErrorCode, Snapshot, Status } from '../protocol';
 import { isCountingDown } from '../startLights';
 import type { GhostSetup } from './ghost';
@@ -29,13 +31,17 @@ import type { BlockCommandKind } from './blockEntries';
 import type { ViewEntry } from './directory';
 import {
   VIEW_API,
+  VIEW_FEATURES,
   type ViewAnnouncement,
   type ViewApi,
   type ViewArea,
+  type ViewFormat,
   type ViewId,
   type ViewLanes,
   type ViewLogEntry,
   type ViewLook,
+  type ViewPlugin,
+  type ViewReplay,
   type ViewSource,
 } from './viewApi';
 
@@ -115,6 +121,8 @@ export interface ViewSources {
   snapshot: () => Snapshot;
   status: () => Status | null;
   source: () => ViewSource;
+  /** How the replay shown plays; none unless given. */
+  replay?: () => ViewReplay | null;
   preview: () => boolean;
   connected: () => boolean;
   area: () => ViewArea;
@@ -134,6 +142,8 @@ export interface ViewSources {
   settings: () => FormDescription;
   /** Its own settings as the link or preset gives them, unchecked. */
   options: () => Readonly<Record<string, string>>;
+  /** The plugin the view is of; none unless given. */
+  plugin?: () => ViewPlugin | null;
   t: Translate;
   commands: CommandSources;
   /** The value of a custom property (`--<name>`) as computed now; by
@@ -205,11 +215,17 @@ export class Subscribers {
   }
 }
 
+/** Whether the view interface has the addition `feature`. */
+export function hasFeature(feature: string): boolean {
+  return VIEW_FEATURES.includes(feature);
+}
+
 /** What the frame gives a race view, read from its sources. */
 export class ViewContext implements BuiltinViewApi {
   readonly api = VIEW_API;
   readonly lanes: ViewLanes;
   readonly look: ViewLook;
+  readonly format: ViewFormat;
   readonly commands: BuiltinCommands;
 
   #sources: ViewSources;
@@ -253,6 +269,11 @@ export class ViewContext implements BuiltinViewApi {
         return sources.trackLogo();
       },
     };
+    this.format = {
+      lapTime: (ms) => formatLapTime(ms),
+      raceClock: (ms) => formatRaceClock(ms),
+      laneName: (lane) => laneLabel(sources.snapshot().track.lanes, lane, sources.t),
+    };
     this.commands = builtinCommands(sources);
   }
 
@@ -272,6 +293,10 @@ export class ViewContext implements BuiltinViewApi {
     return this.#sources.source();
   }
 
+  get replay(): ViewReplay | null {
+    return this.#sources.replay?.() ?? null;
+  }
+
   get preview(): boolean {
     return this.#sources.preview();
   }
@@ -286,6 +311,14 @@ export class ViewContext implements BuiltinViewApi {
 
   get log(): readonly ViewLogEntry[] {
     return this.#sources.log();
+  }
+
+  get plugin(): ViewPlugin | null {
+    return this.#sources.plugin?.() ?? null;
+  }
+
+  has(feature: string): boolean {
+    return hasFeature(feature);
   }
 
   get speed(): SpeedMode {
@@ -316,6 +349,7 @@ export class ViewContext implements BuiltinViewApi {
     sources.snapshot();
     sources.status();
     sources.source();
+    sources.replay?.();
     sources.preview();
     sources.connected();
     const area = sources.area();
@@ -333,6 +367,7 @@ export class ViewContext implements BuiltinViewApi {
     sources.ghost();
     sources.settings();
     sources.options();
+    sources.plugin?.();
   }
 
   subscribe(listener: () => void): () => void {

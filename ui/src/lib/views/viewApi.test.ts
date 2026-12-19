@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { extensionApi } from '../designValues';
-import { VIEW_API } from './viewApi';
+import { VIEW_API, VIEW_FEATURES } from './viewApi';
 
 /** The import and re-export statements of `viewApi.ts`, each on one line. */
 function importsOf(source: string): string[] {
@@ -25,6 +25,18 @@ const typesFrom = [
 describe('the view interface', () => {
   it('has the one version of the extension interface', () => {
     expect(VIEW_API).toBe(extensionApi);
+  });
+
+  it('has the features of the service, none in version 1', () => {
+    // `FEATURES` of crates/slotpilot-store/src/plugin_file.rs, which
+    // refuses a plugin that needs another.
+    const store = new URL('../../../../crates/slotpilot-store/src/', import.meta.url);
+    const rust = readFileSync(new URL('plugin_file.rs', store), 'utf8');
+    const list = /^pub const FEATURES: \[&str; \d+\] = \[([^\]]*)\];$/m.exec(rust);
+    expect(list, 'FEATURES in plugin_file.rs').not.toBeNull();
+    const names = [...list![1].matchAll(/"([^"]+)"/g)].map((found) => found[1]);
+    expect([...VIEW_FEATURES]).toEqual(names);
+    expect(VIEW_FEATURES).toEqual([]);
   });
 
   it('imports only types, and the version as its one value', () => {

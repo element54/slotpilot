@@ -5,17 +5,19 @@
   // it is a cell that keeps its content in, measured for the block's area,
   // with `--v` in pixels; in a stack it is `display: contents`, so the
   // block lays itself out as a child of the view's old root, as before. A
-  // block that fails to mount, or that there is none of, leaves its field
-  // empty; an administrator sees a small hint at a missing one. The image
+  // plugin's block is mounted once its module came. A block that fails to
+  // load or mount, or that there is none of, leaves its field empty; an
+  // administrator sees a small hint at a missing or failed one. The image
   // the layout gives the block is served from the package's files. A block
-  // gets only the commands its entry gives (`blockCommands`).
+  // gets only the commands its entry gives (`blockCommands`), and a
+  // plugin's block its plugin.
   import { untrack } from 'svelte';
   import Puzzle from '@lucide/svelte/icons/puzzle';
   import {
     BlockHosting,
+    blockHint,
     blockImage,
-    missingHint,
-    type BlockModuleOf,
+    type HostedBlockModule,
     type BlockState,
     type LayoutCell,
     type LayoutFiles,
@@ -43,7 +45,7 @@
     /** Whether the block is one of a stack, in the view's old root. */
     stack: boolean;
     /** The block's module and entry; `null`: there is no such block. */
-    module: BlockModuleOf | null;
+    module: HostedBlockModule | null;
     entry: BlockEntry | null;
     /** Where the files of the layout's package are served, by path. */
     files: LayoutFiles;
@@ -66,6 +68,7 @@
         unit: () => unit,
         settings: () => entry?.settings ?? [],
         options: () => cell.block.settings ?? {},
+        plugin: () => entry?.source?.plugin ?? null,
         image: () => blockImage(cell.block, files),
         // Only the commands the block gives, as the login allows.
         commands: () => entry?.commands ?? 'none',
@@ -96,8 +99,12 @@
   });
   $effect(() => () => hosting?.clear());
 
-  const hint = $derived(missingHint(blockState, view.login, view.preview));
-  const hintText = $derived(view.t('view.block_missing', { type: cell.block.block }));
+  const hint = $derived(blockHint(blockState, view.login, view.preview));
+  const hintText = $derived(
+    view.t(hint === 'failed' ? 'view.block_failed' : 'view.block_missing', {
+      type: cell.block.block,
+    }),
+  );
 </script>
 
 {#if stack}

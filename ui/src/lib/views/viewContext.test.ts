@@ -164,6 +164,48 @@ describe('ViewContext', () => {
     expect(chosen).toHaveBeenCalledOnce();
   });
 
+  it('says how a replay plays, none for the race', () => {
+    const shown = frame();
+    let replay: { paused: boolean; speed: number } | null = null;
+    const view = new ViewContext(sourcesOf(shown, { replay: () => replay }).sources);
+    expect(view.replay).toBeNull();
+    replay = { paused: true, speed: 4 };
+    expect(view.replay).toBe(replay);
+    expect(new ViewContext(sourcesOf(shown).sources).replay).toBeNull();
+  });
+
+  it('names the plugin the view is of, none for a view built in', () => {
+    const plugin = { id: 'lap-board', version: '1.0.0', settings: { club: 'Slot club' } };
+    const view = new ViewContext(sourcesOf(frame(), { plugin: () => plugin }).sources);
+    expect(view.plugin).toBe(plugin);
+    expect(new ViewContext(sourcesOf(frame()).sources).plugin).toBeNull();
+  });
+
+  it('has none of the additions, as the list of features says', () => {
+    const view = new ViewContext(sourcesOf(frame()).sources);
+    expect(view.has('publish')).toBe(false);
+    expect(view.has('')).toBe(false);
+  });
+
+  it("writes times as SlotPilot's views do, and a lane by its driver or name in the view's language", () => {
+    const shown = frame();
+    shown.snapshot = {
+      elapsed_ms: 0,
+      track: { lanes: [{ driver: { name: 'Ada' } }, { name: 'Red' }, {}] },
+    } as unknown as Snapshot;
+    const t = (key: MessageKey, params?: Record<string, string | number>) =>
+      translate(shown.language, key, params);
+    const view = new ViewContext(sourcesOf(shown, { t }).sources);
+    expect(view.format.lapTime(64_321)).toBe('1:04.321');
+    expect(view.format.lapTime(null)).toBe('–');
+    expect(view.format.raceClock(141_400)).toBe('02:21.4');
+    expect(view.format.laneName(0)).toBe('Ada');
+    expect(view.format.laneName(1)).toBe('Red');
+    expect(view.format.laneName(2)).toBe(translate('en', 'lane.name', { number: 3 }));
+    shown.language = 'de';
+    expect(view.format.laneName(2)).toBe(translate('de', 'lane.name', { number: 3 }));
+  });
+
   it('gives public design values as computed now, internal and unknown ones not', () => {
     const open = designValues.find((value) => value.public)!;
     const internal = designValues.find((value) => !value.public)!;

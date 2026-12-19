@@ -1,7 +1,7 @@
 // The frame's side of the block interface (blockApi.ts): a `BlockContext`
 // per block of a layout gives it what belongs to its field (the area, the
-// unit of the design pixels, its own settings in the layout, its plugin's
-// data, and to a block built in the image the layout gives it and the
+// unit of the design pixels, its own settings in the layout, its plugin and
+// that plugin's data, and to a block built in the image the layout gives it and the
 // commands its entry gives, `blockCommands`) and hands on all else of the
 // view's `ViewContext` as it is, without a copy: the snapshot, the log,
 // the lanes, the look and the texts are the view's own. Its `subscribe` watches the view's sources and its own
@@ -20,10 +20,13 @@ import type { SpeedMode } from './speed';
 import type {
   ViewAnnouncement,
   ViewArea,
+  ViewFormat,
   ViewId,
   ViewLanes,
   ViewLogEntry,
   ViewLook,
+  ViewPlugin,
+  ViewReplay,
   ViewSource,
 } from './viewApi';
 import {
@@ -47,6 +50,8 @@ export interface BlockSources {
   settings: () => FormDescription;
   /** Its own settings as the layout gives them, unchecked. */
   options: () => Readonly<Record<string, unknown>>;
+  /** The plugin it is of; none unless given (a block built in). */
+  plugin?: () => ViewPlugin | null;
   /** What the service part of its plugin published last; none unless
    * given. */
   pluginData?: () => unknown;
@@ -64,6 +69,7 @@ export interface BlockSources {
 export class BlockContext implements BuiltinBlockApi {
   readonly lanes: ViewLanes;
   readonly look: ViewLook;
+  readonly format: ViewFormat;
   readonly commands: BuiltinCommands;
 
   #view: BuiltinViewApi;
@@ -78,6 +84,7 @@ export class BlockContext implements BuiltinBlockApi {
     this.#subscribers = new Subscribers(watch, () => this.#track());
     this.lanes = view.lanes;
     this.look = view.look;
+    this.format = view.format;
     this.commands = blockCommands(
       view.commands,
       () => sources.commands?.() ?? 'none',
@@ -95,6 +102,10 @@ export class BlockContext implements BuiltinBlockApi {
 
   get options(): Readonly<FormValues> {
     return this.#options;
+  }
+
+  get plugin(): ViewPlugin | null {
+    return this.#sources.plugin?.() ?? null;
   }
 
   get pluginData(): unknown {
@@ -125,6 +136,10 @@ export class BlockContext implements BuiltinBlockApi {
     return this.#view.source;
   }
 
+  get replay(): ViewReplay | null {
+    return this.#view.replay;
+  }
+
   get preview(): boolean {
     return this.#view.preview;
   }
@@ -153,6 +168,10 @@ export class BlockContext implements BuiltinBlockApi {
     return this.#view.login;
   }
 
+  has(feature: string): boolean {
+    return this.#view.has(feature);
+  }
+
   /** Reads the view's sources and the block's own, for the watch of
    * `subscribe`. */
   #track(): void {
@@ -164,6 +183,7 @@ export class BlockContext implements BuiltinBlockApi {
     sources.unit();
     sources.settings();
     sources.options();
+    sources.plugin?.();
     sources.pluginData?.();
     sources.image?.();
     sources.commands?.();

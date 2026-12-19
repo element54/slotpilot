@@ -11,7 +11,8 @@ import { builtinLayout, layoutToCopy } from '../blockLayouts/builtin';
 import { layoutProblems } from '../blockLayouts/validate';
 import { starterLayout } from '../blockLayouts/format';
 import { layoutCapabilities } from '../blockLayouts/render';
-import type { LayoutDetail } from '../api';
+import type { LayoutDetail, ViewPlugin } from '../api';
+import { blockEntries, blockEntry } from './blockEntries';
 import { entriesRevision } from './entriesRevision.svelte';
 import { alarmAudible, warnsOfLostConnection } from './connectionAlarm';
 import { hasGhost } from './ghost';
@@ -330,7 +331,7 @@ describe('the directory', () => {
   });
 
   it('offers the views in the groups and tiles of the chooser', () => {
-    expect(viewGroupIds).toEqual(['big', 'driver', 'analog', 'other', 'own']);
+    expect(viewGroupIds).toEqual(['big', 'driver', 'analog', 'other', 'own', 'plugin']);
     // Without layouts of packages, no group of one's own.
     expect(viewGroups().map((group) => group.id)).toEqual(['big', 'driver', 'analog', 'other']);
     expect(viewGroups().map((group) => [group.id, group.entries.map((entry) => entry.id)])).toEqual(
@@ -408,7 +409,7 @@ describe('the entries of packages', () => {
     });
     const groups = viewGroups();
     expect(groups.slice(0, before.length)).toEqual(before);
-    expect(groups.map((group) => group.id)).toEqual([...viewGroupIds]);
+    expect(groups.map((group) => group.id)).toEqual(viewGroupIds.filter((id) => id !== 'plugin'));
     expect(groups.at(-1)!.entries.map((entry) => entry.id)).toEqual(['club-tv', '9-board']);
     expect(groups.at(-1)!.entries.every((entry) => entry.group === 'own')).toBe(true);
     registerPackageEntries({ layouts: [] });
@@ -471,6 +472,163 @@ describe('the entries of packages', () => {
     const before = entriesRevision.current;
     registerPackageEntries({ layouts: [layoutDetail('club-tv')] });
     expect(entriesRevision.current).toBe(before + 1);
+  });
+});
+
+/** A plugin as `GET /api/views` gives it, with a view and a block. */
+const viewPlugin = (id = 'lap-board', more: Partial<ViewPlugin> = {}): ViewPlugin => ({
+  id,
+  name: 'Lap board',
+  version: '1.2.0',
+  api: 1,
+  features: [],
+  checksum: 'abc',
+  base: `/api/extensions/${id}/v/abc/`,
+  settings: { club: 'Slot club', motto: null },
+  views: [
+    {
+      id,
+      title: { en: 'Lap board', de: 'Rundentafel' },
+      module: 'web/board.js',
+      shape: 'wide',
+      lanes: true,
+      settings: [{ type: 'text', key: 'title', label: 'Title' }],
+    },
+    {
+      id: `${id}.split`,
+      name: 'split',
+      title: 'Split board',
+      note: 'Two halves',
+      module: 'web/split.js',
+      shape: 'tall',
+      lanes: false,
+      settings: [],
+    },
+  ],
+  blocks: [
+    {
+      type: `${id}.laps`,
+      name: 'laps',
+      title: 'Last laps',
+      module: 'web/laps.js',
+      size: { min: [2, 1], preferred: [4, 3] },
+      lanes: true,
+      settings: [{ type: 'switch', key: 'best', label: 'Best' }],
+    },
+  ],
+  ...more,
+});
+
+describe('the views and blocks of plugins', () => {
+  afterEach(() => registerPackageEntries({ layouts: [] }));
+
+  it('puts the views of plugins after the layouts, in a group of their own', () => {
+    const builtin = viewEntries().map((entry) => entry.id);
+    registerPackageEntries({ layouts: [layoutDetail('club-tv')], plugins: [viewPlugin()] });
+    expect(viewEntries().map((entry) => entry.id)).toEqual([
+      ...builtin,
+      'club-tv',
+      'lap-board',
+      'lap-board.split',
+    ]);
+    expect(viewGroups().map((group) => group.id)).toEqual([...viewGroupIds]);
+    expect(
+      viewGroups()
+        .at(-1)!
+        .entries.map((entry) => entry.id),
+    ).toEqual(['lap-board', 'lap-board.split']);
+    const plugin = { id: 'lap-board', version: '1.2.0', settings: { club: 'Slot club' } };
+    expect(viewEntry('lap-board')).toMatchObject({
+      kind: 'plugin',
+      aliases: [],
+      names: {
+        title: { text: { en: 'Lap board', de: 'Rundentafel' } },
+        tile: { text: { en: 'Lap board', de: 'Rundentafel' } },
+        note: { key: 'view_packages.plugin_note' },
+      },
+      group: 'plugin',
+      shape: 'wide',
+      lanes: true,
+      rotation: true,
+      rain: true,
+      slideshow: true,
+      covered: true,
+      controls: 'overlay',
+      laneChoice: 'link',
+      settings: [{ type: 'text', key: 'title', label: 'Title' }],
+      layout: null,
+      layoutPackage: null,
+      pluginView: { plugin, base: '/api/extensions/lap-board/v/abc/', module: 'web/board.js' },
+    });
+    expect(viewEntry('lap-board.split')).toMatchObject({
+      names: { note: { text: 'Two halves' } },
+      shape: 'tall',
+      lanes: false,
+      rain: false,
+    });
+    expect(isViewId('lap-board.split')).toBe(true);
+    expect(rotationOf().at(-1)).toBe('lap-board.split');
+    expect(replayEntries().at(-1)?.id).toBe('lap-board');
+    expect(de).toHaveProperty(['view_packages.plugin_note']);
+    expect(en).toHaveProperty(['view_packages.plugin_note']);
+    expect(de).toHaveProperty(['view.design_group.plugin']);
+    expect(en).toHaveProperty(['view.design_group.plugin']);
+  });
+
+  it('puts the blocks of plugins into the directory of the blocks, without commands', () => {
+    const builtin = blockEntries();
+    registerPackageEntries({ layouts: [], plugins: [viewPlugin()] });
+    expect(blockEntries().slice(0, builtin.length)).toEqual(builtin);
+    expect(blockEntry('lap-board.laps')).toMatchObject({
+      type: 'lap-board.laps',
+      kind: 'plugin',
+      names: { title: { text: 'Last laps' }, note: { text: '' } },
+      group: 'plugin',
+      settings: [{ type: 'switch', key: 'best', label: 'Best' }],
+      size: { min: [2, 1], preferred: [4, 3] },
+      lanes: true,
+      commands: 'none',
+      plugin: 'lap-board',
+      source: {
+        plugin: { id: 'lap-board', version: '1.2.0', settings: { club: 'Slot club' } },
+        base: '/api/extensions/lap-board/v/abc/',
+        module: 'web/laps.js',
+      },
+    });
+    registerPackageEntries({ layouts: [] });
+    expect(blockEntry('lap-board.laps')).toBeNull();
+    expect(blockEntries()).toEqual(builtin);
+  });
+
+  it('leaves out a plugin of another version or needing an addition this one lacks', () => {
+    registerPackageEntries({
+      layouts: [],
+      plugins: [viewPlugin('old', { api: 2 }), viewPlugin('new', { features: ['publish'] })],
+    });
+    expect(viewEntry('old')).toBeNull();
+    expect(viewEntry('new')).toBeNull();
+    expect(blockEntry('old.laps')).toBeNull();
+    expect(blockEntry('new.laps')).toBeNull();
+  });
+
+  it('leaves out a view or block whose settings break the rules, or a block of another plugin', () => {
+    const plugin = viewPlugin();
+    registerPackageEntries({
+      layouts: [],
+      plugins: [
+        {
+          ...plugin,
+          views: [{ ...plugin.views[0], settings: [{ type: 'secret', key: 'x', label: 'X' }] }],
+          blocks: [
+            { ...plugin.blocks[0], settings: [{ type: 'font', key: 'x', label: 'X' }] },
+            { ...plugin.blocks[0], type: 'other.laps' },
+          ],
+        },
+      ],
+    });
+    expect(viewEntry('lap-board')).toBeNull();
+    expect(blockEntry('lap-board.laps')).toBeNull();
+    expect(blockEntry('other.laps')).toBeNull();
   });
 });
 

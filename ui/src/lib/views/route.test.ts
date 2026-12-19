@@ -997,10 +997,25 @@ describe('views of packages, named before the page has them', () => {
       preview: true,
       settings: { design: '9-board', pending: true },
     });
+    // A plugin's view with a name of its own.
+    expect(parseRoute('/view/lap-board.split', query)).toMatchObject({
+      page: 'view',
+      settings: { design: 'lap-board.split', options: raw, pending: true },
+    });
   });
 
   it('opens the chooser at once for a name no package can have', () => {
-    for (const path of ['/view/Club', '/view/slotpilot-neon', '/view/new', '/view/-x']) {
+    const names = [
+      'Club',
+      'slotpilot-neon',
+      'new',
+      '-x',
+      'board.',
+      'slotpilot-x.y',
+      'a.b.c',
+      'a.B',
+    ];
+    for (const path of names.map((name) => `/view/${name}`)) {
       expect(parseRoute(path, '').page).toBe('chooser');
     }
   });

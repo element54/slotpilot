@@ -1660,6 +1660,7 @@ const de = {
   'view.design_group.analog': 'Analog',
   'view.design_group.other': 'Sonstiges',
   'view.design_group.own': 'Eigene Layouts',
+  'view.design_group.plugin': 'Plugins',
   'view.design_tile.tv': 'TV-Großbild',
   'view.design_tile.tower': 'Timing-Tower',
   'view.design_tile.cockpit': 'Fahrer-Cockpit',
@@ -1775,6 +1776,7 @@ const de = {
   'view.open': 'Anzeige öffnen',
   'view.failed': 'Diese Ansicht lässt sich nicht zeigen.',
   'view.block_missing': 'Baustein fehlt: {type}',
+  'view.block_failed': 'Baustein fehlgeschlagen: {type} (siehe Log seines Plugins)',
   'blocks.header.title': 'Kopf',
   'blocks.header.note':
     'Die Logos und die Sitzung, das Wetter, der Zustand und die Rennuhr, wie oben auf dem TV-Großbild.',
@@ -3987,6 +3989,7 @@ const de = {
   'slideshow.signup_lead': 'Mit dem Handy scannen und selbst als Fahrer anmelden.',
   'slideshow_settings.kind.signup': 'QR-Codes der Anmeldung (nur solange sie offen ist)',
   'view_packages.layout_note': 'Eigenes Layout aus Bausteinen',
+  'view_packages.plugin_note': 'Ansicht eines Plugins',
   'view_packages.waiting': 'Warte auf die Ansichten der Pakete …',
 } as const satisfies Record<string, Message>;
 

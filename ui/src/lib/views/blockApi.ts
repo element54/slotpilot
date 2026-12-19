@@ -1,14 +1,14 @@
 // The interface a block is given. A block is a small view in one field of
 // a layout: it has the view's interface (viewApi.ts) with the field's own
 // area, the size of a design pixel there and its own settings in the
-// layout. Like viewApi.ts it holds only types, so that it can later be
-// published as it is for blocks of plugins, which a guard test holds to.
+// layout. Like viewApi.ts it holds only types, published as it is for the
+// blocks of plugins, which a guard test holds to.
 // The frame's side is `BlockContext` (blockContext.svelte.ts), the
 // directory of the blocks blockEntries.ts; see docs/development/views.md,
 // "Blocks".
 
 import type { FormValues } from '../form/described';
-import type { ViewApi, ViewArea, ViewHandle } from './viewApi';
+import type { ViewApi, ViewArea, ViewHandle, ViewPlugin } from './viewApi';
 
 /**
  * The type of a block, by which a layout names it: a block built in by a
@@ -40,6 +40,9 @@ export interface BlockApi extends ViewApi {
   /** The block's own settings in the layout, by the description of its
    * entry: each valid value given, else its default. */
   readonly options: Readonly<FormValues>;
+  /** The plugin the block is of: its id, version and settings; `null` for
+   * a block built in, also in a view of a plugin. */
+  readonly plugin: ViewPlugin | null;
   /** What the service part of the block's own plugin published last;
    * `null` for none, and always for a block built in. */
   readonly pluginData: unknown;

@@ -2,7 +2,7 @@
 
 A plugin is an extension package of the kind `plugin`: race views and blocks of its own, JavaScript modules of the package that the browser loads, and settings of its own that an administrator fills in. It shares the package format, the `extensions/` folder, the checks, import, export and delete with themes, layouts and certificate designs ([extensions.md](extensions.md#extension-packages)); this file describes what is its own.
 
-The store reads, checks and lists plugins; the service switches them on and off, keeps their settings, serves their files by the checksum of their code, gives the plugins that are on to the displays and keeps a log of each. A plugin comes in off (`Kind::on_by_default`, [extensions.md](extensions.md#on-and-off)): switching it on is the administrator's confirmation that its code may run in the browsers of the displays, with the login of whoever looks at them, which the UI says before. Loading its views and blocks in the browser follows.
+The store reads, checks and lists plugins; the service switches them on and off, keeps their settings, serves their files by the checksum of their code, gives the plugins that are on to the displays and keeps a log of each. A plugin comes in off (`Kind::on_by_default`, [extensions.md](extensions.md#on-and-off)): switching it on is the administrator's confirmation that its code may run in the browsers of the displays, with the login of whoever looks at them, which the UI says before. The browser then loads its views and blocks ([views.md](views.md#views-and-blocks-of-plugins)).
 
 Where it lives:
 
@@ -12,6 +12,7 @@ Where it lives:
 - `crates/slotpilot-store/src/extension_state.rs`: whether a plugin is on and its settings, in the database;
 - `crates/slotpilot-server/src/plugin_api.rs` (tests in `plugin_api/tests.rs`): the plugins for administrators, their settings and logs; `plugin_log.rs`: the logs; `extension_api.rs`: switching a plugin and serving its files; `views_api.rs`: the plugins displays get;
 - `schemas/slotpilot.extension.v1.schema.json` (`$defs/plugin` and the defs it uses) with the examples `schemas/examples/extension.v1.plugin*.json` and `extension.v1.invalid-plugin-*.json`;
+- `ui/src/lib/views/pluginModules.ts`: loading and mounting the modules of its views and blocks in the browser, and reporting what fails to its log ([views.md](views.md#views-and-blocks-of-plugins));
 - the handbook's page `docs/user/src/reference/plugin-format.md`, kept in step with this file.
 
 ## The manifest
@@ -55,7 +56,7 @@ The format holds parts this version does not run: code in the service (`service`
 
 `api` is the version of the extension interface ([extensions.md](extensions.md#extension-packages)). Data packages of an older version are brought up to date; code cannot be, so a plugin loads only for `EXTENSION_API` exactly (`api_mismatch`, told before `api_too_new` and only for plugins).
 
-The version rises only with a change that breaks packages. An addition keeps it: a later version adds a name to `plugin_file::FEATURES` (and the UI to its list of features), and a plugin that needs the addition names it in `features`. A plugin that names a feature this version does not have is `feature_missing`. Version 1 is the first, so `FEATURES` is empty: any feature named is refused for now.
+The version rises only with a change that breaks packages. An addition keeps it: a later version adds a name to `plugin_file::FEATURES` (and the UI the same to `VIEW_FEATURES` in `ui/src/lib/views/viewApi.ts`, which a Vitest holds equal; a view asks with `view.has(name)`; [views.md](views.md#the-version)), and a plugin that needs the addition names it in `features`. A plugin that names a feature this version does not have is `feature_missing`. Version 1 is the first, so `FEATURES` is empty: any feature named is refused for now.
 
 ## Forms
 
@@ -127,7 +128,7 @@ A plugin of this version has no secret settings (a field of the kind `secret` is
 
 `plugin_log.rs` keeps a log per plugin in memory (`PluginLogs`, in `App::plugin_logs`): the last `MAX_ENTRIES` (1000) entries `{n, at, level, text, file?, line?, column?}`, numbered from 1 per plugin, `at` in UTC; a text is cut after `MAX_TEXT_CHARS`, a file after `MAX_FILE_CHARS`. Every entry also goes to `tracing` (target `plugin`, with the field `plugin`). A restart starts every log empty; deleting a plugin forgets its log.
 
-The service writes when a plugin is uploaded (`version 1.0.0 uploaded`, with its problem if it has one), switched on or off and its settings changed. `POST /api/plugins/{id}/log` is for SlotPilot's own code in the browser: when a plugin's module fails to load or to mount on the page of a logged-in administrator, it reports the error with its file and line. It takes only an administrator's login from the service's own pages (`same_origin_only`), so neither displays without a login nor pages of other sites write into it.
+The service writes when a plugin is uploaded (`version 1.0.0 uploaded`, with its problem if it has one), switched on or off and its settings changed. `POST /api/plugins/{id}/log` is for SlotPilot's own code in the browser: when a plugin's module fails to load, to mount or to unmount on the page of a logged-in administrator, `PluginModules` reports the error with its file and line, once per page ([views.md](views.md#views-and-blocks-of-plugins)). It takes only an administrator's login from the service's own pages (`same_origin_only`), so neither displays without a login nor pages of other sites write into it.
 
 ## The schema
 

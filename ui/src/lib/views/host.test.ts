@@ -413,3 +413,96 @@ describe('laneChoiceOf', () => {
     expect(laneChoiceOf(entryOf('tv'), link, null, false, true).lanes).toBe(link);
   });
 });
+
+/** A module loaded later: `resolve` or `reject` the load by hand. */
+function deferredModule() {
+  let resolve!: (module: ViewModule) => void;
+  let reject!: (error: unknown) => void;
+  const load = vi.fn(
+    (_view: ViewApi) =>
+      new Promise<ViewModule>((yes, no) => {
+        resolve = yes;
+        reject = no;
+      }),
+  );
+  return {
+    module: { load },
+    resolve: (m: ViewModule) => resolve(m),
+    reject: (e: unknown) => reject(e),
+  };
+}
+
+describe('ViewHosting with a module loaded later', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('loads it with the interface and mounts it once it came', async () => {
+    const calls: string[] = [];
+    const target = fakeTarget();
+    const host = new ViewHosting(target);
+    const later = deferredModule();
+    host.show(later.module, view);
+    expect(later.module.load).toHaveBeenCalledWith(view);
+    expect(host.state).toBe('empty');
+    // Shown again while it loads: loaded once.
+    host.show(later.module, view);
+    expect(later.module.load).toHaveBeenCalledTimes(1);
+    later.resolve(fakeModule('board', calls));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(calls).toEqual(['mount board']);
+    expect(host.state).toBe('mounted');
+    host.clear();
+    expect(calls).toEqual(['mount board', 'unmount board']);
+  });
+
+  it('fails one that cannot be loaded, and tries again only for a change', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const states: string[] = [];
+    const host = new ViewHosting(fakeTarget(), (state) => states.push(state));
+    const later = deferredModule();
+    host.show(later.module, view);
+    later.reject(new Error('no such module'));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(host.state).toBe('failed');
+    expect(error).toHaveBeenCalledTimes(1);
+    host.show(later.module, view);
+    expect(later.module.load).toHaveBeenCalledTimes(1);
+    host.clear();
+    host.show(later.module, view);
+    expect(later.module.load).toHaveBeenCalledTimes(2);
+    expect(states).toEqual(['failed', 'empty']);
+  });
+
+  it('fails one whose mount throws once it came', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const calls: string[] = [];
+    const target = fakeTarget();
+    const host = new ViewHosting(target);
+    const later = deferredModule();
+    host.show(later.module, view);
+    later.resolve(fakeModule('broken', calls, { mount: true }));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(host.state).toBe('failed');
+    expect(target.replaceChildren).toHaveBeenCalledTimes(1);
+  });
+
+  it('never mounts what came after another was shown or it was cleared', async () => {
+    const calls: string[] = [];
+    const host = new ViewHosting(fakeTarget());
+    const first = deferredModule();
+    host.show(first.module, view);
+    host.show(fakeModule('tv', calls), view);
+    first.resolve(fakeModule('late', calls));
+    const second = deferredModule();
+    host.clear();
+    host.show(second.module, view);
+    host.clear();
+    second.reject(new Error('gone'));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(calls).toEqual(['mount tv', 'unmount tv']);
+    expect(host.state).toBe('empty');
+  });
+});

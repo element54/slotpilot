@@ -15,7 +15,8 @@ import { heardLog } from '../lib/views/host';
 import type { ViewArea } from '../lib/views/viewApi';
 import { ViewContext, type RaceControl, type ViewSources } from '../lib/views/viewContext.svelte';
 import { builtinViewId, builtinViewNames, type BuiltinViewName } from '../lib/views/viewIds';
-import { builtinModules, builtinView, viewModule } from './builtinViews';
+import { pluginModules } from '../lib/views/pluginModules';
+import { builtinModules, builtinView, viewModule, type BuiltinViewModule } from './builtinViews';
 import { getters, svelteView, type SvelteMounting } from './mounting';
 import BracketScreen from './BracketScreen.svelte';
 import ChaosView from './ChaosView.svelte';
@@ -268,7 +269,7 @@ describe('the built-in views', () => {
       const entry = viewEntry('club-tv')!;
       const { svelte, mounted } = fakeSvelte();
       const view = contextOf(frame());
-      viewModule(entry, svelte)!.mount(target, view);
+      (viewModule(entry, svelte) as BuiltinViewModule).mount(target, view);
       const [{ component, props }] = mounted;
       expect(component).toBe(LayoutView);
       expect(props.layout).toEqual(starterLayout());
@@ -278,6 +279,44 @@ describe('the built-in views', () => {
       expect(viewModule(viewEntry(builtinViewId('tower'))!)).toBe(
         builtinView(builtinViewId('tower')),
       );
+    } finally {
+      registerPackageEntries({ layouts: [] });
+    }
+  });
+
+  it("gives a plugin's view its own module, loaded when first shown", () => {
+    const base = '/api/extensions/lap-board/v/abc/';
+    registerPackageEntries({
+      layouts: [],
+      plugins: [
+        {
+          id: 'lap-board',
+          name: 'Lap board',
+          version: '1.0.0',
+          api: 1,
+          features: [],
+          checksum: 'abc',
+          base,
+          settings: {},
+          views: [
+            {
+              id: 'lap-board',
+              title: 'Lap board',
+              module: 'web/board.js',
+              shape: 'wide',
+              lanes: true,
+              settings: [],
+            },
+          ],
+          blocks: [],
+        },
+      ],
+    });
+    try {
+      const entry = viewEntry('lap-board')!;
+      const module = viewModule(entry);
+      expect(module).toBe(pluginModules.view(entry.pluginView!));
+      expect(module).not.toHaveProperty('mount');
     } finally {
       registerPackageEntries({ layouts: [] });
     }

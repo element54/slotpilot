@@ -1,7 +1,8 @@
 <script lang="ts">
   // A small sketch of a race view for the view chooser's tiles, by the
   // view's id: a few shapes in the view's character (rows, cards, dials, a
-  // tree, a button), drawn in the theme's colours, not a screenshot.
+  // tree, a button), drawn in the theme's colours, not a screenshot; a few
+  // plain cards for a view of a plugin.
   // Decorative: the tile names the view.
   import type { ViewId } from '../lib/views/directory';
   import { builtinViewId, type BuiltinViewName } from '../lib/views/viewIds';
@@ -137,6 +138,12 @@
     <rect class="good" x="122" y="9.5" width="24" height="5" rx="2" />
     <circle class="danger" cx="80" cy="54" r="28" />
     <circle class="danger-ring" cx="80" cy="54" r="32" />
+  {:else}
+    <!-- A view of a plugin, whose look only the plugin knows. -->
+    <rect class="card" x="8" y="6" width="144" height="12" rx="3" />
+    <rect class="card" x="8" y="24" width="68" height="60" rx="3" />
+    <rect class="card" x="84" y="24" width="68" height="60" rx="3" />
+    <rect class="soft" x="14" y="9.5" width="40" height="5" rx="2" />
   {/if}
 </svg>
 

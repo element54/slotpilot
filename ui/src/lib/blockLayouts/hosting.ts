@@ -4,13 +4,13 @@
 // design pixel (`layoutDrawing`); the mounting of a block in its field,
 // which leaves the field empty for a block that fails or that there is
 // none of (`BlockHosting`, which views/BlockHost.svelte drives); whether
-// a missing block is hinted at (`missingHint`); and where the image a
+// a missing or failed block is hinted at (`blockHint`); and where the image a
 // block names is served (`blockImage`). Pure TypeScript, tested without a
 // DOM. See docs/development/views.md, "Drawing a layout"
 // and "Missing blocks".
 
 import type { Role } from '../api';
-import { ViewHosting, type HostState, type ViewModuleOf } from '../views/host';
+import { ViewHosting, type HostState, type HostedModule, type ViewModuleOf } from '../views/host';
 import type { ViewArea } from '../views/viewApi';
 import type { BuiltinBlockApi } from '../views/viewContext.svelte';
 import type { Arrangement, BuiltinLayout } from './builtin';
@@ -98,14 +98,19 @@ export function blockImage(block: PlacedBlock, files: LayoutFiles): string | nul
  * only those get besides the interface, or any `BlockModule`. */
 export type BlockModuleOf = ViewModuleOf<BuiltinBlockApi>;
 
+/** A module of a block as a field shows it: at hand, or a plugin's, loaded
+ * first (`DeferredModule`). */
+export type HostedBlockModule = HostedModule<BuiltinBlockApi>;
+
 /** Whether nothing is mounted in a field, a block is, the last one failed
  * to mount, or there is no block of the type the layout names. */
 export type BlockState = HostState | 'missing';
 
 /** Mounts a block at a time in its field's element, as `ViewHosting` mounts
- * a view: another block unmounts the one shown first, what a block throws
- * goes to the console and empties the field, and a block that failed is
- * not tried again until another is to be shown. A block there is none of
+ * a view, a plugin's once its module came: another block unmounts the one
+ * shown first, what a block throws (or a module that does not load) goes
+ * to the console and empties the field, and a block that failed is not
+ * tried again until another is to be shown. A block there is none of
  * (`null`) leaves the field empty, as `missing`. */
 export class BlockHosting {
   #hosting: ViewHosting<BuiltinBlockApi>;
@@ -128,7 +133,7 @@ export class BlockHosting {
 
   /** Shows `module` with `block` in place of what was shown; `null` for a
    * type there is no block of. */
-  show(module: BlockModuleOf | null, block: BuiltinBlockApi): void {
+  show(module: HostedBlockModule | null, block: BuiltinBlockApi): void {
     if (module === null) {
       if (this.#missing) return;
       this.#hosting.clear();
@@ -152,9 +157,15 @@ export class BlockHosting {
   }
 }
 
-/** Whether a field shows the small hint that its block is missing: only to
- * an administrator logged in, never in a preview (there the editor marks
- * the block), and only for a type there is no block of. */
-export function missingHint(state: BlockState, login: Role | null, preview: boolean): boolean {
-  return state === 'missing' && login === 'admin' && !preview;
+/** The small hint a field shows at its block: that it is missing (a type
+ * there is no block of) or that it failed (its module did not load, or it
+ * threw when it mounted); `null` for none. Only an administrator logged in
+ * sees it, never in a preview (there the editor marks the block). */
+export function blockHint(
+  state: BlockState,
+  login: Role | null,
+  preview: boolean,
+): 'missing' | 'failed' | null {
+  if (login !== 'admin' || preview) return null;
+  return state === 'missing' || state === 'failed' ? state : null;
 }

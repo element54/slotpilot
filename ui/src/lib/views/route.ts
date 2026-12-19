@@ -150,9 +150,15 @@ const designOf = (value: string | null): ViewId | null => resolveViewId(value);
 
 /** Whether `value` may be the id of a view of a package, which the
  * directory knows only once the page has loaded them: an id of a package
- * (`isValidId`) that is not reserved for what is built in. */
+ * (`isValidId`) that is not reserved for what is built in, alone (a layout,
+ * a plugin's view named after it) or with the name of a plugin's view after
+ * a dot (`lap-board.split`), of the same form. */
 export function isPackageViewId(value: string | null): value is string {
-  return value !== null && isValidId(value) && !isReservedId(value);
+  if (value === null) return false;
+  const dot = value.indexOf('.');
+  const id = dot < 0 ? value : value.slice(0, dot);
+  const name = dot < 0 ? null : value.slice(dot + 1);
+  return isValidId(id) && !isReservedId(id) && (name === null || isValidId(name));
 }
 const isLanguage = (value: string | null): value is Language =>
   (languages as readonly (string | null)[]).includes(value);

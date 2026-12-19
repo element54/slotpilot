@@ -1638,6 +1638,7 @@ const en: Record<keyof typeof de, Message> = {
   'view.design_group.analog': 'Analog',
   'view.design_group.other': 'Others',
   'view.design_group.own': 'Own layouts',
+  'view.design_group.plugin': 'Plugins',
   'view.design_tile.tv': 'TV big screen',
   'view.design_tile.tower': 'Timing tower',
   'view.design_tile.cockpit': 'Driver cockpit',
@@ -1751,6 +1752,7 @@ const en: Record<keyof typeof de, Message> = {
   'view.open': 'Open display',
   'view.failed': 'This view cannot be shown.',
   'view.block_missing': 'Block missing: {type}',
+  'view.block_failed': 'Block failed: {type} (see the log of its plugin)',
   'blocks.header.title': 'Head',
   'blocks.header.note':
     'The logos and the session, the weather, the state and the race clock, as at the top of the TV big screen.',
@@ -3926,6 +3928,7 @@ const en: Record<keyof typeof de, Message> = {
   'slideshow.signup_lead': 'Scan with your phone and sign yourself up as a driver.',
   'slideshow_settings.kind.signup': 'QR codes of the sign-up (only while it is open)',
   'view_packages.layout_note': 'A layout of your own, made of blocks',
+  'view_packages.plugin_note': 'A view of a plugin',
   'view_packages.waiting': 'Waiting for the views of packages…',
 };
 

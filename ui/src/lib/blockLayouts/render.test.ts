@@ -131,6 +131,7 @@ describe('what a layout can do', () => {
               'settings',
               'layout',
               'layoutPackage',
+              'pluginView',
             ].includes(key),
         )
         .sort(),

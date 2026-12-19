@@ -4,13 +4,7 @@ import type { ViewHandle } from '../views/viewApi';
 import type { BuiltinBlockApi } from '../views/viewContext.svelte';
 import type { BuiltinLayout } from './builtin';
 import { starterLayout, type LayoutFile, type Variant } from './format';
-import {
-  BlockHosting,
-  blockImage,
-  layoutDrawing,
-  missingHint,
-  type BlockModuleOf,
-} from './hosting';
+import { BlockHosting, blockImage, layoutDrawing, blockHint, type BlockModuleOf } from './hosting';
 import { cellStyle, gridStyle } from './render';
 
 /** A grid of `blocks`, every other value as `readLayout` gives it. */
@@ -233,20 +227,25 @@ describe('hosting a block in its field', () => {
   });
 });
 
-describe('the hint of a missing block', () => {
+describe('the hint at a block that is missing or failed', () => {
   const logins: (Role | null)[] = [null, 'race_control', 'admin'];
 
-  it('shows only to an administrator logged in, only for a missing block', () => {
+  it('shows only to an administrator logged in, for a block missing or failed', () => {
     for (const login of logins) {
-      expect(missingHint('missing', login, false), String(login)).toBe(login === 'admin');
+      const admin = login === 'admin';
+      expect(blockHint('missing', login, false), String(login)).toBe(admin ? 'missing' : null);
+      expect(blockHint('failed', login, false), String(login)).toBe(admin ? 'failed' : null);
     }
-    for (const state of ['empty', 'mounted', 'failed'] as const) {
-      expect(missingHint(state, 'admin', false), state).toBe(false);
+    for (const state of ['empty', 'mounted'] as const) {
+      expect(blockHint(state, 'admin', false), state).toBeNull();
     }
   });
 
   it('never shows in a preview, where the editor marks the block', () => {
-    for (const login of logins) expect(missingHint('missing', login, true)).toBe(false);
+    for (const login of logins) {
+      expect(blockHint('missing', login, true)).toBeNull();
+      expect(blockHint('failed', login, true)).toBeNull();
+    }
   });
 });
 

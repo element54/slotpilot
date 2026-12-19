@@ -3,7 +3,8 @@
   // grid of fields filling the page (every layout of a package), or, for a
   // view built in so marked, as a stack of its blocks in the view's old
   // root, whose styles are global ones of its class (layoutRoots.css).
-  // Each block is mounted in its own field (BlockHost.svelte); a block of
+  // Each block is mounted in its own field (BlockHost.svelte), a plugin's
+  // once its module came; a block of
   // another variant is unmounted when the screen turns. Blocks of commands
   // give them where the view's entry says race control's buttons are. A package's files
   // are where its blocks find the images it names. With `onmeasure` (the
@@ -12,14 +13,15 @@
   // "Drawing a layout".
   import {
     layoutDrawing,
-    type BlockModuleOf,
     type DrawnLayout,
+    type HostedBlockModule,
     type LayoutFiles,
   } from '../lib/blockLayouts/hosting';
   import type { PreviewMeasure } from '../lib/layoutEditor';
   import { trackSpans } from '../lib/preview';
   import { blockEntry, type BlockType } from '../lib/views/blockEntries';
   import { viewEntry } from '../lib/views/directory';
+  import { pluginBlockModule } from '../lib/views/pluginModules';
   import type { BuiltinViewApi } from '../lib/views/viewContext.svelte';
   import BlockHost from './BlockHost.svelte';
   import { builtinBlock } from './builtinBlocks';
@@ -29,7 +31,7 @@
     layout,
     view,
     files = {},
-    blocks = builtinBlock,
+    blocks = (type: BlockType) => builtinBlock(type) ?? pluginBlockModule(type),
     onmeasure,
   }: {
     layout: DrawnLayout;
@@ -37,8 +39,9 @@
     /** Where the files of a package's layout are served, by path
      * (`LayoutDetail.files`); none for a layout built in. */
     files?: LayoutFiles;
-    /** The module of a block by its type; `null`: there is none. */
-    blocks?: (type: BlockType) => BlockModuleOf | null;
+    /** The module of a block by its type, built in or a plugin's; `null`:
+     * there is none. */
+    blocks?: (type: BlockType) => HostedBlockModule | null;
     /** Told where a grid drew its tracks and blocks, in CSS pixels of the
      * page; only the layout editor's preview asks. */
     onmeasure?: (measure: PreviewMeasure) => void;

@@ -73,6 +73,8 @@ import { tiresSettings } from '../blocks/tires';
 import type { FormDescription } from '../form/described';
 import type { Label } from '../i18n';
 import type { BlockType } from './blockApi';
+import { entriesRevision } from './entriesRevision.svelte';
+import type { PluginModuleSource } from './pluginModules';
 
 export type { BlockType };
 
@@ -106,6 +108,8 @@ export interface BlockEntry {
   commands: BlockCommandKind;
   /** The id of the plugin's package, for a block of a plugin. */
   plugin?: string;
+  /** Where the module of a plugin's block is served, and its plugin. */
+  source?: PluginModuleSource;
 }
 
 /** The commands a block gives: none, chaos (anyone may), or race
@@ -605,13 +609,41 @@ const builtinBlockEntries: readonly BlockEntry[] = [
   },
 ];
 
-/** Every block there is. */
+/** The lists the lookups read: the blocks built in, then those of the
+ * plugins that are on. */
+let lists = listsOf([]);
+
+function listsOf(plugins: readonly BlockEntry[]) {
+  const entries = plugins.length === 0 ? builtinBlockEntries : [...builtinBlockEntries, ...plugins];
+  return { entries, byType: new Map(entries.map((entry) => [entry.type, entry])) };
+}
+
+/** Puts the blocks of plugins into the directory, in place of those put
+ * there before, after the blocks built in; one whose type is not of a
+ * plugin's form, or came before, is left out. The directory of the views
+ * makes them (`registerPackageEntries` in directory.ts, which counts up the
+ * revision of the entries), so this file needs none of it. */
+export function putPluginBlockEntries(entries: readonly BlockEntry[]): void {
+  const seen = new Set(builtinBlockEntries.map((entry) => entry.type));
+  lists = listsOf(
+    entries.filter((entry) => {
+      if (pluginBlockType(entry.type) === null || seen.has(entry.type)) return false;
+      seen.add(entry.type);
+      return true;
+    }),
+  );
+}
+
+/** Every block there is: those built in, then those of plugins. Read as
+ * state, like the lookups of the views. */
 export function blockEntries(): readonly BlockEntry[] {
-  return builtinBlockEntries;
+  void entriesRevision.current;
+  return lists.entries;
 }
 
 /** The block of `type`; `null` for one there is none of, which a layout
  * shows as an empty field. */
 export function blockEntry(type: BlockType): BlockEntry | null {
-  return blockEntries().find((entry) => entry.type === type) ?? null;
+  void entriesRevision.current;
+  return lists.byType.get(type) ?? null;
 }

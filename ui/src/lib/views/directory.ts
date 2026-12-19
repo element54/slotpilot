@@ -5,8 +5,10 @@
 // and swipes, the slide show, rain, ghost, the warning of a lost
 // connection, race control's commands, previews and replays) asks here,
 // never by comparing a view's id with a name. The views built into
-// SlotPilot come first; the layouts of packages follow them once the page
-// has loaded them (`registerPackageEntries`, lib/views/packages.svelte.ts).
+// SlotPilot come first; the layouts of packages and the views of plugins
+// follow them once the page has loaded them (`registerPackageEntries`,
+// lib/views/packages.svelte.ts), which puts the blocks of plugins into the
+// directory of the blocks too.
 // The lookups are synchronous; each reads the revision of the entries as
 // state, so that what the UI derives from them follows a change. See
 // docs/development/views.md.
@@ -19,11 +21,12 @@ import Gauge from '@lucide/svelte/icons/gauge';
 import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
 import ListOrdered from '@lucide/svelte/icons/list-ordered';
 import Network from '@lucide/svelte/icons/network';
+import Puzzle from '@lucide/svelte/icons/puzzle';
 import Siren from '@lucide/svelte/icons/siren';
 import Smartphone from '@lucide/svelte/icons/smartphone';
 import Timer from '@lucide/svelte/icons/timer';
 import Tv from '@lucide/svelte/icons/tv';
-import type { LayoutDetail } from '../api';
+import type { LayoutDetail, ViewPlugin as PackagePlugin } from '../api';
 import { isReservedId } from '../appearance/validate';
 import { builtinLayout, type BuiltinLayout } from '../blockLayouts/builtin';
 import type { LayoutFile } from '../blockLayouts/format';
@@ -31,8 +34,10 @@ import { layoutCapabilities } from '../blockLayouts/render';
 import { readLayout } from '../blockLayouts/validate';
 import type { FormDescription } from '../form/described';
 import type { Label, MessageKey } from '../i18n';
+import { putPluginBlockEntries, type BlockEntry } from './blockEntries';
 import { entriesRevision } from './entriesRevision.svelte';
-import type { ViewId } from './viewApi';
+import type { PluginModuleSource } from './pluginModules';
+import { VIEW_API, VIEW_FEATURES, type ViewId, type ViewPlugin } from './viewApi';
 import {
   LAYOUT_DRAFT_VIEW,
   builtinViewId,
@@ -45,13 +50,17 @@ export type { ViewId };
 
 /** The groups the chooser offers the views in, in its order: big screens,
  * the drivers' own, the analog ones and the others, then the layouts of
- * one's own. */
-export const viewGroupIds = ['big', 'driver', 'analog', 'other', 'own'] as const;
+ * one's own and the views of plugins. */
+export const viewGroupIds = ['big', 'driver', 'analog', 'other', 'own', 'plugin'] as const;
 /** The group of a view in the chooser. */
 export type ViewGroup = (typeof viewGroupIds)[number];
+/** The groups of the views of packages. */
+const packageGroupIds = ['own', 'plugin'] as const satisfies readonly ViewGroup[];
 /** The groups of the views built in. */
-type BuiltinGroup = Exclude<ViewGroup, 'own'>;
-const builtinGroupIds = viewGroupIds.filter((group): group is BuiltinGroup => group !== 'own');
+type BuiltinGroup = Exclude<ViewGroup, (typeof packageGroupIds)[number]>;
+const builtinGroupIds = viewGroupIds.filter(
+  (group): group is BuiltinGroup => !(packageGroupIds as readonly string[]).includes(group),
+);
 
 /** The kinds of field the own settings of a view or a block may have. */
 export const viewSettingKinds = ['text', 'number', 'choice', 'color', 'switch'] as const;
@@ -65,8 +74,9 @@ export interface ViewEntry {
   /** Older names still understood in links and presets, never written;
    * they are never to be dropped. */
   aliases: readonly string[];
-  /** Built into SlotPilot, or a layout of a package. */
-  kind: 'builtin' | 'layout';
+  /** Built into SlotPilot, a layout of a package, or a view of a
+   * plugin. */
+  kind: 'builtin' | 'layout' | 'plugin';
   /** Its names in the UI: in the menu and titles, on its tile in the
    * chooser (without what its group already says), and the tile's note;
    * texts of SlotPilot by their keys, a layout's by its own name
@@ -123,6 +133,9 @@ export interface ViewEntry {
    * is drawn from (its layout and the addresses of its images); `null`
    * for the views built in. */
   layoutPackage: PackageLayout | null;
+  /** Where the module of a plugin's view is served, and its plugin;
+   * `null` for the others. */
+  pluginView: PluginModuleSource | null;
 }
 
 /** The layout of a package as `GET /api/views` gives it, its layout as
@@ -145,7 +158,15 @@ void allGrouped;
 
 type Capabilities = Omit<
   ViewEntry,
-  'id' | 'aliases' | 'kind' | 'names' | 'group' | 'settings' | 'layout' | 'layoutPackage'
+  | 'id'
+  | 'aliases'
+  | 'kind'
+  | 'names'
+  | 'group'
+  | 'settings'
+  | 'layout'
+  | 'layoutPackage'
+  | 'pluginView'
 >;
 
 /** A view with lanes and none of the extras. */
@@ -238,6 +259,7 @@ const builtinEntries: readonly ViewEntry[] = builtinViewNames.map((name) => ({
   settings: [],
   layout: builtinLayout(name),
   layoutPackage: null,
+  pluginView: null,
 }));
 
 const builtinById = new Map(builtinEntries.map((entry) => [entry.id, entry]));
@@ -286,7 +308,90 @@ function entryOfLayout(id: ViewId, detail: LayoutDetail): ViewEntry | null {
     settings: [],
     layout: null,
     layoutPackage: { ...detail, layout },
+    pluginView: null,
   };
+}
+
+/** Whether this UI can run the views and blocks of `plugin`: made for the
+ * one version of the interface, with none of the additions it needs
+ * missing. The service refuses such a plugin already; this holds a page
+ * of another version of SlotPilot to the same rule. */
+function runnable(plugin: PackagePlugin): boolean {
+  return (
+    plugin.api === VIEW_API && plugin.features.every((feature) => VIEW_FEATURES.includes(feature))
+  );
+}
+
+/** What a plugin's view or block is given of its plugin. */
+function pluginOf(plugin: PackagePlugin): ViewPlugin {
+  const settings: Record<string, string | number | boolean> = {};
+  for (const [key, value] of Object.entries(plugin.settings)) {
+    if (value !== null) settings[key] = value;
+  }
+  return { id: plugin.id, version: plugin.version, settings };
+}
+
+/** The entries of the views of `plugin`: named by its manifest, in the
+ * group `plugin`, with the plugin's own shape and lanes and what a view
+ * with lanes of the frame can do (as the TV big screen; without lanes no
+ * rain); a view whose own settings break the rules, or whose id is
+ * reserved, is left out. */
+function pluginViewEntries(plugin: PackagePlugin, given: ViewPlugin): ViewEntry[] {
+  return plugin.views.flatMap((view): ViewEntry[] => {
+    const settings = view.settings as unknown as FormDescription;
+    if (isReservedId(view.id) || !settingsFit(settings)) return [];
+    const title: Label = { text: view.title };
+    return [
+      {
+        id: view.id,
+        aliases: [],
+        kind: 'plugin',
+        names: {
+          title,
+          tile: title,
+          note:
+            view.note === undefined ? { key: 'view_packages.plugin_note' } : { text: view.note },
+        },
+        group: 'plugin',
+        icon: Puzzle,
+        ...withLanes,
+        shape: view.shape,
+        lanes: view.lanes,
+        rain: view.lanes,
+        slideshow: true,
+        trackLogo: true,
+        settings,
+        layout: null,
+        layoutPackage: null,
+        pluginView: { plugin: given, base: plugin.base, module: view.module },
+      },
+    ];
+  });
+}
+
+/** The entries of the blocks of `plugin`, in the palette's group
+ * `plugin`; they give no commands. A block whose own settings break the
+ * rules, or whose type is not of the plugin's, is left out. */
+function pluginBlockEntries(plugin: PackagePlugin, given: ViewPlugin): BlockEntry[] {
+  return plugin.blocks.flatMap((block): BlockEntry[] => {
+    const settings = block.settings as unknown as FormDescription;
+    if (!block.type.startsWith(`${plugin.id}.`) || !settingsFit(settings)) return [];
+    return [
+      {
+        type: block.type,
+        kind: 'plugin',
+        names: { title: { text: block.title }, note: { text: block.note ?? '' } },
+        group: 'plugin',
+        icon: Puzzle,
+        settings,
+        size: { min: block.size.min, preferred: block.size.preferred },
+        lanes: block.lanes,
+        commands: 'none',
+        plugin: plugin.id,
+        source: { plugin: given, base: plugin.base, module: block.module },
+      },
+    ];
+  });
 }
 
 /** The lists the lookups read, made anew only when the entries change. */
@@ -299,9 +404,12 @@ interface Lists {
 }
 
 function listsOf(entries: readonly ViewEntry[]): Lists {
-  const own = entries.filter((entry) => entry.group === 'own');
+  const packageGroups = packageGroupIds.flatMap((id): ChooserGroup[] => {
+    const inGroup = entries.filter((entry) => entry.group === id);
+    return inGroup.length === 0 ? [] : [{ id, entries: inGroup }];
+  });
   return {
-    groups: own.length === 0 ? builtinGroups : [...builtinGroups, { id: 'own', entries: own }],
+    groups: packageGroups.length === 0 ? builtinGroups : [...builtinGroups, ...packageGroups],
     entries,
     byId: new Map(entries.map((entry) => [entry.id, entry])),
     rotation: entries.filter((entry) => entry.rotation).map((entry) => entry.id),
@@ -320,14 +428,28 @@ function current(): Lists {
 
 /** Puts the views of packages into the directory, in place of those put
  * there before: the layouts of `packages` (as `GET /api/views` gives them,
- * those that are on and usable), after the views built in, in the order
- * given. A layout with a reserved id or one this UI cannot read is left
- * out, as is one whose id came before. */
-export function registerPackageEntries(packages: { layouts: readonly LayoutDetail[] }): void {
+ * those that are on and usable), then the views of its plugins, after the
+ * views built in, in the order given; and the blocks of its plugins into
+ * the directory of the blocks (blockEntries.ts). A layout with a reserved
+ * id or one this UI cannot read is left out, as is one whose id came
+ * before; so is a plugin made for another version of the interface or
+ * needing an addition it does not have. */
+export function registerPackageEntries(packages: {
+  layouts: readonly LayoutDetail[];
+  plugins?: readonly PackagePlugin[];
+}): void {
+  const plugins = (packages.plugins ?? []).filter(runnable);
+  const given = new Map(plugins.map((plugin) => [plugin.id, pluginOf(plugin)]));
+  putPluginBlockEntries(
+    plugins.flatMap((plugin) => pluginBlockEntries(plugin, given.get(plugin.id)!)),
+  );
   const seen = new Set(builtinEntries.map((entry) => entry.id));
   const added: ViewEntry[] = [];
-  for (const detail of packages.layouts) {
-    const entry = layoutEntry(detail);
+  const candidates = [
+    ...packages.layouts.map(layoutEntry),
+    ...plugins.flatMap((plugin) => pluginViewEntries(plugin, given.get(plugin.id)!)),
+  ];
+  for (const entry of candidates) {
     if (entry === null || seen.has(entry.id)) continue;
     seen.add(entry.id);
     added.push(entry);
@@ -379,7 +501,8 @@ export function defaultView(): ViewEntry {
 
 /** The chooser's groups in its order, each with its views in the order of
  * their tiles: those of the views built in, then, if there are any, the
- * layouts of packages (`own`) in the order of `viewEntries()`. */
+ * layouts of packages (`own`) and the views of plugins (`plugin`) in the
+ * order of `viewEntries()`. */
 export function viewGroups(): readonly ChooserGroup[] {
   return current().groups;
 }

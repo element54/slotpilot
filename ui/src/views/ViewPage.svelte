@@ -744,6 +744,10 @@
   let areaWidth = $state(window.innerWidth);
   let areaHeight = $state(window.innerHeight);
   const area = $derived({ width: areaWidth, height: areaHeight });
+  /** How the replay shown plays, as a view is told (`ViewApi.replay`). */
+  const replayPlay = $derived(
+    replay === null ? null : { paused: replay.paused, speed: replay.speed },
+  );
   /** What the view shown is given: the frame's state, read when the view
    * reads it. */
   const view = new ViewContext({
@@ -752,6 +756,7 @@
     snapshot: () => snapshot!,
     status: () => connection.status,
     source: () => viewSource(replay),
+    replay: () => replayPlay,
     preview: () => preview,
     connected: () => connection.connected,
     area: () => area,
@@ -770,6 +775,7 @@
     ghost: () => ghost,
     settings: () => entry.settings,
     options: () => settings.options,
+    plugin: () => entry.pluginView?.plugin ?? null,
     t,
     // Chaos for everyone, race control's commands only with its login.
     commands: {

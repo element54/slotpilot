@@ -113,6 +113,7 @@ To take a layout off the displays without deleting it, switch **On** off in its 
 A layout may name a block this SlotPilot does not have, for example a block of a plugin that is not installed, switched off or too old. The layout still works:
 
 - On the displays, the block's field stays empty. Only an administrator logged in on the display sees a small puzzle mark there, "Block missing: …", with the block's type.
+- A block of a plugin whose code fails leaves its field empty as well; an administrator logged in sees "Block failed: …" there, and the error is in the plugin's log (see [Plugin format](../reference/plugin-format.md#in-the-browser)).
 - On the **Layouts** tab, the sketch shows the block as a dashed outline.
 - In the editor, the block is marked in the list, and its form says that displays leave its field empty. You can keep it, for when the plugin comes back, or remove it.
 
