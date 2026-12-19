@@ -189,7 +189,7 @@ Left open until views of packages come, as no built-in view needs it and it woul
 
 ## Blocks
 
-A block is a small view in one field of a layout: a clock, the standings, the lane cards, an image. A layout places blocks on a grid; each block is a module like a view and gets the view's interface with what belongs to its field. Drawing a layout and the layouts themselves come later; what is there so far is the contract, the context per block and the directory.
+A block is a small view in one field of a layout: a clock, the standings, the lane cards, an image. A layout places blocks on a grid; each block is a module like a view and gets the view's interface with what belongs to its field. What is there so far is the contract, the context per block, the directory and the format of a layout in the UI ([below](#the-layout-format-in-the-ui)); drawing a layout comes later.
 
 ### The block interface
 
@@ -234,6 +234,19 @@ The types have two forms that never meet, since only a plugin's has a dot:
 `isBlockType` holds for both forms; whether there is such a block is `blockEntry`'s question. There are no blocks built in yet: the first come with the layout of the TV big screen.
 
 The service checks the same forms in a layout package (`layout_file::is_block_type`, [extensions.md](extensions.md#layouts)); a test there reads `BUILTIN_BLOCK_TYPE` and `PLUGIN_BLOCK_NAME` from this file, so the two stay in step.
+
+## The layout format in the UI
+
+A layout is a package of the kind `layout` ([extensions.md](extensions.md#layouts) has the format and the service's rules). The UI's side of it is in `ui/src/lib/blockLayouts/` (not `lib/views/layout.ts`, which sizes the grids of lane cards):
+
+- `format.ts`: the types of a layout as the service reads and writes it, every value of a grid given (`LayoutFile`, `Variant`, `PlacedBlock`, `SettingValue`), the limits (`MAX_GRID`, `MAX_BLOCKS`, `MAX_SPACING`, `MAX_SETTINGS`, `MAX_SETTING_TEXT_CHARS`, `IMAGE_BLOCKS`), the variants in their order (`variantNames`) with the size each is made for (`referenceSizes`: 1600 × 900, 900 × 1600, 390 × 844), `presentVariants(layout)`, and `starterLayout()`, a fresh copy of the starter layout, imported from `schemas/examples/extension.v1.layout-starter.json`, the file the service reads too. A test reads the limits and sizes from `layout_file.rs`, so the two stay in step.
+- `validate.ts`: the service's rules, mirrored so that an editor has its answer at once. `layoutProblems(layout, at = 'layout')` names every problem, each with the reason and field the service gives (`layout.variants.wide.blocks[3].x`), in the order the service checks, so the first is the one the service would answer; settings in the byte order of their keys, as the service checks them; nothing more of a block whose type is of no form. Where a grid's size is no valid one, its blocks are checked against the largest grid only. `readLayout(value)` is a copy as the service writes it back (every value of a grid given, empty `settings` left out), or `null` if a rule is broken. What a block understands is no rule: `blockOptions` takes care of its settings, and a type there is no block of leaves its cells empty. The tests hold every example (`extension.v1.layout*.json` and `invalid-layout-*`, also as whole manifests through `manifestProblems`) and the same table of rules as the service's `each_rule_is_told_with_its_reason_and_field`; whether an image is in the package only the service can tell.
+- `render.ts`: drawing a layout as a grid.
+  - `variantFor(area, layout)` gives the variant a screen shows and its name: `wide` when the screen is at least as wide as high, otherwise `phone` under 600 pixels wide (`PHONE_WIDTH`) and `tall` above; a variant the layout lacks falls back to `tall`, then `wide`.
+  - `gridStyle(name, variant)` is the CSS of the grid's element: `--v` as `min(100vw / W, 100vh / H)` for the variant's size of reference (a layout always fills a whole page, as the TV big screen does), the columns and rows (`auto` for those of `fit_columns` and `fit_rows`, `minmax(0, 1fr)` for the others), and padding and gap in design pixels.
+  - `cellStyle(block)` places a block on its cells (`grid-column`, `grid-row`); blocks are drawn in their order, so a later one lies over an earlier one.
+  - `layoutCapabilities(layout)` is what a layout can do as a race view, the capabilities of a view's entry: those of the TV big screen, except `controls: 'block'` when a variant has a block that gives commands (`BlockEntry.commands` not `none`; race control's commands are then in that block rather than over the view) and `ghost` when a variant has the block `ghost`. A type there is no block of counts as none.
+- `builtin.ts`: `BuiltinLayout {layout, arrangement, root?}`, the layout of a race view built in with an internal mark of how it is drawn: `grid` like any layout, or `stack`, its blocks as the children of the view's old root (`root`) with its old styles, so that the page keeps its elements and styles and the view its look to the pixel. The mark never goes into a package: a package's layout is always drawn as a grid, and one that names `arrangement` or `root` is refused (`unknown_value`). `layoutToCopy(builtin)` is the layout alone, as a copy of its own, for a copy as a layout of one's own, which draws as a grid.
 
 ## Mounting
 

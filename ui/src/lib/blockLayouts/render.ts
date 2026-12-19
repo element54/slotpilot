@@ -1,0 +1,109 @@
+// How a layout is drawn: the variant a screen shows, the CSS of its grid
+// and of each block's cell, and what a layout can do as a race view. A
+// layout of a package is always drawn as a grid; a view built in may be
+// drawn as the stack of its old parts instead (`builtin.ts`). See
+// docs/development/views.md, "The layout format in the UI".
+
+import { blockEntry, type BlockEntry } from '../views/blockEntries';
+import type { ViewArea } from '../views/viewApi';
+import type { ViewEntry } from '../views/directory';
+import {
+  presentVariants,
+  referenceSizes,
+  type LayoutFile,
+  type PlacedBlock,
+  type Variant,
+  type VariantName,
+} from './format';
+
+/** Screens higher than wide and narrower than this, in CSS pixels, show
+ * the variant `phone`. */
+export const PHONE_WIDTH = 600;
+
+/** The block whose layout may show the ghost. */
+const GHOST_BLOCK = 'ghost';
+
+/** The variant `layout` shows on a screen of `area`, by its shape: `wide`
+ * when it is at least as wide as high, otherwise `phone` under
+ * `PHONE_WIDTH` and `tall` above. A variant the layout lacks falls back to
+ * `tall`, then to `wide`. */
+export function variantFor(
+  area: ViewArea,
+  layout: LayoutFile,
+): { name: VariantName; variant: Variant } {
+  const { tall, phone } = layout.variants;
+  if (area.width < area.height) {
+    if (area.width < PHONE_WIDTH && phone !== undefined) return { name: 'phone', variant: phone };
+    if (tall !== undefined) return { name: 'tall', variant: tall };
+  }
+  return { name: 'wide', variant: layout.variants.wide };
+}
+
+/** A length of `pixels` design pixels in CSS. */
+const design = (pixels: number) => (pixels === 0 ? '0' : `calc(${pixels} * var(--v))`);
+
+/** The tracks of `count` rows or columns, those of `fit` as large as their
+ * content, the others sharing the room left equally. */
+const tracks = (count: number, fit: readonly number[]) =>
+  Array.from({ length: count }, (_, index) =>
+    fit.includes(index) ? 'auto' : 'minmax(0, 1fr)',
+  ).join(' ');
+
+/** The CSS of the element that holds `variant` (named `name`) as a grid:
+ * the CSS pixels of a design pixel as `--v`, a design pixel drawn as large
+ * as the window allows for the variant's size of reference (a layout
+ * always fills a whole page), the grid's columns and rows, its padding and
+ * gap. */
+export function gridStyle(name: VariantName, variant: Variant): string {
+  const { width, height } = referenceSizes[name];
+  return [
+    `--v: min(100vw / ${width}, 100vh / ${height})`,
+    'display: grid',
+    `grid-template-columns: ${tracks(variant.columns, variant.fit_columns)}`,
+    `grid-template-rows: ${tracks(variant.rows, variant.fit_rows)}`,
+    `padding: ${design(variant.padding[0])} ${design(variant.padding[1])}`,
+    `gap: ${design(variant.gap)}`,
+  ].join('; ');
+}
+
+/** The CSS that places `block` on its cells of the grid. */
+export function cellStyle(block: PlacedBlock): string {
+  return `grid-column: ${block.x + 1} / span ${block.w}; grid-row: ${block.y + 1} / span ${block.h}`;
+}
+
+/** What a layout can do as a race view: the fields of a view's entry in
+ * the directory (`ViewEntry`) that say so. `controls` may be `block`: race
+ * control's commands are in a block of the layout, not over it. */
+export type LayoutCapabilities = Omit<
+  ViewEntry,
+  'id' | 'aliases' | 'kind' | 'names' | 'group' | 'icon' | 'settings' | 'controls'
+> & { controls: ViewEntry['controls'] | 'block' };
+
+/** What `layout` can do: what the TV big screen can, but with race
+ * control's commands in a block of its own (`controls: 'block'`, no
+ * overlay) when a variant has a block that gives commands, and the ghost
+ * when a variant has the ghost's block. `entryOf` finds a block's entry
+ * (`blockEntry`); a type there is none of counts as no block. */
+export function layoutCapabilities(
+  layout: LayoutFile,
+  entryOf: (type: string) => BlockEntry | null = blockEntry,
+): LayoutCapabilities {
+  const blocks = presentVariants(layout).flatMap(({ variant }) => variant.blocks);
+  const commands = blocks.some((block) => (entryOf(block.block)?.commands ?? 'none') !== 'none');
+  return {
+    shape: 'wide',
+    lanes: true,
+    rotation: true,
+    ghost: blocks.some((block) => block.block === GHOST_BLOCK),
+    rain: true,
+    slideshow: true,
+    trackLogo: true,
+    resultLook: 'standard',
+    covered: true,
+    lostConnection: 'none',
+    laneChoice: 'link',
+    controls: commands ? 'block' : 'overlay',
+    arming: false,
+    hint: null,
+  };
+}
