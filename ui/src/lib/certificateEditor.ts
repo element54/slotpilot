@@ -39,6 +39,23 @@ import {
   type DescribedGroup,
 } from './form/described';
 import { formatDate, formatNumber } from './format';
+import {
+  HANDLES,
+  arrowStep,
+  frameAt,
+  frameOf as frameBetween,
+  handleAt,
+  handleCursor,
+  handlePoint,
+  movedEdges,
+  pickAt,
+  resizedEdges,
+  type Edges,
+  type Frame,
+  type Handle,
+  type Point,
+  type Room,
+} from './frameGeometry';
 import type { Reason } from './appearance/validate';
 import {
   MAX_FIELDS,
@@ -74,14 +91,6 @@ export interface CertificateDraft {
   saved: Record<string, string>;
   /** The files chosen since, by the path saving puts them at. */
   added: Record<string, AddedFile>;
-}
-
-/** Where a field is on the page, in mm from its top left corner. */
-export interface Frame {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
 }
 
 // ---- the draft ----
@@ -213,9 +222,12 @@ export function tidyFiles(draft: CertificateDraft): {
 
 // ---- files chosen ----
 
-type ObjectUrl = (file: Blob) => string;
+// The helpers that name a file chosen serve the layout editor too
+// (layoutEditor.ts).
 
-const objectUrlOf: ObjectUrl = (file) => URL.createObjectURL(file);
+export type ObjectUrl = (file: Blob) => string;
+
+export const objectUrlOf: ObjectUrl = (file) => URL.createObjectURL(file);
 
 const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'svg'];
 const FONT_EXTENSIONS = ['woff2', 'woff', 'ttf', 'otf'];
@@ -227,12 +239,12 @@ const IMAGE_TYPES: Record<string, string> = {
 };
 
 /** The name of a file picked, `null` for a blob without one. */
-const nameOf = (file: Blob) =>
+export const nameOf = (file: Blob) =>
   typeof File !== 'undefined' && file instanceof File ? file.name : null;
 
 /** The extension a package takes `file` with, as an image or a font: its
  * name's, else (an image) its type's; `null` for a file of another kind. */
-function extensionOf(file: Blob, kind: 'image' | 'font'): string | null {
+export function extensionOf(file: Blob, kind: 'image' | 'font'): string | null {
   const extension = /\.([^./]+)$/.exec(nameOf(file) ?? '')?.[1].toLowerCase();
   const allowed = kind === 'image' ? IMAGE_EXTENSIONS : FONT_EXTENSIONS;
   if (extension !== undefined && allowed.includes(extension)) return extension;
@@ -241,7 +253,7 @@ function extensionOf(file: Blob, kind: 'image' | 'font'): string | null {
 
 /** `text` as a part of a path: lower case, `-` between words, only
  * `a-z 0-9 _ -`; `fallback` when nothing is left. */
-function slug(text: string, fallback: string): string {
+export function slug(text: string, fallback: string): string {
   const part = text
     .normalize('NFKD')
     .replace(/[̀-ͯ]/g, '')
@@ -520,11 +532,14 @@ export function moveField(design: CertificateLayout, from: number, to: number): 
 
 // ---- geometry ----
 
-/** The handles to resize a field at: its corners and the middles of its
- * edges, clockwise from the top left. */
-export const HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as const;
+// Frames, handles and hits are those of every editor (frameGeometry.ts);
+// here they are in mm on the page, moved and resized in tenths of a mm.
+export { HANDLES, handleAt, handleCursor, handlePoint, pickAt };
+export type { Frame, Handle, Point };
 
-export type Handle = (typeof HANDLES)[number];
+/** The index of the field drawn last whose frame holds `point` (its
+ * edges too), `null` when none does. */
+export const fieldAt: (fields: readonly Frame[], point: Point) => number | null = frameAt;
 
 /** A length in mm as tenths of a mm, a whole number. */
 const tenths = (mm: number) => Math.round(mm * 10);
@@ -534,15 +549,23 @@ const tenths = (mm: number) => Math.round(mm * 10);
 const snapped = (mm: number, free: boolean) =>
   free ? tenths(mm) : Math.round(tenths(mm) / 10) * 10;
 
-const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high);
+/** A frame in mm from its edges in tenths. */
+const frameFromTenths = (edges: Edges): Frame => {
+  const { x, y, width, height } = frameBetween(edges);
+  return { x: x / 10, y: y / 10, width: width / 10, height: height / 10 };
+};
 
-/** A frame from its edges in tenths. */
-const frameFrom = (left: number, top: number, right: number, bottom: number): Frame => ({
-  x: left / 10,
-  y: top / 10,
-  width: (right - left) / 10,
-  height: (bottom - top) / 10,
-});
+/** The edges of `frame` in tenths. */
+const tenthsOf = (frame: Frame): Edges => {
+  const [left, top] = [tenths(frame.x), tenths(frame.y)];
+  return { left, top, right: left + tenths(frame.width), bottom: top + tenths(frame.height) };
+};
+
+/** A `page` page in tenths, with the least edge of a field. */
+const pageRoom = (page: CertificatePage): Room => {
+  const { width, height } = pageSize(page);
+  return { width: tenths(width), height: tenths(height), min: tenths(MIN_FIELD_EDGE) };
+};
 
 /** Pixels on the screen as mm at `scale` (pixels per mm). */
 export const pxToMm = (px: number, scale: number) => px / scale;
@@ -559,11 +582,13 @@ export function moveFrame(
   page: CertificatePage,
   free = false,
 ): Frame {
-  const { width, height } = pageSize(page);
-  const [w, h] = [tenths(frame.width), tenths(frame.height)];
-  const left = clamp(snapped(frame.x + dx, free), 0, tenths(width) - w);
-  const top = clamp(snapped(frame.y + dy, free), 0, tenths(height) - h);
-  return frameFrom(left, top, left + w, top + h);
+  const to = movedEdges(
+    tenthsOf(frame),
+    snapped(frame.x + dx, free),
+    snapped(frame.y + dy, free),
+    pageRoom(page),
+  );
+  return frameFromTenths(to);
 }
 
 /** `frame` resized at `handle` by `dx`, `dy` mm: the edges it moves onto
@@ -577,21 +602,13 @@ export function resizeFrame(
   page: CertificatePage,
   free = false,
 ): Frame {
-  const size = pageSize(page);
-  const edge = tenths(MIN_FIELD_EDGE);
-  let left = tenths(frame.x);
-  let top = tenths(frame.y);
-  let right = left + tenths(frame.width);
-  let bottom = top + tenths(frame.height);
-  if (handle.includes('w')) left = clamp(snapped(frame.x + dx, free), 0, right - edge);
-  if (handle.includes('e')) {
-    right = clamp(snapped(frame.x + frame.width + dx, free), left + edge, tenths(size.width));
-  }
-  if (handle.includes('n')) top = clamp(snapped(frame.y + dy, free), 0, bottom - edge);
-  if (handle.includes('s')) {
-    bottom = clamp(snapped(frame.y + frame.height + dy, free), top + edge, tenths(size.height));
-  }
-  return frameFrom(left, top, right, bottom);
+  const target: Edges = {
+    left: snapped(frame.x + dx, free),
+    top: snapped(frame.y + dy, free),
+    right: snapped(frame.x + frame.width + dx, free),
+    bottom: snapped(frame.y + frame.height + dy, free),
+  };
+  return frameFromTenths(resizedEdges(tenthsOf(frame), handle, target, pageRoom(page)));
 }
 
 /** `start` dragged by `dxPx`, `dyPx` pixels at `scale` (pixels per mm):
@@ -611,13 +628,6 @@ export function dragFrame(
     : resizeFrame(start, handle, dx, dy, page, free);
 }
 
-const ARROWS: Record<string, [number, number]> = {
-  ArrowLeft: [-1, 0],
-  ArrowRight: [1, 0],
-  ArrowUp: [0, -1],
-  ArrowDown: [0, 1],
-};
-
 /** `frame` moved by an arrow key `key`: 1 mm, 10 mm with Shift, kept on
  * the page; `null` for another key. */
 export function nudgeFrame(
@@ -626,90 +636,10 @@ export function nudgeFrame(
   shift: boolean,
   page: CertificatePage,
 ): Frame | null {
-  const arrow = ARROWS[key];
-  if (arrow === undefined) return null;
+  const arrow = arrowStep(key);
+  if (arrow === null) return null;
   const step = shift ? 10 : 1;
   return moveFrame(frame, arrow[0] * step, arrow[1] * step, page, true);
-}
-
-// ---- hits and handles ----
-
-/** A point on the page, in mm from its top left corner. */
-export interface Point {
-  x: number;
-  y: number;
-}
-
-/** Where `handle` of `frame` is: a corner or the middle of an edge. */
-export function handlePoint(frame: Frame, handle: Handle): Point {
-  const x = handle.includes('w')
-    ? frame.x
-    : handle.includes('e')
-      ? frame.x + frame.width
-      : frame.x + frame.width / 2;
-  const y = handle.includes('n')
-    ? frame.y
-    : handle.includes('s')
-      ? frame.y + frame.height
-      : frame.y + frame.height / 2;
-  return { x, y };
-}
-
-const holds = (frame: Frame, { x, y }: Point) =>
-  x >= frame.x && x <= frame.x + frame.width && y >= frame.y && y <= frame.y + frame.height;
-
-/** The handle of `frame` nearest to `point`, if it is within `reach` mm
- * of it across and down (outside the field too); `null` when none is.
- * Inside the field the reach is at most a quarter of its shorter side,
- * so a small field can still be grabbed to move it. */
-export function handleAt(frame: Frame, point: Point, reach: number): Handle | null {
-  const near = holds(frame, point)
-    ? Math.min(reach, Math.min(frame.width, frame.height) / 4)
-    : reach;
-  let found: Handle | null = null;
-  let nearest = Infinity;
-  for (const handle of HANDLES) {
-    const at = handlePoint(frame, handle);
-    const [dx, dy] = [Math.abs(point.x - at.x), Math.abs(point.y - at.y)];
-    if (dx > near || dy > near) continue;
-    const distance = Math.hypot(dx, dy);
-    if (distance < nearest) [found, nearest] = [handle, distance];
-  }
-  return found;
-}
-
-/** The index of the field drawn last whose frame holds `point` (its
- * edges too), `null` when none does. */
-export function fieldAt(fields: readonly Frame[], point: Point): number | null {
-  for (let index = fields.length - 1; index >= 0; index--) {
-    if (holds(fields[index], point)) return index;
-  }
-  return null;
-}
-
-/** What a pointer at `point` takes hold of: a handle of the `selected`
- * field within `reach` mm, else the field drawn last there, to move it;
- * `null` on the bare page. */
-export function pickAt(
-  fields: readonly Frame[],
-  selected: number | null,
-  point: Point,
-  reach: number,
-): { index: number; handle: Handle | 'move' } | null {
-  const frame = selected === null ? undefined : fields[selected];
-  if (selected !== null && frame !== undefined) {
-    const handle = handleAt(frame, point, reach);
-    if (handle !== null) return { index: selected, handle };
-  }
-  const index = fieldAt(fields, point);
-  return index === null ? null : { index, handle: 'move' };
-}
-
-/** The CSS cursor of a handle: the way it resizes. */
-export function handleCursor(handle: Handle): string {
-  if (handle === 'n' || handle === 's') return 'ns-resize';
-  if (handle === 'e' || handle === 'w') return 'ew-resize';
-  return handle === 'nw' || handle === 'se' ? 'nwse-resize' : 'nesw-resize';
 }
 
 /** The longest part of a text field's text its name shows. */
