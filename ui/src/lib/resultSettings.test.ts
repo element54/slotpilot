@@ -113,16 +113,22 @@ describe('saving the result settings', () => {
 });
 
 describe('the logo printed', () => {
+  const theme = '/api/extensions/club/files/logo.svg';
+
   it('is the logo for printouts when the form shows one', () => {
-    expect(printedLogo('blob:new', '/api/tracks/club/logo?v=1')).toEqual({ kind: 'own' });
-    expect(printedLogo(savedLogo, null)).toEqual({ kind: 'own' });
+    expect(printedLogo('blob:new', '/api/tracks/club/logo?v=1', theme)).toEqual({ kind: 'own' });
+    expect(printedLogo(savedLogo, null, null)).toEqual({ kind: 'own' });
   });
 
-  it("is the track profile's logo without one, else none", () => {
-    expect(printedLogo(null, '/api/tracks/club/logo?v=1')).toEqual({
+  it("is the track profile's logo without one", () => {
+    expect(printedLogo(null, '/api/tracks/club/logo?v=1', theme)).toEqual({
       kind: 'track',
       url: '/api/tracks/club/logo?v=1',
     });
-    expect(printedLogo(null, null)).toEqual({ kind: 'none' });
+  });
+
+  it("is the display theme's logo without that, else SlotPilot's", () => {
+    expect(printedLogo(null, null, theme)).toEqual({ kind: 'theme', url: theme });
+    expect(printedLogo(null, null, null)).toEqual({ kind: 'slotpilot', url: '/logo-light.svg' });
   });
 });

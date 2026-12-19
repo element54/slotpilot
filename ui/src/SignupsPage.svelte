@@ -20,6 +20,7 @@
   import SettingsForm from './SettingsForm.svelte';
   import SignupPoster from './SignupPoster.svelte';
   import PrintHeader from './PrintHeader.svelte';
+  import { appearance } from './lib/appearance/state.svelte';
   import { EditorForm } from './lib/editorForm.svelte';
   import {
     failureText,
@@ -37,7 +38,7 @@
   import { fail, ok, type Outcome } from './lib/notice';
   import { can } from './lib/permissions';
   import { poll } from './lib/poll';
-  import { loadPrintSettings, printTrackLogo, printoutLogo } from './lib/printLogo';
+  import { loadPrintSettings, printTrackLogo, printoutLogos } from './lib/printLogo';
   import { signupLink } from './lib/signup';
   import type { DisplayAddress, PrintSettings } from './lib/api';
 
@@ -216,7 +217,15 @@
       </button>
     </div>
     <article class="sheet">
-      <PrintHeader {t} logo={printoutLogo(printSettings, printTrackLogo(printSettings))} screen />
+      <PrintHeader
+        {t}
+        logos={printoutLogos(
+          printSettings,
+          printTrackLogo(printSettings),
+          appearance.logo('display', 'light'),
+        )}
+        screen
+      />
       <h1>{t('signup.print.title')}</h1>
       <p class="lead">{t('signup.print.lead')}</p>
       <SignupPoster

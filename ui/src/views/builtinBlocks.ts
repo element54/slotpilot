@@ -101,6 +101,7 @@ export function builtinBlocks(
         getters({
           snapshot: () => block.snapshot,
           trackLogo: () => block.look.trackLogo,
+          showLogo: () => block.look.shownLogo !== null,
           options: () => block.options,
           t: () => block.t,
         }),
@@ -144,6 +145,7 @@ export function builtinBlocks(
           lanes: () => block.lanes.shown as number[],
           speed: () => block.speed,
           trackLogo: () => block.look.trackLogo,
+          showLogo: () => block.look.shownLogo !== null,
           area: () => block.area,
           t: () => block.t,
         }),
@@ -198,13 +200,14 @@ export function builtinBlocks(
       svelte,
     ),
     // The two parts of the sport dials, with the props they had as the
-    // view's children: their head with the track logo, and the dials.
+    // view's children: their head with the logo, and the dials.
     'sport-header': svelteView(
       SportHeader,
       (block: BuiltinBlockApi) =>
         getters({
           snapshot: () => block.snapshot,
           trackLogo: () => block.look.trackLogo,
+          showLogo: () => block.look.shownLogo !== null,
           t: () => block.t,
         }),
       svelte,
@@ -221,13 +224,14 @@ export function builtinBlocks(
       svelte,
     ),
     // The two parts of the chronograph, with the props they had as the
-    // view's children: its head with the track logo, and the watches.
+    // view's children: its head with the logo, and the watches.
     'chrono-header': svelteView(
       ChronoHeader,
       (block: BuiltinBlockApi) =>
         getters({
           snapshot: () => block.snapshot,
           trackLogo: () => block.look.trackLogo,
+          showLogo: () => block.look.shownLogo !== null,
           t: () => block.t,
         }),
       svelte,
@@ -244,7 +248,7 @@ export function builtinBlocks(
       svelte,
     ),
     // The two parts of the vintage board, with the props they had as the
-    // view's children: the board with the track logo, and its race clock.
+    // view's children: the board with the logo, and its race clock.
     'vintage-board': svelteView(
       VintageBoard,
       (block: BuiltinBlockApi) =>
@@ -253,6 +257,7 @@ export function builtinBlocks(
           lanes: () => block.lanes.shown as number[],
           speed: () => block.speed,
           trackLogo: () => block.look.trackLogo,
+          showLogo: () => block.look.shownLogo !== null,
           t: () => block.t,
         }),
       svelte,
@@ -325,6 +330,7 @@ export function builtinBlocks(
         getters({
           snapshot: () => block.snapshot,
           trackLogo: () => block.look.trackLogo,
+          showLogo: () => block.look.shownLogo !== null,
           image: () => block.image,
           options: () => block.options,
         }),
@@ -467,6 +473,8 @@ export function builtinBlocks(
           speed: () => block.speed,
           t: () => block.t,
           ghost: () => block.ghost,
+          trackLogo: () => block.look.trackLogo,
+          showLogo: () => block.look.shownLogo !== null,
           buttons: () => block.commands.buttons,
           toggleHeld: () => block.commands.toggleHeld,
           error: () => block.commands.error,

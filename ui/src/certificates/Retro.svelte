@@ -124,7 +124,6 @@
       <div class="sig">{texts.signature}</div>
     </div>
   </div>
-  <div class="logo"><img src="/logo-light.svg" alt="SlotPilot" /></div>
 </div>
 
 <style>
@@ -154,8 +153,7 @@
   h1,
   .event,
   .medal,
-  .lower,
-  .logo {
+  .lower {
     position: absolute;
   }
 
@@ -345,15 +343,5 @@
     text-transform: uppercase;
     font-weight: 600;
     min-height: 1.2em;
-  }
-
-  .logo {
-    right: 18mm;
-    top: 18.5mm;
-  }
-
-  .logo img {
-    height: 5mm;
-    display: block;
   }
 </style>

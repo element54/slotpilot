@@ -5,7 +5,7 @@
   // 390 × 844 draft; more lanes than fit scroll. As the block `phone`
   // (`block`) it fills its field and scrolls there.
   import { isRace, type ErrorCode } from '../lib/protocol';
-  import Logo from '../Logo.svelte';
+  import RaceLogo from './RaceLogo.svelte';
   import ConsumptionLine from '../ConsumptionLine.svelte';
   import FuelBar from '../FuelBar.svelte';
   import TireBar from '../TireBar.svelte';
@@ -34,6 +34,8 @@
     lanes,
     speed,
     ghost = null,
+    trackLogo = null,
+    showLogo = true,
     t,
     buttons,
     toggleHeld = null,
@@ -68,7 +70,9 @@
       <div class="session">
         {sessionTitle(snapshot, t)}
       </div>
-      <Logo height="36px" />
+      {#if showLogo}
+        <RaceLogo track={trackLogo} name={snapshot.track.name} height="36px" />
+      {/if}
     </div>
     <div class="clock mono">
       {clockText(clock)}

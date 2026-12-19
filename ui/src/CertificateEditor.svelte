@@ -94,7 +94,9 @@
   } from './lib/form/described';
   import type { Language, MessageKey, Params } from './lib/i18n';
   import type { Editor } from './lib/menu';
-  import { certificateLogo, loadPrintSettings } from './lib/printLogo';
+  import { certificateLogos, loadPrintSettings } from './lib/printLogo';
+  import { FirstLogo } from './lib/firstLogo.svelte';
+  import { appearance } from './lib/appearance/state.svelte';
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import FileType from '@lucide/svelte/icons/file-type';
@@ -477,13 +479,16 @@
   $effect(() => {
     void loadPrintSettings(api).then((settings) => (printSettings = settings));
   });
-  const logo = $derived(
-    certificateLogo(
+  /** The logo a certificate would show: the first that loads of its chain. */
+  const firstLogo = new FirstLogo(() =>
+    certificateLogos(
       designLogo(detail, location.origin),
       printSettings,
       printSettings?.track_logo ?? null,
+      appearance.logo('display', 'light'),
     ),
   );
+  const logo = $derived(firstLogo.shown);
 
   let overflowing = $state<number[]>([]);
   const lowContrast = $derived(lowContrastFields(draft.design));

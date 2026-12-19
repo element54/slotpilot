@@ -45,6 +45,7 @@ function frame() {
     log: [] as LogEntry[],
     language: 'en' as 'de' | 'en',
     trackLogo: '/api/track/logo' as string | null,
+    showLogo: true,
     speed: 'scale' as 'off' | 'real' | 'scale',
     ghost: null as GhostSetup | null,
     source: 'live' as 'live' | 'replay' | 'sample',
@@ -77,6 +78,7 @@ function contextOf(shown: ReturnType<typeof frame>) {
     revision: () => '',
     logo: () => null,
     trackLogo: () => shown.trackLogo,
+    showLogo: () => shown.showLogo,
     speed: () => shown.speed,
     ghost: () => shown.ghost,
     settings: () => [],
@@ -136,6 +138,8 @@ const propsOf: Record<BuiltinViewName, string[]> = {
     'speed',
     't',
     'ghost',
+    'trackLogo',
+    'showLogo',
     'buttons',
     'toggleHeld',
     'error',
@@ -144,7 +148,7 @@ const propsOf: Record<BuiltinViewName, string[]> = {
     'onchangelanes',
   ],
   chaos: ['snapshot', 't', 'replay', 'onchaos', 'commands', 'recovery', 'lost'],
-  bracket: ['snapshot', 'vintage', 'trackLogo', 'footer', 't'],
+  bracket: ['snapshot', 'vintage', 'trackLogo', 'showLogo', 'footer', 't'],
 };
 
 describe('getters', () => {
@@ -210,7 +214,10 @@ describe('the built-in views', () => {
     expect(phone.lanes).toBe(shown.lanes);
     expect(phone.speed).toBe('scale');
     expect(phone.ghost).toBeNull();
+    expect(phone.trackLogo).toBe('/api/track/logo');
+    expect(phone.showLogo).toBe(true);
     expect(bracket.trackLogo).toBe('/api/track/logo');
+    expect(bracket.showLogo).toBe(true);
     const t = phone.t as (key: MessageKey) => string;
     expect(t('view.design.tv')).toBe(translate('en', 'view.design.tv'));
 
@@ -218,6 +225,7 @@ describe('the built-in views', () => {
     shown.lanes = [2];
     shown.log = [{ id: 0, at_ms: 4_000, text: 'Fastest lap' }];
     shown.trackLogo = null;
+    shown.showLogo = false;
     shown.speed = 'off';
     shown.ghost = { source: 'record', laps: null } as GhostSetup;
     shown.language = 'de';
@@ -226,8 +234,11 @@ describe('the built-in views', () => {
     expect(phone.lanes).toBe(shown.lanes);
     expect(phone.speed).toBe('off');
     expect(phone.ghost).toBe(shown.ghost);
+    expect(phone.trackLogo).toBeNull();
+    expect(phone.showLogo).toBe(false);
     expect(bracket.snapshot).toBe(shown.snapshot);
     expect(bracket.trackLogo).toBeNull();
+    expect(bracket.showLogo).toBe(false);
     // The same function, which reads the language at each call.
     expect(phone.t).toBe(t);
     expect(bracket.t).toBe(t);
@@ -423,6 +434,7 @@ describe('the phone, the chaos button and the bracket', () => {
     expect(bracket.props.footer).toBeUndefined();
     expect(bracket.props.vintage).toBe(false);
     expect(bracket.props.trackLogo).toBe('/api/track/logo');
+    expect(bracket.props.showLogo).toBe(true);
 
     chaos.shown.raceControl = buttons;
     bracket.shown.raceControl = buttons;

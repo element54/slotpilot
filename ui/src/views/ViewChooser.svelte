@@ -63,7 +63,7 @@
     presetUrl,
     presetSettings,
     resolvePending,
-    showsTrackLogo,
+    showsLogo,
     toggleLane,
     viewFromPreset,
     viewUrl,
@@ -126,7 +126,7 @@
   let speed = $state<SpeedMode>(start.speed);
   let winner = $state(start.winner);
   let startLights = $state(start.startLights);
-  let trackLogo = $state(start.trackLogo);
+  let showLogo = $state(start.logo);
   let ownSounds = $state(start.ownSounds);
   let slideshow = $state(start.slideshow);
   let rain = $state(start.rain);
@@ -163,7 +163,7 @@
     speed,
     winner,
     startLights,
-    trackLogo,
+    logo: showLogo,
     ownSounds,
     slideshow,
     rain,
@@ -296,7 +296,7 @@
     speed = loaded.speed;
     winner = loaded.winner;
     startLights = loaded.startLights;
-    trackLogo = loaded.trackLogo;
+    showLogo = loaded.logo;
     ownSounds = loaded.ownSounds;
     slideshow = loaded.slideshow;
     rain = loaded.rain;
@@ -613,10 +613,10 @@
                         {/if}
                       </div>
                     {/if}
-                    {#if showsTrackLogo(design, winner && entry.lanes)}
+                    {#if showsLogo(design, winner && entry.lanes)}
                       <label class="check">
-                        <input type="checkbox" bind:checked={trackLogo} />
-                        {t('view.track_logo')}
+                        <input type="checkbox" bind:checked={showLogo} />
+                        {t('view.logo')}
                       </label>
                     {/if}
                   </div>

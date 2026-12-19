@@ -68,7 +68,7 @@ The tab **Page** has:
 - **Upright or across**. Fields that would no longer fit are pulled back onto the page.
 - **Paper colour**, under the background image; white by default.
 - **Background image**, which covers the whole page.
-- **Logo of the design**: the **Logo** field shows it instead of the logo for printouts or the track logo (see [Designs](../race-control/records-statistics-certificates.md#designs)).
+- **Logo of the design**: the **Logo** field shows it instead of the logo for printouts, the track logo, the theme's or the SlotPilot logo (see [Designs](../race-control/records-statistics-certificates.md#designs)).
 
 ### Fonts and licences
 

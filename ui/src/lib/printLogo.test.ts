@@ -1,54 +1,118 @@
 import { describe, expect, it } from 'vitest';
 import type { Api, PrintSettings } from './api';
-import { certificateLogo, loadPrintSettings, printTrackLogo, printoutLogo } from './printLogo';
+import {
+  SLOTPILOT_PRINT_LOGO,
+  certificateLogos,
+  firstThatLoads,
+  loadPrintSettings,
+  loadedLogo,
+  printTrackLogo,
+  printoutLogos,
+} from './printLogo';
 
 const PRINT = '/api/print-logo?v=7';
 const TRACK = '/api/tracks/club/logo?v=3';
 const DESIGN = '/api/extensions/gold/files/logo.svg';
+const THEME = '/api/extensions/club/files/images/logo.svg';
 
 const settings = (logo: string | null, track_logo: string | null): PrintSettings => ({
   logo,
   track_logo,
 });
 
-describe('printoutLogo', () => {
-  it('takes the logo for printouts first', () => {
-    expect(printoutLogo(settings(PRINT, TRACK), TRACK)).toBe(PRINT);
-    expect(printoutLogo(settings(PRINT, null), null)).toBe(PRINT);
+describe('printoutLogos', () => {
+  it("are the logo for printouts, the track's, the display theme's, then SlotPilot's", () => {
+    expect(printoutLogos(settings(PRINT, TRACK), TRACK, THEME)).toEqual([
+      PRINT,
+      TRACK,
+      THEME,
+      SLOTPILOT_PRINT_LOGO,
+    ]);
   });
 
-  it("takes the track's logo without a logo for printouts", () => {
-    expect(printoutLogo(settings(null, TRACK), TRACK)).toBe(TRACK);
-    expect(printoutLogo(settings(null, null), TRACK)).toBe(TRACK);
+  it('leave out each one there is none of', () => {
+    expect(printoutLogos(settings(null, TRACK), TRACK, null)).toEqual([
+      TRACK,
+      SLOTPILOT_PRINT_LOGO,
+    ]);
+    expect(printoutLogos(settings(PRINT, null), null, THEME)).toEqual([
+      PRINT,
+      THEME,
+      SLOTPILOT_PRINT_LOGO,
+    ]);
+    expect(printoutLogos(settings(null, null), null, null)).toEqual([SLOTPILOT_PRINT_LOGO]);
   });
 
-  it('takes none without either', () => {
-    expect(printoutLogo(settings(null, null), null)).toBeNull();
-    expect(printoutLogo(settings(null, TRACK), null)).toBeNull();
+  it('count an empty address as none', () => {
+    expect(printoutLogos(settings('', TRACK), '', '')).toEqual([SLOTPILOT_PRINT_LOGO]);
   });
 
-  it('counts an empty address as none', () => {
-    expect(printoutLogo(settings('', TRACK), TRACK)).toBe(TRACK);
-    expect(printoutLogo(settings('', null), '')).toBeNull();
+  it("take the track's logo while the settings are not known", () => {
+    expect(printoutLogos(null, TRACK, null)).toEqual([TRACK, SLOTPILOT_PRINT_LOGO]);
   });
 
-  it("takes the track's logo while the settings are not known", () => {
-    expect(printoutLogo(null, TRACK)).toBe(TRACK);
-    expect(printoutLogo(null, null)).toBeNull();
+  it("end with SlotPilot's logo for light pages, as paper is white", () => {
+    expect(SLOTPILOT_PRINT_LOGO).toBe('/logo-light.svg');
   });
 });
 
-describe('certificateLogo', () => {
-  it("takes the design's logo first", () => {
-    expect(certificateLogo(DESIGN, settings(PRINT, TRACK), TRACK)).toBe(DESIGN);
-    expect(certificateLogo(DESIGN, null, null)).toBe(DESIGN);
+describe('certificateLogos', () => {
+  it("put the design's logo first", () => {
+    expect(certificateLogos(DESIGN, settings(PRINT, TRACK), TRACK, THEME)).toEqual([
+      DESIGN,
+      PRINT,
+      TRACK,
+      THEME,
+      SLOTPILOT_PRINT_LOGO,
+    ]);
   });
 
-  it("takes the logo for printouts, then the track's, then none", () => {
-    expect(certificateLogo(null, settings(PRINT, TRACK), TRACK)).toBe(PRINT);
-    expect(certificateLogo(null, settings(null, TRACK), TRACK)).toBe(TRACK);
-    expect(certificateLogo(null, settings(null, null), null)).toBeNull();
-    expect(certificateLogo('', settings(null, null), null)).toBeNull();
+  it('are those of a printout without one', () => {
+    expect(certificateLogos(null, settings(null, TRACK), TRACK, null)).toEqual([
+      TRACK,
+      SLOTPILOT_PRINT_LOGO,
+    ]);
+    expect(certificateLogos('', null, null, null)).toEqual([SLOTPILOT_PRINT_LOGO]);
+  });
+});
+
+describe('the logo shown of a chain', () => {
+  const chain = [PRINT, TRACK, SLOTPILOT_PRINT_LOGO];
+
+  it('is the first that is not known to fail, once it has loaded', () => {
+    const loaded = new Map([
+      [PRINT, `${PRINT}&x`],
+      [SLOTPILOT_PRINT_LOGO, '/logo-light.svg?v=1'],
+    ]);
+    expect(loadedLogo(chain, loaded, new Set())).toBe(`${PRINT}&x`);
+    expect(loadedLogo(chain, loaded, new Set([PRINT, TRACK]))).toBe('/logo-light.svg?v=1');
+  });
+
+  it('is none while the first not known to fail still loads, not one after it', () => {
+    const loaded = new Map([[SLOTPILOT_PRINT_LOGO, '/logo-light.svg?v=1']]);
+    expect(loadedLogo(chain, loaded, new Set([PRINT]))).toBeNull();
+  });
+
+  it('is none when all fail', () => {
+    expect(loadedLogo(chain, new Map(), new Set(chain))).toBeNull();
+    expect(loadedLogo([], new Map(), new Set())).toBeNull();
+  });
+});
+
+describe('firstThatLoads', () => {
+  it('tries the logos in turn and gives the first that loads', async () => {
+    const tried: string[] = [];
+    const loads = async (address: string) => {
+      tried.push(address);
+      return address !== PRINT;
+    };
+    expect(await firstThatLoads([PRINT, TRACK, SLOTPILOT_PRINT_LOGO], loads)).toBe(TRACK);
+    expect(tried).toEqual([PRINT, TRACK]);
+  });
+
+  it('gives none when none loads', async () => {
+    expect(await firstThatLoads([PRINT, TRACK], async () => false)).toBeNull();
+    expect(await firstThatLoads([], async () => true)).toBeNull();
   });
 });
 
@@ -73,7 +137,9 @@ describe('printTrackLogo', () => {
   it('puts the logo of a result in front of the chain', () => {
     const result = { track: { id: 'club', name: 'Club' } };
     const none = settings(null, '/api/tracks/other/logo');
-    expect(printoutLogo(none, printTrackLogo(none, result))).toBe('/api/tracks/club/logo');
+    expect(printoutLogos(none, printTrackLogo(none, result), null)[0]).toBe(
+      '/api/tracks/club/logo',
+    );
   });
 });
 

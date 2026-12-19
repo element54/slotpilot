@@ -64,6 +64,7 @@ function frame() {
     log: [] as LogEntry[],
     language: 'en' as 'de' | 'en',
     trackLogo: '/api/track/logo' as string | null,
+    showLogo: true,
     speed: 'scale' as 'off' | 'real' | 'scale',
     ghost: null as GhostSetup | null,
     image: null as string | null,
@@ -97,6 +98,7 @@ function blockOf(
     revision: () => '',
     logo: () => null,
     trackLogo: () => shown.trackLogo,
+    showLogo: () => shown.showLogo,
     speed: () => shown.speed,
     ghost: () => shown.ghost,
     settings: () => [],
@@ -156,7 +158,7 @@ describe('the blocks built in', () => {
     for (const type of ['header', 'lane-cards', 'footer']) modules.get(type)!.mount(target, block);
     expect(mounted.map((each) => each.component)).toEqual([TvHeader, LaneCards, TvFooter]);
     expect(mounted.map((each) => Object.keys(each.props).sort())).toEqual([
-      ['options', 'snapshot', 't', 'trackLogo'],
+      ['options', 'showLogo', 'snapshot', 't', 'trackLogo'],
       ['lanes', 'parts', 'snapshot', 'speed', 't'],
       ['log', 'options', 'snapshot', 't'],
     ]);
@@ -172,6 +174,7 @@ describe('the blocks built in', () => {
     const [header, cards, footer] = mounted.map((each) => each.props);
     expect(header.snapshot).toBe(shown.snapshot);
     expect(header.trackLogo).toBe('/api/track/logo');
+    expect(header.showLogo).toBe(true);
     expect(cards.lanes).toBe(shown.lanes);
     expect(cards.speed).toBe('scale');
     expect(cards.parts).toEqual(allCardParts);
@@ -190,6 +193,7 @@ describe('the blocks built in', () => {
     shown.lanes = [2];
     shown.log = [{ id: 0, at_ms: 4_000, text: 'Fastest lap' }];
     shown.trackLogo = null;
+    shown.showLogo = false;
     shown.speed = 'off';
     shown.language = 'de';
 
@@ -197,6 +201,7 @@ describe('the blocks built in', () => {
     expect(cards.lanes).toBe(shown.lanes);
     expect(cards.speed).toBe('off');
     expect(header.trackLogo).toBeNull();
+    expect(header.showLogo).toBe(false);
     expect(footer.log).toBe(shown.log);
     const t = footer.t as (key: MessageKey) => string;
     expect(t('view.fastest_lap')).toBe(translate('de', 'view.fastest_lap'));
@@ -213,7 +218,7 @@ describe('the parts of the timing tower', () => {
     }
     expect(mounted.map((each) => each.component)).toEqual([TowerList, TowerSide]);
     expect(mounted.map((each) => Object.keys(each.props).sort())).toEqual([
-      ['area', 'lanes', 'snapshot', 'speed', 't', 'trackLogo'],
+      ['area', 'lanes', 'showLogo', 'snapshot', 'speed', 't', 'trackLogo'],
       ['log', 'snapshot', 't'],
     ]);
     const [board, column] = mounted.map((each) => each.props);
@@ -221,6 +226,7 @@ describe('the parts of the timing tower', () => {
     expect(board.lanes).toBe(shown.lanes);
     expect(board.speed).toBe('scale');
     expect(board.trackLogo).toBe('/api/track/logo');
+    expect(board.showLogo).toBe(true);
     expect(board.area).toEqual({ width: 640, height: 360 });
     expect(column.log).toBe(shown.log);
 
@@ -228,6 +234,7 @@ describe('the parts of the timing tower', () => {
     shown.lanes = [2];
     shown.log = [{ id: 0, at_ms: 4_000, text: 'Fastest lap' }];
     shown.trackLogo = null;
+    shown.showLogo = false;
     shown.speed = 'off';
     shown.language = 'de';
 
@@ -235,6 +242,7 @@ describe('the parts of the timing tower', () => {
     expect(board.lanes).toBe(shown.lanes);
     expect(board.speed).toBe('off');
     expect(board.trackLogo).toBeNull();
+    expect(board.showLogo).toBe(false);
     expect(column.snapshot).toBe(shown.snapshot);
     expect(column.log).toBe(shown.log);
     const t = column.t as (key: MessageKey) => string;
@@ -316,10 +324,11 @@ describe('the parts of the sport dials', () => {
     const [{ component: first, props: head }, { component: second, props: dials }] = mounted;
     expect(first).toBe(SportHeader);
     expect(second).toBe(SportDials);
-    expect(Object.keys(head).sort()).toEqual(['snapshot', 't', 'trackLogo']);
+    expect(Object.keys(head).sort()).toEqual(['showLogo', 'snapshot', 't', 'trackLogo']);
     expect(Object.keys(dials).sort()).toEqual(['lanes', 'snapshot', 'speed', 't']);
     expect(head.snapshot).toBe(shown.snapshot);
     expect(head.trackLogo).toBe('/api/track/logo');
+    expect(head.showLogo).toBe(true);
     expect(dials.snapshot).toBe(shown.snapshot);
     expect(dials.lanes).toBe(shown.lanes);
     expect(dials.speed).toBe('scale');
@@ -328,10 +337,12 @@ describe('the parts of the sport dials', () => {
     shown.lanes = [2];
     shown.speed = 'off';
     shown.trackLogo = null;
+    shown.showLogo = false;
     shown.language = 'de';
 
     expect(head.snapshot).toBe(shown.snapshot);
     expect(head.trackLogo).toBeNull();
+    expect(head.showLogo).toBe(false);
     expect(dials.snapshot).toBe(shown.snapshot);
     expect(dials.lanes).toBe(shown.lanes);
     expect(dials.speed).toBe('off');
@@ -352,10 +363,11 @@ describe('the parts of the chronograph', () => {
     const [{ component: first, props: head }, { component: second, props: watches }] = mounted;
     expect(first).toBe(ChronoHeader);
     expect(second).toBe(ChronoWatches);
-    expect(Object.keys(head).sort()).toEqual(['snapshot', 't', 'trackLogo']);
+    expect(Object.keys(head).sort()).toEqual(['showLogo', 'snapshot', 't', 'trackLogo']);
     expect(Object.keys(watches).sort()).toEqual(['lanes', 'snapshot', 'speed', 't']);
     expect(head.snapshot).toBe(shown.snapshot);
     expect(head.trackLogo).toBe('/api/track/logo');
+    expect(head.showLogo).toBe(true);
     expect(watches.snapshot).toBe(shown.snapshot);
     expect(watches.lanes).toBe(shown.lanes);
     expect(watches.speed).toBe('scale');
@@ -364,10 +376,12 @@ describe('the parts of the chronograph', () => {
     shown.lanes = [2];
     shown.speed = 'off';
     shown.trackLogo = null;
+    shown.showLogo = false;
     shown.language = 'de';
 
     expect(head.snapshot).toBe(shown.snapshot);
     expect(head.trackLogo).toBeNull();
+    expect(head.showLogo).toBe(false);
     expect(watches.snapshot).toBe(shown.snapshot);
     expect(watches.lanes).toBe(shown.lanes);
     expect(watches.speed).toBe('off');
@@ -388,24 +402,34 @@ describe('the parts of the vintage board', () => {
     const [{ component: first, props: board }, { component: second, props: clock }] = mounted;
     expect(first).toBe(VintageBoard);
     expect(second).toBe(VintageClock);
-    expect(Object.keys(board).sort()).toEqual(['lanes', 'snapshot', 'speed', 't', 'trackLogo']);
+    expect(Object.keys(board).sort()).toEqual([
+      'lanes',
+      'showLogo',
+      'snapshot',
+      'speed',
+      't',
+      'trackLogo',
+    ]);
     expect(Object.keys(clock).sort()).toEqual(['snapshot', 't']);
     expect(board.snapshot).toBe(shown.snapshot);
     expect(board.lanes).toBe(shown.lanes);
     expect(board.speed).toBe('scale');
     expect(board.trackLogo).toBe('/api/track/logo');
+    expect(board.showLogo).toBe(true);
     expect(clock.snapshot).toBe(shown.snapshot);
 
     shown.snapshot = snapshot(4_000);
     shown.lanes = [2];
     shown.speed = 'off';
     shown.trackLogo = null;
+    shown.showLogo = false;
     shown.language = 'de';
 
     expect(board.snapshot).toBe(shown.snapshot);
     expect(board.lanes).toBe(shown.lanes);
     expect(board.speed).toBe('off');
     expect(board.trackLogo).toBeNull();
+    expect(board.showLogo).toBe(false);
     expect(clock.snapshot).toBe(shown.snapshot);
     const t = board.t as (key: MessageKey) => string;
     expect(t('vintage.place')).toBe(translate('de', 'vintage.place'));
@@ -434,7 +458,7 @@ describe('the blocks of the race', () => {
       ['lanes', 'options', 'snapshot', 't'],
       ['lanes', 'options', 'snapshot', 't'],
       ['snapshot', 't'],
-      ['image', 'options', 'snapshot', 'trackLogo'],
+      ['image', 'options', 'showLogo', 'snapshot', 'trackLogo'],
     ]);
   });
 
@@ -688,6 +712,7 @@ describe('the blocks of commands', () => {
       revision: () => '',
       logo: () => null,
       trackLogo: () => null,
+      showLogo: () => true,
       speed: () => 'scale',
       ghost: () => null,
       settings: () => [],
@@ -760,12 +785,15 @@ describe('the blocks of commands', () => {
       'onchangelanes',
       'onchaos',
       'ontoggle',
+      'showLogo',
       'snapshot',
       'speed',
       't',
       'toggleHeld',
+      'trackLogo',
     ]);
     expect(props.block).toBe(true);
+    expect(props.showLogo).toBe(true);
     expect(props.buttons).toEqual({ chaos: true, toggle: 'pause' });
     expect(props.onchangelanes).toBeTypeOf('function');
     (props.ontoggle as () => void)();

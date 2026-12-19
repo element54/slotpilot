@@ -17,8 +17,9 @@
     type PrintSettings,
     failureText,
   } from './lib/api';
-  import { loadPrintSettings, printTrackLogo, printoutLogo } from './lib/printLogo';
+  import { loadPrintSettings, printTrackLogo, printoutLogos } from './lib/printLogo';
   import PrintHeader from './PrintHeader.svelte';
+  import { appearance } from './lib/appearance/state.svelte';
   import { roundLabel, slotOf } from './lib/series';
   import { labelText, type Language, type MessageKey, type Params } from './lib/i18n';
   import { laneNumber } from './lib/lanes';
@@ -481,7 +482,14 @@
     </div>
 
     <article class="sheet">
-      <PrintHeader {t} logo={printoutLogo(printSettings, printTrackLogo(printSettings, result))} />
+      <PrintHeader
+        {t}
+        logos={printoutLogos(
+          printSettings,
+          printTrackLogo(printSettings, result),
+          appearance.logo('display', 'light'),
+        )}
+      />
       <h2>{resultTitle(result, t)}</h2>
       <dl class="facts">
         <dt>{t('results.when')}</dt>

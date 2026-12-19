@@ -138,6 +138,11 @@ export interface ViewLook {
   readonly logo: string | null;
   /** The track's logo; `null`: it has none, or the display hides it. */
   readonly trackLogo: string | null;
+  /** The one logo the views built in show: the track's, else the theme's,
+   * else SlotPilot's for the colour scheme (an address in every case);
+   * `null`: the display hides it. Should it not load, try the theme's
+   * (`logo`), then SlotPilot's. */
+  readonly shownLogo: string | null;
 }
 
 /** What a view is given. Every field reads the frame's state now; a view

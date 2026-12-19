@@ -1,6 +1,6 @@
 <script lang="ts">
   // The board of the analog vintage board: its badge with the session and
-  // the state, the weather and the track logo on top, and per lane a panel
+  // the state, the weather and the logo on top, and per lane a panel
   // with the driver, place and gap, a meter of the last lap against the
   // driver's own average, a tank meter and the laps on flip digits. The
   // block `vintage-board`, the first part of the vintage board; the race
@@ -10,7 +10,7 @@
   // five lanes on, three from nine (`panelColumns`).
   import CloudRain from '@lucide/svelte/icons/cloud-rain';
   import Sun from '@lucide/svelte/icons/sun';
-  import TrackLogo from '../../TrackLogo.svelte';
+  import RaceLogo from '../RaceLogo.svelte';
   import { formatLapTime } from '../../lib/format';
   import { laneNumber } from '../../lib/lanes';
   import type { ViewProps } from '../../lib/views/props';
@@ -42,8 +42,9 @@
     lanes,
     speed,
     trackLogo = null,
+    showLogo = true,
     t,
-  }: Pick<ViewProps, 'snapshot' | 'lanes' | 'speed' | 'trackLogo' | 't'> = $props();
+  }: Pick<ViewProps, 'snapshot' | 'lanes' | 'speed' | 'trackLogo' | 'showLogo' | 't'> = $props();
 
   /** The weather, as the other designs' banner says it. */
   const weather = $derived(weatherBanner(snapshot.weather));
@@ -84,7 +85,9 @@
         <span>{t(weather.key, weather.params)}</span>
       </div>
     {/if}
-    <TrackLogo src={trackLogo} name={snapshot.track.name} height="calc(56 * var(--v))" />
+    {#if showLogo}
+      <RaceLogo track={trackLogo} name={snapshot.track.name} height="calc(56 * var(--v))" />
+    {/if}
   </div>
 
   <div class="panels" style:--columns={columns}>

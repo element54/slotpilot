@@ -10,9 +10,12 @@ export interface ViewProps {
   /** The lanes to show, counted from 0. */
   lanes: number[];
   speed: SpeedMode;
-  /** Where the track's logo is served, for designs that show it; `null`:
-   * it has none, or the display hides it. */
+  /** Where the track's logo is served, for designs that show the logo;
+   * `null`: it has none, or the display hides it. */
   trackLogo?: string | null;
+  /** Whether the display shows its logo, the track's or else the theme's
+   * or SlotPilot's (RaceLogo.svelte); shown when left out. */
+  showLogo?: boolean;
   /** The ghost, in the driver views during practice and qualifying;
    * `null` or missing: none. */
   ghost?: GhostSetup | null;

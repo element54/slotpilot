@@ -76,6 +76,8 @@ export function builtinModules(svelte?: SvelteMounting): ReadonlyMap<ViewId, Bui
       (view) =>
         getters({
           ...withGhost(view),
+          trackLogo: () => view.look.trackLogo,
+          showLogo: () => view.look.shownLogo !== null,
           buttons: () => view.commands.buttons,
           toggleHeld: () => view.commands.toggleHeld,
           error: () => view.commands.error,
@@ -108,6 +110,7 @@ export function builtinModules(svelte?: SvelteMounting): ReadonlyMap<ViewId, Bui
           snapshot: () => view.snapshot,
           vintage: () => false,
           trackLogo: () => view.look.trackLogo,
+          showLogo: () => view.look.shownLogo !== null,
           footer: () => view.commands.raceControl ?? undefined,
           t: () => view.t,
         }),

@@ -13,12 +13,14 @@
     vintage?: boolean;
     /** Where the track's logo is served; `null`: none is shown. */
     trackLogo?: string | null;
+    /** Whether the display shows its logo. */
+    showLogo?: boolean;
     /** What stands at the bottom: race control's buttons. */
     footer?: Snippet;
     t: (key: MessageKey, params?: Params) => string;
   }
 
-  let { snapshot, vintage = false, trackLogo = null, footer, t }: Props = $props();
+  let { snapshot, vintage = false, trackLogo = null, showLogo = true, footer, t }: Props = $props();
 
   const evening = $derived(snapshot.evening!);
   const plan = $derived(planOf(evening, t));
@@ -30,6 +32,7 @@
   badge={t('status.setup')}
   {vintage}
   {trackLogo}
+  {showLogo}
   trackName={snapshot.track.name}
   {footer}
 >

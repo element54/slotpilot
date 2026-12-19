@@ -60,12 +60,9 @@ One UI component picks, prepares, shows and removes an image (`ui/src/ImageUploa
 
 The snapshot carries a car's image address as `photo` on its `CarRef` (lanes, and the `car` of the podium's entries) and the chosen track's logo address as `track.logo`, both versioned as a driver's photo. The session has no files, so `App::read_track_logos` gives it the logo addresses whenever profiles or logos change (a logo shows at once, also during a run).
 
-`ui/src/TrackLogo.svelte` shows the logo beside SlotPilot's own:
+A race view shows the track's logo as its one logo, in place of the theme's and SlotPilot's (`ui/src/views/RaceLogo.svelte`, [views.md](views.md#the-logo)): in the views' heads and boards, on the phone, in the block `logo` and on the result screens (winner, heat, bracket, race evening and the slide show, which share `ResultFrame.svelte`). Without a track logo, or when it does not load, the theme's logo shows, else SlotPilot's.
 
-- in the header of the designs tv, tower, sport, chrono, vintage and bracket;
-- on the winner screen and a heat's finish screen over every design with lanes (also the race evening's screen and the slide show, which share `ResultFrame.svelte`).
-
-The link turns it off with `track_logo=off` (preset field `track_logo`, `ViewSettings.trackLogo`, a checkbox in the view chooser, offered where the design or its winner screen shows it, `showsTrackLogo` in `route.ts`). Without a logo nothing shows and no room is kept.
+The link hides the logo with `track_logo=off` (preset field `track_logo`, `ViewSettings.logo`, the checkbox **Show logo** in the view chooser, offered where the view or its winner screen shows the logo, `showsLogo` in `route.ts`). Then no logo shows and no room is kept.
 
 ### Server side
 

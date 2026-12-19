@@ -9,7 +9,7 @@ import {
   presetSettings,
   resolvePending,
   resolveRoute,
-  showsTrackLogo,
+  showsLogo,
   toggleLane,
   viewFromPreset,
   viewPath,
@@ -36,7 +36,7 @@ const quiet = {
   speed: 'scale' as const,
   winner: true,
   startLights: true,
-  trackLogo: true,
+  logo: true,
   ownSounds: true,
   slideshow: true,
   rain: true,
@@ -219,7 +219,7 @@ describe('parseRoute', () => {
         speed: 'scale',
         winner: true,
         startLights: true,
-        trackLogo: true,
+        logo: true,
         ownSounds: true,
         slideshow: true,
         rain: true,
@@ -283,10 +283,10 @@ describe('parseRoute', () => {
     expect(lights('?start_lights=nope')).toBe(true);
   });
 
-  it("shows the track's logo unless the link says track_logo=off", () => {
+  it('shows the logo unless the link says track_logo=off', () => {
     const logo = (search: string) => {
       const route = parseRoute('/view/tv', search);
-      return route.page === 'view' && route.settings.trackLogo;
+      return route.page === 'view' && route.settings.logo;
     };
     expect(logo('')).toBe(true);
     expect(logo('?track_logo=off')).toBe(false);
@@ -456,7 +456,7 @@ describe('viewUrl', () => {
       speed: 'real',
       winner: false,
       startLights: false,
-      trackLogo: false,
+      logo: false,
       ownSounds: false,
       slideshow: false,
       rain: false,
@@ -549,7 +549,7 @@ describe('viewUrl', () => {
       speed: 'scale' as const,
       winner: true,
       startLights: true,
-      trackLogo: true,
+      logo: true,
       ownSounds: true,
       slideshow: true,
       rain: true,
@@ -568,9 +568,7 @@ describe('viewUrl', () => {
     expect(viewUrl({ ...sound, startLights: false })).toBe(
       '/view/slotpilot-tv?sound=on&start_lights=off',
     );
-    expect(viewUrl({ ...sound, trackLogo: false })).toBe(
-      '/view/slotpilot-tv?sound=on&track_logo=off',
-    );
+    expect(viewUrl({ ...sound, logo: false })).toBe('/view/slotpilot-tv?sound=on&track_logo=off');
     expect(viewUrl({ ...sound, ownSounds: false })).toBe(
       '/view/slotpilot-tv?sound=on&own_sounds=off',
     );
@@ -595,7 +593,7 @@ describe('presets', () => {
     speed: 'off',
     winner: false,
     startLights: false,
-    trackLogo: false,
+    logo: false,
     ownSounds: false,
     slideshow: false,
     rain: false,
@@ -656,7 +654,7 @@ describe('presets', () => {
       speed: 'scale',
       winner: true,
       startLights: true,
-      trackLogo: true,
+      logo: true,
       ownSounds: true,
       slideshow: true,
       rain: true,
@@ -699,10 +697,10 @@ describe('presets', () => {
     expect(presetSettings({ ...settings, startLights: true }).start_lights).toBe(true);
   });
 
-  it("shows the track's logo of a preset saved before the option, hides it when it says so", () => {
-    expect(viewFromPreset({ design: 'tv', winner: true }).trackLogo).toBe(true);
-    expect(viewFromPreset({ design: 'tv', track_logo: false }).trackLogo).toBe(false);
-    expect(presetSettings({ ...settings, trackLogo: true }).track_logo).toBe(true);
+  it('shows the logo of a preset saved before the option, hides it when it says so', () => {
+    expect(viewFromPreset({ design: 'tv', winner: true }).logo).toBe(true);
+    expect(viewFromPreset({ design: 'tv', track_logo: false }).logo).toBe(false);
+    expect(presetSettings({ ...settings, logo: true }).track_logo).toBe(true);
   });
 
   it('plays own melodies with a preset saved before the option, not when it says so', () => {
@@ -740,7 +738,7 @@ describe('views without own settings', () => {
     speed: 'off',
     winner: false,
     startLights: false,
-    trackLogo: false,
+    logo: false,
     ownSounds: false,
     slideshow: false,
     rain: false,
@@ -790,11 +788,12 @@ describe('views without own settings', () => {
   });
 });
 
-describe('showsTrackLogo', () => {
-  it('holds without a winner screen for the designs with room for it in their header', () => {
-    expect(viewIds.filter((id) => showsTrackLogo(id, false))).toEqual([
+describe('showsLogo', () => {
+  it('holds without a winner screen for the designs that show the logo themselves', () => {
+    expect(viewIds.filter((id) => showsLogo(id, false))).toEqual([
       'slotpilot-tv',
       'slotpilot-tower',
+      'slotpilot-phone',
       'slotpilot-sport',
       'slotpilot-chrono',
       'slotpilot-vintage',
@@ -803,7 +802,7 @@ describe('showsTrackLogo', () => {
   });
 
   it('holds with a winner screen for every design it covers, so all but the chaos button', () => {
-    expect(viewIds.filter((id) => !showsTrackLogo(id, true))).toEqual(['slotpilot-chaos']);
+    expect(viewIds.filter((id) => !showsLogo(id, true))).toEqual(['slotpilot-chaos']);
   });
 });
 

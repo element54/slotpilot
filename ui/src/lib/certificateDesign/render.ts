@@ -26,8 +26,9 @@ import type { DesignProps } from '../../certificates/props';
 import { isTextKind } from './validate';
 
 /** What a design draws a certificate from: the same as the built-in
- * designs get. `logo` is the end of the chain, the design's own first
- * (`certificateLogo(designLogo(design, origin), settings, trackLogo)`). */
+ * designs get. `logo` is the first of its chain that loads, the design's
+ * own first (`certificateLogos(designLogo(design, origin), settings,
+ * trackLogo, themeLogo)`, lib/printLogo.ts). */
 export type DesignData = DesignProps;
 
 /** A value of the values block: its label and the value. */

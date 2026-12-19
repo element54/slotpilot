@@ -29,7 +29,9 @@
   } from './lib/extensions';
   import type { Language, MessageKey, Params } from './lib/i18n';
   import { sampleCertificate } from './lib/certificateEditor';
-  import { certificateLogo, loadPrintSettings } from './lib/printLogo';
+  import { certificateLogos, loadPrintSettings } from './lib/printLogo';
+  import { FirstLogo } from './lib/firstLogo.svelte';
+  import { appearance } from './lib/appearance/state.svelte';
   import type { Editor } from './lib/menu';
   import type { Column } from './lib/table';
   import Award from '@lucide/svelte/icons/award';
@@ -92,6 +94,19 @@
   $effect(() => {
     void loadPrintSettings(api).then((settings) => (printSettings = settings));
   });
+
+  /** The logo the design shown would print: the first that loads of its
+   * chain. */
+  const logo = new FirstLogo(() =>
+    detail
+      ? certificateLogos(
+          designLogo(detail, location.origin),
+          printSettings,
+          printSettings?.track_logo ?? null,
+          appearance.logo('display', 'light'),
+        )
+      : [],
+  );
 
   /** The winner of a race, as the editor's sample data has it. */
   const sample = $derived(
@@ -241,11 +256,7 @@
                 subtitle={sample.subtitle}
                 photo={sample.photo}
                 carImage={sample.carImage}
-                logo={certificateLogo(
-                  designLogo(detail, location.origin),
-                  printSettings,
-                  printSettings?.track_logo ?? null,
-                )}
+                logo={logo.shown}
                 {language}
                 {t}
               />

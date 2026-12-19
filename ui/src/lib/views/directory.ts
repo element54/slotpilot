@@ -99,8 +99,10 @@ export interface ViewEntry {
   rain: boolean;
   /** Whether the slide show covers it while nothing is under way. */
   slideshow: boolean;
-  /** Whether its header shows the track's logo. */
-  trackLogo: boolean;
+  /** Whether it shows the one logo of a race view (the track's, else the
+   * theme's, else SlotPilot's; lib/views/logo.ts), which the display may
+   * hide. */
+  logo: boolean;
   /** How the frame's result screens look over it. */
   resultLook: 'standard' | 'vintage';
   /** Whether the frame's screens (bracket and evening results, slide show,
@@ -177,7 +179,7 @@ const withLanes = {
   ghost: false,
   rain: false,
   slideshow: false,
-  trackLogo: false,
+  logo: false,
   resultLook: 'standard',
   covered: true,
   lostConnection: 'none',
@@ -190,8 +192,8 @@ const withLanes = {
 
 /** What the views built in can do. */
 const builtins: Record<BuiltinViewName, Capabilities> = {
-  tv: { ...withLanes, icon: Tv, rain: true, slideshow: true, trackLogo: true },
-  tower: { ...withLanes, icon: ListOrdered, shape: 'tall', slideshow: true, trackLogo: true },
+  tv: { ...withLanes, icon: Tv, rain: true, slideshow: true, logo: true },
+  tower: { ...withLanes, icon: ListOrdered, shape: 'tall', slideshow: true, logo: true },
   cockpit: { ...withLanes, icon: Gauge, ghost: true, rain: true, slideshow: true },
   columns: { ...withLanes, icon: Columns3, ghost: true, rain: true, slideshow: true },
   phone: {
@@ -200,17 +202,18 @@ const builtins: Record<BuiltinViewName, Capabilities> = {
     shape: 'phone',
     ghost: true,
     lostConnection: 'during_run',
+    logo: true,
     laneChoice: 'pick',
     controls: 'phone',
   },
-  sport: { ...withLanes, icon: CircleGauge, rain: true, slideshow: true, trackLogo: true },
-  chrono: { ...withLanes, icon: Timer, rain: true, slideshow: true, trackLogo: true },
+  sport: { ...withLanes, icon: CircleGauge, rain: true, slideshow: true, logo: true },
+  chrono: { ...withLanes, icon: Timer, rain: true, slideshow: true, logo: true },
   vintage: {
     ...withLanes,
     icon: Clock3,
     rain: true,
     slideshow: true,
-    trackLogo: true,
+    logo: true,
     resultLook: 'vintage',
   },
   // The bracket of a race with one, never covered by the frame's screens;
@@ -221,7 +224,7 @@ const builtins: Record<BuiltinViewName, Capabilities> = {
     lanes: false,
     rotation: false,
     covered: false,
-    trackLogo: true,
+    logo: true,
     controls: 'footer',
     hint: 'view.bracket_hint',
   },
@@ -359,7 +362,7 @@ function pluginViewEntries(plugin: PackagePlugin, given: ViewPlugin): ViewEntry[
         lanes: view.lanes,
         rain: view.lanes,
         slideshow: true,
-        trackLogo: true,
+        logo: true,
         settings,
         layout: null,
         layoutPackage: null,

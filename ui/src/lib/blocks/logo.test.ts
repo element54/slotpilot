@@ -1,39 +1,42 @@
 import { describe, expect, it } from 'vitest';
 import { logosShown } from './logo';
 
+const TRACK = '/api/track/logo';
+const IMAGE = '/api/extensions/club/files/images/club.svg?v=1';
+
 describe('the block logo', () => {
-  it("shows the display's logo and the track's by default", () => {
-    expect(logosShown({}, '/api/track/logo')).toEqual({
-      display: true,
+  it("shows the one logo by default: the track's, else the theme's", () => {
+    expect(logosShown({}, TRACK, true)).toEqual({ image: null, track: TRACK, theme: true });
+    expect(logosShown({}, null, true)).toEqual({ image: null, track: null, theme: true });
+  });
+
+  it("puts the layout's image first", () => {
+    expect(logosShown({}, TRACK, true, IMAGE)).toEqual({ image: IMAGE, track: TRACK, theme: true });
+  });
+
+  it("leaves out the theme's logo and the layout's image with `display` off", () => {
+    expect(logosShown({ display: false }, TRACK, true, IMAGE)).toEqual({
       image: null,
-      track: '/api/track/logo',
+      track: TRACK,
+      theme: false,
     });
   });
 
-  it('shows no logo of the track without one', () => {
-    expect(logosShown({}, null)).toEqual({ display: true, image: null, track: null });
-  });
-
-  it('leaves out each logo switched off', () => {
-    expect(logosShown({ display: false }, '/logo')).toEqual({
-      display: false,
-      image: null,
-      track: '/logo',
+  it("leaves out the track's logo with `track` off", () => {
+    expect(logosShown({ track: false }, TRACK, true, IMAGE)).toEqual({
+      image: IMAGE,
+      track: null,
+      theme: true,
     });
-    expect(logosShown({ track: false }, '/logo')).toEqual({
-      display: true,
+    expect(logosShown({ track: false }, TRACK, true)).toEqual({
       image: null,
       track: null,
+      theme: true,
     });
   });
 
-  it("shows the layout's image in place of the display's logo, and only where that shows", () => {
-    const image = '/api/extensions/club/files/images/club.svg?v=1';
-    expect(logosShown({}, '/logo', image)).toEqual({ display: true, image, track: '/logo' });
-    expect(logosShown({ display: false }, '/logo', image)).toEqual({
-      display: false,
-      image: null,
-      track: '/logo',
-    });
+  it("hides the display's logo when the display hides it, not the layout's image", () => {
+    expect(logosShown({}, null, false, IMAGE)).toEqual({ image: IMAGE, track: null, theme: false });
+    expect(logosShown({}, null, false)).toEqual({ image: null, track: null, theme: false });
   });
 });

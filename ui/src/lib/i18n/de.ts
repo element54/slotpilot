@@ -656,10 +656,10 @@ const de = {
   'certificate_designs.editor.background_none': 'Kein Hintergrundbild',
   'certificate_designs.editor.logo': 'Logo des Designs',
   'certificate_designs.editor.logo_help':
-    'Das Feld „Logo“ zeigt es statt des Logos für Ausdrucke oder des Bahnlogos.',
+    'Das Feld „Logo“ zeigt es statt des Logos für Ausdrucke, des Bahnlogos, des Theme-Logos oder des SlotPilot-Logos.',
   'certificate_designs.editor.logo_choose': 'Logo wählen',
   'certificate_designs.editor.logo_remove': 'Logo entfernen',
-  'certificate_designs.editor.logo_none': 'Das Logo für Ausdrucke oder das Bahnlogo',
+  'certificate_designs.editor.logo_none': 'Das Logo der Ausdrucke',
   'certificate_designs.editor.fonts': 'Eigene Schriften',
   'certificate_designs.editor.fonts_help':
     'Schriftdateien, die das Design für seine Texte mitbringt, neben den mitgelieferten Schriften. Achten Sie darauf, dass ihre Lizenz Drucken und Weitergeben erlaubt.',
@@ -800,7 +800,7 @@ const de = {
   'themes.editor.logo_none': 'Das SlotPilot-Logo',
   'themes.editor.as_light': 'Wie bei hell',
   'themes.editor.logo_help':
-    'Steht statt des SlotPilot-Logos in den Seitenköpfen und auf dem Siegerbildschirm. Ein einzelnes Logo gilt in beiden Farbschemata.',
+    'Steht statt des SlotPilot-Logos in den Seitenköpfen und in den Rennansichten, wenn das Bahnprofil kein eigenes Logo hat. Ein einzelnes Logo gilt in beiden Farbschemata.',
   'themes.editor.background_help':
     'Nur in der Anzeige, unter einem Schleier, dessen Farbe jedes Farbschema setzt. Ein einzelnes Bild gilt in beiden Farbschemata.',
   'themes.editor.fit': 'Wie das Bild die Seite füllt',
@@ -1473,10 +1473,12 @@ const de = {
   'result_settings.print_logo_choose': 'Logo wählen',
   'result_settings.print_logo_remove': 'Logo entfernen',
   'result_settings.print_logo_hint':
-    'Steht oben auf gedruckten Ergebnissen, Rennabenden, Serien und dem Anmelde-Aushang sowie auf den Urkunden. Ohne dieses Logo zeigen sie das Logo des Bahnprofils (ein Ergebnis das seiner eigenen Bahn), ohne jenes keins. Sicherungen enthalten es.',
+    'Steht oben auf gedruckten Ergebnissen, Rennabenden, Serien und dem Anmelde-Aushang sowie auf den Urkunden. Ohne dieses Logo zeigen sie das Logo des Bahnprofils (ein Ergebnis das seiner eigenen Bahn), ohne jenes das helle Logo des Themes der Anzeige und ohne dieses das SlotPilot-Logo. Sicherungen enthalten es.',
   'result_settings.print_logo_track': 'Gedruckt wird jetzt: das Logo des gewählten Bahnprofils.',
-  'result_settings.print_logo_nothing':
-    'Gedruckt wird jetzt: kein Logo, das gewählte Bahnprofil hat keins.',
+  'result_settings.print_logo_theme':
+    'Gedruckt wird jetzt: das Logo des Themes der Anzeige, da das gewählte Bahnprofil keins hat.',
+  'result_settings.print_logo_slotpilot':
+    'Gedruckt wird jetzt: das SlotPilot-Logo, da weder das gewählte Bahnprofil noch das Theme der Anzeige ein Logo hat.',
   'browser_settings.title': 'Browsereinstellungen',
   'browser_settings.on_start': 'Nach dem Start des Dienstes auf diesem Rechner öffnen',
   'browser_settings.open_home': 'Startseite',
@@ -1738,7 +1740,7 @@ const de = {
   'view.start_lights': 'Startampel auf der Anzeige',
   'view.slideshow': 'Diashow im Leerlauf',
   'view.rain': 'Regen-Animation',
-  'view.track_logo': 'Bahnlogo',
+  'view.logo': 'Logo zeigen',
   'view.ghost': 'Geisterauto',
   'view.ghost.against': 'Fahren gegen',
   'view.ghost.hint':
@@ -1778,7 +1780,7 @@ const de = {
   'view.block_failed': 'Baustein fehlgeschlagen: {type} (siehe Log seines Plugins)',
   'blocks.header.title': 'Kopf',
   'blocks.header.note':
-    'Die Logos und die Sitzung, das Wetter, der Zustand und die Rennuhr, wie oben auf dem TV-Großbild.',
+    'Das Logo und die Sitzung, das Wetter, der Zustand und die Rennuhr, wie oben auf dem TV-Großbild.',
   'blocks.lane_cards.title': 'Spurkarten',
   'blocks.lane_cards.note':
     'Eine große Karte je Spur, in Spurreihenfolge, wie auf dem TV-Großbild.',
@@ -1805,19 +1807,19 @@ const de = {
     'Eine Leiste mit dem Fahrstrom (an oder aus) und dem Stand des Laufs, wie unter den Spalten des Fahrer-Cockpits in Spalten.',
   'blocks.sport_header.title': 'Kopf der Sportinstrumente',
   'blocks.sport_header.note':
-    'Die Logos und die Sitzung, das Wetter, der Zustand (solange der Lauf nicht läuft) und die Rennuhr, etwas kleiner als auf dem TV-Großbild, wie oben auf den Sportinstrumenten.',
+    'Das Logo und die Sitzung, das Wetter, der Zustand (solange der Lauf nicht läuft) und die Rennuhr, etwas kleiner als auf dem TV-Großbild, wie oben auf den Sportinstrumenten.',
   'blocks.sport_dials.title': 'Sportinstrumente',
   'blocks.sport_dials.note':
     'Eine Karte je Spur der Anzeige mit einem großen Zeigerinstrument der letzten Rundenzeit (die beste markiert), der Tankanzeige und der Rundenzahl auf Klappziffern, wie auf den Sportinstrumenten; alle Instrumente mit derselben Skala.',
   'blocks.chrono_header.title': 'Kopf des Chronographen',
   'blocks.chrono_header.note':
-    'Die Logos, die Sitzung, der Zustand (solange der Lauf nicht läuft) und das Wetter, rechts die Legende der Marken auf den Uhren (beste und letzte Runde), kleiner als auf dem TV-Großbild, wie oben auf dem Chronographen.',
+    'Das Logo, die Sitzung, der Zustand (solange der Lauf nicht läuft) und das Wetter, rechts die Legende der Marken auf den Uhren (beste und letzte Runde), kleiner als auf dem TV-Großbild, wie oben auf dem Chronographen.',
   'blocks.chrono_watches.title': 'Stoppuhren',
   'blocks.chrono_watches.note':
     'Eine Stoppuhr je Spur der Anzeige: der Zeiger in der Farbe der Spur läuft mit der laufenden Runde, ein grauer Zeiger steht auf der letzten Runde, die beste ist am Rand markiert; kleine Zifferblätter zählen die Runden und zeigen den Tank, wie auf dem Chronographen. Alle Uhren laufen gleich schnell.',
   'blocks.vintage_board.title': 'Vintage-Tafel',
   'blocks.vintage_board.note':
-    'Oben ein Schild mit der Sitzung und dem Zustand (solange der Lauf nicht läuft), das Wetter und das Bahnlogo; darunter eine Messingtafel je Spur der Anzeige mit Fahrer, Platz und Abstand, einem Zeigerinstrument der letzten Runde gegen den eigenen Schnitt, der Tankanzeige und der Rundenzahl auf Klappziffern, wie auf der Vintage-Tafel.',
+    'Oben ein Schild mit der Sitzung und dem Zustand (solange der Lauf nicht läuft), das Wetter und das Logo; darunter eine Messingtafel je Spur der Anzeige mit Fahrer, Platz und Abstand, einem Zeigerinstrument der letzten Runde gegen den eigenen Schnitt, der Tankanzeige und der Rundenzahl auf Klappziffern, wie auf der Vintage-Tafel.',
   'blocks.vintage_clock.title': 'Rennuhr der Vintage-Tafel',
   'blocks.vintage_clock.note':
     'Die Rennuhr neben den Spurtafeln der Vintage-Tafel: ein Zifferblatt der gefahrenen Zeit oder Runden, darunter Zeit oder Runden als Zahl und die schnellste Runde.',
@@ -1849,8 +1851,9 @@ const de = {
     'Der Zustand des Rennens: bereit, läuft, Pause, Chaos-Schalter an, Zieleinlauf, beendet.',
   'blocks.status.finishing': 'Zieleinlauf',
   'blocks.logo.title': 'Logo',
-  'blocks.logo.note': 'Das Logo des Themes der Anzeige und das Logo der Bahn.',
-  'blocks.logo.display': 'Logo des Themes der Anzeige',
+  'blocks.logo.note':
+    'Das eine Logo der Rennansichten: das Logo der Bahn, sonst das des Themes der Anzeige, sonst das SlotPilot-Logo. Ein eigenes Bild des Layouts geht vor.',
+  'blocks.logo.display': 'Logo des Themes der Anzeige oder Bild des Layouts',
   'blocks.logo.track': 'Logo der Bahn',
   'blocks.last_laps.title': 'Letzte Runden',
   'blocks.last_laps.note':
@@ -1905,7 +1908,7 @@ const de = {
   'blocks.series.title_setting': 'Name der Serie und die Runde',
   'blocks.series.none': 'Dieses Rennen zählt für keine Serie.',
   'blocks.series.failed': 'Die Tabelle der Serie lässt sich nicht lesen.',
-  'blocks.header.logos': 'Die Logos der Anzeige und der Bahn',
+  'blocks.header.logos': 'Das Logo',
   'blocks.header.session': 'Die Sitzung',
   'blocks.header.weather': 'Das Wetter',
   'blocks.header.state': 'Der Zustand des Rennens',

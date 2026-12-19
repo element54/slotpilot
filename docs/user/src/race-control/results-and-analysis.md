@@ -128,14 +128,17 @@ Printouts show one logo, the first of these that there is:
 
 1. the logo for printouts;
 2. the track profile's logo (see [Track logo](track-profiles.md#track-logo)): for a saved result the logo of the track it was driven on, for race evenings, series and the sign-up notice that of the chosen track profile;
-3. none.
+3. the logo of the theme set for the displays, in its version for light pages (see [Themes](../operations/themes-and-extensions.md));
+4. the SlotPilot logo.
+
+A logo that cannot be loaded, say of a deleted track profile, gives way to the next.
 
 To set it:
 
 1. Under **Logo for printouts**, click **Choose logo** and choose an image file (JPEG, PNG, WebP, HEIC or SVG). The preview shows it.
 2. Click **Save**.
 
-**Remove logo** and **Save** take it off again; printouts then show the track profile's logo. Without a logo for printouts, the page says what is printed now: the logo of the chosen track profile, with a small preview, or no logo.
+**Remove logo** and **Save** take it off again; printouts then show the track profile's logo. Without a logo for printouts, the page says what is printed now, with a small preview: the logo of the chosen track profile, the theme's logo or the SlotPilot logo.
 
 The logo for printouts is part of backups. Restoring a backup made before it existed removes it, and an older SlotPilot ignores it.
 

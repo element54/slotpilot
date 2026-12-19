@@ -37,12 +37,22 @@
     vintage?: boolean;
     /** Where the track's logo is served; `null`: none is shown. */
     trackLogo?: string | null;
+    /** Whether the display shows its logo. */
+    showLogo?: boolean;
     /** What stands at the bottom: race control's buttons. */
     footer?: Snippet;
     t: (key: MessageKey, params?: Params) => string;
   }
 
-  let { snapshot, lanes, vintage = false, trackLogo = null, footer, t }: Props = $props();
+  let {
+    snapshot,
+    lanes,
+    vintage = false,
+    trackLogo = null,
+    showLogo = true,
+    footer,
+    t,
+  }: Props = $props();
 
   /** The rows of a series' table the screen shows at most. */
   const SERIES_ROWS = 5;
@@ -119,6 +129,7 @@
   clock={clockText(raceClock(snapshot))}
   {vintage}
   {trackLogo}
+  {showLogo}
   trackName={snapshot.track.name}
   {footer}
 >

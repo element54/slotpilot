@@ -44,7 +44,8 @@
   import type { CertificateTexts } from './lib/api';
   import CertificatePrint from './CertificatePrint.svelte';
   import PrintHeader from './PrintHeader.svelte';
-  import { loadPrintSettings, printTrackLogo, printoutLogo } from './lib/printLogo';
+  import { appearance } from './lib/appearance/state.svelte';
+  import { loadPrintSettings, printTrackLogo, printoutLogos } from './lib/printLogo';
   import type { PrintSettings } from './lib/api';
   import DataTable from './DataTable.svelte';
   import IconButton from './IconButton.svelte';
@@ -633,7 +634,14 @@
     </div>
 
     <article class="sheet">
-      <PrintHeader {t} logo={printoutLogo(printSettings, printTrackLogo(printSettings))} />
+      <PrintHeader
+        {t}
+        logos={printoutLogos(
+          printSettings,
+          printTrackLogo(printSettings),
+          appearance.logo('display', 'light'),
+        )}
+      />
       <h2>
         {shown.name}
         {#if shown.closed}<span class="state-badge">{t('series.closed')}</span>{/if}

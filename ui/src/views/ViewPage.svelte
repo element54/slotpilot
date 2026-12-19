@@ -281,8 +281,9 @@
     connection.display = preview ? null : connection.page;
   });
 
-  /** Where the logo of the track is served, if this display shows it. */
-  const trackLogo = $derived(settings.trackLogo ? (snapshot?.track.logo ?? null) : null);
+  /** Where the logo of the track is served, if this display shows its
+   * logo (the track's, else the theme's, else SlotPilot's). */
+  const trackLogo = $derived(settings.logo ? (snapshot?.track.logo ?? null) : null);
 
   const lanes = $derived(shownLanes(chosenLanes, snapshot?.track.lanes.length ?? 0));
   /** The lanes ticked in the picker; `null`: all. */
@@ -773,6 +774,7 @@
     revision: () => rainLook,
     logo: () => appearance.logo('display', mode),
     trackLogo: () => trackLogo,
+    showLogo: () => settings.logo,
     speed: () => settings.speed,
     ghost: () => ghost,
     settings: () => entry.settings,
@@ -877,6 +879,7 @@
     {snapshot}
     vintage={entry.resultLook === 'vintage'}
     {trackLogo}
+    showLogo={settings.logo}
     footer={commands ? raceCommands : undefined}
     {t}
   />
@@ -885,6 +888,7 @@
     {snapshot}
     vintage={entry.resultLook === 'vintage'}
     {trackLogo}
+    showLogo={settings.logo}
     footer={commands ? raceCommands : undefined}
     {t}
   />
@@ -895,6 +899,7 @@
     {language}
     vintage={entry.resultLook === 'vintage'}
     {trackLogo}
+    showLogo={settings.logo}
     {linkOrigin}
     footer={commands ? raceCommands : undefined}
     {t}
@@ -914,6 +919,7 @@
     lanes={chosenLanes}
     vintage={entry.resultLook === 'vintage'}
     {trackLogo}
+    showLogo={settings.logo}
     footer={commands ? raceCommands : undefined}
     {t}
   />

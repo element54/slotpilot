@@ -40,12 +40,12 @@ export function showsLanes(view: ViewId): boolean {
   return viewEntry(view)?.lanes ?? false;
 }
 
-/** Whether a display shows the track's logo anywhere, in the view's header
- * (`trackLogo` in the directory) or on its winner screen, so it can be
- * switched off. The winner screen shows it over every view it covers. */
-export function showsTrackLogo(view: ViewId, winner: boolean): boolean {
+/** Whether a display shows the logo anywhere, in the view itself (`logo`
+ * in the directory) or on its winner screen, so it can be switched off.
+ * The winner screen shows it over every view it covers. */
+export function showsLogo(view: ViewId, winner: boolean): boolean {
   const entry = viewEntry(view);
-  return entry !== null && (entry.trackLogo || (winner && entry.covered));
+  return entry !== null && (entry.logo || (winner && entry.covered));
 }
 
 /** The most lanes a track can have. */
@@ -79,8 +79,10 @@ export interface ViewSettings {
   /** Whether the start lights show over the design; their tones follow
    * `tones` alone. */
   startLights: boolean;
-  /** Whether the track's logo shows, in designs with one. */
-  trackLogo: boolean;
+  /** Whether the one logo shows (the track's, else the theme's, else
+   * SlotPilot's; lib/views/logo.ts), in designs with one; stored as
+   * `track_logo`, its name from when it was the track's logo alone. */
+  logo: boolean;
   /** Whether the winner's own melody (the driver's or team's) plays
    * instead of the fanfare, if there is one. */
   ownSounds: boolean;
@@ -190,7 +192,7 @@ function linkSettings(params: URLSearchParams): Omit<ViewSettings, 'design'> {
     speed: speedFrom(params.get('speed')),
     winner: params.get('winner') !== 'off',
     startLights: params.get('start_lights') !== 'off',
-    trackLogo: params.get('track_logo') !== 'off',
+    logo: params.get('track_logo') !== 'off',
     ownSounds: params.get('own_sounds') !== 'off',
     slideshow: params.get('slideshow') !== 'off',
     rain: params.get('rain') !== 'off',
@@ -314,7 +316,7 @@ export function viewUrl(
   if (settings.speed !== defaultSpeed) parts.push(`speed=${settings.speed}`);
   if (!settings.winner) parts.push('winner=off');
   if (!settings.startLights) parts.push('start_lights=off');
-  if (!settings.trackLogo) parts.push('track_logo=off');
+  if (!settings.logo) parts.push('track_logo=off');
   if (!settings.ownSounds) parts.push('own_sounds=off');
   if (!settings.slideshow) parts.push('slideshow=off');
   if (!settings.rain) parts.push('rain=off');
@@ -361,7 +363,7 @@ export function presetSettings(settings: ViewSettings): Record<string, unknown> 
     speed: settings.speed,
     winner: settings.winner,
     start_lights: settings.startLights,
-    track_logo: settings.trackLogo,
+    track_logo: settings.logo,
     own_sounds: settings.ownSounds,
     slideshow: settings.slideshow,
     rain: settings.rain,
@@ -412,7 +414,7 @@ export function viewFromPreset(stored: unknown): ViewSettings {
     speed: speedFrom(value.speed),
     winner: value.winner !== false,
     startLights: value.start_lights !== false,
-    trackLogo: value.track_logo !== false,
+    logo: value.track_logo !== false,
     ownSounds: value.own_sounds !== false,
     slideshow: value.slideshow !== false,
     rain: value.rain !== false,

@@ -13,7 +13,9 @@ export interface DesignProps {
   photo: string | null;
   /** The car's image. */
   carImage: string | null;
-  /** The logo: the logo for printouts, else the track profile's. */
+  /** The logo: the first that loads of the design's own, the logo for
+   * printouts, the track profile's, the light logo of the display's theme
+   * and SlotPilot's (lib/printLogo.ts); `null` while it loads. */
   logo: string | null;
   language: Language;
   t: (key: MessageKey, params?: Params) => string;

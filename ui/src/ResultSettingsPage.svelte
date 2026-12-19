@@ -3,9 +3,11 @@
   // the consistency rating leaves a lap out as an outlier. It applies to
   // every result, also those saved before. And the logo for printouts,
   // printed at the top of results, evenings, series and the sign-up notice
-  // and on certificates; without it the track profile's logo is printed.
+  // and on certificates; without it the track profile's logo is printed,
+  // else the display theme's, else SlotPilot's (lib/printLogo.ts).
   // The logo is sent once the page is saved. Administrators only.
   import { untrack } from 'svelte';
+  import { appearance } from './lib/appearance/state.svelte';
   import { MAX_OUTLIER_PERCENT, MIN_OUTLIER_PERCENT, type Api, failureText } from './lib/api';
   import { EditorForm } from './lib/editorForm.svelte';
   import { formatLapTime } from './lib/format';
@@ -45,7 +47,7 @@
   const failed = (problem: unknown) => failureText(problem, t, onloginchange);
   const valid = $derived(outlierPercentValid(percent));
   const shownLogo = $derived(shownImage(savedLogo, logo));
-  const printed = $derived(printedLogo(shownLogo, trackLogo));
+  const printed = $derived(printedLogo(shownLogo, trackLogo, appearance.logo('display', 'light')));
 
   /** Changes the form's logo, letting go of a chosen one's address. */
   function changeLogo(next: ImageChange) {
@@ -121,19 +123,19 @@
     {#if logoError}
       <p class="error" role="alert">{logoError}</p>
     {/if}
-    {#if printed.kind === 'track'}
+    {#if printed.kind !== 'own'}
       <p class="hint printed">
-        <img class="thumb" src={printed.url} alt="" />{t('result_settings.print_logo_track')}
+        <img class="thumb" src={printed.url} alt="" />{t(
+          `result_settings.print_logo_${printed.kind}`,
+        )}
       </p>
-    {:else if printed.kind === 'none'}
-      <p class="hint">{t('result_settings.print_logo_nothing')}</p>
     {/if}
     <p class="hint">{t('result_settings.print_logo_hint')}</p>
   </fieldset>
 </SettingsForm>
 
 <style>
-  /* The track profile's logo, small, before the words that say it prints. */
+  /* The logo printed now, small, before the words that say which it is. */
   .printed {
     display: flex;
     align-items: center;

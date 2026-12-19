@@ -3,6 +3,7 @@
 
 import { type Api, MAX_OUTLIER_PERCENT, MIN_OUTLIER_PERCENT, type PrintSettings } from './api';
 import { applyImageChange, shownImage, type ImageChange } from './imageChange';
+import { SLOTPILOT_PRINT_LOGO } from './printLogo';
 
 /** Whether `percent` may be the threshold for outliers of the consistency
  * rating: a whole number from 1 to 1000. */
@@ -61,14 +62,20 @@ export async function saveResultSettings(
 }
 
 /** The logo printouts show: the logo for printouts, else the logo of the
- * chosen track profile, else none. */
-export type PrintedLogo = { kind: 'own' } | { kind: 'track'; url: string } | { kind: 'none' };
+ * chosen track profile, else the light logo of the display's theme, else
+ * SlotPilot's (lib/printLogo.ts). */
+export type PrintedLogo = { kind: 'own' } | { kind: 'track' | 'theme' | 'slotpilot'; url: string };
 
-/** The logo printed while the form shows `shown` as the logo for printouts
- * and the chosen track profile's logo is `trackLogo` (addresses, `null`:
- * none). */
-export function printedLogo(shown: string | null, trackLogo: string | null): PrintedLogo {
+/** The logo printed while the form shows `shown` as the logo for printouts,
+ * the chosen track profile's logo is `trackLogo` and the display theme's
+ * light logo `themeLogo` (addresses, `null`: none). */
+export function printedLogo(
+  shown: string | null,
+  trackLogo: string | null,
+  themeLogo: string | null,
+): PrintedLogo {
   if (shown !== null) return { kind: 'own' };
   if (trackLogo !== null) return { kind: 'track', url: trackLogo };
-  return { kind: 'none' };
+  if (themeLogo !== null) return { kind: 'theme', url: themeLogo };
+  return { kind: 'slotpilot', url: SLOTPILOT_PRINT_LOGO };
 }

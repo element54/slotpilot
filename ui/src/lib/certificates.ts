@@ -266,8 +266,8 @@ export const carImageUrl = (id: number) => `/api/cars/${id}/photo`;
 export const trackLogoUrl = (id: string) => `/api/tracks/${encodeURIComponent(id)}/logo`;
 
 /** The images the certificates may show, each once: the `logos` (see
- * `certificateLogo` in `printLogo.ts`; one per design offered, as a design
- * of one's own may have its own), the photos of the drivers and the images
+ * `certificateLogos` in `printLogo.ts`; the chain of every design offered,
+ * as a design of one's own may have its own logo), the photos of the drivers and the images
  * of the cars; which of them exist (still) only loading them tells. */
 export function imagesOf(
   certificates: readonly Certificate[],

@@ -268,7 +268,7 @@ A plugin's view looks right in every theme if it takes its colours and fonts fro
   }
   ```
 
-- `view.look.scheme` is `light` or `dark`, `view.look.language` the display's language, and `view.look.logo` and `view.look.trackLogo` the addresses of the theme's and the track's logo.
+- `view.look.scheme` is `light` or `dark`, `view.look.language` the display's language, and `view.look.logo` and `view.look.trackLogo` the addresses of the theme's and the track's logo (`null` for SlotPilot's, and for no track logo or one the display hides). `view.look.shownLogo` is the one logo the views built in show: the track's, else the theme's, else SlotPilot's for the colour scheme; `null` when the display hides its logo. Should it not load, fall back to `view.look.logo`, then SlotPilot's (`/logo-light.svg`, `/logo-dark.svg`).
 
 Start the name of every class and CSS variable of your own with the plugin's id (`board-view-row`, `--board-view-accent`): a view shares the page with SlotPilot's own, so a class named `row` could change what SlotPilot draws.
 

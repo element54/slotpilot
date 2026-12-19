@@ -30,7 +30,7 @@ import {
   subtitleOf,
   textsOf,
 } from './certificates';
-import { certificateLogo, printTrackLogo } from './printLogo';
+import { SLOTPILOT_PRINT_LOGO, certificateLogos, printTrackLogo } from './printLogo';
 
 const tIn =
   (language: Language) =>
@@ -254,7 +254,7 @@ describe('certificates', () => {
   it("load the logo of each design offered, a design's own logo too", () => {
     const printed = certificatesOf(result({}), 'en', t);
     const designLogo = '/api/extensions/club/files/images/logo.svg?v=ab12';
-    expect(certificateLogo(designLogo, null, '/api/tracks/club/logo')).toBe(designLogo);
+    expect(certificateLogos(designLogo, null, '/api/tracks/club/logo', null)[0]).toBe(designLogo);
     expect(
       imagesOf(printed, '/api/print-logo?v=5', designLogo, null, '/api/print-logo?v=5'),
     ).toEqual(['/api/print-logo?v=5', designLogo, '/api/drivers/1/photo']);
@@ -269,11 +269,12 @@ describe('certificates', () => {
       track_logo: '/api/tracks/chosen/logo?v=2',
     });
     const logo = (logo: string | null) =>
-      certificateLogo(null, settings(logo), printTrackLogo(settings(logo), saved));
-    expect(logo('/api/print-logo?v=5')).toBe('/api/print-logo?v=5');
-    expect(logo(null)).toBe('/api/tracks/home%20track/logo');
-    expect(imagesOf(printed, logo(null))).toEqual([
+      certificateLogos(null, settings(logo), printTrackLogo(settings(logo), saved), null);
+    expect(logo('/api/print-logo?v=5')[0]).toBe('/api/print-logo?v=5');
+    expect(logo(null)[0]).toBe('/api/tracks/home%20track/logo');
+    expect(imagesOf(printed, ...logo(null))).toEqual([
       '/api/tracks/home%20track/logo',
+      SLOTPILOT_PRINT_LOGO,
       '/api/drivers/1/photo',
     ]);
   });
@@ -430,17 +431,20 @@ describe('certificates of a series', () => {
     expect(teams[0]).toMatchObject({ team: true, photoDriver: null });
   });
 
-  it("show the logo for printouts, else the chosen track's logo, else none", () => {
+  it("show the logo for printouts, else the chosen track's logo, else SlotPilot's", () => {
     const printed = seriesCertificatesOf(detail, 'en');
     const logo = (settings: PrintSettings | null) =>
-      certificateLogo(null, settings, printTrackLogo(settings));
+      certificateLogos(null, settings, printTrackLogo(settings), null);
     const chosen = '/api/tracks/club/logo?v=3';
-    expect(logo({ logo: '/api/print-logo?v=5', track_logo: chosen })).toBe('/api/print-logo?v=5');
-    expect(logo({ logo: null, track_logo: chosen })).toBe(chosen);
-    expect(logo({ logo: null, track_logo: null })).toBeNull();
-    expect(logo(null)).toBeNull();
-    expect(imagesOf(printed, logo({ logo: null, track_logo: chosen }))).toEqual([
+    expect(logo({ logo: '/api/print-logo?v=5', track_logo: chosen })[0]).toBe(
+      '/api/print-logo?v=5',
+    );
+    expect(logo({ logo: null, track_logo: chosen })[0]).toBe(chosen);
+    expect(logo({ logo: null, track_logo: null })).toEqual([SLOTPILOT_PRINT_LOGO]);
+    expect(logo(null)).toEqual([SLOTPILOT_PRINT_LOGO]);
+    expect(imagesOf(printed, ...logo({ logo: null, track_logo: chosen }))).toEqual([
       chosen,
+      SLOTPILOT_PRINT_LOGO,
       '/api/drivers/7/photo',
       '/api/drivers/8/photo',
     ]);

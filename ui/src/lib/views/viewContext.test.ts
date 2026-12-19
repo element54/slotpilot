@@ -34,6 +34,7 @@ function frame() {
     revision: 'dark  3 0',
     logo: null as string | null,
     trackLogo: '/api/track/logo' as string | null,
+    showLogo: true,
     speed: 'scale' as 'off' | 'real' | 'scale',
     settings: [] as FormDescription,
     options: {} as Record<string, string>,
@@ -73,6 +74,7 @@ function sourcesOf(shown: ReturnType<typeof frame>, more: Partial<ViewSources> =
     revision: read('revision'),
     logo: read('logo'),
     trackLogo: read('trackLogo'),
+    showLogo: read('showLogo'),
     speed: read('speed'),
     ghost: () => null,
     settings: read('settings'),
@@ -229,6 +231,22 @@ describe('ViewContext', () => {
     expect(view.options).toEqual({ title: 'Evening' });
     shown.options = {};
     expect(view.options).toEqual({ title: 'Club' });
+  });
+
+  it("gives the one logo the display shows: the track's, else the theme's, else SlotPilot's", () => {
+    const shown = frame();
+    const view = new ViewContext(sourcesOf(shown).sources);
+    expect(view.look.shownLogo).toBe('/api/track/logo');
+    shown.trackLogo = null;
+    expect(view.look.shownLogo).toBe('/logo-dark.svg');
+    shown.scheme = 'light';
+    expect(view.look.shownLogo).toBe('/logo-light.svg');
+    shown.logo = '/api/extensions/club/files/logo.svg';
+    expect(view.look.shownLogo).toBe('/api/extensions/club/files/logo.svg');
+    shown.showLogo = false;
+    expect(view.look.shownLogo).toBeNull();
+    // The theme's logo stays what it is, for views of their own.
+    expect(view.look.logo).toBe('/api/extensions/club/files/logo.svg');
   });
 
   describe('subscribe', () => {

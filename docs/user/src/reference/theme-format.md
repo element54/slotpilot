@@ -152,7 +152,7 @@ A theme with fonts of its own passes those fonts on to everyone it is shared wit
 
 ## Logo and background
 
-- `logo`: the logo per colour scheme, `light` (for light pages, usually dark lettering) and `dark`. It replaces the SlotPilot logo in the head of race control and in the race views of its area; the about page and the setup of the first administrator always show SlotPilot's.
+- `logo`: the logo per colour scheme, `light` (for light pages, usually dark lettering) and `dark`. It replaces the SlotPilot logo in the head of race control and, when the track profile has no logo, in the race views of its area (the display's `light` logo also on printouts without a logo of their own); the about page and the setup of the first administrator always show SlotPilot's.
 - `background`: an image under the race views per colour scheme, with `fit`: `cover` (fills the screen, the default), `contain` (whole image, may leave a margin) or `tile` (repeated). It shows only in the display area, behind the veil `background-veil`, and never in the interface or in the vintage view.
 
 If only one colour scheme has an image, it is shown in both. Images are paths in the package. A background of 1920 × 1080 pixels as WebP or JPEG, well under 1 MB, loads fast also on a small computer such as a Raspberry Pi; logos may be SVG, which SlotPilot cleans of anything but drawing.

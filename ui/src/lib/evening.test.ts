@@ -16,7 +16,7 @@ import {
   templateProblem,
 } from './evening';
 import { imagesOf } from './certificates';
-import { certificateLogo, printTrackLogo } from './printLogo';
+import { SLOTPILOT_PRINT_LOGO, certificateLogos, printTrackLogo } from './printLogo';
 
 const tIn =
   (language: Language) =>
@@ -216,13 +216,14 @@ describe('certificates of an evening', () => {
     const chosen = '/api/tracks/club/logo?v=3';
     const logo = (print: string | null, track: string | null) => {
       const settings = { logo: print, track_logo: track };
-      return certificateLogo(null, settings, printTrackLogo(settings));
+      return certificateLogos(null, settings, printTrackLogo(settings), null);
     };
-    expect(logo('/api/print-logo?v=5', chosen)).toBe('/api/print-logo?v=5');
-    expect(logo(null, chosen)).toBe(chosen);
-    expect(logo(null, null)).toBeNull();
-    expect(imagesOf(certificates, logo(null, chosen))).toEqual([
+    expect(logo('/api/print-logo?v=5', chosen)[0]).toBe('/api/print-logo?v=5');
+    expect(logo(null, chosen)[0]).toBe(chosen);
+    expect(logo(null, null)).toEqual([SLOTPILOT_PRINT_LOGO]);
+    expect(imagesOf(certificates, ...logo(null, chosen))).toEqual([
       chosen,
+      SLOTPILOT_PRINT_LOGO,
       '/api/drivers/1/photo',
       '/api/drivers/2/photo',
     ]);

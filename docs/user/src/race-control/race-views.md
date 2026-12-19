@@ -35,6 +35,7 @@ What every design has in common:
 - A driver at the finish gets the same chequered-flag mark.
 - The speeds of the last and best lap show where the track profile gives the lane's length.
 - In a consistency race the views show each driver's spread and how far the last lap was off their mean instead of the gap.
+- One logo: the logo of the track profile (see [Track logo](track-profiles.md#track-logo)), else the logo of the display's [theme](../operations/themes-and-extensions.md), else the SlotPilot logo. It stands in the head of the views (not the driver cockpits and the chaos button), on the phone, on the winner screen, the finish screen of a heat, the plan of a race evening, the bracket and the slides of the slide show. A logo that cannot be loaded gives way to the next. **Show logo** under [Display settings](#display-settings) hides it.
 
 The [gallery](#gallery-of-the-designs) below shows every design in the light and the dark colour scheme.
 
@@ -111,7 +112,7 @@ Open the link on the display, send it, or scan the QR code with a phone. The lin
 | **Slide show while idle** | Shows the [slide show](slide-show.md) between races. Not on the phone. | on |
 | **Rain animation** | Lets it rain over the view while it rains in the race (see [Fuel and pit stops](fuel-and-pit-stops.md)). Not on the phone and the timing tower. | on |
 | **Ghost lap** | In the driver cockpits, the phone and layouts with the block `ghost`, `cockpit-cards`, `cockpit-columns` or `phone`: a [ghost lap](#ghost-lap) to drive against, with **Drive against**. | off |
-| **Track logo** | The track profile's logo in the header (TV big screen, timing tower, the analog designs and the bracket) and on the winner screen. | on |
+| **Show logo** | The one logo of the views: the track profile's, else the theme's, else the SlotPilot logo, in the header (TV big screen, timing tower, the phone, the analog designs and the bracket) and on the winner screen. Off, no logo shows. A preset saved before keeps its setting. | on |
 
 The page offers only the settings the chosen design has.
 

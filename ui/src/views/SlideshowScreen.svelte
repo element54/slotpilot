@@ -23,6 +23,8 @@
     vintage?: boolean;
     /** Where the track's logo is served; `null`: none is shown. */
     trackLogo?: string | null;
+    /** Whether the display shows its logo. */
+    showLogo?: boolean;
     /** Where phones reach the service, for the sign-up's link. */
     linkOrigin?: string;
     /** What stands at the bottom: race control's buttons. */
@@ -36,6 +38,7 @@
     language,
     vintage = false,
     trackLogo = null,
+    showLogo = true,
     linkOrigin = window.location.origin,
     footer,
     t,
@@ -74,6 +77,7 @@
   badge={t('status.setup')}
   {vintage}
   {trackLogo}
+  {showLogo}
   trackName={snapshot.track.name}
   {footer}
 >

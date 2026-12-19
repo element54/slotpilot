@@ -6,7 +6,7 @@
   // tower.ts), in the tower the window, as the tower's root fills it. Rows
   // shrink to fit 8 lanes, and more than 8 get dense rows (`denseRows`).
   // The block `tower-list`.
-  import TrackLogo from '../../TrackLogo.svelte';
+  import RaceLogo from '../RaceLogo.svelte';
   import { isRace, usesFuel } from '../../lib/protocol';
   import FuelBar from '../../FuelBar.svelte';
   import TireBar from '../../TireBar.svelte';
@@ -34,9 +34,10 @@
     lanes,
     speed,
     trackLogo = null,
+    showLogo = true,
     area,
     t,
-  }: Pick<ViewProps, 'snapshot' | 'lanes' | 'speed' | 'trackLogo' | 't'> & {
+  }: Pick<ViewProps, 'snapshot' | 'lanes' | 'speed' | 'trackLogo' | 'showLogo' | 't'> & {
     /** The block's area in CSS pixels: in the tower, the window. */
     area: ViewArea;
   } = $props();
@@ -74,7 +75,9 @@
 <div class="board">
   <div class="heading">
     <div class="title">
-      <TrackLogo src={trackLogo} name={snapshot.track.name} height="calc(40 * var(--v))" />
+      {#if showLogo}
+        <RaceLogo track={trackLogo} name={snapshot.track.name} height="calc(40 * var(--v))" />
+      {/if}
       <div class="session">
         {sessionTitle(snapshot, t)}
       </div>

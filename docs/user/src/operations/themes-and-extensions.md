@@ -19,7 +19,7 @@ In detail:
 
 - **Colours**: backgrounds, text, the accent, the badges of running and paused races, lap times, fuel, the dials of the sport and chronograph views and the sport view's flip digits. Position 1 in the race views may get a colour of its own.
 - **Fonts**: the text, the numbers (times, laps, positions) and the headings.
-- **Logo**: in place of the SlotPilot logo in the head of race control and of the race views. The about page and the setup of the first administrator always show SlotPilot's.
+- **Logo**: in place of the SlotPilot logo in the head of race control, and on the race views when the track profile has no logo (see [The designs](../race-control/race-views.md#the-designs)). Printouts and certificates show its version for light pages of the display's theme when there is neither a logo for printouts nor a track logo. The about page and the setup of the first administrator always show SlotPilot's.
 - **Background image**: only on the race views, under a veil that keeps them readable. The vintage view keeps its paper and brass and shows no background image; it takes the theme's fonts and logo.
 
 Each colour scheme can have its own colours, logo and background. Which colour scheme a screen shows stays its own choice (the switch in the side menu, a race view's link, or the system's setting).

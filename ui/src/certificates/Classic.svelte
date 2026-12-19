@@ -159,7 +159,6 @@
       <div class="sig"><div class="line">{t('certificate.date')}</div></div>
     </div>
   </div>
-  <div class="logo"><img src="/logo-light.svg" alt="SlotPilot" /></div>
 </div>
 
 <style>
@@ -391,18 +390,5 @@
     width: 26mm;
     height: 26mm;
     flex: none;
-  }
-
-  .logo {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 23.5mm;
-    text-align: center;
-  }
-
-  .logo img {
-    height: 5.2mm;
-    opacity: 0.9;
   }
 </style>

@@ -12,7 +12,7 @@ import type {
 import { certificatesOf, seriesCertificatesOf, type Certificate } from '../certificates';
 import { eveningCertificatesOf } from '../evening';
 import { translate } from '../i18n';
-import { certificateLogo } from '../printLogo';
+import { SLOTPILOT_PRINT_LOGO, certificateLogos } from '../printLogo';
 import {
   backgroundImage,
   designFile,
@@ -155,15 +155,18 @@ describe('what a field shows', () => {
     const own = designLogo(detail, origin);
     expect(own).toBe(url('images/club.svg'));
     const settings = { logo: '/api/print-logo?v=5', track_logo: '/api/tracks/home/logo?v=2' };
-    expect(certificateLogo(own, settings, settings.track_logo)).toBe(own);
+    expect(certificateLogos(own, settings, settings.track_logo, null)[0]).toBe(own);
     const plain = { ...detail, design: { ...detail.design, logo: undefined } };
     expect(designLogo(plain, origin)).toBeNull();
-    expect(certificateLogo(designLogo(plain, origin), settings, settings.track_logo)).toBe(
-      settings.logo,
-    );
-    expect(certificateLogo(null, { logo: null, track_logo: null }, settings.track_logo)).toBe(
-      settings.track_logo,
-    );
+    expect(
+      certificateLogos(designLogo(plain, origin), settings, settings.track_logo, null)[0],
+    ).toBe(settings.logo);
+    expect(
+      certificateLogos(null, { logo: null, track_logo: null }, settings.track_logo, null)[0],
+    ).toBe(settings.track_logo);
+    expect(certificateLogos(null, { logo: null, track_logo: null }, null, null)).toEqual([
+      SLOTPILOT_PRINT_LOGO,
+    ]);
     // The field shows the end of the chain, as the print view gives it.
     expect(fieldImage(image('logo'), { ...data, logo: own }, detail, origin)).toBe(own);
   });

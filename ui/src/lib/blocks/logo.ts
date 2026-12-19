@@ -1,7 +1,12 @@
-// The block `logo`: the logo of the display's theme (else SlotPilot's, as
-// the head of the race views shows it, Logo.svelte), or in its place an
-// image of the layout's package (the placed block's `image`), and the
-// track's logo beside it, each switched by a setting.
+// The block `logo`: the one logo of a race view (lib/views/logo.ts: the
+// track's, else the logo of the display's theme, else SlotPilot's), and in
+// front of it an image of the layout's package (the placed block's
+// `image`). Two settings say which may show: `display` the theme's logo
+// (SlotPilot's without one) and the layout's image, `track` the track's
+// logo. Both are on by default; with both, the image comes first, then the
+// track's logo, then the theme's. A layout saved when the block showed two
+// logos side by side keeps its settings: each still allows its logos, and
+// the block shows the first of them.
 
 import type { FormDescription, FormValues } from '../form/described';
 import { isOn, switchSetting } from './settings';
@@ -12,18 +17,21 @@ export const logoSettings: FormDescription = [
   switchSetting('track', 'blocks.logo.track'),
 ];
 
-/** The logos shown: whether the display's, where the layout's image in
- * its place is served (`null`: the display's own logo, or none), and where
- * the track's is (`null`: none, it has none or the display hides it). */
+/** The logos the block may show, in turn: the layout's image (`null`:
+ * none), the track's logo (`null`: none, it has none or the display hides
+ * it) and whether the theme's logo (else SlotPilot's) comes last. `shown`
+ * says whether the display shows its logo at all; the layout's image is
+ * the layout's own and shows anyway. */
 export function logosShown(
   options: Readonly<FormValues>,
   trackLogo: string | null,
+  shown: boolean,
   image: string | null = null,
-): { display: boolean; image: string | null; track: string | null } {
+): { image: string | null; track: string | null; theme: boolean } {
   const display = isOn(options, 'display');
   return {
-    display,
     image: display ? image : null,
-    track: isOn(options, 'track') ? trackLogo : null,
+    track: shown && isOn(options, 'track') ? trackLogo : null,
+    theme: shown && display,
   };
 }

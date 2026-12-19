@@ -104,7 +104,6 @@
   </div>
   <div class="foot">
     <div>{t('certificate.made_with')}</div>
-    <img src="/logo-light.svg" alt="SlotPilot" />
   </div>
 </div>
 
@@ -364,10 +363,5 @@
     align-items: flex-end;
     font-size: 7.5pt;
     color: var(--mute);
-  }
-
-  .foot img {
-    height: 4.5mm;
-    display: block;
   }
 </style>

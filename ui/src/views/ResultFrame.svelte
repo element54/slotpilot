@@ -6,11 +6,10 @@
   // draft); on a screen taller than wide the parts stack. The vintage
   // design shows it in its own paper and brass colours.
   import type { Snippet } from 'svelte';
-  import Logo from '../Logo.svelte';
-  import TrackLogo from '../TrackLogo.svelte';
+  import RaceLogo from './RaceLogo.svelte';
 
   interface Props {
-    /** Beside the logos, large; `null`: nothing. */
+    /** Beside the logo, large; `null`: nothing. */
     heading?: string | null;
     /** What was driven. */
     session: string;
@@ -19,8 +18,11 @@
     /** The clock; `null`: none. */
     clock?: string | null;
     vintage?: boolean;
-    /** Where the track's logo is served; `null`: none is shown. */
+    /** Where the track's logo is served; `null`: none, or the display
+     * hides it. */
     trackLogo?: string | null;
+    /** Whether the display shows its logo (RaceLogo.svelte). */
+    showLogo?: boolean;
     trackName: string;
     /** What stands at the bottom: race control's buttons. */
     footer?: Snippet;
@@ -34,6 +36,7 @@
     clock = null,
     vintage = false,
     trackLogo = null,
+    showLogo = true,
     trackName,
     footer,
     children,
@@ -49,8 +52,9 @@
 <div class="screen" class:vintage style:--footer="{footerHeight}px">
   <header class="view-head">
     <div class="title" class:headed={heading !== null}>
-      <Logo height="calc(56 * var(--v))" />
-      <TrackLogo src={trackLogo} name={trackName} height="calc(56 * var(--v))" />
+      {#if showLogo}
+        <RaceLogo track={trackLogo} name={trackName} height="calc(56 * var(--v))" />
+      {/if}
       {#if heading !== null}<h1>{heading}</h1>{/if}
       <div class="session">{session}</div>
     </div>

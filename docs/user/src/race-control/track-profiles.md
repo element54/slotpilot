@@ -184,7 +184,7 @@ Each light shows the start modes of its type and stays dark in the others; the g
 
 ## Track logo
 
-A track profile may have a logo. It shows on certificates and on the race views: in the header of several designs, on the winner screen and on the finish screen of a heat.
+A track profile may have a logo. It shows on printouts and certificates when there is no logo for printouts, and on the race views in place of the theme's logo and the SlotPilot logo: in the header of the designs, on the winner screen and on the finish screen of a heat (see [The designs](race-views.md#the-designs)).
 
 1. Open the profile and the **General** tab.
 2. Under **Logo**, click **Choose logo** and choose an image file (JPEG, PNG, WebP, HEIC or SVG).
@@ -192,7 +192,7 @@ A track profile may have a logo. It shows on certificates and on the race views:
 
 **Remove logo** takes it off again.
 
-The logo is kept as an image file beside the profile. It is part of backups, and goes with the profile when you download it. Each display can hide it (see **Track logo** under [Display settings](race-views.md#display-settings)).
+The logo is kept as an image file beside the profile. It is part of backups, and goes with the profile when you download it. Each display can hide its logo (see **Show logo** under [Display settings](race-views.md#display-settings)).
 
 ## Export and import
 

@@ -18,7 +18,7 @@ import { alarmAudible, warnsOfLostConnection } from './connectionAlarm';
 import { hasGhost } from './ghost';
 import { keyCommand, showsRaceCommands } from './raceCommands';
 import { hasRainEffect } from './rain';
-import { showsLanes, showsTrackLogo } from './route';
+import { showsLanes, showsLogo } from './route';
 import { hasSlideshow } from './slideshow';
 import { stepDesign } from './switch';
 import {
@@ -46,29 +46,30 @@ import {
 /** What each built-in view can do, as the views behaved before there was a
  * directory: its group in the chooser, its shape, and its capabilities. */
 const table = {
-  tv: row('big', 'wide', { rain: true, slideshow: true, trackLogo: true }),
-  tower: row('big', 'tall', { slideshow: true, trackLogo: true }),
+  tv: row('big', 'wide', { rain: true, slideshow: true, logo: true }),
+  tower: row('big', 'tall', { slideshow: true, logo: true }),
   cockpit: row('driver', 'wide', { ghost: true, rain: true, slideshow: true }),
   columns: row('driver', 'wide', { ghost: true, rain: true, slideshow: true }),
   phone: row('driver', 'phone', {
     ghost: true,
+    logo: true,
     lostConnection: 'during_run',
     laneChoice: 'pick',
     controls: 'phone',
   }),
-  sport: row('analog', 'wide', { rain: true, slideshow: true, trackLogo: true }),
-  chrono: row('analog', 'wide', { rain: true, slideshow: true, trackLogo: true }),
+  sport: row('analog', 'wide', { rain: true, slideshow: true, logo: true }),
+  chrono: row('analog', 'wide', { rain: true, slideshow: true, logo: true }),
   vintage: row('analog', 'wide', {
     rain: true,
     slideshow: true,
-    trackLogo: true,
+    logo: true,
     resultLook: 'vintage',
   }),
   bracket: row('other', 'wide', {
     lanes: false,
     rotation: false,
     covered: false,
-    trackLogo: true,
+    logo: true,
     controls: 'footer',
   }),
   chaos: row('other', 'wide', {
@@ -89,7 +90,7 @@ interface Row {
   ghost: boolean;
   rain: boolean;
   slideshow: boolean;
-  trackLogo: boolean;
+  logo: boolean;
   resultLook: 'standard' | 'vintage';
   covered: boolean;
   lostConnection: 'none' | 'always' | 'during_run';
@@ -110,7 +111,7 @@ function row(group: Row['group'], shape: Row['shape'], extras: Partial<Row>): Ro
     ghost: false,
     rain: false,
     slideshow: false,
-    trackLogo: false,
+    logo: false,
     resultLook: 'standard',
     covered: true,
     lostConnection: 'none',
@@ -155,8 +156,8 @@ describe('the built-in views as they behave', () => {
     expect(hasGhost(name)).toBe(view.ghost);
     expect(hasRainEffect(name)).toBe(view.rain);
     expect(hasSlideshow(name)).toBe(view.slideshow);
-    expect(showsTrackLogo(name, false)).toBe(view.trackLogo);
-    expect(showsTrackLogo(name, true)).toBe(view.trackLogo || view.covered);
+    expect(showsLogo(name, false)).toBe(view.logo);
+    expect(showsLogo(name, true)).toBe(view.logo || view.covered);
     expect(warnsOfLostConnection(name)).toBe(view.lostConnection !== 'none');
     const running = { state: 'running', start_lights: null } as const;
     const setup = { state: 'setup', start_lights: null } as const;

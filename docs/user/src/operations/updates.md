@@ -119,6 +119,7 @@ SlotPilot 0.1.0 and earlier have no themes. In later versions, a race view's lin
 - **New links and QR codes** use the new names.
 - **Links and QR codes** made by 0.1.0 or earlier, with `theme=light` or `theme=dark`, lose their colour scheme: the display shows the theme set for all displays in the device's colour scheme. Make them again on **Set up a display** (printed QR codes too) to get the colour scheme back.
 - **Presets** keep their design and their colour scheme: SlotPilot reads the old form as it is, and saving a preset again writes the new one, with the new name. Nothing is changed in the database.
+- **One logo.** The race views show one logo instead of the SlotPilot logo or the theme's beside the track's: the track profile's, else the theme's, else the SlotPilot logo (see [The designs](../race-control/race-views.md#the-designs)). The timing tower, the vintage board and the phone show it too. The switch **Track logo** is now **Show logo** and hides the one logo; links with `track_logo=off` and presets that hid the track logo now hide it, and own layouts keep the settings of their blocks **Logo** and **Head**.
 - **Going back** to 0.1.0 or earlier: links, QR codes and presets made by the new version open there without their colour scheme (in the device's) and without their theme. A link or QR code with a new name opens the page **Set up a display** there instead of the design, and a preset saved by the new version opens as the TV big screen. Links and presets made before the update work there as before.
 
 ## Themes and backups
@@ -174,7 +175,7 @@ After SlotPilot 0.1.0 the menu is ordered anew. You don't need to do anything:
 After SlotPilot 0.1.0, printouts changed a little. You don't need to do anything:
 
 - **Always light.** Printed results, race evenings, series and the guests' sign-up notice print light on white paper, also from dark mode, and never in a theme.
-- **A logo at the top.** They show the [logo for printouts](../race-control/results-and-analysis.md#logo-for-printouts) at the top, else the track logo, else none. Certificates show it too, and those of race evenings and series now have a logo as well. Without a logo for printouts and without a track logo, printouts look as before, without one.
+- **A logo at the top.** They show the [logo for printouts](../race-control/results-and-analysis.md#logo-for-printouts) at the top, else the track logo, else the logo of the theme set for the displays, else the SlotPilot logo. Certificates show it too, and those of race evenings and series now have a logo as well. The designs that come with SlotPilot no longer have a small SlotPilot logo of their own; their logo place shows this logo.
 - **The design chosen for certificates** stays: the five designs that come with SlotPilot keep their names, so the design race control chose last is offered first again. Designs of your own are new ([Certificate designs](certificate-designs.md)).
 
 Backups and older versions:

@@ -138,7 +138,7 @@ export function layoutCapabilities(
     ghost: blocks.some((block) => GHOST_BLOCKS.includes(block.block)) || anyHas(PHONE_BLOCK),
     rain: true,
     slideshow: true,
-    trackLogo: true,
+    logo: true,
     resultLook: 'standard',
     covered: true,
     lostConnection: chaos ? 'always' : phone ? 'during_run' : 'none',

@@ -639,10 +639,10 @@ const en: Record<keyof typeof de, Message> = {
   'certificate_designs.editor.background_none': 'No background image',
   'certificate_designs.editor.logo': 'Logo of the design',
   'certificate_designs.editor.logo_help':
-    'The Logo field shows it in place of the logo for printouts or the track logo.',
+    'The Logo field shows it in place of the logo for printouts, the track logo, the theme logo or the SlotPilot logo.',
   'certificate_designs.editor.logo_choose': 'Choose logo',
   'certificate_designs.editor.logo_remove': 'Remove logo',
-  'certificate_designs.editor.logo_none': 'The logo for printouts or the track logo',
+  'certificate_designs.editor.logo_none': 'The logo of the printouts',
   'certificate_designs.editor.fonts': 'Fonts of its own',
   'certificate_designs.editor.fonts_help':
     'Font files the design brings for its texts, besides the bundled fonts. Make sure their licence lets you print and share them.',
@@ -783,7 +783,7 @@ const en: Record<keyof typeof de, Message> = {
   'themes.editor.logo_none': 'The SlotPilot logo',
   'themes.editor.as_light': 'As in light',
   'themes.editor.logo_help':
-    'Shown instead of the SlotPilot logo in the page heads and on the winner screen. One logo alone shows in both colour schemes.',
+    'Shown instead of the SlotPilot logo in the page heads, and in the race views when the track profile has no logo of its own. One logo alone shows in both colour schemes.',
   'themes.editor.background_help':
     'Only on the display, under a veil whose colour each colour scheme sets. One image alone shows in both colour schemes.',
   'themes.editor.fit': 'How the image fills the page',
@@ -1454,9 +1454,12 @@ const en: Record<keyof typeof de, Message> = {
   'result_settings.print_logo_choose': 'Choose logo',
   'result_settings.print_logo_remove': 'Remove logo',
   'result_settings.print_logo_hint':
-    'Printed at the top of results, race evenings, series and the sign-up notice, and on the certificates. Without it they show the logo of the track profile (a result that of its own track), and without that none. Backups hold it.',
+    "Printed at the top of results, race evenings, series and the sign-up notice, and on the certificates. Without it they show the logo of the track profile (a result that of its own track), without that the light logo of the display's theme, and without that the SlotPilot logo. Backups hold it.",
   'result_settings.print_logo_track': 'Printed now: the logo of the chosen track profile.',
-  'result_settings.print_logo_nothing': 'Printed now: no logo, the chosen track profile has none.',
+  'result_settings.print_logo_theme':
+    "Printed now: the logo of the display's theme, as the chosen track profile has none.",
+  'result_settings.print_logo_slotpilot':
+    "Printed now: the SlotPilot logo, as neither the chosen track profile nor the display's theme has a logo.",
   'browser_settings.title': 'Browser settings',
   'browser_settings.on_start': 'Open on this machine after the service starts',
   'browser_settings.open_home': 'Start page',
@@ -1714,7 +1717,7 @@ const en: Record<keyof typeof de, Message> = {
   'view.start_lights': 'Start lights on the display',
   'view.slideshow': 'Slide show while idle',
   'view.rain': 'Rain animation',
-  'view.track_logo': 'Track logo',
+  'view.logo': 'Show logo',
   'view.ghost': 'Ghost lap',
   'view.ghost.against': 'Drive against',
   'view.ghost.hint':
@@ -1754,7 +1757,7 @@ const en: Record<keyof typeof de, Message> = {
   'view.block_failed': 'Block failed: {type} (see the log of its plugin)',
   'blocks.header.title': 'Head',
   'blocks.header.note':
-    'The logos and the session, the weather, the state and the race clock, as at the top of the TV big screen.',
+    'The logo and the session, the weather, the state and the race clock, as at the top of the TV big screen.',
   'blocks.lane_cards.title': 'Lane cards',
   'blocks.lane_cards.note': 'A large card per lane, in lane order, as on the TV big screen.',
   'blocks.footer.title': 'Foot',
@@ -1780,19 +1783,19 @@ const en: Record<keyof typeof de, Message> = {
     'A bar with the track power (on or off) and the state of the run, as below the columns of the driver cockpit in columns.',
   'blocks.sport_header.title': 'Head of the sports gauges',
   'blocks.sport_header.note':
-    'The logos and the session, the weather, the state (while the run is not running) and the race clock, a little smaller than on the TV big screen, as at the top of the sports gauges.',
+    'The logo and the session, the weather, the state (while the run is not running) and the race clock, a little smaller than on the TV big screen, as at the top of the sports gauges.',
   'blocks.sport_dials.title': 'Sports gauges',
   'blocks.sport_dials.note':
     'A card per lane the display shows with a large dial of the last lap time (the best marked), the fuel gauge and the lap count on flip digits, as on the sports gauges; all dials on one scale.',
   'blocks.chrono_header.title': 'Head of the chronograph',
   'blocks.chrono_header.note':
-    'The logos, the session, the state (while the run is not running) and the weather, on the right the legend of the marks on the watches (best and last lap), smaller than on the TV big screen, as at the top of the chronograph.',
+    'The logo, the session, the state (while the run is not running) and the weather, on the right the legend of the marks on the watches (best and last lap), smaller than on the TV big screen, as at the top of the chronograph.',
   'blocks.chrono_watches.title': 'Stopwatches',
   'blocks.chrono_watches.note':
     'A stopwatch per lane the display shows: the hand in the colour of the lane runs with the lap under way, a grey hand stands at the last lap, the best is marked on the rim; small dials count the laps and show the tank, as on the chronograph. All watches turn at the same pace.',
   'blocks.vintage_board.title': 'Vintage board',
   'blocks.vintage_board.note':
-    'A badge with the session and the state (while the run is not running), the weather and the track logo on top; below, a brass panel per lane the display shows with the driver, place and gap, a dial of the last lap against the own average, the fuel gauge and the lap count on flip digits, as on the vintage board.',
+    'A badge with the session and the state (while the run is not running), the weather and the logo on top; below, a brass panel per lane the display shows with the driver, place and gap, a dial of the last lap against the own average, the fuel gauge and the lap count on flip digits, as on the vintage board.',
   'blocks.vintage_clock.title': 'Race clock of the vintage board',
   'blocks.vintage_clock.note':
     'The race clock beside the lane panels of the vintage board: a dial of the time or laps done, below it the time or laps as a number and the fastest lap.',
@@ -1821,8 +1824,9 @@ const en: Record<keyof typeof de, Message> = {
   'blocks.status.note': "The race's state: ready, running, paused, chaos switch on, finish, over.",
   'blocks.status.finishing': 'Finish',
   'blocks.logo.title': 'Logo',
-  'blocks.logo.note': "The logo of the display's theme and the track's logo.",
-  'blocks.logo.display': "Logo of the display's theme",
+  'blocks.logo.note':
+    "The one logo of the race views: the track's logo, else that of the display's theme, else SlotPilot's. An image of the layout's own comes first.",
+  'blocks.logo.display': "Logo of the display's theme, or the layout's image",
   'blocks.logo.track': "Track's logo",
   'blocks.last_laps.title': 'Last laps',
   'blocks.last_laps.note':
@@ -1877,7 +1881,7 @@ const en: Record<keyof typeof de, Message> = {
   'blocks.series.title_setting': 'Name of the series and the round',
   'blocks.series.none': 'This race counts for no series.',
   'blocks.series.failed': 'The table of the series cannot be read.',
-  'blocks.header.logos': "The display's and the track's logos",
+  'blocks.header.logos': 'The logo',
   'blocks.header.session': 'The session',
   'blocks.header.weather': 'The weather',
   'blocks.header.state': "The race's state",

@@ -4,9 +4,9 @@
   // previews (the five built in, then the designs of one's own by name),
   // the texts filled in, and the entrants to print ticked. Printing and PDF
   // go through the browser; only the pages are printed, upright or on
-  // their side as the design is. The logo is the design's own, else the
-  // logo for printouts, else the track profile's, else none
-  // (`lib/printLogo.ts`).
+  // their side as the design is. The logo is the first that loads of the
+  // design's own, the logo for printouts, the track profile's, the light
+  // logo of the display's theme and SlotPilot's (`lib/printLogo.ts`).
 
   import type {
     Api,
@@ -34,7 +34,8 @@
   } from './lib/certificates';
   import type { Language, MessageKey, Params } from './lib/i18n';
   import { can } from './lib/permissions';
-  import { certificateLogo, loadPrintSettings } from './lib/printLogo';
+  import { certificateLogos, loadPrintSettings, loadedLogo } from './lib/printLogo';
+  import { appearance } from './lib/appearance/state.svelte';
   import CertificateSheet from './certificates/Certificate.svelte';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import Printer from '@lucide/svelte/icons/printer';
@@ -54,9 +55,9 @@
     key: string | number;
     texts: CertificateTexts;
     subtitle: string;
-    /** The address of the track logo shown without a logo for printouts,
-     * if any: that of a saved result's own track profile, else the chosen
-     * one's (`printTrackLogo`). */
+    /** The address of the track logo, if any, that comes after the logo
+     * for printouts: that of a saved result's own track profile, else the
+     * chosen one's (`printTrackLogo`). */
     trackLogo: string | null;
     /** Keeps the texts as typed (a text field was left). */
     onkeep: () => void;
@@ -165,36 +166,42 @@
     chosen = next;
   }
 
-  // The logo, once it is known whether there is a logo for printouts
-  // (`null` when the service cannot say: then the track's).
+  // The logos of each design in turn, once it is known whether there is a
+  // logo for printouts (`null` when the service cannot say: then the
+  // track's first).
   let printSettings = $state<PrintSettings | null | undefined>(undefined);
   $effect(() => {
     void loadPrintSettings(api).then((settings) => (printSettings = settings));
   });
-  const logoOf = (id: string) => {
-    if (printSettings === undefined) return null;
+  const logosOf = (id: string): string[] => {
+    if (printSettings === undefined) return [];
     const own = ownOf(id);
-    return certificateLogo(
+    return certificateLogos(
       own === null ? null : designLogo(own, location.origin),
       printSettings,
       trackLogo,
+      appearance.logo('display', 'light'),
     );
   };
 
   // The images that exist now, by their address; one that is gone, or
-  // whose driver, car or track is, gets none and the design leaves it out.
+  // whose driver, car or track is, gets none and the design leaves it out
+  // (a logo gives way to the next of its chain).
   // Loaded anew each time the print view opens, past the browser's cache,
   // which would keep an image replaced since; each address once.
   const opened = Date.now();
   const requested = new Set<string>();
   let images = $state(new Map<string, string>());
+  let failed = $state<ReadonlySet<string>>(new Set());
   $effect(() => {
-    for (const address of imagesOf(certificates, ...choices.map((choice) => logoOf(choice.id)))) {
+    const logos = choices.flatMap((choice) => logosOf(choice.id));
+    for (const address of imagesOf(certificates, ...logos)) {
       if (requested.has(address)) continue;
       requested.add(address);
       const image = new Image();
       const url = freshImageUrl(address, opened);
       image.onload = () => (images = new Map(images).set(address, url));
+      image.onerror = () => (failed = new Set(failed).add(address));
       image.src = url;
     }
   });
@@ -203,7 +210,7 @@
   const imageProps = ({ photoDriver, photoCar }: Certificate, design: string) => ({
     photo: shown(photoDriver === null ? null : driverPhotoUrl(photoDriver)),
     carImage: shown(photoCar === null ? null : carImageUrl(photoCar)),
-    logo: shown(logoOf(design)),
+    logo: loadedLogo(logosOf(design), images, failed),
   });
 </script>
 

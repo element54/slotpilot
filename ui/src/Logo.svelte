@@ -3,6 +3,7 @@
   // in the version that suits the colour scheme (light lettering on dark
   // pages, dark lettering on light ones). A theme with one logo shows it in
   // both. `slotpilot` always shows SlotPilot's (the about page, the setup).
+  // A theme's logo that does not load gives way to SlotPilot's.
   // Its text is the theme's name, a built-in theme's in the page's language.
   import { appearance, pageArea } from './lib/appearance/state.svelte';
   import { languageOf, themeName } from './lib/extensions';
@@ -18,8 +19,15 @@
   let { height = '56px', slotpilot = false }: Props = $props();
 
   const area = pageArea();
-  const light = $derived(slotpilot ? null : appearance.logo(area, 'light'));
-  const dark = $derived(slotpilot ? null : appearance.logo(area, 'dark'));
+  /** The theme's logos that did not load. */
+  let failed = $state<ReadonlySet<string>>(new Set());
+  const fail = (address: string | null) => {
+    if (address !== null) failed = new Set(failed).add(address);
+  };
+  const loading = (address: string | null) =>
+    address === null || failed.has(address) ? null : address;
+  const light = $derived(slotpilot ? null : loading(appearance.logo(area, 'light')));
+  const dark = $derived(slotpilot ? null : loading(appearance.logo(area, 'dark')));
   const theme = $derived(slotpilot ? null : appearance.themes[area]);
   const name = $derived(
     theme === null
@@ -31,8 +39,18 @@
 </script>
 
 <span class="logo" style:--logo-height={height}>
-  <img class="on-dark" src={dark ?? '/logo-dark.svg'} alt={dark ? name : 'SlotPilot'} />
-  <img class="on-light" src={light ?? '/logo-light.svg'} alt={light ? name : 'SlotPilot'} />
+  <img
+    class="on-dark"
+    src={dark ?? '/logo-dark.svg'}
+    alt={dark ? name : 'SlotPilot'}
+    onerror={() => fail(dark)}
+  />
+  <img
+    class="on-light"
+    src={light ?? '/logo-light.svg'}
+    alt={light ? name : 'SlotPilot'}
+    onerror={() => fail(light)}
+  />
 </span>
 
 <style>

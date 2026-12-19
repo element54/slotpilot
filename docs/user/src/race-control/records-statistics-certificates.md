@@ -131,7 +131,7 @@ SlotPilot remembers the design race control chose last and offers it first next 
 
 Pictures on a certificate:
 
-- Every design shows a logo. A design of your own can bring its own logo, which comes first. Otherwise it is the logo for printouts (see [Result settings](results-and-analysis.md#result-settings)), else the logo of the track profile, else none. For a result that is its own track profile; for a series and a race evening the chosen one. A logo that cannot be loaded, say of a deleted track profile, is left out.
+- Every design shows a logo. A design of your own can bring its own logo, which comes first. Otherwise it is the logo for printouts (see [Result settings](results-and-analysis.md#result-settings)), else the logo of the track profile, else the logo of the theme set for the displays (its version for light pages), else the SlotPilot logo. For a result that is the logo of its own track profile; for a series and a race evening that of the chosen one. A logo that cannot be loaded, say of a deleted track profile, gives way to the next. The designs that come with SlotPilot have no small SlotPilot logo of their own.
 - **Motorsport** also shows the driver's photo and the car's image.
 - They are printed as they are now, also for an older result. What is missing leaves no gap in the designs built in. In a design of your own every field keeps its place, so a missing picture leaves its space empty.
 
@@ -163,6 +163,6 @@ Race control can change them, e.g. to the name of a club evening. The changes ar
 
 - A race series prints certificates of its table, with place, points, wins and rounds.
 - A race evening prints certificates with the place, pole and fastest lap.
-- Both show the design's own logo, else the logo for printouts, else the logo of the chosen track profile.
+- Both show the design's own logo, else the logo for printouts, else the logo of the chosen track profile, else the theme's, else the SlotPilot logo.
 
 See [Race series](series.md) and [Race evenings and tournaments](race-evenings.md).

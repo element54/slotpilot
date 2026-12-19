@@ -133,7 +133,6 @@
     </div>
     <div class="logo">
       {#if logo}<img class="track-logo" src={logo} alt="" />{/if}
-      <img src="/logo-light.svg" alt="SlotPilot" />
     </div>
   </div>
 </div>
@@ -456,12 +455,8 @@
     gap: 7mm;
   }
 
-  .logo img {
-    height: 6mm;
-    display: block;
-  }
-
   .logo .track-logo {
+    display: block;
     max-width: 50mm;
     height: 100%;
     object-fit: contain;

@@ -96,7 +96,7 @@ The rows go by place, then best lap, then name. The **Plan** shows the sections 
 
 **Print / PDF**, **JSON**, **CSV** and **Certificates** print and export the overview:
 
-- The overview prints light on white paper, also in dark mode; a theme does not print. At the top right stands the logo for printouts (see [Result settings](results-and-analysis.md#result-settings)), else the logo of the chosen track profile, else none. The logo shows only on paper.
+- The overview prints light on white paper, also in dark mode; a theme does not print. At the top right stands the logo for printouts (see [Result settings](results-and-analysis.md#result-settings)), else the logo of the chosen track profile, else the logo of the theme set for the displays, else the SlotPilot logo. The logo shows only on paper.
 - The JSON follows the schema `schemas/slotpilot.evening.v1.schema.json` in SlotPilot's source.
 - Certificates show the place and can name the pole and the fastest lap, places 1–3 ticked at first (see [Records, statistics and certificates](records-statistics-certificates.md)).
 

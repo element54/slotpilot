@@ -22,6 +22,7 @@ import { laneLabel } from '../lanes';
 import type { ClientMessage, ErrorCode, Snapshot, Status } from '../protocol';
 import { isCountingDown } from '../startLights';
 import type { GhostSetup } from './ghost';
+import { shownLogo } from './logo';
 import { viewOptions } from './options';
 import { phoneButtons, toggleHeldBy } from './phone';
 import { mayPressChaos } from './preview';
@@ -136,6 +137,9 @@ export interface ViewSources {
   revision: () => string;
   logo: () => string | null;
   trackLogo: () => string | null;
+  /** Whether the display shows its logo (the link's or preset's
+   * `track_logo`). */
+  showLogo: () => boolean;
   speed: () => SpeedMode;
   ghost: () => GhostSetup | null;
   /** The description of the entry's own settings. */
@@ -268,6 +272,9 @@ export class ViewContext implements BuiltinViewApi {
       get trackLogo() {
         return sources.trackLogo();
       },
+      get shownLogo() {
+        return shownLogo(sources.showLogo(), sources.trackLogo(), sources.logo(), sources.scheme());
+      },
     };
     this.format = {
       lapTime: (ms) => formatLapTime(ms),
@@ -363,6 +370,7 @@ export class ViewContext implements BuiltinViewApi {
     sources.revision();
     sources.logo();
     sources.trackLogo();
+    sources.showLogo();
     sources.speed();
     sources.ghost();
     sources.settings();

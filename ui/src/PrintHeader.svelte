@@ -1,26 +1,29 @@
 <script lang="ts">
-  // The head of a printout: its logo at the top right, at most 20 mm high
-  // (lib/printLogo.ts says which). Only on paper, unless `screen`: the
-  // sign-up poster's sheet is its print preview. Nothing at all without a
-  // logo, or when it cannot be loaded, so no gap is left.
+  // The head of a printout: its logo at the top right, at most 20 mm high,
+  // the first of `logos` that loads (lib/printLogo.ts says which, ending
+  // with SlotPilot's). Only on paper, unless `screen`: the sign-up poster's
+  // sheet is its print preview. Nothing at all when none loads, so no gap
+  // is left.
   import type { MessageKey, Params } from './lib/i18n';
 
   interface Props {
     t: (key: MessageKey, params?: Params) => string;
-    /** Where the logo is served; `null`: none. */
-    logo: string | null;
+    /** Where the logos are served, in turn (`printoutLogos`). */
+    logos: readonly string[];
     /** Shown on the screen too, not only on paper. */
     screen?: boolean;
   }
 
-  let { t, logo, screen = false }: Props = $props();
+  let { t, logos, screen = false }: Props = $props();
 
-  let failed = $state<string | null>(null);
+  /** The addresses that did not load. */
+  let failed = $state<ReadonlySet<string>>(new Set());
+  const logo = $derived(logos.find((address) => !failed.has(address)) ?? null);
 </script>
 
-{#if logo && logo !== failed}
+{#if logo}
   <div class="print-header" class:print-only={!screen}>
-    <img src={logo} alt={t('print.logo')} onerror={() => (failed = logo)} />
+    <img src={logo} alt={t('print.logo')} onerror={() => (failed = new Set(failed).add(logo))} />
   </div>
 {/if}
 

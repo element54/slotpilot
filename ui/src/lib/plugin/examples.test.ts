@@ -161,6 +161,7 @@ function sampleView(options: Record<string, number | boolean> = {}) {
       value: (name) => state.colours[name] ?? null,
       logo: null,
       trackLogo: null,
+      shownLogo: '/logo-dark.svg',
     },
     speed: 'scale',
     ghost: null,

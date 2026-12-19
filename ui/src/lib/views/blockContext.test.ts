@@ -51,6 +51,7 @@ function viewSources(shown: ReturnType<typeof frame>, reads: string[]): ViewSour
     revision: () => 'dark  3 0',
     logo: () => null,
     trackLogo: () => null,
+    showLogo: () => true,
     speed: () => 'scale',
     ghost: () => null,
     settings: read('settings'),
