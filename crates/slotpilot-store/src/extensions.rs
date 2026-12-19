@@ -41,8 +41,14 @@
 //! written.
 //!
 //! Themes are also made and changed through the service, a value or a file
-//! at a time ([`edit`]), and so are certificate designs, the whole design
-//! or a file at a time ([`edit_certificate`]).
+//! at a time ([`edit`]), and so are layouts and certificate designs, the
+//! whole layout or design or a file at a time ([`edit_layout`],
+//! [`edit_certificate`]).
+//!
+//! Whether a package is on is kept in the database
+//! ([`crate::extension_state`]): a layout can be switched off and on
+//! ([`Extensions::set_enabled`]), and deleting a package removes what is
+//! kept of it ([`Extensions::delete`]).
 //!
 //! The themes a user can choose ([`Extensions::themes`]) are the standard
 //! ([`STANDARD_THEME`], no package: the base itself), those built into the
@@ -78,6 +84,7 @@ use crate::backup::{STALE_AFTER, remove_left_behind};
 use crate::builtin_themes::{self, BuiltinTheme};
 use crate::certificate_file::{self, CertificateFile, Page};
 use crate::certificates::CertificateDesign;
+use crate::db::{Database, DbError};
 use crate::layout_file::{self, LayoutFile};
 use crate::photos::ImageType;
 use crate::theme::{self, FileUse, ThemeFile};
@@ -178,9 +185,11 @@ const MAX_ARCHIVE_ENTRIES: usize = 4 * MAX_FILES;
 
 mod edit;
 mod edit_certificate;
+mod edit_layout;
 
 pub use edit::{FontChange, FontFileChange, FontUpload, ThemeChange, ThemeSlot, id_from_name};
 pub use edit_certificate::CertificateChange;
+pub use edit_layout::{LayoutChange, LayoutStart};
 
 /// Held by everything that writes to `extensions/`.
 static WRITING: Mutex<()> = Mutex::new(());
@@ -244,8 +253,21 @@ impl Kind {
         }
     }
 
-    fn parse(text: &str) -> Option<Kind> {
+    pub(crate) fn parse(text: &str) -> Option<Kind> {
         Kind::ALL.into_iter().find(|kind| kind.as_str() == text)
+    }
+
+    /// Whether a package of the kind can be switched off and on
+    /// ([`Extensions::set_enabled`]): a layout.
+    pub fn is_switchable(self) -> bool {
+        matches!(self, Kind::Layout)
+    }
+
+    /// Whether a package of the kind is on while the service keeps nothing
+    /// of it ([`crate::extension_state`]): all but a plugin, which waits
+    /// to be approved.
+    pub fn on_by_default(self) -> bool {
+        self != Kind::Plugin
     }
 
     /// Whether this version loads packages of this kind.
@@ -451,7 +473,13 @@ pub enum ExtensionError {
     /// No such file in the package, or not one that is served (a package
     /// with a problem serves none).
     UnknownFile,
+    /// The package is of a kind that cannot be switched off and on
+    /// ([`Kind::is_switchable`]), or of none it can read.
+    NotSwitchable(String),
     Io(io::Error),
+    /// What the database keeps of the packages could not be read or
+    /// written ([`crate::extension_state`]).
+    Db(DbError),
 }
 
 impl fmt::Display for ExtensionError {
@@ -476,7 +504,11 @@ impl fmt::Display for ExtensionError {
                 write!(f, "the package has a problem: {invalid}")
             }
             ExtensionError::UnknownFile => write!(f, "no such file"),
+            ExtensionError::NotSwitchable(id) => {
+                write!(f, "the package {id:?} cannot be switched off and on")
+            }
             ExtensionError::Io(error) => write!(f, "{error}"),
+            ExtensionError::Db(error) => write!(f, "{error}"),
         }
     }
 }
@@ -486,6 +518,12 @@ impl std::error::Error for ExtensionError {}
 impl From<io::Error> for ExtensionError {
     fn from(error: io::Error) -> Self {
         ExtensionError::Io(error)
+    }
+}
+
+impl From<DbError> for ExtensionError {
+    fn from(error: DbError) -> Self {
+        ExtensionError::Db(error)
     }
 }
 
@@ -2217,10 +2255,13 @@ impl Extensions {
     }
 
     /// Deletes the package `id`, with or without a problem: moved aside
-    /// at once, then removed.
+    /// at once, then removed. What `db` keeps of it
+    /// ([`crate::extension_state`]) goes with it, in one step: if the
+    /// package cannot be moved aside, the row stays. This is the only way
+    /// a row is removed.
     /// The standard and themes built into the program are refused
     /// ([`ExtensionError::Builtin`]).
-    pub fn delete(&self, id: &str) -> Result<(), ExtensionError> {
+    pub fn delete(&self, id: &str, db: &Database) -> Result<(), ExtensionError> {
         Extensions::check_changeable(id)?;
         let path = self.package_folder(id)?;
         let _writing = write_lock();
@@ -2232,17 +2273,45 @@ impl Extensions {
             }
             Err(error) => return Err(error.into()),
         };
-        self.forget(id);
-        if metadata.is_symlink() {
-            fs::remove_file(&path)?;
-            return Ok(());
+        let aside = db.atomically(|db| -> Result<Option<PathBuf>, ExtensionError> {
+            db.forget_extension_state(id)?;
+            self.forget(id);
+            if metadata.is_symlink() {
+                fs::remove_file(&path)?;
+                return Ok(None);
+            }
+            let aside = hidden_name(&self.folder, &format!("{DELETED_PREFIX}{id}-"))?;
+            let moved = fs::rename(&path, &aside);
+            self.forget(id);
+            moved?;
+            Ok(Some(aside))
+        })?;
+        if let Some(aside) = aside {
+            remove_folder(&aside);
         }
-        let aside = hidden_name(&self.folder, &format!("{DELETED_PREFIX}{id}-"))?;
-        let moved = fs::rename(&path, &aside);
-        self.forget(id);
-        moved?;
-        remove_folder(&aside);
         Ok(())
+    }
+
+    /// Switches the package `id` off or on, keeping it in `db`
+    /// ([`crate::extension_state`]); also one with a problem. A package of
+    /// a kind that cannot be switched ([`Kind::is_switchable`]) or whose
+    /// kind cannot be read is [`ExtensionError::NotSwitchable`]; one not in
+    /// the data folder [`ExtensionError::Unknown`]. Returns its kind.
+    pub fn set_enabled(
+        &self,
+        db: &Database,
+        id: &str,
+        enabled: bool,
+    ) -> Result<Kind, ExtensionError> {
+        let _writing = write_lock();
+        let package = self.get(id)?;
+        match package.kind {
+            Some(kind) if kind.is_switchable() => {
+                db.set_extension_enabled(id, kind, enabled)?;
+                Ok(kind)
+            }
+            _ => Err(ExtensionError::NotSwitchable(id.to_owned())),
+        }
     }
 
     /// The font or image `path` of the package `id`, for serving: only of

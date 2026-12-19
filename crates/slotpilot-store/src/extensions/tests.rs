@@ -100,6 +100,11 @@ fn data_folder() -> (TempDir, Extensions) {
     (dir, extensions)
 }
 
+/// A database of its own, for what is kept of the packages.
+fn db() -> Database {
+    Database::open_in_memory().unwrap()
+}
+
 /// Writes the files of a package by hand into `extensions/<folder>/`.
 fn copy_in(extensions: &Extensions, folder: &str, files: &[(String, Vec<u8>)]) {
     let root = extensions.folder().join(folder);
@@ -792,7 +797,7 @@ fn an_exported_package_imports_as_it_was() {
             "club/images/track.png"
         ]
     );
-    extensions.delete("club").unwrap();
+    extensions.delete("club", &db()).unwrap();
     assert!(extensions.list().unwrap().is_empty());
     extensions.import(&exported, false).unwrap();
     assert_eq!(contents(&extensions.folder().join("club")), before);
@@ -808,7 +813,7 @@ fn a_package_with_a_problem_is_exported_and_deleted_too() {
     );
     let exported = extensions.export("club").unwrap();
     assert_eq!(ZipArchive::new(Cursor::new(&exported)).unwrap().len(), 6);
-    extensions.delete("club").unwrap();
+    extensions.delete("club", &db()).unwrap();
     assert_eq!(names_in(&extensions), Vec::<String>::new());
 }
 
@@ -817,7 +822,10 @@ fn unknown_packages_are_not_found() {
     let (_dir, extensions) = data_folder();
     for id in ["club", "..", ".incoming-x", "a/b", ""] {
         assert!(
-            matches!(extensions.delete(id), Err(ExtensionError::Unknown(_))),
+            matches!(
+                extensions.delete(id, &db()),
+                Err(ExtensionError::Unknown(_))
+            ),
             "{id}"
         );
         assert!(
@@ -1136,7 +1144,7 @@ fn built_in_themes_are_neither_changed_nor_deleted() {
     let (_dir, extensions) = data_folder();
     for id in BUILTIN.iter().chain(&["standard"]) {
         assert!(
-            matches!(extensions.delete(id), Err(ExtensionError::Builtin(ref named)) if named == id),
+            matches!(extensions.delete(id, &db()), Err(ExtensionError::Builtin(ref named)) if named == id),
             "{id}"
         );
         assert!(
@@ -1166,7 +1174,7 @@ fn built_in_themes_are_neither_changed_nor_deleted() {
     assert!(extensions.themes().unwrap().len() == 1 + BUILTIN.len());
     // A package copied in by hand under a built-in's id can still go.
     copy_in(&extensions, "slotpilot-x", &theme_files("slotpilot-x"));
-    extensions.delete("slotpilot-x").unwrap();
+    extensions.delete("slotpilot-x", &db()).unwrap();
 }
 
 #[test]
@@ -1386,7 +1394,7 @@ fn every_change_to_a_package_is_seen_at_once() {
         )
         .unwrap();
     assert_eq!(extensions.list().unwrap()[0].name.as_deref(), Some("New"));
-    extensions.delete("club").unwrap();
+    extensions.delete("club", &db()).unwrap();
     assert!(extensions.list().unwrap().is_empty());
     assert!(matches!(
         extensions.get("club"),
@@ -1480,7 +1488,7 @@ fn a_certificate_design_is_imported_listed_exported_and_imported_again() {
 
     let before = contents(&extensions.folder().join("club-frame"));
     let exported = extensions.export("club-frame").unwrap();
-    extensions.delete("club-frame").unwrap();
+    extensions.delete("club-frame", &db()).unwrap();
     assert!(extensions.certificate_designs().unwrap().is_empty());
     extensions.import(&exported, false).unwrap();
     assert_eq!(contents(&extensions.folder().join("club-frame")), before);
@@ -1771,7 +1779,7 @@ fn a_layout_is_imported_listed_exported_and_imported_again() {
 
     let before = contents(&extensions.folder().join("club-tv"));
     let exported = extensions.export("club-tv").unwrap();
-    extensions.delete("club-tv").unwrap();
+    extensions.delete("club-tv", &db()).unwrap();
     assert!(extensions.layouts().unwrap().is_empty());
     extensions.import(&exported, false).unwrap();
     assert_eq!(contents(&extensions.folder().join("club-tv")), before);
@@ -1977,4 +1985,137 @@ fn the_starter_layout_makes_a_package_without_files() {
     let (_dir, extensions) = data_folder();
     let package = extensions.import(&zip_of(&files), false).unwrap();
     assert_eq!(package.problem, None);
+}
+
+#[test]
+fn a_layout_is_switched_off_and_on() {
+    let (_dir, extensions) = data_folder();
+    let db = db();
+    copy_in(&extensions, "club-tv", &layout_files("club-tv"));
+    assert!(db.extension_enabled("club-tv", Kind::Layout).unwrap());
+    assert_eq!(
+        extensions.set_enabled(&db, "club-tv", false).unwrap(),
+        Kind::Layout
+    );
+    assert!(!db.extension_enabled("club-tv", Kind::Layout).unwrap());
+    assert!(
+        !db.extension_states()
+            .unwrap()
+            .is_enabled("club-tv", Kind::Layout)
+    );
+    // Still listed, as it was.
+    assert_eq!(extensions.layouts().unwrap().len(), 1);
+    extensions.set_enabled(&db, "club-tv", true).unwrap();
+    assert!(db.extension_enabled("club-tv", Kind::Layout).unwrap());
+    // Also one with a problem.
+    copy_in(
+        &extensions,
+        "broken",
+        &with_file(layout_files("broken"), "app.js", b"x"),
+    );
+    extensions.set_enabled(&db, "broken", false).unwrap();
+    assert!(!db.extension_enabled("broken", Kind::Layout).unwrap());
+}
+
+#[test]
+fn only_packages_of_a_kind_that_switches_are_switched() {
+    let (_dir, extensions) = data_folder();
+    let db = db();
+    copy_in(&extensions, "club", &theme_files("club"));
+    copy_in(
+        &extensions,
+        "unread",
+        &[(MANIFEST_FILE.into(), b"{".to_vec())],
+    );
+    for id in ["club", "unread"] {
+        assert!(
+            matches!(
+                extensions.set_enabled(&db, id, false),
+                Err(ExtensionError::NotSwitchable(ref named)) if named == id
+            ),
+            "{id}"
+        );
+    }
+    for id in ["nothing", "standard", "slotpilot-scanner", "../club", ""] {
+        assert!(
+            matches!(
+                extensions.set_enabled(&db, id, false),
+                Err(ExtensionError::Unknown(_))
+            ),
+            "{id}"
+        );
+    }
+    assert!(db.extension_states().unwrap().is_empty());
+}
+
+#[test]
+fn deleting_a_package_removes_what_is_kept_of_it() {
+    let (_dir, extensions) = data_folder();
+    let db = db();
+    copy_in(&extensions, "club-tv", &layout_files("club-tv"));
+    copy_in(&extensions, "other", &layout_files("other"));
+    extensions.set_enabled(&db, "club-tv", false).unwrap();
+    extensions.set_enabled(&db, "other", false).unwrap();
+    extensions.delete("club-tv", &db).unwrap();
+    assert_eq!(db.extension_state("club-tv").unwrap(), None);
+    assert!(db.extension_state("other").unwrap().is_some());
+    // Imported again, it is on, as a new layout is.
+    copy_in(&extensions, "club-tv", &layout_files("club-tv"));
+    assert!(db.extension_enabled("club-tv", Kind::Layout).unwrap());
+    // A package that is not there keeps its row: deleting it is refused.
+    fs::remove_dir_all(extensions.folder().join("other")).unwrap();
+    assert!(matches!(
+        extensions.delete("other", &db),
+        Err(ExtensionError::Unknown(_))
+    ));
+    assert!(db.extension_state("other").unwrap().is_some());
+}
+
+#[test]
+fn a_row_without_its_package_stays_and_has_no_effect() {
+    let (_dir, extensions) = data_folder();
+    let db = db();
+    copy_in(&extensions, "club-tv", &layout_files("club-tv"));
+    copy_in(&extensions, "news", &layout_files("news"));
+    extensions.set_enabled(&db, "club-tv", false).unwrap();
+    // Gone by hand (or unreadable for a moment).
+    let aside = extensions.folder().join("..").join("aside");
+    fs::rename(extensions.folder().join("club-tv"), &aside).unwrap();
+    assert_eq!(extensions.layouts().unwrap().len(), 1);
+    assert_eq!(extensions.remove_left_behind(), LeftBehind::default());
+    // Nothing removed the row, and it touches no other package.
+    let state = db.extension_state("club-tv").unwrap().unwrap();
+    assert_eq!((state.kind, state.enabled), (Kind::Layout, false));
+    assert!(db.extension_enabled("news", Kind::Layout).unwrap());
+    assert!(matches!(
+        extensions.set_enabled(&db, "club-tv", true),
+        Err(ExtensionError::Unknown(_))
+    ));
+    // Back again, it is off as it was.
+    fs::rename(&aside, extensions.folder().join("club-tv")).unwrap();
+    assert_eq!(extensions.layouts().unwrap().len(), 2);
+    assert!(!db.extension_enabled("club-tv", Kind::Layout).unwrap());
+}
+
+#[test]
+fn a_package_replaced_keeps_whether_it_is_on() {
+    let (_dir, extensions) = data_folder();
+    let db = db();
+    extensions
+        .import(&zip_of(&layout_files("club-tv")), false)
+        .unwrap();
+    extensions.set_enabled(&db, "club-tv", false).unwrap();
+    let newer = with_manifest_of(layout_manifest("club-tv"), |m| {
+        m["version"] = json!("2.0.0")
+    });
+    let mut files = layout_files("club-tv");
+    files[0].1 = json_bytes(&newer);
+    let package = extensions.import(&zip_of(&files), true).unwrap();
+    assert_eq!(package.version.as_deref(), Some("2.0.0"));
+    assert!(!db.extension_enabled("club-tv", Kind::Layout).unwrap());
+}
+
+fn with_manifest_of(mut manifest: Value, change: impl FnOnce(&mut Value)) -> Value {
+    change(&mut manifest);
+    manifest
 }

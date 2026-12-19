@@ -36,7 +36,8 @@
 //!   and exported to ZIP archives ([`extensions`], [`theme`]), beside the
 //!   themes built into the program ([`builtin_themes`]), and the formats of
 //!   layouts of race views ([`layout_file`]) and certificate designs
-//!   ([`certificate_file`]);
+//!   ([`certificate_file`]); whether each package is on, in the database
+//!   ([`extension_state`]);
 //! - a backup of all of it in one ZIP file, and restoring one ([`backup`]),
 //!   also made by the service itself on a schedule ([`auto_backup`]).
 
@@ -56,6 +57,7 @@ pub mod device_pins;
 pub mod drivers;
 pub mod evening;
 pub mod evening_overview;
+pub mod extension_state;
 pub mod extensions;
 pub mod journal;
 pub mod lanes;
@@ -120,12 +122,14 @@ pub use evening_overview::{
     EVENING_FORMAT, EVENING_VERSION, EveningFile, EveningOverview, OverviewCell,
     OverviewCompetitor, OverviewRow, OverviewSection, evening_csv, evening_overview,
 };
+pub use extension_state::{ExtensionState, ExtensionStates};
 pub use extensions::{
     BUILTIN_PREFIX, CheckedPackage, EXTENSION_API, EXTENSION_FORMAT, EXTENSIONS_FOLDER,
     ExtensionError, Extensions, FileKind, FontChange, FontFileChange, FontType, FontUpload,
-    Invalid as ExtensionInvalid, Kind as ExtensionKind, LeftBehind, Manifest as ExtensionManifest,
-    Package, PackageFile, RESERVED_IDS, Reason as ExtensionReason, STANDARD_THEME,
-    STANDARD_THEME_NAME, ThemeChange, ThemeEntry, ThemeSlot, is_reserved_id, is_valid_id,
+    Invalid as ExtensionInvalid, Kind as ExtensionKind, LayoutChange, LayoutStart, LeftBehind,
+    Manifest as ExtensionManifest, Package, PackageFile, RESERVED_IDS, Reason as ExtensionReason,
+    STANDARD_THEME, STANDARD_THEME_NAME, ThemeChange, ThemeEntry, ThemeSlot, is_reserved_id,
+    is_valid_id,
 };
 pub use journal::JournalWrite;
 pub use lanes::LaneAssignment;

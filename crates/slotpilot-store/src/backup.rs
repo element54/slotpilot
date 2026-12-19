@@ -1118,6 +1118,49 @@ mod tests {
     }
 
     #[test]
+    fn whether_each_package_is_on_comes_back_with_the_backup() {
+        let (source, db) = data_folder("Anna");
+        let layout = |dir: &Path, id: &str| {
+            let manifest = format!(
+                r#"{{"format": "slotpilot.extension", "api": 1, "kind": "layout", "id": "{id}",
+                    "name": "Club TV", "version": "1.0.0", "layout": {{"variants": {{"wide":
+                    {{"columns": 1, "rows": 1, "blocks": []}}}}}}}}"#
+            );
+            fs::create_dir_all(dir.join("extensions").join(id)).unwrap();
+            fs::write(
+                dir.join("extensions").join(id).join("extension.json"),
+                manifest,
+            )
+            .unwrap();
+        };
+        layout(source.path(), "club-tv");
+        layout(source.path(), "kept-on");
+        let extensions = crate::Extensions::new(source.path());
+        extensions.set_enabled(&db, "club-tv", false).unwrap();
+        let zip = backup_of(source.path(), &db);
+        // Switched on again after the backup, and another one off.
+        extensions.set_enabled(&db, "club-tv", true).unwrap();
+        extensions.set_enabled(&db, "kept-on", false).unwrap();
+        drop(db);
+        stage(source.path(), &zip)
+            .unwrap()
+            .apply(source.path())
+            .unwrap();
+        let db = Database::open(&source.path().join(db::FILE_NAME)).unwrap();
+        let states = db.extension_states().unwrap();
+        assert!(!states.is_enabled("club-tv", crate::ExtensionKind::Layout));
+        assert!(states.is_enabled("kept-on", crate::ExtensionKind::Layout));
+        assert_eq!(states.len(), 1);
+        assert_eq!(
+            crate::Extensions::new(source.path())
+                .layouts()
+                .unwrap()
+                .len(),
+            2
+        );
+    }
+
+    #[test]
     fn what_the_backup_lacks_is_removed() {
         let (source, db) = data_folder("Anna");
         fs::remove_dir_all(source.path().join("voices")).unwrap();

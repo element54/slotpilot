@@ -79,6 +79,7 @@ fn unzip(archive: &[u8]) -> Vec<(String, Vec<u8>)> {
 
 struct Fixture {
     service: Router,
+    app: App,
     extensions: Extensions,
     admin: String,
     race_control: String,
@@ -99,7 +100,7 @@ fn fixture_with(max_upload_bytes: u64) -> Fixture {
     let service = crate::cors::cross_origins(
         router(ExtensionState {
             auth: auth.clone(),
-            app,
+            app: app.clone(),
             max_upload_bytes,
         })
         .split_for_parts()
@@ -108,6 +109,7 @@ fn fixture_with(max_upload_bytes: u64) -> Fixture {
     );
     Fixture {
         service,
+        app,
         extensions,
         admin,
         race_control,
@@ -487,6 +489,39 @@ async fn packages_are_deleted_but_not_the_built_in_themes() {
             .await;
         assert_problem(&reply, ErrorCode::BuiltinTheme);
     }
+}
+
+#[tokio::test]
+async fn deleting_a_package_removes_whether_it_was_on() {
+    let f = fixture();
+    let layout = json!({
+        "format": "slotpilot.extension", "api": 1, "kind": "layout", "id": "club-tv",
+        "name": "Club TV", "version": "1.0.0",
+        "layout": {"variants": {"wide": {"columns": 1, "rows": 1, "blocks": []}}}
+    });
+    f.copy_in(
+        "club-tv",
+        &[(
+            "extension.json".into(),
+            serde_json::to_vec(&layout).unwrap(),
+        )],
+    );
+    f.extensions
+        .set_enabled(&f.app.roster().db(), "club-tv", false)
+        .unwrap();
+    let reply = f
+        .call(
+            Method::DELETE,
+            "/api/extensions/club-tv",
+            Login::Cookie(&f.admin),
+            Vec::new(),
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        f.app.roster().db().extension_state("club-tv").unwrap(),
+        None
+    );
 }
 
 #[tokio::test]

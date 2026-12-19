@@ -4,8 +4,8 @@
 //! as its profile writer saves them, a result (its test sample with a
 //! penalty and a correction) as exported, and a database with users,
 //! drivers, a car, a team, a lane, a preset, results and the command log.
-//! That version had no race evenings, series or sign-ups; their tables
-//! come with the migrations.
+//! That version had no race evenings, series, sign-ups or state of
+//! extension packages; their tables come with the migrations.
 //!
 //! `tests/data/before-start-modes/` holds a race profile with start lights
 //! as the versions before start modes wrote it (that of `a9736f8`
@@ -17,8 +17,8 @@ use std::path::Path;
 use serde_json::Value;
 use slotpilot_store::certificates::CertificateChoice;
 use slotpilot_store::{
-    Appearance, CertificateDesign, CommandAction, Database, FalseStart, LightType, ProfileDir,
-    RaceProfile, RaceResult, Role, StartLight, StartMode, TrackProfile,
+    Appearance, CertificateDesign, CommandAction, Database, ExtensionKind, FalseStart, LightType,
+    ProfileDir, RaceProfile, RaceResult, Role, StartLight, StartMode, TrackProfile,
 };
 
 const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/a9736f8");
@@ -219,6 +219,12 @@ fn the_database_of_the_installed_version_migrates_and_reads() {
     assert_eq!(db.open_evening().unwrap(), None);
     assert!(db.series_list().unwrap().is_empty());
     assert_eq!(db.pending_signups().unwrap(), 0);
+    // Nothing is kept of extension packages: a layout is on.
+    assert!(db.extension_states().unwrap().is_empty());
+    assert!(
+        db.extension_enabled("club-tv", ExtensionKind::Layout)
+            .unwrap()
+    );
     // No theme was chosen: both areas look as they did.
     assert_eq!(db.appearance().unwrap(), Appearance::default());
     // No certificate was printed: the classic design is offered first.

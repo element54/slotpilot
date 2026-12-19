@@ -17,7 +17,8 @@ Where it lives:
 - `ui/src/app.css`: the base values themselves, the stylesheet every page loads;
 - `ui/src/lib/designValues.ts` and `ui/src/lib/bundledFonts.ts`: both lists for the UI, typed, with a check of each file; their tests hold the lists, `app.css`, the font stylesheets and the font files in step;
 - `schemas/slotpilot.extension.v1.schema.json`: the manifest of an extension package, with valid and invalid examples in `schemas/examples/extension.v1.*.json`;
-- `crates/slotpilot-store/src/extensions.rs`: the packages in the data folder (checking, listing, import, export, delete, serving their files), the list of themes, the list of layouts and the list of certificate designs; beside it `theme.rs` (what a theme sets and the rules of its values), `layout_file.rs` (the format of layouts and its rules), `certificate_file.rs` (the format of certificate designs and its rules), `extensions/edit.rs` (making and changing themes) and `extensions/edit_certificate.rs` (making and changing certificate designs);
+- `crates/slotpilot-store/src/extensions.rs`: the packages in the data folder (checking, listing, import, export, delete, serving their files), the list of themes, the list of layouts and the list of certificate designs; beside it `theme.rs` (what a theme sets and the rules of its values), `layout_file.rs` (the format of layouts and its rules), `certificate_file.rs` (the format of certificate designs and its rules), `extensions/edit.rs` (making and changing themes), `extensions/edit_layout.rs` (making and changing layouts) and `extensions/edit_certificate.rs` (making and changing certificate designs);
+- `crates/slotpilot-store/src/extension_state.rs`: whether each package is on, in the database;
 - `crates/slotpilot-store/src/settings.rs`: the theme chosen per area (`Appearance`);
 - `builtin/extensions/<id>/`: the themes built into the program, which `crates/slotpilot-store/src/builtin_themes.rs` carries inside it;
 - `crates/slotpilot-server/src/extension_api.rs`, `theme_api.rs` and `preview_api.rs`: the HTTP APIs of packages, themes and previews; `sample.rs`: the sample race; `app.rs`: the choice per area and the revision of the look;
@@ -35,7 +36,7 @@ Sections:
 - [Extension packages](#extension-packages): the manifest, the extensions folder, rules and limits, import and export, the write lock, the HTTP API.
 - [Built-in themes](#built-in-themes) and how to add one.
 - [Themes in the service](#themes-in-the-service): the theme of each area, the status and the revision, the theme API, making and changing themes.
-- [Layouts](#layouts): the format of a package of the kind `layout`, its variants, grid and blocks, limits and checks, the starter layout, the layouts in the store.
+- [Layouts](#layouts): the format of a package of the kind `layout`, its variants, grid and blocks, limits and checks, the starter layout, the layouts in the store, making and changing them, switching them off and on.
 - [Certificate designs](#certificate-designs): the format of a package of the kind `certificate`, its fields, limits and checks, the designs in the store, making and changing them.
 - [Applying a theme](#applying-a-theme) in the browser: the CSS, no flicker, the live switch, a view's own theme, the logo.
 - [Previews](#previews): the preview frame, race views as previews, the sample page, the messages.
@@ -243,18 +244,18 @@ The reasons, as `Reason::code` gives them: `not_a_zip`, `too_many_entries`, `unp
 - `Extensions::import(archive, replace)` unpacks into `.incoming-<random>/`, reading the manifest first (so a package of an unsupported kind is told so, `ExtensionError::KindUnsupported`, whatever it holds), checks everything, then renames the folder into place. A package with the same id is replaced only with `replace` (`ExtensionError::Exists` otherwise): moved aside to `.old-<id>-<random>/`, the new one moved in, the old one removed; if moving in fails, the old one goes back. A refused import changes nothing.
 - `Extensions::export(id)` writes the package's files into a ZIP under one folder named after it, in the order of their paths, without times of their own, so the same package always gives the same archive and imports as it was. `Extensions::export_name(id)` is the id it is exported under.
 - The standard is no package, but `export("standard")` gives a template as `my-theme` ("My theme"): its manifest only, made afresh from `slotpilot.design-values.json` (`theme::standard_theme`), so it is never out of date. It sets every public colour with a base in both colour schemes, written in hex (`rgb(0 0 0 / 60%)` becomes `#00000099` by `theme::hex_color`, `var(--button-danger)` is followed to its value); `leader`, which has no base (the views decide), is left out. Of the fonts it sets only those whose base names the same bundled or generic family first in both areas: `numbers` (JetBrains Mono); `text` differs per area (system-ui in the interface, Inter in the display) and `headings` follows it, so both are left out. It imports without a problem.
-- `Extensions::delete(id)` moves the package aside at once and then removes it. The standard and the built-in themes are refused (`ExtensionError::Builtin`).
+- `Extensions::delete(id, &db)` moves the package aside at once and then removes it, and removes what the database keeps of it ([On and off](#on-and-off)) in the same step: the row goes in a database transaction that is undone if the package cannot be moved aside. The standard and the built-in themes are refused (`ExtensionError::Builtin`).
 - `CheckedPackage::files` has each file's kind, size and `hash`: the start of the SHA-256 of its content (16 hex digits), worked out when the package is checked and kept with it, so it changes with the content. The theme API puts it into the address of the file as `?v=`.
 - `Extensions::theme(id)` is the theme as `Extensions::themes()` has it (the standard, a built-in one, or a package of the kind `theme` in the data folder with its problem), `None` if there is no such theme.
 - `Extensions::package_file(id, path)` gives a font or an image to serve: only of a package without a problem, only for a path by the rules above, only if no part of the way is a link and the file lies inside the package after `canonicalize`; SVG images sanitised. The manifest and texts are never served.
 
 `read`, `export` and `package_file` take a built-in theme from the program (below); `list` and `get` know only the data folder.
 
-The errors (`ExtensionError`) map to the API's: `Invalid` (with its reason, file and field) to `extension_invalid`, `KindUnsupported` to `extension_kind_unsupported`, `Unknown` to `unknown_extension`, `Exists` to `extension_exists`, `Builtin` to `builtin_theme`, `Unusable` (a theme with a problem, which can be neither changed nor copied) to `theme_unusable`, `TooLarge` to `too_large`. The theme API maps them its own way (below): `Invalid` to `theme_invalid`, `Unknown` to `unknown_theme`.
+The errors (`ExtensionError`) map to the API's: `Invalid` (with its reason, file and field) to `extension_invalid`, `KindUnsupported` to `extension_kind_unsupported`, `Unknown` to `unknown_extension`, `Exists` to `extension_exists`, `Builtin` to `builtin_theme`, `Unusable` (a theme with a problem, which can be neither changed nor copied) to `theme_unusable`, `TooLarge` to `too_large`; `Db` (the database failed) and `NotSwitchable` (no endpoint switches packages yet) are internal errors. The theme API maps them its own way (below): `Invalid` to `theme_invalid`, `Unknown` to `unknown_theme`.
 
 ### The write lock
 
-Everything that writes to `extensions/` through `Extensions` (import, replace, delete, making and changing themes and certificate designs, and removing what was left behind) holds one lock for the whole folder (`extensions::write_lock`, a `WriteGuard`), so two writes run one after the other and never mix. Writes are rare, so a lock per package would only add work. The lock is not reentrant: code that holds it must not call another function that takes it.
+Everything that writes to `extensions/` through `Extensions` (import, replace, delete, making and changing themes, layouts and certificate designs, switching a package off and on, and removing what was left behind) holds one lock for the whole folder (`extensions::write_lock`, a `WriteGuard`), so two writes run one after the other and never mix. Writes are rare, so a lock per package would only add work. The lock is not reentrant: code that holds it must not call another function that takes it.
 
 Restoring a backup swaps the whole folder without this lock (`StagedRestore::apply` in `backup.rs`). It runs only in setup, under `App::backup_lock`.
 
@@ -456,6 +457,37 @@ Layouts are packages like themes and certificate designs and go the same ways: i
 - `Extensions::layout(id)` is one of them, `None` if there is no package of the kind `layout` with this id.
 - `LayoutEntry::layout()` is the checked `LayoutFile`, `None` for a layout with a problem.
 - Neither the themes nor the certificate designs hold layouts, and the editors of either change none.
+
+### Making and changing layouts
+
+Administrators make and change layouts through the store's `extensions/edit_layout.rs`, which works as the certificate design editor ([Making and changing certificate designs](#making-and-changing-certificate-designs)) and shares the theme editor's helpers (`edit.rs`). Each answers the `LayoutEntry` as listed after the change:
+
+| Store | What it does |
+| --- | --- |
+| `Extensions::create_layout(name, LayoutStart)` | a new layout: `Starter`, `CopyOf(id)` or `Given(&layout)` |
+| `Extensions::update_layout(id, &LayoutChange)` | `{name, layout}`: the name and the whole layout at once |
+| `Extensions::put_layout_file(id, path, bytes)` | puts an image into the package at `path` |
+| `Extensions::delete_layout_file(id, path)` | takes an image out that nothing names |
+
+- **A new layout** gets the name as given (as a theme's; `name` otherwise), version `1.0.0` and what it starts from. Its id comes from the name as a theme's does (`layout` if nothing is left), with `-2`, `-3`, … where it is taken or reserved, so a layout named "TV" gets `tv-2`, never a built-in view's id or alias.
+  - `LayoutStart::Starter`: `starter_layout()`, without files.
+  - `LayoutStart::CopyOf(id)`: the layout, author, description, licence and every file but the manifest of a layout of the data folder. Anything else is `ExtensionError::Unknown` (a theme's or a design's id, a built-in view's, an id nobody has); a layout with a problem is `ExtensionError::Unusable`.
+  - `LayoutStart::Given(&value)`: a manifest's `layout` given whole, such as a race view built into the UI as a template ("copy as a layout of one's own"). It is read by `LayoutFile::from_value` first, so what is refused has its field; it can name no image, as the new package has none (`missing_file`).
+- **The layout** (`LayoutChange.layout`) is a manifest's `layout` as JSON, read by `LayoutFile::from_value`, so what is refused has its field as in the manifest (`layout.variants.wide.blocks[3].x`); a layout as read (`Serialize`) can be given back as it is. It replaces every variant at once (a variant left out is gone); version, author, description and licence stay. The images it named before and names no longer are removed.
+- **Images go by their path** in the package, put first and named by the layout after, as a certificate design's files: putting replaces one at the same path; its type is told by its first bytes and must fit the extension (`type_mismatch`); a path that is no image (`.png .jpg .jpeg .webp .svg`), a font, the manifest or a text included, is `forbidden_file`, as a layout names only images; an SVG is stored as `svg::sanitize` leaves it. Deleting an image the layout still names is `missing_file` with the field that names it (`layout.variants.tall.blocks[1].image`); one not there changes nothing. An image put and never named stays until it is deleted.
+- **How a change is written** is the theme editor's way: the write lock, the package checked by every rule first, new files by way of `.incoming-<random>/`, then the files no longer named removed.
+- Making and changing a layout leaves whether it is on: a new one (a copy of one that is off too) is on, one changed stays as it was.
+
+### On and off
+
+What the service keeps of a package beside its files is in the database, in the table `extension_state` (`crates/slotpilot-store/src/extension_state.rs`): `id` (primary key), `kind`, `enabled` (0 or 1) and `data` (a JSON object, `{}` until a kind uses it; plugins will keep their approval and settings there). A layout can be switched off and on; a theme or a certificate design cannot (`Kind::is_switchable`).
+
+- **No row** means the package is as its kind starts (`Kind::on_by_default`): a layout on, a plugin off (it waits to be approved). Most packages never get a row.
+- `Extensions::set_enabled(&db, id, enabled)` writes the row of a package in the data folder, also of one with a problem, under the write lock, and answers its kind. A package of a kind that cannot be switched, or whose kind cannot be read, is `ExtensionError::NotSwitchable`; one not there `ExtensionError::Unknown`. Switching keeps the row's `data`; a row written for another kind is replaced, its `data` with it.
+- `Database::extension_states()` reads every row at once (`ExtensionStates`: `get(id)`, `of(id, kind)`, `is_enabled(id, kind)`), for a list; `Database::extension_state(id)` and `extension_enabled(id, kind)` read one. A row belongs to a package by id **and** kind: one of another kind has no effect on it.
+- **A row is removed only when its package is deleted** through the service (`Extensions::delete`), never by itself, at the start or when a listing misses the package: a folder that cannot be read for a moment, or a package taken out by hand, must not lose what was kept of it. A row without a package has no effect while there is none, and holds again once a package of its id and kind is back. Replacing a package by an import keeps its row.
+- The rows are in the database, so every backup holds them and a restore brings them back with the packages of its `extensions/` ([operations.md](operations.md#what-a-backup-holds)).
+- The table came with a migration of its own; a database of before has no rows, so every layout stays on.
 
 The handbook describes the format for clubs in `docs/user/src/reference/layout-format.md`; keep it in step with this section.
 

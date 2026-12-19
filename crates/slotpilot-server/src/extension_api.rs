@@ -94,6 +94,7 @@ fn refusal(error: ExtensionError) -> ApiError {
             .with_detail(detail),
         ExtensionError::UnknownFile => ApiError::Code(ErrorCode::NotFound),
         ExtensionError::Io(error) => internal(error),
+        error @ (ExtensionError::NotSwitchable(_) | ExtensionError::Db(_)) => internal(error),
     }
 }
 
@@ -412,7 +413,10 @@ async fn delete(
     Path(id): Path<String>,
 ) -> ApiResult<StatusCode> {
     admin(&state, &headers, move |state| {
-        state.extensions().delete(&id).map_err(refusal)?;
+        state
+            .extensions()
+            .delete(&id, &state.app.roster().db())
+            .map_err(refusal)?;
         state.app.theme_deleted(&id).map_err(internal)?;
         Ok(StatusCode::NO_CONTENT)
     })

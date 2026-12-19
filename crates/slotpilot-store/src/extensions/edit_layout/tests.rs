@@ -1,0 +1,604 @@
+use std::fs;
+use std::io::Cursor;
+
+use serde_json::json;
+use tempfile::TempDir;
+
+use super::*;
+use crate::db::Database;
+use crate::extensions::{MANIFEST_FILE, plain_files};
+
+const SVG_LOGO: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#0ea5e9"/></svg>"##;
+
+fn woff2() -> Vec<u8> {
+    let mut bytes = b"wOF2".to_vec();
+    bytes.extend_from_slice(&[0; 60]);
+    bytes
+}
+
+fn png(width: u32, height: u32) -> Vec<u8> {
+    let mut out = Vec::new();
+    image::RgbImage::new(width, height)
+        .write_to(&mut Cursor::new(&mut out), image::ImageFormat::Png)
+        .unwrap();
+    out
+}
+
+fn data_folder() -> (TempDir, Extensions) {
+    let dir = tempfile::tempdir().unwrap();
+    let extensions = Extensions::new(dir.path());
+    (dir, extensions)
+}
+
+/// The layout of the package `club-tv`: a sponsor's image wide, the club's
+/// logo tall.
+fn club_layout() -> Value {
+    json!({"variants": {
+        "wide": {"columns": 12, "rows": 12, "fit_rows": [0], "padding": [32, 40], "gap": 24,
+            "blocks": [
+                {"block": "header", "x": 0, "y": 0, "w": 12, "h": 1},
+                {"block": "lane-cards", "x": 0, "y": 1, "w": 12, "h": 10},
+                {"block": "image", "x": 9, "y": 11, "w": 3, "h": 1,
+                 "image": "images/sponsor.png", "settings": {"fit": "contain"}}
+            ]},
+        "tall": {"columns": 6, "rows": 16,
+            "blocks": [
+                {"block": "lane-cards", "x": 0, "y": 0, "w": 6, "h": 14},
+                {"block": "logo", "x": 0, "y": 14, "w": 6, "h": 2, "image": "images/club.svg"}
+            ]}
+    }})
+}
+
+/// The layout `club-tv` copied in by hand, with a licence.
+fn club_tv(extensions: &Extensions) {
+    let manifest = json!({
+        "format": "slotpilot.extension",
+        "api": 1,
+        "kind": "layout",
+        "id": "club-tv",
+        "name": "Club TV",
+        "version": "2.1.0",
+        "author": "The club",
+        "license": "CC-BY-4.0",
+        "layout": club_layout(),
+    });
+    let root = extensions.folder().join("club-tv");
+    for (path, bytes) in [
+        (MANIFEST_FILE, serde_json::to_vec_pretty(&manifest).unwrap()),
+        ("images/club.svg", SVG_LOGO.to_vec()),
+        ("images/sponsor.png", png(4, 3)),
+        ("LICENSE", b"Free.\n".to_vec()),
+    ] {
+        let path = root.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, bytes).unwrap();
+    }
+}
+
+fn layout_of(extensions: &Extensions, id: &str) -> LayoutFile {
+    let entry = extensions.layout(id).unwrap().unwrap();
+    assert_eq!(entry.problem, None, "{id}");
+    entry.layout().unwrap().clone()
+}
+
+fn manifest_of(extensions: &Extensions, id: &str) -> Manifest {
+    extensions.read(id).unwrap().manifest
+}
+
+/// The paths of the files in the package `id`.
+fn files_of(extensions: &Extensions, id: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    plain_files(&extensions.folder().join(id), "", &mut found).unwrap();
+    found.into_iter().map(|(path, _)| path).collect()
+}
+
+fn refused(result: Result<LayoutEntry, ExtensionError>) -> Invalid {
+    match result {
+        Err(ExtensionError::Invalid(invalid)) => invalid,
+        other => panic!("not refused as invalid: {other:?}"),
+    }
+}
+
+fn unknown(result: Result<LayoutEntry, ExtensionError>) {
+    assert!(
+        matches!(result, Err(ExtensionError::Unknown(_))),
+        "not unknown: {result:?}"
+    );
+}
+
+/// The layout as a change carries it.
+fn value_of(layout: &LayoutFile) -> Value {
+    serde_json::to_value(layout).unwrap()
+}
+
+fn change(name: &str, layout: Value) -> LayoutChange {
+    LayoutChange {
+        name: name.to_owned(),
+        layout,
+    }
+}
+
+#[test]
+fn a_new_layout_is_the_starter_layout_under_an_id_of_its_name() {
+    let (_dir, extensions) = data_folder();
+    let entry = extensions
+        .create_layout("Club TV", LayoutStart::Starter)
+        .unwrap();
+    assert_eq!(entry.id, "club-tv");
+    assert_eq!(entry.name, "Club TV");
+    assert_eq!(entry.version.as_deref(), Some("1.0.0"));
+    assert_eq!(entry.problem, None);
+    assert_eq!(entry.layout(), Some(&starter_layout()));
+    assert_eq!(files_of(&extensions, "club-tv"), [MANIFEST_FILE]);
+    let manifest = manifest_of(&extensions, "club-tv");
+    assert_eq!(manifest.kind, Kind::Layout);
+    assert_eq!((manifest.author, manifest.license), (None, None));
+    assert_eq!(extensions.layouts().unwrap(), [entry]);
+    // A second of the same name gets an id of its own.
+    let again = extensions
+        .create_layout("Club TV", LayoutStart::Starter)
+        .unwrap();
+    assert_eq!(again.id, "club-tv-2");
+    // Nothing of the work is left behind.
+    let hidden: Vec<_> = fs::read_dir(extensions.folder())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| name.starts_with('.'))
+        .collect();
+    assert!(hidden.is_empty(), "{hidden:?}");
+}
+
+#[test]
+fn a_new_layout_never_gets_the_id_of_a_race_view_built_in() {
+    let (_dir, extensions) = data_folder();
+    for (name, id) in [
+        ("TV", "tv-2"),
+        ("Tower", "tower-2"),
+        ("SlotPilot TV", "tv-3"),
+        ("New", "new-2"),
+        ("!!!", "layout"),
+    ] {
+        let entry = extensions
+            .create_layout(name, LayoutStart::Starter)
+            .unwrap();
+        assert_eq!(entry.id, id, "{name}");
+        assert_eq!(entry.problem, None, "{name}");
+    }
+}
+
+#[test]
+fn a_name_must_be_given() {
+    let (_dir, extensions) = data_folder();
+    for name in ["", "   ", "Tab\there", &"x".repeat(61)] {
+        let invalid = refused(extensions.create_layout(name, LayoutStart::Starter));
+        assert_eq!(invalid.reason, Reason::BadValue, "{name:?}");
+        assert_eq!(invalid.field.as_deref(), Some("name"));
+    }
+    assert!(extensions.list().unwrap().is_empty());
+}
+
+#[test]
+fn a_copy_has_the_layout_and_its_files() {
+    let (_dir, extensions) = data_folder();
+    club_tv(&extensions);
+    let entry = extensions
+        .create_layout("Club copy", LayoutStart::CopyOf("club-tv"))
+        .unwrap();
+    assert_eq!(entry.id, "club-copy");
+    assert_eq!(entry.name, "Club copy");
+    assert_eq!(entry.version.as_deref(), Some("1.0.0"));
+    assert_eq!(entry.problem, None);
+    assert_eq!(
+        layout_of(&extensions, "club-copy"),
+        layout_of(&extensions, "club-tv")
+    );
+    let manifest = manifest_of(&extensions, "club-copy");
+    assert_eq!(manifest.author.as_deref(), Some("The club"));
+    assert_eq!(manifest.license.as_deref(), Some("CC-BY-4.0"));
+    assert_eq!(
+        files_of(&extensions, "club-copy"),
+        files_of(&extensions, "club-tv")
+    );
+    for path in ["images/sponsor.png", "images/club.svg", "LICENSE"] {
+        assert_eq!(
+            fs::read(extensions.folder().join("club-copy").join(path)).unwrap(),
+            fs::read(extensions.folder().join("club-tv").join(path)).unwrap(),
+            "{path}"
+        );
+    }
+    // The copy is a layout of its own: changing it leaves the original.
+    let mut layout = club_layout();
+    layout["variants"]["wide"]["gap"] = json!(8);
+    extensions
+        .update_layout("club-copy", &change("Club copy", layout))
+        .unwrap();
+    assert_eq!(layout_of(&extensions, "club-copy").variants.wide.gap, 8);
+    assert_eq!(layout_of(&extensions, "club-tv").variants.wide.gap, 24);
+}
+
+#[test]
+fn only_layouts_of_the_data_folder_are_copied() {
+    let (_dir, extensions) = data_folder();
+    let theme = extensions.create_theme("Club", None).unwrap().id;
+    let design = extensions
+        .create_certificate_design("Frame", None)
+        .unwrap()
+        .id;
+    for copy_of in [
+        theme.as_str(),
+        design.as_str(),
+        "tv",
+        "slotpilot-tv",
+        "nothing",
+        "../club",
+    ] {
+        unknown(extensions.create_layout("Copy", LayoutStart::CopyOf(copy_of)));
+    }
+    // One with a problem cannot be copied.
+    club_tv(&extensions);
+    fs::remove_file(extensions.folder().join("club-tv/images/sponsor.png")).unwrap();
+    assert!(matches!(
+        extensions.create_layout("Copy", LayoutStart::CopyOf("club-tv")),
+        Err(ExtensionError::Unusable(invalid)) if invalid.reason == Reason::MissingFile
+    ));
+    // Nothing was made.
+    assert_eq!(extensions.list().unwrap().len(), 3);
+}
+
+#[test]
+fn a_layout_given_is_taken_as_it_is() {
+    let (_dir, extensions) = data_folder();
+    let given = json!({"variants": {"wide": {"columns": 1, "rows": 3, "fit_rows": [0, 2],
+    "padding": [32, 40], "gap": 24, "blocks": [
+        {"block": "header", "x": 0, "y": 0, "w": 1, "h": 1},
+        {"block": "lane-cards", "x": 0, "y": 1, "w": 1, "h": 1},
+        {"block": "footer", "x": 0, "y": 2, "w": 1, "h": 1}
+    ]}}});
+    let entry = extensions
+        .create_layout("My TV", LayoutStart::Given(&given))
+        .unwrap();
+    assert_eq!(entry.id, "my-tv");
+    assert_eq!(entry.problem, None);
+    assert_eq!(
+        entry.layout(),
+        Some(&LayoutFile::from_value(&given).unwrap())
+    );
+    assert_eq!(files_of(&extensions, "my-tv"), [MANIFEST_FILE]);
+}
+
+#[test]
+fn a_layout_given_against_the_rules_is_refused_with_its_field() {
+    let (_dir, extensions) = data_folder();
+    let past_the_edge = json!({"variants": {"wide": {"columns": 2, "rows": 2, "blocks": [
+        {"block": "clock", "x": 1, "y": 0, "w": 2, "h": 1}
+    ]}}});
+    let invalid = refused(extensions.create_layout("X", LayoutStart::Given(&past_the_edge)));
+    assert_eq!(invalid.reason, Reason::BadValue);
+    assert_eq!(
+        invalid.field.as_deref(),
+        Some("layout.variants.wide.blocks[0].x")
+    );
+    // An image the new package does not have.
+    let with_image = json!({"variants": {"wide": {"columns": 2, "rows": 2, "blocks": [
+        {"block": "logo", "x": 0, "y": 0, "w": 1, "h": 1, "image": "images/club.svg"}
+    ]}}});
+    let invalid = refused(extensions.create_layout("X", LayoutStart::Given(&with_image)));
+    assert_eq!(invalid.reason, Reason::MissingFile);
+    assert_eq!(invalid.file.as_deref(), Some("images/club.svg"));
+    assert!(extensions.list().unwrap().is_empty());
+}
+
+#[test]
+fn the_layout_is_changed_whole() {
+    let (_dir, extensions) = data_folder();
+    let id = extensions
+        .create_layout("Club", LayoutStart::Starter)
+        .unwrap()
+        .id;
+    let layout = json!({"variants": {"wide": {"columns": 4, "rows": 2, "fit_columns": [3],
+    "blocks": [
+        {"block": "clock", "x": 0, "y": 0, "w": 3, "h": 2, "settings": {"big": true}},
+        {"block": "3d-board.wind", "x": 3, "y": 0, "w": 1, "h": 2}
+    ]}}});
+    let entry = extensions
+        .update_layout(&id, &change("Club clock", layout.clone()))
+        .unwrap();
+    assert_eq!(entry.name, "Club clock");
+    assert_eq!(entry.problem, None);
+    assert_eq!(
+        entry.layout(),
+        Some(&LayoutFile::from_value(&layout).unwrap())
+    );
+    // The version stays; tall and phone are gone with the change.
+    assert_eq!(entry.version.as_deref(), Some("1.0.0"));
+    let read = layout_of(&extensions, &id);
+    assert!(read.variants.tall.is_none() && read.variants.phone.is_none());
+    // What the layout reads as can be given back as it is.
+    extensions
+        .update_layout(&id, &change("Club clock", value_of(&read)))
+        .unwrap();
+    assert_eq!(layout_of(&extensions, &id), read);
+}
+
+#[test]
+fn a_layout_against_the_rules_is_refused_with_its_field() {
+    let (_dir, extensions) = data_folder();
+    club_tv(&extensions);
+    let before = manifest_of(&extensions, "club-tv");
+    let with = |change: &dyn Fn(&mut Value)| {
+        let mut layout = club_layout();
+        change(&mut layout);
+        layout
+    };
+    for (layout, reason, field) in [
+        (
+            with(&|l| l["variants"]["wide"]["columns"] = json!(25)),
+            Reason::BadValue,
+            "layout.variants.wide.columns",
+        ),
+        (
+            with(&|l| l["variants"]["tall"]["blocks"][0]["block"] = json!("Clock")),
+            Reason::BadValue,
+            "layout.variants.tall.blocks[0].block",
+        ),
+        (
+            with(&|l| l["variants"]["wide"]["lamp"] = json!(1)),
+            Reason::UnknownValue,
+            "layout.variants.wide.lamp",
+        ),
+        (
+            with(&|l| {
+                l["variants"]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("wide")
+                    .map(drop)
+                    .unwrap()
+            }),
+            Reason::BadValue,
+            "layout.variants.wide",
+        ),
+        (
+            with(&|l| l["variants"]["wide"]["blocks"][2]["image"] = json!("images/never.png")),
+            Reason::MissingFile,
+            "layout.variants.wide.blocks[2].image",
+        ),
+        (
+            with(&|l| l["variants"]["wide"]["blocks"][2]["image"] = json!("fonts/a.woff2")),
+            Reason::WrongFileKind,
+            "layout.variants.wide.blocks[2].image",
+        ),
+    ] {
+        let invalid = refused(extensions.update_layout("club-tv", &change("Club TV", layout)));
+        assert_eq!(
+            (invalid.reason, invalid.field.as_deref()),
+            (reason, Some(field)),
+            "{field}"
+        );
+    }
+    let invalid = refused(extensions.update_layout("club-tv", &change(" ", club_layout())));
+    assert_eq!(invalid.field.as_deref(), Some("name"));
+    // Nothing refused changed anything.
+    assert_eq!(manifest_of(&extensions, "club-tv"), before);
+}
+
+#[test]
+fn only_layouts_of_the_data_folder_are_changed() {
+    let (_dir, extensions) = data_folder();
+    let theme = extensions.create_theme("Club", None).unwrap().id;
+    for id in [theme.as_str(), "tv", "slotpilot-tv", "nothing", "../club"] {
+        unknown(extensions.update_layout(id, &change("X", club_layout())));
+        unknown(extensions.put_layout_file(id, "images/a.png", &png(2, 2)));
+        unknown(extensions.delete_layout_file(id, "images/a.png"));
+    }
+    club_tv(&extensions);
+    fs::remove_file(extensions.folder().join("club-tv/images/club.svg")).unwrap();
+    assert!(matches!(
+        extensions.update_layout("club-tv", &change("X", club_layout())),
+        Err(ExtensionError::Unusable(_))
+    ));
+}
+
+#[test]
+fn images_no_longer_named_are_removed() {
+    let (_dir, extensions) = data_folder();
+    club_tv(&extensions);
+    let mut layout = club_layout();
+    layout["variants"]["wide"]["blocks"]
+        .as_array_mut()
+        .unwrap()
+        .remove(2);
+    extensions
+        .update_layout("club-tv", &change("Club TV", layout))
+        .unwrap();
+    assert_eq!(
+        files_of(&extensions, "club-tv"),
+        ["LICENSE", "extension.json", "images/club.svg"]
+    );
+    // An image put and never named stays until it is deleted.
+    extensions
+        .put_layout_file("club-tv", "images/spare.png", &png(2, 2))
+        .unwrap();
+    extensions
+        .update_layout("club-tv", &change("Club TV", value_of(&starter_layout())))
+        .unwrap();
+    assert_eq!(
+        files_of(&extensions, "club-tv"),
+        ["LICENSE", "extension.json", "images/spare.png"]
+    );
+}
+
+#[test]
+fn images_are_put_by_their_path_and_named_after() {
+    let (_dir, extensions) = data_folder();
+    let id = extensions
+        .create_layout("Club", LayoutStart::Starter)
+        .unwrap()
+        .id;
+    let entry = extensions
+        .put_layout_file(&id, "images/sponsor.png", &png(8, 6))
+        .unwrap();
+    assert_eq!(entry.problem, None);
+    // Not named yet: the layout is as it was.
+    assert_eq!(entry.layout(), Some(&starter_layout()));
+    assert!(
+        entry
+            .checked
+            .unwrap()
+            .files
+            .contains_key("images/sponsor.png")
+    );
+    let script = br#"<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><rect width="1" height="1"/></svg>"#;
+    extensions
+        .put_layout_file(&id, "images/logo.svg", script)
+        .unwrap();
+    let stored = fs::read(extensions.folder().join(&id).join("images/logo.svg")).unwrap();
+    assert!(!String::from_utf8_lossy(&stored).contains("script"));
+    // Then the layout names them.
+    let layout = json!({"variants": {"wide": {"columns": 2, "rows": 1, "blocks": [
+        {"block": "logo", "x": 0, "y": 0, "w": 1, "h": 1, "image": "images/logo.svg"},
+        {"block": "image", "x": 1, "y": 0, "w": 1, "h": 1, "image": "images/sponsor.png"}
+    ]}}});
+    let entry = extensions
+        .update_layout(&id, &change("Club", layout))
+        .unwrap();
+    let hash = entry.checked.unwrap().files["images/sponsor.png"]
+        .hash
+        .clone();
+    // An image named is replaced in place; its hash changes.
+    let entry = extensions
+        .put_layout_file(&id, "images/sponsor.png", &png(9, 6))
+        .unwrap();
+    assert_ne!(
+        entry.checked.unwrap().files["images/sponsor.png"].hash,
+        hash
+    );
+    assert_eq!(
+        extensions
+            .package_file(&id, "images/sponsor.png")
+            .unwrap()
+            .bytes,
+        png(9, 6)
+    );
+}
+
+#[test]
+fn a_file_of_the_wrong_content_or_path_is_refused() {
+    let (_dir, extensions) = data_folder();
+    club_tv(&extensions);
+    let before = files_of(&extensions, "club-tv");
+    for (path, bytes, reason) in [
+        ("images/a.png", woff2(), Reason::TypeMismatch),
+        ("images/a.svg", png(2, 2), Reason::TypeMismatch),
+        ("images/a.png", b"just text".to_vec(), Reason::TypeMismatch),
+        ("../a.png", png(2, 2), Reason::UnsafePath),
+        ("images/.a.png", png(2, 2), Reason::BadPath),
+        ("images/a.gif", png(2, 2), Reason::ForbiddenFile),
+        // A layout names images only.
+        ("fonts/a.woff2", woff2(), Reason::ForbiddenFile),
+        ("LICENSE", b"Mine.\n".to_vec(), Reason::ForbiddenFile),
+        (MANIFEST_FILE, b"{}".to_vec(), Reason::ForbiddenFile),
+    ] {
+        let invalid = refused(extensions.put_layout_file("club-tv", path, &bytes));
+        assert_eq!(invalid.reason, reason, "{path}");
+        assert_eq!(invalid.file.as_deref(), Some(path), "{path}");
+    }
+    let invalid = refused(extensions.put_layout_file("club-tv", "images/Club.svg", SVG_LOGO));
+    assert_eq!(invalid.reason, Reason::DuplicatePath);
+    assert_eq!(files_of(&extensions, "club-tv"), before);
+}
+
+#[test]
+fn an_image_is_deleted_only_when_nothing_names_it() {
+    let (_dir, extensions) = data_folder();
+    club_tv(&extensions);
+    for (path, field) in [
+        ("images/sponsor.png", "layout.variants.wide.blocks[2].image"),
+        ("images/club.svg", "layout.variants.tall.blocks[1].image"),
+    ] {
+        let invalid = refused(extensions.delete_layout_file("club-tv", path));
+        assert_eq!(
+            (
+                invalid.reason,
+                invalid.field.as_deref(),
+                invalid.file.as_deref()
+            ),
+            (Reason::MissingFile, Some(field), Some(path))
+        );
+    }
+    // One nothing names goes, and its folder if it is left empty.
+    extensions
+        .put_layout_file("club-tv", "extra/spare.png", &png(2, 2))
+        .unwrap();
+    let entry = extensions
+        .delete_layout_file("club-tv", "extra/spare.png")
+        .unwrap();
+    assert_eq!(entry.problem, None);
+    assert!(!extensions.folder().join("club-tv/extra").exists());
+    // One that is not there changes nothing.
+    let before = files_of(&extensions, "club-tv");
+    extensions
+        .delete_layout_file("club-tv", "images/never.png")
+        .unwrap();
+    assert_eq!(files_of(&extensions, "club-tv"), before);
+    for (path, reason) in [
+        (MANIFEST_FILE, Reason::ForbiddenFile),
+        ("LICENSE", Reason::ForbiddenFile),
+        ("../club-tv/extension.json", Reason::UnsafePath),
+    ] {
+        assert_eq!(
+            refused(extensions.delete_layout_file("club-tv", path)).reason,
+            reason,
+            "{path}"
+        );
+    }
+    assert_eq!(files_of(&extensions, "club-tv"), before);
+}
+
+#[test]
+fn making_and_changing_a_layout_leaves_whether_it_is_on() {
+    let (_dir, extensions) = data_folder();
+    let db = Database::open_in_memory().unwrap();
+    club_tv(&extensions);
+    // A new layout, also a copy of one switched off, is on.
+    extensions.set_enabled(&db, "club-tv", false).unwrap();
+    let copy = extensions
+        .create_layout("Copy", LayoutStart::CopyOf("club-tv"))
+        .unwrap();
+    assert!(db.extension_enabled(&copy.id, Kind::Layout).unwrap());
+    // A layout changed stays off.
+    extensions
+        .update_layout("club-tv", &change("Club TV 2", club_layout()))
+        .unwrap();
+    extensions
+        .put_layout_file("club-tv", "images/spare.png", &png(2, 2))
+        .unwrap();
+    assert!(!db.extension_enabled("club-tv", Kind::Layout).unwrap());
+}
+
+#[test]
+fn an_export_has_the_changes_and_imports_as_it_was() {
+    let (_dir, extensions) = data_folder();
+    let db = Database::open_in_memory().unwrap();
+    let id = extensions
+        .create_layout("Club", LayoutStart::Starter)
+        .unwrap()
+        .id;
+    extensions
+        .put_layout_file(&id, "images/logo.svg", SVG_LOGO)
+        .unwrap();
+    let layout = json!({"variants": {"wide": {"columns": 1, "rows": 1, "blocks": [
+        {"block": "logo", "x": 0, "y": 0, "w": 1, "h": 1, "image": "images/logo.svg"}
+    ]}}});
+    extensions
+        .update_layout(&id, &change("Club", layout.clone()))
+        .unwrap();
+    let exported = extensions.export(&id).unwrap();
+    extensions.delete(&id, &db).unwrap();
+    let package = extensions.import(&exported, false).unwrap();
+    assert_eq!(package.problem, None);
+    assert_eq!(
+        layout_of(&extensions, &id),
+        LayoutFile::from_value(&layout).unwrap()
+    );
+}

@@ -174,6 +174,7 @@ const MIGRATIONS: &[Migration] = &[
     Migration::sql(SERIES),
     Migration::sql(EVENINGS),
     Migration::sql(SIGNUPS),
+    Migration::sql(EXTENSION_STATE),
 ];
 
 /// Which device each device of a track profile connected to last.
@@ -307,6 +308,18 @@ CREATE TABLE signups (
 ) STRICT;
 CREATE INDEX signups_state ON signups (state);
 ALTER TABLE drivers ADD COLUMN preferred_car_id INTEGER REFERENCES cars (id) ON DELETE SET NULL;
+";
+
+/// What the service keeps of an extension package beside its files: on or
+/// off, and what else its kind needs (`data`, JSON). A package without a
+/// row is as its kind starts.
+const EXTENSION_STATE: &str = "
+CREATE TABLE extension_state (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL,
+    enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),
+    data TEXT NOT NULL DEFAULT '{}'
+) STRICT;
 ";
 
 /// Splits the names that were one text.
@@ -671,6 +684,34 @@ mod tests {
             .unwrap();
         let series = db.series(crate::SeriesId(series.id)).unwrap().unwrap();
         assert_eq!(db.table_of(&series).unwrap().rows[0].total, 25);
+    }
+
+    #[test]
+    fn a_database_of_before_the_state_of_extensions_keeps_its_data() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join(FILE_NAME);
+        let before = MIGRATIONS.len() - 1;
+        {
+            let conn = Connection::open(&path).unwrap();
+            for migration in &MIGRATIONS[..before] {
+                conn.execute_batch(migration.sql).unwrap();
+            }
+            conn.pragma_update(None, "user_version", before as i64)
+                .unwrap();
+            conn.execute(
+                "INSERT INTO view_presets (slug, name, settings) VALUES ('tv', 'TV', '{}')",
+                [],
+            )
+            .unwrap();
+        }
+        let db = Database::open(&path).unwrap();
+        assert_eq!(db.schema_version().unwrap(), MIGRATIONS.len() as i64);
+        assert_eq!(db.presets().unwrap()[0].name, "TV");
+        assert!(db.extension_states().unwrap().is_empty());
+        assert!(
+            db.extension_enabled("club-tv", crate::ExtensionKind::Layout)
+                .unwrap()
+        );
     }
 
     #[test]
