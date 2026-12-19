@@ -72,7 +72,7 @@ These are the same rules as for a theme ([Theme format](theme-format.md#the-fold
 | `layouts` | the layouts of the package, each with its `id` (given once in the package) and `name` beside its `variants` (below) |
 | `themes`, `certificates`, `plugins` | other parts of the package, if any |
 
-A layout is known as `<package id>/<layout id>`, the one above as `club-tv/tv`: so it is named in links (`/view/club-tv/tv`), presets and the API. A layout made with the editor is a package of its own with that one layout, its id `layout` (`club-tv/layout`).
+A layout is known as `<package id>/<layout id>`, the one above as `club-tv/tv`: so it is named in links (`/view/club-tv/tv`), presets and the API. A layout made with the editor goes into a package made here, its id made from its name (`club-tv/club-tv`).
 
 Nothing else may stand in the manifest, in a layout, in a variant or in a block.
 

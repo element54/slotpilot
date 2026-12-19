@@ -492,6 +492,20 @@ const en: Record<keyof typeof de, Message> = {
   'installed.withdraw': 'Withdraw approval',
   'installed.approved_notice': 'The plugins of “{name}” are approved.',
   'installed.withdrawn_notice': 'The plugins of “{name}” no longer run.',
+  'installed.remove': 'Remove',
+  'installed.remove_of': 'Remove “{name}”',
+  'installed.remove_question': 'Remove “{name}” from the package “{package}”?',
+  'installed.remove_files': 'Its files go with it.',
+  'installed.remove_last': '“{name}” is the last part of “{package}”. Delete the package?',
+  'installed.removed': '“{name}” removed from “{package}”.',
+  'package_choice.title': 'Package',
+  'package_choice.question': 'Where does “{name}” go?',
+  'package_choice.new': 'Into a new package',
+  'package_choice.name': 'Name of the package',
+  'package_choice.existing': 'Into a package made here',
+  'package_choice.package': 'Package',
+  'package_choice.none': 'There is no package made here yet; uploaded packages cannot be changed.',
+  'package_choice.confirm': 'Continue',
   'installed.delete_parts': 'It removes {parts}.',
   'installed.delete_folder': 'It removes the whole folder.',
   'installed.delete_used.display':
@@ -3322,6 +3336,8 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.unknown_extension': 'This package does not exist (any more).',
   'api_error.extension_not_switchable':
     'Only layouts and plugins can be switched off and on, not themes or certificate designs; only a package with plugins has plugins to approve.',
+  'api_error.extension_last_part':
+    'An extension package cannot be left empty: delete the whole package to remove its last part.',
   'api_error.extension_read_only':
     'This part belongs to an uploaded package and cannot be changed. Copy it to change it.',
   'api_error.builtin_theme':

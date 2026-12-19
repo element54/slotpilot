@@ -6,6 +6,7 @@ import { MAX_BLOCKS, starterLayout, type LayoutFile, type Variant } from './bloc
 import { readLayout } from './blockLayouts/validate';
 import type { BuiltinLayout } from './blockLayouts/builtin';
 import { translate, type Language, type MessageKey, type Params } from './i18n';
+import { withPaths } from './packageFiles';
 import type { BlockEntry } from './views/blockEntries';
 import {
   EDIT_MIN_WIDTH,
@@ -87,6 +88,7 @@ function clubTv(): LayoutDetail {
       'images/sponsor.png': fileAddress('images/sponsor.png'),
       'images/club.svg': fileAddress('images/club.svg'),
     },
+    other_files: [],
   };
 }
 
@@ -683,10 +685,50 @@ describe('saving', () => {
       'put club-tv-2 images/image.png',
       'update club-tv-2 Club',
     ]);
-    expect(created).toHaveBeenCalledWith('club-tv-2');
+    expect(created).toHaveBeenCalledWith('club-tv-2', expect.objectContaining({ name: 'Club' }));
     expect(saved.id).toBe('club-tv-2');
     const change = api.updateLayout.mock.calls[0][1];
     expect(change.layout.variants.wide.blocks[2].image).toBe('images/image.png');
+  });
+
+  it('copies into a package made here, moving its images where the package has some', async () => {
+    const { api, calls } = fakeApi('club/club');
+    const source = clubTv();
+    const moved = withPaths(
+      source,
+      new Map([
+        ['images/sponsor.png', 'images/sponsor-2.png'],
+        ['images/club.svg', 'images/club-2.svg'],
+      ]),
+    );
+    api.createLayout.mockImplementationOnce(async (layout: NewLayout) => {
+      calls.push(`create ${layout.name} in ${layout.package?.id}`);
+      return {
+        ...moved,
+        id: 'club/club',
+        files: { 'images/sponsor-2.png': '/s2', 'images/club-2.svg': '/c2' },
+        other_files: ['images/club.svg', 'images/image.png', 'images/sponsor.png'],
+      };
+    });
+    const created = vi.fn();
+    const target = {
+      editing: null,
+      copyOf: 'club-tv',
+      copied: readLayout(source.layout)!,
+      package: { id: 'club' },
+    };
+    const draft = setBlockImage(draftFrom(source, 'Club'), 'wide', 2, png(), objectUrls());
+    await saveLayout(api, target, draft, created);
+    expect(calls).toEqual([
+      'create Club in club',
+      'put club/club images/image-2.png',
+      'update club/club Club',
+    ]);
+    const sent = api.updateLayout.mock.calls[0][1].layout;
+    expect(namedPaths(sent)).toEqual(['images/image-2.png', 'images/club-2.svg']);
+    const made: LayoutDraft = created.mock.calls[0][1];
+    expect(made.others).toEqual(['images/club.svg', 'images/image.png', 'images/sponsor.png']);
+    expect(Object.keys(made.added)).toEqual(['images/image-2.png']);
   });
 
   it('creates a new one, then sends its layout', async () => {

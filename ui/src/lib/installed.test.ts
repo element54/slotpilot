@@ -5,10 +5,12 @@ import {
   contentsText,
   deleteDetail,
   installedRows,
+  mayRemoveParts,
   packageActions,
   packagePlugins,
   packageStatus,
   partTab,
+  removePartQuestion,
 } from './installed';
 
 const tIn = (language: Language) => (key: MessageKey, params?: Params) =>
@@ -159,5 +161,45 @@ describe('the question before a package is deleted', () => {
       'It removes 2 themes (Day, Night), 1 certificate design (Frame). ' +
         'The display and the interface use the theme “Day” and show the standard look afterwards.',
     );
+  });
+});
+
+describe('removing a part of a package made here', () => {
+  const none = { themes: { display: null, interface: null }, certificate: null };
+
+  it('is offered for packages made here without a problem only', () => {
+    const own = extension('club', [['theme', 'Day']], { own: true });
+    expect(mayRemoveParts({ extension: own, builtin: false })).toBe(true);
+    expect(mayRemoveParts({ extension: { ...own, own: false }, builtin: false })).toBe(false);
+    const problem = { code: 'missing_file', detail: 'x' } as Extension['problem'];
+    expect(mayRemoveParts({ extension: { ...own, problem }, builtin: false })).toBe(false);
+    expect(mayRemoveParts({ extension: own, builtin: true })).toBe(false);
+  });
+
+  it('asks about the part, its files and what in use goes with it', () => {
+    const club = extension('club', [
+      ['theme', 'Day'],
+      ['layout', 'TV'],
+    ]);
+    const [day] = club.parts;
+    const question = removePartQuestion(t, club, day, {
+      ...none,
+      themes: { display: day.id, interface: null },
+    });
+    expect(question.text).toBe('Remove “Day” from the package “club”?');
+    expect(question.detail).toBe(
+      'Its files go with it. The display uses the theme “Day” and shows the standard look afterwards.',
+    );
+    expect(question.confirm).toBe('Remove');
+    expect(question.deletePackage).toBe(false);
+  });
+
+  it('asks whether the whole package goes with its last part', () => {
+    const club = extension('club', [['layout', 'TV']]);
+    const question = removePartQuestion(tIn('de'), club, club.parts[0], none);
+    expect(question.text).toBe('„TV“ ist der letzte Teil von „club“. Paket löschen?');
+    expect(question.detail).toBe(deleteDetail(tIn('de'), club, none));
+    expect(question.deletePackage).toBe(true);
+    expect(question.danger).toBe(true);
   });
 });

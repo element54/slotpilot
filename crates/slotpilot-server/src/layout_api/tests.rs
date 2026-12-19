@@ -174,7 +174,7 @@ impl Fixture {
         .await
     }
 
-    /// The layout `club-tv/layout` of one's own, made by the editor as a
+    /// The layout `club-tv/club-tv` of one's own, made by the editor as a
     /// copy of one copied in by hand (which then goes): with the example's
     /// variants and images.
     async fn own_club_tv(&self) -> Value {
@@ -182,7 +182,7 @@ impl Fixture {
         let made = self
             .created(json!({"name": "Club TV", "copy_of": "source/layout"}))
             .await;
-        assert_eq!(made["id"], "club-tv/layout");
+        assert_eq!(made["id"], "club-tv/club-tv");
         let reply = self
             .call(
                 Method::DELETE,
@@ -511,7 +511,7 @@ async fn only_administrators_on_the_same_site_make_and_change_layouts() {
 async fn a_new_layout_is_the_starter_a_copy_or_the_layout_given() {
     let f = fixture();
     let made = f.created(json!({"name": "TV"})).await;
-    assert_eq!(made["id"], "tv-2/layout");
+    assert_eq!(made["id"], "tv-2/tv");
     assert_eq!(made["name"], "TV");
     assert_eq!(made["version"], "1.0.0");
     assert_eq!(made["enabled"], true);
@@ -532,7 +532,7 @@ async fn a_new_layout_is_the_starter_a_copy_or_the_layout_given() {
     let copy = f
         .created(json!({"name": "Club TV", "copy_of": "club-tv/layout"}))
         .await;
-    assert_eq!(copy["id"], "club-tv-2/layout");
+    assert_eq!(copy["id"], "club-tv-2/club-tv");
     assert_eq!(copy["enabled"], true);
     assert_eq!(copy["own"], true);
     let original = f.public("/api/layouts/club-tv/layout").await.json();
@@ -551,7 +551,7 @@ async fn a_new_layout_is_the_starter_a_copy_or_the_layout_given() {
         {"block": "standings", "x": 1, "y": 0, "w": 1, "h": 1},
     ]}}});
     let made = f.created(json!({"name": "Two", "layout": given})).await;
-    assert_eq!(made["id"], "two/layout");
+    assert_eq!(made["id"], "two/two");
     assert_eq!(made["layout"]["variants"]["wide"]["columns"], 2);
     assert_eq!(made["layout"]["variants"]["wide"]["padding"], json!([0, 0]));
     assert!(made["layout"]["variants"].get("tall").is_none());
@@ -566,12 +566,7 @@ async fn a_new_layout_is_the_starter_a_copy_or_the_layout_given() {
         .collect();
     assert_eq!(
         ids,
-        [
-            "club-tv-2/layout",
-            "club-tv/layout",
-            "tv-2/layout",
-            "two/layout"
-        ]
+        ["club-tv-2/club-tv", "club-tv/layout", "tv-2/tv", "two/two"]
     );
 }
 
@@ -621,12 +616,12 @@ async fn a_layout_is_changed_whole_and_refused_with_its_field() {
     let f = fixture();
     f.own_club_tv().await;
     assert_eq!(
-        f.switch("club-tv/layout", Login::Cookie(&f.admin), false)
+        f.switch("club-tv/club-tv", Login::Cookie(&f.admin), false)
             .await
             .status,
         StatusCode::OK
     );
-    let mut read = f.public("/api/layouts/club-tv/layout").await.json();
+    let mut read = f.public("/api/layouts/club-tv/club-tv").await.json();
     // What was read, sent back changed.
     read["name"] = json!("Club big screen");
     read["layout"]["variants"]
@@ -634,8 +629,8 @@ async fn a_layout_is_changed_whole_and_refused_with_its_field() {
         .unwrap()
         .remove("tall");
     read["layout"]["variants"]["wide"]["gap"] = json!(12);
-    let changed = detail(&f.update("club-tv/layout", read.clone()).await);
-    assert_eq!(changed["id"], "club-tv/layout");
+    let changed = detail(&f.update("club-tv/club-tv", read.clone()).await);
+    assert_eq!(changed["id"], "club-tv/club-tv");
     assert_eq!(changed["name"], "Club big screen");
     assert_eq!(changed["enabled"], false, "stays off");
     assert_eq!(changed["layout"]["variants"]["wide"]["gap"], 12);
@@ -651,26 +646,26 @@ async fn a_layout_is_changed_whole_and_refused_with_its_field() {
     );
     assert!(!f.has_file("club-tv", "images/club.svg"));
     assert_eq!(
-        f.public("/api/layouts/club-tv/layout").await.json(),
+        f.public("/api/layouts/club-tv/club-tv").await.json(),
         changed
     );
 
     let mut bad = changed.clone();
     bad["layout"]["variants"]["wide"]["blocks"][1]["x"] = json!(12);
-    let reply = f.update("club-tv/layout", bad).await;
+    let reply = f.update("club-tv/club-tv", bad).await;
     assert_problem(&reply, ErrorCode::LayoutInvalid);
     assert_eq!(reply.json()["field"], "layout.variants.wide.blocks[1].x");
     assert!(reply.json()["reason"].is_string());
     let reply = f
         .update(
-            "club-tv/layout",
+            "club-tv/club-tv",
             json!({"name": "", "layout": changed["layout"]}),
         )
         .await;
     assert_problem(&reply, ErrorCode::LayoutInvalid);
     assert_eq!(reply.json()["field"], "name");
     let reply = f
-        .update("club-tv/layout", json!({"name": "No layout"}))
+        .update("club-tv/club-tv", json!({"name": "No layout"}))
         .await;
     assert_problem(&reply, ErrorCode::BadRequest);
     let reply = f
@@ -681,7 +676,7 @@ async fn a_layout_is_changed_whole_and_refused_with_its_field() {
         .await;
     assert_problem(&reply, ErrorCode::UnknownLayout);
     assert_eq!(
-        f.public("/api/layouts/club-tv/layout").await.json(),
+        f.public("/api/layouts/club-tv/club-tv").await.json(),
         changed
     );
 }
@@ -690,7 +685,7 @@ async fn a_layout_is_changed_whole_and_refused_with_its_field() {
 async fn images_are_put_and_taken_out_by_their_path() {
     let f = fixture();
     f.own_club_tv().await;
-    let path = "/api/layouts/club-tv/layout/files/images/extra.svg";
+    let path = "/api/layouts/club-tv/club-tv/files/images/extra.svg";
     let admin = Login::Cookie(&f.admin);
     let put = detail(&f.put_file(path, admin, SVG.to_vec()).await);
     assert!(f.has_file("club-tv", "images/extra.svg"));
@@ -699,7 +694,7 @@ async fn images_are_put_and_taken_out_by_their_path() {
 
     let mut named = put.clone();
     named["layout"]["variants"]["wide"]["blocks"][2]["image"] = json!("images/extra.svg");
-    let named = detail(&f.update("club-tv/layout", named).await);
+    let named = detail(&f.update("club-tv/club-tv", named).await);
     assert!(named["files"]["images/extra.svg"].is_string());
     assert!(!f.has_file("club-tv", "images/sponsor.svg"));
 
@@ -714,7 +709,7 @@ async fn images_are_put_and_taken_out_by_their_path() {
     // No image, or content that does not fit.
     let reply = f
         .put_file(
-            "/api/layouts/club-tv/layout/files/fonts/a.woff2",
+            "/api/layouts/club-tv/club-tv/files/fonts/a.woff2",
             admin,
             b"wOF2".to_vec(),
         )
@@ -723,7 +718,7 @@ async fn images_are_put_and_taken_out_by_their_path() {
     assert_eq!(reply.json()["reason"], "forbidden_file");
     let reply = f
         .put_file(
-            "/api/layouts/club-tv/layout/files/images/a.png",
+            "/api/layouts/club-tv/club-tv/files/images/a.png",
             admin,
             SVG.to_vec(),
         )
@@ -742,7 +737,7 @@ async fn images_are_put_and_taken_out_by_their_path() {
     let large = vec![b' '; usize::try_from(MAX_IMAGE_BYTES).unwrap() + 1];
     let reply = f
         .put_file(
-            "/api/layouts/club-tv/layout/files/images/a.svg",
+            "/api/layouts/club-tv/club-tv/files/images/a.svg",
             admin,
             large,
         )
@@ -755,7 +750,7 @@ async fn images_are_put_and_taken_out_by_their_path() {
         .as_array_mut()
         .unwrap()
         .remove(2);
-    detail(&f.update("club-tv/layout", unnamed).await);
+    detail(&f.update("club-tv/club-tv", unnamed).await);
     assert!(!f.has_file("club-tv", "images/extra.svg"));
     f.put_file(path, admin, SVG.to_vec()).await;
     detail(&f.delete(path).await);
@@ -776,13 +771,13 @@ async fn every_change_of_the_views_changes_the_revision_in_the_status() {
         seen.push(now);
     };
     changed(f.create(json!({"name": "Club TV"})).await, &mut seen);
-    let read = f.public("/api/layouts/club-tv/layout").await.json();
-    changed(f.update("club-tv/layout", read).await, &mut seen);
-    let file = "/api/layouts/club-tv/layout/files/images/extra.svg";
+    let read = f.public("/api/layouts/club-tv/club-tv").await.json();
+    changed(f.update("club-tv/club-tv", read).await, &mut seen);
+    let file = "/api/layouts/club-tv/club-tv/files/images/extra.svg";
     changed(f.put_file(file, admin, SVG.to_vec()).await, &mut seen);
     changed(f.delete(file).await, &mut seen);
-    changed(f.switch("club-tv/layout", admin, false).await, &mut seen);
-    changed(f.switch("club-tv/layout", admin, true).await, &mut seen);
+    changed(f.switch("club-tv/club-tv", admin, false).await, &mut seen);
+    changed(f.switch("club-tv/club-tv", admin, true).await, &mut seen);
     let sent = request(Method::POST, "/api/extensions", admin)
         .header("content-type", "application/zip")
         .body(Body::from(zip_of(&layout_files("second"))))
@@ -797,7 +792,7 @@ async fn every_change_of_the_views_changes_the_revision_in_the_status() {
 
     // Refused, read or copied in by hand: no change.
     let before = f.revision();
-    f.update("club-tv/layout", json!({"name": "", "layout": {}}))
+    f.update("club-tv/club-tv", json!({"name": "", "layout": {}}))
         .await;
     f.switch("nothing/layout", admin, false).await;
     f.list().await;
@@ -868,5 +863,65 @@ async fn a_layout_of_an_uploaded_package_is_copied_not_changed() {
         .created(json!({"name": "Mine", "copy_of": "club-tv/layout"}))
         .await;
     assert_eq!(copy["own"], true);
-    detail(&f.update("mine/layout", read).await);
+    detail(&f.update("mine/mine", read).await);
+}
+
+#[tokio::test]
+async fn a_layout_goes_into_the_package_chosen() {
+    let f = fixture();
+    let mine = f.own_club_tv().await;
+    assert_eq!(mine["other_files"], json!([]));
+    // A copy into the same package: its images under names of their own.
+    let copy = f
+        .created(json!({"name": "Club TV", "copy_of": "club-tv/club-tv",
+                        "package": {"id": "club-tv"}}))
+        .await;
+    assert_eq!(copy["id"], "club-tv/club-tv-2");
+    assert_eq!(
+        copy["files"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .collect::<Vec<_>>(),
+        ["images/club-2.svg", "images/sponsor-2.svg"]
+    );
+    assert_eq!(
+        copy["other_files"],
+        json!(["images/club.svg", "images/sponsor.svg"])
+    );
+    // A file another part names is not put.
+    let reply = f
+        .put_file(
+            "/api/layouts/club-tv/club-tv-2/files/images/club.svg",
+            Login::Cookie(&f.admin),
+            SVG.to_vec(),
+        )
+        .await;
+    assert_problem(&reply, ErrorCode::LayoutInvalid);
+    assert_eq!(reply.json()["reason"], "duplicate_path");
+    // A new package of its own name.
+    let named = f
+        .created(json!({"name": "Club TV", "package": {"name": "Club pack"}}))
+        .await;
+    assert_eq!(named["id"], "club-pack/club-tv");
+
+    // Neither both, nor a package not there or uploaded.
+    let reply = f
+        .create(json!({"name": "X", "package": {"id": "club-tv", "name": "X"}}))
+        .await;
+    assert_problem(&reply, ErrorCode::BadRequest);
+    let reply = f
+        .create(json!({"name": "X", "package": {"id": "nothing"}}))
+        .await;
+    assert_problem(&reply, ErrorCode::UnknownExtension);
+    f.copy_in("uploaded", &layout_files("uploaded"));
+    let reply = f
+        .create(json!({"name": "X", "package": {"id": "uploaded"}}))
+        .await;
+    assert_problem(&reply, ErrorCode::ExtensionReadOnly);
+    let reply = f
+        .create(json!({"name": "X", "package": {"name": " "}}))
+        .await;
+    assert_problem(&reply, ErrorCode::LayoutInvalid);
+    assert_eq!(reply.json()["field"], "package.name");
 }

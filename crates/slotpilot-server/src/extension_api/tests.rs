@@ -6,7 +6,7 @@ use axum::Router;
 use axum::body::{Body, Bytes};
 use axum::http::{Method, StatusCode, header};
 use serde_json::{Value, json};
-use slotpilot_store::{Database, Role};
+use slotpilot_store::{Database, PackageTarget, Role};
 use tempfile::TempDir;
 use zip::ZipArchive;
 use zip::write::{SimpleFileOptions, ZipWriter};
@@ -666,7 +666,9 @@ async fn the_list_gives_the_parts_of_a_bundle_and_what_is_kept_of_it() {
             .set_plugins_approved(&db, "club", true)
             .unwrap();
         // A package made with an editor is its own.
-        f.extensions.create_theme(&db, "Mine", None).unwrap();
+        f.extensions
+            .create_theme(&db, "Mine", None, &PackageTarget::default())
+            .unwrap();
     }
     let list = f.get("/api/extensions").await.json();
     assert_eq!(list["extensions"][0]["plugins_approved"], true);
@@ -676,7 +678,7 @@ async fn the_list_gives_the_parts_of_a_bundle_and_what_is_kept_of_it() {
     assert_eq!(mine["plugins_approved"], false);
     assert_eq!(
         mine["parts"],
-        json!([{"id": "mine/theme", "kind": "theme", "name": "Mine"}])
+        json!([{"id": "mine/mine", "kind": "theme", "name": "Mine"}])
     );
     // Uploaded again, it is no longer its own; an approval stays.
     let export = f.get("/api/extensions/mine/export.zip").await;
@@ -972,4 +974,111 @@ fn the_handbook_names_every_reason() {
             reason.code()
         );
     }
+}
+
+#[tokio::test]
+async fn a_part_of_a_package_of_ones_own_is_removed_the_last_only_with_it() {
+    let f = fixture();
+    let into_mine = PackageTarget::Existing("mine".to_owned());
+    {
+        let db = f.app.roster().db();
+        f.extensions
+            .create_theme(&db, "Mine", None, &PackageTarget::default())
+            .unwrap();
+        f.extensions
+            .create_theme(&db, "Away", Some("mine/mine"), &into_mine)
+            .unwrap();
+        f.extensions
+            .create_layout(
+                &db,
+                "Club TV",
+                slotpilot_store::LayoutStart::Starter,
+                &into_mine,
+            )
+            .unwrap();
+        f.extensions
+            .set_enabled(&db, "mine/club-tv", false)
+            .unwrap();
+    }
+    // The theme removed was chosen for an area: it gets the standard.
+    f.app
+        .set_appearance(
+            slotpilot_store::Appearance {
+                display: Some("mine/away".into()),
+                interface: Some("mine/mine".into()),
+            },
+            |_| Ok::<(), slotpilot_store::DbError>(()),
+        )
+        .unwrap();
+    let remove = |path: &str, login| {
+        let path = path.to_owned();
+        let f = &f;
+        async move { f.call(Method::DELETE, &path, login, Vec::new()).await }
+    };
+    for login in [Login::None, Login::Cookie(&f.race_control)] {
+        let reply = remove("/api/extensions/mine/parts/away", login).await;
+        assert!(reply.status.is_client_error());
+    }
+    let views = f.app.views_revision();
+    let reply = remove("/api/extensions/mine/parts/away", Login::Cookie(&f.admin)).await;
+    assert_eq!(reply.status, StatusCode::OK);
+    assert_eq!(reply.json(), json!({"package_deleted": false}));
+    assert_eq!(f.app.appearance().display, None);
+    assert_eq!(f.app.appearance().interface.as_deref(), Some("mine/mine"));
+    assert!(f.app.views_revision() > views);
+    let reply = remove(
+        "/api/extensions/mine/parts/club-tv",
+        Login::Cookie(&f.admin),
+    )
+    .await;
+    assert_eq!(reply.status, StatusCode::OK);
+    assert_eq!(
+        f.app.roster().db().extension_state("mine/club-tv").unwrap(),
+        None
+    );
+    let parts = &f.get("/api/extensions").await.json()["extensions"][0]["parts"];
+    assert_eq!(
+        parts,
+        &json!([{"id": "mine/mine", "kind": "theme", "name": "Mine"}])
+    );
+
+    // No such part; the last one only with its package.
+    for path in [
+        "/api/extensions/mine/parts/away",
+        "/api/extensions/nothing/parts/mine",
+    ] {
+        assert_problem(
+            &remove(path, Login::Cookie(&f.admin)).await,
+            ErrorCode::UnknownExtension,
+        );
+    }
+    for path in [
+        "/api/extensions/mine/parts/mine",
+        "/api/extensions/mine/parts/mine?delete_package=false",
+    ] {
+        assert_problem(
+            &remove(path, Login::Cookie(&f.admin)).await,
+            ErrorCode::ExtensionLastPart,
+        );
+    }
+    let reply = remove(
+        "/api/extensions/mine/parts/mine?delete_package=true",
+        Login::Cookie(&f.admin),
+    )
+    .await;
+    assert_eq!(reply.json(), json!({"package_deleted": true}));
+    assert!(f.extensions.list().unwrap().is_empty());
+    assert_eq!(f.app.appearance().interface, None);
+
+    // A part of an uploaded package stays.
+    f.copy_in("club", &bundle_files("club"));
+    assert_problem(
+        &remove(
+            "/api/extensions/club/parts/tv?delete_package=true",
+            Login::Cookie(&f.admin),
+        )
+        .await,
+        ErrorCode::ExtensionReadOnly,
+    );
+    assert_eq!(f.extensions.get("club").unwrap().parts.len(), 5);
 }

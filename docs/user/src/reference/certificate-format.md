@@ -66,7 +66,7 @@ These are the same rules as for a theme ([Theme format](theme-format.md#the-fold
 | `certificates` | the certificate designs of the package, each with its `id` (given once in the package) and `name` beside the design (below) |
 | `themes`, `layouts`, `plugins` | other parts of the package, if any |
 
-A design is known as `<package id>/<design id>`, the one above as `club-frame/frame`: so it is chosen for certificates and named in the API. It never meets the name of a design that comes with SlotPilot (`classic`, …). A design made with the editor is a package of its own with that one design, its id `certificate` (`club-frame/certificate`).
+A design is known as `<package id>/<design id>`, the one above as `club-frame/frame`: so it is chosen for certificates and named in the API. It never meets the name of a design that comes with SlotPilot (`classic`, …). A design made with the editor goes into a package made here, its id made from its name (`club-frame/club-frame`).
 
 Nothing else may stand in the manifest, in a design or in a field.
 

@@ -9,11 +9,15 @@
 //! `/api/extensions/{id}/v/{checksum}/{*path}`, by the checksum of its
 //! files and cacheable for good. A layout or a plugin of a package is
 //! switched off and on with `PUT /api/extensions/{id}/parts/{part}/enabled`,
-//! the plugins of a package approved with `PUT /api/extensions/{id}/approval`.
-//! Uploading and deleting a package change the revision of the look and
-//! that of the views in the status, switching or approving that of the
-//! views, and deleting a package with a theme chosen for an area gives that
-//! area the standard. Uploading, switching, approving and deleting are
+//! the plugins of a package approved with `PUT /api/extensions/{id}/approval`,
+//! a part of a package of one's own removed with
+//! `DELETE /api/extensions/{id}/parts/{part}` (the last only with the
+//! package). Where a part made by an editor goes is [`PackageTargetDto`],
+//! which the theme, layout and certificate design APIs take.
+//! Uploading and deleting a package or a part change the revision of the
+//! look and that of the views in the status, switching or approving that of
+//! the views, and deleting a package or a theme chosen for an area gives
+//! that area the standard. Uploading, switching, approving and deleting are
 //! written into the log of each plugin concerned (`plugin_log.rs`),
 //! deleting forgets those logs. `ui/src/lib/api.ts` mirrors it; the
 //! packages themselves are `slotpilot_store::extensions`, what is kept of
@@ -31,7 +35,8 @@ use serde::{Deserialize, Serialize};
 use slotpilot_store::extensions::MAX_ARCHIVE_BYTES;
 use slotpilot_store::{
     EXTENSION_API, ExtensionError, ExtensionInvalid, ExtensionKind, ExtensionReason, Extensions,
-    FileKind, ImageType, Package, PackageFile, PackageState, Role, part_id,
+    FileKind, ImageType, Package, PackageFile, PackageState, PackageTarget, RemovedPart, Role,
+    part_id,
 };
 use utoipa::ToSchema;
 use utoipa::openapi::schema::{Object, ObjectBuilder, Type};
@@ -82,6 +87,7 @@ pub(crate) fn routes() -> OpenApiRouter<ExtensionState> {
         .routes(routes!(delete))
         .routes(routes!(export))
         .routes(routes!(set_enabled))
+        .routes(routes!(remove_part))
         .routes(routes!(approve))
         .routes(routes!(file))
         .routes(routes!(versioned_file))
@@ -102,7 +108,9 @@ fn refusal(error: ExtensionError) -> ApiError {
             ApiError::Code(ErrorCode::ExtensionKindUnsupported).with_detail(detail)
         }
         ExtensionError::Exists(_) => ApiError::Code(ErrorCode::ExtensionExists).with_detail(detail),
-        ExtensionError::Unknown(_) => ApiError::Code(ErrorCode::UnknownExtension),
+        ExtensionError::Unknown(_) | ExtensionError::UnknownPackage(_) => {
+            ApiError::Code(ErrorCode::UnknownExtension)
+        }
         ExtensionError::Builtin(_) => ApiError::Code(ErrorCode::BuiltinTheme).with_detail(detail),
         ExtensionError::Unusable(invalid) => ApiError::Code(ErrorCode::ThemeUnusable)
             .with_reason(invalid.reason.code())
@@ -115,8 +123,48 @@ fn refusal(error: ExtensionError) -> ApiError {
         ExtensionError::ReadOnly(_) => {
             ApiError::Code(ErrorCode::ExtensionReadOnly).with_detail(detail)
         }
+        ExtensionError::LastPart(_) => {
+            ApiError::Code(ErrorCode::ExtensionLastPart).with_detail(detail)
+        }
         ExtensionError::Db(error) => internal(error),
     }
+}
+
+/// Where a part made with an editor goes: a new package, or a package of
+/// one's own that is there. Give `id` or `name`, not both; neither is a
+/// new package named as the part.
+#[derive(Debug, Default, Deserialize, ToSchema)]
+#[schema(as = PackageTarget)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct PackageTargetDto {
+    /// The id of a package made with an editor to add the part to; not an
+    /// uploaded one.
+    #[serde(default)]
+    #[schema(nullable = false)]
+    id: Option<String>,
+    /// The name of a new package, 1 to 60 characters; its id is made from
+    /// it.
+    #[serde(default)]
+    #[schema(nullable = false)]
+    name: Option<String>,
+}
+
+impl PackageTargetDto {
+    /// The target as the store takes it; `bad_request` for both `id` and
+    /// `name`.
+    pub(crate) fn target(self) -> Result<PackageTarget, ApiError> {
+        match (self.id, self.name) {
+            (Some(_), Some(_)) => Err(ApiError::Code(ErrorCode::BadRequest)
+                .with_detail("give the package's `id` or a new one's `name`, not both")),
+            (Some(id), None) => Ok(PackageTarget::Existing(id)),
+            (None, name) => Ok(PackageTarget::New(name)),
+        }
+    }
+}
+
+/// The target of `dto`, a new package named as the part if there is none.
+pub(crate) fn package_target(dto: Option<PackageTargetDto>) -> Result<PackageTarget, ApiError> {
+    dto.unwrap_or_default().target()
 }
 
 /// `extension_invalid` with the reason, the file and the field.
@@ -619,6 +667,85 @@ async fn set_enabled(
         }
         state.app.views_changed();
         Ok(Json(EnabledDto { enabled }))
+    })
+    .await
+}
+
+#[derive(Debug, Deserialize)]
+struct RemovePartQuery {
+    #[serde(default)]
+    delete_package: bool,
+}
+
+/// What removing a part did.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = RemovedPart)]
+struct RemovedPartDto {
+    /// The part was the last of its package, and the whole package went
+    /// with it.
+    package_deleted: bool,
+}
+
+/// Remove a part from an extension package
+///
+/// A theme, layout or certificate design of a package made with an editor
+/// goes, with the files only it names; the package keeps its other parts,
+/// its name and its version. Whether the part was on is forgotten. An area
+/// whose chosen theme it was gets the standard; what else names it (the
+/// certificate design chosen, a preset's view) finds it no more, as a part
+/// that is not there. The last part of a package goes only with the whole
+/// package, and only with `delete_package=true`, as `DELETE
+/// /api/extensions/{id}` does. Changes the revision of the look and that
+/// of the views in the status.
+///
+/// Role: administrator.
+#[utoipa::path(
+    delete,
+    path = "/api/extensions/{id}/parts/{part}",
+    tag = "extensions",
+    operation_id = "removeExtensionPart",
+    extensions(("x-stability" = json!("experimental"))),
+    params(
+        ("id" = String, Path, description = "The package's id"),
+        ("part" = String, Path, description = "The part's id within the package"),
+        ("delete_package" = Option<bool>, Query,
+         description = "Whether the whole package goes if the part is its last"),
+    ),
+    responses(
+        (status = OK, description = "Removed", body = RemovedPartDto),
+        (status = NOT_FOUND, description = "No such package or part (`unknown_extension`)"),
+        (status = CONFLICT, description = "A part of an uploaded package \
+                                           (`extension_read_only`), the last part of its \
+                                           package without `delete_package=true` \
+                                           (`extension_last_part`), one of a package with a \
+                                           problem (`theme_unusable`, with `reason`), or a \
+                                           theme built into SlotPilot (`builtin_theme`)"),
+        NeedsLogin,
+    )
+)]
+async fn remove_part(
+    State(state): State<ExtensionState>,
+    headers: HeaderMap,
+    Path((id, part)): Path<(String, String)>,
+    Query(query): Query<RemovePartQuery>,
+) -> ApiResult<Json<RemovedPartDto>> {
+    admin(&state, &headers, move |state| {
+        let full = part_id(&id, &part);
+        let removed = state
+            .extensions()
+            .remove_part(&state.app.roster().db(), &full, query.delete_package)
+            .map_err(refusal)?;
+        if removed.kind() == ExtensionKind::Plugin {
+            state.app.plugin_logs().forget(&full);
+        }
+        let package_deleted = matches!(removed, RemovedPart::Package(_));
+        if package_deleted {
+            state.app.package_deleted(&id).map_err(internal)?;
+        } else {
+            state.app.part_removed(&full).map_err(internal)?;
+        }
+        state.app.views_changed();
+        Ok(Json(RemovedPartDto { package_deleted }))
     })
     .await
 }

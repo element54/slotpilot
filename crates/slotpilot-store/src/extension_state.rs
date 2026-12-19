@@ -13,9 +13,10 @@
 //!   neither.
 //!
 //! The rows are removed only when their package is deleted through the
-//! service ([`crate::Extensions::delete`]), never by themselves: a folder
-//! that cannot be read for a moment, or a package removed by hand, must
-//! not lose what was kept of it. A row without a package has no effect
+//! service ([`crate::Extensions::delete`]), or a part's when the part is
+//! removed from its package ([`crate::Extensions::remove_part`]), never by
+//! themselves: a folder that cannot be read for a moment, or a package
+//! removed by hand, must not lose what was kept of it. A row without a package has no effect
 //! while there is none, and holds again for a package or part of its id
 //! and kind that comes back. Being in the database, the rows are in every
 //! backup and come back with it.
@@ -317,6 +318,14 @@ impl Database {
             )?;
             Ok(())
         })
+    }
+
+    /// Removes the row of the part `id` (`<package>/<part>`), if there is
+    /// one: only for a part removed from its package through the service.
+    pub(crate) fn forget_part_state(&self, id: &str) -> Result<(), DbError> {
+        self.conn()
+            .execute("DELETE FROM extension_state WHERE id = ?1", [id])?;
+        Ok(())
     }
 
     /// Removes the rows of the package `id` and of its parts, if there

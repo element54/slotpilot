@@ -27,14 +27,14 @@ A layout follows the display's settings like the designs that come with SlotPilo
 Only administrators make and change layouts, on a screen at least 900 pixels wide (on a phone you can only look at them, see [On a phone](#on-a-phone)).
 
 1. Open **Admin** → **Settings** → **Extensions** and click the tab **Layouts**.
-2. Click **New layout**. SlotPilot makes a layout named "New layout" with all three variants, each with the race clock, the lane cards and the standings, and across and upright the logo too, and opens the editor on it.
+2. Click **New layout** and choose the package it goes into: a new one, or one made here (see [Packages made here](../operations/themes-and-extensions.md#packages-made-here)). SlotPilot makes a layout named "New layout" with all three variants, each with the race clock, the lane cards and the standings, and across and upright the logo too, and opens the editor on it.
 3. Give it a **Name**, such as "Club night".
 4. Change, add and remove blocks as below.
 5. Click **Save**.
 
 The new layout is switched on at once: displays can show it as soon as it is made.
 
-Instead of starting anew you can copy a layout: **Copy** in a layout's row on the **Layouts** tab, or a race view that comes with SlotPilot (see [Copying a race view of SlotPilot](#copying-a-race-view-of-slotpilot)).
+Instead of starting anew you can copy a layout: **Copy** in a layout's row on the **Layouts** tab, or a race view that comes with SlotPilot (see [Copying a race view of SlotPilot](#copying-a-race-view-of-slotpilot)). A copy asks for its package too.
 
 ## The editor
 
@@ -101,14 +101,14 @@ A layout that is on is a race view like the others:
 
 - On **Public** → **Set up a display**, its tile is in the group **Own layouts**, with a sketch of where its blocks lie. Choose its lanes and settings, then open it, copy its link or show its QR code (see [Setting up a display](race-views.md#setting-up-a-display)).
 - The menu's **Displays** section lists it once it is saved as a preset with **Show in menu** ticked.
-- Its link names its id, its package and itself, such as `/view/club-night/layout` for a layout made here.
+- Its link names its id, its package and itself, such as `/view/club-night/club-night` for a layout "Club night" made here in a new package.
 - Save it as a **preset**, like any setup of a display (see [Presets](race-views.md#presets)).
 - The **slide show** shows between races over a layout too, if the display has **Slide show while idle** on (see [Slide show](slide-show.md)).
 - The arrow keys and swipes step through it as through the other designs.
 
 A layout with the block `ghost`, `cockpit-cards`, `cockpit-columns` or `phone` offers **Ghost lap** when you set up the display. A layout with blocks of commands may change where race control's buttons show (see [Blocks of commands](#blocks-of-commands)).
 
-To take a layout off the displays without deleting it, switch **On** off in its row on the **Layouts** tab. A display that shows it then shows **Set up a display**, and a preset its first view. Switch it on again and the links and presets work as before. Deleting a layout's package on the **Installed** tab asks first; links and presets that name it act the same way afterwards.
+To take a layout off the displays without deleting it, switch **On** off in its row on the **Layouts** tab. A display that shows it then shows **Set up a display**, and a preset its first view. Switch it on again and the links and presets work as before. Deleting a layout's package on the **Installed** tab, or removing the layout from a package made here (**Remove** in the package's details), asks first; links and presets that name it act the same way afterwards.
 
 ## When a block is missing
 

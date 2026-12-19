@@ -680,7 +680,7 @@ async fn only_administrators_on_the_same_site_make_and_change_designs() {
 async fn a_new_design_has_the_starter_layout_and_a_copy_has_the_files() {
     let f = fixture();
     let made = f.created(json!({"name": "Club frame"})).await;
-    assert_eq!(made["id"], "club-frame/certificate");
+    assert_eq!(made["id"], "club-frame/club-frame");
     assert_eq!(made["name"], "Club frame");
     assert_eq!(made["version"], "1.0.0");
     assert_eq!(made["own"], true);
@@ -692,7 +692,7 @@ async fn a_new_design_has_the_starter_layout_and_a_copy_has_the_files() {
     assert_eq!(made["design"]["page"], "portrait");
     assert_eq!(made["files"], json!({}));
     assert_eq!(
-        f.public("/api/certificate-designs/club-frame/certificate")
+        f.public("/api/certificate-designs/club-frame/club-frame")
             .await
             .json(),
         made
@@ -702,11 +702,11 @@ async fn a_new_design_has_the_starter_layout_and_a_copy_has_the_files() {
     // design's id has its package in front.
     assert_eq!(
         f.created(json!({"name": "Club frame"})).await["id"],
-        "club-frame-2/certificate"
+        "club-frame-2/club-frame"
     );
     assert_eq!(
         f.created(json!({"name": "Classic"})).await["id"],
-        "classic/certificate"
+        "classic/classic"
     );
 
     // A copy, with its design and files, also of an uploaded package.
@@ -718,7 +718,7 @@ async fn a_new_design_has_the_starter_layout_and_a_copy_has_the_files() {
     let copy = f
         .created(json!({"name": "Gala copy", "copy_of": "gala/certificate"}))
         .await;
-    assert_eq!(copy["id"], "gala-copy/certificate");
+    assert_eq!(copy["id"], "gala-copy/gala-copy");
     assert_eq!(copy["name"], "Gala copy");
     assert_eq!(copy["design"], original["design"]);
     let paths = |body: &Value| -> Vec<String> {
@@ -1029,7 +1029,8 @@ async fn an_export_has_the_changes() {
     let folder = id.split('/').next().unwrap();
     let manifest: Value =
         serde_json::from_reader(zip.by_name(&format!("{folder}/extension.json")).unwrap()).unwrap();
-    assert_eq!(manifest["name"], "Club certificate");
+    // The package keeps its name.
+    assert_eq!(manifest["name"], "Club");
     assert_eq!(manifest["certificates"][0]["name"], "Club certificate");
     assert_eq!(
         manifest["certificates"][0]["fields"][0]["file"],
@@ -1075,5 +1076,5 @@ async fn a_design_of_an_uploaded_package_is_copied_not_changed() {
     assert!(f.has_file(id, "images/frame.svg"));
     let copy = f.created(json!({"name": "Mine", "copy_of": id})).await;
     assert_eq!(copy["own"], true);
-    detail(&f.update("mine/certificate", read).await);
+    detail(&f.update("mine/mine", read).await);
 }

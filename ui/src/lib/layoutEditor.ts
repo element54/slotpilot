@@ -11,7 +11,14 @@
 // editor's are (certificateEditor.ts), whose geometry it shares
 // (frameGeometry.ts). See docs/development/ui.md, "The layout editor".
 
-import { ApiError, apiErrorText, type Api, type LayoutChange, type LayoutDetail } from './api';
+import {
+  ApiError,
+  apiErrorText,
+  type Api,
+  type LayoutChange,
+  type LayoutDetail,
+  type PackageTarget,
+} from './api';
 import type { Reason } from './appearance/validate';
 import { layoutToCopy, type BuiltinLayout } from './blockLayouts/builtin';
 import {
@@ -59,6 +66,7 @@ import {
   type Room,
 } from './frameGeometry';
 import { labelText, type Language, type MessageKey, type Translate } from './i18n';
+import { filesMade, withPaths } from './packageFiles';
 import {
   blockEntries,
   blockEntry,
@@ -90,6 +98,9 @@ export interface LayoutDraft {
   saved: Record<string, string>;
   /** The images chosen since, by the path saving puts them at. */
   added: Record<string, AddedFile>;
+  /** The paths of the files its package's other parts name (the
+   * detail's `other_files`), which an image chosen does not take. */
+  others?: string[];
 }
 
 /** What finds the entry of a block's type (`blockEntry`). */
@@ -104,7 +115,7 @@ const copyOf = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
  * named `name`. */
 export function draftFrom(detail: LayoutDetail, name: string): LayoutDraft {
   const layout = readLayout(detail.layout) ?? (copyOf(detail.layout) as unknown as LayoutFile);
-  return { name, layout, saved: { ...detail.files }, added: {} };
+  return { name, layout, saved: { ...detail.files }, added: {}, others: [...detail.other_files] };
 }
 
 /** The draft of a new layout named `name`, on the starter layout (the
@@ -188,6 +199,7 @@ export function previewDetail(draft: LayoutDraft, id = 'draft'): LayoutDetail | 
     own: true,
     layout: layout as unknown as LayoutDetail['layout'],
     files,
+    other_files: [...(draft.others ?? [])],
   };
 }
 
@@ -195,9 +207,12 @@ export function previewDetail(draft: LayoutDraft, id = 'draft'): LayoutDetail | 
  * `<stem>.<ext>`, else `<stem>-2.<ext>` and on. */
 function freePath(draft: LayoutDraft, stem: string, extension: string): string {
   const taken = new Set(
-    [...Object.keys(draft.saved), ...Object.keys(draft.added), ...namedPaths(draft.layout)].map(
-      (path) => path.toLowerCase(),
-    ),
+    [
+      ...Object.keys(draft.saved),
+      ...Object.keys(draft.added),
+      ...namedPaths(draft.layout),
+      ...(draft.others ?? []),
+    ].map((path) => path.toLowerCase()),
   );
   for (let n = 1; ; n++) {
     const path = `images/${n === 1 ? stem : `${stem}-${n}`}.${extension}`;
@@ -853,10 +868,39 @@ export function fileSteps(draft: LayoutDraft): FileStep[] {
 }
 
 /** The layout saving writes: one of one's own (`editing`), else a new
- * one, maybe a copy of `copyOf` with its layout and images. */
+ * one, maybe a copy of `copyOf` with its layout and images (`copied`, the
+ * layout it had when the draft was made of it), in the package `package`
+ * says (a new one named as the layout without it). */
 export interface SaveTarget {
   editing: string | null;
   copyOf: string | null;
+  copied?: LayoutFile;
+  package?: PackageTarget;
+}
+
+/** The draft once its layout was made as `made`: the images it names
+ * where the service put them (a copy's files and the images chosen get
+ * other names where the package has them already, `filesMade`), the
+ * paths its package's other parts name. */
+export function draftMade(
+  draft: LayoutDraft,
+  made: LayoutDetail,
+  copied: LayoutFile | null,
+): LayoutDraft {
+  const madeLayout = readLayout(made.layout);
+  const files = filesMade(
+    draft,
+    made,
+    copied === null ? null : namedPaths(copied),
+    madeLayout === null ? [] : namedPaths(madeLayout),
+  );
+  return {
+    name: draft.name,
+    layout: withPaths(draft.layout, files.renames),
+    saved: files.saved,
+    added: files.added,
+    others: files.others,
+  };
 }
 
 /** The service's calls saving makes. */
@@ -867,25 +911,29 @@ export type LayoutCalls = Pick<
 
 /**
  * Saves `draft`: makes the layout first if it is new (on the starter
- * layout, or a copy of `copyOf` with its images; `created` gets its id at
- * once, so that saving again after a refusal changes it), then puts its
- * new images, then sends its name and layout. A refusal stops it there and
- * is thrown, after the images put so far are deleted again (the service
- * keeps an image put but never named).
+ * layout, or a copy of `copyOf` with its images, in the package the
+ * target says; `created` gets its id and the draft as it is now made,
+ * `draftMade`, at once, so that saving again after a refusal changes it),
+ * then puts its new images, then sends its name and layout. A refusal
+ * stops it there and is thrown, after the images put so far are deleted
+ * again (the service keeps an image put but never named).
  */
 export async function saveLayout(
   api: LayoutCalls,
   target: SaveTarget,
   draft: LayoutDraft,
-  created: (id: string) => void = () => {},
+  created: (id: string, draft: LayoutDraft) => void = () => {},
 ): Promise<LayoutDetail> {
-  const change = layoutChange(draft);
   let id = target.editing;
   if (id === null) {
     const copy = target.copyOf === null ? {} : { copy_of: target.copyOf };
-    id = (await api.createLayout({ name: change.name, ...copy })).id;
-    created(id);
+    const where = target.package === undefined ? {} : { package: target.package };
+    const made = await api.createLayout({ name: draft.name.trim(), ...copy, ...where });
+    id = made.id;
+    draft = draftMade(draft, made, target.copyOf === null ? null : (target.copied ?? null));
+    created(id, draft);
   }
+  const change = layoutChange(draft);
   const put: string[] = [];
   try {
     for (const step of fileSteps(draft)) {

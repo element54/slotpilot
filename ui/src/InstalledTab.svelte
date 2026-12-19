@@ -10,24 +10,27 @@
   // below the list with the package's description and parts, each a link
   // to its tab, and for a package with plugins their rights and the
   // approval, given (asking first, PluginApproval.svelte through the
-  // page's `askApproval`) or withdrawn here. The logic is in
-  // lib/installed.ts.
+  // page's `askApproval`) or withdrawn here. A part of a package made here
+  // is removed there, asking first; the last part only with the package.
+  // The logic is in lib/installed.ts.
   import DataTable from './DataTable.svelte';
   import DeleteButton from './DeleteButton.svelte';
   import FilePicker from './FilePicker.svelte';
   import IconButton from './IconButton.svelte';
-  import type { Api, Extension, Plugin } from './lib/api';
-  import { confirmDelete } from './lib/confirm';
+  import type { Api, Extension, ExtensionPart, Plugin } from './lib/api';
+  import { confirmDelete, confirmDialog } from './lib/confirm';
   import { problemText } from './lib/extensions';
   import { formatSize } from './lib/format';
   import type { Language, MessageKey, Params } from './lib/i18n';
   import {
     contentsText,
     deleteDetail,
+    mayRemoveParts,
     packageActions,
     packagePlugins,
     packageStatus,
     partTab,
+    removePartQuestion,
     type InstalledRow,
     type InUse,
   } from './lib/installed';
@@ -149,6 +152,22 @@
     if (await change(() => api.deleteExtension(extension.id))) {
       if (open === extension.id) open = null;
       notify(t('extensions.deleted', { name }));
+    }
+  }
+
+  /** Removes a part of a package made here, asking first; the last one
+   * only with the package. */
+  async function removePart(extension: Extension, part: ExtensionPart) {
+    const question = removePartQuestion(t, extension, part, inUse);
+    if (!(await confirmDialog(t, question.text, question))) return;
+    const name = nameOf(extension);
+    if (await change(() => api.removeExtensionPart(part.id, question.deletePackage))) {
+      if (question.deletePackage) {
+        if (open === extension.id) open = null;
+        notify(t('extensions.deleted', { name }));
+      } else {
+        notify(t('installed.removed', { name: part.name, package: name }));
+      }
     }
   }
 
@@ -286,6 +305,12 @@
               </a>
             {/if}
             <span class="muted"><code>{part.id}</code></span>
+            {#if mayRemoveParts(shown)}
+              <DeleteButton
+                label={t('installed.remove_of', { name: part.name })}
+                onclick={() => void removePart(extension, part)}
+              />
+            {/if}
           </dd>
         {/each}
       </dl>

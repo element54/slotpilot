@@ -46,6 +46,7 @@
   } from './lib/extensions';
   import type { Language, MessageKey, Params } from './lib/i18n';
   import { installedRows, packagePlugins } from './lib/installed';
+  import { ownPackages } from './lib/packageChoice';
   import { ListPage } from './lib/listPage.svelte';
   import { extensionTabs, type Editor, type Tab } from './lib/menu';
   import { offerApproval, type SwitchOnOutcome } from './lib/plugins';
@@ -87,6 +88,8 @@
   let uploading = $state(false);
 
   const rows = $derived(installedRows(extensions, themes, t));
+  /** The packages made here, which a new part can go into. */
+  const packages = $derived(ownPackages(extensions));
   const others = $derived(otherPackages(extensions, themes, certificateDesigns, layouts, plugins));
   const inUse = $derived({
     themes: appearance?.chosen ?? { display: null, interface: null },
@@ -197,6 +200,7 @@
     onerror={(text) => (lists.error = text)}
     notify={(text) => (lists.notice = text)}
     onback={onclose}
+    {packages}
   />
 {:else if editor !== null && tab === 'certificates'}
   <CertificateEditor
@@ -209,6 +213,7 @@
     onerror={(text) => (lists.error = text)}
     notify={(text) => (lists.notice = text)}
     onback={onclose}
+    {packages}
   />
 {:else if editor !== null && tab === 'layouts'}
   <LayoutEditor
@@ -221,6 +226,7 @@
     onerror={(text) => (lists.error = text)}
     notify={(text) => (lists.notice = text)}
     onback={onclose}
+    {packages}
   />
 {:else}
   <section class="list-page extensions">
@@ -277,6 +283,7 @@
             {change}
             notify={(text) => (lists.notice = text)}
             {onopen}
+            {packages}
           />
         {:else if tab === 'layouts'}
           <LayoutsTab
@@ -288,6 +295,7 @@
             {change}
             notify={(text) => (lists.notice = text)}
             onedit={(id) => onopen({ kind: 'edit', id })}
+            {packages}
           />
         {:else if tab === 'plugins'}
           <PluginsTab

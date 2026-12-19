@@ -698,7 +698,7 @@ async fn administrators_make_a_theme_from_a_name() {
     assert_eq!(
         made,
         json!({
-            "id": "club-colours/theme", "name": "Club colours", "version": "1.0.0",
+            "id": "club-colours/club-colours", "name": "Club colours", "version": "1.0.0",
             "builtin": false,
             "light": {}, "dark": {}, "fonts": {},
             "logo": {"light": null, "dark": null},
@@ -707,7 +707,9 @@ async fn administrators_make_a_theme_from_a_name() {
     );
     assert_ne!(f.revision(), before);
     assert_eq!(
-        f.public("/api/themes/club-colours/theme").await.json(),
+        f.public("/api/themes/club-colours/club-colours")
+            .await
+            .json(),
         made
     );
     let listed = f.public("/api/themes").await.json();
@@ -715,24 +717,24 @@ async fn administrators_make_a_theme_from_a_name() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|t| t["id"] == "club-colours/theme")
+        .find(|t| t["id"] == "club-colours/club-colours")
         .unwrap();
     // Made with the editor: its own.
     assert_eq!(mine["own"], true);
 
     // The same name again, and names whose ids are reserved.
-    assert_eq!(f.created(body).await["id"], "club-colours-2/theme");
+    assert_eq!(f.created(body).await["id"], "club-colours-2/club-colours");
     assert_eq!(
         f.created(json!({"name": "Standard"})).await["id"],
-        "standard-2/theme"
+        "standard-2/standard"
     );
     assert_eq!(
         f.created(json!({"name": "SlotPilot Neon"})).await["id"],
-        "neon/theme"
+        "neon/neon"
     );
     assert_eq!(
         f.created(json!({"name": "slotpilot-neon"})).await["id"],
-        "neon-2/theme"
+        "neon-2/neon"
     );
 
     // A name that is blank or too long; not JSON.
@@ -758,7 +760,7 @@ async fn a_copy_of_the_standard_is_empty_and_of_another_theme_has_its_values_and
     let copy = f
         .created(json!({"name": "My neon", "copy_of": "slotpilot-neon"}))
         .await;
-    assert_eq!(copy["id"], "my-neon/theme");
+    assert_eq!(copy["id"], "my-neon/my-neon");
     assert_eq!(copy["builtin"], false);
     for key in ["light", "dark", "fonts"] {
         assert_eq!(copy[key], neon[key], "{key}");
@@ -780,7 +782,7 @@ async fn a_copy_of_the_standard_is_empty_and_of_another_theme_has_its_values_and
     }
     // A copy of a copy.
     let again = f
-        .created(json!({"name": "Again", "copy_of": "my-neon/theme"}))
+        .created(json!({"name": "Again", "copy_of": "my-neon/my-neon"}))
         .await;
     assert_eq!(again["dark"], neon["dark"]);
 
@@ -804,7 +806,7 @@ async fn values_are_changed_and_refused_with_their_field() {
     let copy = f
         .created(json!({"name": "Mine", "copy_of": "club/theme"}))
         .await;
-    assert_eq!(copy["id"], "mine/theme");
+    assert_eq!(copy["id"], "mine/mine");
     let before = f.revision();
     let change = json!({
         "name": "Club look",
@@ -819,7 +821,7 @@ async fn values_are_changed_and_refused_with_their_field() {
         },
         "background": {"fit": "contain"}
     });
-    let reply = f.update("mine/theme", change.clone()).await;
+    let reply = f.update("mine/mine", change.clone()).await;
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.json());
     let body = reply.json();
     crate::openapi::assert_matches(json!({"$ref": "#/components/schemas/Theme"}), &body);
@@ -842,12 +844,12 @@ async fn values_are_changed_and_refused_with_their_field() {
     assert!(path_of(&body["logo"]["light"]).ends_with("/images/logo.svg"));
     assert_eq!(body["background"]["fit"], "contain");
     assert_ne!(f.revision(), before);
-    assert_eq!(f.public("/api/themes/mine/theme").await.json(), body);
+    assert_eq!(f.public("/api/themes/mine/mine").await.json(), body);
 
     // What a theme read gives back is taken as it is.
     let mut again = body.clone();
     again["name"] = json!("Club look 2");
-    let reply = f.update("mine/theme", again).await;
+    let reply = f.update("mine/mine", again).await;
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.json());
     let mut expected = body.clone();
     expected["name"] = json!("Club look 2");
@@ -883,27 +885,27 @@ async fn values_are_changed_and_refused_with_their_field() {
         ),
         (json!({"name": ""}), "bad_value", "name"),
     ] {
-        let reply = f.update("mine/theme", change).await;
+        let reply = f.update("mine/mine", change).await;
         assert_problem(&reply, ErrorCode::ThemeInvalid);
         assert_eq!(reply.json()["reason"], reason, "{field}");
         assert_eq!(reply.json()["field"], field);
     }
     let reply = f
         .update(
-            "mine/theme",
+            "mine/mine",
             json!({"name": "C", "background": {"fit": "stretch"}}),
         )
         .await;
     assert_problem(&reply, ErrorCode::BadRequest);
     assert_eq!(f.revision(), unchanged);
-    assert_eq!(f.public("/api/themes/mine/theme").await.json(), expected);
+    assert_eq!(f.public("/api/themes/mine/mine").await.json(), expected);
 
     let reply = f.update("missing/theme", json!({"name": "C"})).await;
     assert_problem(&reply, ErrorCode::UnknownTheme);
     let reply = f
         .call(
             Method::PUT,
-            "/api/themes/mine/theme",
+            "/api/themes/mine/mine",
             Login::Cookie(&f.race_control),
             Some(json!({"name": "C"})),
         )
@@ -1146,7 +1148,8 @@ async fn an_export_has_the_changes() {
     let folder = package(&id);
     let manifest: Value =
         serde_json::from_reader(zip.by_name(&format!("{folder}/extension.json")).unwrap()).unwrap();
-    assert_eq!(manifest["name"], "Club look");
+    // The package keeps its name.
+    assert_eq!(manifest["name"], "Club");
     assert_eq!(manifest["themes"][0]["name"], "Club look");
     assert_eq!(manifest["themes"][0]["dark"]["accent"], "#123456");
     assert_eq!(

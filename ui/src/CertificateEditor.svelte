@@ -32,7 +32,9 @@
     CertificateFieldKind,
     CertificatePage,
     PrintSettings,
+    PackageTarget,
   } from './lib/api';
+  import { choosePackage, type PackageOption } from './lib/packageChoice';
   import { designLogo } from './lib/certificateDesign/render';
   import { MAX_FIELDS, MAX_FONTS, fieldKinds } from './lib/certificateDesign/validate';
   import {
@@ -124,9 +126,12 @@
     notify: (text: string) => void;
     /** Back to the list. */
     onback: () => void;
+    /** The packages made here, which a new one can go into. */
+    packages: PackageOption[];
   }
 
-  let { api, t, language, editor, change, failed, onerror, notify, onback }: Props = $props();
+  let { api, t, language, editor, change, failed, onerror, notify, onback, packages }: Props =
+    $props();
 
   const uid = $props.id();
   type EditorTab = 'fields' | 'page' | 'fonts';
@@ -187,7 +192,13 @@
       source = detail;
       const copy = shown.kind === 'copy';
       draft = draftFrom(detail, copy ? copyName(t, detail.name) : detail.name);
-      target = copy ? { editing: null, copyOf: detail.id } : { editing: detail.id, copyOf: null };
+      target = copy
+        ? {
+            editing: null,
+            copyOf: detail.id,
+            copied: detail.design as unknown as SaveTarget['copied'],
+          }
+        : { editing: detail.id, copyOf: null };
     }
     tab = 'fields';
     selected = null;
@@ -447,12 +458,21 @@
       void showProblem();
       return false;
     }
+    // A new one goes where the administrator says, asked each time it is
+    // made (a refusal leaves it new).
+    let where: PackageTarget | undefined;
+    if (target.editing === null) {
+      const chosen = await choosePackage(t, draft.name.trim(), packages);
+      if (chosen === null) return false;
+      where = chosen;
+    }
     const answer: { detail?: CertificateDesignDetail } = {};
     const saved = await change(async () => {
       try {
-        answer.detail = await saveDesign(api, target, draft, (id) => {
-          // Made now: saving again changes it.
+        answer.detail = await saveDesign(api, { ...target, package: where }, draft, (id, made) => {
+          // Made now: saving again changes it, as it is in its package.
           target = { editing: id, copyOf: null };
+          draft = made;
         });
       } catch (problem) {
         const found = refusalPlace(problem, draft, t);

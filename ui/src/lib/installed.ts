@@ -3,7 +3,7 @@
 // SlotPilot, which are packages too and are only exported), what a package
 // holds in words, its state, the tab of each of its parts, and the
 // question before one is deleted, which names what goes and what in use
-// goes with it. See docs/development/ui.md, "The Installed tab".
+// goes with it, or before a part of a package made here is removed. See docs/development/ui.md, "The Installed tab".
 
 import type {
   ChosenThemes,
@@ -136,7 +136,15 @@ export function deleteDetail(t: Translate, extension: Extension, inUse: InUse): 
     removed.length === 0
       ? t('installed.delete_folder')
       : t('installed.delete_parts', { parts: removed.join(', ') }),
+    ...usedLines(t, parts, inUse),
   ];
+  return lines.join(' ');
+}
+
+/** What in use goes with `parts`: each theme an area uses and the
+ * certificate design chosen, which fall back to the standard and Classic. */
+function usedLines(t: Translate, parts: readonly ExtensionPart[], inUse: InUse): string[] {
+  const lines: string[] = [];
   for (const part of parts.filter((part) => part.kind === 'theme')) {
     const used = areasUsing(part.id, inUse.themes);
     if (used.length === 0) continue;
@@ -152,5 +160,48 @@ export function deleteDetail(t: Translate, extension: Extension, inUse: InUse): 
       }),
     );
   }
-  return lines.join(' ');
+  return lines;
+}
+
+/** Whether the parts of the row's package are removed one by one in its
+ * details: a package made here (with an editor), without a problem. */
+export function mayRemoveParts(row: InstalledRow): boolean {
+  return !row.builtin && row.extension.own && row.extension.problem === undefined;
+}
+
+/** The question before the part `part` of `extension` is removed, and
+ * whether the whole package goes with it: the last part asks whether the
+ * package is deleted, naming what goes as `deleteDetail` does; another
+ * names the part, that its files go, and what in use goes with it. */
+export interface RemovePartQuestion {
+  text: string;
+  detail: string;
+  confirm: string;
+  danger: true;
+  deletePackage: boolean;
+}
+
+export function removePartQuestion(
+  t: Translate,
+  extension: Extension,
+  part: ExtensionPart,
+  inUse: InUse,
+): RemovePartQuestion {
+  const pkg = extension.name ?? extension.id;
+  if (extension.parts.length <= 1) {
+    return {
+      text: t('installed.remove_last', { name: part.name, package: pkg }),
+      detail: deleteDetail(t, extension, inUse),
+      confirm: t('action.delete'),
+      danger: true,
+      deletePackage: true,
+    };
+  }
+  return {
+    text: t('installed.remove_question', { name: part.name, package: pkg }),
+    detail: [t('installed.remove_files'), ...usedLines(t, [part], inUse)].join(' '),
+    confirm: t('installed.remove'),
+    danger: true,
+    deletePackage: false,
+  };
 }

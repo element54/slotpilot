@@ -23,6 +23,7 @@ import {
   type CertificateTextStyle,
   type CertificateTexts,
   type EveningDetail,
+  type PackageTarget,
   type ResultEntry,
   type SeriesDetail,
 } from './api';
@@ -70,6 +71,7 @@ import {
   pageSize,
 } from './certificateDesign/validate';
 import type { Language, MessageKey, Translate } from './i18n';
+import { filesMade, withPaths } from './packageFiles';
 import { resultTitle } from './results';
 
 /** The longest name of a design. */
@@ -91,6 +93,9 @@ export interface CertificateDraft {
   saved: Record<string, string>;
   /** The files chosen since, by the path saving puts them at. */
   added: Record<string, AddedFile>;
+  /** The paths of the files its package's other parts name (the
+   * detail's `other_files`), which a file chosen does not take. */
+  others?: string[];
 }
 
 // ---- the draft ----
@@ -101,7 +106,13 @@ const copyOf = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 /** The draft of the design `detail` (as `GET /api/certificate-designs/{id}`
  * gives it) named `name`. */
 export function draftFrom(detail: CertificateDesignDetail, name: string): CertificateDraft {
-  return { name, design: copyOf(detail.design), saved: { ...detail.files }, added: {} };
+  return {
+    name,
+    design: copyOf(detail.design),
+    saved: { ...detail.files },
+    added: {},
+    others: [...detail.other_files],
+  };
 }
 
 const DEFAULT_FAMILY = 'Inter';
@@ -248,7 +259,15 @@ export function fileUrl(draft: CertificateDraft, path: string): string | null {
 export function draftDetail(draft: CertificateDraft, id = 'draft'): CertificateDesignDetail {
   const files = { ...draft.saved };
   for (const [path, added] of Object.entries(draft.added)) files[path] = added.url;
-  return { id, name: draft.name, version: '', own: true, design: draft.design, files };
+  return {
+    id,
+    name: draft.name,
+    version: '',
+    own: true,
+    design: draft.design,
+    files,
+    other_files: [...(draft.others ?? [])],
+  };
 }
 
 /** The `blob:` addresses of the files chosen in the draft, which the
@@ -332,9 +351,12 @@ function freePath(
   first?: number,
 ): string {
   const taken = new Set(
-    [...Object.keys(draft.saved), ...Object.keys(draft.added), ...namedPaths(draft.design)].map(
-      (path) => path.toLowerCase(),
-    ),
+    [
+      ...Object.keys(draft.saved),
+      ...Object.keys(draft.added),
+      ...namedPaths(draft.design),
+      ...(draft.others ?? []),
+    ].map((path) => path.toLowerCase()),
   );
   for (let n = first ?? 1; ; n++) {
     const name = n === 1 && first === undefined ? stem : `${stem}-${n}`;
@@ -1014,10 +1036,38 @@ export function fileSteps(draft: CertificateDraft): FileStep[] {
 }
 
 /** The design saving writes: one of one's own (`editing`), else a new
- * one, maybe a copy of `copyOf` with its design and files. */
+ * one, maybe a copy of `copyOf` with its design and files (`copied`, the
+ * design it had when the draft was made of it), in the package `package`
+ * says (a new one named as the design without it). */
 export interface SaveTarget {
   editing: string | null;
   copyOf: string | null;
+  copied?: CertificateLayout;
+  package?: PackageTarget;
+}
+
+/** The draft once its design was made as `made`: the files it names
+ * where the service put them (a copy's files and the files chosen get
+ * other names where the package has them already, `filesMade`), the
+ * paths its package's other parts name. */
+export function draftMade(
+  draft: CertificateDraft,
+  made: CertificateDesignDetail,
+  copied: CertificateLayout | null,
+): CertificateDraft {
+  const files = filesMade(
+    draft,
+    made,
+    copied === null ? null : namedPaths(copied),
+    namedPaths(made.design),
+  );
+  return {
+    name: draft.name,
+    design: withPaths(draft.design, files.renames),
+    saved: files.saved,
+    added: files.added,
+    others: files.others,
+  };
 }
 
 /** The service's calls saving makes. */
@@ -1030,24 +1080,31 @@ export type CertificateDesignCalls = Pick<
 >;
 
 /**
- * Saves `draft`: makes the design first if it is new (`created` gets its
- * id at once, so that saving again after a refusal changes it), then puts
- * its new files, then sends its name and design. A refusal stops it there
- * and is thrown, after the files put so far are deleted again (the
- * service keeps a file put but never named).
+ * Saves `draft`: makes the design first if it is new (in the package the
+ * target says; `created` gets its id and the draft as it is now made,
+ * `draftMade`, at once, so that saving again after a refusal changes it),
+ * then puts its new files, then sends its name and design. A refusal stops
+ * it there and is thrown, after the files put so far are deleted again
+ * (the service keeps a file put but never named).
  */
 export async function saveDesign(
   api: CertificateDesignCalls,
   target: SaveTarget,
   draft: CertificateDraft,
-  created: (id: string) => void = () => {},
+  created: (id: string, draft: CertificateDraft) => void = () => {},
 ): Promise<CertificateDesignDetail> {
-  const change = designChange(draft);
   let id = target.editing;
   if (id === null) {
-    id = (await api.createCertificateDesign(change.name, target.copyOf)).id;
-    created(id);
+    const made = await api.createCertificateDesign(
+      draft.name.trim(),
+      target.copyOf,
+      target.package,
+    );
+    id = made.id;
+    draft = draftMade(draft, made, target.copyOf === null ? null : (target.copied ?? null));
+    created(id, draft);
   }
+  const change = designChange(draft);
   const put: string[] = [];
   try {
     for (const step of fileSteps(draft)) {

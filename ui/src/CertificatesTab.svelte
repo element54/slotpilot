@@ -21,7 +21,12 @@
     PrintSettings,
   } from './lib/api';
   import { builtinFieldDesign, type BuiltinFieldDesignName } from './lib/certificateDesign/builtin';
-  import { copyableBuiltins, copyBuiltinDesign } from './lib/certificateDesign/builtinCopy';
+  import {
+    builtinCopyName,
+    copyableBuiltins,
+    copyBuiltinDesign,
+  } from './lib/certificateDesign/builtinCopy';
+  import { choosePackage, type PackageOption } from './lib/packageChoice';
   import { designLogo } from './lib/certificateDesign/render';
   import { pageSize } from './lib/certificateDesign/validate';
   import { certificateDesignName, previewDesign, problemText } from './lib/extensions';
@@ -54,22 +59,27 @@
     notify: (text: string) => void;
     /** Opens the editor: a new design, or one to edit or copy. */
     onopen: (editor: Editor) => void;
+    /** The packages made here, which a copy can go into. */
+    packages: PackageOption[];
   }
 
-  let { api, t, language, designs, chosen, loading, change, notify, onopen }: Props = $props();
+  let { api, t, language, designs, chosen, loading, change, notify, onopen, packages }: Props =
+    $props();
 
   /** The designs built in to copy, as drawn. */
   const builtins = copyableBuiltins().map((name) => ({ name, detail: builtinFieldDesign(name) }));
   /** A design built in being copied: no second copy meanwhile. */
   let copying = $state(false);
 
-  /** Copies the design built in `name` as a design of one's own, then
-   * opens it in the editor. */
+  /** Copies the design built in `name` as a design of one's own, in the
+   * package the administrator chooses, then opens it in the editor. */
   async function copyBuiltin(name: BuiltinFieldDesignName) {
+    const target = await choosePackage(t, builtinCopyName(t, name), packages);
+    if (target === null) return;
     copying = true;
     const made: { detail?: CertificateDesignDetail } = {};
     const done = await change(async () => {
-      made.detail = await copyBuiltinDesign(api, name, t);
+      made.detail = await copyBuiltinDesign(api, name, t, target);
     });
     copying = false;
     if (!done || made.detail === undefined) return;

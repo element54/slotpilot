@@ -110,13 +110,17 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 **400 Bad Request.** An extension package with parts of a kind this version of SlotPilot does not know, e.g. one added by a later version.
 
+### extension_last_part
+
+**409 Conflict.** The part is the last of its extension package: removing it would leave the package empty, so it goes only with the whole package (`delete_package=true`).
+
 ### extension_not_switchable
 
 **409 Conflict.** The part of the extension package cannot be switched off and on: only layouts and plugins can, not themes or certificate designs; or the package has no plugins to approve.
 
 ### extension_read_only
 
-**409 Conflict.** The theme, layout or certificate design belongs to an uploaded package, not to one made with the editor: it can be copied (which makes a package of one's own), not changed.
+**409 Conflict.** The theme, layout or certificate design belongs to an uploaded package, not to one made with the editor: it can be copied (which makes a package of one's own), not changed. Nor can a part be added to or removed from such a package.
 
 ### firmware_on_trial
 

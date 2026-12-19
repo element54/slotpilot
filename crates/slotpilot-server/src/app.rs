@@ -578,11 +578,26 @@ impl App {
     /// (`<id>/<part>`) get the standard, and every page loads the look
     /// again.
     pub fn package_deleted(&self, id: &str) -> Result<(), slotpilot_store::DbError> {
-        let of_package = |theme: &str| {
+        self.themes_gone(|theme| {
             theme
                 .split_once('/')
                 .is_some_and(|(package, _)| package == id)
-        };
+        })
+    }
+
+    /// The part `id` (`<package>/<part>`) was removed from its package:
+    /// the areas that use it as their theme get the standard, and every
+    /// page loads the look again.
+    pub fn part_removed(&self, id: &str) -> Result<(), slotpilot_store::DbError> {
+        self.themes_gone(|theme| theme == id)
+    }
+
+    /// The themes `of_package` says were removed: the areas that use one
+    /// get the standard, and every page loads the look again.
+    fn themes_gone(
+        &self,
+        of_package: impl Fn(&str) -> bool,
+    ) -> Result<(), slotpilot_store::DbError> {
         {
             let mut notice = self.appearance.lock_or_recover();
             let mut chosen = Appearance {
@@ -591,7 +606,7 @@ impl App {
             };
             let mut used = false;
             for area in [&mut chosen.display, &mut chosen.interface] {
-                if area.as_deref().is_some_and(of_package) {
+                if area.as_deref().is_some_and(&of_package) {
                     *area = None;
                     used = true;
                 }

@@ -11,6 +11,7 @@ import {
   ApiError,
   apiErrorText,
   type Api,
+  type PackageTarget,
   type Theme,
   type ThemeChange,
   type ThemeFont,
@@ -294,10 +295,12 @@ export function fileSteps(draft: ThemeDraft): FileStep[] {
 }
 
 /** The theme saving writes: an existing one (`editing`), else a new one,
- * maybe a copy of `copyOf` with its values and files. */
+ * maybe a copy of `copyOf` with its values and files, in the package
+ * `package` says (a new one named as the theme without it). */
 export interface SaveTarget {
   editing: string | null;
   copyOf: string | null;
+  package?: PackageTarget;
 }
 
 type ThemeCalls = Pick<Api, 'createTheme' | 'updateTheme' | 'putThemeFile' | 'deleteThemeFile'>;
@@ -316,7 +319,7 @@ export async function saveTheme(
 ): Promise<Theme> {
   let id = target.editing;
   if (id === null) {
-    id = (await api.createTheme(draft.name.trim(), target.copyOf)).id;
+    id = (await api.createTheme(draft.name.trim(), target.copyOf, target.package)).id;
     created(id);
   }
   for (const step of fileSteps(draft)) {

@@ -100,10 +100,11 @@ fn club_frame_as(extensions: &Extensions, own: bool) {
     test_db().set_package_own("club-frame", own).unwrap();
 }
 
-/// The design of the package of `id` (a design's or its package's), which
-/// holds one, `certificate`.
+/// The design of the package of `id` (a design's or its package's), its
+/// first.
 fn design_of(extensions: &Extensions, id: &str) -> CertificateFile {
-    let id = format!("{}/certificate", package(id));
+    let manifest = manifest_of(extensions, id);
+    let id = format!("{}/{}", package(id), manifest.certificates[0].id);
     let entry = extensions.certificate_design(&id).unwrap().unwrap();
     assert_eq!(entry.problem, None, "{id}");
     entry.design().unwrap().clone()
@@ -151,9 +152,9 @@ fn change(name: &str, design: Value) -> CertificateChange {
 fn a_new_design_is_the_starter_layout_under_an_id_of_its_name() {
     let (_dir, extensions) = data_folder();
     let entry = extensions
-        .create_certificate_design(test_db(), "Club frame", None)
+        .create_certificate_design(test_db(), "Club frame", None, &PackageTarget::default())
         .unwrap();
-    assert_eq!(entry.id, "club-frame/certificate");
+    assert_eq!(entry.id, "club-frame/club-frame");
     assert_eq!(entry.name, "Club frame");
     assert_eq!(entry.version.as_deref(), Some("1.0.0"));
     assert_eq!(entry.problem, None);
@@ -168,13 +169,13 @@ fn a_new_design_is_the_starter_layout_under_an_id_of_its_name() {
     // Listed as a design, never as a theme.
     let designs = extensions.certificate_designs().unwrap();
     assert_eq!(designs.len(), 1);
-    assert_eq!(extensions.theme("club-frame/certificate").unwrap(), None);
+    assert_eq!(extensions.theme("club-frame/club-frame").unwrap(), None);
 
     // A taken id is told apart.
     let again = extensions
-        .create_certificate_design(test_db(), "Club Frame!", None)
+        .create_certificate_design(test_db(), "Club Frame!", None, &PackageTarget::default())
         .unwrap();
-    assert_eq!(again.id, "club-frame-2/certificate");
+    assert_eq!(again.id, "club-frame-2/club-frame");
     // Nothing is left in the staging folders.
     let hidden: Vec<_> = fs::read_dir(extensions.folder())
         .unwrap()
@@ -189,36 +190,36 @@ fn a_new_design_never_gets_a_reserved_id() {
     let (_dir, extensions) = data_folder();
     // The names of the designs built in are free: a design's id has its
     // package in front.
-    for (name, id) in [
-        ("Classic", "classic"),
-        ("Kids", "kids"),
-        ("SlotPilot Motorsport", "motorsport"),
-        ("Standard", "standard-2"),
-        ("New", "new-2"),
-        ("!!!", "certificate"),
-        ("Größe", "groesse"),
+    for (name, id, part) in [
+        ("Classic", "classic", "classic"),
+        ("Kids", "kids", "kids"),
+        ("SlotPilot Motorsport", "motorsport", "motorsport"),
+        ("Standard", "standard-2", "standard"),
+        ("New", "new-2", "new"),
+        ("!!!", "certificate", "certificate"),
+        ("Größe", "groesse", "groesse"),
     ] {
         let entry = extensions
-            .create_certificate_design(test_db(), name, None)
+            .create_certificate_design(test_db(), name, None, &PackageTarget::default())
             .unwrap();
         assert_eq!(entry.package, id, "{name}");
-        assert_eq!(entry.id, format!("{id}/certificate"), "{name}");
+        assert_eq!(entry.id, format!("{id}/{part}"), "{name}");
         assert_eq!(entry.problem, None, "{name}");
     }
     // A package of another kind takes the id.
     assert_eq!(
         extensions
-            .create_theme(test_db(), "Retro", None)
+            .create_theme(test_db(), "Retro", None, &PackageTarget::default())
             .unwrap()
             .id,
-        "retro/theme"
+        "retro/retro"
     );
     assert_eq!(
         extensions
-            .create_certificate_design(test_db(), "Retro", None)
+            .create_certificate_design(test_db(), "Retro", None, &PackageTarget::default())
             .unwrap()
             .id,
-        "retro-2/certificate"
+        "retro-2/retro"
     );
 }
 
@@ -226,7 +227,12 @@ fn a_new_design_never_gets_a_reserved_id() {
 fn a_name_must_be_given() {
     let (_dir, extensions) = data_folder();
     for name in ["", "   ", "Tab\there", &"x".repeat(61)] {
-        let invalid = refused(extensions.create_certificate_design(test_db(), name, None));
+        let invalid = refused(extensions.create_certificate_design(
+            test_db(),
+            name,
+            None,
+            &PackageTarget::default(),
+        ));
         assert_eq!(invalid.reason, Reason::BadValue, "{name:?}");
         assert_eq!(invalid.field.as_deref(), Some("name"));
     }
@@ -238,9 +244,14 @@ fn a_copy_has_the_design_and_its_files() {
     let (_dir, extensions) = data_folder();
     club_frame(&extensions);
     let entry = extensions
-        .create_certificate_design(test_db(), "Club copy", Some("club-frame/certificate"))
+        .create_certificate_design(
+            test_db(),
+            "Club copy",
+            Some("club-frame/certificate"),
+            &PackageTarget::default(),
+        )
         .unwrap();
-    assert_eq!(entry.id, "club-copy/certificate");
+    assert_eq!(entry.id, "club-copy/club-copy");
     assert_eq!(entry.name, "Club copy");
     assert_eq!(entry.version.as_deref(), Some("1.0.0"));
     assert_eq!(entry.problem, None);
@@ -268,12 +279,17 @@ fn a_copy_has_the_design_and_its_files() {
     extensions
         .update_certificate_design(
             test_db(),
-            "club-copy/certificate",
+            "club-copy/club-copy",
             &change("Club copy", design),
         )
         .unwrap();
     let third = extensions
-        .create_certificate_design(test_db(), "Third", Some("club-copy/certificate"))
+        .create_certificate_design(
+            test_db(),
+            "Third",
+            Some("club-copy/club-copy"),
+            &PackageTarget::default(),
+        )
         .unwrap();
     assert_eq!(third.design().unwrap().paper, "#eeeeee");
 }
@@ -281,7 +297,10 @@ fn a_copy_has_the_design_and_its_files() {
 #[test]
 fn only_designs_of_the_data_folder_are_copied() {
     let (_dir, extensions) = data_folder();
-    let theme = extensions.create_theme(test_db(), "Club", None).unwrap().id;
+    let theme = extensions
+        .create_theme(test_db(), "Club", None, &PackageTarget::default())
+        .unwrap()
+        .id;
     for copy_of in [
         theme.as_str(),
         "classic",
@@ -292,13 +311,18 @@ fn only_designs_of_the_data_folder_are_copied() {
         "nothing/certificate",
         "../club",
     ] {
-        unknown(extensions.create_certificate_design(test_db(), "Copy", Some(copy_of)));
+        unknown(extensions.create_certificate_design(
+            test_db(),
+            "Copy",
+            Some(copy_of),
+            &PackageTarget::default(),
+        ));
     }
     // One with a problem cannot be copied.
     club_frame(&extensions);
     fs::remove_file(extensions.folder().join("club-frame/images/sponsor.png")).unwrap();
     assert!(matches!(
-        extensions.create_certificate_design(test_db(), "Copy", Some("club-frame/certificate")),
+        extensions.create_certificate_design(test_db(), "Copy", Some("club-frame/certificate"), &PackageTarget::default()),
         Err(ExtensionError::Unusable(invalid)) if invalid.reason == Reason::MissingFile
     ));
     // Nothing was made.
@@ -309,7 +333,7 @@ fn only_designs_of_the_data_folder_are_copied() {
 fn the_design_is_changed_whole() {
     let (_dir, extensions) = data_folder();
     let id = extensions
-        .create_certificate_design(test_db(), "Club", None)
+        .create_certificate_design(test_db(), "Club", None, &PackageTarget::default())
         .unwrap()
         .id;
     let design = json!({
@@ -429,7 +453,10 @@ fn a_design_against_the_rules_is_refused_with_its_field() {
 #[test]
 fn only_designs_of_the_data_folder_are_changed() {
     let (_dir, extensions) = data_folder();
-    let theme = extensions.create_theme(test_db(), "Club", None).unwrap().id;
+    let theme = extensions
+        .create_theme(test_db(), "Club", None, &PackageTarget::default())
+        .unwrap()
+        .id;
     let design = value_of(&starter_design());
     for id in [
         theme.as_str(),
@@ -444,7 +471,7 @@ fn only_designs_of_the_data_folder_are_changed() {
     }
     // And the theme editor changes no design.
     let id = extensions
-        .create_certificate_design(test_db(), "Frame", None)
+        .create_certificate_design(test_db(), "Frame", None, &PackageTarget::default())
         .unwrap()
         .id;
     assert!(matches!(
@@ -550,7 +577,7 @@ fn files_no_longer_named_are_removed() {
 fn files_are_put_by_their_path_and_named_after() {
     let (_dir, extensions) = data_folder();
     let id = extensions
-        .create_certificate_design(test_db(), "Club", None)
+        .create_certificate_design(test_db(), "Club", None, &PackageTarget::default())
         .unwrap()
         .id;
     let entry = extensions
@@ -779,7 +806,7 @@ fn a_file_is_deleted_only_when_nothing_names_it() {
 fn two_changes_at_once_lose_nothing_and_mix_nothing() {
     let (_dir, extensions) = data_folder();
     let id = extensions
-        .create_certificate_design(test_db(), "Club", None)
+        .create_certificate_design(test_db(), "Club", None, &PackageTarget::default())
         .unwrap()
         .id;
     let changes: Vec<CertificateChange> = (0..4)
@@ -826,7 +853,7 @@ fn two_changes_at_once_lose_nothing_and_mix_nothing() {
     let manifest = manifest_of(&extensions, &id);
     let last = changes
         .iter()
-        .find(|change| change.name == manifest.name)
+        .find(|change| change.name == manifest.certificates[0].name)
         .unwrap();
     assert_eq!(
         manifest.certificates[0].content,
@@ -925,7 +952,12 @@ fn an_export_has_the_changes() {
     let (_dir, extensions) = data_folder();
     club_frame(&extensions);
     let id = extensions
-        .create_certificate_design(test_db(), "Club look", Some("club-frame/certificate"))
+        .create_certificate_design(
+            test_db(),
+            "Club look",
+            Some("club-frame/certificate"),
+            &PackageTarget::default(),
+        )
         .unwrap()
         .id;
     extensions
@@ -991,18 +1023,14 @@ fn a_design_of_an_uploaded_package_is_copied_not_changed() {
     )));
     assert_eq!(files_of(&extensions, "club-frame"), before);
     let copy = extensions
-        .create_certificate_design(test_db(), "Mine", Some(id))
+        .create_certificate_design(test_db(), "Mine", Some(id), &PackageTarget::default())
         .unwrap();
-    assert_eq!(copy.id, "mine/certificate");
+    assert_eq!(copy.id, "mine/mine");
     assert_eq!(
         design_of(&extensions, "mine"),
         design_of(&extensions, "club-frame")
     );
     extensions
-        .update_certificate_design(
-            test_db(),
-            "mine/certificate",
-            &change("Mine", club_design()),
-        )
+        .update_certificate_design(test_db(), "mine/mine", &change("Mine", club_design()))
         .unwrap();
 }

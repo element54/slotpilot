@@ -28,6 +28,7 @@
     type ListedLayout,
   } from './lib/blockLayouts/tab';
   import { problemText } from './lib/extensions';
+  import { choosePackage, type PackageOption } from './lib/packageChoice';
   import { labelText, type Language, type MessageKey, type Params } from './lib/i18n';
   import { EDIT_MIN_WIDTH } from './lib/layoutEditor';
   import { sampleScenes, type PreviewTarget } from './lib/preview';
@@ -55,9 +56,11 @@
     notify: (text: string) => void;
     /** Opens the editor on the layout `id`; without it, no editing. */
     onedit?: (id: string) => void;
+    /** The packages made here, which a new layout can go into. */
+    packages: PackageOption[];
   }
 
-  let { api, t, language, layouts, loading, change, notify, onedit }: Props = $props();
+  let { api, t, language, layouts, loading, change, notify, onedit, packages }: Props = $props();
 
   let width = $state(window.innerWidth);
   const making = $derived(mayMakeAt(width));
@@ -80,12 +83,14 @@
     { id: 'actions', label: '' },
   ]);
 
-  /** Makes a layout as `body` says, then opens it in the editor if there
-   * is one. */
+  /** Makes a layout as `body` says, in the package the administrator
+   * chooses, then opens it in the editor if there is one. */
   async function make(body: NewLayout) {
+    const target = await choosePackage(t, body.name, packages);
+    if (target === null) return;
     const made: { layout?: LayoutDetail } = {};
     const done = await change(async () => {
-      made.layout = await api.createLayout(body);
+      made.layout = await api.createLayout({ ...body, package: target });
     });
     if (!done || made.layout === undefined) return;
     notify(t('layouts.made', { name: made.layout.name }));

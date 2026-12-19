@@ -203,7 +203,10 @@ mod edit;
 mod edit_certificate;
 mod edit_layout;
 
-pub use edit::{FontChange, FontFileChange, FontUpload, ThemeChange, ThemeSlot, id_from_name};
+pub use edit::{
+    FontChange, FontFileChange, FontUpload, PackageTarget, Removed, ThemeChange, ThemeSlot,
+    id_from_name,
+};
 pub use edit_certificate::CertificateChange;
 pub use edit_layout::{LayoutChange, LayoutStart};
 
@@ -555,6 +558,9 @@ pub enum ExtensionError {
     Exists(String),
     /// No package with this id in the data folder.
     Unknown(String),
+    /// No package with this id to add a part to: none in the data folder,
+    /// or a theme built into the program.
+    UnknownPackage(String),
     /// The theme (named) is the standard or built into the program, which
     /// can be neither changed nor deleted.
     Builtin(String),
@@ -569,8 +575,12 @@ pub enum ExtensionError {
     /// approve.
     NotSwitchable(String),
     /// The part (named) belongs to a package that was uploaded, not made
-    /// by an editor: it can be copied, not changed.
+    /// by an editor: it can be copied, not changed. Also such a package
+    /// named to add a part to.
     ReadOnly(String),
+    /// The part (named) is the last of its package, which would be left
+    /// empty: only the whole package can go.
+    LastPart(String),
     Io(io::Error),
     /// What the database keeps of the packages could not be read or
     /// written ([`crate::extension_state`]).
@@ -591,6 +601,9 @@ impl fmt::Display for ExtensionError {
             }
             ExtensionError::Exists(id) => write!(f, "a package {id:?} is there already"),
             ExtensionError::Unknown(id) => write!(f, "no package {id:?}"),
+            ExtensionError::UnknownPackage(id) => {
+                write!(f, "no package {id:?} of one's own to add the part to")
+            }
             ExtensionError::Builtin(id) => write!(
                 f,
                 "the theme {id:?} is built into SlotPilot and cannot be changed or deleted"
@@ -605,6 +618,10 @@ impl fmt::Display for ExtensionError {
             ExtensionError::ReadOnly(id) => write!(
                 f,
                 "{id:?} belongs to an uploaded package: copy it to change it"
+            ),
+            ExtensionError::LastPart(id) => write!(
+                f,
+                "{id:?} is the last part of its package: delete the package instead"
             ),
             ExtensionError::Io(error) => write!(f, "{error}"),
             ExtensionError::Db(error) => write!(f, "{error}"),
@@ -1182,6 +1199,23 @@ impl Manifest {
         ));
         uses.extend(of(Kind::Plugin, &self.plugins, PluginFile::files));
         uses
+    }
+
+    /// The paths of the files the parts but the one with the id `part`
+    /// name, each once, sorted: those that part may not put or delete.
+    pub fn files_of_others(&self, part: &str) -> Vec<String> {
+        let mut others = self.clone();
+        others.themes.retain(|each| each.id != part);
+        others.layouts.retain(|each| each.id != part);
+        others.certificates.retain(|each| each.id != part);
+        others.plugins.retain(|each| each.id != part);
+        others
+            .files()
+            .into_iter()
+            .map(|used| used.path)
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect()
     }
 
     /// The manifest as JSON, as a package holds it.
@@ -2848,14 +2882,22 @@ impl Extensions {
     /// Deletes the package `id` with all its parts, with or without a
     /// problem: moved aside at once, then removed. What `db` keeps of it
     /// and of its parts ([`crate::extension_state`]) goes with it, in one
-    /// step: if the package cannot be moved aside, the rows stay. This is
-    /// the only way a row is removed.
+    /// step: if the package cannot be moved aside, the rows stay. Besides
+    /// removing a part ([`remove_part`](Self::remove_part)), this is the
+    /// only way a row is removed.
     /// The standard and themes built into the program are refused
     /// ([`ExtensionError::Builtin`]).
     pub fn delete(&self, id: &str, db: &Database) -> Result<(), ExtensionError> {
         Extensions::check_changeable(id)?;
-        let path = self.package_folder(id)?;
         let _writing = write_lock();
+        self.delete_held(id, db)
+    }
+
+    /// Deletes the package `id` as [`delete`](Self::delete) does, under
+    /// the write lock the caller holds.
+    pub(super) fn delete_held(&self, id: &str, db: &Database) -> Result<(), ExtensionError> {
+        debug_assert!(holding_write_lock());
+        let path = self.package_folder(id)?;
         let metadata = match path.symlink_metadata() {
             Ok(metadata) if metadata.is_dir() || metadata.is_symlink() => metadata,
             Ok(_) => return Err(ExtensionError::Unknown(id.to_owned())),

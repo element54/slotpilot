@@ -68,7 +68,7 @@ A package lists at least one part, in any of the four lists, up to 20 in each. E
 
 Nothing else may stand in the manifest or in a theme. What a theme leaves out comes from the standard look, so the smallest theme is `{ "id": "plain", "name": "Plain" }`.
 
-A theme made with the theme editor is a package of its own with that one theme, its id `theme` (`club-colours/theme`); a package you upload can hold as many as you like.
+A theme made with the theme editor goes into a package made here, a new one or one beside other parts, its id made from its name (`club-colours/club-colours`); a package you upload can hold as many as you like.
 
 The machine-readable description is the JSON schema [`slotpilot.extension.v1.schema.json`](https://github.com/element54/slotpilot/blob/main/schemas/slotpilot.extension.v1.schema.json), with examples beside it.
 

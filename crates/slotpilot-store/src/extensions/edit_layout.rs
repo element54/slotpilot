@@ -17,8 +17,8 @@
 //! kept until it is deleted or, once named, no longer named by a change of
 //! the layout.
 //!
-//! A layout is a package of its own with this one part
-//! (`<package>/layout`), and only layouts of such packages, made here, are
+//! A layout goes into a new package of its own or one already there
+//! ([`PackageTarget`]), and only layouts of such packages, made here, are
 //! changed: one of an uploaded package can be copied.
 //!
 //! None of this touches whether a layout is on
@@ -27,10 +27,13 @@
 
 use serde_json::Value;
 
-use super::edit::{Files, check_name, no_longer_named, paths, ready_file};
+use super::edit::{
+    Files, NewPart, PackageTarget, check_name, no_longer_named, paths, ready_file,
+    refuse_named_by_others,
+};
 use super::{
-    ExtensionError, Extensions, FileKind, Invalid, Kind, LayoutEntry, Manifest, Part, Reason,
-    check_path, kind_of, part_id, write_lock,
+    ExtensionError, Extensions, FileKind, Invalid, Kind, LayoutEntry, Manifest, Reason, check_path,
+    kind_of, write_lock,
 };
 use crate::db::Database;
 use crate::layout_file::{LayoutFile, starter_layout};
@@ -63,12 +66,13 @@ pub struct LayoutChange {
 }
 
 impl Extensions {
-    /// Makes a layout named `name` in the data folder from `start`, a
-    /// package of its own with this one layout. The package's id comes
-    /// from the name as a theme's does ([`super::id_from_name`], `layout`
-    /// if the name gives none), told apart from those taken (`-2`, `-3`, …)
-    /// and never reserved; the layout's id is `<package>/layout`. A layout
-    /// to copy that is not in the data folder (also a theme's id) is
+    /// Makes a layout named `name` in the data folder from `start`, where
+    /// `target` says ([`PackageTarget`]). A new package's id comes from its
+    /// name as a theme's does ([`super::id_from_name`], `layout` if the
+    /// name gives none), told apart from those taken (`-2`, `-3`, …) and
+    /// never reserved; the layout's id within the package from its own
+    /// name, told apart from the package's other parts. A layout to copy
+    /// that is not in the data folder (also a theme's id) is
     /// [`ExtensionError::Unknown`], one with a problem
     /// [`ExtensionError::Unusable`]; any layout may be copied, also one of
     /// an uploaded package. A layout given against the rules is
@@ -78,6 +82,7 @@ impl Extensions {
         db: &Database,
         name: &str,
         start: LayoutStart<'_>,
+        target: &PackageTarget,
     ) -> Result<LayoutEntry, ExtensionError> {
         check_name(name)?;
         let given = match start {
@@ -96,18 +101,26 @@ impl Extensions {
                 (None, given.unwrap_or_else(starter_layout), Vec::new())
             }
         };
-        let mut manifest = self.new_package(name, source.as_ref(), Kind::Layout);
-        manifest
-            .layouts
-            .push(Part::new(Kind::Layout.as_str(), name, layout));
-        self.add_package(db, &manifest, &files)?;
-        Ok(self.part_entry(&part_id(&manifest.id, Kind::Layout.as_str()), Kind::Layout))
+        let id = self.add_part(
+            db,
+            target,
+            NewPart {
+                kind: Kind::Layout,
+                name,
+                content: layout,
+                source: source.as_ref(),
+                files,
+                read: LayoutFile::from_value,
+                list: |manifest| &mut manifest.layouts,
+            },
+        )?;
+        Ok(self.part_entry(&id, Kind::Layout))
     }
 
     /// Replaces the name and the whole layout of the layout `id`
     /// ([`LayoutChange`]), of a package an editor made
-    /// ([`ExtensionError::ReadOnly`] otherwise); its package's version,
-    /// author, description and licence stay, its name follows. The images
+    /// ([`ExtensionError::ReadOnly`] otherwise); its package's name,
+    /// version, author, description and licence stay. The images
     /// the layout named before and names no longer are removed. A layout
     /// against the rules, or naming an image the package does not have, is
     /// [`ExtensionError::Invalid`] with its field
@@ -125,7 +138,6 @@ impl Extensions {
         let mut manifest = checked.manifest;
         let before = manifest.layouts[index].content.files();
         let removed = no_longer_named(&before, &layout.files());
-        manifest.name.clone_from(&change.name);
         manifest.layouts[index].name.clone_from(&change.name);
         manifest.layouts[index].content = layout;
         self.change_package(&manifest, &[], removed)?;
@@ -167,7 +179,8 @@ impl Extensions {
         }
         let bytes = ready_file(wanted, bytes, path)?;
         let _writing = write_lock();
-        let (checked, _) = self.own_part(db, id, Kind::Layout)?;
+        let (checked, index) = self.own_part(db, id, Kind::Layout)?;
+        refuse_named_by_others(&checked.manifest, Kind::Layout, index, path)?;
         self.change_package(&checked.manifest, &[(path.to_owned(), &bytes)], Vec::new())?;
         Ok(self.part_entry(id, Kind::Layout))
     }
@@ -202,6 +215,7 @@ impl Extensions {
             .with_field(used.field)
             .into());
         }
+        refuse_named_by_others(&checked.manifest, Kind::Layout, index, path)?;
         self.change_package(&checked.manifest, &[], vec![path.to_owned()])?;
         Ok(self.part_entry(id, Kind::Layout))
     }

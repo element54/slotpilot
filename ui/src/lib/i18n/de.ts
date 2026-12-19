@@ -503,6 +503,21 @@ const de = {
   'installed.withdraw': 'Freigabe zurücknehmen',
   'installed.approved_notice': 'Die Plugins von „{name}“ sind freigegeben.',
   'installed.withdrawn_notice': 'Die Plugins von „{name}“ laufen nicht mehr.',
+  'installed.remove': 'Entfernen',
+  'installed.remove_of': '„{name}“ entfernen',
+  'installed.remove_question': '„{name}“ aus dem Paket „{package}“ entfernen?',
+  'installed.remove_files': 'Seine Dateien gehen mit.',
+  'installed.remove_last': '„{name}“ ist der letzte Teil von „{package}“. Paket löschen?',
+  'installed.removed': '„{name}“ aus „{package}“ entfernt.',
+  'package_choice.title': 'Paket',
+  'package_choice.question': 'Wohin kommt „{name}“?',
+  'package_choice.new': 'In ein neues Paket',
+  'package_choice.name': 'Name des Pakets',
+  'package_choice.existing': 'In ein hier erstelltes Paket',
+  'package_choice.package': 'Paket',
+  'package_choice.none':
+    'Es gibt noch kein hier erstelltes Paket; hochgeladene Pakete lassen sich nicht ändern.',
+  'package_choice.confirm': 'Weiter',
   'installed.delete_parts': 'Gelöscht werden {parts}.',
   'installed.delete_folder': 'Gelöscht wird der ganze Ordner.',
   'installed.delete_used.display':
@@ -3370,6 +3385,8 @@ const de = {
   'api_error.unknown_extension': 'Dieses Paket gibt es nicht (mehr).',
   'api_error.extension_not_switchable':
     'Nur Layouts und Plugins lassen sich aus- und einschalten, keine Themes oder Urkunden-Designs; nur ein Paket mit Plugins hat Plugins zum Freigeben.',
+  'api_error.extension_last_part':
+    'Ein Erweiterungspaket darf nicht leer werden: Lösche das ganze Paket, um seinen letzten Teil zu entfernen.',
   'api_error.extension_read_only':
     'Dieser Teil gehört zu einem hochgeladenen Paket und lässt sich nicht ändern. Kopiere ihn, um ihn zu ändern.',
   'api_error.builtin_theme':

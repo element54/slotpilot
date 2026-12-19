@@ -73,6 +73,7 @@ const detail: CertificateDesignDetail = {
       (path) => [path, url(path)],
     ),
   ),
+  other_files: [],
 };
 
 const certificate: Certificate = {

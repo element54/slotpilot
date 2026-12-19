@@ -7,7 +7,7 @@ use tempfile::TempDir;
 use super::*;
 use crate::db::Database;
 use crate::extensions::test_db;
-use crate::extensions::{MANIFEST_FILE, plain_files};
+use crate::extensions::{MANIFEST_FILE, Removed, plain_files};
 
 const SVG_LOGO: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#0ea5e9"/></svg>"##;
 
@@ -91,10 +91,11 @@ fn club_tv_as(extensions: &Extensions, own: bool) {
     test_db().set_package_own("club-tv", own).unwrap();
 }
 
-/// The layout of the package of `id` (a layout's or its package's),
-/// which holds one, `layout`.
+/// The layout of the package of `id` (a layout's or its package's), its
+/// first.
 fn layout_of(extensions: &Extensions, id: &str) -> LayoutFile {
-    let id = format!("{}/layout", package(id));
+    let manifest = manifest_of(extensions, id);
+    let id = format!("{}/{}", package(id), manifest.layouts[0].id);
     let entry = extensions.layout(&id).unwrap().unwrap();
     assert_eq!(entry.problem, None, "{id}");
     entry.layout().unwrap().clone()
@@ -142,9 +143,14 @@ fn change(name: &str, layout: Value) -> LayoutChange {
 fn a_new_layout_is_the_starter_layout_under_an_id_of_its_name() {
     let (_dir, extensions) = data_folder();
     let entry = extensions
-        .create_layout(test_db(), "Club TV", LayoutStart::Starter)
+        .create_layout(
+            test_db(),
+            "Club TV",
+            LayoutStart::Starter,
+            &PackageTarget::default(),
+        )
         .unwrap();
-    assert_eq!(entry.id, "club-tv/layout");
+    assert_eq!(entry.id, "club-tv/club-tv");
     assert_eq!(entry.name, "Club TV");
     assert_eq!(entry.version.as_deref(), Some("1.0.0"));
     assert_eq!(entry.problem, None);
@@ -158,9 +164,14 @@ fn a_new_layout_is_the_starter_layout_under_an_id_of_its_name() {
     assert_eq!(extensions.layouts().unwrap(), [entry]);
     // A second of the same name gets an id of its own.
     let again = extensions
-        .create_layout(test_db(), "Club TV", LayoutStart::Starter)
+        .create_layout(
+            test_db(),
+            "Club TV",
+            LayoutStart::Starter,
+            &PackageTarget::default(),
+        )
         .unwrap();
-    assert_eq!(again.id, "club-tv-2/layout");
+    assert_eq!(again.id, "club-tv-2/club-tv");
     // Nothing of the work is left behind.
     let hidden: Vec<_> = fs::read_dir(extensions.folder())
         .unwrap()
@@ -181,7 +192,12 @@ fn a_new_layout_never_gets_the_id_of_a_race_view_built_in() {
         ("!!!", "layout"),
     ] {
         let entry = extensions
-            .create_layout(test_db(), name, LayoutStart::Starter)
+            .create_layout(
+                test_db(),
+                name,
+                LayoutStart::Starter,
+                &PackageTarget::default(),
+            )
             .unwrap();
         assert_eq!(entry.package, id, "{name}");
         assert_eq!(entry.problem, None, "{name}");
@@ -192,7 +208,12 @@ fn a_new_layout_never_gets_the_id_of_a_race_view_built_in() {
 fn a_name_must_be_given() {
     let (_dir, extensions) = data_folder();
     for name in ["", "   ", "Tab\there", &"x".repeat(61)] {
-        let invalid = refused(extensions.create_layout(test_db(), name, LayoutStart::Starter));
+        let invalid = refused(extensions.create_layout(
+            test_db(),
+            name,
+            LayoutStart::Starter,
+            &PackageTarget::default(),
+        ));
         assert_eq!(invalid.reason, Reason::BadValue, "{name:?}");
         assert_eq!(invalid.field.as_deref(), Some("name"));
     }
@@ -208,9 +229,10 @@ fn a_copy_has_the_layout_and_its_files() {
             test_db(),
             "Club copy",
             LayoutStart::CopyOf("club-tv/layout"),
+            &PackageTarget::default(),
         )
         .unwrap();
-    assert_eq!(entry.id, "club-copy/layout");
+    assert_eq!(entry.id, "club-copy/club-copy");
     assert_eq!(entry.name, "Club copy");
     assert_eq!(entry.version.as_deref(), Some("1.0.0"));
     assert_eq!(entry.problem, None);
@@ -236,7 +258,11 @@ fn a_copy_has_the_layout_and_its_files() {
     let mut layout = club_layout();
     layout["variants"]["wide"]["gap"] = json!(8);
     extensions
-        .update_layout(test_db(), "club-copy/layout", &change("Club copy", layout))
+        .update_layout(
+            test_db(),
+            "club-copy/club-copy",
+            &change("Club copy", layout),
+        )
         .unwrap();
     assert_eq!(layout_of(&extensions, "club-copy").variants.wide.gap, 8);
     assert_eq!(layout_of(&extensions, "club-tv").variants.wide.gap, 24);
@@ -245,9 +271,12 @@ fn a_copy_has_the_layout_and_its_files() {
 #[test]
 fn only_layouts_of_the_data_folder_are_copied() {
     let (_dir, extensions) = data_folder();
-    let theme = extensions.create_theme(test_db(), "Club", None).unwrap().id;
+    let theme = extensions
+        .create_theme(test_db(), "Club", None, &PackageTarget::default())
+        .unwrap()
+        .id;
     let design = extensions
-        .create_certificate_design(test_db(), "Frame", None)
+        .create_certificate_design(test_db(), "Frame", None, &PackageTarget::default())
         .unwrap()
         .id;
     for copy_of in [
@@ -259,13 +288,18 @@ fn only_layouts_of_the_data_folder_are_copied() {
         "nothing/layout",
         "../club",
     ] {
-        unknown(extensions.create_layout(test_db(), "Copy", LayoutStart::CopyOf(copy_of)));
+        unknown(extensions.create_layout(
+            test_db(),
+            "Copy",
+            LayoutStart::CopyOf(copy_of),
+            &PackageTarget::default(),
+        ));
     }
     // One with a problem cannot be copied.
     club_tv(&extensions);
     fs::remove_file(extensions.folder().join("club-tv/images/sponsor.png")).unwrap();
     assert!(matches!(
-        extensions.create_layout(test_db(), "Copy", LayoutStart::CopyOf("club-tv/layout")),
+        extensions.create_layout(test_db(), "Copy", LayoutStart::CopyOf("club-tv/layout"), &PackageTarget::default()),
         Err(ExtensionError::Unusable(invalid)) if invalid.reason == Reason::MissingFile
     ));
     // Nothing was made.
@@ -282,9 +316,14 @@ fn a_layout_given_is_taken_as_it_is() {
         {"block": "footer", "x": 0, "y": 2, "w": 1, "h": 1}
     ]}}});
     let entry = extensions
-        .create_layout(test_db(), "My TV", LayoutStart::Given(&given))
+        .create_layout(
+            test_db(),
+            "My TV",
+            LayoutStart::Given(&given),
+            &PackageTarget::default(),
+        )
         .unwrap();
-    assert_eq!(entry.id, "my-tv/layout");
+    assert_eq!(entry.id, "my-tv/my-tv");
     assert_eq!(entry.problem, None);
     assert_eq!(
         entry.layout(),
@@ -299,8 +338,12 @@ fn a_layout_given_against_the_rules_is_refused_with_its_field() {
     let past_the_edge = json!({"variants": {"wide": {"columns": 2, "rows": 2, "blocks": [
         {"block": "clock", "x": 1, "y": 0, "w": 2, "h": 1}
     ]}}});
-    let invalid =
-        refused(extensions.create_layout(test_db(), "X", LayoutStart::Given(&past_the_edge)));
+    let invalid = refused(extensions.create_layout(
+        test_db(),
+        "X",
+        LayoutStart::Given(&past_the_edge),
+        &PackageTarget::default(),
+    ));
     assert_eq!(invalid.reason, Reason::BadValue);
     assert_eq!(
         invalid.field.as_deref(),
@@ -310,8 +353,12 @@ fn a_layout_given_against_the_rules_is_refused_with_its_field() {
     let with_image = json!({"variants": {"wide": {"columns": 2, "rows": 2, "blocks": [
         {"block": "logo", "x": 0, "y": 0, "w": 1, "h": 1, "image": "images/club.svg"}
     ]}}});
-    let invalid =
-        refused(extensions.create_layout(test_db(), "X", LayoutStart::Given(&with_image)));
+    let invalid = refused(extensions.create_layout(
+        test_db(),
+        "X",
+        LayoutStart::Given(&with_image),
+        &PackageTarget::default(),
+    ));
     assert_eq!(invalid.reason, Reason::MissingFile);
     assert_eq!(invalid.file.as_deref(), Some("images/club.svg"));
     assert!(extensions.list().unwrap().is_empty());
@@ -321,7 +368,12 @@ fn a_layout_given_against_the_rules_is_refused_with_its_field() {
 fn the_layout_is_changed_whole() {
     let (_dir, extensions) = data_folder();
     let id = extensions
-        .create_layout(test_db(), "Club", LayoutStart::Starter)
+        .create_layout(
+            test_db(),
+            "Club",
+            LayoutStart::Starter,
+            &PackageTarget::default(),
+        )
         .unwrap()
         .id;
     let layout = json!({"variants": {"wide": {"columns": 4, "rows": 2, "fit_columns": [3],
@@ -419,7 +471,10 @@ fn a_layout_against_the_rules_is_refused_with_its_field() {
 #[test]
 fn only_layouts_of_the_data_folder_are_changed() {
     let (_dir, extensions) = data_folder();
-    let theme = extensions.create_theme(test_db(), "Club", None).unwrap().id;
+    let theme = extensions
+        .create_theme(test_db(), "Club", None, &PackageTarget::default())
+        .unwrap()
+        .id;
     for id in [
         theme.as_str(),
         "tv",
@@ -478,7 +533,12 @@ fn images_no_longer_named_are_removed() {
 fn images_are_put_by_their_path_and_named_after() {
     let (_dir, extensions) = data_folder();
     let id = extensions
-        .create_layout(test_db(), "Club", LayoutStart::Starter)
+        .create_layout(
+            test_db(),
+            "Club",
+            LayoutStart::Starter,
+            &PackageTarget::default(),
+        )
         .unwrap()
         .id;
     let entry = extensions
@@ -623,10 +683,15 @@ fn making_and_changing_a_layout_leaves_whether_it_is_on() {
         .set_enabled(&db, "club-tv/layout", false)
         .unwrap();
     let copy = extensions
-        .create_layout(test_db(), "Copy", LayoutStart::CopyOf("club-tv/layout"))
+        .create_layout(
+            test_db(),
+            "Copy",
+            LayoutStart::CopyOf("club-tv/layout"),
+            &PackageTarget::default(),
+        )
         .unwrap();
     assert!(db.extension_enabled(&copy.id, Kind::Layout).unwrap());
-    assert_eq!(copy.id, "copy-2/layout");
+    assert_eq!(copy.id, "copy-2/copy");
     // A layout changed stays off.
     extensions
         .update_layout(
@@ -649,7 +714,12 @@ fn an_export_has_the_changes_and_imports_as_it_was() {
     let (_dir, extensions) = data_folder();
     let db = Database::open_in_memory().unwrap();
     let id = extensions
-        .create_layout(test_db(), "Club", LayoutStart::Starter)
+        .create_layout(
+            test_db(),
+            "Club",
+            LayoutStart::Starter,
+            &PackageTarget::default(),
+        )
         .unwrap()
         .id;
     extensions
@@ -695,11 +765,16 @@ fn a_layout_of_an_uploaded_package_is_copied_not_changed() {
     )));
     assert_eq!(files_of(&extensions, "club-tv"), before);
     let copy = extensions
-        .create_layout(test_db(), "Mine", LayoutStart::CopyOf("club-tv/layout"))
+        .create_layout(
+            test_db(),
+            "Mine",
+            LayoutStart::CopyOf("club-tv/layout"),
+            &PackageTarget::default(),
+        )
         .unwrap();
-    assert_eq!(copy.id, "mine/layout");
+    assert_eq!(copy.id, "mine/mine");
     extensions
-        .update_layout(test_db(), "mine/layout", &change("Mine", club_layout()))
+        .update_layout(test_db(), "mine/mine", &change("Mine", club_layout()))
         .unwrap();
 }
 
@@ -723,11 +798,280 @@ fn a_copy_of_a_layout_of_a_bundle_takes_only_its_own_images() {
     .unwrap();
     fs::write(root.join("images/other.png"), png(2, 2)).unwrap();
     let copy = extensions
-        .create_layout(test_db(), "Other", LayoutStart::CopyOf("club-tv/other"))
+        .create_layout(
+            test_db(),
+            "Other",
+            LayoutStart::CopyOf("club-tv/other"),
+            &PackageTarget::default(),
+        )
         .unwrap();
     assert_eq!(copy.problem, None);
     assert_eq!(
         files_of(&extensions, &copy.id),
         ["LICENSE", "extension.json", "images/other.png"]
     );
+}
+
+/// The paths the layout `id` names, sorted.
+fn named_by(extensions: &Extensions, id: &str) -> Vec<String> {
+    let entry = extensions.layout(id).unwrap().unwrap();
+    let mut paths: Vec<String> = entry
+        .layout()
+        .unwrap()
+        .files()
+        .into_iter()
+        .map(|used| used.path)
+        .collect();
+    paths.sort();
+    paths.dedup();
+    paths
+}
+
+#[test]
+fn a_layout_goes_into_a_package_of_ones_own_beside_its_parts() {
+    let (_dir, extensions) = data_folder();
+    club_tv(&extensions);
+    let into_club = PackageTarget::Existing("club-tv".to_owned());
+    // A copy of the package's own layout: its id from its name, its files
+    // under other names than the package's, the licence not twice.
+    let copy = extensions
+        .create_layout(
+            test_db(),
+            "Club TV",
+            LayoutStart::CopyOf("club-tv/layout"),
+            &into_club,
+        )
+        .unwrap();
+    assert_eq!(copy.id, "club-tv/club-tv");
+    assert_eq!(copy.problem, None);
+    assert_eq!(
+        named_by(&extensions, &copy.id),
+        ["images/club-2.svg", "images/sponsor-2.png"]
+    );
+    assert_eq!(
+        named_by(&extensions, "club-tv/layout"),
+        ["images/club.svg", "images/sponsor.png"]
+    );
+    assert_eq!(
+        files_of(&extensions, "club-tv"),
+        [
+            "LICENSE",
+            MANIFEST_FILE,
+            "images/club-2.svg",
+            "images/club.svg",
+            "images/sponsor-2.png",
+            "images/sponsor.png",
+        ]
+    );
+    // The package keeps what it says of itself.
+    let manifest = manifest_of(&extensions, "club-tv");
+    assert_eq!(
+        (manifest.name.as_str(), manifest.version.as_str()),
+        ("Club TV", "2.1.0")
+    );
+    assert_eq!(manifest.layouts.len(), 2);
+    // The same name again, and the starter layout.
+    let again = extensions
+        .create_layout(
+            test_db(),
+            "Club TV",
+            LayoutStart::CopyOf("club-tv/layout"),
+            &into_club,
+        )
+        .unwrap();
+    assert_eq!(again.id, "club-tv/club-tv-2");
+    assert_eq!(
+        named_by(&extensions, &again.id),
+        ["images/club-3.svg", "images/sponsor-3.png"]
+    );
+    let starter = extensions
+        .create_layout(test_db(), "Starter", LayoutStart::Starter, &into_club)
+        .unwrap();
+    assert_eq!(starter.id, "club-tv/starter");
+    assert!(test_db().package_state("club-tv").unwrap().own);
+
+    // Into a new package of another name.
+    let named = extensions
+        .create_layout(
+            test_db(),
+            "Club TV",
+            LayoutStart::Starter,
+            &PackageTarget::New(Some("Club pack".to_owned())),
+        )
+        .unwrap();
+    assert_eq!(named.id, "club-pack/club-tv");
+    assert_eq!(manifest_of(&extensions, "club-pack").name, "Club pack");
+    let invalid = refused(extensions.create_layout(
+        test_db(),
+        "Club TV",
+        LayoutStart::Starter,
+        &PackageTarget::New(Some(" ".to_owned())),
+    ));
+    assert_eq!(invalid.field.as_deref(), Some("package.name"));
+}
+
+#[test]
+fn a_layout_goes_only_into_a_package_of_ones_own_that_is_there() {
+    let (_dir, extensions) = data_folder();
+    club_tv_as(&extensions, false);
+    let into = |id: &str| {
+        extensions.create_layout(
+            test_db(),
+            "Mine",
+            LayoutStart::Starter,
+            &PackageTarget::Existing(id.to_owned()),
+        )
+    };
+    for id in [
+        "nothing",
+        "slotpilot-neon",
+        "standard",
+        "../club-tv",
+        "club-tv/layout",
+    ] {
+        assert!(
+            matches!(into(id), Err(ExtensionError::UnknownPackage(named)) if named == id),
+            "{id}"
+        );
+    }
+    assert!(matches!(
+        into("club-tv"),
+        Err(ExtensionError::ReadOnly(named)) if named == "club-tv"
+    ));
+    test_db().set_package_own("club-tv", true).unwrap();
+    fs::remove_file(extensions.folder().join("club-tv/images/club.svg")).unwrap();
+    assert!(matches!(
+        into("club-tv"),
+        Err(ExtensionError::Unusable(invalid)) if invalid.reason == Reason::MissingFile
+    ));
+    assert_eq!(extensions.list().unwrap().len(), 1);
+}
+
+#[test]
+fn a_part_changes_only_its_own_files_and_not_its_packages_name() {
+    let (_dir, extensions) = data_folder();
+    club_tv(&extensions);
+    let id = extensions
+        .create_layout(
+            test_db(),
+            "Second",
+            LayoutStart::Starter,
+            &PackageTarget::Existing("club-tv".to_owned()),
+        )
+        .unwrap()
+        .id;
+    // A file another part names is neither written over nor deleted.
+    let invalid =
+        refused(extensions.put_layout_file(test_db(), &id, "images/Sponsor.png", &png(2, 2)));
+    assert_eq!(invalid.reason, Reason::DuplicatePath);
+    assert_eq!(invalid.file.as_deref(), Some("images/Sponsor.png"));
+    let invalid = refused(extensions.delete_layout_file(test_db(), &id, "images/sponsor.png"));
+    assert_eq!(invalid.reason, Reason::DuplicatePath);
+    assert_eq!(
+        fs::read(extensions.folder().join("club-tv/images/sponsor.png")).unwrap(),
+        png(4, 3)
+    );
+    // Naming it too, then no longer, leaves it to the other.
+    let mut layout = club_layout();
+    extensions
+        .update_layout(test_db(), &id, &change("Renamed", layout.clone()))
+        .unwrap();
+    layout["variants"]["wide"]["blocks"][2]
+        .as_object_mut()
+        .unwrap()
+        .remove("image");
+    extensions
+        .update_layout(test_db(), &id, &change("Renamed", layout))
+        .unwrap();
+    assert!(files_of(&extensions, "club-tv").contains(&"images/sponsor.png".to_owned()));
+    // Renaming a part leaves its package's name.
+    let manifest = manifest_of(&extensions, "club-tv");
+    assert_eq!(manifest.name, "Club TV");
+    assert_eq!(manifest.layouts[1].name, "Renamed");
+}
+
+#[test]
+fn a_part_of_a_package_of_ones_own_is_removed_with_its_files() {
+    let (_dir, extensions) = data_folder();
+    club_tv(&extensions);
+    let into_club = PackageTarget::Existing("club-tv".to_owned());
+    let copy = extensions
+        .create_layout(
+            test_db(),
+            "Copy",
+            LayoutStart::CopyOf("club-tv/layout"),
+            &into_club,
+        )
+        .unwrap()
+        .id;
+    let starter = extensions
+        .create_layout(test_db(), "Starter", LayoutStart::Starter, &into_club)
+        .unwrap()
+        .id;
+    extensions.set_enabled(test_db(), &copy, false).unwrap();
+    assert!(test_db().extension_state(&copy).unwrap().is_some());
+
+    assert_eq!(
+        extensions.remove_part(test_db(), &copy, false).unwrap(),
+        Removed::Part(Kind::Layout)
+    );
+    assert_eq!(
+        files_of(&extensions, "club-tv"),
+        [
+            "LICENSE",
+            MANIFEST_FILE,
+            "images/club.svg",
+            "images/sponsor.png"
+        ]
+    );
+    assert_eq!(extensions.layout(&copy).unwrap(), None);
+    assert_eq!(test_db().extension_state(&copy).unwrap(), None);
+    assert!(
+        extensions
+            .layout("club-tv/layout")
+            .unwrap()
+            .unwrap()
+            .problem
+            .is_none()
+    );
+
+    // No such part, and the last one without its package.
+    for id in [
+        copy.as_str(),
+        "club-tv/nothing",
+        "nothing/layout",
+        "club-tv",
+        "standard/theme",
+    ] {
+        assert!(
+            matches!(
+                extensions.remove_part(test_db(), id, true),
+                Err(ExtensionError::Unknown(_) | ExtensionError::Builtin(_))
+            ),
+            "{id}"
+        );
+    }
+    extensions.remove_part(test_db(), &starter, false).unwrap();
+    assert!(matches!(
+        extensions.remove_part(test_db(), "club-tv/layout", false),
+        Err(ExtensionError::LastPart(id)) if id == "club-tv/layout"
+    ));
+    assert!(extensions.folder().join("club-tv").exists());
+    assert_eq!(
+        extensions
+            .remove_part(test_db(), "club-tv/layout", true)
+            .unwrap(),
+        Removed::Package(Kind::Layout)
+    );
+    assert!(extensions.list().unwrap().is_empty());
+    assert!(!test_db().package_state("club-tv").unwrap().own);
+
+    // A part of an uploaded package stays.
+    club_tv_as(&extensions, false);
+    let before = files_of(&extensions, "club-tv");
+    assert!(matches!(
+        extensions.remove_part(test_db(), "club-tv/layout", true),
+        Err(ExtensionError::ReadOnly(_))
+    ));
+    assert_eq!(files_of(&extensions, "club-tv"), before);
 }

@@ -160,12 +160,12 @@ fn ids_come_from_names() {
 fn a_new_theme_is_empty_under_an_id_of_its_name() {
     let (_dir, extensions) = data_folder();
     let made = extensions
-        .create_theme(test_db(), "Club colours", None)
+        .create_theme(test_db(), "Club colours", None, &PackageTarget::default())
         .unwrap();
-    assert_eq!(made.id, "club-colours/theme");
+    assert_eq!(made.id, "club-colours/club-colours");
     assert_eq!(
         (made.package.as_str(), made.part.as_str()),
-        ("club-colours", "theme")
+        ("club-colours", "club-colours")
     );
     assert_eq!(made.name, "Club colours");
     assert!(test_db().package_state("club-colours").unwrap().own);
@@ -194,7 +194,9 @@ fn a_new_theme_is_empty_under_an_id_of_its_name() {
         ("SlotPilot Neon", "neon"),
         ("slotpilot-neon", "neon-2"),
     ] {
-        let made = extensions.create_theme(test_db(), name, None).unwrap();
+        let made = extensions
+            .create_theme(test_db(), name, None, &PackageTarget::default())
+            .unwrap();
         assert_eq!(made.package, id, "{name}");
         assert!(!is_reserved_id(&made.package));
         assert_eq!(made.name, name);
@@ -202,11 +204,11 @@ fn a_new_theme_is_empty_under_an_id_of_its_name() {
     // A long name keeps its id within the limit, taken or not.
     let long = "A very long name for a theme of the club!";
     let first = extensions
-        .create_theme(test_db(), long, None)
+        .create_theme(test_db(), long, None, &PackageTarget::default())
         .unwrap()
         .package;
     let second = extensions
-        .create_theme(test_db(), long, None)
+        .create_theme(test_db(), long, None, &PackageTarget::default())
         .unwrap()
         .package;
     assert!(first.len() <= MAX_ID_CHARS && second.len() <= MAX_ID_CHARS);
@@ -216,10 +218,10 @@ fn a_new_theme_is_empty_under_an_id_of_its_name() {
     fs::create_dir_all(extensions.folder().join("board")).unwrap();
     assert_eq!(
         extensions
-            .create_theme(test_db(), "Board", None)
+            .create_theme(test_db(), "Board", None, &PackageTarget::default())
             .unwrap()
             .id,
-        "board-2/theme"
+        "board-2/board"
     );
 }
 
@@ -227,13 +229,14 @@ fn a_new_theme_is_empty_under_an_id_of_its_name() {
 fn a_name_must_be_given() {
     let (_dir, extensions) = data_folder();
     for name in ["", "   ", "a\nb", &"x".repeat(61)] {
-        let invalid = refused(extensions.create_theme(test_db(), name, None));
+        let invalid =
+            refused(extensions.create_theme(test_db(), name, None, &PackageTarget::default()));
         assert_eq!(invalid.reason, Reason::BadValue);
         assert_eq!(invalid.field.as_deref(), Some("name"));
     }
     assert!(!extensions.folder().join("x").exists());
     extensions
-        .create_theme(test_db(), &"x".repeat(60), None)
+        .create_theme(test_db(), &"x".repeat(60), None, &PackageTarget::default())
         .unwrap();
 }
 
@@ -241,7 +244,12 @@ fn a_name_must_be_given() {
 fn a_copy_of_the_standard_is_empty() {
     let (_dir, extensions) = data_folder();
     let made = extensions
-        .create_theme(test_db(), "Mine", Some(STANDARD_THEME))
+        .create_theme(
+            test_db(),
+            "Mine",
+            Some(STANDARD_THEME),
+            &PackageTarget::default(),
+        )
         .unwrap();
     assert_eq!(theme_of(&extensions, &made.id), ThemeFile::default());
 }
@@ -250,9 +258,14 @@ fn a_copy_of_the_standard_is_empty() {
 fn a_copy_of_a_built_in_theme_has_its_values_and_files() {
     let (_dir, extensions) = data_folder();
     let made = extensions
-        .create_theme(test_db(), "My neon", Some("slotpilot-neon"))
+        .create_theme(
+            test_db(),
+            "My neon",
+            Some("slotpilot-neon"),
+            &PackageTarget::default(),
+        )
         .unwrap();
-    assert_eq!(made.id, "my-neon/theme");
+    assert_eq!(made.id, "my-neon/my-neon");
     let builtin = builtin_themes::builtin_theme("slotpilot-neon").unwrap();
     let original = builtin.checked.as_ref().unwrap();
     let copy = extensions.read("my-neon").unwrap();
@@ -289,7 +302,12 @@ fn a_copy_of_an_own_theme_has_its_values_and_files() {
     let (_dir, extensions) = data_folder();
     club(&extensions);
     let made = extensions
-        .create_theme(test_db(), "Club copy", Some("club/theme"))
+        .create_theme(
+            test_db(),
+            "Club copy",
+            Some("club/theme"),
+            &PackageTarget::default(),
+        )
         .unwrap();
     assert_eq!(
         theme_of(&extensions, &made.id),
@@ -302,7 +320,7 @@ fn a_copy_of_an_own_theme_has_its_values_and_files() {
 
     // One not there, of another kind, or with a problem is refused.
     assert!(matches!(
-        extensions.create_theme(test_db(), "X", Some("missing")),
+        extensions.create_theme(test_db(), "X", Some("missing"), &PackageTarget::default()),
         Err(ExtensionError::Unknown(_))
     ));
     let board = extensions.folder().join("board");
@@ -317,14 +335,19 @@ fn a_copy_of_an_own_theme_has_its_values_and_files() {
     for id in ["board/theme", "club", "club/other"] {
         assert!(
             matches!(
-                extensions.create_theme(test_db(), "X", Some(id)),
+                extensions.create_theme(test_db(), "X", Some(id), &PackageTarget::default()),
                 Err(ExtensionError::Unknown(_))
             ),
             "{id}"
         );
     }
     fs::write(extensions.folder().join("club/app.js"), b"alert(1)").unwrap();
-    match extensions.create_theme(test_db(), "X", Some("club/theme")) {
+    match extensions.create_theme(
+        test_db(),
+        "X",
+        Some("club/theme"),
+        &PackageTarget::default(),
+    ) {
         Err(ExtensionError::Unusable(problem)) => assert_eq!(problem.reason, Reason::ForbiddenFile),
         other => panic!("{other:?}"),
     }
@@ -445,19 +468,27 @@ fn a_theme_of_an_uploaded_package_is_copied_not_changed() {
     // A copy is one of the editors' own, with the theme and the files it
     // names.
     let copy = extensions
-        .create_theme(test_db(), "Mine", Some("club/theme"))
+        .create_theme(
+            test_db(),
+            "Mine",
+            Some("club/theme"),
+            &PackageTarget::default(),
+        )
         .unwrap();
-    assert_eq!(copy.id, "mine/theme");
+    assert_eq!(copy.id, "mine/mine");
     assert_eq!(theme_of(&extensions, "mine"), theme_of(&extensions, "club"));
     extensions
-        .update_theme(test_db(), "mine/theme", &change)
+        .update_theme(test_db(), "mine/mine", &change)
         .unwrap();
 }
 
 #[test]
 fn a_change_of_the_same_size_is_seen_at_once() {
     let (_dir, extensions) = data_folder();
-    let id = extensions.create_theme(test_db(), "Club", None).unwrap().id;
+    let id = extensions
+        .create_theme(test_db(), "Club", None, &PackageTarget::default())
+        .unwrap()
+        .id;
     for color in ["#111111", "#222222", "#333333"] {
         let mut change = ThemeChange {
             name: "Club".into(),
@@ -566,7 +597,10 @@ fn slot(name: &str) -> ThemeSlot {
 #[test]
 fn images_are_put_into_their_slots_by_their_type() {
     let (_dir, extensions) = data_folder();
-    let id = extensions.create_theme(test_db(), "Club", None).unwrap().id;
+    let id = extensions
+        .create_theme(test_db(), "Club", None, &PackageTarget::default())
+        .unwrap()
+        .id;
     let none = FontUpload::default();
     extensions
         .put_theme_file(test_db(), &id, &slot("logo-light"), &png(8, 8), &none)
@@ -723,7 +757,10 @@ fn a_file_two_places_share_stays_for_the_other() {
 #[test]
 fn font_files_are_put_into_their_slots() {
     let (_dir, extensions) = data_folder();
-    let id = extensions.create_theme(test_db(), "Club", None).unwrap().id;
+    let id = extensions
+        .create_theme(test_db(), "Club", None, &PackageTarget::default())
+        .unwrap()
+        .id;
     // A font needs its family first.
     let invalid = refused(extensions.put_theme_file(
         test_db(),
@@ -910,7 +947,10 @@ fn the_standard_and_built_in_themes_are_not_changed() {
 #[test]
 fn two_changes_at_once_lose_nothing_and_mix_nothing() {
     let (_dir, extensions) = data_folder();
-    let id = extensions.create_theme(test_db(), "Club", None).unwrap().id;
+    let id = extensions
+        .create_theme(test_db(), "Club", None, &PackageTarget::default())
+        .unwrap()
+        .id;
     let changes: Vec<ThemeChange> = (0..4)
         .map(|n| {
             let color = format!("#{n}{n}{n}{n}{n}{n}");
@@ -977,7 +1017,7 @@ fn two_changes_at_once_lose_nothing_and_mix_nothing() {
     // The values are one change's, whole.
     let last = changes
         .iter()
-        .find(|change| change.name == manifest.name)
+        .find(|change| change.name == manifest.themes[0].name)
         .unwrap();
     assert_eq!(theme.light, last.light);
     assert_eq!(theme.dark, last.dark);
@@ -1070,7 +1110,12 @@ fn a_listing_while_a_theme_is_written_never_shows_a_problem() {
 fn an_export_has_the_changes() {
     let (_dir, extensions) = data_folder();
     let id = extensions
-        .create_theme(test_db(), "Club", Some("slotpilot-scanner"))
+        .create_theme(
+            test_db(),
+            "Club",
+            Some("slotpilot-scanner"),
+            &PackageTarget::default(),
+        )
         .unwrap()
         .id;
     let mut change = change_of(&theme_of(&extensions, &id), "Club look");
@@ -1096,7 +1141,8 @@ fn an_export_has_the_changes() {
     )
     .unwrap();
     let manifest = Manifest::from_json(&manifest).unwrap();
-    assert_eq!(manifest.name, "Club look");
+    // The package keeps its name.
+    assert_eq!(manifest.name, "Club");
     assert_eq!(manifest.themes[0].name, "Club look");
     let theme = manifest.themes[0].content.clone();
     assert_eq!(theme.dark["accent"], "#123456");
@@ -1114,4 +1160,61 @@ fn an_export_has_the_changes() {
         zip.by_name(&format!("{}/images/logo-dark.svg", package(&id)))
             .is_err()
     );
+}
+
+#[test]
+fn a_theme_copied_into_its_own_package_gets_files_of_its_own() {
+    let (_dir, extensions) = data_folder();
+    club(&extensions);
+    let into_club = PackageTarget::Existing("club".to_owned());
+    let copy = extensions
+        .create_theme(test_db(), "Club colours", Some("club/theme"), &into_club)
+        .unwrap();
+    assert_eq!(copy.id, "club/club-colours");
+    assert_eq!(copy.problem, None);
+    let manifest = extensions.read("club").unwrap().manifest;
+    assert_eq!(manifest.name, "Club colours");
+    assert_eq!(manifest.version, "2.0.0");
+    let theme = &manifest.themes[1].content;
+    assert_eq!(theme.logo.light.as_deref(), Some("images/logo-2.svg"));
+    assert_eq!(
+        theme.background.images.dark.as_deref(),
+        Some("images/logo-2.svg")
+    );
+    assert_eq!(theme.fonts["text"].files[0].file, "fonts/club-sans-2.woff2");
+    // Its values are the original's.
+    assert_eq!(theme.light, manifest.themes[0].content.light);
+    // A new one beside them, and its name changed: the package's stays.
+    let empty = extensions
+        .create_theme(test_db(), "Club colours", None, &into_club)
+        .unwrap();
+    assert_eq!(empty.id, "club/club-colours-2");
+    let change = change_of(&ThemeFile::default(), "Away colours");
+    extensions
+        .update_theme(test_db(), &empty.id, &change)
+        .unwrap();
+    assert_eq!(
+        extensions.get("club").unwrap().name.as_deref(),
+        Some("Club colours")
+    );
+    // Putting a logo into the copy leaves the original's.
+    extensions
+        .put_theme_file(
+            test_db(),
+            &copy.id,
+            &slot("logo-light"),
+            &png(2, 2),
+            &FontUpload::default(),
+        )
+        .unwrap();
+    assert_eq!(
+        fs::read(extensions.folder().join("club/images/logo.svg")).unwrap(),
+        SVG_LOGO
+    );
+    // Removing the copy takes only its files.
+    extensions.remove_part(test_db(), &copy.id, false).unwrap();
+    let files = files_of(&extensions, "club");
+    assert!(files.iter().all(|path| !path.contains("-2")), "{files:?}");
+    assert!(files.contains(&"images/logo.svg".to_owned()));
+    assert_eq!(extensions.read("club").unwrap().manifest.themes.len(), 2);
 }

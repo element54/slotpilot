@@ -135,10 +135,10 @@ pub use extensions::{
     BUILTIN_PREFIX, CheckedPackage, EXTENSION_API, EXTENSION_FORMAT, EXTENSIONS_FOLDER,
     ExtensionError, Extensions, FileKind, FontChange, FontFileChange, FontType, FontUpload,
     Invalid as ExtensionInvalid, Kind as ExtensionKind, LayoutChange, LayoutStart, LeftBehind,
-    Manifest as ExtensionManifest, Package, PackageFile, Part as ExtensionPart, PartEntry,
-    PartHeader, RESERVED_IDS, Reason as ExtensionReason, STANDARD_THEME, STANDARD_THEME_NAME,
-    ThemeChange, ThemeEntry, ThemeSlot, is_part_id, is_reserved_id, is_valid_id, part_id,
-    split_part_id,
+    Manifest as ExtensionManifest, Package, PackageFile, PackageTarget, Part as ExtensionPart,
+    PartEntry, PartHeader, RESERVED_IDS, Reason as ExtensionReason, Removed as RemovedPart,
+    STANDARD_THEME, STANDARD_THEME_NAME, ThemeChange, ThemeEntry, ThemeSlot, is_part_id,
+    is_reserved_id, is_valid_id, part_id, split_part_id,
 };
 pub use journal::JournalWrite;
 pub use lanes::LaneAssignment;

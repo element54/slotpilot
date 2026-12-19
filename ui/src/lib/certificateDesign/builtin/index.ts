@@ -30,5 +30,13 @@ export function isBuiltinFieldDesign(name: string): name is BuiltinFieldDesignNa
  * name, and it cannot be changed, only copied. */
 export function builtinFieldDesign(name: BuiltinFieldDesignName): CertificateDesignDetail {
   const { name: title, design, files } = builtinFieldDesigns[name];
-  return { id: name, name: title, version: '1', own: false, design, files: { ...files } };
+  return {
+    id: name,
+    name: title,
+    version: '1',
+    own: false,
+    design,
+    files: { ...files },
+    other_files: [],
+  };
 }

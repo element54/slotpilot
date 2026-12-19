@@ -47,7 +47,7 @@ use utoipa_axum::routes;
 use crate::api::{ApiError, ApiResult, ErrorCode, credential, same_origin_only};
 use crate::app::App;
 use crate::auth::Auth;
-use crate::extension_api::ExtensionProblem;
+use crate::extension_api::{ExtensionProblem, PackageTargetDto, package_target};
 use crate::openapi::NeedsLogin;
 use crate::protocol::AppearanceNotice;
 
@@ -606,6 +606,9 @@ fn refusal(error: ExtensionError) -> ApiError {
             refused
         }
         ExtensionError::Unknown(_) => ApiError::Code(ErrorCode::UnknownTheme),
+        ExtensionError::UnknownPackage(_) => {
+            ApiError::Code(ErrorCode::UnknownExtension).with_detail(detail)
+        }
         ExtensionError::Builtin(_) => ApiError::Code(ErrorCode::BuiltinTheme).with_detail(detail),
         ExtensionError::Unusable(invalid) => ApiError::Code(ErrorCode::ThemeUnusable)
             .with_reason(invalid.reason.code())
@@ -639,7 +642,8 @@ fn changed(state: &ThemeState, entry: &ThemeEntry) -> Result<ThemeDto, ApiError>
 #[derive(Debug, Deserialize, ToSchema)]
 #[schema(as = NewTheme)]
 struct NewThemeDto {
-    /// Its name, 1 to 60 characters; its id is made from it.
+    /// Its name, 1 to 60 characters; its id within its package is made
+    /// from it.
     name: String,
     /// The id of a theme to copy, with its values and files: one of
     /// `GET /api/themes` without a problem, also `standard` (which gives
@@ -647,6 +651,11 @@ struct NewThemeDto {
     #[serde(default)]
     #[schema(nullable = false)]
     copy_of: Option<String>,
+    /// Where it goes: a new package (`name`) or a package made with an
+    /// editor (`id`). Left out: a new package named as it.
+    #[serde(default)]
+    #[schema(nullable = false)]
+    package: Option<PackageTargetDto>,
 }
 
 /// What a theme's name and values become: everything but its files,
@@ -783,10 +792,14 @@ impl From<ThemeChangeDto> for ThemeChange {
 ///
 /// A theme of one's own, empty or as a copy of another with its values and
 /// files: of the standard (empty too), of one built into SlotPilot or of
-/// one uploaded. Its id comes from the name: letters and digits in lower
-/// case, the rest `-`, at most 40 characters, `-2`, `-3`, … where it is
-/// taken, never one reserved (`standard` gives `standard-2`, a name
-/// starting with `SlotPilot` loses it). The look's revision changes.
+/// one uploaded. It goes into a new package or one made with an editor
+/// (`package`). A new package's id comes from its name: letters and digits
+/// in lower case, the rest `-`, at most 40 characters, `-2`, `-3`, … where
+/// it is taken, never one reserved (`standard` gives `standard-2`, a name
+/// starting with `SlotPilot` loses it). The theme's id within its package
+/// comes from the theme's name the same way, told apart from the
+/// package's other parts; files it brings that clash with the package's
+/// get other names. The look's revision changes.
 ///
 /// Role: administrator.
 #[utoipa::path(
@@ -798,12 +811,16 @@ impl From<ThemeChangeDto> for ThemeChange {
     request_body = NewThemeDto,
     responses(
         (status = CREATED, description = "The theme made", body = ThemeDto),
-        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), or a name \
-                                              that is blank or too long (`theme_invalid`, with \
-                                              `field` `name`)"),
-        (status = NOT_FOUND, description = "No theme to copy with that id (`unknown_theme`)"),
-        (status = CONFLICT, description = "The theme to copy has a problem (`theme_unusable`, \
-                                           with `reason`)"),
+        (status = BAD_REQUEST, description = "Not the expected JSON, or a package with both \
+                                              `id` and `name` (`bad_request`), or a name that \
+                                              is blank or too long (`theme_invalid`, with \
+                                              `field` `name` or `package.name`)"),
+        (status = NOT_FOUND, description = "No theme to copy with that id (`unknown_theme`), \
+                                            or no package to add it to (`unknown_extension`)"),
+        (status = CONFLICT, description = "The theme to copy or the package to add it to has \
+                                           a problem (`theme_unusable`, with `reason`), or the \
+                                           package to add it to was uploaded \
+                                           (`extension_read_only`)"),
         NeedsLogin,
     )
 )]
@@ -815,6 +832,7 @@ async fn create(
     let body = body.map(|Json(body)| body);
     admin(&state, &headers, move |state| {
         let body = body?;
+        let target = package_target(body.package)?;
         let entry = state
             .app
             .extensions()
@@ -822,6 +840,7 @@ async fn create(
                 &state.app.roster().db(),
                 &body.name,
                 body.copy_of.as_deref(),
+                &target,
             )
             .map_err(refusal)?;
         Ok((StatusCode::CREATED, Json(changed(state, &entry)?)))
@@ -836,9 +855,9 @@ async fn create(
 /// background) stay, and so do the files of a font it names; files change
 /// through their slots (`PUT /api/themes/{package}/{part}/files/{slot}`), so
 /// put a font's files first and then describe them here. A font left out
-/// loses its files. The theme's package is named as the theme. Only a
-/// theme of a package made with the editor can be changed. The look's
-/// revision changes.
+/// loses its files. The theme's package keeps its name. Only a theme of a
+/// package made with the editor can be changed. The look's revision
+/// changes.
 ///
 /// Role: administrator.
 #[utoipa::path(

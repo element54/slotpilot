@@ -20,7 +20,7 @@ Above the list the tab names the design that certificates are printed with now: 
 
 The list shows every design of the packages in the data folder:
 
-- **Name** and **Id**: the name from the design's `extension.json` and its id, `<package>/<design>` (a design made here is `club-frame/certificate`);
+- **Name** and **Id**: the name from the design's `extension.json` and its id, `<package>/<design>` (a design "Club frame" made here in a new package is `club-frame/club-frame`);
 - **Page**: **Upright** or **Across**;
 - **Version**;
 - **Used**: **Chosen** for the design certificates are printed with;
@@ -43,7 +43,7 @@ On the left is the page as it will be printed, with sample data; on the right th
 
 ### Copying a design that comes with SlotPilot
 
-**Copy as own design** under **Designs to copy** makes a design of your own that looks exactly like the one that comes with SlotPilot, with its fields and its images (such as Classic's frame, rule, laurel and seal, or the drawings behind Motorsport, Retro and Kids), named after it in the language of the page, e.g. "Classic (copy)" (its id is then `classic-copy/certificate`). The editor opens on it at once: change it there, and choose it when you print certificates. The design that comes with SlotPilot stays as it is.
+**Copy as own design** under **Designs to copy** makes a design of your own that looks exactly like the one that comes with SlotPilot, with its fields and its images (such as Classic's frame, rule, laurel and seal, or the drawings behind Motorsport, Retro and Kids), named after it in the language of the page, e.g. "Classic (copy)" (in a new package its id is then `classic-copy/classic-copy`). It first asks which package the copy goes into (see [Packages made here](themes-and-extensions.md#packages-made-here)). The editor opens on it at once: change it there, and choose it when you print certificates. The design that comes with SlotPilot stays as it is.
 
 ### Fields on the page
 
@@ -100,7 +100,7 @@ The warnings do not keep you from saving.
 
 ### Saving
 
-**Save** checks the design first: a value out of range, a colour that is no colour or an empty name is marked at its field, and the tab and field with the first problem open. Then the design is made (for a new design or a copy), its new images and fonts are uploaded, and the design is saved. If SlotPilot still refuses something, the reason shows at the field it concerns, and above the page.
+**Save** checks the design first: a value out of range, a colour that is no colour or an empty name is marked at its field, and the tab and field with the first problem open. Then the design is made (for a new design or a copy, in the package you choose; see [Packages made here](themes-and-extensions.md#packages-made-here)), its new images and fonts are uploaded, and the design is saved. If SlotPilot still refuses something, the reason shows at the field it concerns, and above the page.
 
 ### Tips for images
 
@@ -124,7 +124,7 @@ A design may not take the name of a design that comes with SlotPilot (`classic`,
 
 ## Deleting a design
 
-Delete the design's package on the [Installed](themes-and-extensions.md#the-installed-tab) tab; the delete button there asks first. If it is the design certificates are printed with, the question says so: afterwards the print view offers **Classic** first until race control chooses another design.
+Delete the design's package on the [Installed](themes-and-extensions.md#the-installed-tab) tab, or remove only the design from a package made here (**Remove** in the package's details); both ask first. If it is the design certificates are printed with, the question says so: afterwards the print view offers **Classic** first until race control chooses another design.
 
 ## Choosing a design for printing
 

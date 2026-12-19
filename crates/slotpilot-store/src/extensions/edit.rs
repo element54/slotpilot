@@ -15,12 +15,17 @@
 //! that a listing would refuse. The standard and the built-in themes are
 //! refused ([`Extensions::check_changeable`]).
 //!
-//! An editor makes a package of one part, under an id from its name and
-//! the part's id the kind's word (`club-colours/theme`), and marks it its
-//! own in the database ([`crate::extension_state::PackageState::own`]).
-//! It changes only parts of its own packages: a part of an uploaded
-//! package is [`ExtensionError::ReadOnly`], to be copied. The package's
-//! name follows its part's.
+//! An editor puts a part it makes where [`PackageTarget`] says: into a new
+//! package, under an id from the package's name, which it marks its own in
+//! the database ([`crate::extension_state::PackageState::own`]), or into a
+//! package of its own already there. The part's id comes from the part's
+//! name, told apart from the package's other parts (`club/club-colours`);
+//! files it brings along that clash with the package's get other names,
+//! and the part names them so. It changes only parts of its own packages:
+//! a part of an uploaded package is [`ExtensionError::ReadOnly`], to be
+//! copied. Renaming a part leaves its package's name. A part of a package
+//! of its own is removed with the files only it names
+//! ([`Extensions::remove_part`]); the last one only with the package.
 //!
 //! Certificate designs and layouts are made and changed the same way, with
 //! the helpers here ([`super::edit_certificate`], [`super::edit_layout`]).
@@ -30,6 +35,7 @@ use std::fs;
 use std::io::{self, Cursor, Write};
 use std::path::Path;
 
+use serde::Serialize;
 use serde_json::{Map, Value, json};
 
 use super::{
@@ -37,8 +43,8 @@ use super::{
     FolderSource, FontType, INCOMING_PREFIX, Invalid, Kind, MANIFEST_FILE, MAX_ID_CHARS,
     MAX_NAME_CHARS, Manifest, MemorySource, PackageSource, Part, PartEntry, ReadSeek, Reason,
     STANDARD_THEME, ThemeEntry, builtin_themes, check_content, check_package, holding_write_lock,
-    is_reserved_id, is_valid_id, kind_of, part_id, plain_files, reader_field, split_part_id,
-    write_lock,
+    is_reserved_id, is_valid_id, kind_of, manifest_field, part_id, plain_files, reader_field,
+    split_part_id, write_lock,
 };
 use crate::atomic_file::AtomicFile;
 use crate::db::Database;
@@ -50,6 +56,129 @@ pub(super) type Files = Vec<(String, Vec<u8>)>;
 
 /// The version a new package starts with.
 pub(super) const FIRST_VERSION: &str = "1.0.0";
+
+/// Where an editor puts a part it makes ([`Extensions::create_theme`],
+/// [`Extensions::create_layout`], [`Extensions::create_certificate_design`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PackageTarget {
+    /// A new package of its own, named as given (`None`: as the part),
+    /// its id from that name.
+    New(Option<String>),
+    /// The package with this id, one an editor made: one not there (or a
+    /// theme built in) is [`ExtensionError::UnknownPackage`], an uploaded
+    /// one [`ExtensionError::ReadOnly`], one with a problem
+    /// [`ExtensionError::Unusable`].
+    Existing(String),
+}
+
+impl Default for PackageTarget {
+    /// A new package named as the part.
+    fn default() -> Self {
+        PackageTarget::New(None)
+    }
+}
+
+/// What removing a part did ([`Extensions::remove_part`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Removed {
+    /// The part went; its package keeps the others.
+    Part(Kind),
+    /// It was the last part: the whole package went.
+    Package(Kind),
+}
+
+impl Removed {
+    /// The kind of the part removed.
+    pub fn kind(self) -> Kind {
+        match self {
+            Removed::Part(kind) | Removed::Package(kind) => kind,
+        }
+    }
+}
+
+/// `path` told apart by the number `n`: `images/logo-2.svg`,
+/// `LICENSE-2`.
+fn numbered_path(path: &str, n: usize) -> String {
+    let (folder, name) = match path.rsplit_once('/') {
+        Some((folder, name)) => (Some(folder), name),
+        None => (None, path),
+    };
+    let name = match name.rsplit_once('.') {
+        Some((stem, extension)) if !stem.is_empty() => format!("{stem}-{n}.{extension}"),
+        _ => format!("{name}-{n}"),
+    };
+    match folder {
+        Some(folder) => format!("{folder}/{name}"),
+        None => name,
+    }
+}
+
+/// An id within the package of `manifest` for a part named `name` of the
+/// kind `kind`: from the name as a package's ([`id_from_name_or`], the
+/// kind's word if it gives none), `-2`, `-3`, … where another part has it.
+fn free_part_id(manifest: &Manifest, name: &str, kind: Kind) -> String {
+    let base = id_from_name_or(name, kind.as_str());
+    let parts = manifest.parts();
+    let taken = |id: &str| parts.iter().any(|part| part.id == id);
+    numbered_id(&base, taken)
+}
+
+/// `base` if `taken` says it is not, else the first of `base-2`,
+/// `base-3`, … that is not, within [`MAX_ID_CHARS`].
+fn numbered_id(base: &str, taken: impl Fn(&str) -> bool) -> String {
+    if !taken(base) {
+        return base.to_owned();
+    }
+    (2..)
+        .map(|n| {
+            let suffix = format!("-{n}");
+            let mut start = base.to_owned();
+            start.truncate(MAX_ID_CHARS - suffix.len());
+            format!("{}{suffix}", start.trim_end_matches('-'))
+        })
+        .find(|id| !taken(id))
+        .expect("some number is free")
+}
+
+/// `content` with every text that is a path of `renamed` written as its
+/// new path, read again by `read`: the files a part names, moved.
+fn with_paths<T: Serialize>(
+    content: T,
+    renamed: &BTreeMap<String, String>,
+    read: impl Fn(&Value) -> Result<T, Invalid>,
+) -> Result<T, Invalid> {
+    fn walk(value: &mut Value, renamed: &BTreeMap<String, String>) {
+        match value {
+            Value::String(text) => {
+                if let Some(path) = renamed.get(text.as_str()) {
+                    text.clone_from(path);
+                }
+            }
+            Value::Array(items) => items.iter_mut().for_each(|item| walk(item, renamed)),
+            Value::Object(map) => map.values_mut().for_each(|item| walk(item, renamed)),
+            _ => {}
+        }
+    }
+    if renamed.is_empty() {
+        return Ok(content);
+    }
+    let mut value = serde_json::to_value(&content).expect("a part is JSON");
+    walk(&mut value, renamed);
+    read(&value)
+}
+
+/// A part an editor makes ([`Extensions::add_part`]): its kind, name and
+/// content, the manifest of the package it is copied from, the files it
+/// brings along, and how its kind is read and listed.
+pub(super) struct NewPart<'a, T> {
+    pub kind: Kind,
+    pub name: &'a str,
+    pub content: T,
+    pub source: Option<&'a Manifest>,
+    pub files: Files,
+    pub read: fn(&Value) -> Result<T, Invalid>,
+    pub list: fn(&mut Manifest) -> &mut Vec<Part<T>>,
+}
 
 /// A place for a file in a theme: the logo or the background image of a
 /// colour scheme, or a file of a font (`font-text-0` is the first file of
@@ -302,6 +431,40 @@ pub(super) fn for_editor(invalid: Invalid) -> Invalid {
     }
 }
 
+/// Refuses the file `path` of the package of `manifest` if a part but the
+/// one at `index` of the kind `kind` names it, as
+/// [`Reason::DuplicatePath`] with the file and the field that names it: a
+/// part's files are its own, so that putting or deleting one changes no
+/// other part.
+pub(super) fn refuse_named_by_others(
+    manifest: &Manifest,
+    kind: Kind,
+    index: usize,
+    path: &str,
+) -> Result<(), Invalid> {
+    let own = format!("{}[{index}]", kind.list());
+    let lower = path.to_lowercase();
+    let other = manifest.files().into_iter().find(|used| {
+        used.path.to_lowercase() == lower
+            && !used
+                .field
+                .strip_prefix(&own)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with(['.', '[']))
+    });
+    match other {
+        Some(used) => Err(Invalid::new(
+            Reason::DuplicatePath,
+            format!(
+                "{path:?} is a file of another part of the package ({})",
+                used.field
+            ),
+        )
+        .with_file(path)
+        .with_field(used.field)),
+        None => Ok(()),
+    }
+}
+
 /// The files named `before` a change and no longer `after` it: those to
 /// remove.
 pub(super) fn no_longer_named(before: &[FileUse], after: &[FileUse]) -> Vec<String> {
@@ -400,12 +563,13 @@ impl PackageSource for Changed<'_> {
 }
 
 impl Extensions {
-    /// Makes a theme named `name` in the data folder, a package of its own
-    /// with this one theme: empty, or a copy of the theme `copy_of` with
-    /// its values and the files it names (of the standard, empty too). The
-    /// package's id comes from the name ([`id_from_name`]), told apart from
-    /// those taken (`-2`, `-3`, …) and never reserved; the theme's id is
-    /// `<package>/theme`. A theme to copy that is not there is
+    /// Makes a theme named `name` in the data folder where `target` says
+    /// ([`PackageTarget`]): empty, or a copy of the theme `copy_of` with
+    /// its values and the files it names (of the standard, empty too). A
+    /// new package's id comes from its name ([`id_from_name`]), told apart
+    /// from those taken (`-2`, `-3`, …) and never reserved; the theme's id
+    /// within the package from its own name, told apart from the package's
+    /// other parts. A theme to copy that is not there is
     /// [`ExtensionError::Unknown`], one with a problem
     /// [`ExtensionError::Unusable`]; any theme may be copied, also one of
     /// an uploaded package.
@@ -414,6 +578,7 @@ impl Extensions {
         db: &Database,
         name: &str,
         copy_of: Option<&str>,
+        target: &PackageTarget,
     ) -> Result<ThemeEntry, ExtensionError> {
         check_name(name)?;
         let _writing = write_lock();
@@ -421,20 +586,141 @@ impl Extensions {
             None | Some(STANDARD_THEME) => (None, ThemeFile::default(), Vec::new()),
             Some(id) => self.theme_to_copy(id)?,
         };
-        let mut manifest = self.new_package(name, source.as_ref(), Kind::Theme);
-        manifest
-            .themes
-            .push(Part::new(Kind::Theme.as_str(), name, theme));
-        self.add_package(db, &manifest, &files)?;
-        Ok(self.theme_entry(&part_id(&manifest.id, Kind::Theme.as_str())))
+        let id = self.add_part(
+            db,
+            target,
+            NewPart {
+                kind: Kind::Theme,
+                name,
+                content: theme,
+                source: source.as_ref(),
+                files,
+                read: ThemeFile::from_value,
+                list: |manifest| &mut manifest.themes,
+            },
+        )?;
+        Ok(self.theme_entry(&id))
+    }
+
+    /// Adds `part` where `target` says, under the write lock the caller
+    /// holds, and gives its id (`<package>/<part>`): to a new package of
+    /// its own ([`Extensions::new_package`], [`Extensions::add_package`]),
+    /// or to a package of its own already there, whose name, version,
+    /// author, description and licence stay. The part's id comes from its
+    /// name (the kind's word if the name gives none), told apart from the
+    /// package's other parts (`-2`, `-3`, …). A file it brings that the
+    /// package has under its path (in any case) gets a free one
+    /// (`images/logo-2.svg`), which the part names; a text that is there
+    /// the same is not taken twice.
+    pub(super) fn add_part<T: Serialize>(
+        &self,
+        db: &Database,
+        target: &PackageTarget,
+        part: NewPart<'_, T>,
+    ) -> Result<String, ExtensionError> {
+        debug_assert!(holding_write_lock());
+        let NewPart {
+            kind,
+            name,
+            content,
+            source,
+            files,
+            read,
+            list,
+        } = part;
+        match target {
+            PackageTarget::New(package_name) => {
+                let package_name = match package_name {
+                    Some(package_name) => {
+                        check_name(package_name).map_err(|invalid| {
+                            let detail = format!("the package's {}", invalid.detail);
+                            Invalid {
+                                detail,
+                                ..invalid.with_field("package.name")
+                            }
+                        })?;
+                        package_name.as_str()
+                    }
+                    None => name,
+                };
+                let mut manifest = self.new_package(package_name, source, kind);
+                let part = free_part_id(&manifest, name, kind);
+                list(&mut manifest).push(Part::new(part.clone(), name, content));
+                self.add_package(db, &manifest, &files)?;
+                Ok(part_id(&manifest.id, &part))
+            }
+            PackageTarget::Existing(package) => {
+                let checked = self.own_package(db, package)?;
+                let root = self.folder.join(package);
+                let mut taken: BTreeSet<String> = checked
+                    .files
+                    .keys()
+                    .map(|path| path.to_lowercase())
+                    .collect();
+                let mut renamed = BTreeMap::new();
+                let mut added = Vec::new();
+                for (path, bytes) in files {
+                    let lower = path.to_lowercase();
+                    if taken.contains(&lower) {
+                        if is_text(&path)
+                            && checked.files.contains_key(&path)
+                            && fs::read(root.join(&path)).is_ok_and(|have| have == bytes)
+                        {
+                            continue;
+                        }
+                        let free = (2..)
+                            .map(|n| numbered_path(&path, n))
+                            .find(|free| !taken.contains(&free.to_lowercase()))
+                            .expect("some name is free");
+                        taken.insert(free.to_lowercase());
+                        renamed.insert(path, free.clone());
+                        added.push((free, bytes));
+                    } else {
+                        taken.insert(lower);
+                        added.push((path, bytes));
+                    }
+                }
+                let content = with_paths(content, &renamed, read).map_err(for_editor)?;
+                let mut manifest = checked.manifest;
+                let part = free_part_id(&manifest, name, kind);
+                list(&mut manifest).push(Part::new(part.clone(), name, content));
+                let added: Vec<(String, &[u8])> = added
+                    .iter()
+                    .map(|(path, bytes)| (path.clone(), bytes.as_slice()))
+                    .collect();
+                self.change_package(&manifest, &added, Vec::new())?;
+                Ok(part_id(package, &part))
+            }
+        }
+    }
+
+    /// The package `id`, checked, to add a part to: one of the editors'
+    /// own without a problem. See [`PackageTarget::Existing`].
+    fn own_package(&self, db: &Database, id: &str) -> Result<CheckedPackage, ExtensionError> {
+        let unknown = || ExtensionError::UnknownPackage(id.to_owned());
+        if id == STANDARD_THEME || builtin_themes::is_builtin(id) || is_reserved_id(id) {
+            return Err(unknown());
+        }
+        let package = self.get(id).map_err(|error| match error {
+            ExtensionError::Unknown(_) => unknown(),
+            error => error,
+        })?;
+        if !db.package_state(id)?.own {
+            return Err(ExtensionError::ReadOnly(id.to_owned()));
+        }
+        match (package.checked, package.problem) {
+            (Some(checked), _) => Ok(checked),
+            (None, problem) => Err(ExtensionError::Unusable(problem.unwrap_or_else(|| {
+                Invalid::new(Reason::Unreadable, "the package cannot be read")
+            }))),
+        }
     }
 
     /// The manifest of a new package of the editors named `name` for a
-    /// part of the kind `kind`, without the part, which goes in under the
-    /// kind's word as its id: one that copies keeps the author,
-    /// description and licence of `source`'s package. Its id comes from
-    /// the name ([`Extensions::free_id`], the kind's word if the name gives
-    /// none).
+    /// part of the kind `kind`, without the part: one that copies keeps
+    /// the author, description and licence of `source`'s package. Its id
+    /// comes from the name ([`Extensions::free_id`], the kind's word if
+    /// the name gives none).
     pub(super) fn new_package(
         &self,
         name: &str,
@@ -638,23 +924,11 @@ impl Extensions {
     /// none) that no package has and none may not have.
     pub(super) fn free_id(&self, name: &str, fallback: &str) -> String {
         let base = id_from_name_or(name, fallback);
-        let taken = |id: &str| {
+        numbered_id(&base, |id: &str| {
             !is_valid_id(id)
                 || is_reserved_id(id)
                 || self.folder.join(id).symlink_metadata().is_ok()
-        };
-        if !taken(&base) {
-            return base;
-        }
-        (2..)
-            .map(|n| {
-                let suffix = format!("-{n}");
-                let mut start = base.clone();
-                start.truncate(MAX_ID_CHARS - suffix.len());
-                format!("{}{suffix}", start.trim_end_matches('-'))
-            })
-            .find(|id| !taken(id))
-            .expect("some number is free")
+        })
     }
 
     /// Changes the name and values of the theme `id`
@@ -721,7 +995,6 @@ impl Extensions {
         });
         let theme = ThemeFile::from_value(&theme)?;
         let mut manifest = checked.manifest.clone();
-        manifest.name.clone_from(&change.name);
         let removed = named(&current)
             .difference(&named(&theme))
             .cloned()
@@ -782,10 +1055,12 @@ impl Extensions {
         let old = file_at(&current, slot);
         // A path no other file has; the file replaced may keep its own if
         // nothing else names it.
-        let others = current
+        let at = manifest_field(Kind::Theme, index, &field);
+        let others = checked
+            .manifest
             .files()
             .iter()
-            .filter(|used| used.field != field)
+            .filter(|used| used.field != at)
             .any(|used| Some(&used.path) == old.as_ref());
         let free = |path: &str| {
             let lower = path.to_lowercase();
@@ -935,19 +1210,79 @@ impl Extensions {
         Ok(self.theme_entry(id))
     }
 
+    /// Removes the part `id` (`<package>/<part>`) from its package, one of
+    /// the editors' own, with the files only it names; what `db` keeps of
+    /// the part goes with it. The last part goes only with the whole
+    /// package, if `with_package` says so ([`Extensions::delete`]), else
+    /// it is [`ExtensionError::LastPart`]. No such part is
+    /// [`ExtensionError::Unknown`], one of an uploaded package
+    /// [`ExtensionError::ReadOnly`], one of a package with a problem
+    /// [`ExtensionError::Unusable`]; the standard and the built-in themes
+    /// are [`ExtensionError::Builtin`]. What named the part (the theme
+    /// chosen, a preset's view) finds it no more, as a part that is not
+    /// there.
+    pub fn remove_part(
+        &self,
+        db: &Database,
+        id: &str,
+        with_package: bool,
+    ) -> Result<Removed, ExtensionError> {
+        let unknown = || ExtensionError::Unknown(id.to_owned());
+        let (package, part) = split_part_id(id).ok_or_else(unknown)?;
+        Extensions::check_changeable(package)?;
+        let _writing = write_lock();
+        let found = self.get(package)?;
+        let kind = found.part(part).ok_or_else(unknown)?.kind;
+        if !db.package_state(package)?.own {
+            return Err(ExtensionError::ReadOnly(id.to_owned()));
+        }
+        let checked = match (found.checked, found.problem) {
+            (Some(checked), _) => checked,
+            (None, problem) => {
+                return Err(ExtensionError::Unusable(problem.unwrap_or_else(|| {
+                    Invalid::new(Reason::Unreadable, "the package cannot be read")
+                })));
+            }
+        };
+        if checked.manifest.parts().len() == 1 {
+            if !with_package {
+                return Err(ExtensionError::LastPart(id.to_owned()));
+            }
+            self.delete_held(package, db)?;
+            return Ok(Removed::Package(kind));
+        }
+        let mut manifest = checked.manifest;
+        let before = paths(&manifest.files());
+        manifest.themes.retain(|each| each.id != part);
+        manifest.layouts.retain(|each| each.id != part);
+        manifest.certificates.retain(|each| each.id != part);
+        manifest.plugins.retain(|each| each.id != part);
+        let after = paths(&manifest.files());
+        let removed = before.difference(&after).cloned().collect();
+        self.change_package(&manifest, &[], removed)?;
+        db.forget_part_state(id)?;
+        Ok(Removed::Part(kind))
+    }
+
     /// Writes a change to the package of `manifest`, under the write lock:
     /// checks the package as it will be with the manifest `manifest`, the
     /// files `added` (new or written anew) and without those `removed`,
     /// then moves the new files in, replaces the manifest and removes the
     /// files no longer named, so that the package keeps every rule
-    /// throughout. A refusal names its field as the part's reader does
-    /// ([`for_editor`]).
+    /// throughout; a file of `removed` that a part still names stays. A
+    /// refusal names its field as the part's reader does ([`for_editor`]).
     pub(super) fn change_package(
         &self,
         manifest: &Manifest,
         added: &[(String, &[u8])],
         removed: Vec<String>,
     ) -> Result<(), ExtensionError> {
+        // A file another part still names stays.
+        let named = paths(&manifest.files());
+        let removed: Vec<String> = removed
+            .into_iter()
+            .filter(|path| !named.contains(path))
+            .collect();
         let id = manifest.id.as_str();
         let root = self.folder.join(id);
         let json = manifest.to_json();

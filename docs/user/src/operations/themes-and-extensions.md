@@ -48,7 +48,7 @@ The gallery shows each of them on the TV big screen and the sports gauges at one
 
 ## The extensions page
 
-Administrators manage themes and other extensions under **Admin** → **Settings** → **Extensions** (`/extensions`). Extensions come in packages: a package may hold one theme or several, and layouts, certificate designs and plugins beside them; each of these parts shows on the tab of its kind. You upload, export and delete whole packages on the **Installed** tab; on the other tabs you choose, edit, copy, make and switch the parts. The page has, from the top:
+Administrators manage themes and other extensions under **Admin** → **Settings** → **Extensions** (`/extensions`). Extensions come in packages: a package may hold one theme or several, and layouts, certificate designs and plugins beside them; each of these parts shows on the tab of its kind. You upload, export and delete whole packages on the **Installed** tab, and remove single parts of packages made here; on the other tabs you choose, edit, copy, make and switch the parts. The page has, from the top:
 
 - the version of the extension interface this SlotPilot loads packages for;
 - the tabs: **Installed** (`/extensions/installed`, the first, which `/extensions` opens; see [The Installed tab](#the-installed-tab)), then one per kind of part this version loads: **Themes** (`/extensions/themes`, below), **Certificates** (`/extensions/certificates`, see [Certificate designs](certificate-designs.md)), **Layouts** (`/extensions/layouts`, see [Layouts](#layouts)) and **Plugins** (`/extensions/plugins`, see [Plugins](plugins.md)).
@@ -69,7 +69,7 @@ The **Installed** tab lists every package, also those that do not load, and the 
 
 **Upload package …** above the list adds a package as a ZIP file (see [Importing and exporting](#importing-and-exporting)). A package with plugins is offered to be approved right after.
 
-A click on a row, or its details button, opens the package below the list: its description, its parts (each a link to the tab where you use it) and, for a package with plugins, what each plugin brings and the rights it asks for, whether they are approved, and the button to approve them or to withdraw the approval.
+A click on a row, or its details button, opens the package below the list: its description, its parts (each a link to the tab where you use it; in a package made here each with **Remove**, see [Packages made here](#packages-made-here)) and, for a package with plugins, what each plugin brings and the rights it asks for, whether they are approved, and the button to approve them or to withdraw the approval.
 
 **Export** (the download button) saves the package as a ZIP file. **Delete** (the bin) removes the whole package with all its parts, after asking. The question names what goes, such as "It removes 2 themes (Day, Night), 1 layout (TV).", and warns when a theme of it is chosen for the display or the interface (which shows the standard look afterwards) or when its certificate design is the one chosen for certificates (which are offered in Classic afterwards). Presets and links that name one of its layouts or plugin views are not counted; after a delete they show the view chooser, or a preset its first view. The themes that come with SlotPilot can be exported but not deleted.
 
@@ -115,6 +115,17 @@ A theme with a problem shows only what is wrong.
 
 Exporting and deleting a theme's package are on the [Installed](#the-installed-tab) tab. Deleting a package whose theme an area uses gives that area the standard look; presets and links that chose the theme then show the theme set for all displays (see [Display settings](../race-control/race-views.md#display-settings)).
 
+## Packages made here
+
+Whatever you make or copy here (a theme, a layout or a certificate design) goes into a package made here. Before it is made, a small dialog **Package** asks where it goes:
+
+- **Into a new package**, under the **Name of the package**: at first the name of the part, change it to bundle more parts under another name;
+- **Into a package made here**, picked from the list: the part is added beside the others. Packages you uploaded cannot be picked, as they cannot be changed.
+
+**Cancel** makes nothing. In a package, each part has an id of its own made from its name (`club/club-tv`, a second one `club/club-tv-2`). A copy brings its images and fonts along; where the package has a file of that name already, the copy's gets another (`images/logo-2.svg`), so the parts never change each other's files. Renaming a part keeps the package's name.
+
+To take a part out of a package made here, open the package on the **Installed** tab and click **Remove** beside the part. The page asks first and names what is in use with it: its files go with it, an area that shows the theme gets the standard look, and certificates chosen with the design are offered in Classic. The last part goes only with the whole package: then the question is whether to delete the package. Presets and links that name a removed layout show the view chooser, or a preset its first view.
+
 ## Making and editing a theme
 
 You make a theme of your own on the **Themes** tab:
@@ -123,7 +134,7 @@ You make a theme of your own on the **Themes** tab:
 - **Copy** in a theme's preview starts a copy of it, named "… (copy)": of a theme that comes with SlotPilot with all its colours, fonts, logos and background images, of **Standard** empty.
 - **Edit** opens a theme you made here. The themes that come with SlotPilot and those of packages you uploaded cannot be edited; copy one instead, which makes a theme of your own.
 
-Nothing is made or changed until you press **Save**. **Back to the list** and **Cancel** ask first if you have changed something, and so does leaving the page.
+Nothing is made or changed until you press **Save**; for a new theme or a copy, **Save** first asks which package it goes into (see [Packages made here](#packages-made-here)). **Back to the list** and **Cancel** ask first if you have changed something, and so does leaving the page.
 
 ![The theme editor: the name, the tabs Light, Dark, Fonts and Images with the colours of the light colour scheme, and beside them the preview of a race view with the theme's own logo.](../images/operations/theme-editor.png)
 
@@ -172,7 +183,7 @@ Each layout in the list shows:
 
 **Preview** (the eye, or a click on the sketch) opens one layout below the list: a sketch of each of its variants and, for a layout that is on, the race view itself at a scene of the sample race or live, as in the theme previews. The preview shows the variant across; the sketches show the others. A layout that is off is shown once you switch it on.
 
-**New layout** above the list makes a layout on the starter layout and opens the editor on it; **Copy** in a row copies a layout with its images, named "… (copy)"; **Views to copy** below the list holds the race views that come with SlotPilot and are made of blocks (see [Copying a race view of SlotPilot](../race-control/own-layouts.md#copying-a-race-view-of-slotpilot)), each with **Copy as own layout**. **Edit** (the pencil) opens the layout editor (see [The editor](../race-control/own-layouts.md#the-editor)). You can also change a layout over the [API](../reference/api.md) or by editing its `extension.json` (see [Layout format](../reference/layout-format.md)).
+Each of these first asks which package the layout goes into (see [Packages made here](#packages-made-here)). **New layout** above the list makes a layout on the starter layout and opens the editor on it; **Copy** in a row copies a layout with its images, named "… (copy)"; **Views to copy** below the list holds the race views that come with SlotPilot and are made of blocks (see [Copying a race view of SlotPilot](../race-control/own-layouts.md#copying-a-race-view-of-slotpilot)), each with **Copy as own layout**. **Edit** (the pencil) opens the layout editor (see [The editor](../race-control/own-layouts.md#the-editor)). You can also change a layout over the [API](../reference/api.md) or by editing its `extension.json` (see [Layout format](../reference/layout-format.md)).
 
 On a screen narrower than 900 pixels, such as a phone, the tab only shows the layouts: you can preview them and switch them on and off. Making, editing and copying need a wider screen; the tab says so.
 

@@ -49,6 +49,7 @@ describe('loading the layouts', () => {
       own: true,
       layout: starterLayout() as unknown as LayoutDetail['layout'],
       files: {},
+      other_files: [],
     });
     const api = {
       layouts: vi.fn(async () => [
@@ -80,6 +81,7 @@ describe('loading the layouts', () => {
         version: '1.0.0',
         layout: { variants: {} } as unknown as LayoutDetail['layout'],
         files: {},
+        other_files: [],
       }),
     };
     expect((await loadLayouts(api))[0].layout).toBeNull();

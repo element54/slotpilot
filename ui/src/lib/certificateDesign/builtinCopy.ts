@@ -4,9 +4,10 @@
 // not know these designs, so the UI makes the copy with the calls the
 // editor saves with: it makes a design, puts the images it fetched from
 // its own build (ui/public/certificates/<name>/), which the service makes
-// safe as any SVG put, then sends the design.
+// safe as any SVG put, then sends the design, in the package the
+// administrator chose (lib/packageChoice.ts).
 
-import type { Api, CertificateDesignDetail } from '../api';
+import type { Api, CertificateDesignDetail, PackageTarget } from '../api';
 import { designs } from '../certificates';
 import {
   copyName,
@@ -37,15 +38,18 @@ export type Load = (url: string) => Promise<Response>;
 
 /**
  * Copies the design built in `name` as a design of one's own named as
- * `builtinCopyName` says: loads the images it names from the UI first
- * (nothing is made if one fails), then makes the design, puts them and
- * sends the design. A refusal deletes the package made again, and is
- * thrown.
+ * `builtinCopyName` says, in the package `target` says (a new one named
+ * as the copy without it): loads the images it names from the UI first
+ * (nothing is made if one fails), then makes the design, puts them (at
+ * other paths where the package has them already) and sends the design. A
+ * refusal takes the copy out again (a new package with it, one that was
+ * there keeps its other parts), and is thrown.
  */
 export async function copyBuiltinDesign(
-  api: CertificateDesignCalls & Pick<Api, 'deleteExtension'>,
+  api: CertificateDesignCalls & Pick<Api, 'deleteExtension' | 'removeExtensionPart'>,
   name: BuiltinFieldDesignName,
   t: Translate,
+  target?: PackageTarget,
   load: Load = (url) => fetch(url),
 ): Promise<CertificateDesignDetail> {
   const builtin = builtinFieldDesign(name);
@@ -64,9 +68,20 @@ export async function copyBuiltinDesign(
   };
   let made: string | null = null;
   try {
-    return await saveDesign(api, { editing: null, copyOf: null }, draft, (id) => (made = id));
+    return await saveDesign(
+      api,
+      { editing: null, copyOf: null, package: target },
+      draft,
+      (id) => (made = id),
+    );
   } catch (error) {
-    if (made !== null) await api.deleteExtension(packageOf(made)).catch(() => {});
+    if (made !== null) {
+      const undo =
+        target?.id === undefined
+          ? api.deleteExtension(packageOf(made))
+          : api.removeExtensionPart(made);
+      await undo.catch(() => {});
+    }
     throw error;
   }
 }

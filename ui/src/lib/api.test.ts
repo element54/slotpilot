@@ -342,6 +342,7 @@ describe('Api', () => {
       own: true,
       layout: starterLayout() as LayoutDetail['layout'],
       files: {},
+      other_files: [],
     };
     expect(sent(read(detail)).layout).toEqual(starterLayout());
   });
@@ -852,6 +853,28 @@ describe('Api', () => {
       .catch((e: unknown) => e)) as ApiError;
     expect(error.code).toBe('theme_invalid');
     expect(error.details).toEqual({ reason: 'bad_color', field: 'dark.accent' });
+  });
+
+  it('makes parts in the package chosen and removes them', async () => {
+    const { api, calls } = fakeApi(() => json(200, { package_deleted: false }));
+    await api.createTheme('Away', null, { id: 'club' });
+    await api.createCertificateDesign('Frame', 'club/frame', { name: 'Club pack' });
+    await api.createLayout({ name: 'Club TV', package: { id: 'club' } });
+    await api.removeExtensionPart('club/club tv');
+    await api.removeExtensionPart('club/away', true);
+    expect(calls.map((call) => `${call.init.method} ${call.url}`)).toEqual([
+      'POST /api/themes',
+      'POST /api/certificate-designs',
+      'POST /api/layouts',
+      'DELETE /api/extensions/club/parts/club%20tv',
+      'DELETE /api/extensions/club/parts/away?delete_package=true',
+    ]);
+    const bodies = calls.slice(0, 3).map((call) => JSON.parse(String(call.init.body)));
+    expect(bodies).toEqual([
+      { name: 'Away', package: { id: 'club' } },
+      { name: 'Frame', copy_of: 'club/frame', package: { name: 'Club pack' } },
+      { name: 'Club TV', package: { id: 'club' } },
+    ]);
   });
 
   it('keeps the reason, file and field of a refusal', async () => {

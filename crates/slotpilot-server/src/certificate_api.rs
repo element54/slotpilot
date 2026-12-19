@@ -55,7 +55,7 @@ use utoipa_axum::routes;
 use crate::api::{ApiError, ApiResult, ErrorCode, credential, same_origin_only};
 use crate::app::App;
 use crate::auth::Auth;
-use crate::extension_api::ExtensionProblem;
+use crate::extension_api::{ExtensionProblem, PackageTargetDto, package_target};
 use crate::openapi::NeedsLogin;
 use crate::theme_api::{FontStyleDto, file_url, weight_text};
 
@@ -162,6 +162,9 @@ pub struct DetailDto {
     /// Where each file the design names is served, by its path in the
     /// package: `/api/extensions/<package>/files/<path>?v=<hash>`.
     pub files: BTreeMap<String, String>,
+    /// The paths of the files its package's other parts name, sorted: a
+    /// file cannot be put at one of them (in any case), nor deleted.
+    pub other_files: Vec<String>,
 }
 
 /// What a certificate design shows, as the manifest's `certificate` holds
@@ -966,6 +969,7 @@ pub fn detail_dto(entry: &CertificateEntry, own: bool) -> Option<DetailDto> {
         own,
         design: layout_dto(design),
         files,
+        other_files: checked.manifest.files_of_others(&entry.part),
     })
 }
 
@@ -1121,6 +1125,9 @@ fn refusal(error: ExtensionError) -> ApiError {
             refused
         }
         ExtensionError::Unknown(_) => ApiError::Code(ErrorCode::UnknownCertificateDesign),
+        ExtensionError::UnknownPackage(_) => {
+            ApiError::Code(ErrorCode::UnknownExtension).with_detail(detail)
+        }
         ExtensionError::Unusable(invalid) => ApiError::Code(ErrorCode::CertificateDesignUnusable)
             .with_reason(invalid.reason.code())
             .with_detail(detail),
@@ -1152,7 +1159,8 @@ fn changed(entry: &CertificateEntry) -> Result<DetailDto, ApiError> {
 #[derive(Debug, Deserialize, ToSchema)]
 #[schema(as = NewCertificateDesign)]
 struct NewDesignDto {
-    /// Its name, 1 to 60 characters; its id is made from it.
+    /// Its name, 1 to 60 characters; its id within its package is made
+    /// from it.
     name: String,
     /// The id of a design to copy (`<package>/<part>`), with its design and
     /// the files it names: one of `GET /api/certificate-designs` without a
@@ -1161,6 +1169,11 @@ struct NewDesignDto {
     #[serde(default)]
     #[schema(nullable = false)]
     copy_of: Option<String>,
+    /// Where it goes: a new package (`name`) or a package made with an
+    /// editor (`id`). Left out: a new package named as it.
+    #[serde(default)]
+    #[schema(nullable = false)]
+    package: Option<PackageTargetDto>,
 }
 
 /// What a certificate design's name and design become. The shape of a
@@ -1179,13 +1192,16 @@ struct DesignChangeDto {
 
 /// Make a certificate design
 ///
-/// A design of one's own, in a package of its own: the starter layout
-/// (upright, with a title, the place, the name, the drivers, the car, the
-/// values, the event, place and date, a signature and the logo), or a copy
-/// of another design with its design and the files it names. The
-/// package's id comes from the name: letters and digits in lower case, the
-/// rest `-`, at most 40 characters, `-2`, `-3`, … where it is taken, never
-/// one reserved; the design's id is `<package>/certificate`.
+/// A design of one's own: the starter layout (upright, with a title, the
+/// place, the name, the drivers, the car, the values, the event, place and
+/// date, a signature and the logo), or a copy of another design with its
+/// design and the files it names. It goes into a new package or one made
+/// with an editor (`package`). A new package's id comes from its name:
+/// letters and digits in lower case, the rest `-`, at most 40 characters,
+/// `-2`, `-3`, … where it is taken, never one reserved. The design's id
+/// within its package comes from the design's name the same way, told
+/// apart from the package's other parts (`<package>/<part>`); files it
+/// brings that clash with the package's get other names.
 ///
 /// Role: administrator.
 #[utoipa::path(
@@ -1197,13 +1213,18 @@ struct DesignChangeDto {
     request_body = NewDesignDto,
     responses(
         (status = CREATED, description = "The design made", body = DetailDto),
-        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), or a name \
-                                              that is blank or too long \
-                                              (`certificate_design_invalid`, with `field` `name`)"),
+        (status = BAD_REQUEST, description = "Not the expected JSON, or a package with both \
+                                              `id` and `name` (`bad_request`), or a name that \
+                                              is blank or too long \
+                                              (`certificate_design_invalid`, with `field` \
+                                              `name` or `package.name`)"),
         (status = NOT_FOUND, description = "No design to copy with that id \
-                                            (`unknown_certificate_design`)"),
-        (status = CONFLICT, description = "The design to copy has a problem \
-                                           (`certificate_design_unusable`, with `reason`)"),
+                                            (`unknown_certificate_design`), or no package to \
+                                            add it to (`unknown_extension`)"),
+        (status = CONFLICT, description = "The design to copy or the package to add it to has \
+                                           a problem (`certificate_design_unusable`, with \
+                                           `reason`), or the package to add it to was uploaded \
+                                           (`extension_read_only`)"),
         NeedsLogin,
     )
 )]
@@ -1215,6 +1236,7 @@ async fn create(
     let body = body.map(|Json(body)| body);
     admin(&state, &headers, move |state| {
         let body = body?;
+        let target = package_target(body.package)?;
         let entry = state
             .app
             .extensions()
@@ -1222,6 +1244,7 @@ async fn create(
                 &state.app.roster().db(),
                 &body.name,
                 body.copy_of.as_deref(),
+                &target,
             )
             .map_err(refusal)?;
         Ok((StatusCode::CREATED, Json(changed(&entry)?)))
@@ -1236,9 +1259,8 @@ async fn create(
 /// names files by their path in the package, so put a file first
 /// (`PUT /api/certificate-designs/{package}/{part}/files/{*path}`) and name
 /// it here. The files the design named and names no longer are removed.
-/// Its package's version, author, description and licence stay; the
-/// package is named as the design. Only a design of a package made with
-/// the editor can be changed.
+/// Its package's name, version, author, description and licence stay.
+/// Only a design of a package made with the editor can be changed.
 ///
 /// Role: administrator.
 #[utoipa::path(

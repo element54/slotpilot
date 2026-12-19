@@ -343,6 +343,7 @@ describe('the draft of the layout editor in the frame', () => {
       own: true,
       layout: starterLayout() as unknown as LayoutDetail['layout'],
       files: { 'images/logo.png': file('images/logo.png'), 'images/new.png': blob },
+      other_files: [],
       ...changes,
     };
   }

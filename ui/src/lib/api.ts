@@ -245,6 +245,7 @@ const knownCodes: Record<ApiErrorCode, true> = {
   plugin_settings_invalid: true,
   extension_not_switchable: true,
   extension_read_only: true,
+  extension_last_part: true,
   too_large: true,
   not_found: true,
   method_not_allowed: true,
@@ -700,6 +701,11 @@ export type ExtensionList = Schemas['ExtensionList'];
  * editor made it (`own`), whether its plugins are approved, and `problem`
  * if it is not loaded. */
 export type Extension = Schemas['Extension'];
+/** Where a part made with an editor goes: a new package (`name`), or a
+ * package made with an editor (`id`); neither is a new package named as
+ * the part. */
+export type PackageTarget = Schemas['PackageTarget'];
+export type RemovedPart = Schemas['RemovedPart'];
 /** A part of a package: a theme, layout, certificate design or plugin. */
 export type ExtensionPart = Schemas['ExtensionPart'];
 /** How many parts of each kind a package holds. */
@@ -1094,6 +1100,19 @@ export class Api {
     return this.#request('DELETE', `/api/extensions/${encodeURIComponent(id)}`);
   }
 
+  /** Removes the part `id` (`<package>/<part>`) of a package made with an
+   * editor (administrators), with the files only it names; the last part
+   * of a package is refused with `extension_last_part` unless
+   * `deletePackage` lets the whole package go. */
+  removeExtensionPart(id: string, deletePackage = false): Promise<RemovedPart> {
+    const [pkg = '', part = ''] = id.split('/');
+    const query = deletePackage ? '?delete_package=true' : '';
+    return this.#request(
+      'DELETE',
+      `/api/extensions/${encodeURIComponent(pkg)}/parts/${encodeURIComponent(part)}${query}`,
+    );
+  }
+
   /** Switches the part `id` (`<package>/<part>`) off or on
    * (administrators); only a layout or a plugin can be switched
    * (`extension_not_switchable` otherwise). A plugin runs only while its
@@ -1135,9 +1154,14 @@ export class Api {
 
   /** Makes a theme named `name` (administrators), empty or as a copy of
    * the theme `copyOf` with its values and files (`standard` gives an
-   * empty one); its id comes from the name. */
-  createTheme(name: string, copyOf?: string | null): Promise<Theme> {
-    const body: NewTheme = copyOf ? { name, copy_of: copyOf } : { name };
+   * empty one), in the package `target` says (a new one named as the theme
+   * without it); its id comes from the name. */
+  createTheme(name: string, copyOf?: string | null, target?: PackageTarget): Promise<Theme> {
+    const body: NewTheme = {
+      name,
+      ...(copyOf ? { copy_of: copyOf } : {}),
+      ...(target ? { package: target } : {}),
+    };
     return this.#request('POST', '/api/themes', body);
   }
 
@@ -1650,10 +1674,19 @@ export class Api {
   /** Makes a certificate design named `name` (administrators): the
    * starter layout, or a copy of the design of one's own `copyOf` with its
    * design and files (`unknown_certificate_design` if there is none,
-   * `certificate_design_unusable` if it has a problem); its id comes from
-   * the name. */
-  createCertificateDesign(name: string, copyOf?: string | null): Promise<CertificateDesignDetail> {
-    const body: NewCertificateDesign = copyOf ? { name, copy_of: copyOf } : { name };
+   * `certificate_design_unusable` if it has a problem), in the package
+   * `target` says (a new one named as the design without it); its id comes
+   * from the name. */
+  createCertificateDesign(
+    name: string,
+    copyOf?: string | null,
+    target?: PackageTarget,
+  ): Promise<CertificateDesignDetail> {
+    const body: NewCertificateDesign = {
+      name,
+      ...(copyOf ? { copy_of: copyOf } : {}),
+      ...(target ? { package: target } : {}),
+    };
     return this.#request('POST', '/api/certificate-designs', body);
   }
 
@@ -1752,7 +1785,8 @@ export class Api {
   /** Makes a layout (administrators), on at once: the starter layout, a
    * copy of the layout `copy_of` with its images (`unknown_layout`,
    * `layout_unusable`) or the `layout` given (`layout_invalid` with
-   * `details.field`); its id comes from the name. */
+   * `details.field`), in the package `package` says (a new one named as
+   * the layout without it); its id comes from the name. */
   createLayout(layout: NewLayout): Promise<LayoutDetail> {
     return this.#request('POST', '/api/layouts', layout);
   }

@@ -287,6 +287,7 @@ export function previewLayout(value: unknown, origin: string): LayoutDetail | nu
     own: true,
     layout: layout as unknown as LayoutDetail['layout'],
     files: { ...(files as Record<string, string>) },
+    other_files: [],
   };
 }
 

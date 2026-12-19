@@ -16,7 +16,8 @@
   import EditorPanel from './EditorPanel.svelte';
   import PreviewFrame from './PreviewFrame.svelte';
   import Tabs from './Tabs.svelte';
-  import { ApiError, type Api, type PreviewScene, type Theme } from './lib/api';
+  import { ApiError, type Api, type PackageTarget, type PreviewScene, type Theme } from './lib/api';
+  import { choosePackage, type PackageOption } from './lib/packageChoice';
   import { contrastWarnings } from './lib/contrast';
   import { areas, type Area } from './lib/designValues';
   import { EditorForm } from './lib/editorForm.svelte';
@@ -75,10 +76,23 @@
     notify: (text: string) => void;
     /** Back to the list. */
     onback: () => void;
+    /** The packages made here, which a new one can go into. */
+    packages: PackageOption[];
   }
 
-  let { api, t, language, editor, track, change, failed, onerror, notify, onback }: Props =
-    $props();
+  let {
+    api,
+    t,
+    language,
+    editor,
+    track,
+    change,
+    failed,
+    onerror,
+    notify,
+    onback,
+    packages,
+  }: Props = $props();
 
   const descriptions = editorDescriptions();
 
@@ -217,10 +231,18 @@
       void showProblem();
       return false;
     }
+    // A new one goes where the administrator says, asked each time it is
+    // made (a refusal leaves it new).
+    let where: PackageTarget | undefined;
+    if (target.editing === null) {
+      const chosen = await choosePackage(t, draft.name.trim(), packages);
+      if (chosen === null) return false;
+      where = chosen;
+    }
     const answer: { theme?: Theme } = {};
     const saved = await change(async () => {
       try {
-        answer.theme = await saveTheme(api, target, draft, (id) => {
+        answer.theme = await saveTheme(api, { ...target, package: where }, draft, (id) => {
           // Made now: saving again changes it.
           target = { editing: id, copyOf: null };
         });

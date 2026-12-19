@@ -400,13 +400,16 @@ export interface paths {
     put?: never;
     /**
      * Make a certificate design
-     * @description A design of one's own, in a package of its own: the starter layout
-     *     (upright, with a title, the place, the name, the drivers, the car, the
-     *     values, the event, place and date, a signature and the logo), or a copy
-     *     of another design with its design and the files it names. The
-     *     package's id comes from the name: letters and digits in lower case, the
-     *     rest `-`, at most 40 characters, `-2`, `-3`, … where it is taken, never
-     *     one reserved; the design's id is `<package>/certificate`.
+     * @description A design of one's own: the starter layout (upright, with a title, the
+     *     place, the name, the drivers, the car, the values, the event, place and
+     *     date, a signature and the logo), or a copy of another design with its
+     *     design and the files it names. It goes into a new package or one made
+     *     with an editor (`package`). A new package's id comes from its name:
+     *     letters and digits in lower case, the rest `-`, at most 40 characters,
+     *     `-2`, `-3`, … where it is taken, never one reserved. The design's id
+     *     within its package comes from the design's name the same way, told
+     *     apart from the package's other parts (`<package>/<part>`); files it
+     *     brings that clash with the package's get other names.
      *
      *     Role: administrator.
      */
@@ -440,9 +443,8 @@ export interface paths {
      *     names files by their path in the package, so put a file first
      *     (`PUT /api/certificate-designs/{package}/{part}/files/{*path}`) and name
      *     it here. The files the design named and names no longer are removed.
-     *     Its package's version, author, description and licence stay; the
-     *     package is named as the design. Only a design of a package made with
-     *     the editor can be changed.
+     *     Its package's name, version, author, description and licence stay.
+     *     Only a design of a package made with the editor can be changed.
      *
      *     Role: administrator.
      */
@@ -1701,6 +1703,36 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/extensions/{id}/parts/{part}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Remove a part from an extension package
+     * @description A theme, layout or certificate design of a package made with an editor
+     *     goes, with the files only it names; the package keeps its other parts,
+     *     its name and its version. Whether the part was on is forgotten. An area
+     *     whose chosen theme it was gets the standard; what else names it (the
+     *     certificate design chosen, a preset's view) finds it no more, as a part
+     *     that is not there. The last part of a package goes only with the whole
+     *     package, and only with `delete_package=true`, as `DELETE
+     *     /api/extensions/{id}` does. Changes the revision of the look and that
+     *     of the views in the status.
+     *
+     *     Role: administrator.
+     */
+    delete: operations['removeExtensionPart'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/extensions/{id}/parts/{part}/enabled': {
     parameters: {
       query?: never;
@@ -1787,14 +1819,17 @@ export interface paths {
     put?: never;
     /**
      * Make a layout
-     * @description A layout of one's own, on at once, in a package of its own: the
-     *     starter layout (the logo, the clock, the lane cards and the standings,
-     *     in all three variants), a copy of another layout with its layout and
-     *     the images it names (`copy_of`), or the layout given (`layout`, such as
-     *     a race view built into the UI as a template). The package's id comes
-     *     from the name: letters and digits in lower case, the rest `-`, at most
-     *     40 characters, `-2`, `-3`, … where it is taken, never one reserved
-     *     (`TV` gives `tv-2`); the layout's id is `<package>/layout`.
+     * @description A layout of one's own, on at once: the starter layout (the logo, the
+     *     clock, the lane cards and the standings, in all three variants), a copy
+     *     of another layout with its layout and the images it names (`copy_of`),
+     *     or the layout given (`layout`, such as a race view built into the UI as
+     *     a template). It goes into a new package or one made with an editor
+     *     (`package`). A new package's id comes from its name: letters and digits
+     *     in lower case, the rest `-`, at most 40 characters, `-2`, `-3`, … where
+     *     it is taken, never one reserved (`TV` gives `tv-2`). The layout's id
+     *     within its package comes from the layout's name the same way, told
+     *     apart from the package's other parts (`<package>/<part>`); images it
+     *     brings that clash with the package's files get other names.
      *
      *     Role: administrator.
      */
@@ -1829,9 +1864,9 @@ export interface paths {
      *     gets it. The layout names images by their path in the package, so put
      *     an image first (`PUT /api/layouts/{package}/{part}/files/{*path}`) and
      *     name it here. The images the layout named and names no longer are
-     *     removed. Its package's version, author, description and licence stay,
-     *     and so does whether it is on; the package is named as the layout. Only
-     *     a layout of a package made with the editor can be changed.
+     *     removed. Its package's name, version, author, description and licence
+     *     stay, and so does whether it is on. Only a layout of a package made
+     *     with the editor can be changed.
      *
      *     Role: administrator.
      */
@@ -4303,10 +4338,14 @@ export interface paths {
      * Make a theme
      * @description A theme of one's own, empty or as a copy of another with its values and
      *     files: of the standard (empty too), of one built into SlotPilot or of
-     *     one uploaded. Its id comes from the name: letters and digits in lower
-     *     case, the rest `-`, at most 40 characters, `-2`, `-3`, … where it is
-     *     taken, never one reserved (`standard` gives `standard-2`, a name
-     *     starting with `SlotPilot` loses it). The look's revision changes.
+     *     one uploaded. It goes into a new package or one made with an editor
+     *     (`package`). A new package's id comes from its name: letters and digits
+     *     in lower case, the rest `-`, at most 40 characters, `-2`, `-3`, … where
+     *     it is taken, never one reserved (`standard` gives `standard-2`, a name
+     *     starting with `SlotPilot` loses it). The theme's id within its package
+     *     comes from the theme's name the same way, told apart from the
+     *     package's other parts; files it brings that clash with the package's
+     *     get other names. The look's revision changes.
      *
      *     Role: administrator.
      */
@@ -4364,9 +4403,9 @@ export interface paths {
      *     background) stay, and so do the files of a font it names; files change
      *     through their slots (`PUT /api/themes/{package}/{part}/files/{slot}`), so
      *     put a font's files first and then describe them here. A font left out
-     *     loses its files. The theme's package is named as the theme. Only a
-     *     theme of a package made with the editor can be changed. The look's
-     *     revision changes.
+     *     loses its files. The theme's package keeps its name. Only a theme of a
+     *     package made with the editor can be changed. The look's revision
+     *     changes.
      *
      *     Role: administrator.
      */
@@ -5539,6 +5578,11 @@ export interface components {
       id: string;
       /** @description The name its manifest gives. */
       name: string;
+      /**
+       * @description The paths of the files its package's other parts name, sorted: a
+       *     file cannot be put at one of them (in any case), nor deleted.
+       */
+      other_files: string[];
       /**
        * @description Of a package made with the editor, so it can be changed; a design
        *     of an uploaded package can only be copied.
@@ -7179,7 +7223,8 @@ export interface components {
      *     - `extension_kind_unsupported` (400): An extension package with parts of a kind this version of SlotPilot does not know, e.g. one added by a later version.
      *     - `unknown_extension` (404): No extension package with that id in the data folder.
      *     - `extension_not_switchable` (409): The part of the extension package cannot be switched off and on: only layouts and plugins can, not themes or certificate designs; or the package has no plugins to approve.
-     *     - `extension_read_only` (409): The theme, layout or certificate design belongs to an uploaded package, not to one made with the editor: it can be copied, not changed.
+     *     - `extension_read_only` (409): The theme, layout or certificate design belongs to an uploaded package, not to one made with the editor: it can be copied, not changed; nor can a part be added to or removed from such a package.
+     *     - `extension_last_part` (409): The part is the last of its extension package: it goes only with the whole package (`delete_package=true`).
      *     - `builtin_theme` (409): The standard theme and the themes built into SlotPilot can be neither changed nor deleted; copy one to change it.
      *     - `unknown_theme` (404): No theme with that id: neither the standard, nor one built into SlotPilot, nor a theme `<package>/<part>` of an extension package.
      *     - `theme_unusable` (409): The theme has a problem and cannot be used; `reason` says which, as the list of extensions does.
@@ -7329,6 +7374,7 @@ export interface components {
       | 'unknown_extension'
       | 'extension_not_switchable'
       | 'extension_read_only'
+      | 'extension_last_part'
       | 'builtin_theme'
       | 'unknown_theme'
       | 'theme_unusable'
@@ -8261,6 +8307,11 @@ export interface components {
       /** @description The name its manifest gives. */
       name: string;
       /**
+       * @description The paths of the files its package's other parts name, sorted: a
+       *     file cannot be put at one of them (in any case), nor deleted.
+       */
+      other_files: string[];
+      /**
        * @description Of a package made with the editor, so it can be changed; a layout
        *     of an uploaded package can only be copied.
        */
@@ -8767,8 +8818,16 @@ export interface components {
        *     layout.
        */
       copy_of?: string;
-      /** @description Its name, 1 to 60 characters; its id is made from it. */
+      /**
+       * @description Its name, 1 to 60 characters; its id within its package is made
+       *     from it.
+       */
       name: string;
+      /**
+       * @description Where it goes: a new package (`name`) or a package made with an
+       *     editor (`id`). Left out: a new package named as it.
+       */
+      package?: components['schemas']['PackageTarget'];
     };
     /** @description A layout to make. */
     NewLayout: {
@@ -8785,8 +8844,16 @@ export interface components {
        *     Not together with `copy_of`. Neither: the starter layout.
        */
       layout?: components['schemas']['Layout'];
-      /** @description Its name, 1 to 60 characters; its id is made from it. */
+      /**
+       * @description Its name, 1 to 60 characters; its id within its package is made
+       *     from it.
+       */
       name: string;
+      /**
+       * @description Where it goes: a new package (`name`) or a package made with an
+       *     editor (`id`). Left out: a new package named as it.
+       */
+      package?: components['schemas']['PackageTarget'];
     };
     /** @description A theme to make. */
     NewTheme: {
@@ -8796,8 +8863,16 @@ export interface components {
        *     an empty theme, as does none) or one built into SlotPilot.
        */
       copy_of?: string;
-      /** @description Its name, 1 to 60 characters; its id is made from it. */
+      /**
+       * @description Its name, 1 to 60 characters; its id within its package is made
+       *     from it.
+       */
       name: string;
+      /**
+       * @description Where it goes: a new package (`name`) or a package made with an
+       *     editor (`id`). Left out: a new package named as it.
+       */
+      package?: components['schemas']['PackageTarget'];
     };
     /** @description A token to make. */
     NewTokenInput: {
@@ -8863,6 +8938,23 @@ export interface components {
       /** @description When its run began, in UTC. */
       started_at: string | null;
       status: components['schemas']['EveningSectionStatus'];
+    };
+    /**
+     * @description Where a part made with an editor goes: a new package, or a package of
+     *     one's own that is there. Give `id` or `name`, not both; neither is a
+     *     new package named as the part.
+     */
+    PackageTarget: {
+      /**
+       * @description The id of a package made with an editor to add the part to; not an
+       *     uploaded one.
+       */
+      id?: string;
+      /**
+       * @description The name of a new package, 1 to 60 characters; its id is made from
+       *     it.
+       */
+      name?: string;
     };
     /** @description One's own password, changed. */
     PasswordChange: {
@@ -9527,6 +9619,7 @@ export interface components {
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_extension'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#extension_not_switchable'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#extension_read_only'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#extension_last_part'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#builtin_theme'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_theme'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#theme_unusable'
@@ -10526,6 +10619,14 @@ export interface components {
      * @enum {string}
      */
     Refuel: 'start_finish' | 'sensor' | 'zone' | 'none';
+    /** @description What removing a part did. */
+    RemovedPart: {
+      /**
+       * @description The part was the last of its package, and the whole package went
+       *     with it.
+       */
+      package_deleted: boolean;
+    };
     /**
      * @description A saved run played back on the race views, and what they show of it
      *     now.
@@ -14229,7 +14330,7 @@ export interface operations {
           'application/json': components['schemas']['CertificateDesignDetail'];
         };
       };
-      /** @description Not the expected JSON (`bad_request`), or a name that is blank or too long (`certificate_design_invalid`, with `field` `name`) */
+      /** @description Not the expected JSON, or a package with both `id` and `name` (`bad_request`), or a name that is blank or too long (`certificate_design_invalid`, with `field` `name` or `package.name`) */
       400: {
         headers: {
           [name: string]: unknown;
@@ -14270,7 +14371,7 @@ export interface operations {
           };
         };
       };
-      /** @description No design to copy with that id (`unknown_certificate_design`) */
+      /** @description No design to copy with that id (`unknown_certificate_design`), or no package to add it to (`unknown_extension`) */
       404: {
         headers: {
           [name: string]: unknown;
@@ -14278,11 +14379,13 @@ export interface operations {
         content: {
           'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_certificate_design';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_certificate_design'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_extension';
           };
         };
       };
-      /** @description The design to copy has a problem (`certificate_design_unusable`, with `reason`) */
+      /** @description The design to copy or the package to add it to has a problem (`certificate_design_unusable`, with `reason`), or the package to add it to was uploaded (`extension_read_only`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -14290,7 +14393,9 @@ export interface operations {
         content: {
           'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#certificate_design_unusable';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#certificate_design_unusable'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#extension_read_only';
           };
         };
       };
@@ -18666,6 +18771,89 @@ export interface operations {
       };
     };
   };
+  removeExtensionPart: {
+    parameters: {
+      query?: {
+        /** @description Whether the whole package goes if the part is its last */
+        delete_package?: boolean;
+      };
+      header?: never;
+      path: {
+        /** @description The package's id */
+        id: string;
+        /** @description The part's id within the package */
+        part: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Removed */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RemovedPart'];
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description No such package or part (`unknown_extension`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_extension';
+          };
+        };
+      };
+      /** @description A part of an uploaded package (`extension_read_only`), the last part of its package without `delete_package=true` (`extension_last_part`), one of a package with a problem (`theme_unusable`, with `reason`), or a theme built into SlotPilot (`builtin_theme`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#extension_read_only'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#extension_last_part'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#theme_unusable'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#builtin_theme';
+          };
+        };
+      };
+    };
+  };
   setExtensionEnabled: {
     parameters: {
       query?: never;
@@ -18854,7 +19042,7 @@ export interface operations {
           'application/json': components['schemas']['LayoutDetail'];
         };
       };
-      /** @description Not the expected JSON, or both `copy_of` and `layout` (`bad_request`), or a name that is blank or too long, or a layout given against the rules (`layout_invalid`, with `field`, e.g. `name` or `layout.variants.wide.blocks[3].x`, and `reason`) */
+      /** @description Not the expected JSON, both `copy_of` and `layout`, or a package with both `id` and `name` (`bad_request`), or a name that is blank or too long, or a layout given against the rules (`layout_invalid`, with `field`, e.g. `name`, `package.name` or `layout.variants.wide.blocks[3].x`, and `reason`) */
       400: {
         headers: {
           [name: string]: unknown;
@@ -18895,7 +19083,7 @@ export interface operations {
           };
         };
       };
-      /** @description No layout to copy with that id (`unknown_layout`) */
+      /** @description No layout to copy with that id (`unknown_layout`), or no package to add it to (`unknown_extension`) */
       404: {
         headers: {
           [name: string]: unknown;
@@ -18903,11 +19091,13 @@ export interface operations {
         content: {
           'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_layout';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_layout'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_extension';
           };
         };
       };
-      /** @description The layout to copy has a problem (`layout_unusable`, with `reason`) */
+      /** @description The layout to copy or the package to add it to has a problem (`layout_unusable`, with `reason`), or the package to add it to was uploaded (`extension_read_only`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -18915,7 +19105,9 @@ export interface operations {
         content: {
           'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#layout_unusable';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#layout_unusable'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#extension_read_only';
           };
         };
       };
@@ -26874,7 +27066,7 @@ export interface operations {
           'application/json': components['schemas']['Theme'];
         };
       };
-      /** @description Not the expected JSON (`bad_request`), or a name that is blank or too long (`theme_invalid`, with `field` `name`) */
+      /** @description Not the expected JSON, or a package with both `id` and `name` (`bad_request`), or a name that is blank or too long (`theme_invalid`, with `field` `name` or `package.name`) */
       400: {
         headers: {
           [name: string]: unknown;
@@ -26915,7 +27107,7 @@ export interface operations {
           };
         };
       };
-      /** @description No theme to copy with that id (`unknown_theme`) */
+      /** @description No theme to copy with that id (`unknown_theme`), or no package to add it to (`unknown_extension`) */
       404: {
         headers: {
           [name: string]: unknown;
@@ -26923,11 +27115,13 @@ export interface operations {
         content: {
           'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_theme';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_theme'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_extension';
           };
         };
       };
-      /** @description The theme to copy has a problem (`theme_unusable`, with `reason`) */
+      /** @description The theme to copy or the package to add it to has a problem (`theme_unusable`, with `reason`), or the package to add it to was uploaded (`extension_read_only`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -26935,7 +27129,9 @@ export interface operations {
         content: {
           'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#theme_unusable';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#theme_unusable'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#extension_read_only';
           };
         };
       };

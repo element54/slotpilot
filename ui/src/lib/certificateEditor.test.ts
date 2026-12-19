@@ -136,6 +136,7 @@ function clubFrame(): CertificateDesignDetail {
       'fonts/club-serif.woff2': fileAddress('fonts/club-serif.woff2'),
       'images/sponsor.png': fileAddress('images/sponsor.png'),
     },
+    other_files: [],
   };
 }
 
@@ -834,7 +835,7 @@ describe('saving', () => {
       'put club-frame-2 fonts/club-sans-1.woff2',
       'update club-frame-2 Club',
     ]);
-    expect(created).toHaveBeenCalledWith('club-frame-2');
+    expect(created).toHaveBeenCalledWith('club-frame-2', expect.objectContaining({ name: 'Club' }));
     expect(saved.id).toBe('club-frame-2');
     const change = api.updateCertificateDesign.mock.calls[0][1];
     expect(change.design.background).toEqual({ file: 'images/background.png' });
@@ -893,7 +894,7 @@ describe('saving', () => {
       'delete club-frame-2 images/background.png',
     ]);
     // The design exists now: saving again changes it.
-    expect(created).toHaveBeenCalledWith('club-frame-2');
+    expect(created).toHaveBeenCalledWith('club-frame-2', expect.objectContaining({ name: 'Club' }));
   });
 
   it('throws the refusal even when deleting a file fails too', async () => {

@@ -11,9 +11,9 @@
 //! hidden folder of `extensions/` and removes the files no longer named
 //! last, so the package keeps every rule at every moment.
 //!
-//! A design is a package of its own with this one part
-//! (`<package>/certificate`), and only designs of such packages, made here,
-//! are changed: one of an uploaded package can be copied.
+//! A design goes into a new package of its own or one already there
+//! ([`PackageTarget`]), and only designs of such packages, made here, are
+//! changed: one of an uploaded package can be copied.
 //!
 //! A file is put first and named by the design after
 //! (`update_certificate_design`), since a design may name only files the
@@ -22,10 +22,13 @@
 
 use serde_json::Value;
 
-use super::edit::{Files, check_name, font_type, no_longer_named, paths, ready_file};
+use super::edit::{
+    Files, NewPart, PackageTarget, check_name, font_type, no_longer_named, paths, ready_file,
+    refuse_named_by_others,
+};
 use super::{
-    CertificateEntry, ExtensionError, Extensions, FileKind, Invalid, Kind, Manifest, Part, Reason,
-    check_path, kind_of, part_id, write_lock,
+    CertificateEntry, ExtensionError, Extensions, FileKind, Invalid, Kind, Manifest, Reason,
+    check_path, kind_of, write_lock,
 };
 use crate::certificate_file::{CertificateFile, starter_design};
 use crate::db::Database;
@@ -44,16 +47,17 @@ pub struct CertificateChange {
 }
 
 impl Extensions {
-    /// Makes a certificate design named `name` in the data folder, a
-    /// package of its own with this one design: the starter layout
+    /// Makes a certificate design named `name` in the data folder, where
+    /// `target` says ([`PackageTarget`]): the starter layout
     /// ([`starter_design`]), or a copy of the design `copy_of` with its
-    /// design, its package's author, description and licence and the files
-    /// it names. The package's id comes from the name as a theme's does
-    /// ([`super::id_from_name`], `certificate` if the name gives none),
-    /// told apart from those taken (`-2`, `-3`, …) and never reserved; the
-    /// design's id is `<package>/certificate`. A design to copy that is not
-    /// in the data folder (also a theme's id or a built-in design's name)
-    /// is [`ExtensionError::Unknown`], one with a problem
+    /// design, its package's author, description and licence (for a new
+    /// package) and the files it names. A new package's id comes from its
+    /// name as a theme's does ([`super::id_from_name`], `certificate` if
+    /// the name gives none), told apart from those taken (`-2`, `-3`, …)
+    /// and never reserved; the design's id within the package from its own
+    /// name, told apart from the package's other parts. A design to copy
+    /// that is not in the data folder (also a theme's id or a built-in
+    /// design's name) is [`ExtensionError::Unknown`], one with a problem
     /// [`ExtensionError::Unusable`]; any design may be copied, also one of
     /// an uploaded package.
     pub fn create_certificate_design(
@@ -61,6 +65,7 @@ impl Extensions {
         db: &Database,
         name: &str,
         copy_of: Option<&str>,
+        target: &PackageTarget,
     ) -> Result<CertificateEntry, ExtensionError> {
         check_name(name)?;
         let _writing = write_lock();
@@ -73,21 +78,26 @@ impl Extensions {
                 (Some(checked.manifest), design, files)
             }
         };
-        let mut manifest = self.new_package(name, source.as_ref(), Kind::Certificate);
-        manifest
-            .certificates
-            .push(Part::new(Kind::Certificate.as_str(), name, design));
-        self.add_package(db, &manifest, &files)?;
-        Ok(self.part_entry(
-            &part_id(&manifest.id, Kind::Certificate.as_str()),
-            Kind::Certificate,
-        ))
+        let id = self.add_part(
+            db,
+            target,
+            NewPart {
+                kind: Kind::Certificate,
+                name,
+                content: design,
+                source: source.as_ref(),
+                files,
+                read: CertificateFile::from_value,
+                list: |manifest| &mut manifest.certificates,
+            },
+        )?;
+        Ok(self.part_entry(&id, Kind::Certificate))
     }
 
     /// Replaces the name and the whole design of the certificate design
     /// `id` ([`CertificateChange`]), of a package an editor made
-    /// ([`ExtensionError::ReadOnly`] otherwise); its package's version,
-    /// author, description and licence stay, its name follows. The files
+    /// ([`ExtensionError::ReadOnly`] otherwise); its package's name,
+    /// version, author, description and licence stay. The files
     /// the design named before and names no longer are removed. A design
     /// against the rules, or naming a file the package does not have, is
     /// [`ExtensionError::Invalid`] with its field
@@ -105,7 +115,6 @@ impl Extensions {
         let mut manifest = checked.manifest;
         let before = manifest.certificates[index].content.files();
         let removed = no_longer_named(&before, &design.files());
-        manifest.name.clone_from(&change.name);
         manifest.certificates[index].name.clone_from(&change.name);
         manifest.certificates[index].content = design;
         self.change_package(&manifest, &[], removed)?;
@@ -150,7 +159,8 @@ impl Extensions {
         }
         let bytes = ready_file(wanted, bytes, path)?;
         let _writing = write_lock();
-        let (checked, _) = self.own_part(db, id, Kind::Certificate)?;
+        let (checked, index) = self.own_part(db, id, Kind::Certificate)?;
+        refuse_named_by_others(&checked.manifest, Kind::Certificate, index, path)?;
         self.change_package(&checked.manifest, &[(path.to_owned(), &bytes)], Vec::new())?;
         Ok(self.part_entry(id, Kind::Certificate))
     }
@@ -185,6 +195,7 @@ impl Extensions {
             .with_field(used.field)
             .into());
         }
+        refuse_named_by_others(&checked.manifest, Kind::Certificate, index, path)?;
         self.change_package(&checked.manifest, &[], vec![path.to_owned()])?;
         Ok(self.part_entry(id, Kind::Certificate))
     }

@@ -50,7 +50,7 @@ use utoipa_axum::routes;
 use crate::api::{ApiError, ApiResult, ErrorCode, credential, same_origin_only};
 use crate::app::App;
 use crate::auth::Auth;
-use crate::extension_api::ExtensionProblem;
+use crate::extension_api::{ExtensionProblem, PackageTargetDto, package_target};
 use crate::openapi::NeedsLogin;
 use crate::theme_api::file_url;
 
@@ -163,6 +163,9 @@ pub struct DetailDto {
     /// Where each image the layout names is served, by its path in the
     /// package: `/api/extensions/<package>/files/<path>?v=<hash>`.
     pub files: BTreeMap<String, String>,
+    /// The paths of the files its package's other parts name, sorted: a
+    /// file cannot be put at one of them (in any case), nor deleted.
+    pub other_files: Vec<String>,
 }
 
 /// The layout `entry` as the UI draws it, with whether it is on and
@@ -187,6 +190,7 @@ pub fn detail_dto(entry: &LayoutEntry, states: &ExtensionStates) -> Option<Detai
         own: states.package(&entry.package).own,
         layout: layout.clone(),
         files,
+        other_files: checked.manifest.files_of_others(&entry.part),
     })
 }
 
@@ -209,6 +213,9 @@ fn refusal(error: ExtensionError) -> ApiError {
             refused
         }
         ExtensionError::Unknown(_) => ApiError::Code(ErrorCode::UnknownLayout),
+        ExtensionError::UnknownPackage(_) => {
+            ApiError::Code(ErrorCode::UnknownExtension).with_detail(detail)
+        }
         ExtensionError::Unusable(invalid) => ApiError::Code(ErrorCode::LayoutUnusable)
             .with_reason(invalid.reason.code())
             .with_detail(detail),
@@ -340,7 +347,8 @@ async fn layout(
 #[derive(Debug, Deserialize, ToSchema)]
 #[schema(as = NewLayout)]
 struct NewLayoutDto {
-    /// Its name, 1 to 60 characters; its id is made from it.
+    /// Its name, 1 to 60 characters; its id within its package is made
+    /// from it.
     name: String,
     /// The id of a layout to copy (`<package>/<part>`), with its layout and
     /// the images it names: one of `GET /api/layouts` without a problem,
@@ -355,6 +363,11 @@ struct NewLayoutDto {
     #[serde(default)]
     #[schema(value_type = Option<slotpilot_store::layout_file::LayoutFile>, nullable = false)]
     layout: Option<Value>,
+    /// Where it goes: a new package (`name`) or a package made with an
+    /// editor (`id`). Left out: a new package named as it.
+    #[serde(default)]
+    #[schema(nullable = false)]
+    package: Option<PackageTargetDto>,
 }
 
 /// What a layout's name and layout become. The shape of a `LayoutDetail`
@@ -374,14 +387,17 @@ struct LayoutChangeDto {
 
 /// Make a layout
 ///
-/// A layout of one's own, on at once, in a package of its own: the
-/// starter layout (the logo, the clock, the lane cards and the standings,
-/// in all three variants), a copy of another layout with its layout and
-/// the images it names (`copy_of`), or the layout given (`layout`, such as
-/// a race view built into the UI as a template). The package's id comes
-/// from the name: letters and digits in lower case, the rest `-`, at most
-/// 40 characters, `-2`, `-3`, … where it is taken, never one reserved
-/// (`TV` gives `tv-2`); the layout's id is `<package>/layout`.
+/// A layout of one's own, on at once: the starter layout (the logo, the
+/// clock, the lane cards and the standings, in all three variants), a copy
+/// of another layout with its layout and the images it names (`copy_of`),
+/// or the layout given (`layout`, such as a race view built into the UI as
+/// a template). It goes into a new package or one made with an editor
+/// (`package`). A new package's id comes from its name: letters and digits
+/// in lower case, the rest `-`, at most 40 characters, `-2`, `-3`, … where
+/// it is taken, never one reserved (`TV` gives `tv-2`). The layout's id
+/// within its package comes from the layout's name the same way, told
+/// apart from the package's other parts (`<package>/<part>`); images it
+/// brings that clash with the package's files get other names.
 ///
 /// Role: administrator.
 #[utoipa::path(
@@ -393,15 +409,20 @@ struct LayoutChangeDto {
     request_body = NewLayoutDto,
     responses(
         (status = CREATED, description = "The layout made", body = DetailDto),
-        (status = BAD_REQUEST, description = "Not the expected JSON, or both `copy_of` and \
-                                              `layout` (`bad_request`), or a name that is \
-                                              blank or too long, or a layout given against the \
-                                              rules (`layout_invalid`, with `field`, e.g. \
-                                              `name` or `layout.variants.wide.blocks[3].x`, and \
+        (status = BAD_REQUEST, description = "Not the expected JSON, both `copy_of` and \
+                                              `layout`, or a package with both `id` and `name` \
+                                              (`bad_request`), or a name that is blank or too \
+                                              long, or a layout given against the rules \
+                                              (`layout_invalid`, with `field`, e.g. `name`, \
+                                              `package.name` or \
+                                              `layout.variants.wide.blocks[3].x`, and \
                                               `reason`)"),
-        (status = NOT_FOUND, description = "No layout to copy with that id (`unknown_layout`)"),
-        (status = CONFLICT, description = "The layout to copy has a problem \
-                                           (`layout_unusable`, with `reason`)"),
+        (status = NOT_FOUND, description = "No layout to copy with that id (`unknown_layout`), \
+                                            or no package to add it to (`unknown_extension`)"),
+        (status = CONFLICT, description = "The layout to copy or the package to add it to has \
+                                           a problem (`layout_unusable`, with `reason`), or the \
+                                           package to add it to was uploaded \
+                                           (`extension_read_only`)"),
         NeedsLogin,
     )
 )]
@@ -422,10 +443,11 @@ async fn create(
             (None, Some(layout)) => LayoutStart::Given(layout),
             (None, None) => LayoutStart::Starter,
         };
+        let target = package_target(body.package)?;
         let entry = state
             .app
             .extensions()
-            .create_layout(&state.app.roster().db(), &body.name, start)
+            .create_layout(&state.app.roster().db(), &body.name, start, &target)
             .map_err(refusal)?;
         Ok((StatusCode::CREATED, Json(changed(state, &entry)?)))
     })
@@ -439,9 +461,9 @@ async fn create(
 /// gets it. The layout names images by their path in the package, so put
 /// an image first (`PUT /api/layouts/{package}/{part}/files/{*path}`) and
 /// name it here. The images the layout named and names no longer are
-/// removed. Its package's version, author, description and licence stay,
-/// and so does whether it is on; the package is named as the layout. Only
-/// a layout of a package made with the editor can be changed.
+/// removed. Its package's name, version, author, description and licence
+/// stay, and so does whether it is on. Only a layout of a package made
+/// with the editor can be changed.
 ///
 /// Role: administrator.
 #[utoipa::path(

@@ -581,8 +581,11 @@ error_codes! {
     ExtensionNotSwitchable = (CONFLICT, "Extension not switchable"),
     /// The theme, layout or certificate design belongs to an uploaded
     /// package, not to one made with the editor: it can be copied, not
-    /// changed.
+    /// changed; nor can a part be added to or removed from such a package.
     ExtensionReadOnly = (CONFLICT, "Extension read-only"),
+    /// The part is the last of its extension package: it goes only with
+    /// the whole package (`delete_package=true`).
+    ExtensionLastPart = (CONFLICT, "Last part of an extension"),
     /// The standard theme and the themes built into SlotPilot can be
     /// neither changed nor deleted; copy one to change it.
     BuiltinTheme = (CONFLICT, "Built-in theme"),
