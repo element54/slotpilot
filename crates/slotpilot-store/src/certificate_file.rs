@@ -22,6 +22,8 @@
 //! ([`Fixed`]). Every value has its field in an [`Invalid`], named as in
 //! the manifest (`certificate.fields[3].x`).
 
+use std::collections::BTreeMap;
+
 use serde::{Serialize, Serializer, ser::SerializeMap};
 use serde_json::{Map, Value};
 
@@ -73,8 +75,8 @@ pub const DEFAULT_LABEL_GAP: Tenths = Tenths(5);
 
 /// The values a certificate's text may name, each with the formats it
 /// may be given in: `{name}`, `{drivers|comma}`.
-pub const PLACEHOLDERS: [(&str, &[&str]); 10] = [
-    ("place", &[]),
+pub const PLACEHOLDERS: [(&str, &[&str]); 11] = [
+    ("place", &["number"]),
     ("name", &[]),
     ("drivers", &["comma"]),
     ("car", &[]),
@@ -83,7 +85,8 @@ pub const PLACEHOLDERS: [(&str, &[&str]); 10] = [
     ("location", &[]),
     ("date", &[]),
     ("signature", &[]),
-    ("location_date", &[]),
+    ("location_date", &["dot"]),
+    ("event_run", &["slash", "dash"]),
 ];
 
 /// The words of the page's language a text may name as `{t:word}`.
@@ -106,6 +109,15 @@ pub const WORDS: [&str; 17] = [
     "entrant",
     "confirmed",
 ];
+
+/// The values of the values block, by the names `per_value` gives them.
+pub const VALUE_IDS: [&str; 10] = [
+    "laps", "time", "best", "lane", "heats", "points", "wins", "rounds", "pole", "fastest",
+];
+
+/// The size of a value's icon in the values block if it gives none, in
+/// mm.
+pub const DEFAULT_ICON_SIZE: Tenths = Tenths(80);
 
 /// Where in the manifest the design is.
 const AT: &str = "certificate";
@@ -276,6 +288,8 @@ pub struct Field {
     pub y: Placement,
     pub width: Tenths,
     pub height: Tenths,
+    /// Turned about its middle, in degrees clockwise.
+    pub rotate: Fixed<1>,
     pub content: FieldContent,
 }
 
@@ -314,6 +328,9 @@ pub enum FieldContent {
         /// not fill it.
         align: Align,
         valign: VAlign,
+        /// A frame as large as the field: the image inside its padding,
+        /// cut to its shape, the border over it.
+        frame: Option<BoxStyle>,
     },
     /// A line along the top of the field, as wide as the field.
     Line {
@@ -321,8 +338,71 @@ pub enum FieldContent {
         /// In mm.
         thickness: Fixed<2>,
     },
-    /// The field filled with a colour.
-    Box { color: String },
+    /// The field filled with a colour (`fill`), maybe with a border,
+    /// round corners or slanted; never with padding.
+    Box(BoxStyle),
+}
+
+/// A box: behind a text, as large as the text and its padding; around an
+/// image or a value, or a field of its own, as large as that.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct BoxStyle {
+    /// In hex; `None` for none (only the border, if any, is drawn).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fill: Option<String>,
+    pub border_color: String,
+    /// In mm; 0 for no border.
+    pub border_width: Fixed<2>,
+    pub border_style: BorderStyle,
+    /// Of its corners, in mm; more than half its height rounds its ends.
+    pub radius: Tenths,
+    /// In degrees: its top moved right and its bottom left (below zero
+    /// the other way), about its middle, as italic letters lean.
+    pub skew: Fixed<1>,
+    /// The room between it and its content across and down, in mm.
+    pub padding_x: Tenths,
+    pub padding_y: Tenths,
+}
+
+/// How a border is drawn.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BorderStyle {
+    #[default]
+    Solid,
+    Dashed,
+}
+
+/// A text's shadow: a sharp copy behind it, moved by `x` and `y`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Shadow {
+    /// In mm, below zero to the left.
+    pub x: Fixed<1>,
+    /// In mm, below zero upwards.
+    pub y: Fixed<1>,
+    pub color: String,
+}
+
+/// How one value of the values block differs from the others; each
+/// `None` takes the block's.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PerValue {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label_color: Option<String>,
+    /// Of its cell.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fill: Option<String>,
+    /// Of its cell.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub border_color: Option<String>,
+    /// Its share of the row's width against the others' (1 each if not
+    /// given).
+    pub weight: Fixed<2>,
+    /// An image of the package above the value in a row.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
 }
 
 /// Where a text field's text comes from.
@@ -411,6 +491,18 @@ pub struct ValuesStyle {
     /// The room inside the lines (`row`) or above and below each value
     /// (`table`), in mm.
     pub padding: Tenths,
+    /// In a row, each label above its value instead of below.
+    pub label_above: bool,
+    /// A box round each value and its label.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cell: Option<BoxStyle>,
+    /// The room between the values of a row, in mm.
+    pub cell_gap: Tenths,
+    /// The size of the values' icons, in mm.
+    pub icon_size: Tenths,
+    /// How single values differ, by their names ([`VALUE_IDS`]).
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub per_value: BTreeMap<String, PerValue>,
 }
 
 /// Where an image field's image comes from.
@@ -447,6 +539,11 @@ pub struct TextStyle {
     /// first letter as after its last, so it stands in the middle.
     pub balance_spacing: bool,
     pub uppercase: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shadow: Option<Shadow>,
+    /// A box behind the text, as large as the text and its padding.
+    #[serde(rename = "box", skip_serializing_if = "Option::is_none")]
+    pub box_style: Option<BoxStyle>,
 }
 
 /// A text field's font: a bundled or generic family or one of the
@@ -535,10 +632,12 @@ pub enum FieldKind {
 }
 
 /// The keys every field has.
-const FRAME_KEYS: [&str; 7] = ["kind", "id", "x", "y", "follows", "width", "height"];
+const FRAME_KEYS: [&str; 8] = [
+    "kind", "id", "x", "y", "follows", "width", "height", "rotate",
+];
 
 /// The keys of how a text looks.
-const STYLE_KEYS: [&str; 11] = [
+const STYLE_KEYS: [&str; 13] = [
     "font",
     "size",
     "min_size",
@@ -550,6 +649,19 @@ const STYLE_KEYS: [&str; 11] = [
     "letter_spacing",
     "balance_spacing",
     "uppercase",
+    "shadow",
+    "box",
+];
+
+/// The keys of a box besides its fill.
+const BOX_KEYS: [&str; 7] = [
+    "border_color",
+    "border_width",
+    "border_style",
+    "radius",
+    "skew",
+    "padding_x",
+    "padding_y",
 ];
 
 impl FieldKind {
@@ -625,7 +737,7 @@ impl FieldKind {
         if self.is_text() {
             keys.extend(STYLE_KEYS);
         } else if self.is_image() {
-            keys.extend(["fit", "align", "valign"]);
+            keys.extend(["fit", "align", "valign", "box"]);
         } else {
             keys.push("color");
         }
@@ -644,8 +756,15 @@ impl FieldKind {
                 "rule_width",
                 "divider_width",
                 "padding",
+                "label_above",
+                "cell",
+                "cell_gap",
+                "icon_size",
+                "per_value",
             ]),
             FieldKind::Line => keys.push("thickness"),
+            // A box's own padding would pad nothing.
+            FieldKind::Box => keys.extend(&BOX_KEYS[..5]),
             _ => {}
         }
         keys
@@ -675,7 +794,7 @@ impl Field {
                 ImageSource::Image(_) => FieldKind::Image,
             },
             FieldContent::Line { .. } => FieldKind::Line,
-            FieldContent::Box { .. } => FieldKind::Box,
+            FieldContent::Box(_) => FieldKind::Box,
         }
     }
 }
@@ -707,6 +826,7 @@ impl Serialize for Field {
         }
         map.serialize_entry("width", &self.width)?;
         map.serialize_entry("height", &self.height)?;
+        map.serialize_entry("rotate", &self.rotate)?;
         match &self.content {
             FieldContent::Text { source, style } => {
                 map.serialize_entry("font", &style.font)?;
@@ -720,6 +840,12 @@ impl Serialize for Field {
                 map.serialize_entry("letter_spacing", &style.letter_spacing)?;
                 map.serialize_entry("balance_spacing", &style.balance_spacing)?;
                 map.serialize_entry("uppercase", &style.uppercase)?;
+                if let Some(shadow) = &style.shadow {
+                    map.serialize_entry("shadow", shadow)?;
+                }
+                if let Some(box_style) = &style.box_style {
+                    map.serialize_entry("box", box_style)?;
+                }
                 match source {
                     TextSource::Place(place) => {
                         map.serialize_entry("scale_by_digits", &place.scale_by_digits)?;
@@ -748,22 +874,45 @@ impl Serialize for Field {
                         map.serialize_entry("rule_width", &values.rule_width)?;
                         map.serialize_entry("divider_width", &values.divider_width)?;
                         map.serialize_entry("padding", &values.padding)?;
+                        map.serialize_entry("label_above", &values.label_above)?;
+                        if let Some(cell) = &values.cell {
+                            map.serialize_entry("cell", cell)?;
+                        }
+                        map.serialize_entry("cell_gap", &values.cell_gap)?;
+                        map.serialize_entry("icon_size", &values.icon_size)?;
+                        if !values.per_value.is_empty() {
+                            map.serialize_entry("per_value", &values.per_value)?;
+                        }
                     }
                     _ => {}
                 }
             }
             FieldContent::Image {
-                fit, align, valign, ..
+                fit,
+                align,
+                valign,
+                frame,
+                ..
             } => {
                 map.serialize_entry("fit", fit)?;
                 map.serialize_entry("align", align)?;
                 map.serialize_entry("valign", valign)?;
+                if let Some(frame) = frame {
+                    map.serialize_entry("box", frame)?;
+                }
             }
             FieldContent::Line { color, thickness } => {
                 map.serialize_entry("color", color)?;
                 map.serialize_entry("thickness", thickness)?;
             }
-            FieldContent::Box { color } => map.serialize_entry("color", color)?,
+            FieldContent::Box(style) => {
+                map.serialize_entry("color", style.fill.as_deref().unwrap_or(DEFAULT_COLOR))?;
+                map.serialize_entry("border_color", &style.border_color)?;
+                map.serialize_entry("border_width", &style.border_width)?;
+                map.serialize_entry("border_style", &style.border_style)?;
+                map.serialize_entry("radius", &style.radius)?;
+                map.serialize_entry("skew", &style.skew)?;
+            }
         }
         map.end()
     }
@@ -889,6 +1038,18 @@ fn color(map: &Map<String, Value>, at: &str, key: &str, default: &str) -> Result
                 ))
             }
         },
+    }
+}
+
+/// A colour at `key`, `None` if it is not given.
+fn optional_color(
+    map: &Map<String, Value>,
+    at: &str,
+    key: &str,
+) -> Result<Option<String>, Invalid> {
+    match map.get(key) {
+        None => Ok(None),
+        Some(_) => color(map, at, key, DEFAULT_COLOR).map(Some),
     }
 }
 
@@ -1089,12 +1250,13 @@ fn text_style(
     };
     let min_size = at_most_size("min_size", MIN_TEXT_SIZE, size.half(MIN_TEXT_SIZE))?;
     let wrap_size = at_most_size("wrap_size", min_size, min_size)?;
+    let text_color = color(map, at, "color", DEFAULT_COLOR)?;
     Ok(TextStyle {
         font,
         size,
         min_size,
         wrap_size,
-        color: color(map, at, "color", DEFAULT_COLOR)?,
+        color: text_color.clone(),
         align: choice(map, at, "align", &ALIGNS)?,
         valign: choice(map, at, "valign", &VALIGNS)?,
         line_height: fixed_or(
@@ -1107,7 +1269,89 @@ fn text_style(
         letter_spacing: fixed_or(map, at, "letter_spacing", LETTER_SPACING, Fixed(0))?,
         balance_spacing: flag_or(map, at, "balance_spacing", true)?,
         uppercase: flag(map, at, "uppercase")?,
+        shadow: shadow(map, at)?,
+        box_style: nested_box(map, at, "box", &text_color)?,
     })
+}
+
+/// A box's corners, in mm: from 0 to 150, to a tenth.
+const RADIUS_MAX: Tenths = Tenths::whole(150);
+
+/// A slant in degrees: from -45 to 45, to a tenth.
+const SKEW: (Fixed<1>, Fixed<1>) = (Fixed(-450), Fixed(450));
+
+/// A box's padding, in mm: from 0 to 20, to a tenth.
+const PADDING_MAX: Tenths = Tenths::whole(20);
+
+/// How a box at `at` in `map` looks: its fill at `fill_key` (`fill` if not
+/// given), its border (`border` the colour if not given, none but for its
+/// width), its corners, slant and padding. The keys are checked by the
+/// caller.
+fn box_style(
+    map: &Map<String, Value>,
+    at: &str,
+    fill_key: &str,
+    fill: Option<&str>,
+    border: &str,
+) -> Result<BoxStyle, Invalid> {
+    Ok(BoxStyle {
+        fill: match optional_color(map, at, fill_key)? {
+            Some(color) => Some(color),
+            None => fill.map(str::to_owned),
+        },
+        border_color: color(map, at, "border_color", border)?,
+        border_width: fixed_or(map, at, "border_width", LINE_WIDTH, Fixed(0))?,
+        border_style: choice(
+            map,
+            at,
+            "border_style",
+            &[
+                ("solid", BorderStyle::Solid),
+                ("dashed", BorderStyle::Dashed),
+            ],
+        )?,
+        radius: tenths_or(map, at, "radius", RADIUS_MAX, Tenths(0))?,
+        skew: fixed_or(map, at, "skew", SKEW, Fixed(0))?,
+        padding_x: tenths_or(map, at, "padding_x", PADDING_MAX, Tenths(0))?,
+        padding_y: tenths_or(map, at, "padding_y", PADDING_MAX, Tenths(0))?,
+    })
+}
+
+/// The box at `key` of `map` (an object of `fill` and [`BOX_KEYS`]), its
+/// border `border` if not given; `None` if there is none.
+fn nested_box(
+    map: &Map<String, Value>,
+    at: &str,
+    key: &str,
+    border: &str,
+) -> Result<Option<BoxStyle>, Invalid> {
+    let Some(value) = map.get(key) else {
+        return Ok(None);
+    };
+    let at = join(at, key);
+    let inner = object(value, &at)?;
+    let mut keys = vec!["fill"];
+    keys.extend(BOX_KEYS);
+    only_keys(inner, &at, &keys)?;
+    box_style(inner, &at, "fill", None, border).map(Some)
+}
+
+/// A shadow of a text: in mm from -10 to 10 across and down.
+const SHADOW_OFFSET: (Fixed<1>, Fixed<1>) = (Fixed(-100), Fixed(100));
+
+/// The text's shadow at `shadow` of `map`, `None` if there is none.
+fn shadow(map: &Map<String, Value>, at: &str) -> Result<Option<Shadow>, Invalid> {
+    let Some(value) = map.get("shadow") else {
+        return Ok(None);
+    };
+    let at = join(at, "shadow");
+    let shadow = object(value, &at)?;
+    only_keys(shadow, &at, &["x", "y", "color"])?;
+    Ok(Some(Shadow {
+        x: fixed_or(shadow, &at, "x", SHADOW_OFFSET, Fixed(0))?,
+        y: fixed_or(shadow, &at, "y", SHADOW_OFFSET, Fixed(0))?,
+        color: color(shadow, &at, "color", DEFAULT_COLOR)?,
+    }))
 }
 
 /// How a place field shows its suffix and the word "Place".
@@ -1208,7 +1452,66 @@ fn values_style(
         rule_width: fixed_or(map, at, "rule_width", LINE_WIDTH, Fixed(0))?,
         divider_width: fixed_or(map, at, "divider_width", LINE_WIDTH, Fixed(0))?,
         padding: tenths_or(map, at, "padding", Tenths::whole(20), Tenths(0))?,
+        label_above: flag(map, at, "label_above")?,
+        cell: nested_box(map, at, "cell", &style.color)?,
+        cell_gap: tenths_or(map, at, "cell_gap", PADDING_MAX, Tenths(0))?,
+        icon_size: match map.get("icon_size") {
+            None => DEFAULT_ICON_SIZE,
+            Some(value) => tenths(
+                Some(value),
+                &join(at, "icon_size"),
+                Tenths::whole(1),
+                Tenths::whole(50),
+            )?,
+        },
+        per_value: per_value(map, at)?,
     })
+}
+
+/// A value's share of the row: from 0.1 to 10, to a hundredth.
+const WEIGHT: (Fixed<2>, Fixed<2>) = (Fixed(10), Fixed(1000));
+
+/// How single values differ, at `per_value` of `map`: by the names of
+/// [`VALUE_IDS`].
+fn per_value(map: &Map<String, Value>, at: &str) -> Result<BTreeMap<String, PerValue>, Invalid> {
+    let Some(value) = map.get("per_value") else {
+        return Ok(BTreeMap::new());
+    };
+    let at = join(at, "per_value");
+    let values = object(value, &at)?;
+    only_keys(values, &at, &VALUE_IDS)?;
+    let mut read = BTreeMap::new();
+    for (id, entry) in values {
+        let at = join(&at, id);
+        let entry = object(entry, &at)?;
+        only_keys(
+            entry,
+            &at,
+            &[
+                "color",
+                "label_color",
+                "fill",
+                "border_color",
+                "weight",
+                "icon",
+            ],
+        )?;
+        read.insert(
+            id.clone(),
+            PerValue {
+                color: optional_color(entry, &at, "color")?,
+                label_color: optional_color(entry, &at, "label_color")?,
+                fill: optional_color(entry, &at, "fill")?,
+                border_color: optional_color(entry, &at, "border_color")?,
+                weight: fixed_or(entry, &at, "weight", WEIGHT, Fixed::whole(1))?,
+                icon: entry
+                    .get("icon")
+                    .map(|icon| file_path(icon, &join(&at, "icon"), false))
+                    .transpose()?,
+            },
+        );
+    }
+    Ok(read)
 }
 
 /// Where a field's top is: its `y`, or below the field it follows (an id
@@ -1315,6 +1618,7 @@ fn field(value: &Value, at: &str, page: Page, own: &[FontChoice]) -> Result<Fiel
         MIN_FIELD_EDGE,
         page_height,
     )?;
+    let rotate = fixed_or(map, at, "rotate", (Fixed(-1800), Fixed(1800)), Fixed(0))?;
     let page_name = page.as_str();
     if x.0 + width.0 > page_width.0 {
         let field = join(at, "x");
@@ -1389,6 +1693,7 @@ fn field(value: &Value, at: &str, page: Page, own: &[FontChoice]) -> Result<Fiel
             fit,
             align: choice(map, at, "align", &ALIGNS)?,
             valign: choice(map, at, "valign", &VALIGNS)?,
+            frame: nested_box(map, at, "box", DEFAULT_COLOR)?,
         }
     } else if kind == FieldKind::Line {
         FieldContent::Line {
@@ -1402,9 +1707,13 @@ fn field(value: &Value, at: &str, page: Page, own: &[FontChoice]) -> Result<Fiel
             )?,
         }
     } else {
-        FieldContent::Box {
-            color: color(map, at, "color", DEFAULT_COLOR)?,
-        }
+        FieldContent::Box(box_style(
+            map,
+            at,
+            "color",
+            Some(DEFAULT_COLOR),
+            DEFAULT_COLOR,
+        )?)
     };
     Ok(Field {
         id,
@@ -1412,6 +1721,7 @@ fn field(value: &Value, at: &str, page: Page, own: &[FontChoice]) -> Result<Fiel
         y,
         width,
         height,
+        rotate,
         content,
     })
 }
@@ -1582,12 +1892,25 @@ impl CertificateFile {
             }
         }
         for (index, field) in self.fields.iter().enumerate() {
-            if let FieldContent::Image {
-                source: ImageSource::Image(file),
-                ..
-            } = &field.content
-            {
-                uses.push(image(format!("{AT}.fields[{index}].file"), file));
+            match &field.content {
+                FieldContent::Image {
+                    source: ImageSource::Image(file),
+                    ..
+                } => uses.push(image(format!("{AT}.fields[{index}].file"), file)),
+                FieldContent::Text {
+                    source: TextSource::Values(values),
+                    ..
+                } => {
+                    for (id, look) in &values.per_value {
+                        if let Some(icon) = &look.icon {
+                            uses.push(image(
+                                format!("{AT}.fields[{index}].per_value.{id}.icon"),
+                                icon,
+                            ));
+                        }
+                    }
+                }
+                _ => {}
             }
         }
         uses
@@ -1614,6 +1937,7 @@ pub fn starter_design() -> CertificateFile {
             y: Placement::At(Tenths::whole(frame[1])),
             width: Tenths::whole(frame[2]),
             height: Tenths::whole(frame[3]),
+            rotate: Fixed(0),
             content: FieldContent::Text {
                 source,
                 style: TextStyle {
@@ -1632,6 +1956,8 @@ pub fn starter_design() -> CertificateFile {
                     letter_spacing: Fixed(0),
                     balance_spacing: true,
                     uppercase: false,
+                    shadow: None,
+                    box_style: None,
                 },
             },
         }
@@ -1651,11 +1977,13 @@ pub fn starter_design() -> CertificateFile {
                 y: Placement::At(Tenths::whole(15)),
                 width: Tenths::whole(50),
                 height: Tenths::whole(25),
+                rotate: Fixed(0),
                 content: FieldContent::Image {
                     source: ImageSource::Logo,
                     fit: ImageFit::Contain,
                     align: Align::Center,
                     valign: VAlign::Middle,
+                    frame: None,
                 },
             },
             text(
@@ -1731,6 +2059,11 @@ pub fn starter_design() -> CertificateFile {
                     rule_width: Fixed(0),
                     divider_width: Fixed(0),
                     padding: Tenths(0),
+                    label_above: false,
+                    cell: None,
+                    cell_gap: Tenths(0),
+                    icon_size: DEFAULT_ICON_SIZE,
+                    per_value: BTreeMap::new(),
                 })),
                 [20, 190, 170, 25],
                 (DEFAULT_FAMILY, 600),
@@ -1867,6 +2200,12 @@ mod tests {
                     letter_spacing: Fixed(0),
                     balance_spacing: true,
                     uppercase: false,
+                    shadow: Some(Shadow {
+                        x: Fixed(6),
+                        y: Fixed(6),
+                        color: "#e3d3a5".into(),
+                    }),
+                    box_style: None,
                 },
             }
         );
@@ -1900,6 +2239,7 @@ mod tests {
                 fit: ImageFit::Contain,
                 align: Align::Center,
                 valign: VAlign::Middle,
+                frame: None,
             }
         );
     }
@@ -1933,6 +2273,8 @@ mod tests {
                 letter_spacing: Fixed(0),
                 balance_spacing: true,
                 uppercase: false,
+                shadow: None,
+                box_style: None,
             }
         );
 
@@ -1974,6 +2316,8 @@ mod tests {
                     letter_spacing: Fixed(0),
                     balance_spacing: true,
                     uppercase: false,
+                    shadow: None,
+                    box_style: None,
                 },
             }
         );
@@ -1996,6 +2340,11 @@ mod tests {
                 rule_width: Fixed(0),
                 divider_width: Fixed(0),
                 padding: Tenths(0),
+                label_above: false,
+                cell: None,
+                cell_gap: Tenths(0),
+                icon_size: DEFAULT_ICON_SIZE,
+                per_value: BTreeMap::new(),
             }))
         );
         assert_eq!(
@@ -2005,6 +2354,7 @@ mod tests {
                 fit: ImageFit::Contain,
                 align: Align::Center,
                 valign: VAlign::Middle,
+                frame: None,
             }
         );
         let FieldContent::Text { style, .. } =
@@ -2127,9 +2477,132 @@ mod tests {
                 format!("{field}[1].kind"),
             ),
             (
-                set("/fields/1/rotate", json!(90)),
-                Reason::UnknownValue,
+                set("/fields/1/rotate", json!(190)),
+                Reason::BadValue,
                 format!("{field}[1].rotate"),
+            ),
+            (
+                set("/fields/1/rotate", json!(0.25)),
+                Reason::BadValue,
+                format!("{field}[1].rotate"),
+            ),
+            (
+                set("/fields/1/shadow", json!({"x": 11})),
+                Reason::BadValue,
+                format!("{field}[1].shadow.x"),
+            ),
+            (
+                set("/fields/1/shadow", json!({"color": "brown"})),
+                Reason::BadColor,
+                format!("{field}[1].shadow.color"),
+            ),
+            (
+                set("/fields/1/shadow", json!({"blur": 1})),
+                Reason::UnknownValue,
+                format!("{field}[1].shadow.blur"),
+            ),
+            (
+                set("/fields/1/box", json!({"border_style": "dotted"})),
+                Reason::BadValue,
+                format!("{field}[1].box.border_style"),
+            ),
+            (
+                set("/fields/1/box", json!({"skew": 46})),
+                Reason::BadValue,
+                format!("{field}[1].box.skew"),
+            ),
+            (
+                set("/fields/1/box", json!({"padding_x": 21})),
+                Reason::BadValue,
+                format!("{field}[1].box.padding_x"),
+            ),
+            (
+                set("/fields/1/box", json!({"radius": -1})),
+                Reason::BadValue,
+                format!("{field}[1].box.radius"),
+            ),
+            (
+                set("/fields/1/box", json!({"fill": "blue"})),
+                Reason::BadColor,
+                format!("{field}[1].box.fill"),
+            ),
+            (
+                set("/fields/1/box", json!({"color": "#ffffff"})),
+                Reason::UnknownValue,
+                format!("{field}[1].box.color"),
+            ),
+            (
+                set("/fields/2/box", json!({"border_width": 6})),
+                Reason::BadValue,
+                format!("{field}[2].box.border_width"),
+            ),
+            (
+                set("/fields/15/box", json!({})),
+                Reason::UnknownValue,
+                format!("{field}[15].box"),
+            ),
+            (
+                set("/fields/16/padding_x", json!(2)),
+                Reason::UnknownValue,
+                format!("{field}[16].padding_x"),
+            ),
+            (
+                set("/fields/16/border_style", json!("wavy")),
+                Reason::BadValue,
+                format!("{field}[16].border_style"),
+            ),
+            (
+                set("/fields/8/cell", json!({"radius": 151})),
+                Reason::BadValue,
+                format!("{field}[8].cell.radius"),
+            ),
+            (
+                set("/fields/8/cell_gap", json!(25)),
+                Reason::BadValue,
+                format!("{field}[8].cell_gap"),
+            ),
+            (
+                set("/fields/8/icon_size", json!(0.5)),
+                Reason::BadValue,
+                format!("{field}[8].icon_size"),
+            ),
+            (
+                set("/fields/8/label_above", json!("yes")),
+                Reason::BadValue,
+                format!("{field}[8].label_above"),
+            ),
+            (
+                set("/fields/8/per_value", json!({"speed": {}})),
+                Reason::UnknownValue,
+                format!("{field}[8].per_value.speed"),
+            ),
+            (
+                set("/fields/8/per_value", json!({"best": {"weight": 0}})),
+                Reason::BadValue,
+                format!("{field}[8].per_value.best.weight"),
+            ),
+            (
+                set("/fields/8/per_value", json!({"best": {"fill": "gold"}})),
+                Reason::BadColor,
+                format!("{field}[8].per_value.best.fill"),
+            ),
+            (
+                set("/fields/8/per_value", json!({"best": {"size": 3}})),
+                Reason::UnknownValue,
+                format!("{field}[8].per_value.best.size"),
+            ),
+            (
+                set(
+                    "/fields/8/per_value",
+                    json!({"best": {"icon": "fonts/bolt.woff2"}}),
+                ),
+                Reason::WrongFileKind,
+                format!("{field}[8].per_value.best.icon"),
+            ),
+            (
+                set("/fields/8/per_value", json!([])),
+                Reason::BadValue,
+                format!("{field}[8].per_value"),
             ),
             (
                 set("/fields/1/fit", json!("cover")),
@@ -2552,6 +3025,11 @@ mod tests {
                     true
                 ),
                 (
+                    "certificate.fields[8].per_value.best.icon".into(),
+                    "images/bolt.svg".into(),
+                    false
+                ),
+                (
                     "certificate.fields[13].file".into(),
                     "images/sponsor.png".into(),
                     false
@@ -2582,7 +3060,8 @@ mod tests {
                 "font": {"family": "Club Serif", "weight": 700, "style": "normal"},
                 "size": 44, "min_size": 28, "wrap_size": 28, "color": "#1f2937",
                 "align": "center", "valign": "middle", "line_height": 1.15,
-                "letter_spacing": 0, "balance_spacing": true, "uppercase": false
+                "letter_spacing": 0, "balance_spacing": true, "uppercase": false,
+                "rotate": 0, "shadow": {"x": 0.6, "y": 0.6, "color": "#e3d3a5"}
             })
         );
         assert_eq!(written["fields"][13]["file"], json!("images/sponsor.png"));
@@ -2671,6 +3150,234 @@ mod tests {
         );
     }
 
+    /// The field `{"x": 10, "y": 10, "width": 50, "height": 20}` with
+    /// `extra`, read alone on a portrait page.
+    fn one_field(extra: Value) -> Result<Field, Invalid> {
+        let mut field = json!({"x": 10, "y": 10, "width": 50, "height": 20});
+        field
+            .as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        CertificateFile::from_value(&json!({"page": "portrait", "fields": [field]}))
+            .map(|design| design.fields[0].clone())
+    }
+
+    #[test]
+    fn a_field_turns_and_a_text_has_a_shadow_and_a_box() {
+        assert_eq!(
+            one_field(json!({"kind": "box", "rotate": -12.5}))
+                .unwrap()
+                .rotate,
+            Fixed(-125)
+        );
+        assert_eq!(one_field(json!({"kind": "logo"})).unwrap().rotate, Fixed(0));
+        let style = |extra: Value| match one_field(extra).unwrap().content {
+            FieldContent::Text { style, .. } => style,
+            other => panic!("no text: {other:?}"),
+        };
+        let name = style(json!({
+            "kind": "name", "size": 20, "color": "#112233",
+            "shadow": {"x": 0.7, "y": -1.2},
+            "box": {"fill": "#eef5ff", "border_width": 0.5, "radius": 10, "padding_x": 6, "padding_y": 1.6}
+        }));
+        assert_eq!(
+            name.shadow,
+            Some(Shadow {
+                x: Fixed(7),
+                y: Fixed(-12),
+                color: "#000000".into(),
+            })
+        );
+        // The border in the text's colour if not given.
+        assert_eq!(
+            name.box_style,
+            Some(BoxStyle {
+                fill: Some("#eef5ff".into()),
+                border_color: "#112233".into(),
+                border_width: Fixed(50),
+                border_style: BorderStyle::Solid,
+                radius: Tenths(100),
+                skew: Fixed(0),
+                padding_x: Tenths(60),
+                padding_y: Tenths(16),
+            })
+        );
+        let plain = style(json!({"kind": "values", "size": 10}));
+        assert_eq!((plain.shadow, plain.box_style), (None, None));
+        // Without a fill, only the border; an image's border black.
+        let FieldContent::Image { frame, .. } = one_field(json!({
+            "kind": "driver_photo",
+            "box": {"border_width": 0.6, "border_style": "dashed", "skew": 5.5}
+        }))
+        .unwrap()
+        .content
+        else {
+            panic!("an image")
+        };
+        assert_eq!(
+            frame,
+            Some(BoxStyle {
+                fill: None,
+                border_color: "#000000".into(),
+                border_width: Fixed(60),
+                border_style: BorderStyle::Dashed,
+                radius: Tenths(0),
+                skew: Fixed(55),
+                padding_x: Tenths(0),
+                padding_y: Tenths(0),
+            })
+        );
+        // A box field fills with `color`, black if not given.
+        assert_eq!(
+            one_field(json!({
+                "kind": "box", "color": "#fff8ec", "border_color": "#f7931e",
+                "border_width": 0.8, "border_style": "dashed", "radius": 7, "skew": -12
+            }))
+            .unwrap()
+            .content,
+            FieldContent::Box(BoxStyle {
+                fill: Some("#fff8ec".into()),
+                border_color: "#f7931e".into(),
+                border_width: Fixed(80),
+                border_style: BorderStyle::Dashed,
+                radius: Tenths(70),
+                skew: Fixed(-120),
+                padding_x: Tenths(0),
+                padding_y: Tenths(0),
+            })
+        );
+        let FieldContent::Box(black) = one_field(json!({"kind": "box"})).unwrap().content else {
+            panic!("a box")
+        };
+        assert_eq!(
+            (black.fill.as_deref(), black.border_width),
+            (Some("#000000"), Fixed(0))
+        );
+        // Written out and read back the same.
+        for extra in [
+            json!({"kind": "box", "rotate": 5, "border_width": 0.8, "radius": 7}),
+            json!({"kind": "event", "size": 12, "box": {"skew": -14}, "shadow": {"x": 1}}),
+            json!({"kind": "logo", "box": {"fill": "#ffffff", "padding_x": 2.5}}),
+        ] {
+            let field = one_field(extra).unwrap();
+            let design = CertificateFile {
+                page: Page::Portrait,
+                paper: DEFAULT_PAPER.into(),
+                background: None,
+                logo: None,
+                fonts: Vec::new(),
+                fields: vec![field],
+            };
+            let written = serde_json::to_value(&design).unwrap();
+            assert_eq!(CertificateFile::from_value(&written).unwrap(), design);
+        }
+    }
+
+    #[test]
+    fn the_values_have_cells_and_a_look_per_value() {
+        let values = |extra: Value| match one_field(extra).unwrap().content {
+            FieldContent::Text {
+                source: TextSource::Values(values),
+                ..
+            } => *values,
+            other => panic!("no values: {other:?}"),
+        };
+        let plain = values(json!({"kind": "values", "size": 16}));
+        assert_eq!(
+            (
+                plain.label_above,
+                &plain.cell,
+                plain.cell_gap,
+                plain.icon_size,
+                plain.per_value.len()
+            ),
+            (false, &None, Tenths(0), Tenths(80), 0)
+        );
+        let look = values(json!({
+            "kind": "values", "size": 16, "color": "#22305a",
+            "label_above": true,
+            "cell": {"fill": "#ffffff", "border_width": 0.6, "radius": 6, "padding_x": 1, "padding_y": 2.5},
+            "cell_gap": 4, "icon_size": 8.5,
+            "per_value": {
+                "best": {"fill": "#fff4e0", "border_color": "#f39c12", "label_color": "#6a3fb0", "weight": 1.2, "icon": "images/bolt.svg"},
+                "laps": {"color": "#000000"}
+            }
+        }));
+        assert!(look.label_above);
+        assert_eq!(
+            look.cell,
+            Some(BoxStyle {
+                fill: Some("#ffffff".into()),
+                border_color: "#22305a".into(),
+                border_width: Fixed(60),
+                border_style: BorderStyle::Solid,
+                radius: Tenths(60),
+                skew: Fixed(0),
+                padding_x: Tenths(10),
+                padding_y: Tenths(25),
+            })
+        );
+        assert_eq!((look.cell_gap, look.icon_size), (Tenths(40), Tenths(85)));
+        assert_eq!(
+            look.per_value["best"],
+            PerValue {
+                color: None,
+                label_color: Some("#6a3fb0".into()),
+                fill: Some("#fff4e0".into()),
+                border_color: Some("#f39c12".into()),
+                weight: Fixed(120),
+                icon: Some("images/bolt.svg".into()),
+            }
+        );
+        assert_eq!(
+            look.per_value["laps"],
+            PerValue {
+                color: Some("#000000".into()),
+                label_color: None,
+                fill: None,
+                border_color: None,
+                weight: Fixed(100),
+                icon: None,
+            }
+        );
+        // The icons are files of the package.
+        let mut field = json!({
+            "kind": "values", "x": 10, "y": 10, "width": 50, "height": 20, "size": 16,
+            "per_value": {"time": {"icon": "images/watch.svg"}, "best": {"icon": "images/bolt.svg"}}
+        });
+        let design =
+            CertificateFile::from_value(&json!({"page": "portrait", "fields": [field.clone()]}))
+                .unwrap();
+        let files: Vec<(String, String)> = design
+            .files()
+            .into_iter()
+            .map(|used| (used.field, used.path))
+            .collect();
+        assert_eq!(
+            files,
+            vec![
+                (
+                    "certificate.fields[0].per_value.best.icon".into(),
+                    "images/bolt.svg".into()
+                ),
+                (
+                    "certificate.fields[0].per_value.time.icon".into(),
+                    "images/watch.svg".into()
+                ),
+            ]
+        );
+        let written = serde_json::to_value(&design).unwrap();
+        assert_eq!(CertificateFile::from_value(&written).unwrap(), design);
+        field["per_value"] = json!({"best": {"icon": "../bolt.svg"}});
+        assert_eq!(
+            CertificateFile::from_value(&json!({"page": "portrait", "fields": [field]}))
+                .unwrap_err()
+                .field
+                .as_deref(),
+            Some("certificate.fields[0].per_value.best.icon")
+        );
+    }
+
     /// The UI fills in and checks the same placeholders
     /// (`ui/src/lib/certificateDesign/vocabulary.ts`).
     #[test]
@@ -2714,6 +3421,14 @@ mod tests {
             .map(|(word, _)| word)
             .collect();
         assert_eq!(words, WORDS.map(str::to_owned));
+        let (_, values) = source.split_once("CERTIFICATE_VALUES = [").unwrap();
+        let (values, _) = values.split_once("] as const").unwrap();
+        let values: Vec<&str> = values
+            .split(',')
+            .map(|id| id.trim().trim_matches('\''))
+            .filter(|id| !id.is_empty())
+            .collect();
+        assert_eq!(values, VALUE_IDS);
     }
 
     #[test]
@@ -2723,6 +3438,8 @@ mod tests {
             "{name}",
             "{t:awarded_to}\n{drivers}\n{drivers|comma}",
             "{{braces}} and {location_date}",
+            "{place|number} {location_date|dot}",
+            "{event_run}\n{event_run|slash}\n{event_run|dash}",
         ] {
             assert_eq!(placeholder_problem(text, "f"), None, "{text}");
         }
@@ -2733,6 +3450,8 @@ mod tests {
             "{name|comma}",
             "{drivers|}",
             "{drivers|semicolon}",
+            "{event_run|comma}",
+            "{place|ordinal}",
             "{name",
             "name}",
             "{}",

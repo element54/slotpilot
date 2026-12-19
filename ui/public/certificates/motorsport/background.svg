@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 297">
+<defs>
+<pattern id="check" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="skewX(-14)">
+<rect width="4" height="4" fill="#17202e"/>
+<rect x="4" y="4" width="4" height="4" fill="#17202e"/>
+</pattern>
+<linearGradient id="fade" x1="0" x2="1">
+<stop offset="0" stop-color="#fff" stop-opacity="1"/>
+<stop offset="0.55" stop-color="#fff" stop-opacity="0"/>
+</linearGradient>
+</defs>
+<g transform="translate(12 12)">
+<rect x="0" y="0" width="186" height="16" fill="url(#check)"/>
+<rect x="0" y="0" width="186" height="16" fill="url(#fade)"/>
+<polygon points="120,16 186,16 186,22 114,22" fill="#f39c12"/>
+<polygon points="138,24 186,24 186,27 136,27" fill="#3b82f6"/>
+<polygon points="150,29 186,29 186,30.5 149,30.5" fill="#17202e"/>
+<polygon points="0,255 70,255 66,259 0,259" fill="#f39c12"/>
+<polygon points="0,261 46,261 44,263 0,263" fill="#3b82f6"/>
+<polygon points="0,265 28,265 27,266.2 0,266.2" fill="#17202e"/>
+<polygon points="92,80 112,80 82,152 62,152" fill="#f39c12" opacity="0.1"/>
+<polygon points="116,80 124,80 94,152 86,152" fill="#3b82f6" opacity="0.1"/>
+</g>
+</svg>

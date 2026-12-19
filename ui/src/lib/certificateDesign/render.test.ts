@@ -16,6 +16,14 @@ import { SLOTPILOT_PRINT_LOGO, certificateLogos } from '../printLogo';
 import {
   backgroundImage,
   balanceStyle,
+  boxStyle,
+  imageFrame,
+  runsOut,
+  rotateStyle,
+  shapeStyle,
+  valueColumns,
+  valueIcon,
+  valueLook,
   spacingStyle,
   designFile,
   designFontCss,
@@ -570,5 +578,185 @@ describe('placeholders of a text', () => {
   it("give a signature its caption, the signature's if it names none", () => {
     expect(fieldText(text('signature', { text: '{t:date}' }), data)).toBe('Date');
     expect(fieldText(text('signature'), data)).toBe('Race control');
+  });
+});
+
+describe('placeholders in their formats', () => {
+  const free = (value: string, over: Partial<DesignData> = {}) =>
+    fieldText(text('text', { text: value }), { ...data, ...over });
+
+  it('give the number of the place alone', () => {
+    expect(free('{place|number}')).toBe('2');
+    expect(
+      free('{place|number}', { language: 'de', t: (key, params) => translate('de', key, params) }),
+    ).toBe('2');
+  });
+
+  it('join where and when by a dot, and the event and the run', () => {
+    expect(free('{location_date|dot}')).toBe('Home track · 11 December 2026');
+    expect(free('{location_date|dot}', { texts: { ...texts, date: '' } })).toBe('Home track');
+    expect(free('{event_run}')).toBe('Club race December · Final');
+    expect(free('{event_run|slash}')).toBe('Club race December / Final');
+    expect(free('{event_run|dash}')).toBe('Club race December — Final');
+    expect(free('{event_run|slash}', { texts: { ...texts, event: '' } })).toBe('Final');
+    expect(free('{event_run}', { subtitle: '' })).toBe('Club race December');
+    expect(free('{event_run}', { subtitle: '', texts: { ...texts, event: '' } })).toBe('');
+  });
+});
+
+describe('turns, shadows and boxes', () => {
+  it('turn a field about its middle', () => {
+    expect(rotateStyle(text('name', { rotate: 5 }))).toBe('transform: rotate(5deg);');
+    expect(rotateStyle(text('name', { rotate: 0 }))).toBe('');
+    expect(rotateStyle(text('name'))).toBe('');
+  });
+
+  it('give a text a sharp shadow in mm', () => {
+    expect(
+      textStyle(text('name', { shadow: { x: 1.2, y: -0.7, color: '#e3ac3f' } }), detail),
+    ).toContain('text-shadow: 1.2mm -0.7mm 0 #e3ac3f;');
+    expect(textStyle(text('name'), detail)).not.toContain('text-shadow');
+  });
+
+  it('draw a box with its fill, border, corners, slant and padding', () => {
+    expect(
+      boxStyle({
+        fill: '#eef5ff',
+        border_color: '#3a8ee6',
+        border_width: 0.5,
+        border_style: 'dashed',
+        radius: 10,
+        skew: 14,
+        padding_x: 6,
+        padding_y: 1.6,
+      }),
+    ).toBe(
+      '--box-fill: #eef5ff; --box-border: 0.5mm dashed #3a8ee6; --box-radius: 10mm; ' +
+        '--box-skew: -14deg; padding: 1.6mm 6mm;',
+    );
+    // A border in the colour given if the box names none; no fill.
+    expect(boxStyle({ border_width: 0.3 } as never, '#123456')).toBe(
+      '--box-fill: transparent; --box-border: 0.3mm solid #123456; --box-radius: 0mm; ' +
+        '--box-skew: 0deg; padding: 0mm 0mm;',
+    );
+    // What one value of a values block has of its own wins.
+    expect(
+      boxStyle({ fill: '#ffffff', border_width: 1 } as never, '#000000', {
+        fill: '#fff4e0',
+        border_color: '#f39c12',
+      }),
+    ).toContain('--box-fill: #fff4e0; --box-border: 1mm solid #f39c12;');
+    expect(boxStyle(undefined)).toBe('');
+  });
+
+  it('frame an image: its shape, the image inside its padding, wide enough when slanted', () => {
+    const framed = image('driver_photo', {
+      width: 37,
+      height: 46,
+      box: { border_color: '#17202e', border_width: 0.6, skew: 5 },
+    });
+    const look = imageFrame(framed)!;
+    expect(look.shape).toBe('--box-fill: transparent; --box-radius: 0mm; transform: skewX(-5deg);');
+    expect(look.border).toBe(
+      'border: 0.6mm solid #17202e; border-radius: 0mm; transform: skewX(-5deg);',
+    );
+    // Half its height times the slant's tangent more on either side.
+    expect(look.image).toBe(
+      'top: 0mm; left: -2.012mm; width: calc(100% + 4.024mm); height: calc(100% - 0mm); ' +
+        'transform: skewX(5deg);',
+    );
+    const sticker = imageFrame(
+      image('logo', { box: { fill: '#ffffff', radius: 4, padding_x: 2.5, padding_y: 2.5 } }),
+    )!;
+    expect(sticker.image).toBe(
+      'top: 2.5mm; left: 2.5mm; width: calc(100% - 5mm); height: calc(100% - 5mm);',
+    );
+    expect(imageFrame(image('logo'))).toBe(null);
+  });
+
+  it('draw a box field with its border, corners and slant', () => {
+    const field = {
+      kind: 'box',
+      ...frame,
+      color: '#fff8ec',
+      border_color: '#f7931e',
+      border_width: 0.8,
+      border_style: 'dashed',
+      radius: 7,
+      skew: 0,
+    } as CertificateField;
+    expect(shapeStyle(field)).toBe(
+      'background-color: #fff8ec; border: 0.8mm dashed #f7931e; border-radius: 7mm;',
+    );
+    expect(shapeStyle({ ...field, skew: 12, border_width: 0, rotate: 3 } as CertificateField)).toBe(
+      'background-color: #fff8ec; border-radius: 7mm; transform: rotate(3deg) skewX(-12deg);',
+    );
+  });
+});
+
+describe('the values in cells', () => {
+  const values = (extra: object) => text('values', { layout: 'row', ...extra });
+  const shown = [
+    { id: 'laps', label: 'Laps', value: '10' },
+    { id: 'best', label: 'Best lap', value: '4.100 s' },
+  ];
+
+  it('share the row by their weights', () => {
+    expect(valueColumns(values({}), shown)).toBe('repeat(2, minmax(0, 1fr))');
+    expect(valueColumns(values({ per_value: { best: { weight: 1.2 } } }), shown)).toBe(
+      'minmax(0, 1fr) minmax(0, 1.2fr)',
+    );
+  });
+
+  it('take the look of each value of its own, else the block’s', () => {
+    const field = values({
+      color: '#22305a',
+      label_color: '#555555',
+      cell: { fill: '#ffffff', border_color: '#33b679', border_width: 0.6, radius: 6 },
+      per_value: {
+        best: {
+          color: '#000000',
+          label_color: '#6a3fb0',
+          fill: '#f4effc',
+          border_color: '#8e5bd6',
+        },
+      },
+    });
+    expect(valueLook(field, 'laps')).toEqual({
+      cell: '--box-fill: #ffffff; --box-border: 0.6mm solid #33b679; --box-radius: 6mm; --box-skew: 0deg; padding: 0mm 0mm;',
+      value: '',
+      label: '',
+    });
+    expect(valueLook(field, 'best')).toEqual({
+      cell: '--box-fill: #f4effc; --box-border: 0.6mm solid #8e5bd6; --box-radius: 6mm; --box-skew: 0deg; padding: 0mm 0mm;',
+      value: 'color: #000000;',
+      label: 'color: #6a3fb0;',
+    });
+  });
+
+  it('show each value’s icon, a file of the package', () => {
+    const field = values({ per_value: { best: { icon: 'images/sponsor.png' } } });
+    expect(valueIcon(field, 'best', detail, origin)).toBe(url('images/sponsor.png'));
+    expect(valueIcon(field, 'laps', detail, origin)).toBe(null);
+    expect(
+      valueIcon(
+        values({ per_value: { best: { icon: 'images/gone.svg' } } }),
+        'best',
+        detail,
+        origin,
+      ),
+    ).toBe(null);
+  });
+});
+
+describe('a text running out of its field', () => {
+  const fits = { field: 85, top: 0, height: 85, width: 567, text: 567 };
+
+  it('is told by its block and its lines, a pixel either way being rounding', () => {
+    expect(runsOut(fits)).toBe(false);
+    expect(runsOut({ ...fits, height: 86 })).toBe(false);
+    expect(runsOut({ ...fits, height: 87 })).toBe(true);
+    expect(runsOut({ ...fits, top: -2, height: 89 })).toBe(true);
+    expect(runsOut({ ...fits, text: 569 })).toBe(true);
   });
 });

@@ -1,14 +1,9 @@
-import { render } from 'svelte/server';
-import type { Component } from 'svelte';
 import { describe, expect, it } from 'vitest';
 import type { CertificateTexts } from '../lib/api';
 import type { Certificate } from '../lib/certificates';
 import { builtinFieldDesigns } from '../lib/certificateDesign/builtin';
 import { fieldText, fieldTops } from '../lib/certificateDesign/render';
 import { translate, type MessageKey, type Params } from '../lib/i18n';
-import Kids from './Kids.svelte';
-import Motorsport from './Motorsport.svelte';
-import Retro from './Retro.svelte';
 import type { DesignProps } from './props';
 
 const t = (key: MessageKey, params?: Params) => translate('en', key, params);
@@ -45,20 +40,8 @@ function props(signature: string): DesignProps {
   };
 }
 
-/** The design's page as HTML, signed by `signature`. */
-function page(design: Component<DesignProps>, signature: string): string {
-  return render(design, { props: props(signature) }).body;
-}
-
 describe('the built-in certificate designs', () => {
-  const designs = { Kids, Motorsport, Retro };
-
   it('carry no product lettering', () => {
-    for (const [name, design] of Object.entries(designs)) {
-      for (const signature of ['', 'Race control']) {
-        expect(page(design, signature), name).not.toContain('SlotPilot');
-      }
-    }
     for (const [name, { design }] of Object.entries(builtinFieldDesigns)) {
       for (const signature of ['', 'Race control']) {
         const texts = design.fields.map((field) => fieldText(field, props(signature)));

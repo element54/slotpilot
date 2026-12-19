@@ -43,7 +43,7 @@ const refused: Record<string, [Reason, string]> = {
   'invalid-certificate-placeholder': ['unknown_placeholder', `${inManifest}[0].text`],
   'invalid-certificate-too-many-fields': ['bad_value', inManifest],
   'invalid-certificate-unknown-family': ['unknown_family', `${inManifest}[0].font.family`],
-  'invalid-certificate-unknown-value': ['unknown_value', `${inManifest}[0].rotate`],
+  'invalid-certificate-unknown-value': ['unknown_value', `${inManifest}[0].opacity`],
 };
 
 const first = (problems: { reason: Reason; field: string }[]) =>
@@ -160,7 +160,7 @@ describe('a certificate design', () => {
     [set('/fields/1', 'run'), 'bad_value', `${at}[1]`],
     [set('/fields/1/kind', 'ribbon'), 'bad_value', `${at}[1].kind`],
     [without('/fields/1/kind'), 'bad_value', `${at}[1].kind`],
-    [set('/fields/1/rotate', 90), 'unknown_value', `${at}[1].rotate`],
+    [set('/fields/1/opacity', 1), 'unknown_value', `${at}[1].opacity`],
     [set('/fields/1/fit', 'cover'), 'unknown_value', `${at}[1].fit`],
     [set('/fields/1/text', 'Hi'), 'unknown_value', `${at}[1].text`],
     [set('/fields/2/size', 10), 'unknown_value', `${at}[2].size`],
@@ -241,6 +241,48 @@ describe('a certificate design', () => {
     [set('/fields/17/id', 'Crew'), 'bad_id', `${at}[17].id`],
     [set('/fields/18/follows/gap', 200), 'bad_value', `${at}[18].follows.gap`],
     [set('/fields/17/follows', { gap: 2 }), 'bad_value', `${at}[17].y`],
+    [set('/fields/1/rotate', 190), 'bad_value', `${at}[1].rotate`],
+    [set('/fields/1/rotate', 0.25), 'bad_value', `${at}[1].rotate`],
+    [set('/fields/1/shadow', { x: 11 }), 'bad_value', `${at}[1].shadow.x`],
+    [set('/fields/1/shadow', { color: 'brown' }), 'bad_color', `${at}[1].shadow.color`],
+    [set('/fields/1/shadow', { blur: 1 }), 'unknown_value', `${at}[1].shadow.blur`],
+    [set('/fields/1/box', { border_style: 'dotted' }), 'bad_value', `${at}[1].box.border_style`],
+    [set('/fields/1/box', { skew: 46 }), 'bad_value', `${at}[1].box.skew`],
+    [set('/fields/1/box', { padding_x: 21 }), 'bad_value', `${at}[1].box.padding_x`],
+    [set('/fields/1/box', { radius: -1 }), 'bad_value', `${at}[1].box.radius`],
+    [set('/fields/1/box', { fill: 'blue' }), 'bad_color', `${at}[1].box.fill`],
+    [set('/fields/1/box', { color: '#ffffff' }), 'unknown_value', `${at}[1].box.color`],
+    [set('/fields/2/box', { border_width: 6 }), 'bad_value', `${at}[2].box.border_width`],
+    [set('/fields/15/box', {}), 'unknown_value', `${at}[15].box`],
+    [set('/fields/16/padding_x', 2), 'unknown_value', `${at}[16].padding_x`],
+    [set('/fields/16/border_style', 'wavy'), 'bad_value', `${at}[16].border_style`],
+    [set('/fields/8/cell', { radius: 151 }), 'bad_value', `${at}[8].cell.radius`],
+    [set('/fields/8/cell_gap', 25), 'bad_value', `${at}[8].cell_gap`],
+    [set('/fields/8/icon_size', 0.5), 'bad_value', `${at}[8].icon_size`],
+    [set('/fields/8/label_above', 'yes'), 'bad_value', `${at}[8].label_above`],
+    [set('/fields/8/per_value', { speed: {} }), 'unknown_value', `${at}[8].per_value.speed`],
+    [
+      set('/fields/8/per_value', { best: { weight: 0 } }),
+      'bad_value',
+      `${at}[8].per_value.best.weight`,
+    ],
+    [
+      set('/fields/8/per_value', { best: { fill: 'gold' } }),
+      'bad_color',
+      `${at}[8].per_value.best.fill`,
+    ],
+    [
+      set('/fields/8/per_value', { best: { size: 3 } }),
+      'unknown_value',
+      `${at}[8].per_value.best.size`,
+    ],
+    [
+      set('/fields/8/per_value', { best: { icon: 'fonts/bolt.woff2' } }),
+      'wrong_file_kind',
+      `${at}[8].per_value.best.icon`,
+    ],
+    [set('/fields/8/per_value', []), 'bad_value', `${at}[8].per_value`],
+    [set('/fields/0/text', '{event_run|comma}'), 'unknown_placeholder', `${at}[0].text`],
   ];
 
   it('is refused first for each rule with the reason and field the service gives', () => {
@@ -288,6 +330,21 @@ describe('a certificate design', () => {
       set('/fields/1/font', { family: 'Inter', weight: 1 }),
       set('/fonts', [club, { family: 'Inter', files: [{ file: 'inter.woff2' }] }]),
       set('/paper', '#00000080'),
+      set('/fields/1/rotate', -180),
+      set('/fields/1/shadow', { x: -10, y: 10, color: '#000' }),
+      set('/fields/1/box', {
+        fill: '#fff',
+        border_color: '#000',
+        border_width: 5,
+        border_style: 'dashed',
+        radius: 150,
+        skew: -45,
+        padding_x: 20,
+        padding_y: 0,
+      }),
+      set('/fields/8/per_value', { pole: { weight: 10 }, fastest: { color: '#000' } }),
+      set('/fields/8/icon_size', 50),
+      set('/fields/0/text', '{place|number} {location_date|dot} {event_run|dash}'),
     ]) {
       expect(certificateProblems(sample)).toEqual([]);
     }
@@ -326,6 +383,7 @@ describe('the rules of a design', () => {
       'follows',
       'width',
       'height',
+      'rotate',
       'text',
       'font',
       'size',
@@ -338,14 +396,30 @@ describe('the rules of a design', () => {
       'letter_spacing',
       'balance_spacing',
       'uppercase',
+      'shadow',
+      'box',
     ]);
-    expect(fieldKeys('image').slice(7)).toEqual(['file', 'fit', 'align', 'valign']);
-    expect(fieldKeys('values').slice(-11, -8)).toEqual(['layout', 'label_size', 'label_color']);
+    expect(fieldKeys('image').slice(8)).toEqual(['file', 'fit', 'align', 'valign', 'box']);
+    expect(fieldKeys('values').slice(-16, -13)).toEqual(['layout', 'label_size', 'label_color']);
+    expect(fieldKeys('values').slice(-5)).toEqual([
+      'label_above',
+      'cell',
+      'cell_gap',
+      'icon_size',
+      'per_value',
+    ]);
     expect(fieldKeys('signature').slice(-2)).toEqual(['line_color', 'line_width']);
     expect(fieldKeys('signature')).toContain('text');
     expect(fieldKeys('place').slice(-3)).toEqual(['scale_by_digits', 'suffix', 'word']);
-    expect(fieldKeys('line').slice(7)).toEqual(['color', 'thickness']);
-    expect(fieldKeys('box').slice(7)).toEqual(['color']);
+    expect(fieldKeys('line').slice(8)).toEqual(['color', 'thickness']);
+    expect(fieldKeys('box').slice(8)).toEqual([
+      'color',
+      'border_color',
+      'border_width',
+      'border_style',
+      'radius',
+      'skew',
+    ]);
   });
 
   it('take half the size, to a tenth below and at least 4 pt, as the smallest size', () => {

@@ -4,7 +4,7 @@
 // with a team's drivers and a missing car.
 
 import type { CertificateLayout } from '../../api';
-import { field, font, textStyle, valuesStyle } from './fields';
+import { field, filledBox, font, textStyle, valuesStyle } from './fields';
 
 const ink = '#111111';
 const mute = '#767676';
@@ -51,7 +51,7 @@ export const minimal: CertificateLayout = {
   paper: '#ffffff',
   fonts: [],
   fields: [
-    field({ kind: 'box', x: 20, y: 20, width: 6, height: 6, color: red }),
+    filledBox({ x: 20, y: 20, width: 6, height: 6 }, red),
     field({
       kind: 'logo',
       x: 70,

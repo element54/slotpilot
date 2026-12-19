@@ -3,6 +3,7 @@
 // gives a design (`CertificateLayout`), so they can be copied as they are.
 
 import type {
+  CertificateBox,
   CertificateField,
   CertificateFieldFont,
   CertificateTextStyle,
@@ -68,9 +69,38 @@ export function valuesStyle(
     rule_width: 0,
     divider_width: 0,
     padding: 0,
+    label_above: false,
+    cell_gap: 0,
+    icon_size: 8,
     ...over,
   };
 }
 
-/** A field as the service gives it. */
-export const field = (value: object): CertificateField => value as CertificateField;
+/** A box, every default filled in: no fill, no border. */
+export function box(over: Partial<CertificateBox> = {}): CertificateBox {
+  return {
+    border_color: '#000000',
+    border_width: 0,
+    border_style: 'solid',
+    radius: 0,
+    skew: 0,
+    padding_x: 0,
+    padding_y: 0,
+    ...over,
+  };
+}
+
+/** A field of the kind `box` filled with `color`, every default of its
+ * border filled in. */
+export const filledBox = (
+  frame: Frame,
+  color: string,
+  over: Partial<Omit<CertificateBox, 'fill' | 'padding_x' | 'padding_y'>> = {},
+): CertificateField => {
+  const { padding_x: _x, padding_y: _y, fill: _fill, ...look } = box(over);
+  return field({ kind: 'box', ...frame, color, ...look });
+};
+
+/** A field as the service gives it, not turned unless it says so. */
+export const field = (value: object): CertificateField =>
+  ({ rotate: 0, ...value }) as CertificateField;

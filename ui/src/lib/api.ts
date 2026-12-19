@@ -605,6 +605,9 @@ export type CertificateFont = Schemas['CertificateFont'];
 export type CertificateTextStyle = Schemas['CertificateTextStyle'];
 export type CertificateFieldFont = Schemas['CertificateFieldFont'];
 export type CertificateValuesStyle = Schemas['CertificateValuesStyle'];
+export type CertificateBox = Schemas['CertificateBox'];
+export type CertificateShadow = Schemas['CertificateShadow'];
+export type CertificatePerValue = Schemas['CertificatePerValue'];
 /** A certificate design to make: its name, maybe the id of a design of
  * one's own to copy (left out: the starter layout). */
 export type NewCertificateDesign = Schemas['NewCertificateDesign'];

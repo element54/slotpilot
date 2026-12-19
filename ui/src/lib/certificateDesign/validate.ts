@@ -9,7 +9,7 @@
 
 import type { CertificateField, CertificateFieldKind, CertificatePage } from '../api';
 import { templateProblem } from '../placeholders';
-import { certificateVocabulary } from './vocabulary';
+import { CERTIFICATE_VALUES, certificateVocabulary } from './vocabulary';
 import {
   Problems,
   isColor,
@@ -94,6 +94,20 @@ const STYLE_KEYS = [
   'letter_spacing',
   'balance_spacing',
   'uppercase',
+  'shadow',
+  'box',
+];
+
+/** The keys of a box besides its fill; a field of the kind `box` has all
+ * but the padding. */
+const BOX_KEYS = [
+  'border_color',
+  'border_width',
+  'border_style',
+  'radius',
+  'skew',
+  'padding_x',
+  'padding_y',
 ];
 
 /** The keys of a values block besides those of its text. */
@@ -109,20 +123,29 @@ const VALUES_KEYS = [
   'rule_width',
   'divider_width',
   'padding',
+  'label_above',
+  'cell',
+  'cell_gap',
+  'icon_size',
+  'per_value',
 ];
+
+/** The keys of how one value differs from the others. */
+const PER_VALUE_KEYS = ['color', 'label_color', 'fill', 'border_color', 'weight', 'icon'];
 
 /** The keys a field of `kind` may have, `kind` and its place first. */
 export function fieldKeys(kind: CertificateFieldKind): string[] {
-  const keys = ['kind', 'id', 'x', 'y', 'follows', 'width', 'height'];
+  const keys = ['kind', 'id', 'x', 'y', 'follows', 'width', 'height', 'rotate'];
   if (kind === 'text' || kind === 'signature') keys.push('text');
   if (kind === 'image') keys.push('file');
   if (isTextKind(kind)) keys.push(...STYLE_KEYS);
-  else if (isImageKind(kind)) keys.push('fit', 'align', 'valign');
+  else if (isImageKind(kind)) keys.push('fit', 'align', 'valign', 'box');
   else keys.push('color');
   if (kind === 'place') keys.push('scale_by_digits', 'suffix', 'word');
   if (kind === 'signature') keys.push('line_color', 'line_width');
   if (kind === 'values') keys.push(...VALUES_KEYS);
   if (kind === 'line') keys.push('thickness');
+  if (kind === 'box') keys.push(...BOX_KEYS.slice(0, 5));
   return keys;
 }
 
@@ -324,6 +347,7 @@ class DesignProblems extends Problems {
     }
     const width = this.tenths(map.width, join(at, 'width'), MIN_FIELD_EDGE, pageWidth);
     const height = this.tenths(map.height, join(at, 'height'), MIN_FIELD_EDGE, pageHeight);
+    this.optional(map, at, 'rotate', -180, 180, 1);
     if (page !== null && x !== null && width !== null && x + width > pageWidth * 10) {
       this.add('bad_value', join(at, 'x'), `${join(at, 'x')} and the width reach past the page`);
     }
@@ -335,11 +359,16 @@ class DesignProblems extends Problems {
       this.choice(map, at, 'fit', ['contain', 'cover']);
       this.choice(map, at, 'align', ['left', 'center', 'right']);
       this.choice(map, at, 'valign', ['top', 'middle', 'bottom']);
+      this.box(map, at, 'box');
       return true;
     }
     if (!isTextKind(kind)) {
-      this.color(map, at, 'color');
-      if (kind === 'line') this.optional(map, at, 'thickness', 0.05, 10, 2);
+      if (kind === 'line') {
+        this.color(map, at, 'color');
+        this.optional(map, at, 'thickness', 0.05, 10, 2);
+      } else {
+        this.boxLook(map, at, 'color');
+      }
       return true;
     }
     if (kind === 'text') this.template(map, at, 'text');
@@ -366,6 +395,12 @@ class DesignProblems extends Problems {
     this.optional(map, at, 'letter_spacing', -0.5, 2, 3);
     this.flag(map, at, 'balance_spacing');
     this.flag(map, at, 'uppercase');
+    this.part(map, at, 'shadow', ['x', 'y', 'color'], (shadow, where) => {
+      this.optional(shadow, where, 'x', -10, 10, 1);
+      this.optional(shadow, where, 'y', -10, 10, 1);
+      this.color(shadow, where, 'color');
+    });
+    this.box(map, at, 'box');
     if (kind === 'place') {
       this.flag(map, at, 'scale_by_digits');
       this.part(map, at, 'suffix', ['scale', 'color', 'gap'], (part, where) => {
@@ -397,8 +432,49 @@ class DesignProblems extends Problems {
       this.optional(map, at, 'rule_width', 0, 5, 2);
       this.optional(map, at, 'divider_width', 0, 5, 2);
       this.optional(map, at, 'padding', 0, 20, 1);
+      this.flag(map, at, 'label_above');
+      this.box(map, at, 'cell');
+      this.optional(map, at, 'cell_gap', 0, 20, 1);
+      this.optional(map, at, 'icon_size', 1, 50, 1);
+      this.perValue(map, at);
     }
     return true;
+  }
+
+  /** How a box looks, in `map` at `at`: its fill at `fill`, its border,
+   * corners, slant and padding (the keys are checked by the caller). */
+  boxLook(map: Record<string, unknown>, at: string, fill: string): void {
+    this.color(map, at, fill);
+    this.color(map, at, 'border_color');
+    this.optional(map, at, 'border_width', 0, 5, 2);
+    this.choice(map, at, 'border_style', ['solid', 'dashed']);
+    this.optional(map, at, 'radius', 0, 150, 1);
+    this.optional(map, at, 'skew', -45, 45, 1);
+    this.optional(map, at, 'padding_x', 0, 20, 1);
+    this.optional(map, at, 'padding_y', 0, 20, 1);
+  }
+
+  /** A box at `key` of `map`, if it is given. */
+  box(map: Record<string, unknown>, at: string, key: string): void {
+    this.part(map, at, key, ['fill', ...BOX_KEYS], (part, where) =>
+      this.boxLook(part, where, 'fill'),
+    );
+  }
+
+  /** How single values differ, at `per_value` of `map`. */
+  perValue(map: Record<string, unknown>, at: string): void {
+    this.part(map, at, 'per_value', [...CERTIFICATE_VALUES], (values, where) => {
+      for (const [id, entry] of Object.entries(values)) {
+        const here = join(where, id);
+        const look = this.object(entry, here);
+        if (look === null || !this.onlyKeys(look, here, PER_VALUE_KEYS)) continue;
+        for (const key of ['color', 'label_color', 'fill', 'border_color']) {
+          this.color(look, here, key);
+        }
+        this.optional(look, here, 'weight', 0.1, 10, 2);
+        if ('icon' in look) this.path(look.icon, join(here, 'icon'), 'image');
+      }
+    });
   }
 
   /** An object at `key` of `map` with `keys`, checked by `check`. */

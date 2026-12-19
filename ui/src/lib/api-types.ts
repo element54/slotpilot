@@ -5467,6 +5467,47 @@ export interface components {
       file: string;
     };
     /**
+     * @description How a border is drawn.
+     * @enum {string}
+     */
+    CertificateBorderStyle: 'solid' | 'dashed';
+    /**
+     * @description A box: behind a text (as large as the text and its padding), around
+     *     an image or a value, or a field of its own.
+     */
+    CertificateBox: {
+      /** @description In hex. */
+      border_color: string;
+      border_style: components['schemas']['CertificateBorderStyle'];
+      /**
+       * Format: double
+       * @description In mm, to a hundredth; 0 for none.
+       */
+      border_width: number;
+      /** @description In hex; missing for none. */
+      fill?: string;
+      /**
+       * Format: double
+       * @description In mm, to a tenth.
+       */
+      padding_x: number;
+      /**
+       * Format: double
+       * @description In mm, to a tenth.
+       */
+      padding_y: number;
+      /**
+       * Format: double
+       * @description Of the corners, in mm, to a tenth.
+       */
+      radius: number;
+      /**
+       * Format: double
+       * @description In degrees, to a tenth: the top moved right, the bottom left.
+       */
+      skew: number;
+    };
+    /**
      * @description What a certificate design's name and design become. The shape of a
      *     `CertificateDesignDetail` is taken as it is (`id`, `version`, `own` and
      *     `files` are ignored), so a design read can be sent back changed.
@@ -5644,7 +5685,25 @@ export interface components {
         })
       | (components['schemas']['CertificateFieldFrame'] & {
           /** @description In hex. */
+          border_color: string;
+          border_style: components['schemas']['CertificateBorderStyle'];
+          /**
+           * Format: double
+           * @description In mm, to a hundredth; 0 for none.
+           */
+          border_width: number;
+          /** @description In hex. */
           color: string;
+          /**
+           * Format: double
+           * @description In mm, to a tenth.
+           */
+          radius: number;
+          /**
+           * Format: double
+           * @description In degrees, to a tenth.
+           */
+          skew: number;
         } & {
           /** @enum {string} */
           kind: 'box';
@@ -5670,6 +5729,11 @@ export interface components {
       height: number;
       /** @description A name other fields can follow this one by; missing for none. */
       id?: string;
+      /**
+       * Format: double
+       * @description Turned about its middle, in degrees clockwise, to a tenth.
+       */
+      rotate: number;
       /** Format: double */
       width: number;
       /** Format: double */
@@ -5718,6 +5782,11 @@ export interface components {
     /** @description How an image field's image sits in it. */
     CertificateImageStyle: {
       align: components['schemas']['CertificateAlign'];
+      /**
+       * @description A frame as large as the field, the image inside its padding and
+       *     cut to its shape; missing for none.
+       */
+      box?: components['schemas']['CertificateBox'];
       fit: components['schemas']['CertificateImageFit'];
       valign: components['schemas']['CertificateVAlign'];
     };
@@ -5748,6 +5817,25 @@ export interface components {
      * @enum {string}
      */
     CertificatePage: 'portrait' | 'landscape';
+    /**
+     * @description How one value of the values block differs; what is missing is the
+     *     block's.
+     */
+    CertificatePerValue: {
+      /** @description Of its cell. */
+      border_color?: string;
+      color?: string;
+      /** @description Of its cell. */
+      fill?: string;
+      /** @description An image of the package above the value in a row. */
+      icon?: string;
+      label_color?: string;
+      /**
+       * Format: double
+       * @description Its share of a row's width against the others', to a hundredth.
+       */
+      weight: number;
+    };
     /** @description The suffix of the place ("st" of "1st"). */
     CertificatePlaceSuffix: {
       /** @description In hex. */
@@ -5793,6 +5881,21 @@ export interface components {
        */
       design: string;
     };
+    /** @description A text's shadow: a sharp copy behind it, moved by `x` and `y` mm. */
+    CertificateShadow: {
+      /** @description In hex. */
+      color: string;
+      /**
+       * Format: double
+       * @description In mm, to a tenth; below zero to the left.
+       */
+      x: number;
+      /**
+       * Format: double
+       * @description In mm, to a tenth; below zero upwards.
+       */
+      y: number;
+    };
     /** @description How a text field's text looks. */
     CertificateTextStyle: {
       align: components['schemas']['CertificateAlign'];
@@ -5801,6 +5904,8 @@ export interface components {
        *     first letter as after its last.
        */
       balance_spacing: boolean;
+      /** @description A box behind the text; missing for none. */
+      box?: components['schemas']['CertificateBox'];
       /** @description In hex. */
       color: string;
       font: components['schemas']['CertificateFieldFont'];
@@ -5820,6 +5925,8 @@ export interface components {
        *     fit.
        */
       min_size: number;
+      /** @description Missing for none. */
+      shadow?: components['schemas']['CertificateShadow'];
       /**
        * Format: double
        * @description In pt, to a hundredth.
@@ -5859,11 +5966,25 @@ export interface components {
     CertificateValuesLayout: 'row' | 'column' | 'table';
     /** @description How the values block looks besides its text. */
     CertificateValuesStyle: {
+      /** @description A box round each value and its label; missing for none. */
+      cell?: components['schemas']['CertificateBox'];
+      /**
+       * Format: double
+       * @description The room between the values of a row, in mm.
+       */
+      cell_gap: number;
       /**
        * Format: double
        * @description The lines between the values, in mm; 0 for none.
        */
       divider_width: number;
+      /**
+       * Format: double
+       * @description The size of the values' icons, in mm.
+       */
+      icon_size: number;
+      /** @description In a row, each label above its value. */
+      label_above: boolean;
       /** @description In hex. */
       label_color: string;
       label_font: components['schemas']['CertificateFieldFont'];
@@ -5890,6 +6011,14 @@ export interface components {
        *     (`table`), in mm.
        */
       padding: number;
+      /**
+       * @description How single values differ, by their names (`laps`, `time`, `best`,
+       *     `lane`, `heats`, `points`, `wins`, `rounds`, `pole`, `fastest`);
+       *     missing for none.
+       */
+      per_value?: {
+        [key: string]: components['schemas']['CertificatePerValue'];
+      };
       /**
        * @description The colour of the lines above and below the block and between its
        *     values, in hex.

@@ -2104,6 +2104,65 @@
         ],
         "type": "object"
       },
+      "CertificateBorderStyle": {
+        "description": "How a border is drawn.",
+        "enum": [
+          "solid",
+          "dashed"
+        ],
+        "type": "string"
+      },
+      "CertificateBox": {
+        "description": "A box: behind a text (as large as the text and its padding), around\nan image or a value, or a field of its own.",
+        "properties": {
+          "border_color": {
+            "description": "In hex.",
+            "type": "string"
+          },
+          "border_style": {
+            "$ref": "#/components/schemas/CertificateBorderStyle"
+          },
+          "border_width": {
+            "description": "In mm, to a hundredth; 0 for none.",
+            "format": "double",
+            "type": "number"
+          },
+          "fill": {
+            "description": "In hex; missing for none.",
+            "type": "string"
+          },
+          "padding_x": {
+            "description": "In mm, to a tenth.",
+            "format": "double",
+            "type": "number"
+          },
+          "padding_y": {
+            "description": "In mm, to a tenth.",
+            "format": "double",
+            "type": "number"
+          },
+          "radius": {
+            "description": "Of the corners, in mm, to a tenth.",
+            "format": "double",
+            "type": "number"
+          },
+          "skew": {
+            "description": "In degrees, to a tenth: the top moved right, the bottom left.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "border_color",
+          "border_width",
+          "border_style",
+          "radius",
+          "skew",
+          "padding_x",
+          "padding_y"
+        ],
+        "type": "object"
+      },
       "CertificateDesignChange": {
         "description": "What a certificate design's name and design become. The shape of a\n`CertificateDesignDetail` is taken as it is (`id`, `version`, `own` and\n`files` are ignored), so a design read can be sent back changed.",
         "properties": {
@@ -2702,18 +2761,45 @@
               },
               {
                 "properties": {
+                  "border_color": {
+                    "description": "In hex.",
+                    "type": "string"
+                  },
+                  "border_style": {
+                    "$ref": "#/components/schemas/CertificateBorderStyle"
+                  },
+                  "border_width": {
+                    "description": "In mm, to a hundredth; 0 for none.",
+                    "format": "double",
+                    "type": "number"
+                  },
                   "color": {
                     "description": "In hex.",
                     "type": "string"
+                  },
+                  "radius": {
+                    "description": "In mm, to a tenth.",
+                    "format": "double",
+                    "type": "number"
+                  },
+                  "skew": {
+                    "description": "In degrees, to a tenth.",
+                    "format": "double",
+                    "type": "number"
                   }
                 },
                 "required": [
-                  "color"
+                  "color",
+                  "border_color",
+                  "border_width",
+                  "border_style",
+                  "radius",
+                  "skew"
                 ],
                 "type": "object"
               },
               {
-                "description": "The field filled with a colour.",
+                "description": "The field filled with a colour, maybe with a border, round\ncorners or slanted.",
                 "properties": {
                   "kind": {
                     "enum": [
@@ -2728,7 +2814,7 @@
                 "type": "object"
               }
             ],
-            "description": "The field filled with a colour."
+            "description": "The field filled with a colour, maybe with a border, round\ncorners or slanted."
           }
         ]
       },
@@ -2769,6 +2855,11 @@
             "description": "A name other fields can follow this one by; missing for none.",
             "type": "string"
           },
+          "rotate": {
+            "description": "Turned about its middle, in degrees clockwise, to a tenth.",
+            "format": "double",
+            "type": "number"
+          },
           "width": {
             "format": "double",
             "type": "number"
@@ -2786,7 +2877,8 @@
         "required": [
           "x",
           "width",
-          "height"
+          "height",
+          "rotate"
         ],
         "type": "object"
       },
@@ -2861,6 +2953,10 @@
           "align": {
             "$ref": "#/components/schemas/CertificateAlign"
           },
+          "box": {
+            "$ref": "#/components/schemas/CertificateBox",
+            "description": "A frame as large as the field, the image inside its padding and\ncut to its shape; missing for none."
+          },
           "fit": {
             "$ref": "#/components/schemas/CertificateImageFit"
           },
@@ -2923,6 +3019,38 @@
           "landscape"
         ],
         "type": "string"
+      },
+      "CertificatePerValue": {
+        "description": "How one value of the values block differs; what is missing is the\nblock's.",
+        "properties": {
+          "border_color": {
+            "description": "Of its cell.",
+            "type": "string"
+          },
+          "color": {
+            "type": "string"
+          },
+          "fill": {
+            "description": "Of its cell.",
+            "type": "string"
+          },
+          "icon": {
+            "description": "An image of the package above the value in a row.",
+            "type": "string"
+          },
+          "label_color": {
+            "type": "string"
+          },
+          "weight": {
+            "description": "Its share of a row's width against the others', to a hundredth.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "weight"
+        ],
+        "type": "object"
       },
       "CertificatePlaceSuffix": {
         "description": "The suffix of the place (\"st\" of \"1st\").",
@@ -2995,6 +3123,31 @@
         ],
         "type": "object"
       },
+      "CertificateShadow": {
+        "description": "A text's shadow: a sharp copy behind it, moved by `x` and `y` mm.",
+        "properties": {
+          "color": {
+            "description": "In hex.",
+            "type": "string"
+          },
+          "x": {
+            "description": "In mm, to a tenth; below zero to the left.",
+            "format": "double",
+            "type": "number"
+          },
+          "y": {
+            "description": "In mm, to a tenth; below zero upwards.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "color"
+        ],
+        "type": "object"
+      },
       "CertificateTextStyle": {
         "description": "How a text field's text looks.",
         "properties": {
@@ -3004,6 +3157,10 @@
           "balance_spacing": {
             "description": "A centred text's letter spacing balanced: as much room before its\nfirst letter as after its last.",
             "type": "boolean"
+          },
+          "box": {
+            "$ref": "#/components/schemas/CertificateBox",
+            "description": "A box behind the text; missing for none."
           },
           "color": {
             "description": "In hex.",
@@ -3026,6 +3183,10 @@
             "description": "In pt, to a hundredth: how small the text may get when it does not\nfit.",
             "format": "double",
             "type": "number"
+          },
+          "shadow": {
+            "$ref": "#/components/schemas/CertificateShadow",
+            "description": "Missing for none."
           },
           "size": {
             "description": "In pt, to a hundredth.",
@@ -3109,10 +3270,28 @@
       "CertificateValuesStyle": {
         "description": "How the values block looks besides its text.",
         "properties": {
+          "cell": {
+            "$ref": "#/components/schemas/CertificateBox",
+            "description": "A box round each value and its label; missing for none."
+          },
+          "cell_gap": {
+            "description": "The room between the values of a row, in mm.",
+            "format": "double",
+            "type": "number"
+          },
           "divider_width": {
             "description": "The lines between the values, in mm; 0 for none.",
             "format": "double",
             "type": "number"
+          },
+          "icon_size": {
+            "description": "The size of the values' icons, in mm.",
+            "format": "double",
+            "type": "number"
+          },
+          "label_above": {
+            "description": "In a row, each label above its value.",
+            "type": "boolean"
           },
           "label_color": {
             "description": "In hex.",
@@ -3147,6 +3326,16 @@
             "format": "double",
             "type": "number"
           },
+          "per_value": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CertificatePerValue"
+            },
+            "description": "How single values differ, by their names (`laps`, `time`, `best`,\n`lane`, `heats`, `points`, `wins`, `rounds`, `pole`, `fastest`);\nmissing for none.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
           "rule_color": {
             "description": "The colour of the lines above and below the block and between its\nvalues, in hex.",
             "type": "string"
@@ -3168,7 +3357,10 @@
           "rule_color",
           "rule_width",
           "divider_width",
-          "padding"
+          "padding",
+          "label_above",
+          "cell_gap",
+          "icon_size"
         ],
         "type": "object"
       },

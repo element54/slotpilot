@@ -13,6 +13,7 @@
   import { useFontCss } from '../lib/certificateDesign/fontStyles';
   import {
     backgroundImage,
+    boxStyle,
     designFontCss,
     fieldImage,
     fieldText,
@@ -20,17 +21,24 @@
     fieldValues,
     fitOptions,
     frameStyle,
+    imageFrame,
     imageStyle,
     labelStyle,
     placeParts,
     placeScale,
     placeStyles,
+    rotateStyle,
     rowLabelStyle,
+    runsOut,
     safeColor,
     savedRoom,
+    shapeStyle,
     spacingStyle,
     textStyle,
     valignStyle,
+    valueColumns,
+    valueIcon,
+    valueLook,
     valuesBlockStyle,
     type DesignData,
   } from '../lib/certificateDesign/render';
@@ -140,9 +148,16 @@
       : (node: HTMLElement) => {
           const field = node.closest<HTMLElement>('.field');
           if (field === null) return;
-          const over =
-            field.scrollHeight > field.clientHeight + 1 ||
-            field.scrollWidth > field.clientWidth + 1;
+          // The block of text in the field: the values' block, else the
+          // text itself.
+          const block = node.closest<HTMLElement>('.values-box') ?? node;
+          const over = runsOut({
+            field: field.clientHeight,
+            top: block.offsetTop,
+            height: block.offsetHeight,
+            width: node.clientWidth,
+            text: node.scrollWidth,
+          });
           onoverflow(index, over);
         };
 
@@ -197,83 +212,120 @@
   {/if}
   {#each design.design.fields as field, index (index)}
     {@const frame = frameStyle(field, tops[index])}
+    {@const turned = rotateStyle(field)}
     {#if field.kind === 'line'}
       <div
         class="field line"
-        style="{frame} border-top: {field.thickness}mm solid {safeColor(field.color)};"
+        style="{frame} {turned} border-top: {field.thickness}mm solid {safeColor(field.color)};"
       ></div>
     {:else if field.kind === 'box'}
-      <div class="field box" style="{frame} background-color: {safeColor(field.color)};"></div>
+      <div class="field box" style="{frame} {shapeStyle(field)}"></div>
     {:else if isTextKind(field.kind)}
       {@const text = shownTexts[index]}
       {@const sizes = fitOptions(field)}
+      {@const boxed = 'box' in field && field.box !== undefined}
+      {@const box = 'box' in field && 'color' in field ? boxStyle(field.box, field.color) : ''}
       <div
         class="field text {field.kind}"
-        style="{frame} {textStyle(field, design, placeScale(field, data))}"
+        style="{frame} {turned} {textStyle(field, design, placeScale(field, data))}"
       >
         {#if field.kind === 'values'}
           {@const label = labelStyle(field, design)}
           {@const rowLabel = rowLabelStyle(field, design)}
           {#if values.length > 0}
-            {#if field.layout === 'table'}
-              <table
-                class="values"
-                style="{valuesBlockStyle(field)} {valignStyle(field)}"
-                use:room={top(field) ? index : -1}
-              >
-                <tbody>
+            <div
+              class="values-box"
+              class:boxed
+              style="{box} {valignStyle(field)}"
+              use:room={top(field) ? index : -1}
+            >
+              {#if field.layout === 'table'}
+                <table class="values" style={valuesBlockStyle(field)}>
+                  <tbody>
+                    {#each values as value (value.id)}
+                      {@const look = valueLook(field, value.id)}
+                      <tr>
+                        <td class="label" style="{label} {look.label}">{value.label}</td>
+                        <td class="value" style="{spacingStyle(field)} {look.value}">
+                          {value.value}
+                        </td>
+                      </tr>
+                    {/each}
+                  </tbody>
+                </table>
+              {:else}
+                <div
+                  class="values {field.layout === 'column' ? 'column' : 'row'}"
+                  style="{valuesBlockStyle(field)} grid-template-columns: {valueColumns(
+                    field,
+                    values,
+                  )};"
+                >
                   {#each values as value (value.id)}
-                    <tr>
-                      <td class="label" style={label}>{value.label}</td>
-                      <td class="value" style={spacingStyle(field)}>{value.value}</td>
-                    </tr>
+                    {@const look = valueLook(field, value.id)}
+                    <!-- The cell draws the value's box; the value is fitted
+                         inside it, so a slanted box sticking out of the
+                         cell does not count as the value's width. -->
+                    {#if field.layout === 'column'}
+                      <div class="cell" class:boxed={field.cell !== undefined} style={look.cell}>
+                        <div
+                          class="fit"
+                          style="{spacingStyle(field)} {look.value}"
+                          use:fit={{ ...sizes, key: value.value, onfit: report(index) }}
+                        >
+                          <span style="{label} {look.label}">{value.label}:</span>
+                          {value.value}
+                        </div>
+                      </div>
+                    {:else}
+                      {@const icon = valueIcon(field, value.id, design, origin)}
+                      <div class="cell" class:boxed={field.cell !== undefined} style={look.cell}>
+                        <div
+                          class="fit"
+                          style="{spacingStyle(field)} {look.value}"
+                          use:fit={{ ...sizes, key: value.value, onfit: report(index) }}
+                        >
+                          {#if icon !== null && !failed.includes(icon)}
+                            <img
+                              class="icon"
+                              src={icon}
+                              alt=""
+                              style="width: {field.icon_size}mm; height: {field.icon_size}mm;"
+                              onerror={() => (failed = [...failed, icon])}
+                            />
+                          {/if}
+                          {#if field.label_above}
+                            <div class="label above" style="{rowLabel} {look.label}">
+                              {value.label}
+                            </div>
+                          {/if}
+                          <div>{value.value}</div>
+                          {#if !field.label_above}
+                            <div class="label" style="{rowLabel} {look.label}">{value.label}</div>
+                          {/if}
+                        </div>
+                      </div>
+                    {/if}
                   {/each}
-                </tbody>
-              </table>
-            {:else}
-              <div
-                class="values {field.layout === 'column' ? 'column' : 'row'}"
-                style="{valuesBlockStyle(field)} {valignStyle(field)}"
-                style:--count={values.length}
-                use:room={top(field) ? index : -1}
-              >
-                {#each values as value (value.id)}
-                  {#if field.layout === 'column'}
-                    <div
-                      class="fit"
-                      style={spacingStyle(field)}
-                      use:fit={{ ...sizes, key: value.value, onfit: report(index) }}
-                    >
-                      <span style={label}>{value.label}:</span>
-                      {value.value}
-                    </div>
-                  {:else}
-                    <div
-                      class="fit"
-                      style={spacingStyle(field)}
-                      use:fit={{ ...sizes, key: value.value, onfit: report(index) }}
-                    >
-                      <div>{value.value}</div>
-                      <div class="label" style={rowLabel}>{value.label}</div>
-                    </div>
-                  {/if}
-                {/each}
-              </div>
-            {/if}
+                </div>
+              {/if}
+            </div>
           {/if}
         {:else if field.kind === 'place'}
           {@const parts = placeStyles(field)}
           <div
             class="fit"
-            style="{valignStyle(field)} {spacingStyle(field)}"
+            style="{valignStyle(field)} {boxed ? '' : spacingStyle(field)}"
             use:fit={{ ...sizes, key: `${text}/${data.language}`, onfit: report(index) }}
             use:room={top(field) ? index : -1}
           >
-            {#if parts.plain}{text}{:else}{place.number}<span style={parts.suffix}>
-                {place.suffix}
-              </span>{/if}{#if field.word !== undefined}<span style={parts.word}>
-                {data.t('certificate.place')}
-              </span>{/if}
+            <span class:boxed style={boxed ? `${box} ${spacingStyle(field)}` : ''}>
+              {#if parts.plain}{text}{:else}{place.number}<span style={parts.suffix}>
+                  {place.suffix}
+                </span>{/if}{#if field.word !== undefined}<span style={parts.word}>
+                  {data.t('certificate.place')}
+                </span>{/if}
+            </span>
           </div>
         {:else}
           {#if field.kind === 'signature'}
@@ -288,7 +340,7 @@
           {#if text !== ''}
             <div
               class="fit"
-              style="{valignStyle(field)} {spacingStyle(field)}"
+              style="{valignStyle(field)} {boxed ? '' : spacingStyle(field)}"
               use:room={top(field) && field.kind !== 'signature' ? index : -1}
               use:fit={{
                 ...sizes,
@@ -297,7 +349,9 @@
                 onfit: report(index),
               }}
             >
-              {text}
+              {#if boxed}<span class="boxed" style="{box} {spacingStyle(field)}">
+                  {text}
+                </span>{:else}{text}{/if}
             </div>
           {/if}
         {/if}
@@ -305,14 +359,29 @@
     {:else}
       {@const src = imageOf(field)}
       {#if src !== null}
-        <div class="field image" style={frame}>
-          <img
-            {src}
-            alt=""
-            class:cover={'fit' in field && field.fit === 'cover'}
-            style={imageStyle(field)}
-            onerror={() => (failed = [...failed, src])}
-          />
+        {@const framed = imageFrame(field)}
+        <div class="field image" style="{frame} {turned}">
+          {#if framed === null}
+            <img
+              {src}
+              alt=""
+              class:cover={'fit' in field && field.fit === 'cover'}
+              style={imageStyle(field)}
+              onerror={() => (failed = [...failed, src])}
+            />
+          {:else}
+            <div class="shape" style={framed.shape}>
+              <img
+                class="inside"
+                {src}
+                alt=""
+                class:cover={'fit' in field && field.fit === 'cover'}
+                style="{imageStyle(field)} {framed.image}"
+                onerror={() => (failed = [...failed, src])}
+              />
+            </div>
+            <div class="outline" style={framed.border}></div>
+          {/if}
         </div>
       {/if}
     {/if}
@@ -379,10 +448,59 @@
 
   .values.row {
     display: grid;
-    grid-template-columns: repeat(var(--count), minmax(0, 1fr));
+    column-gap: var(--cell-gap, 0);
   }
 
-  .values.row > .fit + .fit {
+  /* A box behind what the element holds: its fill, border and corners,
+     slanted about its middle. */
+  .boxed {
+    position: relative;
+    isolation: isolate;
+    box-sizing: border-box;
+  }
+
+  .boxed::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--box-fill, transparent);
+    border: var(--box-border, none);
+    border-radius: var(--box-radius, 0);
+    transform: skewX(var(--box-skew, 0deg));
+  }
+
+  span.boxed {
+    display: inline-block;
+    max-width: 100%;
+    white-space: inherit;
+  }
+
+  .values-box {
+    width: 100%;
+    margin-block: auto;
+  }
+
+  .values-box > .values {
+    margin-block: 0;
+  }
+
+  .values .cell {
+    min-width: 0;
+  }
+
+  .values .icon {
+    display: block;
+    margin: 0 auto 0.5mm;
+    object-fit: contain;
+  }
+
+  .values.row .label.above {
+    margin-top: 0;
+    margin-bottom: var(--label-gap, 0.5mm);
+  }
+
+  .values.row > .cell + .cell {
     border-left: var(--divider, none);
   }
 
@@ -422,5 +540,24 @@
 
   .image img.cover {
     object-fit: cover;
+  }
+
+  /* A frame round an image: the shape cuts it (slanted, round), the
+     outline lies over it. */
+  .image .shape,
+  .image .outline {
+    position: absolute;
+    inset: 0;
+    box-sizing: border-box;
+  }
+
+  .image .shape {
+    overflow: hidden;
+    background: var(--box-fill, transparent);
+    border-radius: var(--box-radius, 0);
+  }
+
+  .image img.inside {
+    position: absolute;
   }
 </style>

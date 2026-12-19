@@ -17,6 +17,7 @@ import {
   fieldForm,
   fieldName,
   fieldValue,
+  fieldPlace,
   formKeyOf,
   lowContrastFields,
   setFontFile,
@@ -104,8 +105,17 @@ function clubFrame(): CertificateDesignDetail {
         },
       ],
       fields: [
-        { kind: 'text', text: 'Certificate', x: 20, y: 18, width: 257, height: 24, ...textStyle },
-        { kind: 'name', x: 30, y: 85, width: 237, height: 20, ...textStyle },
+        {
+          kind: 'text',
+          text: 'Certificate',
+          x: 20,
+          y: 18,
+          width: 257,
+          height: 24,
+          rotate: 0,
+          ...textStyle,
+        },
+        { kind: 'name', x: 30, y: 85, width: 237, height: 20, rotate: 0, ...textStyle },
         {
           kind: 'image',
           file: 'images/sponsor.png',
@@ -113,6 +123,7 @@ function clubFrame(): CertificateDesignDetail {
           y: 170,
           width: 50,
           height: 25,
+          rotate: 0,
           fit: 'contain',
           align: 'center',
           valign: 'middle',
@@ -217,6 +228,21 @@ describe('a draft and the design', () => {
       'images/club.svg',
       'fonts/club-serif.woff2',
       'images/sponsor.png',
+    ]);
+    // A value's icon too, each path once.
+    const design = clubFrame().design;
+    const values = {
+      kind: 'values',
+      x: 10,
+      y: 10,
+      width: 100,
+      height: 20,
+      size: 12,
+      per_value: { best: { weight: 1, icon: 'images/bolt.svg' }, laps: { weight: 1 } },
+    } as unknown as CertificateField;
+    expect(namedPaths({ ...design, fields: [...design.fields, values] }).slice(-2)).toEqual([
+      'images/sponsor.png',
+      'images/bolt.svg',
     ]);
   });
 });
@@ -373,6 +399,7 @@ describe('fields', () => {
       y: 138.5,
       width: 180,
       height: 20,
+      rotate: 0,
       font: { family: 'Inter', weight: 400, style: 'normal' },
       size: 28,
       min_size: 14,
@@ -408,6 +435,7 @@ describe('fields', () => {
       y: 133.5,
       width: 50,
       height: 30,
+      rotate: 0,
       fit: 'contain',
       align: 'center',
       valign: 'middle',
@@ -418,10 +446,18 @@ describe('fields', () => {
       y: 148,
       width: 170,
       height: 1,
+      rotate: 0,
       color: '#000000',
       thickness: 0.3,
     });
-    expect(newField('box', 'portrait')).toMatchObject({ kind: 'box', color: '#000000' });
+    expect(newField('box', 'portrait')).toMatchObject({
+      kind: 'box',
+      color: '#000000',
+      border_width: 0,
+      border_style: 'solid',
+      radius: 0,
+      skew: 0,
+    });
     expect(newField('place', 'portrait')).toMatchObject({
       scale_by_digits: false,
       suffix: { scale: 1, color: '#000000', gap: 0 },
@@ -482,6 +518,7 @@ describe('fields', () => {
       y: 85,
       width: 237,
       height: 20,
+      rotate: 0,
       fit: 'contain',
       align: 'center',
       valign: 'middle',
@@ -1007,16 +1044,28 @@ describe('the editor’s form', () => {
       'balance_spacing',
       'uppercase',
     ];
+    const frame = ['frame', ['x', 'y', 'width', 'height', 'rotate']];
+    const box = [
+      'border_color',
+      'border_width',
+      'border_style',
+      'radius',
+      'skew',
+      'padding_x',
+      'padding_y',
+    ];
     expect(keysOf(text)).toEqual([
-      ['frame', ['x', 'y', 'width', 'height']],
+      frame,
       ['text', ['text', ...look]],
+      ['shadow', ['shadow.x', 'shadow.y', 'shadow.color']],
+      ['box', ['box.fill', ...box.map((key) => `box.${key}`)]],
     ]);
     expect(keysOf(name)[1]).toEqual(['text', look]);
     expect(keysOf(newField('place', 'landscape'))[1]).toEqual([
       'text',
       [...look, 'scale_by_digits'],
     ]);
-    expect(keysOf(newField('values', 'landscape'))[2]).toEqual([
+    expect(keysOf(newField('values', 'landscape'))[4]).toEqual([
       'values',
       [
         'layout',
@@ -1029,23 +1078,34 @@ describe('the editor’s form', () => {
         'rule_width',
         'divider_width',
         'padding',
+        'label_above',
+        'cell_gap',
+        'icon_size',
       ],
     ]);
+    expect(keysOf(newField('values', 'landscape'))[5]).toEqual([
+      'cell',
+      ['cell.fill', ...box.map((key) => `cell.${key}`)],
+    ]);
     expect(keysOf(newField('signature', 'landscape'))[1]).toEqual(['text', ['text', ...look]]);
-    expect(keysOf(newField('signature', 'landscape'))[2]).toEqual([
+    expect(keysOf(newField('signature', 'landscape'))[4]).toEqual([
       'line',
       ['line_color', 'line_width'],
     ]);
     expect(keysOf(image)).toEqual([
-      ['frame', ['x', 'y', 'width', 'height']],
+      frame,
       ['image', ['file', 'fit', 'align', 'valign']],
+      ['frame_box', ['box.fill', ...box.map((key) => `box.${key}`)]],
     ]);
     expect(keysOf(newField('logo', 'landscape'))[1]).toEqual(['image', ['fit', 'align', 'valign']]);
     expect(keysOf(newField('line', 'landscape'))[1]).toEqual(['shape', ['color', 'thickness']]);
-    expect(keysOf(newField('box', 'landscape'))[1]).toEqual(['shape', ['color']]);
+    expect(keysOf(newField('box', 'landscape'))[1]).toEqual([
+      'shape',
+      ['color', ...box.slice(0, 5)],
+    ]);
     // A field that follows another shows its gap instead of its y.
     const following = { ...name, y: undefined, follows: { gap: 2 } } as CertificateField;
-    expect(keysOf(following)[0]).toEqual(['frame', ['x', 'gap', 'width', 'height']]);
+    expect(keysOf(following)[0]).toEqual(['frame', ['x', 'gap', 'width', 'height', 'rotate']]);
   });
 
   it('keeps the frame on the page and the sizes within the rules', () => {
@@ -1109,7 +1169,34 @@ describe('the editor’s form', () => {
     expect(text.x).toBe(20);
   });
 
+  it('sets a value of a shadow or a box, and leaves out what is emptied', () => {
+    const [text, , image] = clubFrame().design.fields;
+    expect(fieldValue(text, 'shadow.x')).toBeNull();
+    const shaded = withFieldValue(text, 'shadow.x', 0.7);
+    expect(shaded).toMatchObject({ shadow: { x: 0.7 } });
+    expect(fieldValue(shaded, 'shadow.x')).toBe(0.7);
+    const coloured = withFieldValue(shaded, 'shadow.color', '#22305a');
+    expect(coloured).toMatchObject({ shadow: { x: 0.7, color: '#22305a' } });
+    expect(withFieldValue(coloured, 'shadow.x', null)).toMatchObject({
+      shadow: { color: '#22305a' },
+    });
+    // Without anything left, the shadow is gone.
+    expect('shadow' in withFieldValue(shaded, 'shadow.x', null)).toBe(false);
+    expect(withFieldValue(image, 'box.radius', 4)).toMatchObject({ box: { radius: 4 } });
+    expect(withFieldValue(image, 'box.fill', '')).toEqual(image);
+    // A kind without a box keeps none.
+    const line = newField('line', 'landscape');
+    expect(withFieldValue(line, 'box.radius', 4)).toBe(line);
+    expect(withFieldValue(text, 'rotate', 5)).toMatchObject({ rotate: 5 });
+  });
+
   it('shows a problem of a field’s font at its family', () => {
+    expect(formKeyOf('box.radius')).toBe('box.radius');
+    expect(fieldPlace('certificate.fields[2].box.radius')).toEqual({
+      area: 'field',
+      index: 2,
+      key: 'box.radius',
+    });
     expect(formKeyOf('font')).toBe('family');
     expect(formKeyOf('x')).toBe('x');
     expect(formKeyOf(null)).toBeNull();

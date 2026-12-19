@@ -40,8 +40,9 @@ use axum::middleware;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use slotpilot_store::certificate_file::{
-    Align, CertificateFile, Field, FieldContent, FieldFont, Fixed, ImageFit, ImageSource, Page,
-    Placement, Size, Tenths, TextSource, TextStyle, VAlign, ValuesLayout, ValuesStyle,
+    Align, BorderStyle, BoxStyle, CertificateFile, Field, FieldContent, FieldFont, Fixed, ImageFit,
+    ImageSource, Page, Placement, Size, Tenths, TextSource, TextStyle, VAlign, ValuesLayout,
+    ValuesStyle,
 };
 use slotpilot_store::extensions::CertificateEntry;
 use slotpilot_store::extensions::{CertificateChange, FileKind, MAX_IMAGE_BYTES, kind_of};
@@ -243,6 +244,89 @@ pub struct FrameDto {
     pub width: Tenths,
     #[schema(value_type = f64)]
     pub height: Tenths,
+    /// Turned about its middle, in degrees clockwise, to a tenth.
+    #[schema(value_type = f64)]
+    pub rotate: Fixed<1>,
+}
+
+/// A box: behind a text (as large as the text and its padding), around
+/// an image or a value, or a field of its own.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = CertificateBox)]
+pub struct BoxDto {
+    /// In hex; missing for none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false, nullable = false)]
+    pub fill: Option<String>,
+    /// In hex.
+    pub border_color: String,
+    /// In mm, to a hundredth; 0 for none.
+    #[schema(value_type = f64)]
+    pub border_width: Fixed<2>,
+    pub border_style: BorderStyleDto,
+    /// Of the corners, in mm, to a tenth.
+    #[schema(value_type = f64)]
+    pub radius: Tenths,
+    /// In degrees, to a tenth: the top moved right, the bottom left.
+    #[schema(value_type = f64)]
+    pub skew: Fixed<1>,
+    /// In mm, to a tenth.
+    #[schema(value_type = f64)]
+    pub padding_x: Tenths,
+    /// In mm, to a tenth.
+    #[schema(value_type = f64)]
+    pub padding_y: Tenths,
+}
+
+/// How a border is drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = CertificateBorderStyle)]
+#[serde(rename_all = "snake_case")]
+pub enum BorderStyleDto {
+    Solid,
+    Dashed,
+}
+
+/// A text's shadow: a sharp copy behind it, moved by `x` and `y` mm.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = CertificateShadow)]
+pub struct ShadowDto {
+    /// In mm, to a tenth; below zero to the left.
+    #[schema(value_type = f64)]
+    pub x: Fixed<1>,
+    /// In mm, to a tenth; below zero upwards.
+    #[schema(value_type = f64)]
+    pub y: Fixed<1>,
+    /// In hex.
+    pub color: String,
+}
+
+/// How one value of the values block differs; what is missing is the
+/// block's.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = CertificatePerValue)]
+pub struct PerValueDto {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false, nullable = false)]
+    pub color: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false, nullable = false)]
+    pub label_color: Option<String>,
+    /// Of its cell.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false, nullable = false)]
+    pub fill: Option<String>,
+    /// Of its cell.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false, nullable = false)]
+    pub border_color: Option<String>,
+    /// Its share of a row's width against the others', to a hundredth.
+    #[schema(value_type = f64)]
+    pub weight: Fixed<2>,
+    /// An image of the package above the value in a row.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false, nullable = false)]
+    pub icon: Option<String>,
 }
 
 /// A field below an earlier one: `field` (by its id; the field before it
@@ -288,6 +372,14 @@ pub struct TextStyleDto {
     /// first letter as after its last.
     pub balance_spacing: bool,
     pub uppercase: bool,
+    /// Missing for none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false, nullable = false)]
+    pub shadow: Option<ShadowDto>,
+    /// A box behind the text; missing for none.
+    #[serde(rename = "box", skip_serializing_if = "Option::is_none")]
+    #[schema(required = false, nullable = false)]
+    pub box_style: Option<BoxDto>,
 }
 
 /// A text field's font: a bundled or generic family or one of the
@@ -331,12 +423,17 @@ pub enum ImageFitDto {
 }
 
 /// How an image field's image sits in it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 #[schema(as = CertificateImageStyle)]
 pub struct ImageStyleDto {
     pub fit: ImageFitDto,
     pub align: AlignDto,
     pub valign: VAlignDto,
+    /// A frame as large as the field, the image inside its padding and
+    /// cut to its shape; missing for none.
+    #[serde(rename = "box", skip_serializing_if = "Option::is_none")]
+    #[schema(required = false, nullable = false)]
+    pub frame: Option<BoxDto>,
 }
 
 /// How the values block lays out its values: side by side, each value
@@ -413,6 +510,24 @@ pub struct ValuesStyleDto {
     /// (`table`), in mm.
     #[schema(value_type = f64)]
     pub padding: Tenths,
+    /// In a row, each label above its value.
+    pub label_above: bool,
+    /// A box round each value and its label; missing for none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false, nullable = false)]
+    pub cell: Option<BoxDto>,
+    /// The room between the values of a row, in mm.
+    #[schema(value_type = f64)]
+    pub cell_gap: Tenths,
+    /// The size of the values' icons, in mm.
+    #[schema(value_type = f64)]
+    pub icon_size: Tenths,
+    /// How single values differ, by their names (`laps`, `time`, `best`,
+    /// `lane`, `heats`, `points`, `wins`, `rounds`, `pole`, `fastest`);
+    /// missing for none.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    #[schema(required = false, nullable = false)]
+    pub per_value: BTreeMap<String, PerValueDto>,
 }
 
 /// A field placed on the page, told apart by `kind`: a text (`text`, a
@@ -553,12 +668,25 @@ pub enum FieldDto {
         #[schema(value_type = f64)]
         thickness: Fixed<2>,
     },
-    /// The field filled with a colour.
+    /// The field filled with a colour, maybe with a border, round
+    /// corners or slanted.
     Box {
         #[serde(flatten)]
         frame: FrameDto,
         /// In hex.
         color: String,
+        /// In hex.
+        border_color: String,
+        /// In mm, to a hundredth; 0 for none.
+        #[schema(value_type = f64)]
+        border_width: Fixed<2>,
+        border_style: BorderStyleDto,
+        /// In mm, to a tenth.
+        #[schema(value_type = f64)]
+        radius: Tenths,
+        /// In degrees, to a tenth.
+        #[schema(value_type = f64)]
+        skew: Fixed<1>,
     },
 }
 
@@ -606,6 +734,32 @@ fn style_dto(style: &TextStyle) -> TextStyleDto {
         letter_spacing: style.letter_spacing,
         balance_spacing: style.balance_spacing,
         uppercase: style.uppercase,
+        shadow: style.shadow.as_ref().map(|shadow| ShadowDto {
+            x: shadow.x,
+            y: shadow.y,
+            color: shadow.color.clone(),
+        }),
+        box_style: style.box_style.as_ref().map(box_dto),
+    }
+}
+
+fn box_dto(style: &BoxStyle) -> BoxDto {
+    BoxDto {
+        fill: style.fill.clone(),
+        border_color: style.border_color.clone(),
+        border_width: style.border_width,
+        border_style: border_style_dto(style.border_style),
+        radius: style.radius,
+        skew: style.skew,
+        padding_x: style.padding_x,
+        padding_y: style.padding_y,
+    }
+}
+
+fn border_style_dto(style: BorderStyle) -> BorderStyleDto {
+    match style {
+        BorderStyle::Solid => BorderStyleDto::Solid,
+        BorderStyle::Dashed => BorderStyleDto::Dashed,
     }
 }
 
@@ -626,6 +780,27 @@ fn values_dto(values: &ValuesStyle) -> ValuesStyleDto {
         rule_width: values.rule_width,
         divider_width: values.divider_width,
         padding: values.padding,
+        label_above: values.label_above,
+        cell: values.cell.as_ref().map(box_dto),
+        cell_gap: values.cell_gap,
+        icon_size: values.icon_size,
+        per_value: values
+            .per_value
+            .iter()
+            .map(|(id, look)| {
+                (
+                    id.clone(),
+                    PerValueDto {
+                        color: look.color.clone(),
+                        label_color: look.label_color.clone(),
+                        fill: look.fill.clone(),
+                        border_color: look.border_color.clone(),
+                        weight: look.weight,
+                        icon: look.icon.clone(),
+                    },
+                )
+            })
+            .collect(),
     }
 }
 
@@ -647,6 +822,7 @@ fn field_dto(field: &Field) -> FieldDto {
         follows,
         width: field.width,
         height: field.height,
+        rotate: field.rotate,
     };
     match &field.content {
         FieldContent::Text { source, style } => {
@@ -703,6 +879,7 @@ fn field_dto(field: &Field) -> FieldDto {
             fit,
             align,
             valign,
+            frame: image_frame,
         } => {
             let image = ImageStyleDto {
                 fit: match fit {
@@ -711,6 +888,7 @@ fn field_dto(field: &Field) -> FieldDto {
                 },
                 align: align_dto(*align),
                 valign: valign_dto(*valign),
+                frame: image_frame.as_ref().map(box_dto),
             };
             match source {
                 ImageSource::Logo => FieldDto::Logo { frame, image },
@@ -728,9 +906,14 @@ fn field_dto(field: &Field) -> FieldDto {
             color: color.clone(),
             thickness: *thickness,
         },
-        FieldContent::Box { color } => FieldDto::Box {
+        FieldContent::Box(style) => FieldDto::Box {
             frame,
-            color: color.clone(),
+            color: style.fill.clone().unwrap_or_default(),
+            border_color: style.border_color.clone(),
+            border_width: style.border_width,
+            border_style: border_style_dto(style.border_style),
+            radius: style.radius,
+            skew: style.skew,
         },
     }
 }

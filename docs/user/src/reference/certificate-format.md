@@ -87,7 +87,7 @@ A background as SVG stays sharp at any size and is small. A photo is best as Web
 
 ## Fields
 
-Every field has a `kind` and its place on the page in millimetres from the top left corner: `x` and `y` for its top left corner, `width` and `height`, each a number with at most one decimal (`12.5`). Width and height are at least 1, and the field lies wholly on the page. Instead of `y`, a field may follow another one ([Fields that follow others](#fields-that-follow-others)); `id` gives a field a name to be followed by.
+Every field has a `kind` and its place on the page in millimetres from the top left corner: `x` and `y` for its top left corner, `width` and `height`, each a number with at most one decimal (`12.5`). Width and height are at least 1, and the field lies wholly on the page. Instead of `y`, a field may follow another one ([Fields that follow others](#fields-that-follow-others)); `id` gives a field a name to be followed by. `rotate` turns a field about its middle, in degrees clockwise (−180 to 180, at most one decimal; 0 if left out), e.g. a logo stuck on slightly askew; a turned field still takes its room as if it were not turned.
 
 The fields are drawn in their order, so a later one lies over an earlier one.
 
@@ -122,6 +122,8 @@ How a text looks:
 | `letter_spacing` | room added after each letter, in em (a share of the size), −0.5 to 2, at most three decimals; 0 if left out |
 | `balance_spacing` | `true` (the default): a centred text with letter spacing gets as much room before its first letter as after its last, so it stands in the middle; `false` leaves the room after the last letter only |
 | `uppercase` | `true` shows the text in capitals; `false` if left out |
+| `shadow` | a sharp copy of the text behind it: `x` mm to the right and `y` mm down (below zero to the left and up; −10 to 10, at most one decimal, 0 if left out), in `color` (black if left out) |
+| `box` | a [box](#boxes) behind the text, as wide and high as the text and its padding, standing in the field as `align` and `valign` say: a pill behind the event, a slanted tag. It grows with the text and shrinks with it; for a values block it lies behind the whole block |
 
 A text stands in its field as `valign` says. When it does not fit, it is made smaller down to `min_size`; if even that is too wide for one line, it is wrapped onto more lines at `wrap_size`. What is still too long runs out of the field; nothing is ever cut off. So plan fields with room for long names.
 
@@ -139,13 +141,14 @@ A `text` and a signature's caption may hold placeholders in braces:
 
 | Placeholder | Shows |
 |---|---|
-| `{place}` | the place, e.g. "1st" |
+| `{place}` | the place, e.g. "1st"; `{place\|number}` its number alone, "1" |
 | `{name}` | the driver's or the team's name |
 | `{drivers}` | a team's drivers, joined by " · "; `{drivers\|comma}` joins them by ", ". Empty for a driver alone |
 | `{car}` | the car, empty if it is not known |
 | `{run}` | what the run was |
 | `{event}`, `{location}`, `{date}` | the event, where and when, as set for the certificates |
-| `{location_date}` | where and when in one, "Club track, 13 June 2026", or the one of them there is |
+| `{location_date}` | where and when in one, "Club track, 13 June 2026", or the one of them there is; `{location_date\|dot}` joins them by " · " |
+| `{event_run}` | the event and the run in one, "Summer Cup · Race", or the one of them there is; `{event_run\|slash}` joins them by " / ", `{event_run\|dash}` by " — " |
 | `{signature}` | the signature's caption, e.g. "Race control" |
 | `{t:word}` | a word in the language of the page: `title` ("Certificate"), `place` ("Place"), `placing`, `date`, `awarded_to` ("is awarded to"), `driven_by`, `cheer` ("Great driving!"), `result`, `slot_car_race`, `where_when` ("Place & date"), `where_when_short` ("Place, date"), `document`, `race`, `driver`, `team`, `entrant` ("Driver" or "Team", as the certificate is for one or the other), `confirmed` |
 
@@ -193,8 +196,20 @@ A field `values` shows the values with their labels:
 | `rule_width` | lines above and below the block, in mm (at most two decimals); 0, none, if left out |
 | `divider_width` | lines between the values, in mm: between the columns of a row, between the lines of a table; 0, none, if left out |
 | `padding` | in a row, the room inside the lines above and below; in a table, the room above and below each value; in mm, 0 if left out |
+| `label_above` | `true`: in a row, each label above its value instead of below; `false` if left out |
+| `cell` | a [box](#boxes) round each value and its label: a tile, a pill, a bubble |
+| `cell_gap` | in a row, the room between the values in mm, 0 to 20; 0 if left out |
+| `icon_size` | the size of the values' icons in mm, 1 to 50; 8 if left out |
+| `per_value` | how single values differ from the others, by their names: `laps`, `time` (the total time), `best` (the best lap), `lane`, `heats`, `points`, `wins`, `rounds`, `pole` and `fastest`. Each may have `color` (of the value), `label_color`, `fill` and `border_color` (of its `cell`), `weight` (its share of a row's width against the others', 0.1 to 10, at most two decimals, 1 if left out) and `icon` (an image of the package above the value in a row). What a value leaves out is the block's |
 
 The values' own look is the field's: `font`, `size`, `color`, `align`, `letter_spacing` and the others.
+
+```json
+{ "kind": "values", "x": 14, "y": 202, "width": 182, "height": 19, "size": 17, "align": "left",
+  "label_size": 8.5, "label_above": true, "cell_gap": 3,
+  "cell": { "border_width": 0.45, "skew": 12, "padding_x": 6, "padding_y": 3 },
+  "per_value": { "time": { "weight": 1.4 }, "best": { "fill": "#fff4e0", "border_color": "#f39c12", "icon": "images/bolt.svg" } } }
+```
 
 ### Images
 
@@ -205,14 +220,37 @@ The values' own look is the field's: `font`, `size`, `color`, `align`, `letter_s
 | `car_image` | the car's picture |
 | `image` | `file`, an image of the package, e.g. a sponsor's logo |
 
-`fit` says how an image fills its field: `contain` (all of it, as large as fits, the default) or `cover` (the whole field, cut where it sticks out). `align` (`left`, `center`, `right`) and `valign` (`top`, `middle`, `bottom`) say where an image that does not fill its field sits in it; in the middle if left out.
+`fit` says how an image fills its field: `contain` (all of it, as large as fits, the default) or `cover` (the whole field, cut where it sticks out). `align` (`left`, `center`, `right`) and `valign` (`top`, `middle`, `bottom`) say where an image that does not fill its field sits in it; in the middle if left out. `box` gives the image a frame as large as the field ([Boxes](#boxes)): the image sits inside its padding and is cut to its shape (round corners, slanted sides), the border lies over it; its border is black if `border_color` is left out. A photo cut slanted with an outline, or a logo as a sticker on white:
+
+```json
+{ "kind": "driver_photo", "x": 92, "y": 111, "width": 33, "height": 46, "fit": "cover", "box": { "border_width": 0.45, "skew": 5 } }
+```
 
 ### Lines and boxes
 
 | `kind` | Shows |
 |---|---|
 | `line` | a line along the top of the field, as wide as the field: `color` (black if left out) and `thickness` in mm, 0.05 to 10, at most two decimals (0.3 if left out). The field's height is the room it takes in a column of fields that follow each other |
-| `box` | the field filled with `color` (black if left out) |
+| `box` | the field filled with `color` (black if left out), with `border_color`, `border_width`, `border_style`, `radius` and `skew` as a [box](#boxes) has them (no padding); its border is black if left out. A frame without a fill takes a colour that cannot be seen, `#00000000` |
+
+### Boxes
+
+A box is drawn behind a text (`box`), round an image (`box`) or round each value (`cell`):
+
+| Key | What it holds |
+|---|---|
+| `fill` | its colour inside; none if left out, so only its border is drawn |
+| `border_color` | the colour of its border; the text's colour if left out (black round an image) |
+| `border_width` | its border in mm, 0 to 5, at most two decimals; 0, none, if left out |
+| `border_style` | `solid` (the default) or `dashed` |
+| `radius` | its round corners in mm, 0 to 150; more than half its height rounds its ends, and a square box with a radius of half its side is a circle |
+| `skew` | slants it in degrees, −45 to 45: its top moves to the right and its bottom to the left about its middle, as italic letters lean (below zero the other way). A slanted box reaches a little past its text or field on either side |
+| `padding_x`, `padding_y` | the room between the box and what it holds across and down, in mm, 0 to 20 |
+
+```json
+{ "kind": "event", "x": 24, "y": 50, "width": 162, "height": 10, "size": 12.5, "valign": "top",
+  "box": { "fill": "#eef5ff", "border_color": "#3a8ee6", "border_width": 0.5, "radius": 10, "padding_x": 6.5, "padding_y": 2 } }
+```
 
 ## Fonts
 
@@ -225,9 +263,10 @@ A design with fonts of its own passes those fonts on to everyone it is shared wi
 SlotPilot checks a package whenever it reads it. A package that breaks a rule is not loaded, with all its parts; an upload is refused, and a package copied in by hand is listed with its problem. The reason is one of those listed for [`extension_invalid`](errors.md#extension_invalid), with the value where it was found, named as in the manifest, e.g. `certificates[0].fields[3].x`:
 
 - `unknown_value`: a key the format does not know, in the design or in a field, also one of another kind of field (such as `fit` on a text);
-- `bad_value`: a page, kind, alignment, fit or layout not of the lists above; a number out of its range or with more decimals than it may have; a field past the edge of the page; `min_size` over `size`, `wrap_size` outside `min_size` to `size`; a `text` empty or too long; a field with both `y` and `follows`, one that follows a field not before it or runs off the page, an `id` given twice; too many fields or fonts, a font without files or named twice;
+- `bad_value`: a page, kind, alignment, fit, layout or border style not of the lists above; a number out of its range or with more decimals than it may have; a field past the edge of the page; `min_size` over `size`, `wrap_size` outside `min_size` to `size`; a `text` empty or too long; a field with both `y` and `follows`, one that follows a field not before it or runs off the page, an `id` given twice; too many fields or fonts, a font without files or named twice;
 - `unknown_placeholder`: a placeholder in braces the format does not know, such as `{nmae}` or `{t:titel}`, or a brace without its partner;
 - `bad_id`: a field's `id`, or the `field` it follows, not of `a-z 0-9 -`;
 - `bad_color`: a colour not in hex; `bad_family`: a font's name with other characters; `unknown_family`: a field's font that neither comes with SlotPilot nor is one of `fonts`;
-- `missing_file`: a file the design names that is not in the package; `wrong_file_kind`: a font where an image belongs, or the other way round; `type_mismatch`: a file whose content does not fit its extension;
+- `unknown_value` also for a value's name in `per_value` that is not one of the list above;
+- `missing_file`: a file the design names (also a value's `icon`) that is not in the package; `wrong_file_kind`: a font where an image belongs, or the other way round; `type_mismatch`: a file whose content does not fit its extension;
 - `reserved_id`: an id that belongs to SlotPilot, such as `classic`.

@@ -145,6 +145,9 @@ function valuesLook(size: number, color: string, font: CertificateTextStyle['fon
     rule_width: 0,
     divider_width: 0,
     padding: 0,
+    label_above: false,
+    cell_gap: 0,
+    icon_size: 8,
   };
 }
 
@@ -154,7 +157,13 @@ function valuesLook(size: number, color: string, font: CertificateTextStyle['fon
 function starterLayout(title: string): CertificateLayout {
   const dark = '#1f2937';
   const grey = '#4b5563';
-  const at = (x: number, y: number, width: number, height: number) => ({ x, y, width, height });
+  const at = (x: number, y: number, width: number, height: number) => ({
+    x,
+    y,
+    width,
+    height,
+    rotate: 0,
+  });
   const style = (size: number, min: number, color: string, family = DEFAULT_FAMILY, weight = 400) =>
     ({
       ...textStyle(size, color, family, weight),
@@ -217,7 +226,13 @@ export function namedPaths(design: CertificateLayout): string[] {
     design.background?.file,
     design.logo,
     ...design.fonts.flatMap((font) => font.files.map((file) => file.file)),
-    ...design.fields.map((field) => (field.kind === 'image' ? field.file : undefined)),
+    ...design.fields.flatMap((field) => {
+      if (field.kind === 'image') return [field.file];
+      if (field.kind === 'values') {
+        return Object.values(field.per_value ?? {}).map((look) => look.icon);
+      }
+      return [];
+    }),
   ];
   return [...new Set(paths.filter((path): path is string => path !== undefined && path !== ''))];
 }
@@ -475,24 +490,27 @@ export interface FieldExtra {
 }
 
 /** Where a field is: its frame, and whom it follows if it does. */
-type Placing = Frame & { id?: string; follows?: { field?: string; gap: number } };
+type Placing = Frame & { id?: string; follows?: { field?: string; gap: number }; rotate?: number };
 
 /** Where `field` is, at `top` down the page when it follows another. */
 const placingOf = (field: CertificateField, top = field.y ?? 0): Placing => {
-  const { x, width, height, id, follows } = field;
+  const { x, width, height, id, follows, rotate } = field;
   return {
     x,
     y: top,
     width,
     height,
+    rotate,
     ...(id === undefined ? {} : { id }),
     ...(follows === undefined ? {} : { follows: { ...follows } }),
   };
 };
 
 /** A field's place as the field holds it: its `y`, or whom it follows. */
-const placed = ({ y, follows, ...rest }: Placing) =>
-  follows === undefined ? { ...rest, y } : { ...rest, follows };
+const placed = ({ y, follows, rotate, ...rest }: Placing) => {
+  const turned = { ...rest, rotate: rotate ?? 0 };
+  return follows === undefined ? { ...turned, y } : { ...turned, follows };
+};
 
 /** The look of a text field's text; `null` for an image or a shape. */
 function styleOf(field: CertificateField): CertificateTextStyle | null {
@@ -509,6 +527,8 @@ function styleOf(field: CertificateField): CertificateTextStyle | null {
     letter_spacing,
     balance_spacing,
     uppercase,
+    shadow,
+    box,
   } = field;
   return {
     font: { ...font },
@@ -522,6 +542,8 @@ function styleOf(field: CertificateField): CertificateTextStyle | null {
     letter_spacing,
     balance_spacing,
     uppercase,
+    ...(shadow === undefined ? {} : { shadow: { ...shadow } }),
+    ...(box === undefined ? {} : { box: { ...box } }),
   };
 }
 
@@ -537,7 +559,15 @@ function fieldOf(
     const shape = { ...frame, color: style.color };
     return kind === 'line'
       ? { kind, ...shape, thickness: 0.3 }
-      : { kind: kind as Exclude<ShapeKind, 'line'>, ...shape };
+      : {
+          kind: kind as Exclude<ShapeKind, 'line'>,
+          ...shape,
+          border_color: style.color,
+          border_width: 0,
+          border_style: 'solid',
+          radius: 0,
+          skew: 0,
+        };
   }
   if (!isTextKind(kind)) {
     const image = {
@@ -1056,8 +1086,13 @@ export function fieldPlace(field: string): DesignPlace | null {
   if (field === 'name') return { area: 'name' };
   const rest = /^(?:design|certificate)\.(.+)$/.exec(field)?.[1];
   if (rest === undefined) return null;
-  const inField = /^fields\[(\d+)\](?:\.([a-z_]+))?/.exec(rest);
-  if (inField) return { area: 'field', index: Number(inField[1]), key: inField[2] ?? null };
+  const inField = /^fields\[(\d+)\](?:\.([a-z_]+)(?:\.([a-z_]+))?)?/.exec(rest);
+  if (inField) {
+    // A value of a shadow or a box by the key the form gives it.
+    const [, index, key, inner] = inField;
+    const nested = key !== undefined && inner !== undefined && NESTED.includes(key);
+    return { area: 'field', index: Number(index), key: nested ? `${key}.${inner}` : (key ?? null) };
+  }
   const font = /^fonts\[(\d+)\]/.exec(rest);
   if (font) return { area: 'font', index: Number(font[1]) };
   const value = /^(page|paper|background|logo|fonts|fields)(?:[.[].*)?$/.exec(rest);
@@ -1216,7 +1251,34 @@ export type FieldFormKey =
   | 'line_color'
   | 'line_width'
   | 'thickness'
-  | 'fit';
+  | 'fit'
+  | 'rotate'
+  | 'border_color'
+  | 'border_width'
+  | 'border_style'
+  | 'radius'
+  | 'skew'
+  | 'label_above'
+  | 'cell_gap'
+  | 'icon_size'
+  | `shadow.${ShadowKey}`
+  | `box.${BoxKey}`
+  | `cell.${BoxKey}`;
+
+/** The keys of a text's shadow. */
+type ShadowKey = 'x' | 'y' | 'color';
+/** The keys of a box behind a text, round an image or round a value. */
+type BoxKey =
+  | 'fill'
+  | 'border_color'
+  | 'border_width'
+  | 'border_style'
+  | 'radius'
+  | 'skew'
+  | 'padding_x'
+  | 'padding_y';
+/** The objects of a field whose keys the form names as `<object>.<key>`. */
+const NESTED = ['shadow', 'box', 'cell'];
 
 const FONT_KEYS: readonly string[] = ['family', 'weight', 'style'];
 
@@ -1235,11 +1297,18 @@ export function fieldForm(
   t: Translate,
 ): DescribedGroup[] {
   const size = pageSize(page);
-  const label = (key: FieldFormKey) => t(`certificate_designs.editor.value.${key}` as MessageKey);
+  // A key of a shadow has a label of its own, one of a box the label of
+  // the same key of a field of the kind `box`.
+  const label = (key: FieldFormKey) =>
+    t(
+      `certificate_designs.editor.value.${key.startsWith('shadow.') ? key.replace('.', '_') : key.replace(/^(box|cell)\./, '')}` as MessageKey,
+    );
   const help = (key: string) => t(`certificate_designs.editor.help.${key}` as MessageKey);
   const option = (key: FieldFormKey, value: string) => ({
     value,
-    label: t(`certificate_designs.editor.${key}.${value}` as MessageKey),
+    label: t(
+      `certificate_designs.editor.${key.replace(/^(box|cell)\./, '')}.${value}` as MessageKey,
+    ),
   });
   const number = (
     key: FieldFormKey,
@@ -1282,6 +1351,28 @@ export function fieldForm(
     label: t(`certificate_designs.editor.group.${key}` as MessageKey),
     fields,
   });
+  /** The values of a box, as the object `at` holds them (none of them
+   * needed), or as a field of the kind `box` does (its padding left out). */
+  const boxFields = (at: 'box.' | 'cell.' | ''): DescribedField[] => {
+    const key = (name: BoxKey) => `${at}${name}` as FieldFormKey;
+    const optional = (described: DescribedField): DescribedField =>
+      at === '' ? described : ({ ...described, required: false } as DescribedField);
+    const fields = [
+      ...(at === '' ? [] : [optional(color(key('fill')))]),
+      optional(color(key('border_color'))),
+      optional(number(key('border_width'), 0, 5, 'mm', 0.01)),
+      optional(choice(key('border_style'), ['solid', 'dashed'])),
+      optional(number(key('radius'), 0, 150, 'mm')),
+      { ...optional(number(key('skew'), -45, 45, '°')), help: help('skew') },
+    ];
+    if (at !== '') {
+      fields.push(
+        optional(number(key('padding_x'), 0, 20, 'mm')),
+        optional(number(key('padding_y'), 0, 20, 'mm')),
+      );
+    }
+    return fields;
+  };
   const groups = [
     group('frame', [
       number('x', 0, size.width - MIN_FIELD_EDGE, 'mm'),
@@ -1290,11 +1381,13 @@ export function fieldForm(
         : { ...number('gap', -size.height, size.height, 'mm'), help: help('gap') },
       number('width', MIN_FIELD_EDGE, size.width, 'mm'),
       number('height', MIN_FIELD_EDGE, size.height, 'mm'),
+      { ...number('rotate', -180, 180, '°'), help: help('rotate') },
     ]),
   ];
   if (field.kind === 'line' || field.kind === 'box') {
     const shape = [color('color')];
     if (field.kind === 'line') shape.push(number('thickness', 0.05, 10, 'mm', 0.01));
+    else shape.push(...boxFields(''));
     groups.push(group('shape', shape));
     return groups;
   }
@@ -1319,6 +1412,7 @@ export function fieldForm(
         choice('align', ['left', 'center', 'right']),
         choice('valign', ['top', 'middle', 'bottom']),
       ]),
+      { ...group('frame_box', boxFields('box.')) },
     );
     return groups;
   }
@@ -1376,6 +1470,15 @@ export function fieldForm(
   const pt = text.find((each) => each.key === 'size');
   if (pt !== undefined && pt.type === 'number') pt.step = 0.01;
   groups.push(group('text', text));
+  const shadowColor = color('shadow.color');
+  groups.push(
+    group('shadow', [
+      { ...number('shadow.x', -10, 10, 'mm'), required: false },
+      { ...number('shadow.y', -10, 10, 'mm'), required: false },
+      { ...shadowColor, required: false },
+    ]),
+    group('box', boxFields('box.')),
+  );
   if (field.kind === 'values') {
     groups.push(
       group('values', [
@@ -1389,7 +1492,11 @@ export function fieldForm(
         number('rule_width', 0, 5, 'mm', 0.01),
         number('divider_width', 0, 5, 'mm', 0.01),
         number('padding', 0, 20, 'mm'),
+        { ...toggle('label_above'), help: help('label_above') },
+        number('cell_gap', 0, 20, 'mm'),
+        number('icon_size', 1, 50, 'mm'),
       ]),
+      group('cell', boxFields('cell.')),
     );
   }
   if (field.kind === 'signature') {
@@ -1405,11 +1512,14 @@ export function fieldValue(
   key: FieldFormKey,
 ): string | number | boolean | null {
   const record = field as unknown as Record<string, unknown>;
+  const [object, inner] = key.split('.');
   const value = FONT_KEYS.includes(key)
     ? (record.font as Record<string, unknown> | undefined)?.[key]
     : key === 'gap'
       ? field.follows?.gap
-      : record[key];
+      : inner !== undefined
+        ? (record[object] as Record<string, unknown> | undefined)?.[inner]
+        : record[key];
   return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
     ? value
     : null;
@@ -1431,6 +1541,19 @@ export function withFieldValue(
   if (FONT_KEYS.includes(key)) {
     if (!keys.includes('font') || !('font' in field)) return field;
     return { ...field, font: { ...field.font, [key]: value } } as CertificateField;
+  }
+  const [object, inner] = key.split('.');
+  if (inner !== undefined && NESTED.includes(object)) {
+    // Emptied, a value of a shadow or a box is left out, and so is the
+    // shadow or the box once it holds nothing.
+    if (!keys.includes(object)) return field;
+    const record = field as unknown as Record<string, Record<string, unknown> | undefined>;
+    const { [inner]: _old, ...rest } = record[object] ?? {};
+    const next = value === null || value === '' ? rest : { ...rest, [inner]: value };
+    const { [object]: _gone, ...without } = record;
+    return (Object.keys(next).length === 0
+      ? without
+      : { ...without, [object]: next }) as unknown as CertificateField;
   }
   if (!keys.includes(key)) return field;
   return { ...field, [key]: value } as CertificateField;

@@ -35,7 +35,8 @@
           "size": 44,
           "min_size": 28,
           "color": "#1f2937",
-          "align": "center"
+          "align": "center",
+          "shadow": { "x": 0.6, "y": 0.6, "color": "#e3d3a5" }
         },
         {
           "kind": "run",
@@ -46,7 +47,15 @@
           "size": 12,
           "color": "#4b5563"
         },
-        { "kind": "driver_photo", "x": 20, "y": 52, "width": 30, "height": 30, "fit": "cover" },
+        {
+          "kind": "driver_photo",
+          "x": 20,
+          "y": 52,
+          "width": 30,
+          "height": 30,
+          "fit": "cover",
+          "box": { "border_color": "#1f2937", "border_width": 0.5, "skew": 5 }
+        },
         {
           "kind": "place",
           "x": 118.5,
@@ -85,9 +94,24 @@
           "size": 16,
           "layout": "row",
           "label_size": 9,
-          "label_color": "#6b7280"
+          "label_color": "#6b7280",
+          "label_above": true,
+          "cell": { "fill": "#ffffff", "border_color": "#c9a961", "border_width": 0.4, "radius": 3, "padding_x": 2, "padding_y": 1.5 },
+          "cell_gap": 3,
+          "icon_size": 6,
+          "per_value": {
+            "best": { "fill": "#fff4e0", "border_color": "#f39c12", "weight": 1.4, "icon": "images/bolt.svg" }
+          }
         },
-        { "kind": "event", "x": 20, "y": 150, "width": 257, "height": 10, "size": 14.5 },
+        {
+          "kind": "event",
+          "x": 20,
+          "y": 150,
+          "width": 257,
+          "height": 10,
+          "size": 14.5,
+          "box": { "fill": "#f3ead2", "radius": 5, "padding_x": 4, "padding_y": 1 }
+        },
         {
           "kind": "location",
           "x": 20,
@@ -106,7 +130,16 @@
           "size": 11,
           "align": "right"
         },
-        { "kind": "logo", "x": 20, "y": 172, "width": 40, "height": 30, "fit": "contain" },
+        {
+          "kind": "logo",
+          "x": 20,
+          "y": 172,
+          "width": 40,
+          "height": 30,
+          "rotate": 5,
+          "fit": "contain",
+          "box": { "fill": "#ffffff", "border_color": "#c9a961", "border_width": 0.5, "radius": 3, "padding_x": 2, "padding_y": 2 }
+        },
         {
           "kind": "image",
           "file": "images/sponsor.png",
@@ -125,7 +158,19 @@
           "line_color": "#1f2937"
         },
         { "kind": "line", "x": 197, "y": 194, "width": 80, "height": 1, "color": "#c9a961", "thickness": 0.35 },
-        { "kind": "box", "x": 62, "y": 172, "width": 3, "height": 30, "color": "#c9a961" },
+        {
+          "kind": "box",
+          "x": 62,
+          "y": 172,
+          "width": 3,
+          "height": 30,
+          "color": "#c9a961",
+          "border_color": "#1f2937",
+          "border_width": 0.2,
+          "border_style": "dashed",
+          "radius": 1,
+          "skew": -10
+        },
         {
           "kind": "text",
           "id": "crew",
@@ -143,7 +188,7 @@
         },
         {
           "kind": "text",
-          "text": "{car} · {location_date}",
+          "text": "{car} · {location_date|dot}\n{event_run|slash}, {t:place} {place|number}",
           "x": 197,
           "follows": { "field": "crew", "gap": 0.5 },
           "width": 80,

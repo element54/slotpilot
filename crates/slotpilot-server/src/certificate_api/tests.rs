@@ -87,6 +87,7 @@ fn design_files(id: &str) -> Vec<(String, Vec<u8>)> {
         ("images/frame.svg".into(), SVG.to_vec()),
         ("images/club.svg".into(), SVG.to_vec()),
         ("images/sponsor.png".into(), png(40, 20)),
+        ("images/bolt.svg".into(), SVG.to_vec()),
         ("fonts/club-serif.woff2".into(), woff2()),
     ]
 }
@@ -252,13 +253,18 @@ async fn a_design_gives_every_value_and_the_addresses_of_its_files() {
             "font": {"family": "Club Serif", "weight": 700, "style": "normal"},
             "size": 44, "min_size": 28, "wrap_size": 28, "color": "#1f2937", "align": "center",
             "valign": "middle", "line_height": 1.15, "letter_spacing": 0, "balance_spacing": true, "uppercase": false,
+            "rotate": 0, "shadow": {"x": 0.6, "y": 0.6, "color": "#e3d3a5"},
         })
     );
     assert_eq!(
         fields[2],
         json!({
-            "kind": "driver_photo", "x": 20, "y": 52, "width": 30, "height": 30, "fit": "cover",
-            "align": "center", "valign": "middle",
+            "kind": "driver_photo", "x": 20, "y": 52, "width": 30, "height": 30, "rotate": 0,
+            "fit": "cover", "align": "center", "valign": "middle",
+            "box": {
+                "border_color": "#1f2937", "border_width": 0.5, "border_style": "solid",
+                "radius": 0, "skew": 5, "padding_x": 0, "padding_y": 0,
+            },
         })
     );
     assert_eq!(fields[3]["x"], 118.5);
@@ -275,6 +281,15 @@ async fn a_design_gives_every_value_and_the_addresses_of_its_files() {
             "label_font": {"family": "Inter", "weight": 400, "style": "normal"},
             "label_letter_spacing": 0, "label_uppercase": false, "label_gap": 0.5,
             "rule_color": "#6b7280", "rule_width": 0, "divider_width": 0, "padding": 0,
+            "rotate": 0, "label_above": true,
+            "cell": {
+                "fill": "#ffffff", "border_color": "#c9a961", "border_width": 0.4,
+                "border_style": "solid", "radius": 3, "skew": 0, "padding_x": 2, "padding_y": 1.5,
+            },
+            "cell_gap": 3, "icon_size": 6,
+            "per_value": {"best": {
+                "fill": "#fff4e0", "border_color": "#f39c12", "weight": 1.4, "icon": "images/bolt.svg",
+            }},
         })
     );
     assert_eq!(fields[13]["kind"], "image");
@@ -285,7 +300,7 @@ async fn a_design_gives_every_value_and_the_addresses_of_its_files() {
     assert_eq!(
         fields[15],
         json!({
-            "kind": "line", "x": 197, "y": 194, "width": 80, "height": 1,
+            "kind": "line", "x": 197, "y": 194, "width": 80, "height": 1, "rotate": 0,
             "color": "#c9a961", "thickness": 0.35,
         })
     );
@@ -303,6 +318,7 @@ async fn a_design_gives_every_value_and_the_addresses_of_its_files() {
         paths,
         [
             "fonts/club-serif.woff2",
+            "images/bolt.svg",
             "images/club.svg",
             "images/frame.svg",
             "images/sponsor.png"

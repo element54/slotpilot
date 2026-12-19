@@ -785,7 +785,7 @@
       }
     },
     "certificate_field": {
-      "description": "A field: where it is and what it shows. Texts: text (a free text with placeholders), place, name, drivers, car, run, event, location, date, signature (a line at the top, the caption under it) and values (the values of the run with their labels). Images: logo, driver_photo, car_image and image (a file of the package). Shapes: line (a line along the top of the field) and box (the field filled). A field has a y or follows an earlier one.",
+      "description": "A field: where it is and what it shows. Texts: text (a free text with placeholders), place, name, drivers, car, run, event, location, date, signature (a line at the top, the caption under it) and values (the values of the run with their labels). Images: logo, driver_photo, car_image and image (a file of the package). Shapes: line (a line along the top of the field) and box (the field filled). A field has a y or follows an earlier one, and may be turned (rotate).",
       "type": "object",
       "required": [
         "kind",
@@ -861,8 +861,15 @@
             }
           ]
         },
+        "rotate": {
+          "description": "Turned about its middle, in degrees clockwise; 0 if not given.",
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180,
+          "multipleOf": 0.1
+        },
         "text": {
-          "description": "Line breaks are kept. Placeholders in braces: {place}, {name}, {drivers} (or {drivers|comma}), {car}, {run}, {event}, {location}, {date}, {signature}, {location_date}, and {t:word} for a word in the page's language (title, place, placing, date, awarded_to, driven_by, cheer, result, slot_car_race, where_when, where_when_short, document, race, driver, team, entrant, confirmed); {{ and }} for the braces. A line whose placeholders are all empty is left out. Of a signature: its caption, {signature} if not given.",
+          "description": "Line breaks are kept. Placeholders in braces: {place} (or {place|number}), {name}, {drivers} (or {drivers|comma}), {car}, {run}, {event}, {location}, {date}, {signature}, {location_date} (or {location_date|dot}), {event_run} (or {event_run|slash}, {event_run|dash}), and {t:word} for a word in the page's language (title, place, placing, date, awarded_to, driven_by, cheer, result, slot_car_race, where_when, where_when_short, document, race, driver, team, entrant, confirmed); {{ and }} for the braces. A line whose placeholders are all empty is left out. Of a signature: its caption, {signature} if not given.",
           "type": "string",
           "minLength": 1,
           "maxLength": 500
@@ -882,7 +889,7 @@
           "$ref": "#/$defs/certificate_pt"
         },
         "color": {
-          "description": "#000000 if not given; of a line or a box, its colour.",
+          "description": "#000000 if not given; of a line, its colour; of a box, its colour inside.",
           "$ref": "#/$defs/color"
         },
         "align": {
@@ -919,6 +926,32 @@
         "uppercase": {
           "description": "Shown in capitals; false if not given.",
           "type": "boolean"
+        },
+        "shadow": {
+          "description": "Of a text: a sharp copy behind it, x mm to the right and y mm down (below zero left and up; -10 to 10, 0 if not given), in color (#000000 if not given).",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "x": {
+              "type": "number",
+              "minimum": -10,
+              "maximum": 10,
+              "multipleOf": 0.1
+            },
+            "y": {
+              "type": "number",
+              "minimum": -10,
+              "maximum": 10,
+              "multipleOf": 0.1
+            },
+            "color": {
+              "$ref": "#/$defs/color"
+            }
+          }
+        },
+        "box": {
+          "description": "Of a text: a box behind it, as large as the text and its padding; of an image: a frame as large as the field.",
+          "$ref": "#/$defs/certificate_box"
         },
         "scale_by_digits": {
           "description": "Of a place: two digits at 70 % of the size, three or more at 50 %; false if not given.",
@@ -1028,6 +1061,73 @@
           "maximum": 20,
           "multipleOf": 0.1
         },
+        "label_above": {
+          "description": "In a row, each label above its value; false if not given.",
+          "type": "boolean"
+        },
+        "cell": {
+          "description": "A box round each value and its label.",
+          "$ref": "#/$defs/certificate_box"
+        },
+        "cell_gap": {
+          "description": "Room between the values of a row, in mm; 0 if not given.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 20,
+          "multipleOf": 0.1
+        },
+        "icon_size": {
+          "description": "The size of the values' icons, in mm; 8 if not given.",
+          "type": "number",
+          "minimum": 1,
+          "maximum": 50,
+          "multipleOf": 0.1
+        },
+        "per_value": {
+          "description": "How single values differ, by their names: color, label_color, fill and border_color (of the value's cell), weight (its share of a row's width, 0.1 to 10, 1 if not given) and icon (an image of the package above the value in a row).",
+          "type": "object",
+          "propertyNames": {
+            "enum": [
+              "laps",
+              "time",
+              "best",
+              "lane",
+              "heats",
+              "points",
+              "wins",
+              "rounds",
+              "pole",
+              "fastest"
+            ]
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "color": {
+                "$ref": "#/$defs/color"
+              },
+              "label_color": {
+                "$ref": "#/$defs/color"
+              },
+              "fill": {
+                "$ref": "#/$defs/color"
+              },
+              "border_color": {
+                "$ref": "#/$defs/color"
+              },
+              "weight": {
+                "type": "number",
+                "minimum": 0.1,
+                "maximum": 10,
+                "multipleOf": 0.01
+              },
+              "icon": {
+                "$ref": "#/$defs/image_path"
+              }
+            }
+          }
+        },
         "fit": {
           "description": "contain if not given.",
           "enum": [
@@ -1044,6 +1144,35 @@
           "minimum": 0.05,
           "maximum": 10,
           "multipleOf": 0.01
+        },
+        "border_color": {
+          "description": "Of a box: the colour of its border; #000000 if not given.",
+          "$ref": "#/$defs/color"
+        },
+        "border_width": {
+          "description": "Of a box: its border; 0 (none) if not given.",
+          "$ref": "#/$defs/certificate_line"
+        },
+        "border_style": {
+          "description": "Of a box: solid if not given, or dashed.",
+          "enum": [
+            "solid",
+            "dashed"
+          ]
+        },
+        "radius": {
+          "description": "Of a box: of its corners, in mm; 0 if not given. More than half its height rounds its ends.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 150,
+          "multipleOf": 0.1
+        },
+        "skew": {
+          "description": "Of a box: in degrees: the top moved right and the bottom left about its middle, as italic letters lean (below zero the other way); 0 if not given.",
+          "type": "number",
+          "minimum": -45,
+          "maximum": 45,
+          "multipleOf": 0.1
         }
       },
       "allOf": [
@@ -1065,6 +1194,7 @@
                 "follows",
                 "width",
                 "height",
+                "rotate",
                 "text",
                 "font",
                 "size",
@@ -1076,7 +1206,9 @@
                 "line_height",
                 "letter_spacing",
                 "balance_spacing",
-                "uppercase"
+                "uppercase",
+                "shadow",
+                "box"
               ]
             },
             "required": [
@@ -1103,6 +1235,7 @@
                 "follows",
                 "width",
                 "height",
+                "rotate",
                 "font",
                 "size",
                 "min_size",
@@ -1114,6 +1247,8 @@
                 "letter_spacing",
                 "balance_spacing",
                 "uppercase",
+                "shadow",
+                "box",
                 "scale_by_digits",
                 "suffix",
                 "word"
@@ -1150,6 +1285,7 @@
                 "follows",
                 "width",
                 "height",
+                "rotate",
                 "font",
                 "size",
                 "min_size",
@@ -1160,7 +1296,9 @@
                 "line_height",
                 "letter_spacing",
                 "balance_spacing",
-                "uppercase"
+                "uppercase",
+                "shadow",
+                "box"
               ]
             },
             "required": [
@@ -1186,6 +1324,7 @@
                 "follows",
                 "width",
                 "height",
+                "rotate",
                 "text",
                 "font",
                 "size",
@@ -1198,6 +1337,8 @@
                 "letter_spacing",
                 "balance_spacing",
                 "uppercase",
+                "shadow",
+                "box",
                 "line_color",
                 "line_width"
               ]
@@ -1225,6 +1366,7 @@
                 "follows",
                 "width",
                 "height",
+                "rotate",
                 "font",
                 "size",
                 "min_size",
@@ -1236,6 +1378,8 @@
                 "letter_spacing",
                 "balance_spacing",
                 "uppercase",
+                "shadow",
+                "box",
                 "layout",
                 "label_size",
                 "label_color",
@@ -1246,7 +1390,12 @@
                 "rule_color",
                 "rule_width",
                 "divider_width",
-                "padding"
+                "padding",
+                "label_above",
+                "cell",
+                "cell_gap",
+                "icon_size",
+                "per_value"
               ]
             },
             "required": [
@@ -1276,9 +1425,11 @@
                 "follows",
                 "width",
                 "height",
+                "rotate",
                 "fit",
                 "align",
-                "valign"
+                "valign",
+                "box"
               ]
             }
           }
@@ -1301,10 +1452,12 @@
                 "follows",
                 "width",
                 "height",
+                "rotate",
                 "file",
                 "fit",
                 "align",
-                "valign"
+                "valign",
+                "box"
               ]
             },
             "required": [
@@ -1330,6 +1483,7 @@
                 "follows",
                 "width",
                 "height",
+                "rotate",
                 "color",
                 "thickness"
               ]
@@ -1354,7 +1508,13 @@
                 "follows",
                 "width",
                 "height",
-                "color"
+                "rotate",
+                "color",
+                "border_color",
+                "border_width",
+                "border_style",
+                "radius",
+                "skew"
               ]
             }
           }
@@ -1383,6 +1543,60 @@
             "normal",
             "italic"
           ]
+        }
+      }
+    },
+    "certificate_box": {
+      "description": "A box: behind a text (as large as the text and its padding, standing as align and valign say), around an image (as large as the field, the image inside its padding and cut to its shape, the border over it) or around each value of a values block.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fill": {
+          "description": "Its colour inside; none (only the border) if not given.",
+          "$ref": "#/$defs/color"
+        },
+        "border_color": {
+          "description": "The colour of its border; the text's colour (black around an image) if not given.",
+          "$ref": "#/$defs/color"
+        },
+        "border_width": {
+          "description": "Its border; 0 (none) if not given.",
+          "$ref": "#/$defs/certificate_line"
+        },
+        "border_style": {
+          "description": "solid if not given, or dashed.",
+          "enum": [
+            "solid",
+            "dashed"
+          ]
+        },
+        "radius": {
+          "description": "Of its corners, in mm; 0 if not given. More than half its height rounds its ends.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 150,
+          "multipleOf": 0.1
+        },
+        "skew": {
+          "description": "In degrees: the top moved right and the bottom left about its middle, as italic letters lean (below zero the other way); 0 if not given.",
+          "type": "number",
+          "minimum": -45,
+          "maximum": 45,
+          "multipleOf": 0.1
+        },
+        "padding_x": {
+          "description": "The room across between the box and what it holds, in mm; 0 if not given.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 20,
+          "multipleOf": 0.1
+        },
+        "padding_y": {
+          "description": "The room down between the box and what it holds, in mm; 0 if not given.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 20,
+          "multipleOf": 0.1
         }
       }
     },

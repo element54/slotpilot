@@ -2,15 +2,16 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { designs } from '../../certificates';
+import { namedPaths } from '../../certificateEditor';
 import { certificateProblems } from '../validate';
 import { builtinFieldDesign, builtinFieldDesigns, isBuiltinFieldDesign } from '.';
 
 describe('the field designs built in', () => {
-  it('are classic and minimal, of the designs built in', () => {
-    expect(Object.keys(builtinFieldDesigns)).toEqual(['classic', 'minimal']);
-    for (const name of Object.keys(builtinFieldDesigns)) expect(designs).toContain(name);
+  it('are every design built in, in their order', () => {
+    expect(Object.keys(builtinFieldDesigns)).toEqual([...designs]);
     expect(isBuiltinFieldDesign('classic')).toBe(true);
-    expect(isBuiltinFieldDesign('motorsport')).toBe(false);
+    expect(isBuiltinFieldDesign('kids')).toBe(true);
+    expect(isBuiltinFieldDesign('club/certificate')).toBe(false);
   });
 
   it('keep every rule of a design of one’s own, so they can be copied as they are', () => {
@@ -24,10 +25,8 @@ describe('the field designs built in', () => {
       const detail = builtinFieldDesign(name);
       expect(detail.id).toBe(name);
       expect(detail.own).toBe(false);
-      const named = [
-        detail.design.background?.file,
-        ...detail.design.fields.map((field) => ('file' in field ? field.file : undefined)),
-      ].filter((path) => path !== undefined);
+      const named = namedPaths(detail.design);
+      expect(Object.keys(detail.files).sort(), name).toEqual([...named].sort());
       for (const path of named) {
         const url = detail.files[path];
         expect(url, `${name}: ${path}`).toMatch(/^\/certificates\/[a-z]+\/[a-z-]+\.svg$/);

@@ -3188,7 +3188,7 @@ fn each_invalid_certificate_example_is_refused_for_its_rule() {
         (
             "unknown-value",
             ExtensionReason::UnknownValue,
-            format!("{at}[0].rotate"),
+            format!("{at}[0].opacity"),
         ),
     ];
     let mut names: Vec<&str> = examples
@@ -3587,7 +3587,133 @@ fn schema_and_parser_agree_on_certificate_designs() {
             false,
         ),
         (without(&full, &format!("{fields}/1/kind")), false),
-        (set(&full, &format!("{fields}/1/rotate"), json!(90)), false),
+        (set(&full, &format!("{fields}/1/rotate"), json!(90)), true),
+        (set(&full, &format!("{fields}/1/rotate"), json!(-180)), true),
+        (set(&full, &format!("{fields}/1/rotate"), json!(181)), false),
+        (
+            set(&full, &format!("{fields}/1/rotate"), json!(1.25)),
+            false,
+        ),
+        (set(&full, &format!("{fields}/1/opacity"), json!(1)), false),
+        (
+            set(
+                &full,
+                &format!("{fields}/1/shadow"),
+                json!({"x": -10, "y": 10}),
+            ),
+            true,
+        ),
+        (
+            set(&full, &format!("{fields}/1/shadow"), json!({"x": 10.5})),
+            false,
+        ),
+        (
+            set(&full, &format!("{fields}/1/shadow"), json!({"blur": 1})),
+            false,
+        ),
+        (
+            set(
+                &full,
+                &format!("{fields}/1/box"),
+                json!({"fill": "#fff", "border_color": "#000", "border_width": 5, "border_style": "dashed", "radius": 150, "skew": -45, "padding_x": 20, "padding_y": 0}),
+            ),
+            true,
+        ),
+        (
+            set(&full, &format!("{fields}/1/box"), json!({"skew": 45.5})),
+            false,
+        ),
+        (
+            set(&full, &format!("{fields}/1/box"), json!({"radius": 0.05})),
+            false,
+        ),
+        (
+            set(
+                &full,
+                &format!("{fields}/1/box"),
+                json!({"border_style": "dotted"}),
+            ),
+            false,
+        ),
+        (
+            set(&full, &format!("{fields}/1/box"), json!({"color": "#fff"})),
+            false,
+        ),
+        (
+            set(
+                &full,
+                &format!("{fields}/2/box"),
+                json!({"padding_x": 20.5}),
+            ),
+            false,
+        ),
+        (set(&full, &format!("{fields}/15/box"), json!({})), false),
+        (set(&full, &format!("{fields}/15/radius"), json!(1)), false),
+        (
+            set(&full, &format!("{fields}/16/padding_x"), json!(1)),
+            false,
+        ),
+        (
+            set(&full, &format!("{fields}/16/radius"), json!(150.5)),
+            false,
+        ),
+        (
+            set(&full, &format!("{fields}/8/label_above"), json!(1)),
+            false,
+        ),
+        (
+            set(&full, &format!("{fields}/8/cell_gap"), json!(20.5)),
+            false,
+        ),
+        (
+            set(&full, &format!("{fields}/8/icon_size"), json!(0.9)),
+            false,
+        ),
+        (
+            set(&full, &format!("{fields}/8/icon_size"), json!(50)),
+            true,
+        ),
+        (
+            set(
+                &full,
+                &format!("{fields}/8/per_value"),
+                json!({"speed": {}}),
+            ),
+            false,
+        ),
+        (
+            set(
+                &full,
+                &format!("{fields}/8/per_value"),
+                json!({"pole": {"weight": 10}, "fastest": {"color": "#000"}}),
+            ),
+            true,
+        ),
+        (
+            set(
+                &full,
+                &format!("{fields}/8/per_value"),
+                json!({"best": {"weight": 0.05}}),
+            ),
+            false,
+        ),
+        (
+            set(
+                &full,
+                &format!("{fields}/8/per_value"),
+                json!({"best": {"icon": "fonts/x.woff2"}}),
+            ),
+            false,
+        ),
+        (
+            set(
+                &full,
+                &format!("{fields}/8/per_value"),
+                json!({"best": {"size": 1}}),
+            ),
+            false,
+        ),
+        (set(&full, &format!("{fields}/9/cell"), json!({})), false),
         (
             set(&full, &format!("{fields}/1/fit"), json!("cover")),
             false,

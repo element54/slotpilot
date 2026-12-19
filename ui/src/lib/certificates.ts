@@ -14,6 +14,7 @@ import type {
   SeriesDetail,
 } from './api';
 import { pageSize, type PageSize } from './certificateDesign/validate';
+import type { CertificateValue } from './certificateDesign/vocabulary';
 import type { Language, Translate } from './i18n';
 import { laneNumber } from './lanes';
 import { formatDate, formatNumber, formatSeconds, localDecimal } from './format';
@@ -102,8 +103,7 @@ export function previewSize(page: CertificatePage): PageSize {
 
 /** A value printed on a certificate, e.g. the laps. */
 export interface Stat {
-  id:
-    'laps' | 'time' | 'best' | 'lane' | 'heats' | 'points' | 'wins' | 'rounds' | 'pole' | 'fastest';
+  id: CertificateValue;
   value: string;
 }
 

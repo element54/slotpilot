@@ -8,7 +8,7 @@ This page shows the tab, the editor, how designs come and go, and how a design i
 
 A certificate design is a part of an extension package (a package may hold several, and themes, layouts and plugins beside them): one A4 page, upright or across, with a paper colour, a background image, fonts and images of its own, and fields placed on it: texts such as the place, the name, the car and the values of the run, and pictures such as the logo or the driver's photo.
 
-The five designs that come with SlotPilot (**Classic**, **Motorsport**, **Minimal**, **Retro** and **Kids**) are part of the program, not packages: they are always there and cannot be changed or deleted, so the list on this tab leaves them out. Classic and Minimal are made of the same fields as a design of your own, with their ornaments as images; they are shown below the list, to copy as a design of your own (see [Copying a design that comes with SlotPilot](#copying-a-design-that-comes-with-slotpilot)).
+The five designs that come with SlotPilot (**Classic**, **Motorsport**, **Minimal**, **Retro** and **Kids**) are part of the program, not packages: they are always there and cannot be changed or deleted, so the list on this tab leaves them out. They are made of the same fields as a design of your own, with their ornaments as images; they are shown below the list, to copy as a design of your own (see [Copying a design that comes with SlotPilot](#copying-a-design-that-comes-with-slotpilot)).
 
 ## The Certificates tab
 
@@ -31,7 +31,7 @@ The list shows every design of the packages in the data folder:
 
 **Preview** beside the list shows one design as it is printed, made small, with sample data: the winner of a race with a driver's photo and a car's image as neutral pictures, and the logo a certificate would show (see [Designs](../race-control/records-statistics-certificates.md#designs)). Pick the design to show under **Design**; at first it is the chosen one. Designs with a problem cannot be shown.
 
-**Designs to copy** below the list shows the designs that come with SlotPilot and are made of fields (Classic and Minimal), each as it is printed with the same sample data, marked **Chosen** when certificates are printed with it, with **Copy as own design** (see below).
+**Designs to copy** below the list shows the designs that come with SlotPilot, each as it is printed with the same sample data, marked **Chosen** when certificates are printed with it, with **Copy as own design** (see below).
 
 ## Making a design
 
@@ -43,7 +43,7 @@ On the left is the page as it will be printed, with sample data; on the right th
 
 ### Copying a design that comes with SlotPilot
 
-**Copy as own design** under **Designs to copy** makes a design of your own that looks exactly like the one that comes with SlotPilot, with its fields and its images (Classic's frame, rule, laurel and seal), named after it in the language of the page, e.g. "Classic (copy)" (its id is then `classic-copy/certificate`). The editor opens on it at once: change it there, and choose it when you print certificates. The design that comes with SlotPilot stays as it is. Motorsport, Retro and Kids cannot be copied yet.
+**Copy as own design** under **Designs to copy** makes a design of your own that looks exactly like the one that comes with SlotPilot, with its fields and its images (such as Classic's frame, rule, laurel and seal, or the drawings behind Motorsport, Retro and Kids), named after it in the language of the page, e.g. "Classic (copy)" (its id is then `classic-copy/certificate`). The editor opens on it at once: change it there, and choose it when you print certificates. The design that comes with SlotPilot stays as it is.
 
 ### Fields on the page
 
@@ -61,10 +61,12 @@ The tab **Fields** lists the fields in the order they are drawn: a field further
 The form below shows the field selected:
 
 - **Kind**: what the field shows (a free text, the place, the name, the drivers of a team, the car, the run, the event, the location, the date, the signature, the values of the run; a picture: the logo, the driver's photo, the car's image or an image of the design; or a line or a box of one colour). Changing the kind keeps the field's place and the look of its text.
-- **Place and size** in mm from the page's top left corner. A field that follows another (see below) has **Below the field before** instead of its distance from the top.
-- For a text: the text of a free text field (line breaks are kept), the **Font** with its **Weight** (400 regular, 700 bold) and **Style**, the **Size**, the **Smallest size** and the **Size when wrapped** in pt, the **Colour**, the **Alignment** across and **Down the field**, the **Line height**, the **Letter spacing** (in em, a share of the size; **Balance the spacing when centred** keeps a centred spaced text in the middle) and **Capitals**. A text too long for its field gets smaller down to the smallest size, then wraps; what still does not fit runs out of the field and is never cut off. The place may get **Smaller with more digits**. The values also have their **Layout** (side by side, one below the other, or as a table with the label left and the value right), the size, colour, letter spacing and capitals of their labels, the room between value and label, and lines above, below and between them; the signature has the caption under its line and the line's colour and thickness.
-- For a picture: **How the image fills the field**: whole, with margins where its shape differs, or filling the field with the edges cut off, and where it sits in the field. An image of the design also has its file.
-- For a line or a box: its colour, and a line's thickness.
+- **Place and size** in mm from the page's top left corner, and how far it is **Turned** about its middle. A field that follows another (see below) has **Below the field before** instead of its distance from the top.
+- For a text: the text of a free text field (line breaks are kept), the **Font** with its **Weight** (400 regular, 700 bold) and **Style**, the **Size**, the **Smallest size** and the **Size when wrapped** in pt, the **Colour**, the **Alignment** across and **Down the field**, the **Line height**, the **Letter spacing** (in em, a share of the size; **Balance the spacing when centred** keeps a centred spaced text in the middle) and **Capitals**. A text too long for its field gets smaller down to the smallest size, then wraps; what still does not fit runs out of the field and is never cut off. The place may get **Smaller with more digits**. The values also have their **Layout** (side by side, one below the other, or as a table with the label left and the value right), the size, colour, letter spacing and capitals of their labels, the room between value and label, and lines above, below and between them, the labels above the values, the room between the values, the size of their icons and a **Box round each value**; the signature has the caption under its line and the line's colour and thickness. Every text may have a **Shadow** and a **Box behind the text** that grows with it: its fill, border, round corners, slant and the room around the text.
+- For a picture: **How the image fills the field**: whole, with margins where its shape differs, or filling the field with the edges cut off, and where it sits in the field. An image of the design also has its file. A **Frame** cuts the picture to its shape (round corners, slanted) with a border over it, or puts it on a card with room around it.
+- For a line or a box: its colour, a line's thickness, and a box's border, round corners and slant.
+
+What a value of the values block has of its own (another colour, a wider tile, an icon, as the Kids design has) is set only in the manifest ([The values](../reference/certificate-format.md#the-values)); a copy keeps it.
 
 A free text and the caption of a signature may hold placeholders in braces that fill in the certificate: `{name}`, `{drivers}`, `{car}`, `{location_date}` and the others, and `{t:title}` and other words in the language of the certificate. A line whose placeholders are all empty is left out. The list is in [Certificate format](../reference/certificate-format.md#placeholders).
 
