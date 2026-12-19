@@ -6,8 +6,9 @@
   // copy and delete (asking first); above the list a button to make a new
   // layout on the starter layout, below it the views built in that are made
   // of blocks, to copy as a layout of one's own. A phone only looks: the
-  // list, a preview, on and off and export, with a hint. Edit shows only
-  // where the page gives `onedit`, the editor. The preview is the real race
+  // list, a preview, on and off and export, with a hint. Edit shows where
+  // the page gives `onedit`, the editor (LayoutEditor.svelte), which also
+  // opens on a layout just made or copied. The preview is the real race
   // view in a frame (PreviewFrame.svelte) at a scene of the sample race or
   // live, beside sketches of every variant; only one, on click, as live
   // tiles per row would cost every row a page. The logic is in

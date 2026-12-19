@@ -142,7 +142,7 @@ Each layout in the list shows:
 - its name, id, **Variants** (**Across**, **Upright**, **Phone**) and version;
 - **On**: switch it off to take it off the displays without deleting it. A display showing it then shows the view chooser, or a preset its first view;
 - **State**: for a layout with a problem, what is wrong and in which file or value;
-- the buttons: preview it, copy it, export it, and delete it.
+- the buttons: preview it, edit it, copy it, export it, and delete it.
 
 **Preview** (the eye, or a click on the sketch) opens one layout below the list: a sketch of each of its variants and, for a layout that is on, the race view itself at a scene of the sample race or live, as in the theme previews. The preview shows the variant across; the sketches show the others. A layout that is off is shown once you switch it on.
 
@@ -152,11 +152,13 @@ To make a layout:
 - **Copy** in a row makes a copy of that layout with its images, named "… (copy)".
 - **Views to copy** below the list shows the race views that come with SlotPilot and are made of blocks (so far the TV big screen). **Copy as own layout** makes a layout of your own from one. The copy is drawn on its grid: it looks the same as the view, though not to the pixel.
 
-The new layout is on at once. This version has no editor for layouts yet; you can change a layout over the [API](../reference/api.md) or by editing its `extension.json` (see [Layout format](../reference/layout-format.md)).
+The new layout is on at once, and the editor opens on it.
+
+**Edit** (the pencil) opens the layout editor. On the left is the real race view with the layout as it is in the editor, at the size of the variant you edit (**Across**, **Upright** or **Phone** above it; add a missing one as a copy of the one shown, or remove upright or phone), at a scene of the sample race or live. Drag a block there to move it, or at its handles to resize it; it snaps to the cells of the grid. On the right are the layout's **Name** and two tabs: **Blocks**, with the palette (click a block to add it on the first free cells, or drag it onto the preview), the blocks of the variant in drawing order, and the place, image and settings of the block selected; and **Grid**, with the columns, rows and spacing and the rows and columns that fit their content. A block this SlotPilot does not have is marked. Changes apply once you **Save**; a problem shows at its field. Layouts are edited on a screen at least 900 pixels wide. You can also change a layout over the [API](../reference/api.md) or by editing its `extension.json` (see [Layout format](../reference/layout-format.md)).
 
 Deleting asks first. Presets and links that name the layout are not counted; after a delete they show the view chooser, or a preset its first view.
 
-On a screen narrower than 900 pixels, such as a phone, the tab only shows the layouts: you can preview them, switch them on and off and export them. Making, copying and deleting need a wider screen; the tab says so.
+On a screen narrower than 900 pixels, such as a phone, the tab only shows the layouts: you can preview them, switch them on and off and export them. Making, editing, copying and deleting need a wider screen; the tab says so.
 
 ## Other packages
 

@@ -23,7 +23,7 @@ import type { LayoutDetail } from '../api';
 
 /** The ids of the views of the directory, in its order. */
 const viewIds = viewEntries().map((entry) => entry.id);
-import { builtinViewId, builtinViewNames } from './viewIds';
+import { LAYOUT_DRAFT_VIEW, builtinViewId, builtinViewNames } from './viewIds';
 import { defaultSay } from './say';
 import { defaultTones } from './signals';
 import { stepDesign } from './switch';
@@ -475,6 +475,18 @@ describe('viewUrl', () => {
     expect(parseRoute('/view/tv', '?preview=yes')).not.toHaveProperty('preview');
     if (route.page !== 'view') throw new Error('no view');
     expect(viewUrl(route.settings, 0)).toBe('/view/slotpilot-tv?replay=0&mode=dark');
+  });
+
+  it('opens the draft of the layout editor only as a preview', () => {
+    expect(parseRoute(`/view/${LAYOUT_DRAFT_VIEW}`, '?preview=1&mode=dark')).toMatchObject({
+      page: 'view',
+      preview: true,
+      settings: { design: LAYOUT_DRAFT_VIEW, pending: false, mode: 'dark' },
+    });
+    expect(parseRoute(`/view/${LAYOUT_DRAFT_VIEW}`, '')).toMatchObject({ page: 'chooser' });
+    expect(parseRoute(`/view/${LAYOUT_DRAFT_VIEW}`, '?preview=0')).toMatchObject({
+      page: 'chooser',
+    });
   });
 
   it('opens the sample page of the interface in the colour scheme of its link', () => {

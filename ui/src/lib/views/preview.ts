@@ -8,7 +8,9 @@
 // question about it, no tones, no speech, no alarm), shows no slide show
 // and leaves its link as it is. ViewPage.svelte asks these at each path;
 // the menu, the replay's notice and bar and the arm screen it leaves out
-// itself.
+// itself. The layout editor's preview opens the view `LAYOUT_DRAFT_VIEW`
+// (only with `preview=1`), which draws the draft the editor sends
+// (`drawsLayoutDraft`).
 
 import type { Role } from '../api';
 import type { DeviceStatus, RaceCommand, Replay, Snapshot } from '../protocol';
@@ -18,6 +20,7 @@ import type { ViewId } from './directory';
 import { canonicalViewAddress, viewUrl, type ViewSettings } from './route';
 import { hasSlideshow, isIdle } from './slideshow';
 import { arrowStep, swipeStep, type Step } from './switch';
+import { LAYOUT_DRAFT_VIEW } from './viewIds';
 
 /** The login a view acts as: none in a preview. */
 export function viewRole(preview: boolean, role: Role | null): Role | null {
@@ -153,4 +156,10 @@ export function viewLink(
  * preview always does. A preset's address stays as well. */
 export function openedLink(preview: boolean, pathname: string, search: string): string | null {
   return preview ? null : canonicalViewAddress(pathname, search);
+}
+
+/** Whether a view draws the draft of the layout editor, which the page
+ * around its frame sends: only a preview of `LAYOUT_DRAFT_VIEW`. */
+export function drawsLayoutDraft(preview: boolean, design: ViewId): boolean {
+  return preview && design === LAYOUT_DRAFT_VIEW;
 }

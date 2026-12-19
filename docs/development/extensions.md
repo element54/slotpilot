@@ -733,11 +733,11 @@ A theme (and later a layout or a certificate) is shown on the race views without
 
 `ui/src/PreviewFrame.svelte` shows a real page in an iframe: loaded at the size it is made for and scaled down by CSS to the width of its box, at most `height` (default 360) CSS pixels high. It is a piece of its own, not the view chooser's sketch of a design (`views/DesignPreview.svelte`). What it loads is in `ui/src/lib/preview.ts`, a pure module tested in `preview.test.ts`:
 
-- `PreviewTarget`: `{area: 'display', view, scene}` (`view` the id of a race view of the directory, [views.md](views.md#who-reads-the-directory); `scene` a `PreviewScene` of the sample, `null` for live) or `{area: 'interface'}`.
+- `PreviewTarget`: `{area: 'display', view, scene, shape?}` (`view` the id of a race view of the directory, [views.md](views.md#who-reads-the-directory); `scene` a `PreviewScene` of the sample, `null` for live; `shape` the screen's shape when it is not the view's own, for the variants of a layout's draft) or `{area: 'interface'}`.
 - `previewUrl(target, mode)`: a scene `/view/<view>?preview=1&replay=0&replay_at=<at_ms>&replay_paused=on&mode=<mode>`, live `/view/<view>?preview=1&mode=<mode>` (the path from `viewPath`), the interface `/design-sample?mode=<mode>`. `sampleScenes(sample)` gives the scenes of `GET /api/preview/sample` this UI knows, in the replay's order.
-- `previewSize(target)`: a race view by the `shape` of its entry (`wide` 1920×1080 for the big screens, `tall` 1080×1920 for the timing tower, `phone` 390×844), the interface 1280×800; `previewScale(size, box)` fits it into the box, keeping its shape, never above 1.
+- `previewSize(target)`: a race view by the target's `shape`, else by the `shape` of its entry (`wide` 1920×1080 for the big screens, `tall` 1080×1920 for the timing tower, `phone` 390×844), the interface 1280×800; `previewScale(size, box)` fits it into the box, keeping its shape, never above 1.
 
-Its props: `target`, `mode` (`light` or `dark`), `theme` (a `Theme`, `null` for the standard, left out for the installation's look), `title` (the frame's accessible name) and `height`.
+Its props: `target`, `mode` (`light` or `dark`), `theme` (a `Theme`, `null` for the standard, left out for the installation's look), `title` (the frame's accessible name) and `height`; for the layout editor also `layout` (the draft to draw), `onblocks` (told what the frame measured of it) and `overlay`, a snippet laid over the page inside the scaled box and given the scale (CSS pixels on the screen per CSS pixel of the page), the editor's drag layer.
 
 ### A race view as a preview
 
@@ -750,6 +750,8 @@ The frame has the cookie of whoever is logged in, on the extensions page an admi
 - no slide show (`viewShowsSlideshow`);
 - the link stays as it is (`viewLink`), also while its own replay moves, and also when it names its view by an older name (`openedLink`);
 - no menu, no replay notice and no replay bar; the phone shows all lanes (or those of its link) and offers no choice of lanes; it answers no latency probes (`connection.display` is `null`).
+
+Only a preview opens the view `slotpilot-layout-draft` (`LAYOUT_DRAFT_VIEW` of `ui/src/lib/views/viewIds.ts`; `parseRoute` takes it only with `preview=1`, without it the address shows the chooser; it has the prefix of what is built in, so no package can take it). It draws the draft the layout editor sends (`drawsLayoutDraft` of `lib/views/preview.ts`), see "Previews of other extensions".
 
 ### The sample page
 
@@ -772,6 +774,19 @@ In the frame, `listenForThemes(area, show)` listens and then sends `ready`; it d
 
 ### Previews of other extensions
 
-The frame, the size and scale, the preview mode of the race views, the sample page and the handshake are not bound to themes. A later kind of extension that changes how a page of the app looks (a layout of a race view) can preview the same way: a `PreviewTarget` and size for its page, a message type of its own beside `slotpilot.preview.theme` with the same rules (own origin, expected window, the content checked as the service checks it before it is applied), and the page in the frame acting on nothing.
+The frame, the size and scale, the preview mode of the race views, the sample page and the handshake are not bound to themes. Another kind of extension that changes how a page of the app looks previews the same way: a `PreviewTarget` and size for its page, a message type of its own beside `slotpilot.preview.theme` with the same rules (own origin, expected window, the content checked as the service checks it before it is applied), and the page in the frame acting on nothing.
+
+The layout editor does so ([ui.md](ui.md#the-layout-editor)). Its frame opens `/view/slotpilot-layout-draft?preview=1` at the size of the variant edited (`shape`), at a scene of the sample race or live, and two messages go beside the theme's:
+
+| From | To | Message |
+| --- | --- | --- |
+| the page around it | the frame | `{type: 'slotpilot.preview.layout', layout}` |
+| the frame | the page around it | `{type: 'slotpilot.preview.blocks', measure}` |
+
+- `layout` is the draft as a `LayoutDetail` (`previewDetail` of `lib/layoutEditor.ts`: id `draft`, the layout, the files at the service's addresses or at `blob:` ones of the editor's images not saved yet). `PreviewFrame` sends it (`layoutMessage`) once the frame says `ready` (`listenForLayouts` says it too, so it does not matter which listener comes first) and at each change; a draft that breaks a rule is not sent, so the frame keeps the last one that kept them. The frame takes it only from its `parent` of its own origin and only when it keeps the rules (`receivedLayout`, `previewLayout`: the shape of a `LayoutDetail`, its layout by `readLayout`, every file at an address `isAllowedUrl` allows).
+- `ViewPage.svelte` draws the draft with an entry of its own (`layoutDraftEntry` of `lib/views/directory.ts`, in no list: what its blocks let it do, `layoutCapabilities`, as a package's layout has it; rain and ghost follow it too) and one module (`layoutDraftModule` of `views/builtinViews.ts`) whose `LayoutView` follows the draft, so a block moved or changed stays mounted. Until the first draft comes it draws nothing.
+- `measure` is what `LayoutView` measured of its grid (its prop `onmeasure`, which only the draft's module gives): the variant drawn, where each column and row starts and ends and the frame of each block's field, all in CSS pixels of the page (a `PreviewMeasure`). It reads the tracks as the browser resolved them (`getComputedStyle(grid).gridTemplateColumns`, read by `trackSpans` with the padding and the gap), so rows and columns that fit their content have their real size. It measures once the grid is drawn, after each change of the draft and whenever the grid or a field changes size (`ResizeObserver`), and sends it with `sendBlocks`. The page around takes it only from its frame of its own origin and only in its shape (`receivedMeasure`, `previewMeasure`) and hands it to `onblocks`.
+
+The editor's drag layer lies over the frame (`overlay`), so the page in the frame never gets a pointer; the layer turns the pointer's place into CSS pixels of the page by the scale.
 
 Certificate designs do not use the frame. Their editor drags and resizes fields on the page, which needs the page in the same document, and a certificate has neither an area nor a theme. So the editor draws the draft right on its own page with `certificates/OwnDesign.svelte`, the piece the print view draws with, and the preview is what prints. What it takes from the frame's way is the idea of sample data (`sampleCertificate`), the scaling of a page in mm (as `CertificatePrint` does) and the rules for `blob:` addresses: only of the page's own origin (`isAllowedUrl`), owned by the editor and released when they are no longer needed (see [ui.md](ui.md#editing-certificate-designs)).

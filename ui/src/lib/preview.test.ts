@@ -1,8 +1,21 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { PreviewSample, Theme } from './api';
+import type { LayoutDetail, PreviewSample, Theme } from './api';
+import { starterLayout } from './blockLayouts/format';
+import type { PreviewMeasure } from './layoutEditor';
 import {
+  blocksMessage,
   isReady,
+  layoutMessage,
+  listenForLayouts,
   listenForThemes,
+  PREVIEW_BLOCKS,
+  PREVIEW_LAYOUT,
+  previewLayout,
+  previewMeasure,
+  receivedLayout,
+  receivedMeasure,
+  sendBlocks,
+  trackSpans,
   PREVIEW_READY,
   PREVIEW_THEME,
   previewScale,
@@ -17,6 +30,7 @@ import {
 } from './preview';
 import { viewEntries } from './views/directory';
 import { parseRoute, viewPath } from './views/route';
+import { LAYOUT_DRAFT_VIEW } from './views/viewIds';
 
 const ORIGIN = 'http://race.local:8080';
 const file = (path: string) => `/api/extensions/club/files/${path}?v=0123456789abcdef`;
@@ -139,6 +153,26 @@ describe('the size of a preview', () => {
       height: 844,
     });
     expect(previewSize({ area: 'interface' })).toEqual({ width: 1280, height: 800 });
+  });
+
+  it('loads the draft of the layout editor at the size of the variant edited', () => {
+    const draft = (shape?: 'wide' | 'tall' | 'phone') =>
+      previewSize({ area: 'display', view: LAYOUT_DRAFT_VIEW, scene: null, shape });
+    expect(draft()).toEqual({ width: 1920, height: 1080 });
+    expect(draft('wide')).toEqual({ width: 1920, height: 1080 });
+    expect(draft('tall')).toEqual({ width: 1080, height: 1920 });
+    expect(draft('phone')).toEqual({ width: 390, height: 844 });
+  });
+
+  it('opens the draft as a preview of its own view', () => {
+    const url = previewUrl({ area: 'display', view: LAYOUT_DRAFT_VIEW, scene: null }, 'light');
+    expect(url).toBe(`/view/${LAYOUT_DRAFT_VIEW}?preview=1&mode=light`);
+    const page = new URL(url, ORIGIN);
+    expect(parseRoute(page.pathname, page.search)).toMatchObject({
+      page: 'view',
+      preview: true,
+      settings: { design: LAYOUT_DRAFT_VIEW },
+    });
   });
 
   it('scales it down to fit the box, keeping its shape, never up', () => {
@@ -294,5 +328,136 @@ describe('listening in the frame', () => {
     const { window } = framed(true);
     listenForThemes('display', vi.fn())();
     expect(window.addEventListener).not.toHaveBeenCalled();
+  });
+});
+
+describe('the draft of the layout editor in the frame', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  function detail(changes: Partial<LayoutDetail> = {}): LayoutDetail {
+    return {
+      id: 'draft',
+      name: 'Club layout',
+      version: '',
+      enabled: true,
+      layout: starterLayout() as unknown as LayoutDetail['layout'],
+      files: { 'images/logo.png': file('images/logo.png'), 'images/new.png': blob },
+      ...changes,
+    };
+  }
+
+  const measure: PreviewMeasure = {
+    variant: 'wide',
+    columns: [
+      [40, 120],
+      [144, 224],
+    ],
+    rows: [[32, 100]],
+    blocks: [{ x: 40, y: 32, width: 184, height: 68 }, null],
+  };
+
+  it('sends the draft as plain data, and the frame takes it by the rules of the service', () => {
+    const shown = detail();
+    const message = layoutMessage(shown);
+    expect(message).toEqual({ type: PREVIEW_LAYOUT, layout: shown });
+    expect(message.layout).not.toBe(shown);
+    expect(previewLayout(structuredClone(message.layout), ORIGIN)).toEqual(shown);
+  });
+
+  it('refuses a draft that breaks a rule or loads a file from elsewhere', () => {
+    const starter = starterLayout();
+    const broken = {
+      variants: { ...starter.variants, wide: { ...starter.variants.wide, columns: 30 } },
+    };
+    expect(
+      previewLayout(detail({ layout: broken as unknown as LayoutDetail['layout'] }), ORIGIN),
+    ).toBeNull();
+    expect(
+      previewLayout(detail({ files: { 'images/a.png': 'https://evil.example/a.png' } }), ORIGIN),
+    ).toBeNull();
+    expect(
+      previewLayout(detail({ files: { 'images/a.png': 'blob:http://evil.example/1-2' } }), ORIGIN),
+    ).toBeNull();
+    expect(previewLayout({ ...detail(), name: 3 }, ORIGIN)).toBeNull();
+    expect(previewLayout(null, ORIGIN)).toBeNull();
+  });
+
+  it('takes a draft only from the page around the frame, of its own origin', () => {
+    const parent = {};
+    const page = { origin: ORIGIN, parent };
+    const event = (data: unknown, origin = ORIGIN, source: unknown = parent) => ({
+      data,
+      origin,
+      source,
+    });
+    expect(receivedLayout(event(layoutMessage(detail())), page)).toEqual(detail());
+    expect(receivedLayout(event(layoutMessage(detail()), 'http://evil.example'), page)).toBe(
+      undefined,
+    );
+    expect(receivedLayout(event(layoutMessage(detail()), ORIGIN, {}), page)).toBe(undefined);
+    expect(receivedLayout(event(themeMessage('display', null)), page)).toBe(undefined);
+    expect(
+      receivedLayout(event({ type: PREVIEW_LAYOUT, layout: { ...detail(), files: 1 } }), page),
+    ).toBe(undefined);
+  });
+
+  it('listens in a frame, says it is ready and shows each draft taken', () => {
+    const listeners: ((event: unknown) => void)[] = [];
+    const parent = { postMessage: vi.fn() };
+    vi.stubGlobal('window', {
+      location: { origin: ORIGIN },
+      parent,
+      addEventListener: (_: string, listener: (event: unknown) => void) => listeners.push(listener),
+      removeEventListener: vi.fn(),
+    });
+    const show = vi.fn();
+    listenForLayouts(show);
+    expect(parent.postMessage).toHaveBeenCalledWith(readyMessage('display'), ORIGIN);
+    for (const listener of listeners) {
+      listener({ data: layoutMessage(detail()), origin: ORIGIN, source: parent });
+      listener({ data: layoutMessage(detail()), origin: 'http://evil.example', source: parent });
+    }
+    expect(show.mock.calls).toEqual([[detail()]]);
+    sendBlocks(measure);
+    expect(parent.postMessage).toHaveBeenLastCalledWith(blocksMessage(measure), ORIGIN);
+  });
+
+  it('reports what it measured, and the page around it takes it only from its frame', () => {
+    const frame = {};
+    const message = blocksMessage(measure);
+    expect(message).toEqual({ type: PREVIEW_BLOCKS, measure });
+    const event = (data: unknown, origin = ORIGIN, source: unknown = frame) => ({
+      data,
+      origin,
+      source,
+    });
+    expect(receivedMeasure(event(message), ORIGIN, frame)).toEqual(measure);
+    expect(receivedMeasure(event(message, 'http://evil.example'), ORIGIN, frame)).toBe(undefined);
+    expect(receivedMeasure(event(message, ORIGIN, {}), ORIGIN, frame)).toBe(undefined);
+    expect(receivedMeasure(event(readyMessage('display')), ORIGIN, frame)).toBe(undefined);
+  });
+
+  it('refuses a measure of another shape', () => {
+    expect(previewMeasure(measure)).toEqual(measure);
+    expect(previewMeasure({ ...measure, variant: 'square' })).toBeNull();
+    expect(previewMeasure({ ...measure, columns: [] })).toBeNull();
+    expect(previewMeasure({ ...measure, rows: [[10, 5]] })).toBeNull();
+    expect(previewMeasure({ ...measure, blocks: [{ x: 1, y: 2, width: -1, height: 3 }] })).toBe(
+      null,
+    );
+    expect(
+      previewMeasure({ ...measure, blocks: [{ x: Infinity, y: 0, width: 1, height: 1 }] }),
+    ).toBe(null);
+  });
+
+  it('reads the tracks of a grid as the browser resolves them', () => {
+    expect(trackSpans('100px 50.5px 0px', 40, 24)).toEqual([
+      [40, 140],
+      [164, 214.5],
+      [238.5, 238.5],
+    ]);
+    expect(trackSpans(' 10px ', 0, 0)).toEqual([[0, 10]]);
+    expect(trackSpans('1fr 10px', 0, 0)).toBeNull();
+    expect(trackSpans('none', 0, 0)).toBeNull();
   });
 });

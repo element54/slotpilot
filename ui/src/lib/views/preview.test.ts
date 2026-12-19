@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Replay, Snapshot } from '../protocol';
 import {
+  drawsLayoutDraft,
   mayArm,
   mayPressChaos,
   openedLink,
@@ -14,6 +15,7 @@ import {
   viewSwipe,
 } from './preview';
 import { viewFromPreset } from './route';
+import { LAYOUT_DRAFT_VIEW } from './viewIds';
 
 const snapshot = (state: string) =>
   ({
@@ -147,5 +149,14 @@ describe('a race view as a preview, with race control logged in', () => {
     expect(openedLink(true, '/view/tv/', query)).toBeNull();
     expect(openedLink(false, '/view/slotpilot-tv', query)).toBeNull();
     expect(openedLink(false, '/preset/tv', '')).toBeNull();
+  });
+});
+
+describe('the draft of the layout editor', () => {
+  it('is drawn only in a preview of its own view', () => {
+    expect(drawsLayoutDraft(true, LAYOUT_DRAFT_VIEW)).toBe(true);
+    expect(drawsLayoutDraft(false, LAYOUT_DRAFT_VIEW)).toBe(false);
+    expect(drawsLayoutDraft(true, 'slotpilot-tv')).toBe(false);
+    expect(drawsLayoutDraft(true, 'club-layout')).toBe(false);
   });
 });

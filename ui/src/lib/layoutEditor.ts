@@ -655,6 +655,33 @@ export function gridOf(
   return uniformGrid(name, variant, area);
 }
 
+/** The rows and columns of `variant` (named `name`) that take the size of
+ * their content but were drawn without size (under a pixel), by index:
+ * most blocks have no height or width of their own and fill what they are
+ * given, so such a track hides them. Nothing while the preview has not
+ * measured this variant's grid. */
+export function emptyFits(
+  measure: PreviewMeasure | null,
+  name: VariantName,
+  variant: Variant,
+): { rows: number[]; columns: number[] } {
+  const none = { rows: [], columns: [] };
+  if (
+    measure === null ||
+    measure.variant !== name ||
+    measure.columns.length !== variant.columns ||
+    measure.rows.length !== variant.rows
+  ) {
+    return none;
+  }
+  const empty = (spans: readonly Span[], fits: readonly number[]) =>
+    fits.filter((index) => spans[index] !== undefined && spans[index][1] - spans[index][0] < 1);
+  return {
+    rows: empty(measure.rows, variant.fit_rows),
+    columns: empty(measure.columns, variant.fit_columns),
+  };
+}
+
 /** The frame of the cells `cells` covers on `grid`; cells past it end at
  * its last row or column. */
 export function cellsFrame(cells: Cells, grid: GridLines): Frame {
@@ -695,6 +722,10 @@ export function pickBlock(
 ): { index: number; handle: Handle | 'move' } | null {
   return pickAt(frames, selected, point, reach);
 }
+
+/** The type of the data a block of the palette carries while it is
+ * dragged onto the preview: its type. */
+export const PALETTE_DRAG = 'application/x-slotpilot-block';
 
 /** How far `value` is from `span`: 0 inside. */
 const distance = (value: number, [start, end]: Span) =>

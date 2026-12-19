@@ -335,8 +335,9 @@ export const extensionTabs: readonly Tab[] = pageTabs.extensions;
 const tabActions: Record<Tab, readonly EditorAction[]> = {
   themes: ['edit', 'copy'],
   certificates: ['edit', 'copy'],
-  // Layouts are made and copied on their tab; their editor opens at
-  // `<id>/edit` once there is one.
+  // Layouts are made and copied on their tab, at once; their editor opens
+  // at `<id>/edit` (and at `new`, on the starter layout, saved only with
+  // Save).
   layouts: ['edit'],
 };
 

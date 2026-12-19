@@ -13,13 +13,22 @@
   // was sent loads the frame anew. Until the frame shows what it is given
   // it stays hidden, so it never flashes another look.
   //
+  // The layout editor sends its draft (`layout`) the same way, once the
+  // frame listens and at each change, and is told what the frame measured
+  // of it (`onblocks`); its drag layer lies over the page (`overlay`, given
+  // the scale).
+  //
   // Not the view chooser's sketch of a design (views/DesignPreview.svelte).
-  import type { Theme } from './lib/api';
+  import type { Snippet } from 'svelte';
+  import type { LayoutDetail, Theme } from './lib/api';
+  import type { PreviewMeasure } from './lib/layoutEditor';
   import {
     isReady,
+    layoutMessage,
     previewScale,
     previewSize,
     previewUrl,
+    receivedMeasure,
     themeMessage,
     type PreviewTarget,
   } from './lib/preview';
@@ -31,6 +40,9 @@
     theme = undefined,
     title,
     height = 360,
+    layout = null,
+    onblocks,
+    overlay,
   }: {
     /** What the frame shows. */
     target: PreviewTarget;
@@ -43,6 +55,14 @@
     title: string;
     /** The most the scaled page may be high, in CSS pixels. */
     height?: number;
+    /** The layout editor's draft the frame draws (`previewDetail`);
+     * `null`: none sent. */
+    layout?: LayoutDetail | null;
+    /** Told what the frame measured of the draft it draws. */
+    onblocks?: (measure: PreviewMeasure) => void;
+    /** Laid over the page, given the scale (CSS pixels on the screen per
+     * CSS pixel of the page). */
+    overlay?: Snippet<[number]>;
   } = $props();
 
   /** How long a frame that never says it listens stays hidden. */
@@ -79,6 +99,8 @@
     const origin = window.location.origin;
     const listener = (event: MessageEvent) => {
       if (isReady(event, origin, frame?.contentWindow, area)) ready = true;
+      const measure = receivedMeasure(event, origin, frame?.contentWindow);
+      if (measure !== undefined) onblocks?.(measure);
     };
     window.addEventListener('message', listener);
     return () => window.removeEventListener('message', listener);
@@ -95,6 +117,13 @@
     }
     page.postMessage(themeMessage(area, shown), window.location.origin);
     sent = true;
+  });
+
+  $effect(() => {
+    const shown = layout;
+    const page = frame?.contentWindow;
+    if (!ready || !page || shown === null) return;
+    page.postMessage(layoutMessage(shown), window.location.origin);
   });
 
   /** Whether the frame shows: once the page listens and has its theme,
@@ -120,6 +149,9 @@
         referrerpolicy="same-origin"
       ></iframe>
     {/key}
+    {#if overlay && scale > 0}
+      <div class="preview-overlay">{@render overlay(scale)}</div>
+    {/if}
   </div>
 </div>
 
@@ -149,5 +181,10 @@
 
   iframe.hidden {
     opacity: 0;
+  }
+
+  .preview-overlay {
+    position: absolute;
+    inset: 0;
   }
 </style>

@@ -7,13 +7,14 @@
   // the certificate designs (CertificatesTab.svelte), whose editor
   // (CertificateEditor.svelte) the path opens the same way, and the layouts
   // of race views (LayoutsTab.svelte, which makes and copies them on the
-  // tab; they have no editor here yet, so an address of one shows the tab).
-  // The logic is in lib/extensions.ts and lib/blockLayouts/tab.ts.
+  // tab and then opens their editor, LayoutEditor.svelte, by the path as
+  // well). The logic is in lib/extensions.ts and lib/blockLayouts/tab.ts.
   import CertificateEditor from './CertificateEditor.svelte';
   import CertificatesTab from './CertificatesTab.svelte';
   import DeleteButton from './DeleteButton.svelte';
   import FilePicker from './FilePicker.svelte';
   import IconButton from './IconButton.svelte';
+  import LayoutEditor from './LayoutEditor.svelte';
   import LayoutsTab from './LayoutsTab.svelte';
   import Notice from './Notice.svelte';
   import Tabs from './Tabs.svelte';
@@ -65,21 +66,8 @@
     onloginchange: () => void;
   }
 
-  let {
-    api,
-    t,
-    language,
-    tab,
-    ontab,
-    editor: named,
-    onopen,
-    onclose,
-    track,
-    onloginchange,
-  }: Props = $props();
-
-  /** The form shown: none on the layouts tab, which has no editor yet. */
-  const editor = $derived(tab === 'layouts' ? null : named);
+  let { api, t, language, tab, ontab, editor, onopen, onclose, track, onloginchange }: Props =
+    $props();
 
   /** The extension interface this SlotPilot loads packages for. */
   let interfaceVersion = $state<number | null>(null);
@@ -178,6 +166,18 @@
   />
 {:else if editor !== null && tab === 'certificates'}
   <CertificateEditor
+    {api}
+    {t}
+    {language}
+    {editor}
+    {change}
+    {failed}
+    onerror={(text) => (lists.error = text)}
+    notify={(text) => (lists.notice = text)}
+    onback={onclose}
+  />
+{:else if editor !== null && tab === 'layouts'}
+  <LayoutEditor
     {api}
     {t}
     {language}
@@ -309,6 +309,7 @@
             {change}
             notify={(text) => (lists.notice = text)}
             onexport={exportPackage}
+            onedit={(id) => onopen({ kind: 'edit', id })}
           />
         {/if}
       </div>

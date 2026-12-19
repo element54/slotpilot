@@ -33,7 +33,12 @@ import type { FormDescription } from '../form/described';
 import type { Label, MessageKey } from '../i18n';
 import { entriesRevision } from './entriesRevision.svelte';
 import type { ViewId } from './viewApi';
-import { builtinViewId, builtinViewNames, type BuiltinViewName } from './viewIds';
+import {
+  LAYOUT_DRAFT_VIEW,
+  builtinViewId,
+  builtinViewNames,
+  type BuiltinViewName,
+} from './viewIds';
 
 /** The id of a view (`viewApi.ts`), for the readers of the directory. */
 export type { ViewId };
@@ -255,11 +260,23 @@ export interface ChooserGroup {
  * `null` for one whose id is reserved for what is built in, or whose
  * layout this UI cannot read. */
 function layoutEntry(detail: LayoutDetail): ViewEntry | null {
+  return isReservedId(detail.id) ? null : entryOfLayout(detail.id, detail);
+}
+
+/** The entry of the layout editor's draft (`detail`, as `previewDetail`
+ * gives it) in its preview, under the id `LAYOUT_DRAFT_VIEW`: as a
+ * package's layout, with what its blocks let it do; `null` for one this
+ * UI cannot read. It is in no list of the directory. */
+export function layoutDraftEntry(detail: LayoutDetail): ViewEntry | null {
+  return entryOfLayout(LAYOUT_DRAFT_VIEW, detail);
+}
+
+function entryOfLayout(id: ViewId, detail: LayoutDetail): ViewEntry | null {
   const layout = readLayout(detail.layout);
-  if (layout === null || isReservedId(detail.id)) return null;
+  if (layout === null) return null;
   const name: Label = { text: detail.name };
   return {
-    id: detail.id,
+    id,
     aliases: [],
     kind: 'layout',
     names: { title: name, tile: name, note: { key: 'view_packages.layout_note' } },

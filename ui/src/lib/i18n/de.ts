@@ -1869,6 +1869,75 @@ const de = {
   'blocks.phone.title': 'Handy',
   'blocks.phone.note':
     'Die Handy-Ansicht: eine Karte je Spur, Chaos für alle, Pause und Weiter mit Anmeldung als Rennleitung.',
+  'layout_editor.new_title': 'Neues Layout',
+  'layout_editor.edit_title': 'Layout „{name}“ bearbeiten',
+  'layout_editor.copy_title': 'Kopie des Layouts „{name}“',
+  'layout_editor.loading': 'Layout wird geladen …',
+  'layout_editor.narrow':
+    'Layouts werden auf einem Bildschirm bearbeitet, der mindestens {width} Pixel breit ist. Hier kannst du sie in der Liste ansehen, ein- und ausschalten und exportieren.',
+  'layout_editor.hint':
+    'Bausteine aus der Palette auf die Vorschau ziehen, dort verschieben und an den Griffen in der Größe ändern, oder im Formular einstellen. Die Vorschau ist die echte Rennansicht; Änderungen gelten nach dem Speichern.',
+  'layout_editor.name': 'Name',
+  'layout_editor.tabs': 'Teile der Variante {variant}',
+  'layout_editor.tab.blocks': 'Bausteine',
+  'layout_editor.tab.grid': 'Raster',
+  'layout_editor.preview': 'Vorschau',
+  'layout_editor.preview_frame': 'Vorschau des bearbeiteten Layouts „{name}“',
+  'layout_editor.variants': 'Varianten',
+  'layout_editor.variant_add': '{variant} hinzufügen',
+  'layout_editor.variant_remove': 'Variante {variant} entfernen',
+  'layout_editor.variant_help':
+    'Ein Bildschirm, der breiter als hoch ist, zeigt die Variante quer; hoch und Handy sind freiwillig: ohne sie zeigen solche Bildschirme die nächste vorhandene. Eine neue Variante beginnt als Kopie der gezeigten.',
+  'layout_editor.stale':
+    'Das Layout verletzt eine Regel: Die Vorschau zeigt es, wie es vorher war. Die markierten Felder korrigieren, um weiterzumachen.',
+  'layout_editor.missing':
+    'Diesen Baustein gibt es nicht (ein Plugin, das fehlt, ausgeschaltet oder zu alt ist): Anzeigen lassen sein Feld leer.',
+  'layout_editor.missing_list':
+    'Bausteine, die es nicht gibt: {blocks}. Anzeigen lassen ihre Felder leer.',
+  'layout_editor.empty_rows':
+    'Zeilen, die sich nach ihrem Inhalt richten, aber keine Höhe haben: {rows}. Ihre Bausteine haben keine eigene und sind nicht zu sehen; diese Zeilen den Platz teilen lassen.',
+  'layout_editor.empty_columns':
+    'Spalten, die sich nach ihrem Inhalt richten, aber keine Breite haben: {columns}. Ihre Bausteine haben keine eigene und sind nicht zu sehen; diese Spalten den Platz teilen lassen.',
+  'layout_editor.palette': 'Baustein hinzufügen',
+  'layout_editor.palette_help':
+    'Einen Baustein auf die Vorschau ziehen, wo er auf der Zelle unter dem Zeiger landet, oder per Klick auf den ersten freien Zellen hinzufügen.',
+  'layout_editor.palette.race': 'Rennen',
+  'layout_editor.palette.times': 'Zeiten',
+  'layout_editor.palette.extras': 'Extras',
+  'layout_editor.palette.design': 'Gestaltung',
+  'layout_editor.palette.commands': 'Befehle',
+  'layout_editor.palette.plugin': 'Plugins',
+  'layout_editor.blocks_full': 'Eine Variante hat höchstens {max} Bausteine.',
+  'layout_editor.blocks': 'Bausteine der Variante {variant}',
+  'layout_editor.blocks_help':
+    'In dieser Reihenfolge gezeichnet: Ein Baustein weiter unten liegt obenauf. Einen auswählen, um ihn im Formular oder in der Vorschau zu ändern.',
+  'layout_editor.blocks_none': 'Noch keine Bausteine.',
+  'layout_editor.move_up': 'Nach oben',
+  'layout_editor.move_down': 'Nach unten',
+  'layout_editor.remove': 'Baustein entfernen',
+  'layout_editor.block': 'Baustein',
+  'layout_editor.block_none':
+    'Einen Baustein in der Liste oder in der Vorschau auswählen, um ihn hier zu ändern.',
+  'layout_editor.block_title': 'Baustein: {name}',
+  'layout_editor.image': 'Bild',
+  'layout_editor.image_help': 'PNG, JPEG, WebP oder SVG, bis 10 MB; wird im Layout gespeichert.',
+  'layout_editor.image_none': 'Kein Bild',
+  'layout_editor.image_choose': 'Bild wählen',
+  'layout_editor.image_remove': 'Bild entfernen',
+  'layout_editor.settings': 'Einstellungen',
+  'layout_editor.settings_none': 'Dieser Baustein hat keine Einstellungen.',
+  'layout_editor.grid_title': 'Raster der Variante {variant}',
+  'layout_editor.fit_help':
+    'Eine hier markierte Zeile oder Spalte ist so hoch oder breit, wie ihre Bausteine brauchen; die übrigen teilen sich den restlichen Platz. Die meisten Bausteine haben keine eigene Größe (ein Text schon): Sie gehören in Zeilen und Spalten, die den Platz teilen.',
+  'layout_editor.fit_rows': 'Zeilen nach Inhalt',
+  'layout_editor.fit_columns': 'Spalten nach Inhalt',
+  'layout_editor.fit_rows_one': 'Zeile {n} richtet sich nach ihrem Inhalt',
+  'layout_editor.fit_columns_one': 'Spalte {n} richtet sich nach ihrem Inhalt',
+  'layout_editor.problems': 'Noch nicht gespeichert: siehe die markierten Felder.',
+  'layout_editor.saved': 'Layout „{name}“ gespeichert.',
+  'layout_editor.canvas.label': 'Die Bausteine auf der Vorschau',
+  'layout_editor.canvas.help':
+    'Tab geht von Baustein zu Baustein. Die Pfeiltasten verschieben den ausgewählten um eine Zelle, mit Umschalt machen sie ihn breiter oder höher; Entf entfernt ihn; Esc beendet ein Ziehen und setzt ihn zurück.',
   'layout_editor.copy_name': '{name} (Kopie)',
   'layout_editor.canvas.block': '{name}: Spalte {column}, Zeile {row}, {columns} × {rows} Zellen',
   'layout_editor.group.grid': 'Raster',

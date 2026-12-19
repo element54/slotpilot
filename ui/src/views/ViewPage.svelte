@@ -31,6 +31,9 @@
   // acts on nothing (lib/views/preview.ts): no login, keys, swipes, chaos,
   // sound or slide show, no menu, replay notice or bar, and its link stays
   // as it is; it shows the theme the page around it sends (lib/preview.ts).
+  // The layout editor's preview (`LAYOUT_DRAFT_VIEW` with `preview=1`)
+  // draws the draft the page around its frame sends (`listenForLayouts`) as
+  // a view of its own, and tells it where it drew the grid and the blocks.
   // A link or preset naming a view of a package the page does not have yet
   // (`settings.pending`) shows the message of a lost connection until the
   // views of packages are there, then that view, or else, for a link, the
@@ -42,8 +45,9 @@
   import { Api, voicesFor, type Me } from '../lib/api';
   import { Connection, serviceUrl } from '../lib/connection.svelte';
   import { appearance } from '../lib/appearance/state.svelte';
-  import { listenForThemes } from '../lib/preview';
+  import { listenForLayouts, listenForThemes, sendBlocks } from '../lib/preview';
   import {
+    drawsLayoutDraft,
     mayArm,
     openedLink,
     soundAtStart,
@@ -101,12 +105,12 @@
   import { runSlideshow, sleep, type Slide } from '../lib/views/slideshow';
   import { hasRainEffect } from '../lib/views/rain';
   import { ghostRuns, hasGhost, type GhostSetup } from '../lib/views/ghost';
-  import type { DisplayAddress, GhostLaps } from '../lib/api';
+  import type { DisplayAddress, GhostLaps, LayoutDetail } from '../lib/api';
   import { linkBase } from '../lib/displayAddress';
   import { supersedes } from '../lib/views/supersede';
   import { shownLanes } from '../lib/views/standings';
   import { stepDesign, swipesFrom } from '../lib/views/switch';
-  import { defaultView, viewEntry, type ViewId } from '../lib/views/directory';
+  import { defaultView, layoutDraftEntry, viewEntry, type ViewId } from '../lib/views/directory';
   import { heardLog, laneChoiceOf, shownScreen, viewSource } from '../lib/views/host';
   import { ViewContext } from '../lib/views/viewContext.svelte';
   import { usesKey } from '../lib/shortcuts';
@@ -119,7 +123,7 @@
   import SlideshowScreen from './SlideshowScreen.svelte';
   import ViewCommands from './ViewCommands.svelte';
   import ViewHost from './ViewHost.svelte';
-  import { viewModule } from './builtinViews';
+  import { layoutDraftModule, viewModule } from './builtinViews';
   import WinnerScreen from './WinnerScreen.svelte';
   import SideMenu from '../SideMenu.svelte';
   import StartLightsPanel from '../StartLightsPanel.svelte';
@@ -222,8 +226,16 @@
 
   const t = (key: MessageKey, params?: Params) => translate(language, key, params);
 
+  /** Whether the view is the layout editor's draft. */
+  const drafting = $derived(drawsLayoutDraft(preview, settings.design));
+  /** The draft the layout editor sent last; `null` before the first. */
+  let draft = $state.raw<LayoutDetail | null>(null);
+  $effect(() => (drafting ? listenForLayouts((layout) => (draft = layout)) : undefined));
+  /** The entry of the draft, as a package's layout. */
+  const draftEntry = $derived(drafting && draft !== null ? layoutDraftEntry(draft) : null);
+
   /** What the view shown is and can do. */
-  const entry = $derived(viewEntry(settings.design) ?? defaultView());
+  const entry = $derived(draftEntry ?? viewEntry(settings.design) ?? defaultView());
   /** Whether the design shows lanes and plays sounds. */
   const withLanes = $derived(entry.lanes);
 
@@ -401,7 +413,7 @@
    * saved laps would include the replayed run itself and later ones). */
   const ghostSource = $derived(
     settings.ghost !== 'off' &&
-      hasGhost(settings.design) &&
+      (draftEntry?.ghost ?? hasGhost(settings.design)) &&
       replay === null &&
       snapshot !== null &&
       ghostRuns(snapshot.kind)
@@ -487,7 +499,7 @@
    * by a screen of its own. */
   const rainShown = $derived(
     settings.rain &&
-      hasRainEffect(settings.design) &&
+      (draftEntry?.rain ?? hasRainEffect(settings.design)) &&
       !choosing &&
       lanes.length > 0 &&
       result === null &&
@@ -768,8 +780,16 @@
       send,
     },
   });
-  /** The module of the view shown. */
-  const hosted = $derived(viewModule(entry));
+  /** The module of the draft, made once: it follows the draft. */
+  const draftModule = layoutDraftModule({
+    layout: () => draftEntry!.layoutPackage!.layout,
+    files: () => draftEntry!.layoutPackage!.files,
+    onmeasure: sendBlocks,
+  });
+  /** The module of the view shown; for the draft none until it came. */
+  const hosted = $derived(
+    drafting ? (draftEntry === null ? null : draftModule) : viewModule(entry),
+  );
 </script>
 
 <svelte:window

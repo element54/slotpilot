@@ -23,6 +23,7 @@ import { stepDesign } from './switch';
 import {
   defaultView,
   isViewId,
+  layoutDraftEntry,
   registerPackageEntries,
   replayEntries,
   resolveViewId,
@@ -33,7 +34,13 @@ import {
   viewGroupIds,
   viewGroups,
 } from './directory';
-import { builtinViewId, builtinViewNames, shortName, type BuiltinViewName } from './viewIds';
+import {
+  LAYOUT_DRAFT_VIEW,
+  builtinViewId,
+  builtinViewNames,
+  shortName,
+  type BuiltinViewName,
+} from './viewIds';
 
 /** What each built-in view can do, as the views behaved before there was a
  * directory: its group in the chooser, its shape, and its capabilities. */
@@ -399,6 +406,21 @@ describe('the entries of packages', () => {
     expect(groups.at(-1)!.entries.every((entry) => entry.group === 'own')).toBe(true);
     registerPackageEntries({ layouts: [] });
     expect(viewGroups()).toEqual(before);
+  });
+
+  it('gives the draft of the layout editor an entry of its own, in no list', () => {
+    const draft = layoutDetail('draft', 'My draft');
+    const entry = layoutDraftEntry(draft)!;
+    expect(entry).toMatchObject({
+      id: LAYOUT_DRAFT_VIEW,
+      kind: 'layout',
+      names: { title: { text: 'My draft' } },
+      ...layoutCapabilities(starterLayout()),
+    });
+    expect(entry.layoutPackage).toEqual(draft);
+    expect(viewEntry(LAYOUT_DRAFT_VIEW)).toBeNull();
+    expect(isReservedId(LAYOUT_DRAFT_VIEW)).toBe(true);
+    expect(layoutDraftEntry(layoutDetail('draft', 'Broken', { variants: {} }))).toBeNull();
   });
 
   it('names every group of the chooser in both languages', () => {

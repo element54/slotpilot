@@ -8,10 +8,14 @@
 // by LayoutView.svelte with the interface the view is given. The phone, the
 // chaos button and the bracket get their commands from what only built-in
 // views are given (`BuiltinViewApi.commands`). The layout of a package is
-// drawn by LayoutView.svelte too, as a grid (`viewModule`). See
+// drawn by LayoutView.svelte too, as a grid (`viewModule`), and so is the
+// layout editor's draft in its preview (`layoutDraftModule`). See
 // docs/development/views.md, "Mounting" and "Entries of packages".
 
 import { builtinLayout } from '../lib/blockLayouts/builtin';
+import type { LayoutFile } from '../lib/blockLayouts/format';
+import type { LayoutFiles } from '../lib/blockLayouts/hosting';
+import type { PreviewMeasure } from '../lib/layoutEditor';
 import type { ViewEntry } from '../lib/views/directory';
 import { builtinViewId, type BuiltinViewName } from '../lib/views/viewIds';
 import type { ViewHandle, ViewId } from '../lib/views/viewApi';
@@ -159,4 +163,34 @@ export function viewModule(entry: ViewEntry, svelte?: SvelteMounting): BuiltinVi
     if (svelte === undefined) packageModules.set(entry, module);
   }
   return module;
+}
+
+/** What the module of the layout editor's draft reads, each time anew: the
+ * draft's layout and files, and where
+ * it reports what it measured. */
+export interface LayoutDraftSource {
+  layout: () => LayoutFile;
+  files: () => LayoutFiles;
+  onmeasure: (measure: PreviewMeasure) => void;
+}
+
+/** The module of the layout editor's draft in its preview (`preview=1` of
+ * `LAYOUT_DRAFT_VIEW`): one `LayoutView` that follows the draft, so a
+ * block moved or changed stays mounted, and that reports where it drew
+ * its grid and blocks. `svelte` mounts it. */
+export function layoutDraftModule(
+  source: LayoutDraftSource,
+  svelte?: SvelteMounting,
+): BuiltinViewModule {
+  return svelteView(
+    LayoutView,
+    (view) =>
+      getters({
+        layout: source.layout,
+        files: source.files,
+        onmeasure: () => source.onmeasure,
+        view: () => view,
+      }),
+    svelte,
+  );
 }

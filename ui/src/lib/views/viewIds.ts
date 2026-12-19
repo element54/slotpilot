@@ -30,6 +30,11 @@ const BUILTIN_PREFIX = 'slotpilot-';
  * (`directory.ts`). */
 export const builtinViewId = (name: BuiltinViewName) => `${BUILTIN_PREFIX}${name}` as const;
 
+/** The id the layout editor's preview opens: the draft it is sent, drawn
+ * as a race view, only in a preview's frame (`preview=1`). It has the
+ * prefix of what is built in, so no package can take it. */
+export const LAYOUT_DRAFT_VIEW = `${BUILTIN_PREFIX}layout-draft`;
+
 /** The short name of a built-in view's id, as picture file names and i18n
  * keys use it: the id without `slotpilot-` (`slotpilot-tv` and `tv` give
  * `tv`). */

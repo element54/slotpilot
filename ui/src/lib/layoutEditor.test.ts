@@ -30,6 +30,7 @@ import {
   fileUrl,
   freeSpot,
   gridForm,
+  emptyFits,
   gridOf,
   gridValue,
   layoutChange,
@@ -544,6 +545,30 @@ describe('the grid as the preview draws it', () => {
     expect(cellAt({ x: 146, y: 33 }, grid)).toEqual({ x: 0, y: 0 });
     expect(cellAt({ x: 166, y: 33 }, grid)).toEqual({ x: 1, y: 0 });
     expect(cellAt({ x: -50, y: 2000 }, grid)).toEqual({ x: 0, y: 11 });
+  });
+
+  it('names the rows and columns that fit their content but were drawn without size', () => {
+    // The starter variant: rows 0 and 11 fit their content.
+    const fitted = { ...variant, fit_rows: [0, 11], fit_columns: [2] };
+    const measure: PreviewMeasure = {
+      variant: 'wide',
+      columns: grid.columns.map((span, index) => (index === 2 ? [span[0], span[0]] : span)),
+      rows: grid.rows.map((span, index) => (index === 11 ? [span[0], span[0] + 0.4] : span)),
+      blocks: [],
+    };
+    expect(emptyFits(measure, 'wide', fitted)).toEqual({ rows: [11], columns: [2] });
+    // A track that does not fit its content may be small.
+    expect(emptyFits(measure, 'wide', { ...fitted, fit_rows: [0], fit_columns: [] })).toEqual({
+      rows: [],
+      columns: [],
+    });
+    // Not measured, or measured for another variant or grid: nothing known.
+    expect(emptyFits(null, 'wide', fitted)).toEqual({ rows: [], columns: [] });
+    expect(emptyFits(measure, 'tall', fitted)).toEqual({ rows: [], columns: [] });
+    expect(emptyFits(measure, 'wide', { ...fitted, rows: 11, fit_rows: [0] })).toEqual({
+      rows: [],
+      columns: [],
+    });
   });
 });
 

@@ -24,6 +24,7 @@ import { defaultSpeed, speedFrom, type SpeedMode } from './speed';
 import { replayLink, replayLinkQuery, type ReplayPosition } from '../replay';
 import { ghostFrom, type GhostMode } from './ghost';
 import { defaultView, resolveViewId, viewEntry, type ViewId } from './directory';
+import { LAYOUT_DRAFT_VIEW } from './viewIds';
 import {
   linkOptions,
   optionsQuery,
@@ -214,8 +215,10 @@ export function parseRoute(pathname: string, search: string): Route {
     return { page: 'design-sample', mode: isScheme(mode) ? mode : null };
   }
   if (first !== 'view' || more.length > 0) return { page: 'control' };
-  const known = designOf(second ?? null);
   const params = new URLSearchParams(search);
+  const preview = params.get('preview') === '1';
+  // The layout editor's draft is a view only in its preview's frame.
+  const known = preview && second === LAYOUT_DRAFT_VIEW ? second : designOf(second ?? null);
   const rest = linkSettings(params);
   // An id no view has yet may be a package's, to be known once the page
   // has their views; any other the chooser takes.
@@ -227,7 +230,7 @@ export function parseRoute(pathname: string, search: string): Route {
     page: 'view',
     settings: { ...rest, design, pending },
     ...(replay === null ? {} : { replay }),
-    ...(params.get('preview') === '1' ? { preview: true as const } : {}),
+    ...(preview ? { preview: true as const } : {}),
   };
 }
 
