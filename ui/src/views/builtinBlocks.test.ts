@@ -45,6 +45,8 @@ import TowerSide from './blocks/TowerSide.svelte';
 import TrackPower from './blocks/TrackPower.svelte';
 import TvFooter from './blocks/TvFooter.svelte';
 import TvHeader from './blocks/TvHeader.svelte';
+import VintageBoard from './blocks/VintageBoard.svelte';
+import VintageClock from './blocks/VintageClock.svelte';
 import RaceControlBlock from './blocks/RaceControlBlock.svelte';
 import ChaosView from './ChaosView.svelte';
 import PhoneView from './PhoneView.svelte';
@@ -373,6 +375,42 @@ describe('the parts of the chronograph', () => {
     expect(t('chrono.lap')).toBe(translate('de', 'chrono.lap'));
     const watchesT = watches.t as (key: MessageKey) => string;
     expect(watchesT('chrono.fuel')).toBe(translate('de', 'chrono.fuel'));
+  });
+});
+
+describe('the parts of the vintage board', () => {
+  it('gives them the props they read as its children, the track logo to the board', () => {
+    const { svelte, mounted } = fakeSvelte();
+    const shown = frame();
+    const blocks = builtinBlocks(svelte);
+    blocks.get('vintage-board')!.mount(target, blockOf(shown, 'vintage-board'));
+    blocks.get('vintage-clock')!.mount(target, blockOf(shown, 'vintage-clock'));
+    const [{ component: first, props: board }, { component: second, props: clock }] = mounted;
+    expect(first).toBe(VintageBoard);
+    expect(second).toBe(VintageClock);
+    expect(Object.keys(board).sort()).toEqual(['lanes', 'snapshot', 'speed', 't', 'trackLogo']);
+    expect(Object.keys(clock).sort()).toEqual(['snapshot', 't']);
+    expect(board.snapshot).toBe(shown.snapshot);
+    expect(board.lanes).toBe(shown.lanes);
+    expect(board.speed).toBe('scale');
+    expect(board.trackLogo).toBe('/api/track/logo');
+    expect(clock.snapshot).toBe(shown.snapshot);
+
+    shown.snapshot = snapshot(4_000);
+    shown.lanes = [2];
+    shown.speed = 'off';
+    shown.trackLogo = null;
+    shown.language = 'de';
+
+    expect(board.snapshot).toBe(shown.snapshot);
+    expect(board.lanes).toBe(shown.lanes);
+    expect(board.speed).toBe('off');
+    expect(board.trackLogo).toBeNull();
+    expect(clock.snapshot).toBe(shown.snapshot);
+    const t = board.t as (key: MessageKey) => string;
+    expect(t('vintage.place')).toBe(translate('de', 'vintage.place'));
+    const clockT = clock.t as (key: MessageKey) => string;
+    expect(clockT('vintage.race_clock')).toBe(translate('de', 'vintage.race_clock'));
   });
 });
 

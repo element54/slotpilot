@@ -102,3 +102,24 @@
   background: var(--page-bg);
   color: var(--fg);
 }
+
+/* The vintage board: the whole window as a row of its board (which takes
+   the room left) and its race clock, on its own paper. The class is not
+   `vintage`, which the winner screen in the vintage look has
+   (ResultFrame.svelte). */
+.vintage-view {
+  /* One pixel of the 1600 × 900 draft. */
+  --v: min(100vw / 1600, 100vh / 900);
+  width: 100vw;
+  height: 100vh;
+  box-sizing: border-box;
+  padding: calc(28 * var(--v)) calc(40 * var(--v));
+  display: flex;
+  gap: calc(24 * var(--v));
+  font-family: var(--font-view);
+  /* The board keeps its paper, also where a background image is chosen. */
+  --page-bg: var(--vintage-bg);
+  background: var(--page-bg);
+  color: var(--vintage-ink);
+  overflow: hidden;
+}

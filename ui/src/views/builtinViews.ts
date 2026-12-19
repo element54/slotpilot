@@ -25,7 +25,6 @@ import BracketScreen from './BracketScreen.svelte';
 import ChaosView from './ChaosView.svelte';
 import LayoutView from './LayoutView.svelte';
 import PhoneView from './PhoneView.svelte';
-import VintageView from './VintageView.svelte';
 
 /** A built-in view as a module: it mounts with what only built-in views
  * get besides the interface. */
@@ -54,10 +53,6 @@ export function builtinModules(svelte?: SvelteMounting): ReadonlyMap<ViewId, Bui
       svelte,
     );
   };
-  const withTrackLogo = (view: BuiltinViewApi) => ({
-    ...withLanes(view),
-    trackLogo: () => view.look.trackLogo,
-  });
   const withGhost = (view: BuiltinViewApi) => ({
     ...withLanes(view),
     ghost: () => view.ghost,
@@ -69,7 +64,7 @@ export function builtinModules(svelte?: SvelteMounting): ReadonlyMap<ViewId, Bui
     columns: madeOfBlocks('columns'),
     sport: madeOfBlocks('sport'),
     chrono: madeOfBlocks('chrono'),
-    vintage: svelteView(VintageView, (view) => getters(withTrackLogo(view)), svelte),
+    vintage: madeOfBlocks('vintage'),
     // Chaos for everyone, pause and resume for race control, and the
     // frame's lane choice where the driver may choose.
     phone: svelteView(

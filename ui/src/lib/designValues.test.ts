@@ -305,6 +305,13 @@ const views = import.meta.glob<string>('../views/**/*.{svelte,ts}', {
   eager: true,
 });
 
+/** Every component of the UI, for what is global. */
+const components = import.meta.glob<string>('../**/*.svelte', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+});
+
 /** The global styles of the roots of the views drawn as the stack of
  * their blocks. */
 const layoutRoots = readFileSync(new URL('../views/layoutRoots.css', import.meta.url), 'utf8');
@@ -409,8 +416,7 @@ describe('the race views', () => {
     }
     expect(wrong).toEqual([]);
     // The vintage board keeps its paper, also under a background image.
-    const vintage = views['../views/VintageView.svelte'];
-    const root = allRules(styleOf(vintage)).find(({ selector }) => selector === '.vintage');
+    const root = allRules(layoutRoots).find(({ selector }) => selector === '.vintage-view');
     expect(root?.body).toContain('--page-bg: var(--vintage-bg)');
   });
 
@@ -434,7 +440,10 @@ describe('the race views', () => {
       expect(views[`../views/${name}.svelte`], name).toContain('var(--leader, ');
     }
     // The vintage board has its own palette.
-    expect(views['../views/VintageView.svelte']).not.toContain('--leader');
+    for (const name of ['blocks/VintageBoard', 'blocks/VintageClock']) {
+      expect(views[`../views/${name}.svelte`], name).toBeDefined();
+      expect(views[`../views/${name}.svelte`], name).not.toContain('--leader');
+    }
     // The winner screen's large P1 too, in the winner's lane without a
     // theme; on the vintage board its flip digit's colour goes first.
     expect(views['../views/WinnerScreen.svelte']).toContain(
@@ -444,6 +453,28 @@ describe('the race views', () => {
       ({ selector }) => selector === '.screen.vintage',
     );
     expect(vintageFrame?.body).toContain('--digit-fg: var(--vintage-digit-fg)');
+  });
+
+  it('give the roots of their stacks classes no other element has', () => {
+    // A root's styles are global: an element of another view or screen
+    // with the same class would take them too (the winner screen in the
+    // vintage look is `.screen.vintage`).
+    const roots = viewEntries().flatMap(({ layout }) =>
+      layout?.arrangement === 'stack' && layout.root ? [layout.root] : [],
+    );
+    expect(roots.length).toBeGreaterThanOrEqual(7);
+    const wrong: string[] = [];
+    for (const [path, source] of Object.entries(components)) {
+      for (const root of roots) {
+        const word = `(?<![\\w-])${root}(?![\\w-])`;
+        const markup = new RegExp(`class(?::${root}\\b|="[^"]*${word})`);
+        const style = new RegExp(`\\.${root}(?![\\w-])`);
+        if (markup.test(source) || style.test(styleOf(source))) {
+          wrong.push(`${fileName(path)}: .${root}`);
+        }
+      }
+    }
+    expect(wrong).toEqual([]);
   });
 
   it('take no value from the lane colour at their root', () => {

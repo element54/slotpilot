@@ -166,6 +166,22 @@ describe('the directory of the blocks', () => {
     expect(chronoParts.filter((type) => blockEntry(type)?.lanes)).toEqual(['chrono-watches']);
   });
 
+  it('has the two parts of the vintage board as blocks of the race, the board with lanes', () => {
+    const vintageParts = ['vintage-board', 'vintage-clock'];
+    for (const type of vintageParts) {
+      const entry = blockEntry(type);
+      expect(entry, type).toMatchObject({
+        kind: 'builtin',
+        group: 'race',
+        commands: 'none',
+        settings: [],
+      });
+      expect(entry?.names.title, type).toHaveProperty('key');
+      expect(entry?.names.note, type).toHaveProperty('key');
+    }
+    expect(vintageParts.filter((type) => blockEntry(type)?.lanes)).toEqual(['vintage-board']);
+  });
+
   it('has the blocks of the race, those with lanes following the display', () => {
     const race = ['clock', 'laps', 'standings', 'lane-cards', 'start-lights', 'status'];
     for (const type of race) {

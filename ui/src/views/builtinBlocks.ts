@@ -52,6 +52,8 @@ import TimeOfDayBlock from './blocks/TimeOfDayBlock.svelte';
 import TiresBlock from './blocks/TiresBlock.svelte';
 import TvFooter from './blocks/TvFooter.svelte';
 import TvHeader from './blocks/TvHeader.svelte';
+import VintageBoard from './blocks/VintageBoard.svelte';
+import VintageClock from './blocks/VintageClock.svelte';
 import TowerList from './blocks/TowerList.svelte';
 import TowerSide from './blocks/TowerSide.svelte';
 import TrackPower from './blocks/TrackPower.svelte';
@@ -237,6 +239,29 @@ export function builtinBlocks(
           snapshot: () => block.snapshot,
           lanes: () => block.lanes.shown as number[],
           speed: () => block.speed,
+          t: () => block.t,
+        }),
+      svelte,
+    ),
+    // The two parts of the vintage board, with the props they had as the
+    // view's children: the board with the track logo, and its race clock.
+    'vintage-board': svelteView(
+      VintageBoard,
+      (block: BuiltinBlockApi) =>
+        getters({
+          snapshot: () => block.snapshot,
+          lanes: () => block.lanes.shown as number[],
+          speed: () => block.speed,
+          trackLogo: () => block.look.trackLogo,
+          t: () => block.t,
+        }),
+      svelte,
+    ),
+    'vintage-clock': svelteView(
+      VintageClock,
+      (block: BuiltinBlockApi) =>
+        getters({
+          snapshot: () => block.snapshot,
           t: () => block.t,
         }),
       svelte,

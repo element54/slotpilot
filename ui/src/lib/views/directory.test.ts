@@ -234,25 +234,17 @@ describe('the directory', () => {
       const name = shortName(entry.id) as BuiltinViewName;
       expect(entry.layout, name).toBe(builtinLayout(name));
     }
-    const tv = viewEntry(builtinViewId('tv'))!;
-    expect(tv.layout).not.toBeNull();
-    expect(layoutProblems(layoutToCopy(tv.layout!))).toEqual([]);
-    const tower = viewEntry(builtinViewId('tower'))!;
-    expect(tower.layout).not.toBeNull();
-    expect(layoutProblems(layoutToCopy(tower.layout!))).toEqual([]);
-    const cockpit = viewEntry(builtinViewId('cockpit'))!;
-    expect(cockpit.layout).not.toBeNull();
-    expect(layoutProblems(layoutToCopy(cockpit.layout!))).toEqual([]);
-    const columns = viewEntry(builtinViewId('columns'))!;
-    expect(columns.layout).not.toBeNull();
-    expect(layoutProblems(layoutToCopy(columns.layout!))).toEqual([]);
-    const sport = viewEntry(builtinViewId('sport'))!;
-    expect(sport.layout).not.toBeNull();
-    expect(layoutProblems(layoutToCopy(sport.layout!))).toEqual([]);
-    const chrono = viewEntry(builtinViewId('chrono'))!;
-    expect(chrono.layout).not.toBeNull();
-    expect(layoutProblems(layoutToCopy(chrono.layout!))).toEqual([]);
-    expect(viewEntry(builtinViewId('vintage'))!.layout).toBeNull();
+    // The seven views of a grid are made of blocks; the phone, the chaos
+    // button and the bracket stay components of their own.
+    const grids = ['tv', 'tower', 'cockpit', 'columns', 'sport', 'chrono', 'vintage'] as const;
+    for (const name of grids) {
+      const entry = viewEntry(builtinViewId(name))!;
+      expect(entry.layout, name).not.toBeNull();
+      expect(layoutProblems(layoutToCopy(entry.layout!)), name).toEqual([]);
+    }
+    for (const name of ['phone', 'chaos', 'bracket'] as const) {
+      expect(viewEntry(builtinViewId(name))!.layout, name).toBeNull();
+    }
   });
 
   it('takes own settings of text, numbers, choices, colours and switches under plain keys', () => {

@@ -1737,6 +1737,12 @@ const en: Record<keyof typeof de, Message> = {
   'blocks.chrono_watches.title': 'Stopwatches',
   'blocks.chrono_watches.note':
     'A stopwatch per lane the display shows: the hand in the colour of the lane runs with the lap under way, a grey hand stands at the last lap, the best is marked on the rim; small dials count the laps and show the tank, as on the chronograph. All watches turn at the same pace.',
+  'blocks.vintage_board.title': 'Vintage board',
+  'blocks.vintage_board.note':
+    'A badge with the session and the state (while the run is not running), the weather and the track logo on top; below, a brass panel per lane the display shows with the driver, place and gap, a dial of the last lap against the own average, the fuel gauge and the lap count on flip digits, as on the vintage board.',
+  'blocks.vintage_clock.title': 'Race clock of the vintage board',
+  'blocks.vintage_clock.note':
+    'The race clock beside the lane panels of the vintage board: a dial of the time or laps done, below it the time or laps as a number and the fastest lap.',
   'blocks.clock.title': 'Race clock',
   'blocks.clock.note':
     'The time left where the run has a time limit, else the time driven so far, with a bar of the time done.',

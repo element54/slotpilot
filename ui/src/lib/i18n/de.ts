@@ -1761,6 +1761,12 @@ const de = {
   'blocks.chrono_watches.title': 'Stoppuhren',
   'blocks.chrono_watches.note':
     'Eine Stoppuhr je Spur der Anzeige: der Zeiger in der Farbe der Spur läuft mit der laufenden Runde, ein grauer Zeiger steht auf der letzten Runde, die beste ist am Rand markiert; kleine Zifferblätter zählen die Runden und zeigen den Tank, wie auf dem Chronographen. Alle Uhren laufen gleich schnell.',
+  'blocks.vintage_board.title': 'Vintage-Tafel',
+  'blocks.vintage_board.note':
+    'Oben ein Schild mit der Sitzung und dem Zustand (solange der Lauf nicht läuft), das Wetter und das Bahnlogo; darunter eine Messingtafel je Spur der Anzeige mit Fahrer, Platz und Abstand, einem Zeigerinstrument der letzten Runde gegen den eigenen Schnitt, der Tankanzeige und der Rundenzahl auf Klappziffern, wie auf der Vintage-Tafel.',
+  'blocks.vintage_clock.title': 'Rennuhr der Vintage-Tafel',
+  'blocks.vintage_clock.note':
+    'Die Rennuhr neben den Spurtafeln der Vintage-Tafel: ein Zifferblatt der gefahrenen Zeit oder Runden, darunter Zeit oder Runden als Zahl und die schnellste Runde.',
   'blocks.clock.title': 'Rennuhr',
   'blocks.clock.note':
     'Die Restzeit, wenn der Lauf ein Zeitlimit hat, sonst die gefahrene Zeit, mit einem Balken der abgelaufenen Zeit.',

@@ -121,7 +121,7 @@ Every race view and every screen that covers one (`ui/src/views/*View.svelte`, `
 - `--font-view` for its text (it follows `--font-text` in the display);
 - `--font-numbers` for times, laps and positions, through `.mono` (and the phone's speeds);
 - `--font-headings` for its titles: the session's title in the view's head (`.view-head .session` in `app.css`, the tower's, the phone's and the vintage board's), the result screens' heading and the headings of their lists and cards;
-- `--page-bg` for the background of its root, and `.view-message` (what a view shows in place of the race) as well. Under a background image a theme makes it transparent. The vintage board (`VintageView.svelte`, and `.screen.vintage` in `ResultFrame.svelte`) sets `--page-bg` to its paper for itself, so it shows no background image. The chaos button's arm screen (`ArmScreen.svelte`) lies over everything and keeps `--bg`, so that nothing below shows through.
+- `--page-bg` for the background of its root, and `.view-message` (what a view shows in place of the race) as well. Under a background image a theme makes it transparent. The vintage board (its root `.vintage-view` in `views/layoutRoots.css`, and `.screen.vintage` in `ResultFrame.svelte`) sets `--page-bg` to its paper for itself, so it shows no background image. The chaos button's arm screen (`ArmScreen.svelte`) lies over everything and keeps `--bg`, so that nothing below shows through.
 - `--leader` for position 1, as `var(--leader, <its colour>)`:
 
 | View | Position 1 without a theme |

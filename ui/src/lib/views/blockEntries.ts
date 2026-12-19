@@ -9,6 +9,7 @@
 
 import type { LucideIcon } from '@lucide/svelte';
 import Activity from '@lucide/svelte/icons/activity';
+import AlarmClock from '@lucide/svelte/icons/alarm-clock';
 import Award from '@lucide/svelte/icons/award';
 import CalendarDays from '@lucide/svelte/icons/calendar-days';
 import ChartLine from '@lucide/svelte/icons/chart-line';
@@ -33,6 +34,7 @@ import MoonStar from '@lucide/svelte/icons/moon-star';
 import PanelBottom from '@lucide/svelte/icons/panel-bottom';
 import PanelRight from '@lucide/svelte/icons/panel-right';
 import PanelTop from '@lucide/svelte/icons/panel-top';
+import PanelsTopLeft from '@lucide/svelte/icons/panels-top-left';
 import QrCode from '@lucide/svelte/icons/qr-code';
 import Repeat from '@lucide/svelte/icons/repeat';
 import Rows3 from '@lucide/svelte/icons/rows-3';
@@ -292,6 +294,31 @@ const builtinBlockEntries: readonly BlockEntry[] = [
     icon: Watch,
     size: { min: [4, 4], preferred: [12, 11] },
     lanes: true,
+  },
+  // The two parts of the vintage board.
+  {
+    ...builtin,
+    type: 'vintage-board',
+    names: {
+      title: { key: 'blocks.vintage_board.title' },
+      note: { key: 'blocks.vintage_board.note' },
+    },
+    group: 'race',
+    icon: PanelsTopLeft,
+    size: { min: [6, 4], preferred: [9, 12] },
+    lanes: true,
+  },
+  {
+    ...builtin,
+    type: 'vintage-clock',
+    names: {
+      title: { key: 'blocks.vintage_clock.title' },
+      note: { key: 'blocks.vintage_clock.note' },
+    },
+    group: 'race',
+    icon: AlarmClock,
+    size: { min: [2, 4], preferred: [3, 12] },
+    lanes: false,
   },
   // The blocks of the race.
   {

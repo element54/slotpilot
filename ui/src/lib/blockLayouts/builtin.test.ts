@@ -279,10 +279,55 @@ describe('the layout of the chronograph', () => {
   });
 });
 
+describe('the layout of the vintage board', () => {
+  const vintage = builtinLayout('vintage')!;
+
+  it('is a layout without problems, of blocks built in, as the service would keep it', () => {
+    expect(layoutProblems(vintage.layout)).toEqual([]);
+    expect(readLayout(vintage.layout)).toEqual(vintage.layout);
+    for (const { variant } of presentVariants(vintage.layout)) {
+      for (const block of variant.blocks) {
+        expect(blockEntry(block.block), block.block).toMatchObject({ kind: 'builtin' });
+      }
+    }
+  });
+
+  it("is drawn as the stack of its board and its race clock in the view's old root", () => {
+    expect(vintage.arrangement).toBe('stack');
+    // Not `.vintage`, the class of the winner screen in the vintage look.
+    expect(vintage.root).toBe('vintage-view');
+    expect(presentVariants(vintage.layout).map(({ name }) => name)).toEqual(['wide']);
+    for (const area of [
+      { width: 1920, height: 1080 },
+      { width: 1080, height: 1920 },
+      { width: 390, height: 844 },
+    ]) {
+      const drawing = layoutDrawing(vintage, area);
+      expect(drawing.arrangement).toBe('stack');
+      expect(drawing.root).toBe('vintage-view');
+      expect(drawing.cells.map((cell) => cell.block.block)).toEqual([
+        'vintage-board',
+        'vintage-clock',
+      ]);
+    }
+  });
+
+  it("is copied as a grid of the view's measures: the race clock its width, the board the rest", () => {
+    const wide = layoutToCopy(vintage).variants.wide;
+    expect(wide).toMatchObject({ columns: 12, rows: 12, padding: [28, 40], gap: 24 });
+    expect(wide.fit_rows).toEqual([]);
+    expect(wide.fit_columns).toEqual([11]);
+    expect(wide.blocks).toEqual([
+      { block: 'vintage-board', x: 0, y: 0, w: 11, h: 12 },
+      { block: 'vintage-clock', x: 11, y: 0, w: 1, h: 12 },
+    ]);
+  });
+});
+
 describe('the views built in', () => {
-  it('are made of blocks: so far the TV big screen, the timing tower, the driver cockpit, the cockpit in columns, the sport dials and the chronograph', () => {
+  it('are made of blocks: all seven views of a grid, from the TV big screen to the vintage board', () => {
     const made = builtinViewNames.filter((name) => builtinLayout(name) !== null);
-    expect(made).toEqual(['tv', 'tower', 'cockpit', 'columns', 'sport', 'chrono']);
+    expect(made).toEqual(['tv', 'tower', 'cockpit', 'columns', 'sport', 'chrono', 'vintage']);
   });
 });
 

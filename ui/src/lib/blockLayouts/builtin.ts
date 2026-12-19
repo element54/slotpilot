@@ -186,6 +186,34 @@ const CHRONO_LAYOUT: BuiltinLayout = {
   root: 'chrono',
 };
 
+/** The vintage board: its board of lane panels under the badge and its
+ * race clock beside them, drawn as the stack of the two parts in their old
+ * root, `.vintage-view` (its styles are in views/layoutRoots.css; the
+ * view's root was `.vintage`, a class the winner screen in the vintage
+ * look has too). Copied, it is a grid of the view's measures in design
+ * pixels: the race clock in a column of its own width, the board in the
+ * columns before it. */
+const VINTAGE_LAYOUT: BuiltinLayout = {
+  layout: {
+    variants: {
+      wide: {
+        columns: 12,
+        rows: 12,
+        fit_rows: [],
+        fit_columns: [11],
+        padding: [28, 40],
+        gap: 24,
+        blocks: [
+          { block: 'vintage-board', x: 0, y: 0, w: 11, h: 12 },
+          { block: 'vintage-clock', x: 11, y: 0, w: 1, h: 12 },
+        ],
+      },
+    },
+  },
+  arrangement: 'stack',
+  root: 'vintage-view',
+};
+
 /** The layouts of the views built in that are made of blocks. */
 const layouts: Partial<Record<BuiltinViewName, BuiltinLayout>> = {
   tv: TV_LAYOUT,
@@ -194,6 +222,7 @@ const layouts: Partial<Record<BuiltinViewName, BuiltinLayout>> = {
   columns: COLUMNS_LAYOUT,
   sport: SPORT_LAYOUT,
   chrono: CHRONO_LAYOUT,
+  vintage: VINTAGE_LAYOUT,
 };
 
 /** The layout of the view built in named `name` (its short name), `null`
