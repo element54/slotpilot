@@ -7,6 +7,7 @@
 //! correction, a penalty or a deleted result shows at once.
 //! `ui/src/lib/api.ts` mirrors it.
 
+#[cfg(test)]
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -41,8 +42,13 @@ pub struct StatisticsState {
     /// Held while the facts are worked out, so requests that come at once
     /// (after a heat, from every display) wait for one to do it.
     working: Arc<Mutex<()>>,
-    /// How often the facts were worked out.
-    worked_out: Arc<AtomicUsize>,
+    /// For the tests: how many requests asked for the facts.
+    #[cfg(test)]
+    asked: Arc<AtomicUsize>,
+    /// For the tests: the stamps of the results the facts were worked out
+    /// for, in turn.
+    #[cfg(test)]
+    worked_out: Arc<Mutex<Vec<u64>>>,
 }
 
 impl StatisticsState {
@@ -51,7 +57,10 @@ impl StatisticsState {
             db,
             kept: Arc::new(Mutex::new(None)),
             working: Arc::new(Mutex::new(())),
-            worked_out: Arc::new(AtomicUsize::new(0)),
+            #[cfg(test)]
+            asked: Arc::new(AtomicUsize::new(0)),
+            #[cfg(test)]
+            worked_out: Arc::new(Mutex::new(Vec::new())),
         }
     }
 
@@ -61,6 +70,8 @@ impl StatisticsState {
     /// for its facts; the database is held only to read the stored rows,
     /// which are read and worked out after it is let go.
     pub(crate) fn facts(&self) -> Result<Arc<Vec<RunFacts>>, ApiError> {
+        #[cfg(test)]
+        self.asked.fetch_add(1, Ordering::SeqCst);
         {
             let db = self.db.lock_or_recover();
             if let Some(kept) = self.kept_for(&db)? {
@@ -83,7 +94,8 @@ impl StatisticsState {
             )
         };
         let facts = Arc::new(run_facts(&rows.read(), outlier_percent));
-        self.worked_out.fetch_add(1, Ordering::SeqCst);
+        #[cfg(test)]
+        self.worked_out.lock_or_recover().push(stamp);
         *self.kept.lock_or_recover() = Some(Kept {
             stamp,
             outlier_percent,
@@ -808,11 +820,27 @@ mod tests {
         }
     }
 
+    /// The stamps the facts of `state` were worked out for, checked to
+    /// hold none twice.
+    fn worked_out(state: &StatisticsState) -> Vec<u64> {
+        let stamps = state.worked_out.lock().unwrap().clone();
+        assert!(
+            stamps.windows(2).all(|pair| pair[0] < pair[1]),
+            "worked out twice for one stamp: {stamps:?}"
+        );
+        stamps
+    }
+
     #[test]
     fn requests_at_once_work_the_facts_out_once() {
         let f = fixture();
         f.save(&race("2026-03-01T18:00:00Z"));
         let state = StatisticsState::new(f.db.clone());
+        // The stamp counts the changes in every database of the process,
+        // so the other tests, opening and changing theirs meanwhile, may
+        // move it: the facts are then rightly worked out anew, but never
+        // twice for one stamp.
+        let stamp = f.db.lock().unwrap().results_stamp();
         let facts = std::thread::scope(|scope| {
             // Each waits for the database first, as after a heat when
             // every display asks at once.
@@ -820,20 +848,30 @@ mod tests {
             let asking: Vec<_> = (0..8)
                 .map(|_| scope.spawn(|| state.facts().unwrap()))
                 .collect();
-            std::thread::sleep(std::time::Duration::from_millis(100));
+            while state.asked.load(Ordering::SeqCst) < asking.len() {
+                std::thread::yield_now();
+            }
             drop(held);
             asking
                 .into_iter()
                 .map(|thread| thread.join().unwrap())
                 .collect::<Vec<_>>()
         });
-        assert_eq!(state.worked_out.load(Ordering::SeqCst), 1);
-        assert!(facts.iter().all(|kept| Arc::ptr_eq(kept, &facts[0])));
-        assert_eq!(facts[0].len(), 1);
+        assert!(facts.iter().all(|kept| kept.len() == 1));
+        let stamps = worked_out(&state);
+        if f.db.lock().unwrap().results_stamp() == stamp {
+            assert_eq!(stamps, [stamp]);
+            assert!(facts.iter().all(|kept| Arc::ptr_eq(kept, &facts[0])));
+        }
         // A change of the results works them out anew, once.
         f.save(&race("2026-04-01T18:00:00Z"));
+        let stamp = f.db.lock().unwrap().results_stamp();
         assert_eq!(state.facts().unwrap().len(), 2);
         assert_eq!(state.facts().unwrap().len(), 2);
-        assert_eq!(state.worked_out.load(Ordering::SeqCst), 2);
+        let after = worked_out(&state);
+        assert!(after.len() > stamps.len());
+        if f.db.lock().unwrap().results_stamp() == stamp {
+            assert_eq!(after[stamps.len()..], [stamp]);
+        }
     }
 }
