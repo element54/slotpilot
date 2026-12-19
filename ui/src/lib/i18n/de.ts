@@ -669,6 +669,11 @@ const de = {
   'certificate_designs.new': 'Neues Design',
   'certificate_designs.edit': 'Bearbeiten',
   'certificate_designs.copy': 'Kopieren',
+  'certificate_designs.made': 'Design „{name}“ angelegt.',
+  'certificate_designs.builtin': 'Designs zum Kopieren',
+  'certificate_designs.builtin_hint':
+    'Urkunden-Designs, die mit SlotPilot kommen, wie gedruckt mit Beispieldaten. Eine Kopie ist ein eigenes Design, das gleich aussieht und sich ändern lässt.',
+  'certificate_designs.builtin_copy': 'Als eigenes Design kopieren',
   'certificate_designs.editor.new_title': 'Neues Urkunden-Design',
   'certificate_designs.editor.edit_title': 'Urkunden-Design „{name}“ bearbeiten',
   'certificate_designs.editor.copy_title': 'Kopie von „{name}“',

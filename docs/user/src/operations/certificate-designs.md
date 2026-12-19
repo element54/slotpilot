@@ -8,7 +8,7 @@ This page shows the tab, the editor, how designs come and go, and how a design i
 
 A certificate design is a part of an extension package (a package may hold several, and themes, layouts and plugins beside them): one A4 page, upright or across, with a paper colour, a background image, fonts and images of its own, and fields placed on it: texts such as the place, the name, the car and the values of the run, and pictures such as the logo or the driver's photo.
 
-The five designs that come with SlotPilot (**Classic**, **Motorsport**, **Minimal**, **Retro** and **Kids**) are part of the program, not packages: they are always there and are not listed on this tab. Classic and Minimal are made of the same fields as a design of your own, with their ornaments as images.
+The five designs that come with SlotPilot (**Classic**, **Motorsport**, **Minimal**, **Retro** and **Kids**) are part of the program, not packages: they are always there and cannot be changed or deleted, so the list on this tab leaves them out. Classic and Minimal are made of the same fields as a design of your own, with their ornaments as images; they are shown below the list, to copy as a design of your own (see [Copying a design that comes with SlotPilot](#copying-a-design-that-comes-with-slotpilot)).
 
 ## The Certificates tab
 
@@ -31,13 +31,19 @@ The list shows every design of the packages in the data folder:
 
 **Preview** beside the list shows one design as it is printed, made small, with sample data: the winner of a race with a driver's photo and a car's image as neutral pictures, and the logo a certificate would show (see [Designs](../race-control/records-statistics-certificates.md#designs)). Pick the design to show under **Design**; at first it is the chosen one. Designs with a problem cannot be shown.
 
+**Designs to copy** below the list shows the designs that come with SlotPilot and are made of fields (Classic and Minimal), each as it is printed with the same sample data, marked **Chosen** when certificates are printed with it, with **Copy as own design** (see below).
+
 ## Making a design
 
-**New design** opens the editor on a starter layout: an upright page with the logo, the title "Certificate", the event, the place, the name, the drivers, the car, the values, the location and date, and the signature, each where it fits. The five designs that come with SlotPilot are part of the program and cannot be copied; a design of your own can (the copy button in its row, named "… (copy)"), and changed (the edit button).
+**New design** opens the editor on a starter layout: an upright page with the logo, the title "Certificate", the event, the place, the name, the drivers, the car, the values, the location and date, and the signature, each where it fits. A design of your own can be copied too (the copy button in its row, named "… (copy)") and changed (the edit button), and so can a design that comes with SlotPilot (below).
 
 ![The certificate design editor: on the left the page across with its frame, title, photos, place, name, values, logo, sponsor and signature, the name field selected with its handles; below it the sample data; on the right the name, the tabs Fields, Page and Fonts, the list of fields and the form of the name field.](../images/operations/certificate-editor.png)
 
 On the left is the page as it will be printed, with sample data; on the right the form: the design's **Name** and three tabs, **Fields**, **Page** and **Fonts**. Nothing is kept until you click **Save**; leaving with changes not saved asks first.
+
+### Copying a design that comes with SlotPilot
+
+**Copy as own design** under **Designs to copy** makes a design of your own that looks exactly like the one that comes with SlotPilot, with its fields and its images (Classic's frame, rule, laurel and seal), named after it in the language of the page, e.g. "Classic (copy)" (its id is then `classic-copy/certificate`). The editor opens on it at once: change it there, and choose it when you print certificates. The design that comes with SlotPilot stays as it is. Motorsport, Retro and Kids cannot be copied yet.
 
 ### Fields on the page
 

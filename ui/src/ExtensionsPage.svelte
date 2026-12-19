@@ -274,6 +274,8 @@
             designs={certificateDesigns}
             chosen={chosenCertificateDesign}
             loading={!lists.loaded && lists.error === null}
+            {change}
+            notify={(text) => (lists.notice = text)}
             {onopen}
           />
         {:else if tab === 'layouts'}

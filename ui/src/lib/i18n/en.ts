@@ -651,6 +651,11 @@ const en: Record<keyof typeof de, Message> = {
   'certificate_designs.new': 'New design',
   'certificate_designs.edit': 'Edit',
   'certificate_designs.copy': 'Copy',
+  'certificate_designs.made': 'Design “{name}” made.',
+  'certificate_designs.builtin': 'Designs to copy',
+  'certificate_designs.builtin_hint':
+    'Certificate designs that come with SlotPilot, as printed with sample data. A copy is a design of your own that looks the same and that you can change.',
+  'certificate_designs.builtin_copy': 'Copy as own design',
   'certificate_designs.editor.new_title': 'New certificate design',
   'certificate_designs.editor.edit_title': 'Edit certificate design “{name}”',
   'certificate_designs.editor.copy_title': 'Copy of “{name}”',

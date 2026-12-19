@@ -707,6 +707,56 @@ mod tests {
         );
     }
 
+    /// What an image draws: its elements in order, each with its
+    /// attributes, and its texts that are not blank.
+    fn drawn(svg: &str) -> Vec<String> {
+        let document = Document::parse(svg).unwrap();
+        document
+            .descendants()
+            .filter_map(|node| {
+                if node.is_element() {
+                    let mut attributes: Vec<_> = node
+                        .attributes()
+                        .map(|attribute| format!("{}={}", attribute.name(), attribute.value()))
+                        .collect();
+                    attributes.sort();
+                    Some(format!(
+                        "<{} {}>",
+                        node.tag_name().name(),
+                        attributes.join(" ")
+                    ))
+                } else {
+                    node.text()
+                        .filter(|text| node.is_text() && !text.trim().is_empty())
+                        .map(str::to_owned)
+                }
+            })
+            .collect()
+    }
+
+    /// The images of the certificate designs built in, which the UI copies
+    /// into a design of one's own by putting them, lose nothing when made
+    /// safe, so the copy looks as the design built in.
+    #[test]
+    fn the_images_of_the_certificate_designs_built_in_are_kept_whole() {
+        let folder =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ui/public/certificates");
+        let mut images = 0;
+        for design in std::fs::read_dir(&folder).unwrap() {
+            for file in std::fs::read_dir(design.unwrap().path()).unwrap() {
+                let path = file.unwrap().path();
+                if path.extension().is_none_or(|extension| extension != "svg") {
+                    continue;
+                }
+                let original = std::fs::read_to_string(&path).unwrap();
+                let cleaned = clean(&original);
+                assert_eq!(drawn(&cleaned), drawn(&original), "{}", path.display());
+                images += 1;
+            }
+        }
+        assert!(images > 0, "no images in {}", folder.display());
+    }
+
     #[test]
     fn svg_is_told_apart_from_other_files() {
         assert!(looks_like_svg(

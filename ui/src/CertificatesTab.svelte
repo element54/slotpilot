@@ -7,7 +7,10 @@
   // address; export and delete are on the Installed tab); beside the list a
   // small preview of one design without a problem, drawn as printed
   // (certificates/OwnDesign.svelte) with sample data and the logo a
-  // certificate would show. The logic is in lib/extensions.ts.
+  // certificate would show. Below them the designs built in that are field
+  // designs, each drawn the same way, to copy as a design of one's own
+  // (lib/certificateDesign/builtinCopy.ts), which then opens in the
+  // editor. The logic is in lib/extensions.ts.
   import DataTable from './DataTable.svelte';
   import IconButton from './IconButton.svelte';
   import OwnDesign from './certificates/OwnDesign.svelte';
@@ -17,6 +20,8 @@
     CertificateDesignSummary,
     PrintSettings,
   } from './lib/api';
+  import { builtinFieldDesign, type BuiltinFieldDesignName } from './lib/certificateDesign/builtin';
+  import { copyableBuiltins, copyBuiltinDesign } from './lib/certificateDesign/builtinCopy';
   import { designLogo } from './lib/certificateDesign/render';
   import { pageSize } from './lib/certificateDesign/validate';
   import { certificateDesignName, previewDesign, problemText } from './lib/extensions';
@@ -29,6 +34,7 @@
   import type { Column } from './lib/table';
   import Award from '@lucide/svelte/icons/award';
   import Copy from '@lucide/svelte/icons/copy';
+  import CopyPlus from '@lucide/svelte/icons/copy-plus';
   import Pencil from '@lucide/svelte/icons/pencil';
 
   interface Props {
@@ -42,11 +48,34 @@
     chosen: string | null;
     /** The lists are still being loaded. */
     loading: boolean;
+    /** Runs a change, then loads the page's lists again; true if it worked. */
+    change: (work: () => Promise<unknown>) => Promise<boolean>;
+    /** Says what a change did, above the page. */
+    notify: (text: string) => void;
     /** Opens the editor: a new design, or one to edit or copy. */
     onopen: (editor: Editor) => void;
   }
 
-  let { api, t, language, designs, chosen, loading, onopen }: Props = $props();
+  let { api, t, language, designs, chosen, loading, change, notify, onopen }: Props = $props();
+
+  /** The designs built in to copy, as drawn. */
+  const builtins = copyableBuiltins().map((name) => ({ name, detail: builtinFieldDesign(name) }));
+  /** A design built in being copied: no second copy meanwhile. */
+  let copying = $state(false);
+
+  /** Copies the design built in `name` as a design of one's own, then
+   * opens it in the editor. */
+  async function copyBuiltin(name: BuiltinFieldDesignName) {
+    copying = true;
+    const made: { detail?: CertificateDesignDetail } = {};
+    const done = await change(async () => {
+      made.detail = await copyBuiltinDesign(api, name, t);
+    });
+    copying = false;
+    if (!done || made.detail === undefined) return;
+    notify(t('certificate_designs.made', { name: made.detail.name }));
+    onopen({ kind: 'edit', id: made.detail.id });
+  }
 
   // The preview: the design picked, else the one chosen, else the first.
   let picked = $state<string | null>(null);
@@ -93,12 +122,25 @@
       : [],
   );
 
+  /** The logo the designs built in would print: they have none of their
+   * own. */
+  const builtinLogo = new FirstLogo(() =>
+    certificateLogos(
+      null,
+      printSettings,
+      printSettings?.track_logo ?? null,
+      appearance.logo('display', 'light'),
+    ),
+  );
+
   /** The winner of a race, as the editor's sample data has it. */
   const sample = $derived(
     sampleCertificate({ kind: 'race', team: false, longName: false }, language, t),
   );
   /** The preview is the page at a quarter of its size. */
   const PREVIEW_SCALE = 1 / 4;
+  /** A design built in is shown at a fifth of its size. */
+  const BUILTIN_SCALE = 1 / 5;
 
   const pageText = (design: CertificateDesignSummary) =>
     design.page === undefined ? '' : t(`certificate_designs.page.${design.page}`);
@@ -140,6 +182,36 @@
   <!-- The bundled fonts certificates may use, as in the print view. -->
   <link rel="stylesheet" href="/fonts/certificates.css" />
 </svelte:head>
+
+{#snippet sheet(
+  design: CertificateDesignDetail,
+  label: string,
+  scale: number,
+  shownLogo: string | null,
+)}
+  {@const size = pageSize(design.design.page)}
+  <div
+    class="sheet"
+    style:width="{size.width * scale}mm"
+    style:height="{size.height * scale}mm"
+    role="img"
+    aria-label={label}
+  >
+    <div class="scaled" style:transform="scale({scale})">
+      <OwnDesign
+        {design}
+        certificate={sample.certificate}
+        texts={sample.texts}
+        subtitle={sample.subtitle}
+        photo={sample.photo}
+        carImage={sample.carImage}
+        logo={shownLogo}
+        {language}
+        {t}
+      />
+    </div>
+  </div>
+{/snippet}
 
 <div class="certificate-designs">
   <DataTable
@@ -209,29 +281,8 @@
       {:else if detail === null}
         <p class="warning">{t('certificate_designs.preview_failed')}</p>
       {:else}
-        {@const size = pageSize(detail.design.page)}
         <figure class="thumbnail">
-          <div
-            class="sheet"
-            style:width="{size.width * PREVIEW_SCALE}mm"
-            style:height="{size.height * PREVIEW_SCALE}mm"
-            role="img"
-            aria-label={detail.name}
-          >
-            <div class="scaled" style:transform="scale({PREVIEW_SCALE})">
-              <OwnDesign
-                design={detail}
-                certificate={sample.certificate}
-                texts={sample.texts}
-                subtitle={sample.subtitle}
-                photo={sample.photo}
-                carImage={sample.carImage}
-                logo={logo.shown}
-                {language}
-                {t}
-              />
-            </div>
-          </div>
+          {@render sheet(detail, detail.name, PREVIEW_SCALE, logo.shown)}
           <figcaption>
             <strong>{detail.name}</strong>
             <span class="muted">{t(`certificate_designs.page.${detail.design.page}`)}</span>
@@ -241,6 +292,28 @@
     {/if}
   </section>
 </div>
+
+{#if builtins.length > 0}
+  <section class="builtin-designs" aria-labelledby="builtin-designs-title">
+    <h3 class="subhead" id="builtin-designs-title">{t('certificate_designs.builtin')}</h3>
+    <p class="hint">{t('certificate_designs.builtin_hint')}</p>
+    <ul class="builtin-list">
+      {#each builtins as builtin (builtin.name)}
+        {@const title = t(`certificates.design.${builtin.name}`)}
+        <li class="panel builtin">
+          {@render sheet(builtin.detail, title, BUILTIN_SCALE, builtinLogo.shown)}
+          <strong>{title}</strong>
+          {#if builtin.name === chosen}
+            <span class="state-badge">{t('certificate_designs.chosen_badge')}</span>
+          {/if}
+          <button disabled={copying} onclick={() => void copyBuiltin(builtin.name)}>
+            <CopyPlus />{t('certificate_designs.builtin_copy')}
+          </button>
+        </li>
+      {/each}
+    </ul>
+  </section>
+{/if}
 
 <style>
   .certificate-intro {
@@ -293,6 +366,35 @@
     width: max-content;
     transform-origin: top left;
     pointer-events: none;
+  }
+
+  .builtin-designs {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .builtin-designs .subhead,
+  .builtin-designs .hint {
+    margin: 0;
+  }
+
+  .builtin-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .builtin {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    width: max-content;
+    margin-inline: 0;
   }
 
   .thumbnail figcaption {
