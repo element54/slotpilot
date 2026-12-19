@@ -630,7 +630,8 @@ export function newStartLight(): StartLightForm {
   return startLightForm();
 }
 
-/** A light's form from the file; one without a type is Formula 1 lights. */
+/** A light's form from the file; one without a type is five-light start
+ * lights. */
 function startLightForm(file?: StartLightFile): StartLightForm {
   const red = file?.red ?? [];
   const ambers = file?.ambers ?? [];
@@ -905,7 +906,7 @@ function deviceFile(device: DeviceForm): DeviceFile {
 
 /** A start light's file: only the lamps its type has, the reds and
  * ambers in order with empty ones left out, the type only if it is not
- * Formula 1 lights, and whether yellow blinks only when it does not. */
+ * five-light start lights, and whether yellow blinks only when it does not. */
 function startLightFile(form: StartLightForm): StartLightFile {
   const wired = (slot: LampSlot) =>
     hasSlot(form.type, slot) ? lampFile(lampOf(form, slot)) : undefined;
@@ -2215,7 +2216,7 @@ function startLightsProblems(form: RaceForm): Problem[] {
 }
 
 /** An occasion of the file: missing or `true` (as files said before
- * there were start modes) is F1, `false` none. */
+ * there were start modes) is the five-light start, `false` none. */
 export function startModeChoice(occasion: boolean | StartMode | undefined): StartModeChoice {
   if (occasion === undefined || occasion === true) return 'f1';
   return occasion === false ? 'none' : occasion;

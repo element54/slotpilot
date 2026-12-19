@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The dials of the sport dials: per lane a large dial whose needle shows
+  // The dials of the sports gauges: per lane a large dial whose needle shows
   // the last lap time (the personal best marked, good and slow laps as
   // coloured bands), a fuel gauge and the lap count on flip digits, in a
   // grid that takes the room left in its field. Sizes follow the
@@ -7,7 +7,7 @@
   // 16 lanes fit: beside the dial in a wide card, in the corners below it
   // in one about as high as wide, in a row below it in a tall one. All
   // dials share one scale, so that their needles compare. The block
-  // `sport-dials`, the second part of the sport dials; their head is
+  // `sport-dials`, the second part of the sports gauges; their head is
   // `sport-header` (SportHeader.svelte).
   import { formatLapTime } from '../../lib/format';
   import { laneName } from '../../lib/lanes';

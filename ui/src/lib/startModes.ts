@@ -35,7 +35,7 @@ const ALL_TYPES: readonly LightType[] = ['f1', 'traffic_light', 'drag_tree'];
 const GREEN_ONLY: Needs = { types: ALL_TYPES, needs: [['green']], lights: ['green'] };
 
 /** Per start mode:
- * - Formula 1: any red, as a light with fewer reds counts down on those
+ * - Five-light start: any red, as a light with fewer reds counts down on those
  *   it has and starts with lights out; green alone shows only the start.
  * - Traffic light: its red, yellow and green.
  * - Drag Sportsman: all three ambers, one after the other, and green.
@@ -153,8 +153,8 @@ export function nextStartOccasion(snapshot: {
 }
 
 /** The start mode of the next start of `occasion`: the race profile's for
- * it (a profile without start lights has none), Formula 1 for a mini race
- * with start lights; `null` while the race profile is not read yet. */
+ * it (a profile without start lights has none), the five-light start for a
+ * mini race with start lights; `null` while the race profile is not read yet. */
 export function nextStartMode(
   occasion: 'race' | 'qualifying' | 'mini',
   race: RaceFile | null,

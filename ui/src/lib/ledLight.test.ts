@@ -248,7 +248,7 @@ describe('the file', () => {
     expect(ledLightForm(file)).toEqual({ ...matrix, leds: 50 });
   });
 
-  it('reads a light without a type as F1 and writes it so', () => {
+  it('reads a light without a type as five-light start lights and writes it so', () => {
     const file = ledLightFile(newLedLight());
     expect(file).not.toHaveProperty('type');
     expect(file).not.toHaveProperty('ambers');

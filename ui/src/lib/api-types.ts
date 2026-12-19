@@ -2195,14 +2195,14 @@ export interface paths {
     };
     /**
      * The sample race to preview race views with
-     * @description A short race built into the service: four lanes with fuel, F1 start
-     *     lights, a pause, a time penalty and a refuelling stop, with invented
-     *     drivers and cars. A display plays it for itself over the WebSocket
-     *     opened with `?replay=0`, `at_ms` set to a scene's and `paused=true` to
-     *     show that moment. It is replayed like an imported result: the lane
-     *     colours are the replay's own, without a track logo, photos or
-     *     melodies. It is no saved result: `GET /api/results/0/replay` and the
-     *     command `replay_start` answer `unknown_result`.
+     * @description A short race built into the service: four lanes with fuel, five-light
+     *     start lights, a pause, a time penalty and a refuelling stop, with invented
+     *     drivers and cars. A display plays it for itself over the WebSocket opened
+     *     with `?replay=0`, `at_ms` set to a scene's and `paused=true` to show that
+     *     moment. It is replayed like an imported result: the lane colours are the
+     *     replay's own, without a track logo, photos or melodies. It is no saved
+     *     result: `GET /api/results/0/replay` and the command `replay_start` answer
+     *     `unknown_result`.
      *
      *     Role: none.
      */
@@ -8808,7 +8808,7 @@ export interface components {
        */
       fuel_per_lap?: number | null;
       length: components['schemas']['MiniLength'];
-      /** @description F1 start lights before the start and before resuming. */
+      /** @description Five-light start lights before the start and before resuming. */
       start_lights?: boolean;
     };
     Mode:
@@ -9970,7 +9970,7 @@ export interface components {
       scale?: number;
       /** @description Optional: whether race control is told of a lane whose start/finish sensor seems to bounce (more passes rejected as too soon than the track profile's sensor_bounce allows), on its page and in the event log, in races, mini races, qualifying and practice. Missing: true. */
       sensor_bounce_notice?: boolean;
-      /** @description Optional: start lights, shown in the race views and on lamps at the track. Each occasion has its start mode (see start_mode); F1: five red lights come on one per second; after a random 0.2 to 3 seconds they go out, which is the start, and a green light shows for 3 seconds. While a race or qualifying is paused (also by chaos) a yellow light shows. Missing or null: no start lights, every start is at once. A section that is there switches them on for each occasion as F1 lights unless it says false or names another start mode. */
+      /** @description Optional: start lights, shown in the race views and on lamps at the track. Each occasion has its start mode (see start_mode); f1: five red lights come on one per second; after a random 0.2 to 3 seconds they go out, which is the start, and a green light shows for 3 seconds. While a race or qualifying is paused (also by chaos) a yellow light shows. Missing or null: no start lights, every start is at once. A section that is there switches them on for each occasion as five-light start lights unless it says false or names another start mode. */
       start_lights?: null | {
         /**
          * @description A car passing start/finish while the lights are red. abort: the countdown stops and race control starts again. report: it is announced and the start goes ahead. Default: abort.
@@ -12914,7 +12914,7 @@ export interface components {
       green?: components['schemas']['TrackProfileLedLamp'];
       /** @constant */
       kind: 'leds';
-      /** @description The LEDs of each red light in the order they come on: an F1 light's up to five, one per second during the countdown, all going out at the start; a traffic light or a drag tree has one. An empty list is a red light without LEDs. Missing: none. */
+      /** @description The LEDs of each red light in the order they come on: a five-light start light's up to five, one per second during the countdown, all going out at the start; a traffic light or a drag tree has one. An empty list is a red light without LEDs. Missing: none. */
       red?: components['schemas']['TrackProfileLedLamp'][];
       /** @description How the LEDs are laid out and wired: a strip, or a matrix of rows wired one after the other from the start corner (seen from the front), every other row the other way with zigzag. */
       shape: components['schemas']['TrackProfileLedShape'];
@@ -12935,7 +12935,7 @@ export interface components {
       green?: components['schemas']['TrackProfileLampOutput'];
       /** @constant */
       kind: 'outputs';
-      /** @description The red lights in the order they come on: an F1 light's up to five, one per second during the countdown, all going out at the start (with fewer than five, the last stays on until the start); a traffic light or a drag tree has one. Missing: none. */
+      /** @description The red lights in the order they come on: a five-light start light's up to five, one per second during the countdown, all going out at the start (with fewer than five, the last stays on until the start); a traffic light or a drag tree has one. Missing: none. */
       red?: components['schemas']['TrackProfileLampOutput'][];
       type?: components['schemas']['TrackProfileStartLightType'];
       /** @description On during a pause or chaos. A drag tree has none. */

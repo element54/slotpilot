@@ -182,7 +182,7 @@ The server's `replay.rs` builds, purely from a saved result:
 - **Weather.** The result's `rain` phases on the race clock and its `rain_warning` events (`rain_coming`/`rain_ending` cues) give the snapshot's `weather` (`PartWeather`), dry before the start and between runs.
 - **Start lights.**
   - `split` takes `countdown`, `lights_out`, `countdown_aborted` and events before the start from the event log and hangs them on the start or resume they lead to.
-  - `Countdown`: red one per second from its begin, out, green for 3 s; yellow while paused. A saved result keeps no start mode, so every countdown replays as F1 lights (`mode` `f1`, `step` as `red`, no `false_starts`).
+  - `Countdown`: red one per second from its begin, out, green for 3 s; yellow while paused. A saved result keeps no start mode, so every countdown replays as five-light start lights (`mode` `f1`, `step` as `red`, no `false_starts`).
   - A stood clock without a `countdown` event counts down the standard 5 s (`STANDARD_COUNTDOWN_MS`).
   - Each segment begins its countdown and a second (`LEAD_MS`, at most `MAX_LEAD_MS`) before its start, the views showing setup until then.
 - **Fuel and tires** (`RowGauges`).
@@ -231,7 +231,7 @@ Race control's commands `replay_start` (`result`), `replay_control` (`speed`, `p
 
 Result 0, which no saved result has (SQLite gives ids from 1), is a sample race built into the service (`sample.rs`), for previews of the race views without a race of one's own.
 
-- **The file.** `crates/slotpilot-server/assets/sample-result.json` is a `slotpilot.result` v1 file embedded with `include_str!`: a race of 8 laps on four lanes with fuel, F1 start lights, a pause, a time penalty on lane 1 and a refuelling stop on lane 3, with invented drivers and cars. It was driven on the simulator ([testing.md](testing.md#the-sample-race) says how to make it anew). Reading it migrates it like any result file.
+- **The file.** `crates/slotpilot-server/assets/sample-result.json` is a `slotpilot.result` v1 file embedded with `include_str!`: a race of 8 laps on four lanes with fuel, five-light start lights, a pause, a time penalty on lane 1 and a refuelling stop on lane 3, with invented drivers and cars. It was driven on the simulator ([testing.md](testing.md#the-sample-race) says how to make it anew). Reading it migrates it like any result file.
 - **Its replay.** It is replayed like an imported result: `Known::default()`, so no drivers, cars or teams from the database, no `run_results`, the lane colours of `LANE_COLORS` and no track logo. It is built once (`sample::replay()`, an `Arc<Replay>`); `ReplayDto.result` is 0, `pursuit_preview` empty as in every replay.
 - **Only a display's own replay.** `App::own_replay(id)` gives the sample for 0 and `replay_of` for anything else; only `/ws?replay=<id>` (`live.rs`) uses it. `replay_start` with `result: 0` and `GET /api/results/0/replay` go through `replay_of` and answer `unknown_result`; the result lists never have it.
 - **Scenes** (`sample::scenes()`, `SceneKind`), worked out once from the replay of its events, searched every 100 ms (`SCAN_MS`):

@@ -1265,7 +1265,7 @@ export type MiniRace = {
    */
   fuel_per_lap?: number | null;
   length: MiniLength;
-  /** @description F1 start lights before the start and before resuming. */
+  /** @description Five-light start lights before the start and before resuming. */
   start_lights?: boolean;
 };
 

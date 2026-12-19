@@ -1,12 +1,12 @@
 <script lang="ts">
-  // The start lights of the start mode: Formula 1 lights (five pods whose
-  // reds come on one by one and go out for the start), a traffic light, a
-  // drag tree, one lamp for a start by race control and a Le Mans start
-  // ("Ready" while the drivers get ready). All show green for a moment
-  // after the start and flash yellow during a pause. What is lit comes
-  // from `lampsShown`; the page shows the panel only when it is not null.
-  // The block `start-lights` shows it in its field (`fill`, sized to the
-  // nearest container), also while dark if set so (`dark`).
+  // The start lights of the start mode: five-light start lights (five pods
+  // whose reds come on one by one and go out for the start), a traffic light,
+  // a drag tree, one lamp for a start by race control and a Le Mans start
+  // ("Ready" while the drivers get ready). All show green for a moment after
+  // the start and flash yellow during a pause. What is lit comes from
+  // `lampsShown`; the page shows the panel only when it is not null. The
+  // block `start-lights` shows it in its field (`fill`, sized to the nearest
+  // container), also while dark if set so (`dark`).
   import type { MessageKey, Params } from './lib/i18n';
   import type { StartLights } from './lib/protocol';
   import { darkLamps, lampsShown, lightsLabel } from './lib/startLights';

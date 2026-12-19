@@ -25,7 +25,7 @@ A connector opens the device and returns a `Connection`:
   per lane), `set_drive` (whether cars may drive, wait for the start
   lights or must stop, for controllers that stop all cars at once, e.g. a
   digital system), `set_lights` (start lights: the lamps lit on each type of
-  start light, F1 light, traffic light and drag tree;
+  start light: five-light start lights, a traffic light and a drag tree;
   a controller with start lights of its own instead begins them on
   `Drive::Countdown` and reports `StartLights`, `LightsOut` and `FalseStart`),
   `info` (firmware, inputs and outputs, and the `Features` the wiring

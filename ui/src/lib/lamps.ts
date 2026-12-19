@@ -4,14 +4,14 @@
 import type { components } from './api-types';
 import type { MessageKey, Params } from './i18n';
 
-/** What kind of start light it is: Formula 1 lights, a traffic light or a
- * drag tree. */
+/** What kind of start light it is: five-light start lights, a traffic light
+ * or a drag tree. */
 export type LightType = components['schemas']['TrackProfileStartLightType'];
 
 /** The types in the order the editor offers them. */
 export const LIGHT_TYPES: readonly LightType[] = ['f1', 'traffic_light', 'drag_tree'];
 
-/** The most red lights start lights have (Formula 1 lights). */
+/** The most red lights start lights have (five-light start lights). */
 export const RED_LIGHTS = 5;
 
 /** The most amber lights a drag tree has. */
@@ -25,23 +25,23 @@ export type LampSlot =
   | { color: 'green' }
   | { color: 'yellow' };
 
-/** A lamp of Formula 1 lights, which have no ambers. */
-export type F1Slot = Exclude<LampSlot, { color: 'amber' }>;
+/** A lamp of five-light start lights, which have no ambers. */
+export type FiveLightSlot = Exclude<LampSlot, { color: 'amber' }>;
 
 const red = (index: number) => ({ color: 'red' as const, index });
 const amber = (index: number) => ({ color: 'amber' as const, index });
 
-const F1_SLOTS: readonly F1Slot[] = [
+const FIVE_LIGHT_SLOTS: readonly FiveLightSlot[] = [
   ...Array.from({ length: RED_LIGHTS }, (_, index) => red(index)),
   { color: 'green' },
   { color: 'yellow' },
 ];
 
 /** The lamps of a light of each type, in the order the pages list them:
- * Formula 1 lights reds 1 to 5, green, yellow; a traffic light red,
+ * five-light start lights reds 1 to 5, green, yellow; a traffic light red,
  * yellow, green; a drag tree ambers 1 to 3, green, red. */
 const SLOTS: Record<LightType, readonly LampSlot[]> = {
-  f1: F1_SLOTS,
+  f1: FIVE_LIGHT_SLOTS,
   traffic_light: [red(0), { color: 'yellow' }, { color: 'green' }],
   drag_tree: [
     ...Array.from({ length: AMBER_LIGHTS }, (_, index) => amber(index)),
@@ -50,8 +50,8 @@ const SLOTS: Record<LightType, readonly LampSlot[]> = {
   ],
 };
 
-/** The lamps of Formula 1 lights in the order the pages list them. */
-export const LAMP_SLOTS: readonly F1Slot[] = F1_SLOTS;
+/** The lamps of five-light start lights in the order the pages list them. */
+export const LAMP_SLOTS: readonly FiveLightSlot[] = FIVE_LIGHT_SLOTS;
 
 /** The lamps a light of `type` has, in the order the pages list them. */
 export function lampSlots(type: LightType): readonly LampSlot[] {
@@ -85,7 +85,7 @@ export function lampOf<T>(
 }
 
 /** How the pages name the lamp `slot` of a light of `type`, as a text of
- * the catalogue: "Red 2" of Formula 1 lights, just "Red" of a light with
+ * the catalogue: "Red 2" of five-light start lights, just "Red" of a light with
  * one, "Amber 3", "Green", "Yellow". */
 export function lampText(slot: LampSlot, type: LightType): { key: MessageKey; params: Params } {
   switch (slot.color) {

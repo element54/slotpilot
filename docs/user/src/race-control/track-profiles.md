@@ -164,19 +164,19 @@ On screen, the start lights work without any setup. The **Start lights** tab add
 1. Choose the **Device of the new start light**, where several devices can carry lamps.
 2. Click **Add start light**.
 3. Choose its **Type**:
-   - **Formula 1 lights**: **Red 1** to **Red 5**, **Green** and **Yellow**. With fewer than five reds, the last stays on until the start.
+   - **Five-light start lights**: **Red 1** to **Red 5**, **Green** and **Yellow**. With fewer than five reds, the last stays on until the start.
    - **Traffic light**: **Red**, **Yellow** and **Green**.
    - **Drag tree**: **Amber 1** to **Amber 3** (from the top), **Green** and **Red**. During a pause all three ambers light up.
 4. Give its lamps an output each and choose **on when** **Low** or **High**. Leave a lamp empty if you don't have it.
 5. Tick **Yellow flashes (otherwise steady)** if the yellow lamp should flash during a pause; for a drag tree it is **The ambers flash (otherwise steady)**.
 
-Changing the type keeps the lamps the new type has too, e.g. red 1, green and yellow from Formula 1 lights to a traffic light, and empties the others.
+Changing the type keeps the lamps the new type has too, e.g. red 1, green and yellow from five-light start lights to a traffic light, and empties the others.
 
 When the start lights are used is set in the race profile. Each light shows the start modes of its type and stays dark in the others. The green of a start by race control or a Le Mans start, and every pause, show on all of them as far as their lamps are wired. Below each start mode, the race profile names which lights show it, in part or not at all (see [Lamps at the track](start-lights.md#lamps-at-the-track)).
 
 To check the wiring, **Test track profile** lists every lamp with its output and whether it is on, a drag tree's ambers too; an LED start light has a button for each lamp of its type (see [Test track profile](../operations/hardware.md#test-track-profile)).
 
-> **Note:** In the [profile file](#what-a-track-profile-is), the type is `"type"`: `"traffic_light"` or `"drag_tree"`, with a drag tree's ambers in `"ambers"`. Without a type a start light is Formula 1 lights, as all of them were before there were types.
+> **Note:** In the [profile file](#what-a-track-profile-is), the type is `"type"`: `"traffic_light"` or `"drag_tree"`, with a drag tree's ambers in `"ambers"`. Without a type a start light is a five-light start light, as all of them were before there were types.
 
 > **Note:** An LED start light is added on the **Devices** tab as a device of its own; its LEDs are given to the lamps on this tab. See [Adalight start lights](../operations/hardware/adalight.md#lamps).
 

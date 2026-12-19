@@ -314,7 +314,7 @@ describe('the parts of the cockpit in columns', () => {
   });
 });
 
-describe('the parts of the sport dials', () => {
+describe('the parts of the sports gauges', () => {
   it('gives them the props they read as its children, the track logo to the head', () => {
     const { svelte, mounted } = fakeSvelte();
     const shown = frame();

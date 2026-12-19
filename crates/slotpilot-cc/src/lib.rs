@@ -182,18 +182,18 @@
 //!
 //! # Start lights
 //!
-//! [`Controller::set_lights`] gets the [`Lights`] to show: the [`Lamps`]
-//! lit on each [`LightType`] of start light (an F1 light, a traffic
-//! light, a drag tree), e.g. how many of an F1 light's five reds are on
-//! during the countdown, green for a few seconds after the start, yellow
-//! during a pause. The service does the timing and decides what each
+//! [`Controller::set_lights`] gets the [`Lights`] to show: the [`Lamps`] lit
+//! on each [`LightType`] of start light (a five-light start light, a traffic
+//! light, a drag tree), e.g. how many of a five-light start light's five reds
+//! are on during the countdown, green for a few seconds after the start,
+//! yellow during a pause. The service does the timing and decides what each
 //! type shows, including a flashing yellow, and calls it whenever a light
-//! changes (up to a hundred times a second while lights change, so the
-//! start shows within milliseconds) and once for each new connection. A
-//! connector switches the outputs its wiring gives the lamps, each start
-//! light the lamps of its type (a device may carry several start lights,
-//! those of one type all showing the same); one without start lights
-//! ignores it, which is the default.
+//! changes (up to a hundred times a second while lights change, so the start
+//! shows within milliseconds) and once for each new connection. A connector
+//! switches the outputs its wiring gives the lamps, each start light the
+//! lamps of its type (a device may carry several start lights, those of one
+//! type all showing the same); one without start lights ignores it, which is
+//! the default.
 //!
 //! A controller may instead run start lights of its own, timed by
 //! itself, and hold the cars until they go out (e.g. a digital system):
@@ -531,9 +531,9 @@ pub struct Lights {
 }
 
 impl Lights {
-    /// F1 lights with the first `red` of their reds on (0 to 5), `green`
-    /// and `yellow` as given; the other types dark. The yellow is lit or
-    /// not right now: the service makes it flash by switching it.
+    /// Five-light start lights with the first `red` of their reds on (0 to
+    /// 5), `green` and `yellow` as given; the other types dark. The yellow is
+    /// lit or not right now: the service makes it flash by switching it.
     pub fn f1(red: u8, green: bool, yellow: bool) -> Self {
         Lights {
             f1: Lamps {

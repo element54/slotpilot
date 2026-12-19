@@ -245,7 +245,7 @@ describe('the built-in views', () => {
     expect(t('view.design.tv')).toBe(translate('de', 'view.design.tv'));
   });
 
-  it('draws the TV big screen, the tower, the cockpit, its columns, the sport dials, the chronograph and the vintage board as their layouts from the directory, with the interface they are given', () => {
+  it('draws the TV big screen, the tower, the cockpit, its columns, the sports gauges, the chronograph and the vintage board as their layouts from the directory, with the interface they are given', () => {
     for (const name of [
       'tv',
       'tower',

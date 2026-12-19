@@ -1059,7 +1059,7 @@ describe('start lights on devices', () => {
     ]);
   });
 
-  it('are F1 lights without a type, and so written back', () => {
+  it('are five-light start lights without a type, and so written back', () => {
     const form = trackFormFrom(lit);
     expect(form.devices[0].startLights[0].type).toBe('f1');
     expect(trackFileFrom(form).devices[0].start_lights?.[0]).not.toHaveProperty('type');
@@ -1885,7 +1885,7 @@ describe('start lights', () => {
     }
   });
 
-  it('read on and off as written before start modes as F1 and none', () => {
+  it('read on and off as written before start modes as the five-light start and none', () => {
     const form = raceFormFrom({
       ...raceFile,
       start_lights: { race: true, qualifying: false, resume: true },

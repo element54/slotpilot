@@ -129,7 +129,7 @@ pub struct PointsScheme {
 pub const BUILTIN_SCHEMES: [&str; 3] = ["f1", "linear", "club"];
 
 impl PointsScheme {
-    /// As in Formula 1: 25-18-15-12-10-8-6-4-2-1.
+    /// Grand prix points: 25-18-15-12-10-8-6-4-2-1.
     pub fn f1() -> Self {
         PointsScheme {
             points: vec![25, 18, 15, 12, 10, 8, 6, 4, 2, 1],

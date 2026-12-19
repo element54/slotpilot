@@ -597,7 +597,7 @@ A start light at the track shows only the start modes of its type and the green 
 
   | Start mode | Light type | Shown whole with | In part with any of |
   |---|---|---|---|
-  | **Formula 1** | **Formula 1 lights** | any red (fewer reds count down on those there and start with lights out) | the green |
+  | **Five-light start** | **Five-light start lights** | any red (fewer reds count down on those there and start with lights out) | the green |
   | **Traffic light** | **Traffic light** | red, yellow and green | red, yellow, green |
   | **Drag tree Sportsman** | **Drag tree** | ambers 1 to 3 and green | an amber, green |
   | **Drag tree Pro** | **Drag tree** | any amber (all come on together) and green | an amber, green |
@@ -605,9 +605,9 @@ A start light at the track shows only the start modes of its type and the green 
 
   A drag tree's red shows only a false start, so it counts for neither. A light shown in part is named as such rather than as shown or dark: it shows something of the start, but not all.
 - `hardwareLights` numbers the lights over all devices as the track profile editor does, and `splitLights` parts them into those that show a mode, those that show it in part and those that stay dark.
-- **Race profile editor:** below each occasion's start mode a hint names the lights that show it, those that show it in part and those that stay dark (`modeHint`, "Shown by: start light 1 (Formula 1 lights, Due). Shown in part, as lamps are not wired: … Stays dark: …"); none for no start mode or a track without start lights.
+- **Race profile editor:** below each occasion's start mode a hint names the lights that show it, those that show it in part and those that stay dark (`modeHint`, "Shown by: start light 1 (Five-light start lights, Due). Shown in part, as lamps are not wired: … Stays dark: …"); none for no start mode or a track without start lights.
 - **Race page:** before a race or heat, a qualifying run or a mini race (in setup and between runs, not while the lights count down; `nextStartOccasion`) race control sees a notice of the lights that stay dark at that start and of those that show it only in part (`darkLightsNotice`).
-  - The start mode comes from the race profile, which `App.svelte` reads for it (`GET /api/races/{id}`, again on every page change, as it may just have been edited; `nextStartMode` reads the occasion as files of every version have it), or for a mini race from the status's `mini.start_lights` (F1).
+  - The start mode comes from the race profile, which `App.svelte` reads for it (`GET /api/races/{id}`, again on every page change, as it may just have been edited; `nextStartMode` reads the occasion as files of every version have it), or for a mini race from the status's `mini.start_lights` (`f1`).
   - Nothing shows while the profile is not read, nor in practice or before resuming.
 
 ## List pages

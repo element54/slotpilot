@@ -56,7 +56,7 @@ describe('which start lights show a start mode', () => {
     expect(howShown(light('traffic_light', []), 'race_control')).toBe('dark');
   });
 
-  it('shows Formula 1 with any red, as fewer reds are a light of its own', () => {
+  it('shows the five-light start with any red, as fewer reds are a light of its own', () => {
     expect(howShown(light('f1', ['red_1', 'red_2', 'red_3']), 'f1')).toBe('shown');
     expect(howShown(light('f1', ['red_2']), 'f1')).toBe('shown');
     // Only the start, by its green.
@@ -118,14 +118,14 @@ describe('which start lights show a start mode', () => {
 describe('the hint beside a start mode', () => {
   it('names the lights that show it and those that stay dark', () => {
     expect(modeHint('f1', [due, board], t)).toBe(
-      'Shown by: start light 1 (Formula 1 lights, Due). ' +
+      'Shown by: start light 1 (Five-light start lights, Due). ' +
         'Stays dark: start light 2 (Traffic light, Due), start light 3 (Drag tree, board).',
     );
     expect(modeHint('race_control', [due], t)).toBe(
-      'Shown by: start light 1 (Formula 1 lights, Due), start light 2 (Traffic light, Due).',
+      'Shown by: start light 1 (Five-light start lights, Due), start light 2 (Traffic light, Due).',
     );
     expect(modeHint('drag_sportsman', [due], t)).toBe(
-      'Stays dark: start light 1 (Formula 1 lights, Due), start light 2 (Traffic light, Due).',
+      'Stays dark: start light 1 (Five-light start lights, Due), start light 2 (Traffic light, Due).',
     );
   });
 
@@ -138,14 +138,14 @@ describe('the hint beside a start mode', () => {
     expect(modeHint('traffic_light', [due, partly], t)).toBe(
       'Shown by: start light 2 (Traffic light, Due). ' +
         'Shown in part, as lamps are not wired: start light 3 (Traffic light, Box). ' +
-        'Stays dark: start light 1 (Formula 1 lights, Due).',
+        'Stays dark: start light 1 (Five-light start lights, Due).',
     );
   });
 
   it('leaves a light without green dark for race control', () => {
     const noGreen = { id: 'box', name: 'Box', start_lights: [light('f1', ['red_1'])] };
     expect(modeHint('race_control', [noGreen], t)).toBe(
-      'Stays dark: start light 1 (Formula 1 lights, Box).',
+      'Stays dark: start light 1 (Five-light start lights, Box).',
     );
   });
 
@@ -209,7 +209,7 @@ describe('the start mode of the next start', () => {
     expect(nextStartMode('race', null, {})).toBeNull();
   });
 
-  it('is Formula 1 for a mini race with start lights', () => {
+  it('is the five-light start for a mini race with start lights', () => {
     expect(nextStartMode('mini', null, { start_lights: true })).toBe('f1');
     expect(nextStartMode('mini', null, { start_lights: false })).toBe('none');
     expect(nextStartMode('mini', null, {})).toBe('none');
@@ -220,7 +220,7 @@ describe('the notice of lights that stay dark at the next start', () => {
   it('names the start mode and the lights that cannot show it', () => {
     expect(darkLightsNotice('traffic_light', [due, board], t)).toBe(
       'At the next start (Traffic light) these start lights stay dark: ' +
-        'start light 1 (Formula 1 lights, Due), start light 3 (Drag tree, board).',
+        'start light 1 (Five-light start lights, Due), start light 3 (Drag tree, board).',
     );
   });
 
@@ -228,7 +228,7 @@ describe('the notice of lights that stay dark at the next start', () => {
     const noGreen = { id: 'box', name: 'Box', start_lights: [light('f1', ['red_1'])] };
     expect(darkLightsNotice('race_control', [due, noGreen], t)).toBe(
       'At the next start (Start by race control) these start lights stay dark: ' +
-        'start light 3 (Formula 1 lights, Box).',
+        'start light 3 (Five-light start lights, Box).',
     );
   });
 
@@ -244,7 +244,7 @@ describe('the notice of lights that stay dark at the next start', () => {
     );
     expect(darkLightsNotice('drag_sportsman', [due, partly], t)).toBe(
       'At the next start (Drag tree Sportsman) these start lights stay dark: ' +
-        'start light 1 (Formula 1 lights, Due), start light 2 (Traffic light, Due). ' +
+        'start light 1 (Five-light start lights, Due), start light 2 (Traffic light, Due). ' +
         'These show it only in part, as lamps are not wired: start light 3 (Drag tree, Box).',
     );
   });

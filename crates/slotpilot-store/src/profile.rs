@@ -253,10 +253,10 @@ impl OnFailure {
 }
 
 /// A start light, switched in step with the start lights on screen. Its
-/// [`LightType`] decides which lamps it may have (checked by the parser):
-/// an F1 light up to [`MAX_RED_LIGHTS`] reds and a yellow, a traffic light
-/// one red and a yellow, a drag tree one red and up to [`MAX_AMBERS`]
-/// ambers but no yellow; each may have a green.
+/// [`LightType`] decides which lamps it may have (checked by the parser): a
+/// five-light start light up to [`MAX_RED_LIGHTS`] reds and a yellow, a
+/// traffic light one red and a yellow, a drag tree one red and up to
+/// [`MAX_AMBERS`] ambers but no yellow; each may have a green.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StartLight {
     /// Lamps on the outputs of the device it belongs to, each optional
@@ -1224,7 +1224,7 @@ pub struct MiniRace {
     /// Percent of a full tank used per lap; missing or `null`: no fuel.
     #[serde(default)]
     pub fuel_per_lap: Option<f64>,
-    /// F1 start lights before the start and before resuming.
+    /// Five-light start lights before the start and before resuming.
     #[serde(default)]
     pub start_lights: bool,
 }
@@ -1971,8 +1971,8 @@ impl DeviceFile {
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 enum StartLightFile {
     Outputs {
-        /// Missing: an F1 light, so files from before the types are
-        /// written as they were.
+        /// Missing: a five-light start light, so files from before the types
+        /// are written as they were.
         #[serde(rename = "type", default, skip_serializing_if = "LightTypeFile::is_f1")]
         light_type: LightTypeFile,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1988,7 +1988,7 @@ enum StartLightFile {
         yellow_blinks: bool,
     },
     Leds {
-        /// Missing: an F1 light.
+        /// Missing: a five-light start light.
         #[serde(rename = "type", default, skip_serializing_if = "LightTypeFile::is_f1")]
         light_type: LightTypeFile,
         shape: LedShape,
@@ -3395,9 +3395,9 @@ fn penalties_file(
     })
 }
 
-/// Start lights; a section that is there switches them on for every
-/// occasion unless it says otherwise, as F1 lights unless it names another
-/// start mode.
+/// Start lights; a section that is there switches them on for every occasion
+/// unless it says otherwise, as five-light start lights unless it names
+/// another start mode.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct StartLightsFile {
@@ -3444,8 +3444,8 @@ fn start_lights(file: StartLightsFile) -> Result<StartLightSettings, ProfileErro
 }
 
 /// An occasion of [`StartLightsFile`]: `false` for no start lights, or a
-/// start mode. `true` is F1, as files said before there were start modes,
-/// and so is a missing one.
+/// start mode. `true` is the five-light start, as files said before there
+/// were start modes, and so is a missing one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(untagged)]
 enum OccasionFile {
@@ -5362,7 +5362,7 @@ mod tests {
             .iter()
             .map(|light| &light["type"])
             .collect();
-        // F1 is the default and not written.
+        // Five-light start lights are the default and not written.
         assert_eq!(
             types,
             [&Value::Null, &json!("traffic_light"), &json!("drag_tree")]
@@ -7105,7 +7105,7 @@ mod tests {
                 None
             )
         );
-        // Booleans as before: true is F1.
+        // Booleans as before: true is the five-light start.
         assert_eq!(
             occasions(json!({"race": false, "qualifying": "f1", "resume": true})),
             (None, Some(StartMode::F1), Some(StartMode::F1))
@@ -7502,7 +7502,7 @@ mod tests {
             profile.rules.fuel.as_ref().unwrap().consumption_per_lap,
             4.5
         );
-        // F1 lights before the start and before resuming.
+        // Five-light start lights before the start and before resuming.
         let lights = profile.start_lights.unwrap();
         assert_eq!(
             (lights.race, lights.qualifying, lights.resume),

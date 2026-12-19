@@ -1,15 +1,15 @@
 //! The sample race: a short race built into the service, for previews of
 //! the race views without a race of one's own.
 //!
-//! It is a `slotpilot.result` file (`assets/sample-result.json`), driven
-//! once on the simulator by the test `the_sample_race_is_driven_on_the_simulator`
-//! (`UPDATE_SAMPLE=1` writes it anew): four lanes with fuel, F1 start
-//! lights, a pause, a penalty and a refuelling stop, with invented names.
-//! A display plays it for itself as result 0 (`/ws?replay=0`), which no
-//! saved result has. It is replayed like an imported result: nothing is
-//! looked up in the database or the track profiles, so its lanes have the
-//! replay's own colours and no track logo. Its scenes, the moments worth
-//! showing, are worked out from its replay.
+//! It is a `slotpilot.result` file (`assets/sample-result.json`), driven once
+//! on the simulator by the test `the_sample_race_is_driven_on_the_simulator`
+//! (`UPDATE_SAMPLE=1` writes it anew): four lanes with fuel, five-light start
+//! lights, a pause, a penalty and a refuelling stop, with invented names. A
+//! display plays it for itself as result 0 (`/ws?replay=0`), which no saved
+//! result has. It is replayed like an imported result: nothing is looked up
+//! in the database or the track profiles, so its lanes have the replay's own
+//! colours and no track logo. Its scenes, the moments worth showing, are
+//! worked out from its replay.
 
 use std::sync::{Arc, OnceLock};
 

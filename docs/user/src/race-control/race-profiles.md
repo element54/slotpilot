@@ -91,6 +91,6 @@ Click **Save** in the editor to keep your changes; the editor lists what has to 
 | **Heats** | **One driver per lane**. |
 | **Fuel, tires & pits** | Fuel on, 2.5 % per lap, reminders at 20, 10 and 5 %. Tire wear, driving style and pit stop limits off. |
 | **Rain** | Off. |
-| **Start lights** | On: **Formula 1** before every race and heat and every qualifying run, **None (at once)** before resuming. Track power on during the countdown. A false start calls the start off. |
+| **Start lights** | On: **Five-light start** before every race and heat and every qualifying run, **None (at once)** before resuming. Track power on during the countdown. A false start calls the start off. |
 | **Penalties** | An empty catalog; no automatic penalties. |
 | **Driver changes** | No planned changes. At a change the drivers **Drive on, hand the controller over**. No rules. |

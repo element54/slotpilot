@@ -191,7 +191,7 @@ describe('the layout of the cockpit in columns', () => {
   });
 });
 
-describe('the layout of the sport dials', () => {
+describe('the layout of the sports gauges', () => {
   const sport = builtinLayout('sport')!;
 
   it('is a layout without problems, of blocks built in, as the service would keep it', () => {

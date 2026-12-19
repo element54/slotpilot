@@ -1,9 +1,9 @@
-//! Start lights. [`StartLights`] is the countdown as in Formula 1: five
-//! red lights come on one per second, stay on for a random hold, and the
+//! Start lights. [`StartLights`] is the five-light countdown: five red
+//! lights come on one per second, stay on for a random hold, and the
 //! start is when they all go out. A green light then shows for a few
 //! seconds.
 //!
-//! [`StartSequence`] times every [`StartMode`] (F1 through
+//! [`StartSequence`] times every [`StartMode`] (the five-light start through
 //! [`StartLights`]), and [`lamps`] says what a start light of each
 //! [`LightType`] shows for it.
 
@@ -137,8 +137,8 @@ pub enum Phase {
     /// Dark: before the sequence begins, during a drag hold or while
     /// the drivers get ready for a Le Mans start.
     Ready,
-    /// Step `n` of the countdown, from 1 to [`StartMode::steps`]: the
-    /// reds on (F1, staying at 5 during the hold), the traffic light's
+    /// Step `n` of the countdown, from 1 to [`StartMode::steps`]: the reds on
+    /// (five-light start, staying at 5 during the hold), the traffic light's
     /// step or the amber that is lit (drag).
     Step(u8),
     /// The start came `since` ago.
@@ -151,7 +151,7 @@ pub struct Lamps {
     /// The red lamps on, bit `n` for the `n`th red (from 0). A traffic
     /// light and a drag tree have one red, bit 0.
     pub red: u8,
-    /// The single yellow of an F1 light or a traffic light.
+    /// The single yellow of a five-light start light or a traffic light.
     pub yellow: bool,
     /// The drag tree's ambers on, bit `n` for the `n`th amber (from 0).
     pub ambers: u8,
@@ -180,8 +180,9 @@ impl StartMode {
         }
     }
 
-    /// The shortest and longest random wait of the mode: the hold of F1
-    /// and drag, the time to get ready for Le Mans; none for the others.
+    /// The shortest and longest random wait of the mode: the hold of the
+    /// five-light start and drag, the time to get ready for Le Mans; none for
+    /// the others.
     fn wait_bounds(self) -> Option<(Duration, Duration)> {
         match self {
             StartMode::F1 | StartMode::DragSportsman | StartMode::DragPro => {
@@ -224,9 +225,9 @@ impl Lamps {
 }
 
 impl StartSequence {
-    /// A sequence of `mode` that begins at `begun`. Its random wait (the
-    /// hold of F1 and drag, the time to get ready for Le Mans) lies
-    /// `fraction` (0 to 1) of the way between its bounds, e.g. from a
+    /// A sequence of `mode` that begins at `begun`. Its random wait (the hold
+    /// of the five-light start and drag, the time to get ready for Le Mans)
+    /// lies `fraction` (0 to 1) of the way between its bounds, e.g. from a
     /// random number; the other modes have none.
     pub fn new(mode: StartMode, begun: Timestamp, fraction: f64) -> Self {
         let fraction = if fraction.is_finite() {
@@ -253,7 +254,8 @@ impl StartSequence {
         self.mode
     }
 
-    /// When the start is: the lights go out (F1) or turn green.
+    /// When the start is: the lights go out (five-light start) or turn
+    /// green.
     pub fn go_at(&self) -> Timestamp {
         match self.mode {
             StartMode::F1 => StartLights::new(self.begun, self.wait).go_at(),
@@ -322,8 +324,8 @@ impl StartSequence {
 /// - A light that cannot show `mode` stays dark, but shows the pause.
 /// - Race control and Le Mans show only green, on every light.
 /// - Green shows for [`GREEN_FOR`] after the start.
-/// - A pause lights the yellow of an F1 light or a traffic light and
-///   all three ambers of a drag tree.
+/// - A pause lights the yellow of a five-light start light or a traffic light
+///   and all three ambers of a drag tree.
 /// - A false start lights the red of a drag tree in a drag mode.
 pub fn lamps(
     light_type: LightType,

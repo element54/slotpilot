@@ -9414,7 +9414,7 @@
             "$ref": "#/components/schemas/MiniLength"
           },
           "start_lights": {
-            "description": "F1 start lights before the start and before resuming.",
+            "description": "Five-light start lights before the start and before resuming.",
             "type": "boolean"
           }
         },
@@ -12158,7 +12158,7 @@
             "type": "boolean"
           },
           "start_lights": {
-            "description": "Optional: start lights, shown in the race views and on lamps at the track. Each occasion has its start mode (see start_mode); F1: five red lights come on one per second; after a random 0.2 to 3 seconds they go out, which is the start, and a green light shows for 3 seconds. While a race or qualifying is paused (also by chaos) a yellow light shows. Missing or null: no start lights, every start is at once. A section that is there switches them on for each occasion as F1 lights unless it says false or names another start mode.",
+            "description": "Optional: start lights, shown in the race views and on lamps at the track. Each occasion has its start mode (see start_mode); f1: five red lights come on one per second; after a random 0.2 to 3 seconds they go out, which is the start, and a green light shows for 3 seconds. While a race or qualifying is paused (also by chaos) a yellow light shows. Missing or null: no start lights, every start is at once. A section that is there switches them on for each occasion as five-light start lights unless it says false or names another start mode.",
             "oneOf": [
               {
                 "type": "null"
@@ -19918,7 +19918,7 @@
             "const": "leds"
           },
           "red": {
-            "description": "The LEDs of each red light in the order they come on: an F1 light's up to five, one per second during the countdown, all going out at the start; a traffic light or a drag tree has one. An empty list is a red light without LEDs. Missing: none.",
+            "description": "The LEDs of each red light in the order they come on: a five-light start light's up to five, one per second during the countdown, all going out at the start; a traffic light or a drag tree has one. An empty list is a red light without LEDs. Missing: none.",
             "items": {
               "$ref": "#/components/schemas/TrackProfileLedLamp"
             },
@@ -20049,7 +20049,7 @@
             "const": "outputs"
           },
           "red": {
-            "description": "The red lights in the order they come on: an F1 light's up to five, one per second during the countdown, all going out at the start (with fewer than five, the last stays on until the start); a traffic light or a drag tree has one. Missing: none.",
+            "description": "The red lights in the order they come on: a five-light start light's up to five, one per second during the countdown, all going out at the start (with fewer than five, the last stays on until the start); a traffic light or a drag tree has one. Missing: none.",
             "items": {
               "$ref": "#/components/schemas/TrackProfileLampOutput"
             },
@@ -33541,7 +33541,7 @@
     },
     "/api/preview/sample": {
       "get": {
-        "description": "A short race built into the service: four lanes with fuel, F1 start\nlights, a pause, a time penalty and a refuelling stop, with invented\ndrivers and cars. A display plays it for itself over the WebSocket\nopened with `?replay=0`, `at_ms` set to a scene's and `paused=true` to\nshow that moment. It is replayed like an imported result: the lane\ncolours are the replay's own, without a track logo, photos or\nmelodies. It is no saved result: `GET /api/results/0/replay` and the\ncommand `replay_start` answer `unknown_result`.\n\nRole: none.",
+        "description": "A short race built into the service: four lanes with fuel, five-light\nstart lights, a pause, a time penalty and a refuelling stop, with invented\ndrivers and cars. A display plays it for itself over the WebSocket opened\nwith `?replay=0`, `at_ms` set to a scene's and `paused=true` to show that\nmoment. It is replayed like an imported result: the lane colours are the\nreplay's own, without a track logo, photos or melodies. It is no saved\nresult: `GET /api/results/0/replay` and the command `replay_start` answer\n`unknown_result`.\n\nRole: none.",
         "operationId": "getPreviewSample",
         "responses": {
           "200": {

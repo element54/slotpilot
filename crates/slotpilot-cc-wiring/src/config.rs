@@ -136,15 +136,15 @@ pub struct ChaosButton {
 }
 
 /// The outputs of one start light wired to the controller; each lamp is
-/// optional. It shows the [`Lamps`](slotpilot_cc::Lamps) of its type. `Default` is an F1 light
-/// without lamps.
+/// optional. It shows the [`Lamps`](slotpilot_cc::Lamps) of its type.
+/// `Default` is a five-light start light without lamps.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StartLightOutputs {
     pub light_type: LightType,
-    /// The reds, red `n` lit by bit `n` of the lamps' reds. An F1 light's
-    /// come on in this order: with fewer than five, red `n` comes on with
-    /// the `n`-th red of the countdown and the last stays on until the
-    /// start.
+    /// The reds, red `n` lit by bit `n` of the lamps' reds. A five-light
+    /// start light's come on in this order: with fewer than five, red `n`
+    /// comes on with the `n`-th red of the countdown and the last stays on
+    /// until the start.
     pub red: Vec<Output>,
     pub yellow: Option<Output>,
     /// A drag tree's ambers, amber `n` lit by bit `n` of the lamps' ambers.
@@ -218,7 +218,7 @@ pub struct LedLight {
 /// `Default` is none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct LedLamps {
-    /// The reds, an F1 light's in the order they come on.
+    /// The reds, a five-light start light's in the order they come on.
     pub red: [bool; RED_LIGHTS as usize],
     pub green: bool,
     pub yellow: bool,

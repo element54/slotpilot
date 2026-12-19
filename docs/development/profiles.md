@@ -100,7 +100,7 @@ Each light has a `"type"`, the core's `LightType` (in the file `f1`, `traffic_li
 | `drag_tree` | one | none | up to `MAX_AMBERS` 3 |
 
 - Each type may also have a green; at least one lamp is needed.
-- A missing `"type"` is `f1`, and `f1` is never written, so files from before the types load as F1 lights and are written back byte for byte as they were (`start_lights_of_the_installed_version_are_f1_lights_written_as_they_were` in `tests/installed.rs`). The format version stays 2.
+- A missing `"type"` is `f1`, and `f1` is never written, so files from before the types load as five-light start lights and are written back byte for byte as they were (`start_lights_of_the_installed_version_are_f1_lights_written_as_they_were` in `tests/installed.rs`). The format version stays 2.
 - `"ambers"` (`StartLight::Outputs::ambers`, `LedLight::ambers`) are a drag tree's amber lamps from the top: outputs, or a list of LEDs per lamp, checked like the reds'.
 - The parser's messages name the type and its limit (`check_lamps`); an amber's output counts among the outputs used twice.
 - The connectors switch each light by the lamps of its type, ambers included (see [Lamps at the controller](racing.md#lamps-at-the-controller)): each shows the start modes of its type and stays dark in the others, but shows the green of race control and Le Mans and every pause. The status lists each device's light types (`DeviceDto.start_lights`), since race control cannot read track profiles.
@@ -110,10 +110,10 @@ Each light has a `"type"`, the core's `LightType` (in the file `f1`, `traffic_li
 A race profile's `start_lights` section (`StartLightsFile`, read into `StartLightSettings`) gives each occasion, `race`, `qualifying` and `resume`, a start mode, the core's `StartMode`:
 
 - In the file an occasion is `false` (none, the start is at once) or a start mode's name (`StartModeFile`: `f1`, `traffic_light`, `drag_sportsman`, `drag_pro`, `race_control`, `le_mans`; schema `$defs/start_mode`, in the API `RaceProfileStartMode`). `OccasionFile` reads both and says which names there are.
-- `true` and a missing occasion are `f1`, so files from before start modes (on or off per occasion) keep their lights as F1 lights (`start_lights_on_or_off_per_occasion_are_f1_or_none` in `tests/installed.rs`, with `tests/data/before-start-modes/`; a journal's `Begin` holds the profile the same way). Written again, an occasion names its mode or says `false`, which an older version cannot read. The format version stays 1.
+- `true` and a missing occasion are `f1`, so files from before start modes (on or off per occasion) keep their lights as five-light start lights (`start_lights_on_or_off_per_occasion_are_f1_or_none` in `tests/installed.rs`, with `tests/data/before-start-modes/`; a journal's `Begin` holds the profile the same way). Written again, an occasion names its mode or says `false`, which an older version cannot read. The format version stays 1.
 - `le_mans` is refused for `qualifying` and `resume`, by the parser and the schema.
-- New and default profiles count down as F1 before races and qualifying runs, not before resuming.
-- A mini race's `start_lights` stays a boolean: F1 lights before the start and before resuming.
+- New and default profiles count down with the five-light start before races and qualifying runs, not before resuming.
+- A mini race's `start_lights` stays a boolean: five-light start lights before the start and before resuming.
 - The editor (`ui/src/lib/profiles.ts`) has a `StartModeChoice` per occasion (`lightsRace`, `lightsQualifying`, `lightsResume`: a mode or `none`); `startModeChoices` offers `le_mans` only for `race`.
 - Below each choice the editor names the start lights of the chosen track profile that show it and those that stay dark (see [Start lights that stay dark](ui.md#start-lights-that-stay-dark)).
 
@@ -248,9 +248,9 @@ The chaos tab lists the chaos buttons without a lane, each with its pin, level a
 
 The start lights tab lists the lights of every device in one list (`StartLightsList.svelte`, `ui/src/lib/startLightList.ts`). Where several devices can carry lamps, the device of a new light is chosen.
 
-- Each light has a type select (`LIGHT_TYPES` in `ui/src/lib/lamps.ts`) and shows the lamps of its type, `lampSlots(type)`: Formula 1 lights red 1 to 5, green, yellow; a traffic light red, yellow, green; a drag tree amber 1 to 3, green, red. `lampText` names them ("Red 2" of Formula 1 lights, just "Red" of a light with one red, "Amber 3"). `lampSlots` is held to the track schema's limits per type by `startLightList.test.ts`, so the form cannot make a light the parser refuses.
+- Each light has a type select (`LIGHT_TYPES` in `ui/src/lib/lamps.ts`) and shows the lamps of its type, `lampSlots(type)`: five-light start lights red 1 to 5, green, yellow; a traffic light red, yellow, green; a drag tree amber 1 to 3, green, red. `lampText` names them ("Red 2" of five-light start lights, just "Red" of a light with one red, "Amber 3"). `lampSlots` is held to the track schema's limits per type by `startLightList.test.ts`, so the form cannot make a light the parser refuses.
 - `StartLightForm` (outputs) and `LedLightForm` (LEDs) hold `type`, five red and three amber slots, green and yellow. A light without a type in the file is `f1`.
-- Only the lamps of the light's type are written (`startLightFile`, `ledLightFile`) and count for "at least one lamp" (`hasLamp`, `hasLed`); `type` is written only when it is not `f1`, so a Formula 1 light from before the types is written back as it was. Reds and ambers on outputs are written in order with empty ones left out; an LED light's reds and ambers without LEDs after the last with any are left out.
+- Only the lamps of the light's type are written (`startLightFile`, `ledLightFile`) and count for "at least one lamp" (`hasLamp`, `hasLed`); `type` is written only when it is not `f1`, so a five-light start light from before the types is written back as it was. Reds and ambers on outputs are written in order with empty ones left out; an LED light's reds and ambers without LEDs after the last with any are left out.
 - Changing the type (`setLightType` in `startLightList.ts`, `withLightType`, `withLedType`) keeps the outputs or LEDs of the lamps the new type has (by colour and number: red 1, green, yellow) and empties the others. An LED light whose lamps were as spread (or had no LED) is spread anew as the new type's.
 - "Yellow flashes" reads "The ambers flash" for a drag tree: they light up together during a pause.
 - The occupancy (`trackPins` in `ui/src/lib/occupancy.ts`) lists the lamps of each light's type, the ambers as `light_amber`, and the one red of a traffic light or drag tree as `light_red` without a number; so an amber's output used twice is a problem in the editor as in the parser.

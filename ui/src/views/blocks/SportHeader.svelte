@@ -1,8 +1,8 @@
 <script lang="ts">
-  // The head of the sport dials: the logo and the session on the left;
+  // The head of the sports gauges: the logo and the session on the left;
   // the weather, the state (while the run is not running) and the race
   // clock on the right, a little smaller than the TV big screen's. The
-  // block `sport-header`, the first part of the sport dials; its dials are
+  // block `sport-header`, the first part of the sports gauges; its dials are
   // `sport-dials` (SportDials.svelte). Sizes count in pixels of the
   // 1600 × 900 draft (`--v`, set by the view around it).
   import RaceLogo from '../RaceLogo.svelte';

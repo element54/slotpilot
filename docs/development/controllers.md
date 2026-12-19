@@ -276,13 +276,13 @@ A lamp is lit alone with `POST /api/diagnostics/track/lights` (`App::test_lamp`,
 
 A lamp the light does not have leaves it dark. The track test page offers a button per lamp of the light's type (`testLamps` in `ui/src/lib/startLightList.ts`):
 
-- Formula 1 lights: red 1 to 5, green and yellow;
+- five-light start lights: red 1 to 5, green and yellow;
 - a traffic light: red, yellow and green;
 - a drag tree: amber 1 to 3, green and red.
 
 ### UI and log
 
-- `ui/src/LedLightFields.svelte` in the start lights tab, logic in `ui/src/lib/ledLight.ts` (its limits held to the track schema by its test). The lamps offered are those of the light's type; `distributedLamps(size, type)` spreads them along the longer side: Formula 1 lights' five reds on five areas with green and yellow on all LEDs, a traffic light's red, yellow and green on three areas, a drag tree's ambers 1 to 3, green and red on five.
+- `ui/src/LedLightFields.svelte` in the start lights tab, logic in `ui/src/lib/ledLight.ts` (its limits held to the track schema by its test). The lamps offered are those of the light's type; `distributedLamps(size, type)` spreads them along the longer side: five-light start lights' five reds on five areas with green and yellow on all LEDs, a traffic light's red, yellow and green on three areas, a drag tree's ambers 1 to 3, green and red on five.
 - Port, speed and `switch_wled` in `DevicesPanel.svelte`; a device added proposes `warn` on failure.
 - The controller log leaves out pictures sent again unchanged (`without_repeats`).
 
@@ -303,7 +303,7 @@ Two pages for administrators in **Admin** → **Track & devices** test the hardw
 - pins with their device's name when there are several;
 - each lane's sensors, refuel and timing points and relays read from their own device's levels.
 
-`ui/src/lib/wiring.ts` says what each pin means; a start light's outputs are listed in the order of its type's lamps, a drag tree's ambers among them, and named as the track profile editor names them (`lampUseText`: "red 3" of Formula 1 lights, just "red" of a light with one).
+`ui/src/lib/wiring.ts` says what each pin means; a start light's outputs are listed in the order of its type's lamps, a drag tree's ambers among them, and named as the track profile editor names them (`lampUseText`: "red 3" of five-light start lights, just "red" of a light with one).
 
 ### Connector test
 

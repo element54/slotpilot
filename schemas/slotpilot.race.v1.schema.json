@@ -398,7 +398,7 @@
       ]
     },
     "start_lights": {
-      "description": "Optional: start lights, shown in the race views and on lamps at the track. Each occasion has its start mode (see start_mode); F1: five red lights come on one per second; after a random 0.2 to 3 seconds they go out, which is the start, and a green light shows for 3 seconds. While a race or qualifying is paused (also by chaos) a yellow light shows. Missing or null: no start lights, every start is at once. A section that is there switches them on for each occasion as F1 lights unless it says false or names another start mode.",
+      "description": "Optional: start lights, shown in the race views and on lamps at the track. Each occasion has its start mode (see start_mode); f1: five red lights come on one per second; after a random 0.2 to 3 seconds they go out, which is the start, and a green light shows for 3 seconds. While a race or qualifying is paused (also by chaos) a yellow light shows. Missing or null: no start lights, every start is at once. A section that is there switches them on for each occasion as five-light start lights unless it says false or names another start mode.",
       "oneOf": [
         { "type": "null" },
         {

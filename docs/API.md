@@ -66,7 +66,7 @@ A client may send commands as JSON messages (`{"type": "pause"}`). `chaos` needs
 - `mode`, the start mode: `f1`, `traffic_light`, `drag_sportsman`, `drag_pro`, `race_control`, `le_mans`;
 - `counting` while a countdown to a start or resume runs: use it to tell a countdown, as `red > 0` no longer says it (a drag hold or a Le Mans start counts down dark);
 - `step`, the countdown steps reached, one tone each;
-- `red`, the reds lit on the light of the mode (an F1 light's 0 to 5, a traffic light's or a drag tree's one), `green` for 3 s from the start, `yellow` during a pause, `ambers` (a bit mask: a traffic light's yellow is bit 0, a drag tree's three ambers bits 0 to 2);
+- `red`, the reds lit on the light of the mode (a five-light start light's 0 to 5, a traffic light's or a drag tree's one), `green` for 3 s from the start, `yellow` during a pause, `ambers` (a bit mask: a traffic light's yellow is bit 0, a drag tree's three ambers bits 0 to 2);
 - `false_starts`, the lanes whose false start shows red.
 
 A Le Mans start begins with the announcement `to_start_positions`; a start by race control has no countdown and shows only green. Lamps at the track show only the start modes of their type: each device in the status lists its start lights in `start_lights` (component `DeviceStartLight`), each with its `type` (`f1`, `traffic_light`, `drag_tree`, component `LightType`) and the `lamps` wired (`red_1` to `red_5`, `green`, `yellow`, `amber_1` to `amber_3`, component `Lamp`). A light stays dark in the other modes but shows the green of `race_control` and `le_mans` and every pause, each with the lamps it has wired.

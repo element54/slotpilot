@@ -30,7 +30,7 @@ Series are on the **Series** page (**Public** → **Competitions** → **Series*
 
 The templates that come with SlotPilot are:
 
-- **Formula 1 (25-18-15-12-10-8-6-4-2-1)**;
+- **Grand prix (25-18-15-12-10-8-6-4-2-1)**;
 - **Linear (first gets as many as started)**;
 - **Club (10-8-6-5-4-3-2-1)**.
 

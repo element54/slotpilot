@@ -27,7 +27,7 @@ export {
   LIGHT_TYPES,
   lampSlots,
   lampText,
-  type F1Slot,
+  type FiveLightSlot,
   type LampSlot,
   type LightType,
 } from './lamps';

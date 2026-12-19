@@ -102,17 +102,17 @@ function noLamps(): LedLamps {
 }
 
 /** The lamps that take an area each when spread, in order along the
- * longer side; Formula 1 lights' green and yellow light all of them. */
+ * longer side; five-light start lights' green and yellow light all of them. */
 const AREAS: Record<LightType, readonly LampSlot[]> = {
   f1: lampSlots('f1').filter((slot) => slot.color === 'red'),
   traffic_light: lampSlots('traffic_light'),
   drag_tree: lampSlots('drag_tree'),
 };
 
-/** The lamps of a light of `type` spread over the LEDs: Formula 1 lights'
- * red 1 to 5 on five equal areas along the longer side (what is left over
- * stays dark, half of it at each end), green and yellow on all of them; a
- * traffic light's red, yellow and green on three areas, a drag tree's
+/** The lamps of a light of `type` spread over the LEDs: five-light start
+ * lights' red 1 to 5 on five equal areas along the longer side (what is left
+ * over stays dark, half of it at each end), green and yellow on all of them;
+ * a traffic light's red, yellow and green on three areas, a drag tree's
  * ambers 1 to 3, green and red on five. With fewer LEDs there than areas,
  * some lamps share one. */
 export function distributedLamps({ rows, columns }: LedSize, type: LightType = 'f1'): LedLamps {
@@ -172,8 +172,8 @@ export function newLedLight(type: LightType = 'f1'): LedLightForm {
   };
 }
 
-/** The form of a light from the file; one without a type is Formula 1
- * lights. */
+/** The form of a light from the file; one without a type is
+ * five-light start lights. */
 export function ledLightForm(file: LedLightFile): LedLightForm {
   const usual = newLedLight();
   const shape = file.shape;
@@ -207,7 +207,7 @@ const trimmed = (lamps: number[][]) =>
 
 /** The file for a light without problems: only the lamps its type has,
  * red and amber lights without LEDs after the last with any left out, the
- * type only if it is not Formula 1 lights. */
+ * type only if it is not five-light start lights. */
 export function ledLightFile(form: LedLightForm): LedLightFile {
   const has = (slot: LampSlot) => hasSlot(form.type, slot);
   const { lamps } = form;

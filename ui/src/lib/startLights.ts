@@ -43,7 +43,7 @@ export type Lamp = 'off' | 'red' | 'yellow' | 'green' | 'pause';
 
 /** The lamps a screen draws for the start mode: */
 export type LampsShown =
-  /** five pods of Formula 1 lights, both lamps of a pod alike; */
+  /** five pods of five-light start lights, both lamps of a pod alike; */
   | { kind: 'f1'; pods: Lamp[] }
   /** a traffic light, red at the top; */
   | { kind: 'traffic_light'; red: Lamp; yellow: Lamp; green: Lamp }
@@ -54,7 +54,7 @@ export type LampsShown =
   /** "Ready" while the drivers of a Le Mans start get ready. */
   | { kind: 'ready' };
 
-/** The Formula 1 lights' pods. */
+/** The five-light start lights' pods. */
 const PODS = 5;
 /** A drag tree's ambers. */
 const AMBERS = 3;
@@ -101,9 +101,9 @@ export function lampsShown(lights: StartLights): LampsShown | null {
 }
 
 /** The lamps of the start mode `mode` with none lit, for a screen that
- * shows the lights while they are dark too (the block `start-lights`):
- * Formula 1's five pods, a traffic light, a drag tree, or the one lamp of
- * a start by race control and of a Le Mans start. */
+ * shows the lights while they are dark too (the block `start-lights`): the
+ * five pods of five-light start lights, a traffic light, a drag tree, or the
+ * one lamp of a start by race control and of a Le Mans start. */
 export function darkLamps(mode: StartLights['mode']): LampsShown {
   switch (mode) {
     case 'f1':

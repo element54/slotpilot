@@ -951,7 +951,7 @@ In the race views the theme's logo comes after the track's (`RaceLogo.svelte`, [
 
 ## Previews
 
-A theme, or the layout editor's draft, is shown on the race views without a race of one's own by the sample race built into the service ([results.md](results.md#the-sample-race)): a short race on four lanes with fuel, F1 start lights, a pause and a penalty, replayed as result 0.
+A theme, or the layout editor's draft, is shown on the race views without a race of one's own by the sample race built into the service ([results.md](results.md#the-sample-race)): a short race on four lanes with fuel, five-light start lights, a pause and a penalty, replayed as result 0.
 
 - `GET /api/preview/sample` (public, experimental) names its scenes with where its replay shows them: `start_lights`, `paused`, `racing` and `finished` (the winner screen), each with its `at_ms`.
 - A view shows a scene with `/view/<view>?replay=0&replay_at=<at_ms>&replay_paused=on`: the display replays the sample for itself over `/ws?replay=0`, paused at that moment.

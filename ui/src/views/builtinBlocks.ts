@@ -210,7 +210,7 @@ export function builtinBlocks(
         }),
       svelte,
     ),
-    // The two parts of the sport dials, with the props they had as the
+    // The two parts of the sports gauges, with the props they had as the
     // view's children: their head with the logo, and the dials.
     'sport-header': svelteView(
       SportHeader,

@@ -54,7 +54,7 @@ describe('LAMP_SLOTS', () => {
 });
 
 describe('lampSlots', () => {
-  it('are the lamps of each type: F1, traffic light and drag tree', () => {
+  it('are the lamps of each type: five-light start lights, traffic light and drag tree', () => {
     expect(lampSlots('f1')).toEqual(LAMP_SLOTS);
     expect(lampSlots('traffic_light')).toEqual([
       { color: 'red', index: 0 },
@@ -156,7 +156,7 @@ describe('setLamp', () => {
 });
 
 describe('setLightType', () => {
-  /** A Due with an F1 light whose every lamp is wired. */
+  /** A Due with a five-light start light whose every lamp is wired. */
   function allWired(): TrackForm {
     let form = addStartLight(dueAndBox(), 'due');
     LAMP_SLOTS.forEach((slot, index) => {

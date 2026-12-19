@@ -46,7 +46,7 @@ Race control chooses what runs (practice, qualifying, race or mini race) in setu
 
 A mini race (`SessionKind::Mini`) is a race without a race profile, set up in a few fields.
 
-- `set_mini` (race control, only in setup) takes `MiniRace` from the store (`profile.rs`: laps or duration, fuel consumption per lap or none, F1 start lights on or off).
+- `set_mini` (race control, only in setup) takes `MiniRace` from the store (`profile.rs`: laps or duration, fuel consumption per lap or none, five-light start lights on or off).
 - It makes a `RaceProfile` with every other setting at its default and an empty id and name.
 - `Session::profile` is the profile the chosen kind runs under, so the race logic, journal (the `Begin` entry carries the mini profile) and recovery need no special case.
 - The chosen race profile stays chosen meanwhile.
@@ -804,7 +804,7 @@ Start lights count down before a start or a resume, in race control, in the race
 
 ### Timing
 
-`slotpilot-core/src/start_lights.rs` is the timing. `StartLights` is the F1 countdown:
+`slotpilot-core/src/start_lights.rs` is the timing. `StartLights` is the five-light countdown:
 
 1. five reds one per second;
 2. a random hold of 0.2 to 3 s;
@@ -826,9 +826,9 @@ Start lights count down before a start or a resume, in race control, in the race
 
 - `LightType::shows(mode)`: each type shows its own modes (the drag tree both drag modes); race control and Le Mans every type, as green only. A light that cannot show the mode stays dark.
 - Green shows for 3 s after the start in every mode.
-- A pause lights the yellow of an F1 light and a traffic light, and all three ambers of a drag tree, whatever the mode.
+- A pause lights the yellow of a five-light start light and a traffic light, and all three ambers of a drag tree, whatever the mode.
 - A false start lights the drag tree's red in a drag mode.
-- An F1 light with fewer than five reds shows the first bits of `red`, so its last red stays on until the start (`Lamps::red_on`).
+- A five-light start light with fewer than five reds shows the first bits of `red`, so its last red stays on until the start (`Lamps::red_on`).
 
 ### The countdown in the session
 
@@ -861,7 +861,7 @@ The race profile's rule decides as before: `abort` calls the countdown off, `rep
 A controller with start lights of its own (feature `own_start_lights`, e.g. a digital system) times the countdown instead. So does the simulator with `"own_start_lights": true` in the track profile, timed on a thread of its own. Then:
 
 - the session's `Countdown` holds a `Sequence` (`Own` timed by `StartSequence`, or `Controller`), the controller's for every mode with a countdown; `RaceControl` still starts at once;
-- the snapshot shows its reds as F1 lights (`mode` `f1`, during a pause too), whatever the occasion's mode; a Le Mans start still announces `to_start_positions` and cuts the track power;
+- the snapshot shows its reds as five-light start lights (`mode` `f1`, during a pause too), whatever the occasion's mode; a Le Mans start still announces `to_start_positions` and cuts the track power;
 - `set_drive(Countdown)` begins the controller's lights;
 - its `TrackEvent::StartLights`, `LightsOut` (the start, on the controller clock) and `FalseStart` drive the countdown;
 - passes are then not judged as false starts by the service.
@@ -870,10 +870,10 @@ A controller with start lights of its own (feature `own_start_lights`, e.g. a di
 
 The snapshot's `start_lights` (`StartLightsDto`, `start_lights_dto` in the session: `LightsShown::dto` of what `lights_shown` says shows now, from the core's `lamps` for the light of the mode) says:
 
-- `mode`: the start mode shown: of the countdown, of the start it led to while green and false starts show, and during a pause the one the run was started with (`paused_mode`: the occasion `race` or `qualifying`, else `resume`, else F1);
+- `mode`: the start mode shown: of the countdown, of the start it led to while green and false starts show, and during a pause the one the run was started with (`paused_mode`: the occasion `race` or `qualifying`, else `resume`, else `f1`);
 - `counting`: whether a countdown runs (also while dark), which race control's buttons, the chaos button, the replay and the connection alarm go by (`isCountingDown` in `ui/src/lib/startLights.ts`); `red > 0` does not say it;
 - `step`: the countdown steps reached (0 while dark and when not counting), one tone each (`lightsTone`);
-- `red`: the reds lit on the light of the mode (F1 0–5, the traffic light's one, the drag tree's one while a false start shows);
+- `red`: the reds lit on the light of the mode (five-light start lights 0–5, the traffic light's one, the drag tree's one while a false start shows);
 - `green`, for 3 s from the start;
 - `yellow`: a pause;
 - `ambers`: bit mask, the traffic light's yellow as bit 0, the drag tree's three as bits 0–2;
@@ -907,8 +907,8 @@ It drives `ui/src/StartLightsPanel.svelte` in race control and the race views, w
 
 A device's `start_lights` in the track profile (`StartLight::Outputs` in the store, at most 16 over all devices) wire lamps:
 
-- `type`: F1 light, traffic light or drag tree (see [Start lights](profiles.md#start-lights) for the lamps each may have);
-- `red`: outputs of that device, an F1 light's up to five in the order they come on, the last staying on until the start if fewer;
+- `type`: five-light start light, traffic light or drag tree (see [Start lights](profiles.md#start-lights) for the lamps each may have);
+- `red`: outputs of that device, a five-light start light's up to five in the order they come on, the last staying on until the start if fewer;
 - `green`;
 - `yellow`;
 - `ambers`: a drag tree's, from the top;
@@ -916,18 +916,18 @@ A device's `start_lights` in the track profile (`StartLight::Outputs` in the sto
 
 They become the connector's `StartLightOutputs` (`light_type`, `red`, `yellow`, `ambers`, `green`) in `WiringConfig.start_lights` of their device, several per device.
 
-`Controller::set_lights` takes `Lights` (`slotpilot-cc`; a no-op by default), the core's `Lamps` lit right now for each type: `f1`, `traffic_light`, `drag_tree`. `Lights::of(light_type)` picks a type's, and `Lights::f1(red, green, yellow)` lights the first `red` reds of the F1 lights with the other types dark.
+`Controller::set_lights` takes `Lights` (`slotpilot-cc`; a no-op by default), the core's `Lamps` lit right now for each type: `f1`, `traffic_light`, `drag_tree`. `Lights::of(light_type)` picks a type's, and `Lights::f1(red, green, yellow)` lights the first `red` reds of the five-light start lights with the other types dark.
 
 `Lights` goes to every device at once; each start light shows the `Lamps` of its type, red output `n` lit by bit `n` of `red` and amber output `n` by bit `n` of `ambers` (`StartLightOutputs::switched`). The type logic stays in the core and the session; the connectors only switch.
 
 `Session::lamps` gives what they show: from the same `LightsShown` as the snapshot (mode, phase, pause, false starts), the core's `lamps` once for each type, so:
 
-- each type shows the running mode only if `LightType::shows` it (an F1 light F1, a traffic light the traffic light start, a drag tree both drag starts), else it stays dark;
+- each type shows the running mode only if `LightType::shows` it (a five-light start light the five-light start, a traffic light the traffic light start, a drag tree both drag starts), else it stays dark;
 - race control and a Le Mans start show their green on every type;
 - green from the moment the lights go out, for 3 s, on every type that shows the mode;
-- a pause lights every type, whatever the mode: the yellow of an F1 light and a traffic light, all three ambers of a drag tree; flashing 500 ms on, 500 ms off on the race clock unless the first light (the main device's if it has one) is steady;
+- a pause lights every type, whatever the mode: the yellow of a five-light start light and a traffic light, all three ambers of a drag tree; flashing 500 ms on, 500 ms off on the race clock unless the first light (the main device's if it has one) is steady;
 - a drag tree's red while false starts show in a drag mode (during the countdown, and up to 3 s after the start or after it was called off);
-- a controller with start lights of its own shows its reds as F1 lights (the snapshot's `mode` `f1`), the other types dark.
+- a controller with start lights of its own shows its reds as five-light start lights (the snapshot's `mode` `f1`), the other types dark.
 
 `App::switch_lights` sends it when it changes, after every publish and every 10 ms from a task in `main.rs`, so the start shows at once (the USB box shows output changes with a short delay).
 

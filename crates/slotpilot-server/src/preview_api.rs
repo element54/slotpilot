@@ -31,14 +31,14 @@ pub struct SampleDto {
 
 /// The sample race to preview race views with
 ///
-/// A short race built into the service: four lanes with fuel, F1 start
-/// lights, a pause, a time penalty and a refuelling stop, with invented
-/// drivers and cars. A display plays it for itself over the WebSocket
-/// opened with `?replay=0`, `at_ms` set to a scene's and `paused=true` to
-/// show that moment. It is replayed like an imported result: the lane
-/// colours are the replay's own, without a track logo, photos or
-/// melodies. It is no saved result: `GET /api/results/0/replay` and the
-/// command `replay_start` answer `unknown_result`.
+/// A short race built into the service: four lanes with fuel, five-light
+/// start lights, a pause, a time penalty and a refuelling stop, with invented
+/// drivers and cars. A display plays it for itself over the WebSocket opened
+/// with `?replay=0`, `at_ms` set to a scene's and `paused=true` to show that
+/// moment. It is replayed like an imported result: the lane colours are the
+/// replay's own, without a track logo, photos or melodies. It is no saved
+/// result: `GET /api/results/0/replay` and the command `replay_start` answer
+/// `unknown_result`.
 ///
 /// Role: none.
 #[utoipa::path(

@@ -119,7 +119,7 @@ describe('what the tab offers at a width', () => {
 });
 
 describe('the templates', () => {
-  it('are the views built in that are made of blocks, today the TV big screen, the tower, the cockpit, its columns, the sport dials, the chronograph and the vintage board', () => {
+  it('are the views built in that are made of blocks, today the TV big screen, the tower, the cockpit, its columns, the sports gauges, the chronograph and the vintage board', () => {
     const templates = layoutTemplates();
     expect(templates.map((template) => template.id)).toEqual([
       tv,

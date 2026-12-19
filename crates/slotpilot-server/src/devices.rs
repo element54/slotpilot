@@ -1281,8 +1281,8 @@ mod tests {
     #[test]
     fn start_lights_of_a_profile_from_before_the_types_list_their_lamps() {
         // The track profile as the version before start modes wrote it:
-        // Formula 1 lights on the Due's outputs and an LED board, neither
-        // with a type.
+        // Five-light start lights on the Due's outputs and an LED board,
+        // neither with a type.
         let track = TrackProfile::from_json(
             "club",
             include_str!("../../slotpilot-store/tests/data/a9736f8/tracks/club.json"),

@@ -1126,7 +1126,7 @@ impl From<StartMode> for StartModeDto {
 #[serde(rename_all = "snake_case")]
 #[schema(as = LightType)]
 pub enum LightTypeDto {
-    /// Up to five reds, a yellow and a green: the F1 start.
+    /// Up to five reds, a yellow and a green: the five-light start.
     F1,
     /// A red, a yellow and a green: the traffic light start.
     TrafficLight,

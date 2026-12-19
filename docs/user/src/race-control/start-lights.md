@@ -4,7 +4,7 @@ This page explains when the start lights count down, in which start mode, how th
 
 ![The start lights over a race view: five columns of red lights, three of them lit.](../images/race-control/start-lights.png)
 
-Start lights count down before a start, in the start mode the race profile chooses. In the Formula 1 mode:
+Start lights count down before a start, in the start mode the race profile chooses. With the **Five-light start**:
 
 1. Five red lights come on, one per second.
 2. They go out after a random wait of 0.2 to 3 s. Lights out is the start.
@@ -22,13 +22,13 @@ The race profile's **Start lights** tab (with **Use start lights** on) chooses a
 - **Before every qualifying run**;
 - **Before resuming after a pause or chaos**.
 
-The start modes are **Formula 1**, **Traffic light**, **Drag tree Sportsman**, **Drag tree Pro**, **Start by race control** and **Le Mans start**; the Le Mans start only before a race. **None (at once)** starts or resumes without a countdown.
+The start modes are **Five-light start**, **Traffic light**, **Drag tree Sportsman**, **Drag tree Pro**, **Start by race control** and **Le Mans start**; the Le Mans start only before a race. **None (at once)** starts or resumes without a countdown.
 
 How each start mode counts down:
 
 | Start mode | Countdown | Start |
 |---|---|---|
-| **Formula 1** | five reds, one per second, then a random wait of 0.2 to 3 s | lights out, then green for 3 s |
+| **Five-light start** | five reds, one per second, then a random wait of 0.2 to 3 s | lights out, then green for 3 s |
 | **Traffic light** | red, then red and yellow, then red and yellow again, one second each, no random wait | green after 3 s |
 | **Drag tree Sportsman** | dark for a random 0.2 to 3 s, then the three ambers one after the other, 0.5 s each | green 0.5 s after the third amber |
 | **Drag tree Pro** | dark for a random 0.2 to 3 s, then all three ambers together | green 0.4 s later |
@@ -37,26 +37,26 @@ How each start mode counts down:
 
 A Le Mans start is for drivers who stand away from their controllers: they run to them at the green, and since the wait is random, nobody can leave early. The track power stays off until the green, even with **Track power on while the lights count down**.
 
-> **Note:** Race profiles saved before there were start modes keep their start lights: an occasion that was on is **Formula 1**, one that was off is **None (at once)**.
+> **Note:** Race profiles saved before there were start modes keep their start lights: an occasion that was on is **Five-light start**, one that was off is **None (at once)**.
 
 ## Lamps at the track
 
 Each start light the track profile wires has a type (see [Start lights](track-profiles.md#start-lights)) and shows the start modes of its type:
 
-| Start mode | Formula 1 lights | Traffic light | Drag tree |
+| Start mode | Five-light start lights | Traffic light | Drag tree |
 |---|---|---|---|
-| **Formula 1** | countdown and green | dark | dark |
+| **Five-light start** | countdown and green | dark | dark |
 | **Traffic light** | dark | countdown and green | dark |
 | **Drag tree Sportsman**, **Drag tree Pro** | dark | dark | countdown and green, red on a false start |
 | **Start by race control**, **Le Mans start** | green | green | green |
 
-A light stays dark for a start mode it cannot show, so a track can have lights of several types and the race profile chooses which one counts down. During a pause every light shows it, whatever the start mode: Formula 1 lights and a traffic light their yellow, a drag tree its three ambers.
+A light stays dark for a start mode it cannot show, so a track can have lights of several types and the race profile chooses which one counts down. During a pause every light shows it, whatever the start mode: five-light start lights and a traffic light their yellow, a drag tree its three ambers.
 
 A light shows a start mode only with the lamps it needs; a lamp left empty in the track profile is not there:
 
 | Start mode | Shown whole with | Shown in part with |
 |---|---|---|
-| **Formula 1** | at least one red: with fewer than five, the reds there come on in turn and go out at the start | only the green: the start, but no countdown |
+| **Five-light start** | at least one red: with fewer than five, the reds there come on in turn and go out at the start | only the green: the start, but no countdown |
 | **Traffic light** | red, yellow and green | some of them |
 | **Drag tree Sportsman** | all three ambers and green | some of them |
 | **Drag tree Pro** | at least one amber (all come on together) and green | an amber or the green |
@@ -71,12 +71,12 @@ Two hints tell you which lights these are for the track profile chosen in setup:
   - **Shown in part, as lamps are not wired:** those that miss lamps it needs;
   - **Stays dark:** those that don't show it.
 
-  For example "Shown by: start light 1 (Formula 1 lights, Due). Stays dark: start light 2 (Drag tree, LED board)." The lights are numbered as on the track profile's **Start lights** tab. Without start lights at the track there is no hint.
-- On the **Race** page, before a race or heat, a qualifying run or a mini race, race control sees which lights stay dark at that start and which show it only in part, e.g. "At the next start (Traffic light) these start lights stay dark: start light 1 (Formula 1 lights, Due)." Nothing shows when every light can show it whole.
+  For example "Shown by: start light 1 (Five-light start lights, Due). Stays dark: start light 2 (Drag tree, LED board)." The lights are numbered as on the track profile's **Start lights** tab. Without start lights at the track there is no hint.
+- On the **Race** page, before a race or heat, a qualifying run or a mini race, race control sees which lights stay dark at that start and which show it only in part, e.g. "At the next start (Traffic light) these start lights stay dark: start light 1 (Five-light start lights, Due)." Nothing shows when every light can show it whole.
 
 A drag tree's red shows a false start in a drag start mode: while the lights count down, and up to 3 s after the start (**Only announce it**) or after the start was called off (**Call off the start**).
 
-A controller with start lights of its own counts down on Formula 1 lights in every start mode.
+A controller with start lights of its own counts down on five-light start lights in every start mode.
 
 ## On the screens
 
@@ -84,13 +84,13 @@ The **Race** page and the race views always draw the light of the start mode:
 
 | Start mode | What the screens show |
 |---|---|
-| **Formula 1** | five columns of two lights; the reds come on one by one |
+| **Five-light start** | five columns of two lights; the reds come on one by one |
 | **Traffic light** | one traffic light: red, then red and yellow, then green |
 | **Drag tree Sportsman**, **Drag tree Pro** | one tree for all lanes, from the top three ambers, green and red: dark while it waits, then the ambers one after the other (Sportsman) or all three together (Pro), then green; the red after a false start |
 | **Start by race control** | one lamp that turns green |
 | **Le Mans start** | **Ready** while the drivers get ready, then one green lamp |
 
-During a pause the same light shows small at the top and flashes yellow: the yellow of the Formula 1 lights and the traffic light, all three ambers of the drag tree, the one lamp of a start by race control or a Le Mans start.
+During a pause the same light shows small at the top and flashes yellow: the yellow of the five-light start lights and the traffic light, all three ambers of the drag tree, the one lamp of a start by race control or a Le Mans start.
 
 The light shown during a pause is that of the start mode the run was started with.
 

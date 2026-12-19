@@ -109,7 +109,7 @@ describe('lightsSize', () => {
 });
 
 describe('lampsShown', () => {
-  it('lights the red pods of Formula 1 lights one by one, then all green', () => {
+  it('lights the red pods of five-light start lights one by one, then all green', () => {
     expect(lampsShown(red(2))).toEqual({
       kind: 'f1',
       pods: ['red', 'red', 'off', 'off', 'off'],
@@ -227,7 +227,8 @@ describe('lampsShown', () => {
   });
 
   it('shows nothing when only the lanes of a false start show red', () => {
-    // Formula 1 lights after a start called off: nothing lit, no countdown.
+    // Five-light start lights after a start called off: nothing lit, no
+    // countdown.
     expect(lampsShown(lights({ false_starts: [1] }))).toBeNull();
     expect(lampsShown(lights({ mode: 'traffic_light', false_starts: [0] }))).toBeNull();
     expect(lampsShown(lights({ mode: 'le_mans', false_starts: [0] }))).toBeNull();

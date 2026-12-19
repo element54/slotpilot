@@ -142,7 +142,7 @@ describe('the directory of the blocks', () => {
     expect(columnsParts.filter((type) => blockEntry(type)?.lanes)).toEqual(['cockpit-columns']);
   });
 
-  it('has the two parts of the sport dials as blocks of the race, the dials with lanes', () => {
+  it('has the two parts of the sports gauges as blocks of the race, the dials with lanes', () => {
     const sportParts = ['sport-header', 'sport-dials'];
     for (const type of sportParts) {
       const entry = blockEntry(type);

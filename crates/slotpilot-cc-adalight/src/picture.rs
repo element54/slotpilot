@@ -225,7 +225,7 @@ mod tests {
             },
             lamp: None,
         };
-        // The F1 lights leave it dark.
+        // The five-light start lights leave it dark.
         assert_eq!(colors(lights(5, true, true), &tree), [DARK; 5]);
         let ambers = |ambers| Lamps {
             ambers,

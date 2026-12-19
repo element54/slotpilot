@@ -250,7 +250,7 @@ const builtinBlockEntries: readonly BlockEntry[] = [
     size: { min: [3, 1], preferred: [12, 1] },
     lanes: false,
   },
-  // The two parts of the sport dials.
+  // The two parts of the sports gauges.
   {
     ...builtin,
     type: 'sport-header',

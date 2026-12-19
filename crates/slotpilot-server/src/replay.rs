@@ -929,8 +929,9 @@ impl RowGauges {
     }
 }
 
-/// F1 lights with nothing counting, `green` or `yellow`: a saved result
-/// keeps no start mode, so a replay shows every countdown as F1 lights.
+/// Five-light start lights with nothing counting, `green` or `yellow`: a
+/// saved result keeps no start mode, so a replay shows every countdown as
+/// five-light start lights.
 fn f1_lights(green: bool, yellow: bool) -> StartLightsDto {
     StartLightsDto {
         mode: StartModeDto::F1,

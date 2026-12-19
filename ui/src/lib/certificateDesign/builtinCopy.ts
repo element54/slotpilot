@@ -1,11 +1,11 @@
 // Copying a certificate design built in as a design of one's own, as the
-// certificates tab offers it: the designs built in that are field designs
-// (builtin/), each copied as it is, its images included. The service does
-// not know these designs, so the UI makes the copy with the calls the
-// editor saves with: it makes a design, puts the images it fetched from
-// its own build (ui/public/certificates/<name>/), which the service makes
-// safe as any SVG put, then sends the design, in the package the
-// administrator chose (lib/packageChoice.ts).
+// certificates tab offers it: the designs built in, all of them field designs
+// (builtin/), each copied as it is, its images included. The service does not
+// know these designs, so the UI makes the copy with the calls the editor
+// saves with: it makes a design, puts the images it fetched from its own
+// build (ui/public/certificates/<name>/), which the service makes safe as any
+// SVG put, then sends the design, in the package the administrator chose
+// (lib/packageChoice.ts).
 
 import type { Api, CertificateDesignDetail, PackageTarget } from '../api';
 import { designs } from '../certificates';
@@ -21,8 +21,8 @@ import { packageOf } from '../extensions';
 import type { Translate } from '../i18n';
 import { builtinFieldDesign, isBuiltinFieldDesign, type BuiltinFieldDesignName } from './builtin';
 
-/** The designs built in that can be copied, the field designs, in the
- * order of the designs built in. */
+/** The designs built in that can be copied, in their order: all of them,
+ * as all are field designs. */
 export function copyableBuiltins(): BuiltinFieldDesignName[] {
   return designs.filter(isBuiltinFieldDesign);
 }

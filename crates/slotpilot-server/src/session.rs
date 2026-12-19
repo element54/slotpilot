@@ -447,8 +447,8 @@ impl Sequence {
         }
     }
 
-    /// The start mode shown: the occasion's `mode`, or F1 for the reds
-    /// of a controller's own start lights.
+    /// The start mode shown: the occasion's `mode`, or the five-light start
+    /// for the reds of a controller's own start lights.
     fn shown_mode(&self, mode: StartMode) -> StartMode {
         match self {
             Sequence::Own(_) => mode,
@@ -5651,8 +5651,8 @@ impl Session {
     }
 
     /// The start mode a pause shows: the one the run was started with,
-    /// else the one it resumes with, else F1. A controller's own start
-    /// lights show as F1.
+    /// else the one it resumes with, else the five-light start. A
+    /// controller's own start lights show as five-light start lights.
     fn paused_mode(&self) -> StartMode {
         let Some(lights) = self.profile().start_lights else {
             return StartMode::F1;
@@ -11431,7 +11431,7 @@ mod tests {
         }
     }
 
-    /// F1 lights counting down with `red` reds on.
+    /// Five-light start lights counting down with `red` reds on.
     fn red(red: u8) -> Option<StartLightsDto> {
         Some(StartLightsDto {
             counting: true,
@@ -11773,8 +11773,8 @@ mod tests {
         setup
     }
 
-    /// An F1 light on the controller's outputs with one red and a yellow
-    /// that flashes if `yellow_blinks`.
+    /// A five-light start light on the controller's outputs with one red and
+    /// a yellow that flashes if `yellow_blinks`.
     fn f1_light(yellow_blinks: bool) -> StartLight {
         let out = |output| LampOutput {
             output,
@@ -11962,7 +11962,7 @@ mod tests {
     #[test]
     fn the_drag_pro_lights_all_ambers_then_green() {
         let mut setup = with_race_mode(StartMode::DragPro, FalseStart::Abort);
-        // The hold comes from the same random source as F1's.
+        // The hold comes from the same random source as the five-light start's.
         setup.session.hold = || 1.0;
         let mode = StartModeDto::DragPro;
         setup.command_at(0, Command::Start).unwrap();
@@ -12027,7 +12027,7 @@ mod tests {
         });
         tick_at(&mut setup, 5_000);
         assert!(setup.session.counting_down());
-        // Its reds show, as F1 lights.
+        // Its reds show, as five-light start lights.
         assert_eq!(shown_lights(&setup), red(2));
         report(&mut setup, 6_000, |at| TrackEvent::LightsOut { at });
         assert_eq!(setup.session.snapshot().state, RaceStatus::Running);
@@ -12206,7 +12206,8 @@ mod tests {
         green: false,
     };
 
-    /// The lamps of the F1 lights, the traffic lights and the drag trees.
+    /// The lamps of the five-light start lights, the traffic lights and the
+    /// drag trees.
     fn by_type(setup: &Setup) -> (Lamps, Lamps, Lamps) {
         let lights = setup.session.lamps();
         (lights.f1, lights.traffic_light, lights.drag_tree)

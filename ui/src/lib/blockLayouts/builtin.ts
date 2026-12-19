@@ -132,7 +132,7 @@ const COLUMNS_LAYOUT: BuiltinLayout = {
   root: 'columns-view',
 };
 
-/** The sport dials: their head and their dials, one per lane shown in a
+/** The sports gauges: their head and their dials, one per lane shown in a
  * grid of their own that takes the room left, drawn as the stack of the
  * two parts in their old root, `.sport` (its styles are in
  * views/layoutRoots.css). Copied, it is a grid of the view's measures in

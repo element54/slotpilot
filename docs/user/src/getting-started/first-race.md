@@ -32,7 +32,7 @@ A fresh installation comes with one track profile and three race profiles, so yo
 | Race profile **50 laps** | A lap race over 50 laps. |
 | Race profile **5 minutes** | A time race over 5 minutes. |
 
-All three race profiles use fuel (2.5 % of the tank per lap) and start lights as in Formula 1 before races and qualifying; the race profile's **Start lights** tab chooses another start mode for each, such as a traffic light, a drag tree or a Le Mans start (see [Start modes](../race-control/start-lights.md#start-modes)). What profiles are and how you change them: [Track profiles](../race-control/track-profiles.md) and [Race profiles](../race-control/race-profiles.md).
+All three race profiles use fuel (2.5 % of the tank per lap) and the five-light start before races and qualifying; the race profile's **Start lights** tab chooses another start mode for each, such as a traffic light, a drag tree or a Le Mans start (see [Start modes](../race-control/start-lights.md#start-modes)). What profiles are and how you change them: [Track profiles](../race-control/track-profiles.md) and [Race profiles](../race-control/race-profiles.md).
 
 > **Note:** SlotPilot creates these profiles only when it finds no profiles of that kind, so they do not come back once you have deleted them and made your own.
 
