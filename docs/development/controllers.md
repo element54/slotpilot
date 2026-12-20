@@ -416,7 +416,7 @@ It is used for:
 - the driver or team and car of a lane (`LaneAssign.svelte`);
 - the entrants and cars of a race in heats (`MeetingSetup.svelte`);
 - a team's new member (`TeamsPage.svelte`);
-- and the driver at the controller in race control (`App.svelte`).
+- and the driver at the controller in race control (`RaceStandings.svelte`).
 
 ### Controller connection fields
 

@@ -164,7 +164,7 @@ Fuel goes with the driver from heat to heat unless the race profile's `fuel.carr
 
 ### Race control's page
 
-On race control's page (`App.svelte`) the plan (`ui/src/HeatPlan.svelte`) stands above the lane table, except:
+On race control's page (`RacePage.svelte`) the plan (`ui/src/HeatPlan.svelte`) stands above the lane table, except:
 
 - In setup it stands between the choice of drivers and the table, so that adding drivers does not push their list down.
 - While a heat is under way, start lights and pauses included, it stands below the table.

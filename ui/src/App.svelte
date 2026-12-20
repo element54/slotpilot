@@ -2,43 +2,23 @@
   import { confirmDialog, confirmLeaving } from './lib/confirm';
   import { warnBeforeUnload } from './lib/leaveGuard';
   import RaceCommands from './RaceCommands.svelte';
+  import RacePage from './RacePage.svelte';
   import StatusDot from './StatusDot.svelte';
-  import {
-    blockedBy,
-    giveCommand,
-    inHeats,
-    offeredCommands,
-    sensorBounceNotices,
-  } from './lib/raceControl';
+  import { blockedBy, giveCommand, offeredCommands, sensorBounceNotices } from './lib/raceControl';
   import { RunNameField } from './lib/runName.svelte';
   import { untrack } from 'svelte';
   import AboutPage from './AboutPage.svelte';
   import AccountPage from './AccountPage.svelte';
   import AnalysisPage from './AnalysisPage.svelte';
   import AuthForm from './AuthForm.svelte';
-  import Modal from './Modal.svelte';
-  import FuelBar from './FuelBar.svelte';
   import HandbookLink from './HandbookLink.svelte';
   import type { HelpTab } from './lib/help';
-  import TireBar from './TireBar.svelte';
   import WeatherBanner from './WeatherBanner.svelte';
   import Logo from './Logo.svelte';
-  import BracketPanel from './BracketPanel.svelte';
-  import HeatPlan from './HeatPlan.svelte';
-  import MeetingStandings from './MeetingStandings.svelte';
-  import PursuitPreview from './PursuitPreview.svelte';
-  import LaneStartMark from './views/LaneStartMark.svelte';
-  import PenaltyPanel from './PenaltyPanel.svelte';
-  import PickBox from './PickBox.svelte';
-  import CorrectionPanel from './CorrectionPanel.svelte';
-  import MeetingSetup from './MeetingSetup.svelte';
-  import MiniSetup from './MiniSetup.svelte';
   import RecordsPage from './RecordsPage.svelte';
   import StatisticsPage from './StatisticsPage.svelte';
   import SeriesPage from './SeriesPage.svelte';
   import EveningsPage from './EveningsPage.svelte';
-  import EveningPanel from './EveningPanel.svelte';
-  import SeriesSetup from './SeriesSetup.svelte';
   import ProfilesPage from './ProfilesPage.svelte';
   import ResultsPage from './ResultsPage.svelte';
   import ReplayBar from './ReplayBar.svelte';
@@ -49,7 +29,6 @@
   import { resultFromSearch, logUrl } from './lib/eventLog';
   import RosterPage from './RosterPage.svelte';
   import TeamsPage from './TeamsPage.svelte';
-  import LaneAssign from './LaneAssign.svelte';
   import SideMenu from './SideMenu.svelte';
   import TrackTestPage from './TrackTestPage.svelte';
   import OsrpDevicesPage from './OsrpDevicesPage.svelte';
@@ -67,33 +46,24 @@
   import ExtensionsPage from './ExtensionsPage.svelte';
   import SpeechSettingsPage from './SpeechSettingsPage.svelte';
   import ViewChooser from './views/ViewChooser.svelte';
-  import { Api, failureText, type Car, type Driver, type Me, type Team } from './lib/api';
+  import { Api, type Me } from './lib/api';
   import { Latest } from './lib/latest';
-  import { changeBadge, type Assignment } from './lib/teams';
   import { announcementText } from './lib/announcements';
   import { chaosSwitchNotice, stateBadge } from './lib/commands';
   import Menu from '@lucide/svelte/icons/menu';
   import Play from '@lucide/svelte/icons/play';
-  import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import Trash from '@lucide/svelte/icons/trash';
-  import X from '@lucide/svelte/icons/x';
-  import { isCountingDown, lampsShown, laneCountdown } from './lib/startLights';
+  import { isCountingDown } from './lib/startLights';
   import { darkLightsNotice, nextStartMode, nextStartOccasion } from './lib/startModes';
   import type { RaceFile } from './lib/profiles';
-  import StartLightsPanel from './StartLightsPanel.svelte';
   import { Connection, serviceUrl } from './lib/connection.svelte';
   import { appearance } from './lib/appearance/state.svelte';
   import { viewPackages } from './lib/views/packages.svelte';
   import { menuPresets } from './lib/menuPresets.svelte';
-  import { formatLapTime, formatRaceClock, formatWhen } from './lib/format';
+  import { formatRaceClock, formatWhen } from './lib/format';
   import { translate, type Language, type MessageKey, type Params } from './lib/i18n';
   import { browserLanguage, browserScheme } from './lib/look';
-  import { laneLabel, laneName } from './lib/lanes';
-  import { heatPlanPlace } from './lib/meeting';
-  import { penaltyBadges } from './lib/penalties';
-  import { idEntries } from './lib/pick';
-  import { pitBadge } from './lib/pits';
-  import { knockoutStatus, raceMark } from './lib/knockout';
+  import { laneLabel } from './lib/lanes';
   import {
     initialMenuOpen,
     isWidePage,
@@ -122,16 +92,8 @@
   } from './lib/deviceStatus';
   import { deviceTestFrom } from './lib/connectorTest';
   import { shortcutFor, usesKey } from './lib/shortcuts';
-  import { gapLabel, sessionTitle } from './lib/session';
-  import { offMeanText, spreadText } from './lib/views/standings';
-  import {
-    isRace,
-    usesFuel,
-    type Announcement,
-    type ClientMessage,
-    type SessionKind,
-    type Snapshot,
-  } from './lib/protocol';
+  import { sessionTitle } from './lib/session';
+  import { isRace, type Announcement, type ClientMessage, type Snapshot } from './lib/protocol';
   import type { ColorScheme } from './lib/theme';
   import { displayName } from './lib/probe';
   import { chooserDraft } from './lib/views/route';
@@ -450,66 +412,13 @@
   /** Simulated passes and chaos buttons, only while the simulator is the
    * controller. */
   const canSimulate = $derived(can(role, 'simulate') && simulated(controller));
-  /** Whether the race is, or will be, driven in heats. */
-  const heats = $derived(snapshot !== null && inHeats(snapshot));
   /** The start lights count down: setup is closed, a pause calls it off. */
   const countingDown = $derived(isCountingDown(snapshot?.start_lights ?? null));
-  /** Whether race control may hand a team car to another driver now. */
-  const changingDrivers = $derived(
-    can(role, 'control_race') &&
-      !countingDown &&
-      (snapshot?.state === 'running' || snapshot?.state === 'paused'),
-  );
-  /** Whether the standings show tanks: in a race or practice whose profile uses fuel. */
-  const withFuel = $derived(snapshot != null && usesFuel(snapshot.kind) && snapshot.fuel);
-  /** Whether the standings show tires: as tanks, with tire wear. */
-  const withTires = $derived(
-    snapshot != null && usesFuel(snapshot.kind) && snapshot.tires !== undefined,
-  );
 
   /** What the standings call a lane: its driver, else the lane's name. */
   function lane(index: number): string {
     return laneLabel(snapshot?.track.lanes ?? [], index, t);
   }
-
-  /** Drivers and cars to choose from for the lanes, loaded for race control
-   * when the setup shows. */
-  let roster = $state<{ drivers: Driver[]; teams: Team[]; cars: Car[] } | null>(null);
-  /** Why the drivers, teams and cars could not be loaded. */
-  let rosterError = $state<string | null>(null);
-  /** An answer to an earlier request, e.g. from before the setup last
-   * closed, may be out of date. */
-  const rosterRequests = new Latest();
-  const assigning = $derived(
-    page === 'race' && snapshot?.state === 'setup' && !countingDown && can(role, 'manage_roster'),
-  );
-  $effect(() => {
-    if (!assigning) {
-      rosterRequests.drop();
-      roster = null;
-      rosterError = null;
-      return;
-    }
-    const current = rosterRequests.begin();
-    Promise.all([api.drivers(), api.teams(), api.cars()]).then(
-      ([drivers, teams, cars]) => {
-        if (!current()) return;
-        roster = { drivers, teams, cars };
-        rosterError = null;
-      },
-      (problem: unknown) => {
-        if (!current()) return;
-        roster = { drivers: [], teams: [], cars: [] };
-        rosterError = failureText(problem, t, recheckLogin);
-      },
-    );
-  });
-
-  function assign(index: number, assignment: Assignment) {
-    connection.send({ type: 'assign_lane', lane: index, ...assignment });
-  }
-
-  const kinds: SessionKind[] = ['practice', 'qualifying', 'race', 'mini'];
 
   /** Race events shown as short notices, newest last. */
   const ANNOUNCEMENT_SHOWN_MS = 5_000;
@@ -530,15 +439,6 @@
     }
   }
   connection.onannouncements = announce;
-
-  /** Who drives in the current qualifying run, or in the next one. */
-  function runLabel(current: Snapshot): string | null {
-    if (current.kind !== 'qualifying' || current.qualifying.lane === null) return null;
-    if (current.qualifying.run.length === 0 || current.state === 'over') return null;
-    const names = current.qualifying.run.map(lane).join(', ');
-    const driving = current.state === 'running' || current.state === 'paused';
-    return t(driving ? 'qualifying.now' : 'qualifying.next', { names });
-  }
 
   /** Whether the bar with the command buttons shows, on the race page for
    * race control; it takes the state and the race clock from the header. */
@@ -1041,338 +941,23 @@
         />
       {/key}
     {:else}
-      {#if snapshot?.start_lights && lampsShown(snapshot.start_lights)}
-        <div class="start-lights">
-          <StartLightsPanel lights={snapshot.start_lights} {t} />
-        </div>
-      {/if}
-      {#if snapshot}
-        <EveningPanel
-          {api}
-          {t}
-          {role}
-          evening={snapshot.evening ?? null}
-          raceState={snapshot.state}
-          inSetup={snapshot.state === 'setup' && !countingDown && !status?.recovery}
-          onloginchange={recheckLogin}
-        />
-      {/if}
-      {#if snapshot?.state === 'setup' && !countingDown && can(role, 'choose_profiles')}
-        <section class="setup fields">
-          <label>
-            <span>{t('setup.kind')}</span>
-            <select
-              value={snapshot.kind}
-              onchange={(event) =>
-                connection.send({
-                  type: 'select_kind',
-                  kind: event.currentTarget.value as SessionKind,
-                })}
-            >
-              {#each kinds as kind (kind)}
-                <option value={kind}>{t(`kind.${kind}`)}</option>
-              {/each}
-            </select>
-          </label>
-          <label>
-            <span>{t('setup.track')}</span>
-            <select
-              value={snapshot.track.id}
-              onchange={(event) =>
-                connection.send({ type: 'select_track', id: event.currentTarget.value })}
-            >
-              {#each status?.profiles.tracks ?? [] as profile (profile.id)}
-                <option value={profile.id}>{profile.name}</option>
-              {/each}
-            </select>
-          </label>
-          {#if snapshot.kind === 'mini'}
-            {#if status}
-              <MiniSetup mini={status.mini} send={(message) => connection.send(message)} {t} />
-            {/if}
-          {:else}
-            <label>
-              <span>{t('setup.race')}</span>
-              <select
-                value={snapshot.race_profile.id}
-                onchange={(event) =>
-                  connection.send({ type: 'select_race', id: event.currentTarget.value })}
-              >
-                {#each status?.profiles.races ?? [] as profile (profile.id)}
-                  <option value={profile.id}>{profile.name}</option>
-                {/each}
-              </select>
-            </label>
-          {/if}
-          {#if snapshot.kind !== 'practice' && snapshot.kind !== 'mini'}
-            <SeriesSetup
-              {api}
-              {t}
-              choice={snapshot.series_choice ?? null}
-              onfailed={(text) => (seriesNotice = text)}
-              onloginchange={recheckLogin}
-            />
-          {/if}
-          {#if can(role, 'name_runs')}
-            <label>
-              <span>{t('setup.run_name')}</span>
-              <input
-                class="run-name-field"
-                value={runName.text}
-                oninput={(event) => runName.typed(event.currentTarget.value)}
-                onchange={() => runName.commit()}
-                maxlength="60"
-                placeholder={t('setup.run_name_placeholder')}
-              />
-            </label>
-          {/if}
-          <button onclick={() => connection.send({ type: 'reload_profiles' })}>
-            <RefreshCw />{t('action.reload_profiles')}
-          </button>
-        </section>
-      {/if}
-
-      {#if assigning && rosterError}
-        <!-- The drivers, teams and cars to choose from could not be loaded. -->
-        <p class="error" role="alert">{rosterError}</p>
-      {/if}
-      {#if snapshot?.meeting && heats && assigning && roster}
-        <MeetingSetup
-          meeting={snapshot.meeting}
-          drivers={roster.drivers}
-          teams={roster.teams}
-          cars={roster.cars}
-          send={(message) => connection.send(message)}
-          {t}
-        />
-      {:else if snapshot && assigning && roster}
-        <section class="assign">
-          <h2 class="section-head">{t('setup.lanes')}</h2>
-          {#each snapshot.track.lanes as entry, index (index)}
-            <LaneAssign
-              lane={entry}
-              name={laneName(snapshot.track.lanes, index, t)}
-              drivers={roster.drivers}
-              teams={roster.teams}
-              cars={roster.cars}
-              onassign={(assignment) => assign(index, assignment)}
-              {t}
-            />
-          {/each}
-          {#if roster.drivers.length === 0 && !rosterError}
-            <p class="muted">{t('setup.no_drivers_yet')}</p>
-          {/if}
-        </section>
-      {/if}
-      {#if snapshot}
-        <PursuitPreview {snapshot} {t} />
-      {/if}
-
-      {#if snapshot}
-        {@const run = runLabel(snapshot)}
-        {@const planPlace = heatPlanPlace(snapshot.state, countingDown)}
-        {#if planPlace === 'above'}{@render heatPlan(snapshot)}{/if}
-        {@const knockout = snapshot.state === 'over' ? null : knockoutStatus(snapshot.knockout, t)}
-        {#if run}
-          <p class="run">{run}</p>
-        {/if}
-        {#if knockout}
-          <p class="knockout">{knockout}</p>
-        {/if}
-        <div class="standings">
-          <table>
-            <thead>
-              <tr>
-                <th>{t('column.position')}</th>
-                <th>{t('column.lane')}</th>
-                <th class="number">{t('column.laps')}</th>
-                <th class="number">{t('column.last')}</th>
-                <th class="number">{t('column.best')}</th>
-                <th class="number">
-                  {t(
-                    snapshot.standings.some((standing) => standing.consistency)
-                      ? 'column.spread'
-                      : 'column.gap',
-                  )}
-                </th>
-                {#if withFuel}<th class="fuel">{t('column.fuel')}</th>{/if}
-                {#if withTires}<th class="fuel">{t('tires.label')}</th>{/if}
-              </tr>
-            </thead>
-            <tbody>
-              {#each snapshot.standings as standing, index (standing.lane)}
-                {@const entry = snapshot.track.lanes[standing.lane]}
-                {@const countdown = laneCountdown(snapshot, standing.lane)}
-                {@const mark = raceMark({
-                  ...standing,
-                  finished: standing.finished && !standing.disqualified,
-                })}
-                <tr
-                  style:--lane-color={entry?.color}
-                  class:disqualified={standing.disqualified || mark === 'out'}
-                >
-                  <td class="position">{index + 1}</td>
-                  <td class="lane">
-                    <div class="who">
-                      {#if entry?.driver?.photo}
-                        <img class="avatar" src={entry.driver.photo} alt="" />
-                      {:else if entry?.driver}
-                        <span class="avatar">{entry.driver.short_name}</span>
-                      {/if}
-                      <div>
-                        {lane(standing.lane)}
-                        {#if mark}<span
-                            class="finished"
-                            class:danger={mark === 'danger'}
-                            class:out={mark === 'out'}
-                          >
-                            {t(
-                              mark === 'danger'
-                                ? 'knockout.danger'
-                                : mark === 'out'
-                                  ? 'knockout.out'
-                                  : 'standing.finished',
-                            )}
-                          </span>{/if}
-                        {#if entry?.team}<div class="team">{entry.team.name}</div>{/if}
-                        {#if entry?.car}<div class="car">{entry.car.name}</div>{/if}
-                        {#if countdown}
-                          <div class="lane-start"><LaneStartMark start={countdown} {t} /></div>
-                        {/if}
-                        {#if entry?.team && changingDrivers}
-                          <label class="at-controller">
-                            <span>{t('race.at_controller')}</span>
-                            <PickBox
-                              value={entry.driver ? String(entry.driver.id) : ''}
-                              entries={idEntries(entry.drivers ?? [])}
-                              label={`${lane(standing.lane)}: ${t('race.at_controller')}`}
-                              onchange={(value) =>
-                                connection.send({
-                                  type: 'change_driver',
-                                  lane: standing.lane,
-                                  driver: Number(value),
-                                })}
-                              {t}
-                            />
-                          </label>
-                        {/if}
-                      </div>
-                    </div>
-                  </td>
-                  <td class="number laps">{standing.laps}</td>
-                  <td class="number">{formatLapTime(standing.last_lap_ms)}</td>
-                  <td class="number">{formatLapTime(standing.best_lap_ms)}</td>
-                  <td class="number">
-                    {#if standing.consistency}
-                      {spreadText(standing.consistency)}
-                      {#if standing.consistency.last_off_mean_ms !== null}
-                        <div class="muted">
-                          {t('view.last_off_mean', {
-                            time: offMeanText(standing.consistency.last_off_mean_ms),
-                          })}
-                        </div>
-                      {/if}
-                    {:else}
-                      {gapLabel(standing.gap, t)}
-                    {/if}
-                    {#if standing.penalty_ms > 0}
-                      <div class="penalty">
-                        {t('standing.penalty', { time: formatLapTime(standing.penalty_ms) })}
-                      </div>
-                    {/if}
-                    {#each penaltyBadges(standing, t) as badge (badge)}
-                      <div class="penalty">{badge}</div>
-                    {/each}
-                    {#if pitBadge(standing, t)}
-                      <div class="pits">{pitBadge(standing, t)}</div>
-                    {/if}
-                    {#if changeBadge(standing, t)}
-                      <div class="pits">{changeBadge(standing, t)}</div>
-                    {/if}
-                    {#if snapshot.power_cut?.includes(standing.lane)}
-                      <div class="penalty">{t('race.power_cut')}</div>
-                    {/if}
-                  </td>
-                  {#if withFuel}
-                    <td class="fuel">
-                      {#if standing.fuel}<FuelBar fuel={standing.fuel} {t} />{/if}
-                    </td>
-                  {/if}
-                  {#if withTires}
-                    <td class="fuel">
-                      {#if standing.tires}
-                        <TireBar tires={standing.tires} rules={snapshot.tires} {t} />
-                      {/if}
-                    </td>
-                  {/if}
-                </tr>
-              {/each}
-            </tbody>
-          </table>
-        </div>
-
-        {#if can(role, 'control_race') && helpOpen}
-          <Modal title={t('shortcuts.title')} onclose={() => (helpOpen = false)}>
-            <dl class="shortcuts">
-              <dt><kbd>{t('key.enter')}</kbd></dt>
-              <dd>{t('shortcuts.start')}</dd>
-              <dt><kbd>{t('key.space')}</kbd></dt>
-              <dd>{t('shortcuts.pause_resume')}</dd>
-              <dt><kbd>{t('key.escape')}</kbd></dt>
-              <dd>{t('shortcuts.pause')}</dd>
-              {#if canSimulate}
-                <dt><kbd>1</kbd>–<kbd>{laneCount}</kbd></dt>
-                <dd>{t('shortcuts.simulate')}</dd>
-                <dt><kbd>{t('key.shift')}</kbd>+<kbd>1</kbd>–<kbd>{laneCount}</kbd></dt>
-                <dd>{t('shortcuts.simulate_chaos')}</dd>
-                <dt><kbd>{t('key.shift')}</kbd>+<kbd>0</kbd></dt>
-                <dd>{t('shortcuts.simulate_chaos_general')}</dd>
-                <dt><kbd>{t('key.sector_keys')}</kbd></dt>
-                <dd>{t('shortcuts.simulate_sector', { lanes: laneCount })}</dd>
-                {#if snapshot?.track.lanes.some((lane) => lane.refuel === 'sensor' || lane.refuel === 'zone')}
-                  <dt><kbd>{t('key.alt')}</kbd>+<kbd>1</kbd>–<kbd>{laneCount}</kbd></dt>
-                  <dd>{t('shortcuts.simulate_refuel')}</dd>
-                {/if}
-              {/if}
-              <dt><kbd>?</kbd></dt>
-              <dd>{t('shortcuts.help')}</dd>
-            </dl>
-            <p class="hint">{t('shortcuts.none_for')}</p>
-            <div class="buttons">
-              <button type="button" class="primary" onclick={() => (helpOpen = false)}>
-                <X />{t('action.close')}
-              </button>
-            </div>
-          </Modal>
-        {/if}
-
-        {#if status && can(role, 'give_penalties') && snapshot.state !== 'setup' && !countingDown && snapshot.standings.length > 0}
-          <PenaltyPanel
-            {snapshot}
-            rules={status.penalty_rules}
-            name={lane}
-            send={(message) => connection.send(message)}
-            {t}
-          />
-        {/if}
-        {#if can(role, 'correct_laps') && snapshot.kind !== 'practice' && snapshot.state !== 'setup' && !countingDown && snapshot.standings.length > 0}
-          <CorrectionPanel
-            {snapshot}
-            name={lane}
-            send={(message) => connection.send(message)}
-            {t}
-          />
-        {/if}
-
-        {#if planPlace === 'below'}{@render heatPlan(snapshot)}{/if}
-        {#if snapshot.meeting && heats}
-          <MeetingStandings meeting={snapshot.meeting} {t} />
-        {/if}
-
-        {#if canSimulate}
-          <p class="hint">{t('hint.simulator', { lanes: laneCount })}</p>
-        {/if}
-      {/if}
+      <RacePage
+        {api}
+        {connection}
+        {t}
+        {role}
+        {page}
+        {snapshot}
+        {status}
+        {countingDown}
+        {canSimulate}
+        {laneCount}
+        {lane}
+        {runName}
+        bind:helpOpen
+        bind:seriesNotice
+        onloginchange={recheckLogin}
+      />
     {/if}
 
     <ol class="notices" aria-live="polite">
@@ -1382,21 +967,6 @@
     </ol>
   </main>
 </div>
-
-{#snippet heatPlan(current: Snapshot)}
-  {#if current.meeting?.bracket}
-    <BracketPanel meeting={current.meeting} state={current.state} {t} />
-  {/if}
-  {#if current.meeting && heats}
-    <HeatPlan
-      meeting={current.meeting}
-      state={current.state}
-      lanes={current.track.lanes}
-      tires={current.tires}
-      {t}
-    />
-  {/if}
-{/snippet}
 
 <style>
   .shell {
@@ -1461,12 +1031,6 @@
     background: var(--running-dot);
   }
 
-  .run {
-    margin: 0;
-    font-size: var(--text-xl);
-    font-weight: 600;
-  }
-
   .notices {
     position: fixed;
     right: 24px;
@@ -1495,69 +1059,6 @@
     font-size: 40px;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
-  }
-
-  .start-lights {
-    display: flex;
-    justify-content: center;
-    margin: 0 0 16px;
-  }
-
-  .setup {
-    display: flex;
-    align-items: end;
-    gap: 16px;
-    flex-wrap: wrap;
-  }
-
-  .setup select,
-  .setup .run-name-field {
-    min-width: 220px;
-    font-size: var(--text-xl);
-  }
-
-  .assign {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .who {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-  }
-
-  .avatar {
-    width: 48px;
-    height: 48px;
-    flex: none;
-    border-radius: 50%;
-    object-fit: cover;
-    display: grid;
-    place-items: center;
-    font-size: var(--text-md);
-    font-weight: 700;
-    background: var(--bg);
-    border: 1px solid var(--border);
-  }
-
-  .car,
-  .team {
-    font-size: var(--text-base);
-    color: var(--muted);
-  }
-
-  .at-controller {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: var(--text-md);
-    margin-top: 4px;
-  }
-
-  .at-controller :global(.combo) {
-    width: 160px;
   }
 
   .replay-panel {
@@ -1621,125 +1122,6 @@
     font-family: monospace;
   }
 
-  /* The standings never reach past main, under the sticky command bar or
-     beyond the page: when the window is too narrow for every column even
-     with the tighter cells below (a phone), they scroll sideways on their
-     own. A container, so the cells can tighten by the room main gives
-     them (which the side menu narrows), not by the window. */
-  .standings {
-    overflow-x: auto;
-    container-type: inline-size;
-  }
-
-  table {
-    width: 100%;
-    border-collapse: separate;
-    border-spacing: 0 8px;
-    font-size: var(--text-3xl);
-  }
-
-  th {
-    text-align: left;
-    color: var(--muted);
-    font-size: var(--text-base);
-    font-weight: 600;
-    padding: 0 16px;
-  }
-
-  td {
-    background: var(--surface);
-    padding: 16px;
-  }
-
-  td:first-child {
-    border-left: 10px solid var(--lane-color);
-    border-radius: 12px 0 0 12px;
-  }
-
-  td:last-child {
-    border-radius: 0 12px 12px 0;
-  }
-
-  tr.disqualified td {
-    color: var(--muted);
-  }
-
-  .penalty {
-    color: var(--highlight);
-    font-size: 0.8em;
-  }
-
-  .pits {
-    color: var(--muted);
-    font-size: 0.8em;
-  }
-
-  /* Room for the bars: 8em of the table's large type, so that with fuel
-     and tires all columns fit main's full width. */
-  td.fuel,
-  th.fuel {
-    min-width: 8em;
-  }
-
-  /* Narrower than main's full width (a smaller window, the side menu open):
-     tighter cells, so every column still fits at 1280 pixels. */
-  @container (width < 1060px) {
-    th {
-      padding: 0 10px;
-    }
-
-    td {
-      padding: 16px 10px;
-    }
-  }
-
-  .number {
-    text-align: right;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .position,
-  .laps {
-    font-weight: 800;
-  }
-
-  .finished {
-    margin-left: 12px;
-    font-size: var(--text-base);
-    color: var(--running-fg);
-    background: var(--running-bg);
-    padding: 4px 10px;
-    border-radius: 999px;
-  }
-
-  /* In a knock-out race: in danger of going out next, or out; the colours
-     of the race views' marks. */
-  .finished.danger {
-    color: var(--button-danger-fg);
-    background: var(--button-danger);
-  }
-
-  .finished.out {
-    color: var(--bg);
-    background: var(--muted);
-  }
-
-  /* In a pursuit race, the lane's countdown to its own green: the start
-     mark of the race views (LaneStartMark.svelte), at the size of the
-     lines below the name. */
-  .lane-start {
-    --finish-size: var(--text-base);
-    max-width: 14em;
-    margin-top: 6px;
-  }
-
-  .knockout {
-    margin: 0;
-    font-size: var(--text-lg);
-    font-weight: 600;
-    color: var(--highlight);
-  }
-
   /* Always in reach at the top of the window, however long the page. */
   .controls {
     position: sticky;
@@ -1795,22 +1177,6 @@
     font-size: var(--text-3xl);
     font-weight: 700;
     border-radius: 14px;
-  }
-
-  .shortcuts {
-    margin: 0 0 16px;
-    display: grid;
-    grid-template-columns: auto 1fr;
-    gap: 10px 16px;
-    align-items: baseline;
-  }
-
-  .shortcuts dt {
-    white-space: nowrap;
-  }
-
-  .shortcuts dd {
-    margin: 0;
   }
 
   .recovery {
