@@ -116,6 +116,7 @@ A breaking change is never left out. How an entry looks:
   - git-cliff's parser takes a line that begins with anything and a colon for a new footer, so a footer's next line that begins with `` `{"error": `` or `https://` would end the footer there. A `commit_preprocessors` entry joins such a line to the line before it.
   - A real footer, a token of letters, digits and `-` followed by `: ` or ` #` (`Refs: …`), still starts a new footer.
 - `Co-authored-by` lines are dropped.
+- The placeholder `<package>/<part>` of an older breaking change is put into backticks by another `commit_preprocessors` entry, since Markdown would drop it as HTML tags. Write such placeholders in backticks in the commit message.
 
 This is why commit descriptions are written for the people who read the changelog.
 

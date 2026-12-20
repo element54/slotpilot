@@ -124,6 +124,10 @@ commit_preprocessors = [
   # starts like a footer but with another token or a colon without a space is joined to the
   # line before it. Real footers (Refs: …, Co-Authored-By: …) stay as they are.
   { pattern = '([^\n])\n([^\s:#]*[^\w\s:#-][^\s:#]*(?::| #)|[\w-]+:[^\s])', replace = "$1 $2" },
+  # Markdown (GitHub's release notes too) takes <package> and <part> for HTML tags and drops
+  # them, so the breaking change of "extension packages hold several parts" would read "ids
+  # of parts are / in the API". Put that placeholder into backticks where it is not already.
+  { pattern = '(^|[^`])<package>/<part>', replace = "${1}`<package>/<part>`" },
 ]
 # The first parser that matches decides. Types: feat, fix, docs, refactor, perf, test, build,
 # ci, chore, style (see CLAUDE.md). The changelog is for the people who use SlotPilot: only
