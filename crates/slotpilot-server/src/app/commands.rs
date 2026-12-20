@@ -277,7 +277,18 @@ impl App {
         change: impl FnOnce(&mut Session) -> Result<(), SessionError>,
     ) -> Result<(), ErrorCode> {
         let mut session = self.session();
-        change(&mut session).map_err(error_code)?;
+        let counting_down = session.counting_down();
+        if let Err(error) = change(&mut session) {
+            // Every command but a start calls the start lights' countdown
+            // off, also one refused then: the browsers and the track
+            // power follow.
+            let called_off = counting_down && !session.counting_down();
+            drop(session);
+            if called_off {
+                self.publish();
+            }
+            return Err(error_code(error));
+        }
         // Back in setup, e.g. after a discarded race: profiles changed
         // meanwhile apply now.
         self.apply_changed_profiles(&mut session);

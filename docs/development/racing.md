@@ -845,7 +845,7 @@ Start lights count down before a start or a resume, in race control, in the race
   - `RaceControl`: no countdown. The command is checked and executed at once through `lights_go_out`, so `lights_out` is now, green shows for 3 s and the event log has `lights_out` (no `countdown`); with no countdown there is no false start.
   - `LeMans`: the `to_start_positions` announcement when the countdown begins; dark while the drivers get ready (3 to 8 s), then green. The track power is off during the whole countdown, whatever `start_lights.power` says.
 - Nothing is journaled during the countdown; the command is journaled at that time, so a replay needs no lights.
-- While it runs, the session is not in setup; any other command calls it off (a pause, so also chaos).
+- While it runs, the session is not in setup; any other command calls it off (a pause, so also chaos), also one the session then refuses, such as `back_to_setup` in a pause; `App::change` then publishes all the same, so the displays and the track power follow.
 - `App::is_live` includes the countdown so it ticks 10 times a second.
 
 ### False starts

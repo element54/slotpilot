@@ -214,6 +214,38 @@ fn the_start_lights_count_down_live() {
 }
 
 #[test]
+fn a_command_refused_during_the_countdown_still_shows_it_called_off() {
+    let folder = tempfile::tempdir().unwrap();
+    let races = folder.path().join("races");
+    std::fs::create_dir(&races).unwrap();
+    std::fs::write(
+        races.join("lights.json"),
+        r#"{"format": "slotpilot.race", "version": 1, "name": "Lights",
+                "mode": {"kind": "laps", "laps": 10}, "finish": "each_driver",
+                "pause": {"running_lap": "continue", "race_clock": "runs"},
+                "start_lights": {"race": "race_control", "resume": "f1"}}"#,
+    )
+    .unwrap();
+    let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
+    let (app, _events) = app_on(&folder, db);
+    app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+    app.handle(r#"{"type":"pause"}"#, STAFF).unwrap();
+    app.handle(r#"{"type":"resume"}"#, STAFF).unwrap();
+    assert_eq!(snapshot(&app)["start_lights"]["counting"], true);
+    let mut updates = app.subscribe();
+    // Any command but a start calls the countdown off, also one refused,
+    // and every browser sees that.
+    assert_eq!(
+        app.handle(r#"{"type":"back_to_setup"}"#, STAFF),
+        Err(ErrorCode::NotAllowed)
+    );
+    let shown: Value = serde_json::from_str(&updates.try_recv().unwrap()).unwrap();
+    assert_eq!(shown["type"], "snapshot");
+    assert_eq!(shown["state"], "paused");
+    assert_eq!(shown["start_lights"]["counting"], false);
+}
+
+#[test]
 fn the_start_lights_show_on_the_controller_lamps() {
     let folder = tempfile::tempdir().unwrap();
     for kind in ["races", "tracks"] {
