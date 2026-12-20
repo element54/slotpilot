@@ -39,7 +39,7 @@ If you changed a profile file by hand, click **Reload profiles** to read the pro
 
 SlotPilot keeps what you chose in setup, also over a restart of the service: the profiles, what runs, the drivers and cars, the start order, the series and the name of the race.
 
-> **Note:** A lane without a driver is not waited for. Its car may still drive, but the race ends once every lane with a driver has finished. A qualifying likewise only qualifies the lanes with a driver. With no driver on any lane, every lane counts.
+> **Note:** A lane without a driver is not waited for. Its car may still drive, but the race ends once every lane with a driver has finished. It comes after the lanes with a driver, whatever its laps, so it never leads, wins or, with **After the leader: finish at the next pass**, ends the race of the others. A qualifying likewise only qualifies the lanes with a driver. With no driver on any lane, every lane counts.
 
 ### Naming a run
 

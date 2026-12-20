@@ -356,7 +356,7 @@ impl Announcer {
         let standings = race.standings();
         let lanes = by_lane(&standings);
         self.laps(&lanes, &mut events);
-        self.lead(&standings, &mut events);
+        self.lead(race, &standings, &mut events);
         self.finishes(&standings, &lanes, &mut events);
         self.fuel(race, now, &mut events);
         let finished: Vec<bool> = self.lanes.iter().map(|lane| lane.finished).collect();
@@ -371,7 +371,7 @@ impl Announcer {
         }
         if state == RaceState::Over {
             events.push(Announcement::RaceOver {
-                winner: leader(&standings),
+                winner: leader(race, &standings),
             });
         }
         events
@@ -431,8 +431,8 @@ impl Announcer {
         }
     }
 
-    fn lead(&mut self, standings: &[Standing], events: &mut Vec<Announcement>) {
-        let leader = leader(standings);
+    fn lead(&mut self, race: &Race, standings: &[Standing], events: &mut Vec<Announcement>) {
+        let leader = leader(race, standings);
         if let (Some(old), Some(new)) = (self.leader, leader)
             && old != new
         {
@@ -482,12 +482,13 @@ impl Announcer {
         if self.knockout {
             return;
         }
-        let most_laps = lanes.iter().map(|s| s.laps).max().unwrap_or(0);
         let someone_finished = lanes.iter().any(|s| s.finished);
         // Nobody drives on a lane left out, and the disqualified no more.
-        let driving = lanes
+        let driving: Vec<&&Standing> = lanes
             .iter()
-            .filter(|s| !s.disqualified && !race.left_out(s.lane));
+            .filter(|s| !s.disqualified && !race.left_out(s.lane))
+            .collect();
+        let most_laps = driving.iter().map(|s| s.laps).max().unwrap_or(0);
         for standing in driving {
             let goal_next_pass = match self.mode {
                 RaceMode::Laps(laps) => standing.laps + 1 >= laps,
@@ -527,9 +528,14 @@ fn by_lane(standings: &[Standing]) -> Vec<&Standing> {
     lanes
 }
 
-/// The lane leading the standings, once anyone has completed a lap.
-fn leader(standings: &[Standing]) -> Option<usize> {
-    standings.first().filter(|s| s.laps > 0).map(|s| s.lane)
+/// The lane leading the standings, once anyone has completed a lap;
+/// never a lane nobody drives on.
+fn leader(race: &Race, standings: &[Standing]) -> Option<usize> {
+    standings
+        .iter()
+        .find(|s| !race.left_out(s.lane))
+        .filter(|s| s.laps > 0)
+        .map(|s| s.lane)
 }
 
 #[cfg(test)]
@@ -931,6 +937,50 @@ mod tests {
         let mut f = Fixture::new(2, RaceMode::Time(ms(10_000)), FinishRule::EachDriver);
         f.race.leave_out(1);
         assert_eq!(f.tick(10_000), [TimeUp, FinalLap { lane: 0 }]);
+    }
+
+    #[test]
+    fn a_car_on_a_lane_left_out_is_never_announced_as_leader_or_winner() {
+        let mut f = Fixture::new(3, RaceMode::Laps(3), FinishRule::AfterLeader);
+        f.race.leave_out(2);
+        f.passes(&[(2, 2_000), (2, 4_000)]);
+        assert_eq!(f.pass(0, 4_500), [lap(0, 1, 4_500)]);
+        assert_eq!(f.pass(1, 5_000), [lap(1, 1, 5_000)]);
+        assert_eq!(f.pass(2, 6_000), [lap(2, 3, 2_000)]);
+        // Lane 0 leads those who drive, on their final lap.
+        assert_eq!(f.pass(0, 9_000), [lap(0, 2, 4_500), FinalLap { lane: 0 }]);
+        assert_eq!(f.pass(1, 10_000), [lap(1, 2, 5_000), FinalLap { lane: 1 }]);
+        assert_eq!(
+            f.pass(1, 13_000),
+            [
+                lap(1, 3, 3_000),
+                PersonalBest {
+                    lane: 1,
+                    time: ms(3_000)
+                },
+                LeadChange { lane: 1 },
+                Finished {
+                    lane: 1,
+                    position: 1
+                }
+            ]
+        );
+        assert_eq!(
+            f.pass(0, 13_500),
+            [
+                lap(0, 3, 4_500),
+                Finished {
+                    lane: 0,
+                    position: 2
+                },
+                RaceOver { winner: Some(1) }
+            ]
+        );
+        // A car alone on a lane left out wins nothing.
+        let mut f = Fixture::new(2, RaceMode::Laps(10), FinishRule::EachDriver);
+        f.race.leave_out(1);
+        f.pass(1, 4_000);
+        assert_eq!(f.end(5_000), [RaceOver { winner: None }]);
     }
 
     #[test]

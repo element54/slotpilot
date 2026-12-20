@@ -396,6 +396,9 @@ pub struct Race {
     /// Laps added by hand count as completed at the lane's last pass (see
     /// [`Race::rank_added_laps_by_last_pass`]).
     added_laps_at_last_pass: bool,
+    /// Lanes left out are placed by their laps like any other (see
+    /// [`Race::let_lanes_left_out_lead`]).
+    left_out_lead: bool,
 }
 
 /// What happened in the knock-outs of a race.
@@ -491,6 +494,7 @@ impl Race {
             weather_log: Vec::new(),
             knockout: Box::default(),
             added_laps_at_last_pass: false,
+            left_out_lead: false,
             rules,
         }
     }
@@ -502,6 +506,21 @@ impl Race {
     /// raced: anything else places them after the laps driven.
     pub fn rank_added_laps_by_last_pass(&mut self) {
         self.added_laps_at_last_pass = true;
+    }
+
+    /// Places a car on a lane left out by its laps like any other, as
+    /// SlotPilot did before, so that it may lead and, with the finish after
+    /// the leader, finish everyone. Only for a run begun so, whose journal
+    /// must replay as it was raced: anything else places such lanes after
+    /// the lanes with a driver.
+    pub fn let_lanes_left_out_lead(&mut self) {
+        self.left_out_lead = true;
+    }
+
+    /// Whether `lane` is left out and so placed after the lanes with a
+    /// driver.
+    fn placed_after(&self, lane: usize) -> bool {
+        !self.left_out_lead && self.left_out(lane)
     }
 
     /// Whether race control added laps to `lane` by hand (more than it
@@ -1745,9 +1764,12 @@ impl Race {
     }
 
     /// Who is ahead on the track: the most laps, also in a consistency
-    /// race, where it decides who finishes after the leader.
+    /// race, where it decides who finishes after the leader. Never a lane
+    /// left out.
     fn leader(&self) -> Option<usize> {
-        self.distance_ranking().first().copied()
+        self.distance_ranking()
+            .into_iter()
+            .find(|&lane| !self.placed_after(lane))
     }
 
     /// Lane indices, leader first, as the race's ranking places them.
@@ -1763,13 +1785,14 @@ impl Race {
 
     /// Lane indices, leader first: most laps (without those taken off),
     /// then who completed their laps first (penalties added; laps added
-    /// by hand after laps driven), then lane order; the disqualified
-    /// last.
+    /// by hand after laps driven), then lane order; lanes left out after
+    /// those with a driver, the disqualified last.
     fn distance_ranking(&self) -> Vec<usize> {
         let mut order: Vec<usize> = (0..self.lanes.len()).collect();
         order.sort_by_cached_key(|&lane| {
             (
                 self.penalties.disqualified(lane),
+                self.placed_after(lane),
                 Reverse(self.net_laps(lane)),
                 self.crossed_key(lane),
                 lane,
@@ -1787,6 +1810,7 @@ impl Race {
             let score = self.spread(lane).score(self.penalty(lane));
             (
                 self.penalties.disqualified(lane),
+                self.placed_after(lane),
                 score.is_none(),
                 score,
                 Reverse(self.net_laps(lane)),
@@ -2858,6 +2882,51 @@ mod tests {
         assert!(!nobody.is_over());
         nobody.record(1, t(4_500));
         assert!(nobody.is_over());
+    }
+
+    /// A race of 3 laps after the leader, nobody entered on lane 2: a car
+    /// drives there anyway, 3 laps by 6 s, ahead of lanes 0 and 1.
+    fn a_car_ahead_on_a_lane_left_out() -> Race {
+        let mut race = race(3, RaceMode::Laps(3), FinishRule::AfterLeader);
+        race.leave_out(2);
+        for (lane, at) in [(2, 2_000), (2, 4_000), (0, 4_500), (1, 5_000), (2, 6_000)] {
+            race.record(lane, t(at));
+        }
+        race
+    }
+
+    #[test]
+    fn a_car_on_a_lane_left_out_never_leads_nor_finishes_the_others() {
+        let mut race = a_car_ahead_on_a_lane_left_out();
+        assert_eq!(order(&race), [0, 1, 2]);
+        assert_eq!(standing(&race, 1).gap, Some(Gap::Time(ms(500))));
+        assert!(!standing(&race, 2).finished);
+        assert_eq!(race.record(0, t(9_000)), RacePass::Lap(ms(4_500)));
+        assert_eq!(race.record(0, t(13_500)), RacePass::Finished(ms(4_500)));
+        // After the leader, also the car on the lane left out.
+        assert_eq!(race.record(2, t(14_000)), RacePass::Finished(ms(8_000)));
+        assert_eq!(race.record(1, t(15_000)), RacePass::Finished(ms(10_000)));
+        assert!(race.is_over());
+        assert_eq!(order(&race), [0, 1, 2]);
+        // In a consistency race as well.
+        let mut race = consistency_race(2, RaceMode::Laps(10), FinishRule::EachDriver);
+        race.leave_out(0);
+        drive(&mut race, 0, &[4_000, 4_000]);
+        drive(&mut race, 1, &[4_500]);
+        assert_eq!(order(&race), [1, 0]);
+    }
+
+    #[test]
+    fn a_run_begun_so_lets_a_car_on_a_lane_left_out_lead() {
+        let mut race = race(3, RaceMode::Laps(3), FinishRule::AfterLeader);
+        race.let_lanes_left_out_lead();
+        race.leave_out(2);
+        for (lane, at) in [(2, 2_000), (2, 4_000), (0, 4_500), (1, 5_000), (2, 6_000)] {
+            race.record(lane, t(at));
+        }
+        assert_eq!(order(&race), [2, 0, 1]);
+        assert!(standing(&race, 2).finished);
+        assert_eq!(race.record(0, t(9_000)), RacePass::Finished(ms(4_500)));
     }
 
     #[test]

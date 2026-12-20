@@ -59,6 +59,8 @@ A mini race (`SessionKind::Mini`) is a race without a race profile, set up in a 
 A race or mini race ends once every lane with a driver has finished or is disqualified.
 
 - The session's `begin` leaves each lane without a driver out (`Race::leave_out`); its car may still drive but is not waited for.
+- A lane left out is placed after the lanes with a driver (before the disqualified), whatever its laps, in a race by distance and a consistency race. So it never leads (`Race::leader`), and with the finish after the leader its car never finishes the others; it finishes at its next pass after the leader, as anyone.
+  - `Race::let_lanes_left_out_lead` keeps the earlier rule, placed by its laps, for a run begun before rules version 6.
 - With no driver on any lane every lane counts (`Race::left_out`).
 
 Qualifying likewise: only the lanes with a driver qualify, at once or one after another (`Session::qualifying_format`), every lane if none has a driver.
@@ -67,7 +69,7 @@ Qualifying likewise: only the lanes with a driver qualify, at once or one after 
 
 After each change the server sends the snapshot and then, if any, an `announcements` message with the race events; `ui/src/lib/announcements.ts` turns them into text.
 
-- Races use `Announcer` in core (`final_lap` never for the disqualified or a lane nobody drives, `Race::left_out`).
+- Races use `Announcer` in core (`final_lap` never for the disqualified or a lane nobody drives, `Race::left_out`, which is never the leader of `lead_change` nor the winner of `race_over` either).
 - Practice and qualifying announce less.
   - Both announce the start, a restart, pauses, resuming and discarding as a race does; qualifying also the start of every run. No lap times.
   - `PracticeAnnouncer`: personal and fastest laps, time up, the end with whoever tops the standings.

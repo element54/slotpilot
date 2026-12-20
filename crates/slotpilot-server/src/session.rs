@@ -4505,6 +4505,10 @@ impl Session {
                     // Begun when laps added by hand counted at the last pass.
                     race.rank_added_laps_by_last_pass();
                 }
+                if self.rules_version < 6 {
+                    // Begun when a car on a lane without a driver could lead.
+                    race.let_lanes_left_out_lead();
+                }
                 let (announcer, events) = if restart {
                     Announcer::restart(&race)
                 } else {
@@ -10835,6 +10839,45 @@ mod tests {
             let setup = two_of_four_driven(kind);
             assert_eq!(setup.session.snapshot().state, RaceStatus::Over, "{kind:?}");
         }
+    }
+
+    #[test]
+    fn a_car_on_a_lane_without_a_driver_never_leads() {
+        let new = || {
+            let mut profile = race_profile("r", RaceMode::Laps(3));
+            profile.rules.finish_rule = FinishRule::AfterLeader;
+            let mut setup = Setup::with(vec![track_profile("a", 3)], vec![profile]);
+            setup
+                .session
+                .set_lane_entries(vec![driver(0), driver(1), LaneEntry::default()]);
+            setup
+        };
+        let standings = |setup: &Setup| -> Vec<(usize, bool)> {
+            let snapshot = setup.session.snapshot();
+            snapshot
+                .standings
+                .iter()
+                .map(|s| (s.lane, s.finished))
+                .collect()
+        };
+        let mut setup = new();
+        setup.command_at(0, Command::Start).unwrap();
+        // A car without a driver drives ahead on lane 2, 3 laps by 6 s.
+        for (lane, at) in [(2, 2_000), (2, 4_000), (0, 4_500), (1, 5_000), (2, 6_000)] {
+            setup.pass(lane, at);
+        }
+        setup.pass(0, 9_000);
+        assert_eq!(standings(&setup), [(0, false), (1, false), (2, false)]);
+        // Begun by a version that let it lead, it is replayed so: its
+        // finish made everyone finish at their next pass.
+        let mut journal = Vec::new();
+        journal_of(&mut setup, &mut journal);
+        let mut after = new();
+        after
+            .session
+            .offer_recovery(raced_by(&journal, 5), Some(9_000));
+        after.session.recover().unwrap();
+        assert_eq!(standings(&after), [(2, true), (0, true), (1, false)]);
     }
 
     #[test]

@@ -34,7 +34,10 @@ use crate::session::Command;
 ///   lanes that drove theirs, also when it completed laps of its own, in
 ///   a race, a race in heats and a duel; before, the laps added counted as
 ///   completed at its last pass.
-pub const RULES_VERSION: u32 = 5;
+/// - 6: a car on a lane without a driver is placed after the lanes with
+///   one, so it never leads nor, with the finish after the leader,
+///   finishes the others; before, it was placed by its laps.
+pub const RULES_VERSION: u32 = 6;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]

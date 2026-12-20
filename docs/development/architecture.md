@@ -483,7 +483,8 @@ So far:
 - one begun before version 2 waits for every lane, also those without a driver;
 - a qualifying with everyone at once begun before version 3 qualifies every lane;
 - a race in heats begun before version 4 lets laps all set by hand win a tie;
-- a race, mini race or race in heats begun before version 5 counts laps added by hand to a lane that completed laps of its own as completed at its last pass, so they win a tie against a later last pass.
+- a race, mini race or race in heats begun before version 5 counts laps added by hand to a lane that completed laps of its own as completed at its last pass, so they win a tie against a later last pass;
+- a race or mini race begun before version 6 places a car on a lane without a driver by its laps, so it may lead and, with the finish after the leader, finish the others.
 
 ### Determinism
 
