@@ -1610,8 +1610,13 @@ impl App {
     }
 
     /// The results to save or delete, with those a replay of the journal
-    /// rebuilt to be saved only where missing: saved if their run has none
-    /// of their kind and heat, else left out.
+    /// rebuilt to be saved only where missing or out of date: saved if
+    /// their run has none of their kind and heat, or one whose penalties or
+    /// corrections differ (the only changes that save a result again: one
+    /// journaled before the service stopped but not saved; the journal is
+    /// written first, so the rebuilt one is never older), else left out.
+    /// Only those are compared, since a replay may time events a
+    /// millisecond apart from the run.
     fn missing_results(&self, changes: Vec<ResultChange>) -> Vec<ResultChange> {
         if !changes
             .iter()
@@ -1628,13 +1633,22 @@ impl App {
                 };
                 match db.run_results(&run) {
                     Ok(saved) => {
-                        let missing = !saved.iter().any(|saved| {
+                        let stored = saved.iter().find(|saved| {
                             saved.result.kind == result.kind && saved.result.heat == result.heat
                         });
-                        if missing {
-                            tracing::warn!("saving a result of run {run} that was lost");
+                        match stored {
+                            None => tracing::warn!("saving a result of run {run} that was lost"),
+                            Some(stored)
+                                if changes_after_saving(&stored.result)
+                                    != changes_after_saving(&result) =>
+                            {
+                                tracing::warn!(
+                                    "saving a result of run {run} again whose change was lost"
+                                );
+                            }
+                            Some(_) => return None,
                         }
-                        missing.then_some(ResultChange::Save { run, result })
+                        Some(ResultChange::Save { run, result })
                     }
                     Err(error) => {
                         tracing::error!("cannot read the results of run {run}: {error}");
@@ -2442,6 +2456,29 @@ fn write_safety_backup(
             Err(refused) => return Err(refused.error.into()),
         }
     }
+}
+
+/// What saves a result again once saved: its penalties by id with their
+/// status, and its corrections by id with whether each is revoked.
+type ChangesAfterSaving = (
+    Vec<(usize, slotpilot_store::ResultPenaltyStatus)>,
+    Vec<(usize, bool)>,
+);
+
+/// The [`ChangesAfterSaving`] of `result`.
+fn changes_after_saving(result: &slotpilot_store::RaceResult) -> ChangesAfterSaving {
+    (
+        result
+            .penalties
+            .iter()
+            .map(|penalty| (penalty.id, penalty.status))
+            .collect(),
+        result
+            .corrections
+            .iter()
+            .map(|correction| (correction.id, correction.revoked))
+            .collect(),
+    )
 }
 
 /// What the cars should do: wait for the start lights while they count
@@ -4020,6 +4057,45 @@ pub(crate) mod tests {
         assert_eq!(results[0].result.entries, lost.entries);
         assert!(db.lock().unwrap().journal().unwrap().is_empty());
         assert_eq!(db.lock().unwrap().results().unwrap().len(), 2);
+        drop(app);
+    }
+
+    #[test]
+    fn a_penalty_lost_after_the_journal_was_written_is_saved_on_the_next_start() {
+        let folder = tempfile::tempdir().unwrap();
+        let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
+        let (app, events) = app_on(&folder, db.clone());
+        app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+        app.handle(r#"{"type":"sim_pass","lane":0}"#, STAFF)
+            .unwrap();
+        app.main_event(events.try_recv().unwrap());
+        app.handle(r#"{"type":"pause"}"#, STAFF).unwrap();
+        app.handle(r#"{"type":"end"}"#, STAFF).unwrap();
+        let run = app.run_id().unwrap();
+        let unpenalized = db.lock().unwrap().run_results(&run).unwrap().remove(0);
+        // A penalty after the end saves the result again.
+        let penalty = json!({"type": "give_penalty", "lane": 0, "name": "Pushing",
+                             "penalty": {"kind": "time", "time_ms": 5000}});
+        app.handle(&penalty.to_string(), STAFF).unwrap();
+        let penalized = db.lock().unwrap().run_results(&run).unwrap().remove(0);
+        assert_eq!(penalized.result.penalties.len(), 1);
+        // As if the service had stopped between the journal and the result.
+        db.lock()
+            .unwrap()
+            .update_result(unpenalized.id, &unpenalized.result)
+            .unwrap();
+        drop(app);
+
+        let (app, _events) = app_on(&folder, db.clone());
+        let results = db.lock().unwrap().run_results(&run).unwrap();
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].id, unpenalized.id);
+        let penalty = |result: &slotpilot_store::RaceResult| {
+            let penalty = &result.penalties[0];
+            (penalty.id, penalty.penalty, penalty.name.clone())
+        };
+        assert_eq!(results[0].result.penalties.len(), 1);
+        assert_eq!(penalty(&results[0].result), penalty(&penalized.result));
         drop(app);
     }
 

@@ -99,8 +99,9 @@ pub enum ResultChange {
     /// Race control named `run` as it started it: keep the name.
     Name { run: String, name: String },
     /// A replay of the journal rebuilt this result of `run`: save it only
-    /// if the run has none of its kind and heat, since the service may
-    /// have stopped after writing the journal and before saving it.
+    /// if the run has none of its kind and heat, or one that differs,
+    /// since the service may have stopped after writing the journal and
+    /// before saving it (or saving it again, e.g. after a penalty).
     SaveIfMissing {
         run: String,
         result: Box<RaceResult>,

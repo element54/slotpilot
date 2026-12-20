@@ -465,7 +465,7 @@ So the journal, the results and the messages to the browsers follow the session'
 2. A run not over is offered in the status's `recovery`. A run over in the journal is not offered but hands its results over the same way as below.
 3. `recover_run` replays it for real (no announcements), pauses it at the last known time and shifts the new controller clock onto the old race clock (`ClockShift`), since the controller clock may start again from zero.
 
-The results the replay rebuilds are handed over as `ResultChange::SaveIfMissing`, last of each kind and heat. `App::missing_results` saves those whose run has none of that kind and heat, since the service may have stopped after writing the journal and before saving them.
+The results the replay rebuilds are handed over as `ResultChange::SaveIfMissing`, last of each kind and heat. `App::missing_results` saves those whose run has none of that kind and heat, and replaces those whose saved one has other penalties or corrections (by id and whether each still counts: the only changes that save a result again), since the service may have stopped after writing the journal and before saving them, or saving them again after a penalty. The journal is written first, so the rebuilt result is never older. Nothing else is compared, since a replay may time events a millisecond apart from the run.
 
 Back in setup, `choose_stored_race` takes the stored profile again.
 
