@@ -365,7 +365,7 @@ Whatever locks the session or the database runs off the runtime's workers (`spaw
 - a new client's feed;
 - and each step of the tick, start lights and clock sync loops in `main.rs`.
 
-So a long wait for the database (a backup, statistics) holds up no other client.
+So a long wait for the database (a backup, statistics) holds up no other client. Every one of these loops skips the ticks it missed in such a wait (`MissedTickBehavior::Skip`) rather than catching up in a burst, which for the tick would send a burst of snapshots that slow displays could not take.
 
 ### Dead connections
 
