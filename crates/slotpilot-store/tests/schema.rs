@@ -1,6 +1,6 @@
 //! Keeps the JSON Schemas in `schemas/` and the profile parser in step:
 //! every sample is either accepted by both or refused by both. What only
-//! the parser checks is tested in `profile.rs`.
+//! the parser checks is tested in `src/profile/`.
 //!
 //! Known gaps: JSON Schema counts `10.0` as an integer, the parser does
 //! not; and only the parser checks the devices of a track profile against

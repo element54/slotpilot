@@ -10,6 +10,13 @@ How track and race profiles are kept as JSON files and edited in the browser.
 
 Track and race profiles are JSON files in the data folder, one file per profile, read and checked by the parser in `slotpilot-store`.
 
+The parser is the store's `profile` module (`crates/slotpilot-store/src/profile/`), one file per part, each with its tests:
+
+- `mod.rs`: `ProfileError` and what both kinds of files share (reading a file and checking its format and version, writing it, small checks of values);
+- the track profile: `track.rs` (`TrackProfile`, its file and the sensor bounce rule), `devices.rs` (device ids and the checks of the list of devices), `controller.rs` (`ControllerChoice`, `OsrpTarget` and the pins each kind has), `start_light.rs` (start lights at outputs and of LEDs), `lanes.rs` (refuel points, timing points, speed traps) and `wiring.rs` (pins, chaos inputs, `relay_power` and the wiring check);
+- the race profile: `race.rs` (`RaceProfile`, its file, practice and qualifying), with a file per section: `race_format.rs` (meetings, knock-outs, pursuit starts), `race_start.rs` (start lights and start modes), `penalties.rs`, `pit_stops.rs`, `driver_changes.rs`, `fuel.rs`, `tires.rs` (tires and rain) and `driving_style.rs`; `mini_race.rs` is `MiniRace`;
+- `test_support.rs`: the helpers the tests share.
+
 - A track profile describes the track:
   - the devices it is wired to;
   - how each device is connected;

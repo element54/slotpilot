@@ -1,5 +1,5 @@
 // Track and race profiles: their files, as schemas/ in the repository
-// describes them and crates/slotpilot-store/src/profile.rs reads them (the
+// describes them and crates/slotpilot-store/src/profile/ reads them (the
 // types come from the service's specification, `api-types.ts`), and the
 // forms that edit them. Files hold times in seconds; the forms show
 // lap times in seconds and durations in minutes.

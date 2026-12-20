@@ -25,7 +25,7 @@ What runs and how a run goes: race formats, sector times, pit stops, tires and r
 
 Race control chooses in setup what runs: practice, qualifying, a race or a mini race; a race may run in heats or as a tournament bracket.
 
-- The race logic is in `slotpilot-core` (`Race`, `Qualifying`, `Meeting`), configured by the race profile, whose sections the store's `profile.rs` reads.
+- The race logic is in `slotpilot-core` (`Race`, `Qualifying`, `Meeting`), configured by the race profile, whose sections the store's `profile` module reads (`crates/slotpilot-store/src/profile/`, a file per section).
   - The rules for start lights, tires, rain, driving style, consistency, knock-outs, brackets, penalties and lap corrections are in modules of their own.
 - The server's session (`session/`) runs it:
   - it feeds the track events and race control's commands into the core;
@@ -46,7 +46,7 @@ Race control chooses what runs (practice, qualifying, race or mini race) in setu
 
 A mini race (`SessionKind::Mini`) is a race without a race profile, set up in a few fields.
 
-- `set_mini` (race control, only in setup) takes `MiniRace` from the store (`profile.rs`: laps or duration, fuel consumption per lap or none, five-light start lights on or off).
+- `set_mini` (race control, only in setup) takes `MiniRace` from the store (`profile/mini_race.rs`: laps or duration, fuel consumption per lap or none, five-light start lights on or off).
 - It makes a `RaceProfile` with every other setting at its default and an empty id and name.
 - `Session::profile` is the profile the chosen kind runs under, so the race logic, journal (the `Begin` entry carries the mini profile) and recovery need no special case.
 - The chosen race profile stays chosen meanwhile.
@@ -261,7 +261,7 @@ Tires wear lap by lap and are changed at the refuel point; rain comes at random 
 
 The race profile's optional `tires` and `rain` sections give core's `TireRules` and `RainRules` in `RaceRules` (also `PracticeRules`; never qualifying, and mini races have neither).
 
-- In the store they are `TiresFile` and `RainFile` in `profile.rs`, every field defaulted.
+- In the store they are `TiresFile` and `RainFile` in `profile/tires.rs`, every field defaulted.
 - Missing means off, so older profiles race as before and `RULES_VERSION` stayed.
 
 ### Wear
@@ -397,7 +397,7 @@ Optionally fast laps use more fuel and tires and slow ones less, judged against 
 
 ### Settings
 
-The race profile's optional `driving_style` section (`DrivingStyleFile` in the store's `profile.rs`) gives core's `DrivingStyle` in `RaceRules` and `PracticeRules` (never qualifying or mini races):
+The race profile's optional `driving_style` section (`DrivingStyleFile` in the store's `profile/driving_style.rs`) gives core's `DrivingStyle` in `RaceRules` and `PracticeRules` (never qualifying or mini races):
 
 | Field | Default |
 |---|---|
@@ -512,7 +512,7 @@ In a knock-out race the last driver goes out at the end of each section until on
 
 ### Settings
 
-The race profile's optional `knockout` section (`KnockoutFile` in the store's `profile.rs`) gives core's `KnockoutRules` in `RaceRules` (`knockout.rs`):
+The race profile's optional `knockout` section (`KnockoutFile` in the store's `profile/race_format.rs`) gives core's `KnockoutRules` in `RaceRules` (`knockout.rs`):
 
 - `every`: a length of laps of the leader or `duration_s`;
 - `warn_laps` (default 1) and `warn_s` (default 30), 0 for no warning.
@@ -659,7 +659,7 @@ In a pursuit race every lane gets its green at a time of its own, from the quali
 
 ### Settings
 
-The race profile's optional `pursuit` section (`PursuitFile` in the store's `profile.rs`) gives core's `PursuitRules` as `RaceProfile::pursuit`:
+The race profile's optional `pursuit` section (`PursuitFile` in the store's `profile/race_format.rs`) gives core's `PursuitRules` as `RaceProfile::pursuit`:
 
 - `order`: `pursuit` or `handicap` (`PursuitOrder`), required;
 - `max_gap_s`: the cap, above 0 and at most `MAX_PURSUIT_GAP_S` 300 (default 30), rounded to milliseconds.

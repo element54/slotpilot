@@ -1,0 +1,557 @@
+//! The track profile: its lanes, devices and chaos buttons, read from and
+//! written to its file, and when a lane's sensor counts as bouncing.
+
+use super::devices::{DeviceFile, DeviceId, DeviceProfile, check_devices};
+use super::lanes::{
+    LaneFile, LaneProfile, LaneRefuel, RefuelPointFile, SpeedTrap, SpeedTrapFile, TimingPoint,
+    TimingPointFile, check_timing,
+};
+use super::wiring::{ChaosInput, OutputPin, check_wiring, relay_power, same_relay};
+use super::{ProfileError, color, invalid, positive_seconds, present, read, required_name, write};
+use crate::photos::Photo;
+use crate::roster_file::RosterPhoto;
+use serde::{Deserialize, Serialize};
+use slotpilot_core::{BounceRule, FirstPass, LaneSettings, MAX_LANES, TrackSettings};
+
+pub const TRACK_FORMAT: &str = "slotpilot.track";
+/// The format version of track profiles: 2 since tracks have a list of
+/// devices. Version 1 files are refused, not read.
+pub const TRACK_FORMAT_VERSION: u32 = 2;
+
+/// A track profile, checked and ready to use.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TrackProfile {
+    pub id: String,
+    pub name: String,
+    pub grid: Grid,
+    pub lanes: Vec<LaneProfile>,
+    /// The devices the track is wired to, 1 to
+    /// [`MAX_DEVICES`](super::MAX_DEVICES); exactly one of them is the main
+    /// device.
+    pub devices: Vec<DeviceProfile>,
+    /// Chaos buttons that belong to no lane, e.g. a marshal's.
+    pub chaos_buttons: Vec<ChaosInput>,
+    /// When a lane's start/finish sensor counts as bouncing, for race
+    /// control's notice.
+    pub sensor_bounce: BounceRule,
+}
+
+/// The most rejections and laps a track profile's `sensor_bounce` takes.
+const MAX_SENSOR_BOUNCE: u32 = 100;
+
+/// Where the cars stand at the start, relative to start/finish.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Grid {
+    /// Just before the line: the first pass only starts timing.
+    BeforeLine,
+    /// Just past the line: the first pass completes lap 1.
+    PastLine,
+}
+
+impl TrackProfile {
+    /// Reads a track profile with the identifier `id` from JSON.
+    pub fn from_json(id: &str, json: &str) -> Result<Self, ProfileError> {
+        let file: TrackFile = match read(json, TRACK_FORMAT, TRACK_FORMAT_VERSION) {
+            Err(ProfileError::UnsupportedVersion(1)) => {
+                return Err(ProfileError::RetiredTrackVersion(1));
+            }
+            other => other?,
+        };
+        let name = required_name(&file.name)?;
+        // Only exported files carry a logo; it is checked, not kept.
+        if let Some(logo) = &file.logo {
+            logo.bytes()
+                .map_err(|why| invalid(format!("logo: {why}")))?;
+        }
+        if file.lanes.is_empty() || file.lanes.len() > MAX_LANES {
+            return Err(ProfileError::Invalid(format!(
+                "a track has 1 to {MAX_LANES} lanes, not {}",
+                file.lanes.len()
+            )));
+        }
+        let lanes = file
+            .lanes
+            .iter()
+            .enumerate()
+            .map(|(index, lane)| {
+                let number = index + 1;
+                Ok(LaneProfile {
+                    name: lane
+                        .name
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|name| !name.is_empty())
+                        .map(str::to_owned),
+                    color: color(&lane.color)
+                        .ok_or_else(|| invalid(format!("lane {number}: color is not #rrggbb")))?,
+                    min_lap: positive_seconds(lane.min_lap_s).ok_or_else(|| {
+                        invalid(format!("lane {number}: min_lap_s must be above 0"))
+                    })?,
+                    length_cm: match lane.length_cm {
+                        Some(0) => {
+                            return Err(invalid(format!(
+                                "lane {number}: length_cm must be at least 1"
+                            )));
+                        }
+                        length => length,
+                    },
+                    sensor: lane.sensor,
+                    power: lane.power,
+                    chaos_button: lane.chaos_button,
+                    refuel: lane
+                        .refuel
+                        .map_or(LaneRefuel::StartFinish, RefuelPointFile::refuel),
+                    timing_points: lane
+                        .timing_points
+                        .iter()
+                        .map(|point| TimingPoint {
+                            sensor: point.sensor,
+                        })
+                        .collect(),
+                    speed_trap: lane.speed_trap.map(SpeedTrapFile::trap),
+                })
+                .and_then(|lane| check_timing(number, lane))
+            })
+            .collect::<Result<Vec<LaneProfile>, ProfileError>>()?;
+        let devices = check_devices(file.devices)?;
+        check_wiring(&lanes, &file.chaos_buttons, &devices)?;
+        Ok(TrackProfile {
+            id: id.to_owned(),
+            name,
+            grid: file.grid,
+            lanes,
+            devices,
+            chaos_buttons: file.chaos_buttons,
+            sensor_bounce: file
+                .sensor_bounce
+                .map(SensorBounceFile::rule)
+                .transpose()?
+                .unwrap_or_default(),
+        })
+    }
+
+    /// The profile as a JSON file.
+    pub fn to_json(&self) -> String {
+        write(&self.file())
+    }
+
+    /// The profile as an exported file: its file with the logo embedded,
+    /// if it has one. The profile files themselves never hold a logo; it
+    /// is a file of its own beside them ([`crate::TrackLogos`]).
+    pub fn to_export_json(&self, logo: Option<&Photo>) -> String {
+        let mut file = self.file();
+        file.logo = logo.map(|logo| RosterPhoto::new(logo.image_type, &logo.bytes));
+        write(&file)
+    }
+
+    /// The logo embedded in an exported track profile file, checked to be
+    /// an image of the type it names; `None` without one.
+    pub fn exported_logo(json: &str) -> Result<Option<Vec<u8>>, ProfileError> {
+        #[derive(Deserialize)]
+        struct WithLogo {
+            #[serde(default, deserialize_with = "present")]
+            logo: Option<RosterPhoto>,
+        }
+        let file: WithLogo =
+            serde_json::from_str(json).map_err(|error| ProfileError::Json(error.to_string()))?;
+        file.logo
+            .map(|logo| logo.bytes().map_err(|why| invalid(format!("logo: {why}"))))
+            .transpose()
+    }
+
+    fn file(&self) -> TrackFile {
+        TrackFile {
+            format: TRACK_FORMAT.to_owned(),
+            version: TRACK_FORMAT_VERSION,
+            name: self.name.clone(),
+            grid: self.grid,
+            devices: self.devices.iter().map(DeviceFile::of).collect(),
+            lanes: self
+                .lanes
+                .iter()
+                .map(|lane| LaneFile {
+                    name: lane.name.clone(),
+                    color: lane.color.clone(),
+                    min_lap_s: lane.min_lap.as_secs_f64(),
+                    length_cm: lane.length_cm,
+                    sensor: lane.sensor,
+                    power: lane.power,
+                    chaos_button: lane.chaos_button,
+                    refuel: RefuelPointFile::of(lane.refuel),
+                    timing_points: lane
+                        .timing_points
+                        .iter()
+                        .map(|point| TimingPointFile {
+                            sensor: point.sensor,
+                        })
+                        .collect(),
+                    speed_trap: lane.speed_trap.map(SpeedTrapFile::of),
+                })
+                .collect(),
+            chaos_buttons: self.chaos_buttons.clone(),
+            sensor_bounce: (self.sensor_bounce != BounceRule::default()).then_some(
+                SensorBounceFile {
+                    rejections: self.sensor_bounce.rejections,
+                    laps: self.sensor_bounce.laps,
+                },
+            ),
+            logo: None,
+        }
+    }
+
+    /// The main device, whose clock times the race.
+    ///
+    /// # Panics
+    ///
+    /// If the profile has none, which no profile read from a file does.
+    pub fn main_device(&self) -> &DeviceProfile {
+        self.devices
+            .iter()
+            .find(|device| device.main)
+            .expect("a track profile has a main device")
+    }
+
+    /// The main device, to change it.
+    ///
+    /// # Panics
+    ///
+    /// If the profile has none, which no profile read from a file does.
+    pub fn main_device_mut(&mut self) -> &mut DeviceProfile {
+        self.devices
+            .iter_mut()
+            .find(|device| device.main)
+            .expect("a track profile has a main device")
+    }
+
+    /// The relay of each lane, in lane order; `None` for a lane without.
+    pub fn relays(&self) -> Vec<Option<OutputPin>> {
+        self.lanes.iter().map(|lane| lane.power).collect()
+    }
+
+    /// The track power each lane gets when `wanted` says which lanes should
+    /// have it (see [`relay_power`]).
+    pub fn relay_power(&self, wanted: &[bool]) -> Vec<bool> {
+        relay_power(&self.relays(), wanted)
+    }
+
+    /// The lanes whose power the relay of `lane` switches, `lane` among
+    /// them, in lane order; only `lane` without a relay.
+    pub fn relay_lanes(&self, lane: usize) -> Vec<usize> {
+        let relays = self.relays();
+        let Some(Some(relay)) = relays.get(lane) else {
+            return vec![lane];
+        };
+        (0..relays.len())
+            .filter(|&other| relays[other].is_some_and(|pin| same_relay(&pin, relay)))
+            .collect()
+    }
+
+    /// Whether the relay of `lane` switches other lanes too.
+    pub fn shares_relay(&self, lane: usize) -> bool {
+        self.relay_lanes(lane).len() > 1
+    }
+
+    /// The device with the id `id`, if the profile has it.
+    pub fn device(&self, id: DeviceId) -> Option<&DeviceProfile> {
+        self.devices.iter().find(|device| device.id == id)
+    }
+
+    /// The devices that pins or start lights are on, each once, in the
+    /// order of the profile's devices.
+    pub fn devices_in_use(&self) -> Vec<DeviceId> {
+        let mut used: Vec<DeviceId> = Vec::new();
+        for lane in &self.lanes {
+            let chaos = lane.chaos_button.map(|button| button.pin());
+            let timing = lane.timing_points.iter().map(|point| point.sensor);
+            let trap = lane.speed_trap.into_iter().flat_map(SpeedTrap::inputs);
+            let inputs = [lane.sensor, chaos]
+                .into_iter()
+                .chain(lane.refuel.inputs().into_iter().map(|(_, pin)| pin))
+                .chain(timing)
+                .chain(trap.map(|(_, pin)| pin))
+                .flatten()
+                .map(|pin| pin.device);
+            used.extend(inputs.chain(lane.power.map(|pin| pin.device)));
+        }
+        used.extend(self.chaos_buttons.iter().map(|button| button.device));
+        self.devices
+            .iter()
+            .filter(|device| !device.start_lights.is_empty() || used.contains(&device.id))
+            .map(|device| device.id)
+            .collect()
+    }
+
+    /// The settings the race logic needs.
+    pub fn settings(&self) -> TrackSettings {
+        TrackSettings {
+            first_pass: match self.grid {
+                Grid::BeforeLine => FirstPass::StartsTiming,
+                Grid::PastLine => FirstPass::CompletesLap,
+            },
+            lanes: self
+                .lanes
+                .iter()
+                .map(|lane| LaneSettings {
+                    min_lap: lane.min_lap,
+                    refuel_point: lane.refuel.point(),
+                })
+                .collect(),
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TrackFile {
+    format: String,
+    version: u32,
+    name: String,
+    grid: Grid,
+    devices: Vec<DeviceFile>,
+    lanes: Vec<LaneFile>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    chaos_buttons: Vec<ChaosInput>,
+    /// Left out with the default rule.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sensor_bounce: Option<SensorBounceFile>,
+    /// The logo, only in exported files; never `null`.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    logo: Option<RosterPhoto>,
+}
+
+/// When a lane's sensor counts as bouncing: more than `rejections` passes
+/// rejected as too soon within `laps` laps.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SensorBounceFile {
+    #[serde(default = "default_bounce_rejections")]
+    rejections: u32,
+    #[serde(default = "default_bounce_laps")]
+    laps: u32,
+}
+
+fn default_bounce_rejections() -> u32 {
+    BounceRule::default().rejections
+}
+
+fn default_bounce_laps() -> u32 {
+    BounceRule::default().laps
+}
+
+impl SensorBounceFile {
+    fn rule(self) -> Result<BounceRule, ProfileError> {
+        if self.rejections > MAX_SENSOR_BOUNCE {
+            return Err(invalid(format!(
+                "sensor_bounce: rejections must be from 0 to {MAX_SENSOR_BOUNCE}"
+            )));
+        }
+        if !(1..=MAX_SENSOR_BOUNCE).contains(&self.laps) {
+            return Err(invalid(format!(
+                "sensor_bounce: laps must be from 1 to {MAX_SENSOR_BOUNCE}"
+            )));
+        }
+        Ok(BounceRule {
+            rejections: self.rejections,
+            laps: self.laps,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::*;
+    use crate::profile::ControllerChoice;
+    use crate::profile::test_support::{
+        invalid, main, race_json, track, track_json, track_with_lanes,
+    };
+    use std::time::Duration;
+
+    fn logo() -> Photo {
+        Photo {
+            image_type: crate::ImageType::Png,
+            bytes: crate::photos::tests::png(),
+        }
+    }
+
+    #[test]
+    fn an_exported_track_profile_carries_its_logo_and_reads_back_without_it() {
+        let profile = track(track_json()).unwrap();
+        let exported = profile.to_export_json(Some(&logo()));
+        let value: Value = serde_json::from_str(&exported).unwrap();
+        assert_eq!(value["logo"]["type"], "image/png");
+        assert!(value["logo"]["data"].is_string());
+        assert_eq!(TrackProfile::from_json("home", &exported).unwrap(), profile);
+        assert_eq!(
+            TrackProfile::exported_logo(&exported).unwrap(),
+            Some(logo().bytes)
+        );
+        assert!(!profile.to_json().contains("logo"));
+        assert_eq!(profile.to_export_json(None), profile.to_json());
+        assert_eq!(
+            TrackProfile::exported_logo(&profile.to_json()).unwrap(),
+            None
+        );
+    }
+
+    #[test]
+    fn a_logo_that_is_no_image_of_its_type_is_refused() {
+        for logo in [
+            json!({"type": "image/jpeg", "data": "iVBORw0KGgo="}),
+            json!({"type": "image/png", "data": "not base64!"}),
+            json!({"type": "image/gif", "data": ""}),
+        ] {
+            let mut value = track_json();
+            value["logo"] = logo;
+            assert!(invalid(track(value.clone())), "{value}");
+            assert!(invalid(TrackProfile::exported_logo(&value.to_string())));
+        }
+    }
+
+    #[test]
+    fn reads_a_track_profile() {
+        let profile = track(track_json()).unwrap();
+        assert_eq!(profile.id, "home");
+        assert_eq!(profile.name, "Home track");
+        assert_eq!(profile.grid, Grid::PastLine);
+        assert_eq!(
+            profile.lanes,
+            [
+                LaneProfile {
+                    name: Some("Left".into()),
+                    color: "#3b82f6".into(),
+                    min_lap: Duration::from_millis(1_500),
+                    ..LaneProfile::default()
+                },
+                LaneProfile {
+                    name: None,
+                    color: "#ef4444".into(),
+                    min_lap: Duration::from_secs(2),
+                    ..LaneProfile::default()
+                },
+            ]
+        );
+        assert_eq!(
+            profile.devices,
+            [DeviceProfile {
+                main: true,
+                ..DeviceProfile::new(main(), "Main", ControllerChoice::default())
+            }]
+        );
+    }
+
+    #[test]
+    fn track_profile_gives_race_settings() {
+        let settings = track(track_json()).unwrap().settings();
+        assert_eq!(settings.first_pass, FirstPass::CompletesLap);
+        assert_eq!(
+            settings.lanes,
+            [
+                LaneSettings::new(Duration::from_millis(1_500)),
+                LaneSettings::new(Duration::from_secs(2)),
+            ]
+        );
+        let mut before = track_json();
+        before["grid"] = json!("before_line");
+        assert_eq!(
+            track(before).unwrap().settings().first_pass,
+            FirstPass::StartsTiming
+        );
+    }
+
+    #[test]
+    fn rejects_files_that_are_not_track_profiles() {
+        assert!(matches!(
+            TrackProfile::from_json("x", "not json"),
+            Err(ProfileError::Json(_))
+        ));
+        assert!(matches!(
+            track(race_json()),
+            Err(ProfileError::WrongFormat { .. })
+        ));
+        let mut newer = track_json();
+        newer["version"] = json!(3);
+        assert_eq!(track(newer), Err(ProfileError::UnsupportedVersion(3)));
+    }
+
+    #[test]
+    fn refuses_track_profiles_of_format_version_1() {
+        let old = json!({
+            "format": "slotpilot.track",
+            "version": 1,
+            "name": "Old",
+            "grid": "past_line",
+            "lanes": [{"color": "#3b82f6", "min_lap_s": 1.5}],
+            "controller": {"kind": "simulator"},
+        });
+        let refused = track(old);
+        assert_eq!(refused, Err(ProfileError::RetiredTrackVersion(1)));
+        assert_eq!(
+            refused.unwrap_err().to_string(),
+            "track profiles of format version 1 are no longer read (format 2 has a list of \
+             devices); create the profile anew"
+        );
+    }
+
+    #[test]
+    fn a_track_has_1_to_max_lanes_lanes() {
+        let osrp = json!({"kind": "osrp_serial", "port": "COM3"});
+        assert_eq!(MAX_LANES, 16);
+        assert_eq!(
+            track(track_with_lanes(MAX_LANES, osrp.clone()))
+                .unwrap()
+                .lanes
+                .len(),
+            MAX_LANES
+        );
+        assert_eq!(
+            track(track_with_lanes(MAX_LANES + 1, osrp.clone())),
+            Err(ProfileError::Invalid(format!(
+                "a track has 1 to {MAX_LANES} lanes, not {}",
+                MAX_LANES + 1
+            )))
+        );
+        assert!(invalid(track(track_with_lanes(0, osrp))));
+    }
+
+    #[test]
+    fn a_track_watches_its_sensors_by_the_default_rule() {
+        let profile = track(track_json()).unwrap();
+        assert_eq!(profile.sensor_bounce, BounceRule::default());
+        assert!(!profile.to_json().contains("sensor_bounce"));
+    }
+
+    #[test]
+    fn reads_when_a_sensor_counts_as_bouncing() {
+        for (section, rejections, laps) in [
+            (json!({}), 2, 5),
+            (json!({"rejections": 0, "laps": 1}), 0, 1),
+            (json!({"rejections": 4}), 4, 5),
+            (json!({"laps": 100, "rejections": 100}), 100, 100),
+        ] {
+            let mut value = track_json();
+            value["sensor_bounce"] = section;
+            let profile = track(value).unwrap();
+            assert_eq!(profile.sensor_bounce, BounceRule { rejections, laps });
+            let written = profile.to_json();
+            assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
+        }
+        for wrong in [
+            json!({"laps": 0}),
+            json!({"laps": 101}),
+            json!({"rejections": 101}),
+            json!({"rejections": -1}),
+            json!({"other": 1}),
+        ] {
+            let mut value = track_json();
+            value["sensor_bounce"] = wrong.clone();
+            assert!(track(value).is_err(), "{wrong}");
+        }
+    }
+}

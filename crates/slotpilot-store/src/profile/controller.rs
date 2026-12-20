@@ -1,0 +1,843 @@
+//! Which controller a device is and how the service reaches it, with the
+//! inputs and outputs each kind may have.
+
+use super::is_false;
+use serde::{Deserialize, Serialize};
+use slotpilot_core::device_id::normalize_uid;
+
+/// What `normalize_uid` takes, as a track profile's error says it.
+const UID_RULE: &str = "a uid is 2 to 16 hex digits, an even number of them";
+
+/// Most lanes a track run by the simulator can have: as many as the
+/// simulator offers, `slotpilot_cc_sim::SIMULATOR_LANES`, which this crate
+/// cannot depend on (the server tests that they agree).
+pub const SIMULATOR_LANES: usize = 8;
+
+/// The highest input number a track profile may name; whether the
+/// controller has it is checked when connecting. The highest pin OSRP
+/// allows, `slotpilot_cc_osrp::message::MAX_PIN`, which this crate cannot
+/// depend on (the server tests that they agree); the track schema is tested
+/// against this one and `MAX_OUTPUT`.
+pub const MAX_INPUT: u8 = 128;
+/// The highest output number a track profile may name; whether the
+/// controller has it is checked when connecting. The same as `MAX_INPUT`.
+pub const MAX_OUTPUT: u8 = 128;
+/// The Legacy Arduino Due has no input above 64.
+const LEGACY_DUE_MAX_INPUT: u8 = 64;
+/// The legacy controllers have no output above 16.
+const LEGACY_DUE_MAX_OUTPUT: u8 = 16;
+/// No USB box has more than 16 inputs or 16 outputs; which of them a box
+/// has is checked when connecting.
+const LEGACY_USB_BOX_MAX_PINS: u8 = 16;
+/// The pins of a Raspberry Pi's header a track profile may name, by GPIO
+/// (BCM) number. The same as `slotpilot_cc_rpigpio::PINS`, which this crate
+/// cannot depend on (the server tests that they agree).
+pub const RPI_GPIO_PINS: std::ops::RangeInclusive<u8> = 2..=27;
+
+/// The speeds an LED light's serial port may have, in baud, the first one
+/// the usual.
+pub const LED_BAUDS: [u32; 10] = [
+    115_200, 230_400, 250_000, 460_800, 500_000, 576_000, 921_600, 1_000_000, 1_500_000, 2_000_000,
+];
+
+/// The speeds WLED can be switched to, as `slotpilot_cc_adalight::wled`
+/// knows them, which this crate cannot depend on (the server tests that
+/// they agree).
+pub const WLED_BAUDS: [u32; 8] = [
+    115_200, 230_400, 460_800, 500_000, 576_000, 921_600, 1_000_000, 1_500_000,
+];
+
+/// Which track controller the service connects to. It reads as a track
+/// profile's `controller` (in the API, the connector test takes it so),
+/// checked the same way.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "ControllerFile")]
+pub enum ControllerChoice {
+    /// No hardware: passes come from the keyboard; `options` say what kind
+    /// of controller it plays.
+    Simulator(SimulatorOptions),
+    /// The legacy controller (Arduino Due) on the serial port `port`, e.g.
+    /// `/dev/ttyACM0` or `COM3`.
+    LegacyDue { port: String },
+    /// The legacy USB box with box number `box_number`; without one, the only
+    /// box plugged in.
+    LegacyUsbBox { box_number: Option<u8> },
+    /// A device that speaks OSRP on the serial port `port`.
+    OsrpSerial { port: String },
+    /// A device that speaks OSRP over TCP.
+    OsrpTcp { target: OsrpTarget },
+    /// A device that speaks OSRP over Bluetooth LE, found by its uid
+    /// (upper-case hex) among the devices nearby. It must be paired with
+    /// the computer in the operating system first.
+    OsrpBle { uid: String },
+    /// The GPIO pins of the Raspberry Pi the service runs on.
+    RpiGpio,
+    /// A start light of addressable LEDs on the serial port `port`, behind
+    /// a controller that speaks the Adalight protocol. It has no inputs,
+    /// no outputs and no clock.
+    Adalight {
+        port: String,
+        /// One of [`LED_BAUDS`].
+        baud: u32,
+        /// It runs WLED and is switched to `baud` on connecting, which
+        /// must then be one of [`WLED_BAUDS`].
+        switch_wled: bool,
+    },
+}
+
+/// What kind of controller it is, named as a track profile's device names
+/// it in its connection's `kind`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum ControllerKind {
+    Simulator,
+    /// The legacy controller (Arduino Due) on a serial port.
+    #[serde(rename = "legacy_arduino_due")]
+    LegacyDue,
+    /// The legacy USB box.
+    LegacyUsbBox,
+    /// A device that speaks OSRP on a serial port.
+    OsrpSerial,
+    /// A device that speaks OSRP over TCP.
+    OsrpTcp,
+    /// A device that speaks OSRP over Bluetooth LE.
+    OsrpBle,
+    /// The GPIO pins of the Raspberry Pi the service runs on.
+    RpiGpio,
+    /// An LED start light that speaks the Adalight protocol on a serial
+    /// port.
+    Adalight,
+}
+
+/// The port an OSRP device listens on unless configured otherwise
+/// (section 3 of the OSRP specification). The only one in the service;
+/// the track schema's `default` and the UI's `OSRP_TCP_PORT` are tested
+/// against it.
+pub const OSRP_TCP_PORT: u16 = 7350;
+
+/// A track profile's `watchdog_s` of an OSRP device: from a version of
+/// the protocol that had a watchdog, still taken (any number) and ignored,
+/// so profiles written then still load; never written.
+fn ignored_watchdog(seconds: Option<f64>) -> Result<(), String> {
+    match seconds {
+        Some(seconds) if !seconds.is_finite() => Err("watchdog_s must be a number".into()),
+        _ => Ok(()),
+    }
+}
+
+/// Where to reach an OSRP device on the network.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OsrpTarget {
+    /// At this host name or address and port.
+    Address { host: String, port: u16 },
+    /// The device with this uid (upper-case hex), found by mDNS wherever
+    /// it is.
+    Uid(String),
+}
+
+impl OsrpTarget {
+    /// The target a track profile or a request names: a `host` (with
+    /// `port`, by default [`OSRP_TCP_PORT`]) or a `uid`, not both.
+    pub fn new(host: Option<&str>, port: Option<u16>, uid: Option<&str>) -> Result<Self, String> {
+        match (host, uid) {
+            (Some(host), None) => {
+                let host = host.trim();
+                if host.is_empty() || host.contains(char::is_whitespace) {
+                    return Err("an OSRP device needs a host".into());
+                }
+                let port = port.unwrap_or(OSRP_TCP_PORT);
+                if port == 0 {
+                    return Err("the port must be 1 to 65535".into());
+                }
+                Ok(OsrpTarget::Address {
+                    host: host.to_owned(),
+                    port,
+                })
+            }
+            (None, Some(uid)) => {
+                if port.is_some() {
+                    return Err("a device found by its uid needs no port".into());
+                }
+                normalize_uid(uid)
+                    .map(OsrpTarget::Uid)
+                    .ok_or_else(|| UID_RULE.into())
+            }
+            _ => Err("an OSRP device over TCP needs either a host or a uid".into()),
+        }
+    }
+
+    /// The target `text` names, as [`Display`](std::fmt::Display) writes
+    /// it: a uid, or `host:port` (an IPv6 address in brackets).
+    pub fn parse(text: &str) -> Option<Self> {
+        let Some((host, port)) = text.rsplit_once(':') else {
+            return OsrpTarget::new(None, None, Some(text)).ok();
+        };
+        let port: u16 = port.parse().ok()?;
+        let host = host
+            .strip_prefix('[')
+            .and_then(|host| host.strip_suffix(']'))
+            .unwrap_or(host);
+        if host.trim() != host {
+            return None;
+        }
+        OsrpTarget::new(Some(host), Some(port), None).ok()
+    }
+}
+
+impl std::fmt::Display for OsrpTarget {
+    /// The uid, or `host:port` (an IPv6 address in brackets).
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            OsrpTarget::Uid(uid) => f.write_str(uid),
+            OsrpTarget::Address { host, port } if host.contains(':') => {
+                write!(f, "[{host}]:{port}")
+            }
+            OsrpTarget::Address { host, port } => write!(f, "{host}:{port}"),
+        }
+    }
+}
+
+impl Default for ControllerChoice {
+    /// The simulator, as an analog track.
+    fn default() -> Self {
+        ControllerChoice::Simulator(SimulatorOptions::default())
+    }
+}
+
+/// What kind of controller the simulator plays, to try without hardware
+/// what a real one would do. `Default` is an analog track with a relay
+/// per lane.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SimulatorOptions {
+    /// It stops all cars at once, as a digital system does, instead of
+    /// switching a relay per lane.
+    pub halts: bool,
+    /// It runs start lights of its own and reports them, as a digital
+    /// system may, instead of the service timing them.
+    pub own_start_lights: bool,
+}
+
+impl TryFrom<ControllerFile> for ControllerChoice {
+    type Error = String;
+
+    /// The controller a track profile's device names as its `connection`,
+    /// checked as when the profile is read.
+    fn try_from(file: ControllerFile) -> Result<Self, String> {
+        Ok(match file {
+            ControllerFile::Simulator {
+                halts,
+                own_start_lights,
+            } => ControllerChoice::Simulator(SimulatorOptions {
+                halts,
+                own_start_lights,
+            }),
+            ControllerFile::LegacyDue { port } => {
+                let port = port.trim();
+                if port.is_empty() {
+                    return Err("the Legacy Arduino Due needs a port".into());
+                }
+                ControllerChoice::LegacyDue {
+                    port: port.to_owned(),
+                }
+            }
+            ControllerFile::LegacyUsbBox { box_number } => {
+                if box_number == Some(0) {
+                    return Err("box numbers start at 1".into());
+                }
+                ControllerChoice::LegacyUsbBox { box_number }
+            }
+            ControllerFile::OsrpSerial { port, watchdog_s } => {
+                let port = port.trim();
+                if port.is_empty() {
+                    return Err("an OSRP device needs a port".into());
+                }
+                ignored_watchdog(watchdog_s)?;
+                ControllerChoice::OsrpSerial {
+                    port: port.to_owned(),
+                }
+            }
+            ControllerFile::OsrpTcp {
+                host,
+                port,
+                uid,
+                watchdog_s,
+            } => {
+                ignored_watchdog(watchdog_s)?;
+                ControllerChoice::OsrpTcp {
+                    target: OsrpTarget::new(host.as_deref(), port, uid.as_deref())?,
+                }
+            }
+            ControllerFile::OsrpBle { uid, watchdog_s } => {
+                ignored_watchdog(watchdog_s)?;
+                ControllerChoice::OsrpBle {
+                    uid: normalize_uid(&uid).ok_or_else(|| UID_RULE.to_owned())?,
+                }
+            }
+            ControllerFile::RpiGpio {} => ControllerChoice::RpiGpio,
+            ControllerFile::Adalight {
+                port,
+                baud,
+                switch_wled,
+            } => {
+                let port = port.trim();
+                if port.is_empty() {
+                    return Err("an LED light needs a port".into());
+                }
+                let baud = baud.unwrap_or(LED_BAUDS[0]);
+                if !LED_BAUDS.contains(&baud) {
+                    return Err(format!("an LED light has no speed of {baud} baud"));
+                }
+                if switch_wled && !WLED_BAUDS.contains(&baud) {
+                    return Err(format!("WLED cannot be switched to {baud} baud"));
+                }
+                ControllerChoice::Adalight {
+                    port: port.to_owned(),
+                    baud,
+                    switch_wled,
+                }
+            }
+        })
+    }
+}
+
+impl ControllerChoice {
+    /// What kind of controller it is.
+    pub fn kind(&self) -> ControllerKind {
+        match self {
+            ControllerChoice::Simulator(_) => ControllerKind::Simulator,
+            ControllerChoice::LegacyDue { .. } => ControllerKind::LegacyDue,
+            ControllerChoice::LegacyUsbBox { .. } => ControllerKind::LegacyUsbBox,
+            ControllerChoice::OsrpSerial { .. } => ControllerKind::OsrpSerial,
+            ControllerChoice::OsrpTcp { .. } => ControllerKind::OsrpTcp,
+            ControllerChoice::OsrpBle { .. } => ControllerKind::OsrpBle,
+            ControllerChoice::RpiGpio => ControllerKind::RpiGpio,
+            ControllerChoice::Adalight { .. } => ControllerKind::Adalight,
+        }
+    }
+
+    /// Whether it is real hardware, which needs every lane wired.
+    pub fn is_hardware(&self) -> bool {
+        !matches!(self, ControllerChoice::Simulator(_))
+    }
+
+    /// Whether it has a clock of its own, which the main device of a track
+    /// needs to time the race. Every kind but an LED light has one.
+    pub fn has_clock(&self) -> bool {
+        matches!(
+            self,
+            ControllerChoice::Simulator(_)
+                | ControllerChoice::LegacyDue { .. }
+                | ControllerChoice::LegacyUsbBox { .. }
+                | ControllerChoice::OsrpSerial { .. }
+                | ControllerChoice::OsrpTcp { .. }
+                | ControllerChoice::OsrpBle { .. }
+                | ControllerChoice::RpiGpio
+        )
+    }
+
+    /// Whether it is an LED start light, which has one start light of LEDs
+    /// and no pins.
+    pub fn is_led_light(&self) -> bool {
+        matches!(self, ControllerChoice::Adalight { .. })
+    }
+
+    /// The input numbers the controller may have; none for an LED light.
+    pub(super) fn inputs(&self) -> std::ops::RangeInclusive<u8> {
+        match self {
+            ControllerChoice::Adalight { .. } => std::ops::RangeInclusive::new(1, 0),
+            ControllerChoice::LegacyUsbBox { .. } => 1..=LEGACY_USB_BOX_MAX_PINS,
+            ControllerChoice::LegacyDue { .. } => 1..=LEGACY_DUE_MAX_INPUT,
+            ControllerChoice::RpiGpio => RPI_GPIO_PINS,
+            _ => 1..=MAX_INPUT,
+        }
+    }
+
+    /// The output numbers the controller may have; none for an LED light.
+    pub(super) fn outputs(&self) -> std::ops::RangeInclusive<u8> {
+        match self {
+            ControllerChoice::Adalight { .. } => std::ops::RangeInclusive::new(1, 0),
+            ControllerChoice::LegacyUsbBox { .. } => 1..=LEGACY_USB_BOX_MAX_PINS,
+            ControllerChoice::LegacyDue { .. } => 1..=LEGACY_DUE_MAX_OUTPUT,
+            ControllerChoice::RpiGpio => RPI_GPIO_PINS,
+            _ => 1..=MAX_OUTPUT,
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub(super) enum ControllerFile {
+    Simulator {
+        /// Missing: it switches a relay per lane.
+        #[serde(default, skip_serializing_if = "is_false")]
+        halts: bool,
+        /// Missing: the service times the start lights.
+        #[serde(default, skip_serializing_if = "is_false")]
+        own_start_lights: bool,
+    },
+    #[serde(rename = "legacy_arduino_due")]
+    LegacyDue {
+        port: String,
+    },
+    LegacyUsbBox {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        box_number: Option<u8>,
+    },
+    OsrpSerial {
+        port: String,
+        /// Taken and ignored (see [`ignored_watchdog`]).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        watchdog_s: Option<f64>,
+    },
+    OsrpTcp {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        host: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        port: Option<u16>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        uid: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        watchdog_s: Option<f64>,
+    },
+    OsrpBle {
+        uid: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        watchdog_s: Option<f64>,
+    },
+    RpiGpio {},
+    Adalight {
+        port: String,
+        /// Missing: the first of [`LED_BAUDS`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        baud: Option<u32>,
+        /// Missing: it stays at the speed it has.
+        #[serde(default, skip_serializing_if = "is_false")]
+        switch_wled: bool,
+    },
+}
+
+impl ControllerFile {
+    /// The section to write for `choice`, leaving out what is the default.
+    pub(super) fn of(choice: &ControllerChoice) -> ControllerFile {
+        match choice {
+            ControllerChoice::Simulator(options) => ControllerFile::Simulator {
+                halts: options.halts,
+                own_start_lights: options.own_start_lights,
+            },
+            ControllerChoice::LegacyDue { port } => {
+                ControllerFile::LegacyDue { port: port.clone() }
+            }
+            ControllerChoice::LegacyUsbBox { box_number } => ControllerFile::LegacyUsbBox {
+                box_number: *box_number,
+            },
+            ControllerChoice::OsrpSerial { port } => ControllerFile::OsrpSerial {
+                port: port.clone(),
+                watchdog_s: None,
+            },
+            ControllerChoice::OsrpTcp {
+                target: OsrpTarget::Address { host, port },
+            } => ControllerFile::OsrpTcp {
+                host: Some(host.clone()),
+                port: (*port != OSRP_TCP_PORT).then_some(*port),
+                uid: None,
+                watchdog_s: None,
+            },
+            ControllerChoice::OsrpTcp {
+                target: OsrpTarget::Uid(uid),
+            } => ControllerFile::OsrpTcp {
+                host: None,
+                port: None,
+                uid: Some(uid.clone()),
+                watchdog_s: None,
+            },
+            ControllerChoice::OsrpBle { uid } => ControllerFile::OsrpBle {
+                uid: uid.clone(),
+                watchdog_s: None,
+            },
+            ControllerChoice::RpiGpio => ControllerFile::RpiGpio {},
+            ControllerChoice::Adalight {
+                port,
+                baud,
+                switch_wled,
+            } => ControllerFile::Adalight {
+                port: port.clone(),
+                baud: (*baud != LED_BAUDS[0]).then_some(*baud),
+                switch_wled: *switch_wled,
+            },
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::*;
+    use crate::profile::TrackProfile;
+    use crate::profile::test_support::{
+        invalid, no_sensor_json, track, track_json, wired_track_json,
+    };
+
+    #[test]
+    fn the_simulator_may_play_a_controller_that_halts_every_car() {
+        let mut value = track_json();
+        value["devices"][0]["connection"] =
+            json!({"kind": "simulator", "halts": true, "own_start_lights": true});
+        let profile = track(value).unwrap();
+        assert_eq!(
+            profile.main_device().connection,
+            ControllerChoice::Simulator(SimulatorOptions {
+                halts: true,
+                own_start_lights: true
+            })
+        );
+        let written = profile.to_json();
+        assert!(written.contains("\"halts\": true"), "{written}");
+        assert!(written.contains("\"own_start_lights\": true"), "{written}");
+        assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
+        // The default simulator is written without options.
+        let plain = track(track_json()).unwrap();
+        let written: Value = serde_json::from_str(&plain.to_json()).unwrap();
+        assert_eq!(
+            written["devices"][0]["connection"],
+            json!({"kind": "simulator"})
+        );
+    }
+
+    #[test]
+    fn the_kind_of_a_controller_is_named_as_in_the_track_profile() {
+        for controller in [
+            json!({"kind": "simulator", "halts": true}),
+            json!({"kind": "legacy_arduino_due", "port": "COM3"}),
+            json!({"kind": "legacy_usb_box"}),
+            json!({"kind": "osrp_serial", "port": "COM3"}),
+            json!({"kind": "osrp_tcp", "uid": "AB"}),
+            json!({"kind": "osrp_ble", "uid": "AB"}),
+        ] {
+            let mut file = wired_track_json();
+            file["devices"][0]["connection"] = controller.clone();
+            let kind = track(file).unwrap().main_device().connection.kind();
+            assert_eq!(serde_json::to_value(kind).unwrap(), controller["kind"]);
+        }
+    }
+
+    #[test]
+    fn a_controller_reads_on_its_own_as_in_a_track_profile() {
+        let read = |value: Value| serde_json::from_value::<ControllerChoice>(value);
+        assert_eq!(
+            read(json!({"kind": "osrp_serial", "port": " COM3 ", "watchdog_s": 3})).unwrap(),
+            ControllerChoice::OsrpSerial {
+                port: "COM3".into(),
+            }
+        );
+        assert_eq!(
+            read(json!({"kind": "simulator", "halts": true})).unwrap(),
+            ControllerChoice::Simulator(SimulatorOptions {
+                halts: true,
+                own_start_lights: false
+            })
+        );
+        for wrong in [
+            json!({"kind": "legacy_arduino_due", "port": " "}),
+            json!({"kind": "legacy_usb_box", "box_number": 0}),
+            json!({"kind": "osrp_tcp", "host": "a", "uid": "AB"}),
+            json!({"kind": "osrp_ble", "uid": "AB", "watchdog_s": "1"}),
+            json!({"kind": "osrp_ble", "uid": "AB", "lanes": 2}),
+            json!({"kind": "sim"}),
+        ] {
+            assert!(read(wrong.clone()).is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn the_watchdog_time_of_older_profiles_is_taken_and_ignored() {
+        let with = |controller: Value| {
+            let mut file = wired_track_json();
+            file["devices"][0]["connection"] = controller;
+            track(file)
+        };
+        let written = |profile: &TrackProfile| {
+            serde_json::from_str::<Value>(&profile.to_json()).unwrap()["devices"][0]["connection"]
+                .clone()
+        };
+        for watchdog in [3.25, 0.5, 100.0] {
+            let serial =
+                with(json!({"kind": "osrp_serial", "port": "COM3", "watchdog_s": watchdog}))
+                    .unwrap();
+            assert_eq!(
+                serial.main_device().connection,
+                ControllerChoice::OsrpSerial {
+                    port: "COM3".into(),
+                }
+            );
+            assert_eq!(
+                written(&serial),
+                json!({"kind": "osrp_serial", "port": "COM3"})
+            );
+        }
+        let tcp = with(json!({"kind": "osrp_tcp", "uid": "AB", "watchdog_s": 2})).unwrap();
+        assert_eq!(written(&tcp), json!({"kind": "osrp_tcp", "uid": "AB"}));
+    }
+
+    #[test]
+    fn finds_an_osrp_device_over_bluetooth_by_its_uid() {
+        let with = |controller: Value| {
+            let mut file = wired_track_json();
+            file["devices"][0]["connection"] = controller;
+            track(file)
+        };
+        let found = with(json!({"kind": "osrp_ble", "uid": " 7c1f0a93d2e4 ", "watchdog_s": 3}));
+        let found = found.unwrap();
+        assert_eq!(
+            found.main_device().connection,
+            ControllerChoice::OsrpBle {
+                uid: "7C1F0A93D2E4".into(),
+            }
+        );
+        assert!(found.main_device().connection.is_hardware());
+        assert_eq!(
+            serde_json::from_str::<Value>(&found.to_json()).unwrap()["devices"][0]["connection"],
+            json!({"kind": "osrp_ble", "uid": "7C1F0A93D2E4"})
+        );
+        for wrong in [
+            json!({"kind": "osrp_ble"}),
+            json!({"kind": "osrp_ble", "uid": ""}),
+            json!({"kind": "osrp_ble", "uid": "not hex"}),
+            json!({"kind": "osrp_ble", "uid": "AB", "host": "a"}),
+        ] {
+            assert!(with(wrong.clone()).is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn finds_an_osrp_device_on_the_network_by_address_or_uid() {
+        let with = |controller: Value| {
+            let mut file = wired_track_json();
+            file["devices"][0]["connection"] = controller;
+            track(file)
+        };
+        let osrp = |target| ControllerChoice::OsrpTcp { target };
+        let written = |profile: &TrackProfile| {
+            serde_json::from_str::<Value>(&profile.to_json()).unwrap()["devices"][0]["connection"]
+                .clone()
+        };
+
+        // An address, on the usual port unless another is given.
+        let at = with(json!({"kind": "osrp_tcp", "host": " 192.168.1.20 "})).unwrap();
+        assert_eq!(
+            at.main_device().connection,
+            osrp(OsrpTarget::Address {
+                host: "192.168.1.20".into(),
+                port: OSRP_TCP_PORT
+            })
+        );
+        assert_eq!(
+            written(&at),
+            json!({"kind": "osrp_tcp", "host": "192.168.1.20"})
+        );
+        let other = with(json!({"kind": "osrp_tcp", "host": "osc.local", "port": 9000})).unwrap();
+        assert_eq!(
+            written(&other),
+            json!({"kind": "osrp_tcp", "host": "osc.local", "port": 9000})
+        );
+
+        // A uid, kept in upper case.
+        let found = with(json!({"kind": "osrp_tcp", "uid": "7c1f0a93d2e4"})).unwrap();
+        assert_eq!(
+            found.main_device().connection,
+            osrp(OsrpTarget::Uid("7C1F0A93D2E4".into()))
+        );
+        assert_eq!(
+            written(&found),
+            json!({"kind": "osrp_tcp", "uid": "7C1F0A93D2E4"})
+        );
+
+        for wrong in [
+            json!({"kind": "osrp_tcp"}),
+            json!({"kind": "osrp_tcp", "host": " "}),
+            json!({"kind": "osrp_tcp", "host": "a b"}),
+            json!({"kind": "osrp_tcp", "host": "a", "port": 0}),
+            json!({"kind": "osrp_tcp", "host": "a", "uid": "AB"}),
+            json!({"kind": "osrp_tcp", "uid": "AB", "port": 7350}),
+            json!({"kind": "osrp_tcp", "uid": "not hex"}),
+            json!({"kind": "osrp_tcp", "uid": ""}),
+        ] {
+            assert!(invalid(with(wrong.clone())), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn a_network_target_is_written_and_read_as_text() {
+        let address = |host: &str, port| OsrpTarget::Address {
+            host: host.into(),
+            port,
+        };
+        for (text, target) in [
+            ("7C1F0A93D2E4", OsrpTarget::Uid("7C1F0A93D2E4".into())),
+            ("osc.local:7350", address("osc.local", 7350)),
+            ("[fe80::1]:9000", address("fe80::1", 9000)),
+        ] {
+            assert_eq!(target.to_string(), text);
+            assert_eq!(OsrpTarget::parse(text), Some(target));
+        }
+        assert_eq!(
+            OsrpTarget::parse("7c1f"),
+            Some(OsrpTarget::Uid("7C1F".into()))
+        );
+        for wrong in [
+            "",
+            "not hex",
+            "osc.local:0",
+            "osc.local:x",
+            ":7350",
+            "a b:7350",
+        ] {
+            assert_eq!(OsrpTarget::parse(wrong), None, "{wrong}");
+        }
+    }
+
+    /// A track on the Raspberry Pi's own pins.
+    fn gpio_track_json() -> Value {
+        let mut value = wired_track_json();
+        value["devices"][0]["connection"] = json!({"kind": "rpi_gpio"});
+        let mut pin = 4;
+        let mut next = || {
+            pin += 1;
+            json!(pin)
+        };
+        for lane in value["lanes"].as_array_mut().unwrap() {
+            lane["sensor"]["input"] = next();
+            lane["power"]["output"] = next();
+            lane["chaos_button"]["input"] = next();
+        }
+        value
+    }
+
+    #[test]
+    fn reads_a_track_on_the_raspberry_pis_pins() {
+        let value = gpio_track_json();
+        let profile = track(value.clone()).unwrap();
+        let connection = &profile.main_device().connection;
+        assert_eq!(*connection, ControllerChoice::RpiGpio);
+        assert_eq!(connection.kind(), ControllerKind::RpiGpio);
+        assert!(connection.is_hardware() && connection.has_clock());
+        let written: Value = serde_json::from_str(&profile.to_json()).unwrap();
+        assert_eq!(
+            written["devices"][0]["connection"],
+            json!({"kind": "rpi_gpio"})
+        );
+        assert_eq!(
+            TrackProfile::from_json("home", &profile.to_json()),
+            Ok(profile)
+        );
+
+        // GPIO 2 to 27, each for one thing.
+        for (pin, fits) in [(1, false), (2, true), (27, true), (28, false)] {
+            let mut value = value.clone();
+            value["lanes"][0]["sensor"]["input"] = json!(pin);
+            assert_eq!(track(value).is_ok(), fits, "input {pin}");
+            let mut value = gpio_track_json();
+            value["lanes"][0]["power"]["output"] = json!(pin);
+            assert_eq!(track(value).is_ok(), fits, "output {pin}");
+        }
+        let mut both = value.clone();
+        both["lanes"][1]["power"]["output"] = both["lanes"][0]["sensor"]["input"].clone();
+        assert!(track(both).is_err());
+
+        // A Raspberry Pi has one header.
+        let mut two = value.clone();
+        let second = json!({"id": "more", "name": "More", "connection": {"kind": "rpi_gpio"}});
+        two["devices"].as_array_mut().unwrap().push(second);
+        assert!(track(two).is_err());
+
+        let mut value = value;
+        value["devices"][0]["connection"] = json!({"kind": "rpi_gpio", "port": "x"});
+        assert!(track(value).is_err());
+    }
+
+    #[test]
+    fn reads_a_track_on_the_legacy_usb_box() {
+        let mut value = wired_track_json();
+        value["devices"][0]["connection"] = json!({"kind": "legacy_usb_box", "box_number": 2});
+        let profile = track(value.clone()).unwrap();
+        assert_eq!(
+            profile.main_device().connection,
+            ControllerChoice::LegacyUsbBox {
+                box_number: Some(2)
+            }
+        );
+        assert!(profile.main_device().connection.is_hardware());
+        let written = profile.to_json();
+        assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
+
+        // Without a number: the only box plugged in, written as it was.
+        value["devices"][0]["connection"] = json!({"kind": "legacy_usb_box"});
+        let profile = track(value.clone()).unwrap();
+        assert_eq!(
+            profile.main_device().connection,
+            ControllerChoice::LegacyUsbBox { box_number: None }
+        );
+        let written: Value = serde_json::from_str(&profile.to_json()).unwrap();
+        assert_eq!(
+            written["devices"][0]["connection"],
+            json!({"kind": "legacy_usb_box"})
+        );
+        for number in [json!(0), json!(256), json!(1.5)] {
+            value["devices"][0]["connection"] =
+                json!({"kind": "legacy_usb_box", "box_number": number});
+            assert!(track(value.clone()).is_err(), "box {number}");
+        }
+
+        // It needs a sensor on every lane, as the Arduino Due does.
+        let mut no_sensor = no_sensor_json();
+        no_sensor["devices"][0]["connection"] = json!({"kind": "legacy_usb_box"});
+        assert!(invalid(track(no_sensor)));
+
+        // No box has more than 16 inputs or outputs.
+        let mut wide = wired_track_json();
+        wide["devices"][0]["connection"] = json!({"kind": "legacy_usb_box"});
+        wide["lanes"][0]["sensor"]["input"] = json!(16);
+        wide["lanes"][0]["power"]["output"] = json!(16);
+        assert!(track(wide.clone()).is_ok());
+        let mut input_17 = wide.clone();
+        input_17["lanes"][0]["sensor"]["input"] = json!(17);
+        assert!(invalid(track(input_17.clone())));
+        // The Arduino Due has more, up to 64.
+        input_17["devices"][0]["connection"] =
+            json!({"kind": "legacy_arduino_due", "port": "COM3"});
+        assert!(track(input_17.clone()).is_ok());
+        // But no output above 16; an OSRP device may have up to 128.
+        let mut output_17 = input_17;
+        output_17["lanes"][0]["power"]["output"] = json!(17);
+        assert!(invalid(track(output_17.clone())));
+        output_17["devices"][0]["connection"] = json!({"kind": "osrp_serial", "port": " COM3 "});
+        let osrp = track(output_17.clone()).unwrap();
+        assert_eq!(
+            osrp.main_device().connection,
+            ControllerChoice::OsrpSerial {
+                port: "COM3".into(),
+            }
+        );
+        let written: Value = serde_json::from_str(&osrp.to_json()).unwrap();
+        assert_eq!(
+            written["devices"][0]["connection"],
+            json!({"kind": "osrp_serial", "port": "COM3"})
+        );
+        output_17["lanes"][0]["power"]["output"] = json!(129);
+        assert!(invalid(track(output_17.clone())));
+        output_17["lanes"][0]["power"]["output"] = json!(128);
+        output_17["lanes"][0]["sensor"]["input"] = json!(128);
+        output_17["devices"][0]["connection"] =
+            json!({"kind": "osrp_tcp", "host": "osrp-a1.local"});
+        assert!(track(output_17.clone()).is_ok());
+        output_17["lanes"][0]["sensor"]["input"] = json!(129);
+        assert!(invalid(track(output_17.clone())));
+        output_17["lanes"][0]["sensor"]["input"] = json!(17);
+        output_17["lanes"][0]["power"]["output"] = json!(129);
+        assert!(invalid(track(output_17)));
+        let mut chaos_17 = wide;
+        chaos_17["chaos_buttons"] = json!([{"device": "main", "input": 17, "active": "low"}]);
+        assert!(invalid(track(chaos_17)));
+    }
+}

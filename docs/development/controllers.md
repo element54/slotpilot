@@ -105,7 +105,7 @@ Each new controller is attached as the device it was opened for (`Session::attac
   - `Synced` through both clock fits (the device's to host time, the main device's back);
   - `Arrival` (as of their arrival on the main clock) until synced, or for good (`unsynced`) when it or the main device gave no sample within 5 s;
 - power, drive and lights go to every device, each switching what is wired to it;
-- power by the one rule for relays several lanes share (`relay_power` of the store's `profile.rs`, kept per lane by `set_track`): such a relay is on while any of its lanes should have power and off only once none should, so every connector is told the same for each lane of a relay and just switches it; pause and chaos switch every lane off and so every relay;
+- power by the one rule for relays several lanes share (`relay_power` of the store's `profile/wiring.rs`, kept per lane by `set_track`): such a relay is on while any of its lanes should have power and off only once none should, so every connector is told the same for each lane of a relay and just switches it; pause and chaos switch every lane off and so every relay;
 - `features` is the union of all devices', start lights of its own only from the main device;
 - `set_track` when another track is chosen, following `match_devices` as the links do;
 - `detach` while a connector test has a device other than the main one;
