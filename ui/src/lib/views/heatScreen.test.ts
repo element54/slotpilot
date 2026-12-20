@@ -1,6 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import type { Entrant, Heat, Meeting, Podium, Snapshot, StartLights } from '../protocol';
-import { nextSeats, ownDrivers, resultScreen, roundSoFar, rowsShown, sideRows } from './heatScreen';
+import type {
+  Entrant,
+  Fuel,
+  Heat,
+  Meeting,
+  Podium,
+  Snapshot,
+  StartLights,
+  Tires,
+} from '../protocol';
+import {
+  nextGauges,
+  nextSeats,
+  ownDrivers,
+  resultScreen,
+  roundSoFar,
+  rowsShown,
+  sideRows,
+} from './heatScreen';
 import { driverRef } from '../testDrivers';
 
 const entrant = (id: number, team: string | null = null): Entrant => ({
@@ -162,6 +179,50 @@ describe('who a display and the next heat show', () => {
       ],
     );
     expect(nextSeats({ ...plan, current_heat: null }, [])).toEqual([]);
+  });
+});
+
+describe('the gauges beside the next drivers', () => {
+  const fuel = (percent: number) => ({ percent }) as Fuel;
+  const tires = (percent: number, rain = false) =>
+    ({ percent, rain, worn: false, changing_ms: null, changes: 0 }) as Tires;
+  /** A plan whose next heat, the final, has these seats' fuel and tires,
+   * as the snapshot carries them between heats. */
+  const plan = (seats: Pick<Heat['seats'][number], 'fuel' | 'tires'>[]) =>
+    meeting(
+      [
+        heat('heats', [[0, 1]], true),
+        {
+          round: 'final',
+          seats: seats.map((gauges, lane) => ({ lane, driver: lane + 1, ...gauges })),
+          driven: false,
+        },
+      ],
+      1,
+      [prelims],
+    );
+
+  it("gives each next driver the tires race control's heat plan shows", () => {
+    const next = nextSeats(
+      plan([
+        { fuel: null, tires: tires(70) },
+        { fuel: null, tires: tires(100) },
+      ]),
+      [],
+    );
+    expect(next.map((seat) => seat.tires?.percent)).toEqual([70, 100]);
+    expect(nextGauges(next)).toEqual(['tires']);
+  });
+
+  it('shows the tank above the tires when the race has both', () => {
+    const next = nextSeats(plan([{ fuel: fuel(80), tires: tires(60) }]), []);
+    expect(nextGauges(next)).toEqual(['fuel', 'tires']);
+    expect(nextGauges(nextSeats(plan([{ fuel: fuel(80) }]), []))).toEqual(['fuel']);
+  });
+
+  it('shows none without fuel or tires carried', () => {
+    expect(nextGauges(nextSeats(plan([{ fuel: null }, { fuel: null }]), []))).toEqual([]);
+    expect(nextGauges([])).toEqual([]);
   });
 });
 

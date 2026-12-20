@@ -71,6 +71,16 @@ export function nextSeats(
     .sort((a, b) => a.lane - b.lane);
 }
 
+/** Which gauges the next heat's list shows beside its drivers, the tank
+ * above the tires: those the snapshot gives the next heat's seats, as race
+ * control's heat plan shows them (only while drivers take them from heat to
+ * heat; the final starts with full tanks and new tires). */
+export function nextGauges(
+  seats: readonly Pick<Heat['seats'][number], 'fuel' | 'tires'>[],
+): ('fuel' | 'tires')[] {
+  return (['fuel', 'tires'] as const).filter((gauge) => seats.some((seat) => seat[gauge]));
+}
+
 /** Which of `entries` a list with room for `rows` lines shows: all if they
  * fit; else one line says how many are left out, and the rest goes to the
  * drivers the display chose (`own`) and the best. */

@@ -91,7 +91,7 @@ Between heats, race views keep the heat just driven until the start lights count
 After each heat but the last, every race view shows the heat's finish screen until the next heat starts:
 
 - the heat's result on a podium;
-- who drives next;
+- who drives next, with fuel or tire wear also the tank and tires each driver starts with;
 - the standings so far.
 
 Each display can switch it off with its winner screen. See [The winner screen](race-views.md#the-winner-screen).
@@ -108,7 +108,7 @@ Each display can switch it off with its winner screen. See [The winner screen](r
 
 With fuel or tire wear, each driver takes their tank and tires to their next heat, unless the race profile says otherwise. The final starts with full tanks and new tires. See [Fuel between heats](fuel-and-pit-stops.md#fuel-between-heats).
 
-Between heats, the heat plan and the finish screen show the tank each driver of the next heat starts with.
+Between heats, the heat plan and the finish screen show the tank and tires each driver of the next heat starts with: for the final a full tank and new slicks.
 
 ## Results of a race in heats
 

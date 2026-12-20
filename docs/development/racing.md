@@ -136,6 +136,7 @@ The screen:
   - The lane's colour is in the stripe on top, the rings of the pictures and the badge of its number.
   - A step without a driver is an empty block with its number and only a hint of the metal, hidden from screen readers.
 - The next heat stands above the standings in every layout and is always whole.
+  - Beside each driver stand the tank and tires the next heat's seats carry (see [Fuel between heats](#fuel-between-heats) and [Heats and tracks without a refuel point](#heats-and-tracks-without-a-refuel-point)), as in race control's heat plan; with both, the tank above the tires in smaller type (`nextGauges`).
 - The standings are those of the round driven (`meeting.rounds`), shortened to what fits (`sideRows`, `rowsShown`: the drivers of the chosen lanes stay). On a phone everyone shows and the screen scrolls.
 
 ### Standings
@@ -335,7 +336,7 @@ The session logs them at their own moment (`Announcement::at`) as:
 
 - `tires` (`TireRulesDto`: reminders, worn level, change time) and `weather` (`rain`, `coming` with `in_ms`), both left out without;
 - the standings' `tires` (`TiresDto`: percent, rain, worn, `changing_ms`, changes);
-- the heat plan's next seats' `tires` when carried.
+- the heat plan's next seats' `tires` when carried (new slicks for the final), shown in race control's heat plan and beside the next drivers on the heat's finish screen.
 
 ### Results
 
@@ -354,7 +355,7 @@ The session logs them at their own moment (`Announcement::at`) as:
 
 - `ui/src/TireBar.svelte`, drawn as `FuelBar.svelte` (the same variables, with a sun or rain cloud for the type; logic in `ui/src/lib/tires.ts`):
   - in the TV, tower (in the tank column), phone, cockpit and columns cards (`DriverCards.svelte`, also a weather card);
-  - in race control's standings and the heat plan;
+  - in race control's standings and the heat plan, and on a heat's finish screen beside the next drivers;
   - never in sport, chronograph or vintage.
 - `ui/src/WeatherBanner.svelte` (a `.state-badge`) on top (TV, tower, phone, sport, chronograph). The vintage design says it on a board of its own beside its badge.
 - Rain falling over the TV, cockpit, columns, sport, chronograph and vintage designs while it rains (see [Rain overlay](#rain-overlay)).

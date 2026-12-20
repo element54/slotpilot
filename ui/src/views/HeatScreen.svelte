@@ -2,11 +2,14 @@
   // The finish screen of a heat: between the heats of a race in heats it
   // covers every race view, from the end of a heat until the next one is
   // started. Large the heat's result, on the winner screen's podium or in a
-  // list; beside it who drives next, always whole, and below, in the room
-  // left, the standings of the round so far. After the last heat the winner screen shows the overall result.
+  // list; beside it who drives next, always whole, with the tank and tires
+  // they start with, and below, in the room left, the standings of the
+  // round so far. After the last heat the winner screen shows the overall
+  // result.
   import type { Snippet } from 'svelte';
   import Trophy from '@lucide/svelte/icons/trophy';
   import FuelBar from '../FuelBar.svelte';
+  import TireBar from '../TireBar.svelte';
   import DriverName from './DriverName.svelte';
   import ResultFrame from './ResultFrame.svelte';
   import ResultPodium from './ResultPodium.svelte';
@@ -15,7 +18,14 @@
   import { heatLabel, heatOf } from '../lib/meeting';
   import type { PodiumEntry, Snapshot } from '../lib/protocol';
   import { sessionLabel } from '../lib/session';
-  import { nextSeats, ownDrivers, roundSoFar, rowsShown, sideRows } from '../lib/views/heatScreen';
+  import {
+    nextGauges,
+    nextSeats,
+    ownDrivers,
+    roundSoFar,
+    rowsShown,
+    sideRows,
+  } from '../lib/views/heatScreen';
   import { entryViewName, runDrivers } from '../lib/views/names';
   import { entryColor, fastestEntry, gapText, isOwnEntry, podiumLayout } from '../lib/views/podium';
 
@@ -54,6 +64,7 @@
   const standings = $derived(roundSoFar(meeting, heat));
   const round = $derived(meeting.heats[heat]?.round ?? 'heats');
   const next = $derived(nextSeats(meeting, drivers));
+  const gauges = $derived(nextGauges(next));
   const own = $derived(ownDrivers(meeting, heat, lanes));
   const isOwn = (entry: PodiumEntry) => entry.driver !== null && own.includes(entry.driver.id);
   const heights = $derived(sideRows(standings.entries.length, next.length));
@@ -133,7 +144,8 @@
       {#if next.length > 0}
         <section
           class="rows next"
-          class:fueled={next.some((seat) => seat.fuel)}
+          class:gauged={gauges.length > 0}
+          class:stacked={gauges.length > 1}
           style:--row={heights.nextRow}
         >
           <h2>{heatLabel(meeting, snapshot.state, t)}</h2>
@@ -145,7 +157,14 @@
             >
               <span class="chip">{seat.lane + 1}</span>
               <span class="name"><DriverName name={seat.name} /></span>
-              {#if seat.fuel}<FuelBar fuel={seat.fuel} {t} label />{/if}
+              {#if gauges.length > 0}
+                <span class="gauges">
+                  {#if seat.fuel}<FuelBar fuel={seat.fuel} {t} label />{/if}
+                  {#if seat.tires}
+                    <TireBar tires={seat.tires} rules={snapshot.tires} {t} label />
+                  {/if}
+                </span>
+              {/if}
             </div>
           {/each}
         </section>
@@ -258,9 +277,23 @@
     --columns: calc(34 * var(--v)) minmax(0, 1fr);
   }
 
-  /* With the tank each driver starts with. */
-  .next.fueled {
+  /* With the tank and tires each driver starts with. */
+  .next.gauged {
     --columns: calc(34 * var(--v)) minmax(0, 1fr) 12em;
+  }
+
+  .gauges {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: calc(2 * var(--v));
+    min-width: 0;
+    white-space: nowrap;
+  }
+
+  /* The tank above the tires, as small as two lines have room for. */
+  .next.stacked .gauges {
+    font-size: calc(min(0.32 * var(--row), 16) * var(--v));
   }
 
   .who {
