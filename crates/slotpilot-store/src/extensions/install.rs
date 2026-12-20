@@ -37,6 +37,9 @@ use crate::zip_paths::safe_path;
 pub(super) const INCOMING_PREFIX: &str = ".incoming-";
 const OLD_PREFIX: &str = ".old-";
 const DELETED_PREFIX: &str = ".deleted-";
+/// The file `.replacing-<id>` marks a replace of the package `id` under
+/// way; it holds the name of the folder its old package waits in.
+const REPLACING_PREFIX: &str = ".replacing-";
 
 /// More entries than this in an archive are refused before any is read,
 /// whatever they are: [`MAX_FILES`] files, with room for folders and the
@@ -283,6 +286,7 @@ impl Extensions {
             Ok(approval) => {
                 if let Some(old) = old {
                     remove_folder(&old);
+                    self.replaced(&id);
                 }
                 Ok(Uploaded {
                     package: self.inspect(&id),
@@ -300,7 +304,9 @@ impl Extensions {
 
     /// Moves `staged` to `target`; a package there is moved aside first,
     /// or moved back if moving in fails. Answers where the package there
-    /// waits, to be removed once the upload is done.
+    /// waits, to be removed once the upload is done. While it waits, a
+    /// marker ([`REPLACING_PREFIX`]) names it, so that the start puts it
+    /// back if a crash leaves no package in its place.
     fn put_in(
         &self,
         staged: &Path,
@@ -313,17 +319,35 @@ impl Extensions {
             return rename(staged, target).map(|()| None);
         }
         let old = hidden_name(&self.folder, &format!("{OLD_PREFIX}{id}-"))?;
-        rename(target, &old)?;
+        let marker = self.folder.join(format!("{REPLACING_PREFIX}{id}"));
+        atomic_file::write_atomic(&marker, file_name(&old).as_bytes())?;
+        if let Err(error) = rename(target, &old) {
+            self.replaced(id);
+            return Err(error);
+        }
         if let Err(error) = rename(staged, target) {
-            if let Err(back) = rename(&old, target) {
-                tracing::error!(
+            match rename(&old, target) {
+                Ok(()) => self.replaced(id),
+                // The marker stays: the start puts it back.
+                Err(back) => tracing::error!(
                     "cannot put the extension {id} back from {}: {back}",
                     old.display()
-                );
+                ),
             }
             return Err(error);
         }
         Ok(Some(old))
+    }
+
+    /// The replace of the package `id` is over, whether or not its old
+    /// folder could be removed: the start puts nothing back for it.
+    fn replaced(&self, id: &str) {
+        let marker = self.folder.join(format!("{REPLACING_PREFIX}{id}"));
+        if let Err(error) = fs::remove_file(&marker)
+            && error.kind() != io::ErrorKind::NotFound
+        {
+            tracing::warn!("cannot remove {}: {error}", marker.display());
+        }
     }
 
     /// Takes the package just moved in to `target` out again, when what
@@ -342,16 +366,19 @@ impl Extensions {
             Ok(out) => out,
             Err(error) => {
                 tracing::error!("cannot take the extension {id} out again: {error}");
+                self.replaced(id);
                 return;
             }
         };
-        if let Some(old) = old
-            && let Err(error) = rename(old, target)
-        {
-            tracing::error!(
-                "cannot put the extension {id} back from {}: {error}",
-                old.display()
-            );
+        if let Some(old) = old {
+            match rename(old, target) {
+                Ok(()) => self.replaced(id),
+                // The marker stays: the start puts it back.
+                Err(error) => tracing::error!(
+                    "cannot put the extension {id} back from {}: {error}",
+                    old.display()
+                ),
+            }
         }
         remove_folder(&out);
     }
@@ -447,7 +474,9 @@ impl Extensions {
     /// At the start: removes the hidden folders an import, a replace or a
     /// delete cut off by a crash left behind, once [`STALE_AFTER`] old.
     /// A package that a crash cut off while it was replaced, so that only
-    /// its old folder is left, is put back first.
+    /// its old folder is left, is put back first, as the marker of the
+    /// replace names it; an old folder without one is never put back (its
+    /// replace was over, and the package may have been deleted since).
     pub fn remove_left_behind(&self) -> LeftBehind {
         self.remove_left_behind_with(STALE_AFTER)
     }
@@ -459,23 +488,24 @@ impl Extensions {
             let mut names: Vec<String> = entries
                 .flatten()
                 .map(|entry| entry.file_name().to_string_lossy().into_owned())
-                .filter(|name| name.starts_with(OLD_PREFIX))
+                .filter(|name| name.starts_with(REPLACING_PREFIX))
                 .collect();
             names.sort();
             for name in names {
-                let id = name[OLD_PREFIX.len()..]
-                    .rsplit_once('-')
-                    .map(|(id, _)| id)
-                    .unwrap_or_default();
+                let id = &name[REPLACING_PREFIX.len()..];
                 if !is_folder_name(id) {
                     continue;
                 }
+                let marker = self.folder.join(&name);
+                let old = fs::read_to_string(&marker).unwrap_or_default();
                 let target = self.folder.join(id);
-                if target.symlink_metadata().is_err()
-                    && fs::rename(self.folder.join(&name), &target).is_ok()
+                if is_old_folder_of(&old, id)
+                    && target.symlink_metadata().is_err()
+                    && fs::rename(self.folder.join(&old), &target).is_ok()
                 {
                     left.restored.push(id.to_owned());
                 }
+                self.replaced(id);
             }
         }
         left.removed = remove_left_behind(
@@ -490,6 +520,23 @@ impl Extensions {
         );
         left
     }
+}
+
+/// Whether `name` is a folder a replace of the package `id` moved its old
+/// package to: `.old-<id>-<random>`, with no `-` in the random part.
+fn is_old_folder_of(name: &str, id: &str) -> bool {
+    name.strip_prefix(OLD_PREFIX)
+        .and_then(|rest| rest.rsplit_once('-'))
+        .is_some_and(|(of, random)| {
+            of == id && !random.is_empty() && random.chars().all(|c| c.is_ascii_alphanumeric())
+        })
+}
+
+/// The last part of `path`, as text.
+fn file_name(path: &Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }
 
 fn too_much_unpacked() -> Invalid {

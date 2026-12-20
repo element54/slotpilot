@@ -982,6 +982,51 @@ fn a_failed_replace_keeps_the_old_package() {
 }
 
 #[test]
+fn a_replace_cut_off_before_the_old_package_is_back_puts_it_back_at_the_start() {
+    let (_dir, extensions) = data_folder();
+    extensions
+        .import(test_db(), &zip_of(&theme_files("club")), false)
+        .unwrap();
+    let before = contents(&extensions.folder().join("club"));
+    // Moving in fails, and so does moving the old one back.
+    let newer = with_manifest("club", |m| m["version"] = json!("2.0.0"));
+    let calls = std::cell::Cell::new(0);
+    let result = extensions.import_with(test_db(), &zip_of(&newer), true, |from, to| {
+        calls.set(calls.get() + 1);
+        if calls.get() == 1 {
+            fs::rename(from, to)
+        } else {
+            Err(io::Error::other("disk full"))
+        }
+    });
+    assert!(matches!(result, Err(ExtensionError::Io(_))), "{result:?}");
+    assert!(!extensions.folder().join("club").exists());
+    let left = extensions.remove_left_behind_with(STALE_AFTER);
+    assert_eq!(left.restored, ["club"]);
+    assert_eq!(contents(&extensions.folder().join("club")), before);
+    assert_eq!(names_in(&extensions), ["club"]);
+}
+
+#[test]
+fn a_package_deleted_does_not_come_back_from_an_old_folder_left_behind() {
+    let (_dir, extensions) = data_folder();
+    let db = db();
+    extensions
+        .import(&db, &zip_of(&theme_files("club")), false)
+        .unwrap();
+    // A replace done whose old package could not be removed in full.
+    extensions
+        .import(&db, &zip_of(&theme_files("club")), true)
+        .unwrap();
+    assert_eq!(names_in(&extensions), ["club"]);
+    copy_in(&extensions, ".old-club-x1y2", &theme_files("club"));
+    extensions.delete("club", &db).unwrap();
+    let left = extensions.remove_left_behind_with(STALE_AFTER);
+    assert!(left.restored.is_empty());
+    assert_eq!(names_in(&extensions), [".old-club-x1y2"]);
+}
+
+#[test]
 fn writes_wait_for_each_other() {
     let (_dir, extensions) = data_folder();
     let held = write_lock();
@@ -1105,8 +1150,12 @@ fn hidden_folders_are_not_listed_and_left_behind_ones_go() {
     for hidden in [".incoming-abc", ".old-club-x1y2", ".deleted-club-z9"] {
         copy_in(&extensions, hidden, &theme_files("club"));
     }
-    // A replace cut off after the old package was moved aside.
+    // A replace cut off after the old package was moved aside: its marker
+    // names the folder to put back.
     copy_in(&extensions, ".old-gone-q7", &theme_files("gone"));
+    fs::write(extensions.folder().join(".replacing-gone"), ".old-gone-q7").unwrap();
+    // A replace done whose old package could not be removed in full.
+    copy_in(&extensions, ".old-lost-q8", &theme_files("lost"));
     fs::write(extensions.folder().join("notes.txt"), "a stray file").unwrap();
     let ids: Vec<String> = extensions
         .list()
@@ -1122,7 +1171,12 @@ fn hidden_folders_are_not_listed_and_left_behind_ones_go() {
     let left = extensions.remove_left_behind_with(Duration::ZERO);
     assert_eq!(
         left.removed,
-        [".deleted-club-z9", ".incoming-abc", ".old-club-x1y2"]
+        [
+            ".deleted-club-z9",
+            ".incoming-abc",
+            ".old-club-x1y2",
+            ".old-lost-q8"
+        ]
     );
     assert_eq!(names_in(&extensions), ["club", "gone", "notes.txt"]);
     assert!(
