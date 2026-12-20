@@ -10,7 +10,9 @@
 // known stays pending and waits (route.ts, `resolvePending`). App.svelte
 // and ViewPage.svelte pass each status's `views_revision` to `follow`,
 // which loads them again when it differs, so a display shows a changed
-// layout, and one switched off or deleted is gone. See
+// layout, and one switched off or deleted is gone; a load that fails (or
+// gives another revision) is tried again every `PACKAGES_RETRY_MS`, so a
+// display waiting for a layout does not wait for the next status. See
 // docs/development/views.md, "Entries of packages" and "Waiting for
 // packages".
 
@@ -21,6 +23,10 @@ import { registerPackageEntries } from './directory';
 /** How long a page waits for the views of packages before it opens
  * without them. */
 export const PACKAGES_DEADLINE_MS = 2000;
+
+/** How long after a load that failed, or gave another revision than the
+ * status, the views of packages are loaded again. */
+export const PACKAGES_RETRY_MS = 5000;
 
 export type LoadPackages = () => Promise<ViewPackages>;
 /** Puts the views of packages into the directory. */
@@ -35,6 +41,10 @@ export class ViewPackagesState {
   #register: RegisterPackages;
   /** The revision of the status a load was started for. */
   #asked: number | null = null;
+  /** The status's revision given last. */
+  #wanted: number | null = null;
+  /** The next try after a load that failed. */
+  #retry: ReturnType<typeof setTimeout> | undefined;
   #started = 0;
   #applied = 0;
 
@@ -83,14 +93,32 @@ export class ViewPackagesState {
   /** Follows the status's `views_revision`: loads the views again when it
    * differs from the one in the directory, also when it is smaller (the
    * service started again); once per revision while that load is on its
-   * way, and again after one that failed. */
+   * way, and again after one that failed or gave another revision: at once
+   * for the next status, else after `PACKAGES_RETRY_MS`, for the status's
+   * newest revision, until it is in the directory. */
   follow(revision: number | null | undefined): void {
     untrack(() => {
-      if (revision == null || revision === this.revision || revision === this.#asked) return;
-      this.#asked = revision;
-      void this.load().then((loaded) => {
-        if (!loaded && this.#asked === revision) this.#asked = null;
-      });
+      if (revision == null) return;
+      this.#wanted = revision;
+      if (revision === this.revision || revision === this.#asked) return;
+      this.#ask(revision);
+    });
+  }
+
+  #ask(revision: number): void {
+    clearTimeout(this.#retry);
+    this.#retry = undefined;
+    this.#asked = revision;
+    void this.load().then(() => {
+      if (this.#asked !== revision || this.revision === revision) return;
+      this.#asked = null;
+      this.#retry = setTimeout(() => {
+        this.#retry = undefined;
+        const wanted = this.#wanted;
+        if (wanted !== null && wanted !== this.revision && wanted !== this.#asked) {
+          this.#ask(wanted);
+        }
+      }, PACKAGES_RETRY_MS);
     });
   }
 }

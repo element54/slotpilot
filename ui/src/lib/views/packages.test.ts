@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { LayoutDetail, ViewPackages } from '../api';
 import { starterLayout } from '../blockLayouts/format';
 import { registerPackageEntries, viewEntry } from './directory';
-import { PACKAGES_DEADLINE_MS, ViewPackagesState } from './packages.svelte';
+import { PACKAGES_DEADLINE_MS, PACKAGES_RETRY_MS, ViewPackagesState } from './packages.svelte';
 import { viewModule } from '../../views/builtinViews';
 
 /** A layout of a package as `GET /api/views` gives it. */
@@ -103,6 +103,52 @@ describe('the views of packages', () => {
     await settled();
     expect(load).toHaveBeenCalledTimes(2);
     expect(views.revision).toBe(4);
+  });
+
+  it('try again after a while when a load failed, without a new status', async () => {
+    vi.useFakeTimers();
+    const { views, load } = state(
+      () => Promise.reject(new Error('offline')),
+      () => Promise.reject(new Error('offline')),
+      () => Promise.resolve(packages(4, layoutDetail('club-tv'))),
+    );
+    views.follow(4);
+    await vi.advanceTimersByTimeAsync(PACKAGES_RETRY_MS - 1);
+    expect(load).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(views.loaded).toBe(false);
+    await vi.advanceTimersByTimeAsync(PACKAGES_RETRY_MS);
+    expect(load).toHaveBeenCalledTimes(3);
+    expect(views.revision).toBe(4);
+    expect(viewEntry('club-tv')).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(10 * PACKAGES_RETRY_MS);
+    expect(load).toHaveBeenCalledTimes(3);
+  });
+
+  it('try again after a while when a load gave another revision than the status', async () => {
+    vi.useFakeTimers();
+    const { views, load } = state(
+      () => Promise.resolve(packages(3)),
+      () => Promise.resolve(packages(4, layoutDetail('club-tv'))),
+    );
+    views.follow(4);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(views.revision).toBe(3);
+    await vi.advanceTimersByTimeAsync(PACKAGES_RETRY_MS);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(views.revision).toBe(4);
+  });
+
+  it('try again only for the newest revision of the status', async () => {
+    vi.useFakeTimers();
+    const { views, load } = state(() => Promise.reject(new Error('offline')));
+    views.follow(4);
+    await vi.advanceTimersByTimeAsync(0);
+    views.follow(5);
+    expect(load).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(10 * PACKAGES_RETRY_MS);
+    expect(load).toHaveBeenCalledTimes(2);
   });
 
   it('keep a later load when an earlier one comes after it', async () => {
