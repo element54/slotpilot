@@ -474,12 +474,15 @@
     connection.send(message);
   };
   /** The name of the run under way, for race control's bar; read again
-   * whenever the state of the run changes. */
+   * whenever the state of the run changes or a run was renamed here
+   * (`renamed`). */
   let liveName = $state<string | null>(null);
+  let renamed = $state(0);
   const liveState = $derived(
     controls && snapshot && snapshot.state !== 'setup' ? snapshot.state : null,
   );
   $effect(() => {
+    void renamed;
     if (liveState === null) {
       liveName = null;
       return;
@@ -914,6 +917,7 @@
         onloginchange={recheckLogin}
         replayAllowed={replayMayStart(snapshot ?? null)}
         {send}
+        onrunnamed={() => renamed++}
       />
     {:else if page === 'analysis' && shownResult !== null}
       {#key shownResult}

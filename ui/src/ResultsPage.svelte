@@ -99,6 +99,8 @@
     replayAllowed?: boolean;
     /** Sends a command of race control (the replay on every display). */
     send?: (message: ClientMessage) => void;
+    /** Called when a run was renamed, which may be the run under way. */
+    onrunnamed?: () => void;
   }
 
   let {
@@ -112,6 +114,7 @@
     onclose,
     replayAllowed = false,
     send = () => {},
+    onrunnamed = () => {},
   }: Props = $props();
 
   /** The view a saved run is replayed in on a display alone: one with
@@ -393,6 +396,7 @@
     error = null;
     try {
       const named = await api.setRunName(open.run, runName.trim() || null);
+      onrunnamed();
       if (open?.id === id) open = { ...open, name: named.name };
       void load();
     } catch (problem) {

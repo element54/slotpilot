@@ -45,7 +45,7 @@ SlotPilot keeps what you chose in setup, also over a restart of the service: the
 
 The **Name of the race** names the next run once it begins, after the start lights. All results of the run share it, e.g. the heats and the overall result of a race in heats. Wherever a result shows, the name comes before the kind of run, e.g. "Club race December · Heat 3": in the results and their printouts, certificates and exports, the analysis, the event log, the replay, the slide show, race series, race evenings, records and the race control log. Without a name, a result is titled by the kind of run.
 
-- While the run is under way, the command bar shows its name beside the race clock.
+- While the run is under way, the command bar shows its name beside the race clock, also after you renamed it on its result. A name changed in another browser shows there once the run is paused, resumed or ends.
 - **Next run** and **Next heat** do not change the name: the run goes on.
 - The name belongs to the setup and is kept by SlotPilot, also over a restart of the service: every browser of race control shows the same name, and a change shows on the others once you leave the field, press **Enter** or stop typing for a moment.
 - It stays after **Start**, so after **Restart** or **Discard** the next **Start** names the run again. **Set up next** empties it for the next run.
