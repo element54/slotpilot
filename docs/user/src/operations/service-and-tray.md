@@ -48,7 +48,7 @@ What else the tray does:
 
 `slotpilot-tray --quit` ends the tray that runs, with its service, and waits until it has ended. It ends with exit code 1 if SlotPilot goes on, e.g. because you declined to end a run, or at once while the tray asks whether to restart during a run. `slotpilot-tray --version` prints its version.
 
-> **Note:** So far the tray has been tried on KDE Plasma; on Windows it has been tested by automatic tests only, and on macOS it is not tested.
+> **Note:** So far the tray has been tried on KDE Plasma and on Windows; on macOS it is not tested.
 
 ### Desktops without tray icons
 
