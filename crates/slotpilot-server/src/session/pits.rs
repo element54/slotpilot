@@ -63,8 +63,9 @@ impl Session {
         })
     }
 
-    /// `standings` with each driver's pit stops, and in races those the
-    /// race profile still requires of a driver not done yet.
+    /// `standings` with each driver's pit stops (none in setup), and in
+    /// races those the race profile still requires of a driver not done
+    /// yet.
     pub(super) fn with_pit_stops(
         &self,
         mut standings: Vec<StandingDto>,
@@ -75,7 +76,11 @@ impl Session {
         let min = self.profile().pit_stops.min.filter(|_| race);
         let over = matches!(state, RaceStatus::Over | RaceStatus::BetweenRuns);
         for standing in &mut standings {
-            let count = self.pits.count((heat, standing.lane));
+            // In setup the stops of the run before are no one's.
+            let count = match self.heat {
+                Some(_) => self.pits.count((heat, standing.lane)),
+                None => 0,
+            };
             standing.pit_stops = count;
             let done = over || standing.finished || standing.disqualified;
             standing.pit_stops_open = min

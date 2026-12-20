@@ -243,7 +243,7 @@ These penalties have the source `pit_stops` and are journaled like any other; a 
 ### Log, snapshot and results
 
 - Each stop is logged (`pit_stop` with `duration_s`, `place`, `at_s` at arrival) and announced (`pit_stop`, `stood_ms`).
-- The snapshot's standings carry `pit_stops` and `pit_stops_open`.
+- The snapshot's standings carry `pit_stops` and `pit_stops_open` (`with_pit_stops`); in setup `pit_stops` is 0, as the stops counted are those of the run before until the next run begins.
 - Results keep `pit_stops` per entry (`ResultPitStop`) and the CSV counts them.
 
 ### UI

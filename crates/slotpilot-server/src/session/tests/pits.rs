@@ -379,6 +379,33 @@ fn a_long_enough_stand_at_the_refuel_point_is_a_pit_stop() {
 }
 
 #[test]
+fn back_in_setup_no_pit_stops_show() {
+    let leave: [fn(&mut Setup); 3] = [
+        |setup| setup.command_at(11_000, Command::Discard).unwrap(),
+        |setup| setup.command_at(11_000, Command::Restart).unwrap(),
+        |setup| {
+            setup.command_at(11_000, Command::End).unwrap();
+            setup.command_at(12_000, Command::BackToSetup).unwrap();
+        },
+    ];
+    for leave in leave {
+        let mut setup = Setup::with(
+            vec![track_profile("a", 2)],
+            vec![pit_profile(Default::default())],
+        );
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 4_000);
+        setup.leave(0, 4_010);
+        setup.pass(0, 8_000);
+        setup.leave(0, 10_500);
+        assert_eq!(pit_stops(&setup, 0), (1, None));
+        leave(&mut setup);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Setup);
+        assert_eq!(pit_stops(&setup, 0), (0, None));
+    }
+}
+
+#[test]
 fn a_pit_stop_counts_from_entry_to_exit_of_a_refuel_zone() {
     let mut setup = Setup::with(vec![refuel_track()], vec![pit_profile(Default::default())]);
     setup.command_at(0, Command::Start).unwrap();
