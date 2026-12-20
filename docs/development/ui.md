@@ -949,15 +949,16 @@ The Installed tab (texts `installed.*`) lists every package; its logic is in `ui
   - The problem texts (`extensions.reason.<reason>`) name no kind, as they serve every package.
 - **The buttons**: details, export (`GET /api/extensions/{id}/export.zip`) and delete (`DELETE /api/extensions/{id}`). Deleting asks the one question of every delete (`confirmDelete`) with `deleteDetail` below it:
   - what goes, by kind with the parts' names ("It removes 2 themes (Day, Night), 1 layout (TV)."; a folder whose parts cannot be read as a whole);
-  - then each theme an area has chosen (`areasUsing` of `appearance.chosen`) and the certificate design chosen (`GET /api/settings/certificates`), which fall back to the standard and Classic.
+  - then each theme an area has chosen (`areasUsing` of `appearance.chosen`) and the certificate design chosen (`GET /api/settings/certificates`), which fall back to the standard and Classic;
+  - then, by name, the presets (`GET /api/presets`) whose `design` is one of its layouts or a view of one of its plugins (`presetsUsing`: the part's id, or that with the view's name after a dot), which show the standard view afterwards (`defaultView`, as `resolvePending` decides a preset's view not known; nothing in the service changes the preset). Without such a preset the question says nothing of presets.
 
-  Presets and links that name a layout or a view of a plugin are not counted.
+  Links that name a layout or a view of a plugin are not counted, as the service keeps none.
 - **The details** open in a panel below the list, on a click on the row (`rowOpen`) or on its details button, which the keyboard reaches; once more closes them. They show:
   - the description, author and interface, and the problem;
   - the parts (kind and name, each a link to its tab, `partTab`, shown in place on a plain click; for a package made here without a problem, `mayRemoveParts`, each with **Remove**);
   - for a package with plugins, each plugin's views, blocks and rights (`approvalItems`), whether they are approved, and **Approve plugins …** (asking first, [below](#approving-the-plugins-of-a-package)) or **Withdraw approval** (`PUT /api/extensions/{id}/approval` with `false`, without a question: the plugins stop running).
 
-- **Removing a part** of a package made here (**Remove** in the details) asks first (`removePartQuestion`): "Remove “Day” from the package “Club”?" with its files and what in use goes with it below; its last part asks "Delete the package?" with what `deleteDetail` says. Then `removeExtensionPart(id, deletePackage)` (`DELETE /api/extensions/{id}/parts/{part}`, with `delete_package=true` for the last).
+- **Removing a part** of a package made here (**Remove** in the details) asks first (`removePartQuestion`): "Remove “Day” from the package “Club”?" with its files and what in use goes with it below (as for a package: the themes, the certificate design and the presets of that part); its last part asks "Delete the package?" with what `deleteDetail` says. Then `removeExtensionPart(id, deletePackage)` (`DELETE /api/extensions/{id}/parts/{part}`, with `delete_package=true` for the last).
 
 ### Approving the plugins of a package
 

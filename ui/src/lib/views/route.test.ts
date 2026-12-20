@@ -1095,6 +1095,20 @@ describe('views of packages, named before the page has them', () => {
     });
   });
 
+  it('shows the first view for a preset of a view of a plugin no package has any more', () => {
+    // As after its package was deleted: the views of packages come without it.
+    loaded();
+    for (const design of ['lap-board/board', 'lap-board/board.split']) {
+      const pending = viewFromPreset({ design, options: { size: 'big' } });
+      expect(pending).toMatchObject({ design, pending: true });
+      expect(resolvePending(pending, 'first')).toEqual({
+        ...pending,
+        design: 'slotpilot-tv',
+        pending: false,
+      });
+    }
+  });
+
   it('takes a layout switched off as one no package has', () => {
     const route = parseRoute('/view/club/tv', '');
     loaded('club/tv');

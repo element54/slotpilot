@@ -514,6 +514,11 @@ const en: Record<keyof typeof de, Message> = {
     'The interface uses the theme “{name}” and shows the standard look afterwards.',
   'installed.delete_used.both':
     'The display and the interface use the theme “{name}” and show the standard look afterwards.',
+  'installed.delete_preset':
+    'The preset “{name}” shows a view from it and falls back to the standard view, “{view}”, afterwards.',
+  'installed.delete_presets':
+    'The presets {names} show a view from it and fall back to the standard view, “{view}”, afterwards.',
+  'installed.preset_name': '“{name}”',
   'installed.delete_chosen':
     'Certificates are printed with “{name}”; afterwards they are offered in {classic}.',
   'extensions.where_file': 'File: {file}.',

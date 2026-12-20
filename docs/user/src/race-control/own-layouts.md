@@ -112,7 +112,7 @@ A layout with the block `ghost`, `cockpit-cards`, `cockpit-columns` or `phone` o
 
 To take a layout off the displays without deleting it, switch **On** off in its row on the **Layouts** tab. A display that shows it then shows **Set up a display**, and a preset its first view. Switch it on again and the links and presets work as before.
 
-Deleting a layout's package on the **Installed** tab, or removing the layout from a package made here (**Remove** in the package's details), asks first; links and presets that name it act the same way afterwards.
+Deleting a layout's package on the **Installed** tab, or removing the layout from a package made here (**Remove** in the package's details), asks first and names the presets that show it; links and presets that name it act the same way afterwards.
 
 ## When a block is missing
 

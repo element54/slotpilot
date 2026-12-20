@@ -10,6 +10,7 @@ import {
   packagePlugins,
   packageStatus,
   partTab,
+  presetsUsing,
   removePartQuestion,
 } from './installed';
 
@@ -122,7 +123,7 @@ describe('the state of a package', () => {
 });
 
 describe('the question before a package is deleted', () => {
-  const none = { themes: { display: null, interface: null }, certificate: null };
+  const none = { themes: { display: null, interface: null }, certificate: null, presets: [] };
 
   it('names what it removes, by kind', () => {
     const bundle = extension('club', [
@@ -149,6 +150,7 @@ describe('the question before a package is deleted', () => {
     const inUse = {
       themes: { display: 'club/theme-0', interface: 'club/theme-1' },
       certificate: 'club/certificate-2',
+      presets: [],
     };
     expect(deleteDetail(t, bundle, inUse)).toBe(
       'It removes 2 themes (Day, Night), 1 certificate design (Frame). ' +
@@ -164,8 +166,59 @@ describe('the question before a package is deleted', () => {
   });
 });
 
+describe('the presets that show a view of a package', () => {
+  const club = extension('club', [
+    ['layout', 'TV'],
+    ['plugin', 'Board'],
+    ['theme', 'Day'],
+    ['certificate', 'Frame'],
+  ]);
+  const preset = (name: string, design: unknown) => ({ name, settings: { design } });
+
+  it('are those naming one of its layouts or a view of one of its plugins', () => {
+    const presets = [
+      preset('Big screen', 'club/layout-0'),
+      preset('Board', 'club/plugin-1'),
+      preset('Split board', 'club/plugin-1.split'),
+      preset('Lobby', 'slotpilot-tv'),
+      preset('Other club', 'other/layout-0'),
+      preset('Longer id', 'club/layout-00'),
+      preset('Theme id', 'club/theme-2'),
+      preset('Design id', 'club/certificate-3'),
+      preset('No view', undefined),
+      { name: 'No settings', settings: {} },
+    ];
+    expect(presetsUsing(club.parts, presets)).toEqual(['Big screen', 'Board', 'Split board']);
+  });
+
+  it('are those of the parts given only', () => {
+    const presets = [preset('Big screen', 'club/layout-0'), preset('Board', 'club/plugin-1.x')];
+    expect(presetsUsing([club.parts[1]], presets)).toEqual(['Board']);
+    expect(presetsUsing([club.parts[2]], presets)).toEqual([]);
+  });
+
+  it('are named before the package is deleted, falling back to the standard view', () => {
+    const inUse = {
+      themes: { display: null, interface: null },
+      certificate: null,
+      presets: [preset('Big screen', 'club/layout-0')],
+    };
+    expect(deleteDetail(t, club, inUse)).toBe(
+      'It removes 1 theme (Day), 1 layout (TV), 1 certificate design (Frame), 1 plugin (Board). ' +
+        'The preset “Big screen” shows a view from it and falls back to the standard view, ' +
+        '“TV big screen”, afterwards.',
+    );
+    const two = { ...inUse, presets: [...inUse.presets, preset('Board', 'club/plugin-1')] };
+    expect(deleteDetail(tIn('de'), club, two)).toBe(
+      'Gelöscht werden 1 Theme (Day), 1 Layout (TV), 1 Urkunden-Design (Frame), 1 Plugin (Board). ' +
+        'Die Presets „Big screen“, „Board“ zeigen eine Ansicht daraus und zeigen danach die ' +
+        'Standardansicht „TV-Großbild“.',
+    );
+  });
+});
+
 describe('removing a part of a package made here', () => {
-  const none = { themes: { display: null, interface: null }, certificate: null };
+  const none = { themes: { display: null, interface: null }, certificate: null, presets: [] };
 
   it('is offered for packages made here without a problem only', () => {
     const own = extension('club', [['theme', 'Day']], { own: true });
@@ -192,6 +245,21 @@ describe('removing a part of a package made here', () => {
     );
     expect(question.confirm).toBe('Remove');
     expect(question.deletePackage).toBe(false);
+  });
+
+  it('names the presets that show the part removed', () => {
+    const club = extension('club', [
+      ['theme', 'Day'],
+      ['layout', 'TV'],
+    ]);
+    const question = removePartQuestion(t, club, club.parts[1], {
+      ...none,
+      presets: [{ name: 'Lobby', settings: { design: 'club/layout-1' } }],
+    });
+    expect(question.detail).toBe(
+      'Its files go with it. The preset “Lobby” shows a view from it and falls back to the ' +
+        'standard view, “TV big screen”, afterwards.',
+    );
   });
 
   it('asks whether the whole package goes with its last part', () => {

@@ -3,7 +3,9 @@
 // SlotPilot, which are packages too and are only exported), what a package
 // holds in words, its state, the tab of each of its parts, and the
 // question before one is deleted, which names what goes and what in use
-// goes with it, or before a part of a package made here is removed. See docs/development/ui.md, "The Installed tab".
+// goes with it (the themes and certificate design chosen, the presets that
+// show a view of it), or before a part of a package made here is removed.
+// See docs/development/ui.md, "The Installed tab".
 
 import type {
   ChosenThemes,
@@ -11,11 +13,13 @@ import type {
   ExtensionCounts,
   ExtensionPart,
   Plugin,
+  Preset,
   ThemeSummary,
 } from './api';
 import { areasUsing, themeName } from './extensions';
-import type { Translate } from './i18n';
+import { labelText, type Translate } from './i18n';
 import type { Tab } from './menu';
+import { defaultView } from './views/directory';
 
 /** A row of the tab: a package as listed, or a theme built in as its
  * package. */
@@ -121,11 +125,32 @@ export function packageStatus(
 export interface InUse {
   themes: ChosenThemes;
   certificate: string | null;
+  /** The presets, whose view (`design`) may be one of a package. */
+  presets: readonly Pick<Preset, 'name' | 'settings'>[];
+}
+
+/** The names of the presets, in their order, that show a view of `parts`:
+ * a layout (`<package>/<part>`) or a plugin's view (its id, or with the
+ * view's name after a dot). Once the part is gone they show the standard
+ * view, as for any view not known (`resolvePending`). */
+export function presetsUsing(parts: readonly ExtensionPart[], presets: InUse['presets']): string[] {
+  const ids = parts
+    .filter((part) => part.kind === 'layout' || part.kind === 'plugin')
+    .map((part) => part.id);
+  return presets
+    .filter(({ settings }) => {
+      const design = settings.design;
+      return (
+        typeof design === 'string' && ids.some((id) => design === id || design.startsWith(`${id}.`))
+      );
+    })
+    .map((preset) => preset.name);
 }
 
 /** The line below the question before `extension` is deleted: what it
- * removes, by kind with the names, then each theme an area uses and the
- * certificate design chosen, which fall back to the standard and Classic. */
+ * removes, by kind with the names, then each theme an area uses, the
+ * certificate design chosen and the presets that show a view of it, which
+ * fall back to the standard, Classic and the standard view. */
 export function deleteDetail(t: Translate, extension: Extension, inUse: InUse): string {
   const { parts } = extension;
   const removed = KINDS.flatMap(([kind]) => {
@@ -141,8 +166,9 @@ export function deleteDetail(t: Translate, extension: Extension, inUse: InUse): 
   return lines.join(' ');
 }
 
-/** What in use goes with `parts`: each theme an area uses and the
- * certificate design chosen, which fall back to the standard and Classic. */
+/** What in use goes with `parts`: each theme an area uses, the
+ * certificate design chosen and the presets that show a view of them,
+ * which fall back to the standard, Classic and the standard view. */
 function usedLines(t: Translate, parts: readonly ExtensionPart[], inUse: InUse): string[] {
   const lines: string[] = [];
   for (const part of parts.filter((part) => part.kind === 'theme')) {
@@ -158,6 +184,19 @@ function usedLines(t: Translate, parts: readonly ExtensionPart[], inUse: InUse):
         name: design.name,
         classic: t('certificates.design.classic'),
       }),
+    );
+  }
+  const presets = presetsUsing(parts, inUse.presets);
+  if (presets.length > 0) {
+    // A view built in, named by its key: the language matters for none.
+    const view = labelText(defaultView().names.title, t, '');
+    lines.push(
+      presets.length === 1
+        ? t('installed.delete_preset', { name: presets[0], view })
+        : t('installed.delete_presets', {
+            names: presets.map((name) => t('installed.preset_name', { name })).join(', '),
+            view,
+          }),
     );
   }
   return lines;

@@ -107,7 +107,7 @@ New lines come every 2 s while the log is open. The log starts empty whenever Sl
 
 - Switch it off to take it off the displays and keep it, with its settings, for later. **Withdraw approval** in its package's details on the **Installed** tab stops all plugins of the package at once.
 - **Export** (the download button) of its package on the **Installed** tab saves the package as a ZIP file, to keep it or to install it elsewhere. The settings are not part of it.
-- **Delete** (the bin) of its package on the **Installed** tab removes the whole package, with everything else it holds, the settings and the logs, after asking. Presets that name one of its views show their first view instead.
+- **Delete** (the bin) of its package on the **Installed** tab removes the whole package, with everything else it holds, the settings and the logs, after asking. The question names the presets that show one of its views; they show the standard view, **TV big screen**, instead.
 
 ## On a phone
 

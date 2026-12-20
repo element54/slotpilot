@@ -5,12 +5,13 @@
   // here, uploaded, built in) and its state (its problem, a package this
   // version does not load, plugins waiting for approval). Uploading,
   // exporting and deleting packages happen here only; deleting asks first
-  // and names what goes, and the theme or certificate design in use that
-  // goes with it. A click on a row (or its details button) opens a panel
-  // below the list with the package's description and parts, each a link
-  // to its tab, and for a package with plugins their rights and the
-  // approval, given (asking first, PluginApproval.svelte through the
-  // page's `askApproval`) or withdrawn here. A part of a package made here
+  // and names what goes, and the theme or certificate design in use and
+  // the presets showing a view of it that go with it. A click on a row (or
+  // its details button) opens a panel below the list with the package's
+  // description and parts, each a link to its tab, and for a package with
+  // plugins their rights and the approval, given (asking first,
+  // PluginApproval.svelte through the page's `askApproval`) or withdrawn
+  // here. A part of a package made here
   // is removed there, asking first; the last part only with the package.
   // The logic is in lib/installed.ts.
   import DataTable from './DataTable.svelte';

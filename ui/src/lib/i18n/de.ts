@@ -526,6 +526,11 @@ const de = {
     'Die Oberfläche nutzt das Theme „{name}“ und zeigt danach Standard.',
   'installed.delete_used.both':
     'Anzeige und Oberfläche nutzen das Theme „{name}“ und zeigen danach Standard.',
+  'installed.delete_preset':
+    'Das Preset „{name}“ zeigt eine Ansicht daraus und zeigt danach die Standardansicht „{view}“.',
+  'installed.delete_presets':
+    'Die Presets {names} zeigen eine Ansicht daraus und zeigen danach die Standardansicht „{view}“.',
+  'installed.preset_name': '„{name}“',
   'installed.delete_chosen':
     'Urkunden werden mit „{name}“ gedruckt; danach werden sie in {classic} angeboten.',
   'extensions.where_file': 'Datei: {file}.',

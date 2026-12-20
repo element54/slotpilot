@@ -81,9 +81,10 @@ A click on a row, or its details button, opens the package below the list: its d
 **Export** (the download button) saves the package as a ZIP file. **Delete** (the bin) removes the whole package with all its parts, after asking. The question names what goes, such as "It removes 2 themes (Day, Night), 1 layout (TV).", and warns when:
 
 - a theme of it is chosen for the display or the interface: that area shows the standard look afterwards;
-- its certificate design is the one chosen for certificates: they are offered in **Classic** afterwards.
+- its certificate design is the one chosen for certificates: they are offered in **Classic** afterwards;
+- presets show one of its layouts or plugin views: the question names them, and they show the standard view, **TV big screen**, afterwards. You can still delete the package; choose another view for those presets under **Set up a display** later.
 
-Presets and links that name one of its layouts or plugin views are not counted; after a delete they show **Set up a display**, or a preset its first view. The themes that come with SlotPilot can be exported but not deleted.
+Links that name one of its layouts or plugin views are not counted; after a delete they show **Set up a display**. The themes that come with SlotPilot can be exported but not deleted.
 
 Packages that do not load (with a problem, or with parts of a kind this version does not know, or folders SlotPilot cannot read as a package, for example without an `extension.json`) do nothing while they are there. Their parts, as far as they can be read, are named in the details; export or delete them here.
 
@@ -142,9 +143,10 @@ To take a part out of a package made here, open the package on the **Installed**
 
 - its files go with it;
 - an area that shows the theme gets the standard look;
-- certificates chosen with the design are offered in **Classic**.
+- certificates chosen with the design are offered in **Classic**;
+- presets that show the layout or a view of the plugin are named and show the standard view, **TV big screen**, afterwards.
 
-The last part goes only with the whole package: then the question is whether to delete the package. Presets and links that name a removed layout show **Set up a display**, or a preset its first view.
+The last part goes only with the whole package: then the question is whether to delete the package. Links that name a removed layout show **Set up a display**.
 
 ## Making and editing a theme
 

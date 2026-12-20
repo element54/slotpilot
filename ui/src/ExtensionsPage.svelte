@@ -35,6 +35,7 @@
     type CertificateDesignSummary,
     type Extension,
     type Plugin,
+    type Preset,
     type ThemeSummary,
   } from './lib/api';
   import { loadLayouts, type ListedLayout } from './lib/blockLayouts/tab';
@@ -86,6 +87,8 @@
   let chosenCertificateDesign = $state<string | null>(null);
   let layouts = $state<ListedLayout[]>([]);
   let plugins = $state<Plugin[]>([]);
+  /** The presets, for those that show a view of a package deleted. */
+  let presets = $state<Preset[]>([]);
   let uploading = $state(false);
 
   const rows = $derived(installedRows(extensions, themes, t));
@@ -95,6 +98,7 @@
   const inUse = $derived({
     themes: appearance?.chosen ?? { display: null, interface: null },
     certificate: chosenCertificateDesign,
+    presets,
   });
 
   /** The text of a refusal, with the reason, file and value it names. */
@@ -104,7 +108,7 @@
   }
 
   const lists = new ListPage(async () => {
-    const [list, all, look, designs, printed, own, plugged] = await Promise.all([
+    const [list, all, look, designs, printed, own, plugged, saved] = await Promise.all([
       api.extensions(),
       api.themes(),
       api.appearance(),
@@ -112,6 +116,7 @@
       api.certificateSettings(),
       loadLayouts(api),
       api.plugins(),
+      api.presets(),
     ]);
     interfaceVersion = list.api;
     extensions = list.extensions;
@@ -121,6 +126,7 @@
     chosenCertificateDesign = printed.design;
     layouts = own;
     plugins = plugged;
+    presets = saved;
   }, failed);
 
   void lists.change();
