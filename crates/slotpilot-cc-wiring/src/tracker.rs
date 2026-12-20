@@ -12,8 +12,8 @@ use slotpilot_core::Timestamp;
 
 use crate::clock::ControllerClock;
 /// The track event that `event` is for the service, if any: passes, freed
-/// sensors, timing points, speed traps, refuel points and chaos buttons and
-/// switches as `config` wires them.
+/// sensors, timing points, speed traps, refuel points, chaos buttons and
+/// switches as `config` wires them, and start buttons held.
 pub fn track_event(event: InputEvent, config: &WiringConfig) -> Option<TrackEvent> {
     match event {
         InputEvent::Pass { lane, at } => Some(TrackEvent::Pass { lane, at }),
@@ -51,6 +51,7 @@ pub fn track_event(event: InputEvent, config: &WiringConfig) -> Option<TrackEven
                 on: false,
                 at,
             }),
+        InputEvent::StartPressed { button, at } => Some(TrackEvent::StartButton { button, at }),
         _ => None,
     }
 }
@@ -109,11 +110,27 @@ pub enum InputEvent {
     ChaosPressed { button: usize, at: Timestamp },
     /// Chaos button `button` was released.
     ChaosReleased { button: usize, at: Timestamp },
+    /// Start button `button` (position in the configured list) has been
+    /// held for the wiring's hold time, which it reached at `at`. Once per
+    /// hold: it fires again only after it was released.
+    StartPressed { button: usize, at: Timestamp },
     /// The raw state of all inputs changed: input `n` is bit `n - 1`.
     /// Meant for showing inputs live while wiring a track.
     InputsChanged { inputs: Inputs, at: Timestamp },
     /// The controller dropped `count` events because its buffer was full.
     EventsLost { count: u8 },
+}
+
+/// Where the hold of a start button stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum StartHold {
+    /// Released: the next press may fire.
+    Released,
+    /// Held since then, not long enough yet.
+    Since(Timestamp),
+    /// Fired in this hold, or held already when the inputs were first
+    /// read: it counts again once released.
+    Spent,
 }
 
 /// Keeps the last known input state and the controller clock.
@@ -141,6 +158,11 @@ pub struct Tracker {
     /// By chaos button: since when it has held the level that does not
     /// count yet.
     chaos_since: Vec<Option<Timestamp>>,
+    start_buttons: Vec<Input>,
+    /// How long a start button must be held before it fires.
+    start_hold: Duration,
+    /// By start button: where its hold stands.
+    start_holds: Vec<StartHold>,
     clock: ControllerClock,
     inputs: Option<Inputs>,
 }
@@ -172,6 +194,9 @@ impl Tracker {
             chaos_settle: Duration::ZERO,
             chaos_pressed: vec![false; config.chaos_buttons.len()],
             chaos_since: vec![None; config.chaos_buttons.len()],
+            start_buttons: config.start_buttons.clone(),
+            start_hold: config.start_hold,
+            start_holds: vec![StartHold::Released; config.start_buttons.len()],
             clock,
             inputs: None,
         }
@@ -233,6 +258,7 @@ impl Tracker {
         }
         let at = self.clock.timestamp(record.happened_at);
         let mut chaos = self.chaos(previous, record, at);
+        chaos.extend(self.start_buttons(previous, record, at));
         // What had to settle happened before this record, the rest at the
         // same time as the passes, which go first.
         if !self.chaos_settle.is_zero() {
@@ -356,6 +382,47 @@ impl Tracker {
                 report(button, active, start);
             } else {
                 *since = Some(start);
+            }
+        }
+        events
+    }
+
+    /// The start buttons held long enough, as of `record` at `at`, with
+    /// the inputs `previous` before it. A hold whose level between the
+    /// records is unknown, as events were lost, begins again.
+    fn start_buttons(
+        &mut self,
+        previous: Option<Inputs>,
+        record: &Sample,
+        at: Timestamp,
+    ) -> Vec<InputEvent> {
+        let mut events = Vec::new();
+        for (button, input) in self.start_buttons.iter().enumerate() {
+            let active = input.is_active(record.inputs);
+            let hold = &mut self.start_holds[button];
+            if previous.is_none() || !active {
+                // One held when the inputs are first read may have been
+                // held for long, or be stuck: it counts once released.
+                *hold = if active {
+                    StartHold::Spent
+                } else {
+                    StartHold::Released
+                };
+                continue;
+            }
+            let since = match *hold {
+                StartHold::Spent => continue,
+                StartHold::Since(since) if record.lost == 0 => since,
+                StartHold::Since(_) | StartHold::Released => at,
+            };
+            if at.since(since).is_some_and(|held| held >= self.start_hold) {
+                *hold = StartHold::Spent;
+                events.push(InputEvent::StartPressed {
+                    button,
+                    at: since + self.start_hold,
+                });
+            } else {
+                *hold = StartHold::Since(since);
             }
         }
         events
@@ -645,6 +712,143 @@ mod tests {
             }]
         );
         assert_eq!(tracker.sample(&record(0, 200, IDLE & !0b11_0000)), vec![]);
+    }
+
+    /// A start button on input 8, active low, held for 1 s to fire, after
+    /// a first sample with nothing active.
+    fn start_tracker() -> Tracker {
+        let mut config = WiringConfig::new(vec![LaneConfig::new(low(1), None)]);
+        config.start_buttons = vec![low(8)];
+        let mut tracker = Tracker::new(&config, ControllerClock::new(config.tick));
+        tracker.sample(&record(0, 100, IDLE));
+        tracker
+    }
+
+    const START: Inputs = IDLE & !0b1000_0000;
+
+    fn started(at: u64) -> Vec<InputEvent> {
+        vec![InputEvent::StartPressed {
+            button: 0,
+            at: ms(at),
+        }]
+    }
+
+    #[test]
+    fn a_start_button_fires_once_held_for_the_hold_time() {
+        assert_eq!(
+            WiringConfig::new(Vec::new()).start_hold,
+            Duration::from_secs(1)
+        );
+        let mut tracker = start_tracker();
+        assert_eq!(without_raw(tracker.sample(&record(1, 200, START))), vec![]);
+        assert_eq!(tracker.sample(&record(0, 700, START)), vec![]);
+        assert_eq!(tracker.sample(&record(0, 1_199, START)), vec![]);
+        assert_eq!(tracker.sample(&record(0, 1_250, START)), started(1_200));
+        // Once per hold, however long it is held.
+        assert_eq!(tracker.sample(&record(0, 5_000, START)), vec![]);
+        assert_eq!(without_raw(tracker.sample(&record(2, 5_100, IDLE))), vec![]);
+        // Released, it fires again on the next hold.
+        assert_eq!(
+            without_raw(tracker.sample(&record(3, 6_000, START))),
+            vec![]
+        );
+        assert_eq!(tracker.sample(&record(0, 7_000, START)), started(7_000));
+    }
+
+    #[test]
+    fn a_short_tap_on_a_start_button_does_nothing() {
+        let mut tracker = start_tracker();
+        for sample in [
+            record(1, 200, START),
+            record(0, 600, START),
+            record(2, 900, IDLE),
+            record(0, 3_000, IDLE),
+            // Short taps do not add up.
+            record(3, 3_100, START),
+            record(4, 3_600, IDLE),
+            record(5, 3_700, START),
+            record(6, 4_200, IDLE),
+            record(0, 6_000, IDLE),
+        ] {
+            assert_eq!(without_raw(tracker.sample(&sample)), vec![], "{sample:?}");
+        }
+    }
+
+    #[test]
+    fn the_hold_time_is_the_wirings() {
+        let mut config = WiringConfig::new(Vec::new());
+        config.start_buttons = vec![low(3), low(8)];
+        config.start_hold = Duration::from_millis(2_500);
+        let mut tracker = Tracker::new(&config, ControllerClock::new(config.tick));
+        tracker.sample(&record(0, 100, IDLE));
+        tracker.sample(&record(1, 200, START));
+        assert_eq!(tracker.sample(&record(0, 2_000, START)), vec![]);
+        assert_eq!(
+            tracker.sample(&record(0, 2_700, START)),
+            vec![InputEvent::StartPressed {
+                button: 1,
+                at: ms(2_700)
+            }]
+        );
+    }
+
+    #[test]
+    fn a_bouncing_start_button_counts_from_its_last_press() {
+        let mut tracker = start_tracker();
+        for sample in [
+            record(1, 200, START),
+            record(2, 203, IDLE),
+            record(3, 206, START),
+        ] {
+            assert_eq!(without_raw(tracker.sample(&sample)), vec![]);
+        }
+        assert_eq!(tracker.sample(&record(0, 1_205, START)), vec![]);
+        assert_eq!(tracker.sample(&record(0, 1_206, START)), started(1_206));
+    }
+
+    #[test]
+    fn a_start_button_held_when_connecting_fires_only_after_a_release() {
+        let mut config = WiringConfig::new(Vec::new());
+        config.start_buttons = vec![low(8)];
+        let mut tracker = Tracker::new(&config, ControllerClock::new(config.tick));
+        assert_eq!(tracker.sample(&record(0, 100, START)), vec![]);
+        assert_eq!(tracker.sample(&record(0, 5_000, START)), vec![]);
+        tracker.sample(&record(1, 5_100, IDLE));
+        tracker.sample(&record(2, 5_200, START));
+        assert_eq!(tracker.sample(&record(0, 6_200, START)), started(6_200));
+    }
+
+    #[test]
+    fn a_start_button_hold_begins_again_after_lost_events() {
+        let mut tracker = start_tracker();
+        tracker.sample(&record(1, 200, START));
+        // It may have been released and pressed again in between.
+        let mut lost = record(5, 900, START);
+        lost.lost = 3;
+        assert_eq!(
+            tracker.sample(&lost),
+            vec![InputEvent::EventsLost { count: 3 }]
+        );
+        assert_eq!(tracker.sample(&record(0, 1_300, START)), vec![]);
+        assert_eq!(tracker.sample(&record(0, 1_900, START)), started(1_900));
+    }
+
+    #[test]
+    fn a_start_button_held_is_a_track_event() {
+        let config = WiringConfig::new(Vec::new());
+        assert_eq!(
+            track_event(
+                InputEvent::StartPressed {
+                    button: 2,
+                    at: ms(1_234)
+                },
+                &config
+            ),
+            Some(TrackEvent::StartButton {
+                button: 2,
+                at: ms(1_234)
+            })
+        );
     }
 
     #[test]

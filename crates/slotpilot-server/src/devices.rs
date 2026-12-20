@@ -307,6 +307,10 @@ fn map_times(event: TrackEvent, map: impl Fn(Timestamp) -> Timestamp) -> TrackEv
             on,
             at: map(at),
         },
+        E::StartButton { button, at } => E::StartButton {
+            button,
+            at: map(at),
+        },
     }
 }
 

@@ -344,6 +344,13 @@ fn wanted_device(track: &TrackProfile, profile: &DeviceProfile) -> Wanted {
                 .filter_map(|button| chaos(button, None)),
         )
         .collect();
+    // Numbered by their place among this device's, as their events are.
+    config.start_buttons = track
+        .start_buttons
+        .iter()
+        .filter_map(|pin| here(*pin))
+        .collect();
+    config.start_hold = track.start_button_hold;
     config.start_lights = profile
         .start_lights
         .iter()
@@ -2195,6 +2202,32 @@ pub(crate) mod tests {
             .collect();
         assert_eq!(buttons, [(6, None)]);
         assert_eq!(relay_config.start_lights.len(), 2);
+    }
+
+    #[test]
+    fn every_device_gets_its_own_start_buttons_and_the_hold_time() {
+        let mut track = with_relays();
+        let pin = |device, input| InputPin {
+            device,
+            input,
+            active: slotpilot_store::Level::Low,
+        };
+        track.start_buttons = vec![pin(relays(), 7), pin(due(), 9), pin(relays(), 8)];
+        track.start_button_hold = Duration::from_millis(2_500);
+        let wanted = wanted_devices(&track);
+        let inputs = |config: &WiringConfig| -> Vec<u8> {
+            config
+                .start_buttons
+                .iter()
+                .map(|input| input.number)
+                .collect()
+        };
+        let (_, due_config) = hardware(&wanted[0].1);
+        assert_eq!(inputs(due_config), [9]);
+        assert_eq!(due_config.start_hold, Duration::from_millis(2_500));
+        let (_, relay_config) = hardware(&wanted[1].1);
+        assert_eq!(inputs(relay_config), [7, 8]);
+        assert_eq!(relay_config.start_buttons[0].active, Level::Low);
     }
 
     #[test]

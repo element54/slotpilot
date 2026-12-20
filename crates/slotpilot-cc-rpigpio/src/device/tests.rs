@@ -131,6 +131,26 @@ fn short_pulses_are_no_passes() {
 }
 
 #[test]
+fn a_start_button_reports_a_hold_long_enough_once() {
+    let mut config = wiring();
+    config.start_buttons = vec![low(19)];
+    let bench = Bench::new(config);
+    assert_eq!(bench.pi.pull(19), Some(Pull::Up));
+    bench.pi.advance(ms(10));
+    // A short tap is nothing.
+    bench.pi.set(19, false);
+    bench.pi.advance(ms(300));
+    bench.pi.set(19, true);
+    bench.quiet();
+    bench.pi.set(19, false);
+    bench.pi.advance(ms(600));
+    bench.pi.advance(ms(600));
+    let at = Timestamp::from_millis(10 + 300 + 100 + 1_000);
+    assert_eq!(bench.event(), TrackEvent::StartButton { button: 0, at });
+    bench.quiet();
+}
+
+#[test]
 fn a_chaos_button_reports_its_press_and_a_switch_both_ways() {
     let bench = Bench::new(wiring());
     bench.pi.advance(ms(10));

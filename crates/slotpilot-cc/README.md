@@ -13,8 +13,9 @@ A connector opens the device and returns a `Connection`:
   of both), cars reaching and leaving a refuel point apart
   from start/finish (`RefuelEnter`, `RefuelExit`: a refuel sensor becoming
   active and free again, or the entry and exit of a refuel zone), chaos
-  buttons (`Chaos`, once per press) and chaos switches (`ChaosSwitch`, on
-  and off, plus every switch that is on when the connection is made), each
+  buttons (`Chaos`, once per press), chaos switches (`ChaosSwitch`, on
+  and off, plus every switch that is on when the connection is made) and
+  start buttons (`StartButton`, once per hold, after the hold time), each
   stamped with the time it happened on the **controller's
   clock** (a `Timestamp`, 1 ms resolution).
   The channel ends when the device is lost; the service then pauses a

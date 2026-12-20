@@ -1169,13 +1169,14 @@ impl ConnectorTest {
             let mut lost = false;
             loop {
                 match events.try_recv() {
-                    // The test wires no lanes and no chaos buttons, so none
-                    // of these come.
+                    // The test wires no lanes, chaos or start buttons, so
+                    // none of these come.
                     Ok(
                         TrackEvent::Pass { .. }
                         | TrackEvent::Leave { .. }
                         | TrackEvent::Chaos { .. }
                         | TrackEvent::ChaosSwitch { .. }
+                        | TrackEvent::StartButton { .. }
                         | TrackEvent::Sector { .. }
                         | TrackEvent::SpeedTrap { .. }
                         | TrackEvent::StartLights { .. }
@@ -1241,8 +1242,9 @@ pub enum SimAction {
 }
 
 /// The log entry for a track event of the simulator under test; none for
-/// refuel points, timing points, speed traps, start lights of its own and
-/// chaos without a lane, which the test does not simulate.
+/// refuel points, timing points, speed traps, start lights of its own,
+/// chaos without a lane and start buttons, which the test does not
+/// simulate.
 fn track_item(event: TrackEvent) -> Option<LogItem> {
     Some(match event {
         TrackEvent::Pass { lane, at } => LogItem::Pass {
@@ -1268,7 +1270,8 @@ fn track_item(event: TrackEvent) -> Option<LogItem> {
         | TrackEvent::RefuelEnter { .. }
         | TrackEvent::RefuelExit { .. }
         | TrackEvent::Chaos { lane: None, .. }
-        | TrackEvent::ChaosSwitch { .. } => return None,
+        | TrackEvent::ChaosSwitch { .. }
+        | TrackEvent::StartButton { .. } => return None,
     })
 }
 
@@ -1291,10 +1294,11 @@ fn hardware_item(event: InputEvent, inputs: &mut Inputs, count: u8) -> Option<Lo
             })
         }
         InputEvent::EventsLost { count } => Some(LogItem::EventsLost { count }),
-        // The test wires no lanes and no chaos buttons, so none of these
-        // come.
+        // The test wires no lanes, chaos or start buttons, so none of
+        // these come.
         InputEvent::Pass { .. }
         | InputEvent::ChaosPressed { .. }
+        | InputEvent::StartPressed { .. }
         | InputEvent::ChaosReleased { .. }
         | InputEvent::SensorFree { .. }
         | InputEvent::TimingPoint { .. }

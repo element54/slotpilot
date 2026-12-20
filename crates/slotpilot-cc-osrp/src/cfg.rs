@@ -100,7 +100,8 @@ pub fn off_level(on: Level) -> Level {
 
 /// The configuration `config` asks of a device with `pins`: every input
 /// of the wiring pulled so that an open input reads inactive, chaos
-/// buttons and switches as chaos inputs, every output off at its inactive
+/// buttons and switches as chaos inputs, start buttons as plain inputs,
+/// every output off at its inactive
 /// level (only the lanes' relays switched off by chaos, never a lamp), and
 /// the extra pins `config.pin_setup` asks for.
 pub fn plan(config: &WiringConfig, pins: &[Pin]) -> Result<Setup, (u8, PinProblem)> {
@@ -112,9 +113,17 @@ pub fn plan(config: &WiringConfig, pins: &[Pin]) -> Result<Setup, (u8, PinProble
     let mut setup = Setup::default();
     let sensors = config.lanes.iter().flat_map(|lane| lane.inputs());
     let buttons = config.chaos_buttons.iter().map(|button| button.input);
+    // A start button is a plain input: the device must not cut the power
+    // when it is pressed.
     let debounced = sensors
         .map(|input| (input, SENSOR_DEBOUNCE_US, false))
-        .chain(buttons.map(|input| (input, BUTTON_DEBOUNCE_US, true)));
+        .chain(buttons.map(|input| (input, BUTTON_DEBOUNCE_US, true)))
+        .chain(
+            config
+                .start_buttons
+                .iter()
+                .map(|&input| (input, BUTTON_DEBOUNCE_US, false)),
+        );
     for (Input { number, active }, debounce_us, chaos) in debounced {
         let found = pin(number)?;
         if !found.input {
@@ -318,6 +327,22 @@ mod tests {
             ]
         );
         assert_eq!(setup.chaos_inputs().collect::<Vec<_>>(), [(5, Level::Low)]);
+    }
+
+    #[test]
+    fn a_start_button_is_a_plain_input() {
+        let mut config = config();
+        config.start_buttons = vec![low(7)];
+        let setup = plan(&config, &pins()).unwrap();
+        assert!(
+            texts(&setup).contains(&"CFG IN 7 pull=up debounce=20000".to_owned()),
+            "{:?}",
+            texts(&setup)
+        );
+        // The device cuts the power by itself only for the chaos button.
+        assert_eq!(setup.chaos_inputs().collect::<Vec<_>>(), [(5, Level::Low)]);
+        let id = plan(&self::config(), &pins()).unwrap().id();
+        assert_ne!(setup.id(), id);
     }
 
     #[test]

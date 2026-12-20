@@ -233,6 +233,11 @@ pub struct WiringConfig {
     pub lanes: Vec<LaneConfig>,
     /// The chaos buttons, numbered by their position in this list.
     pub chaos_buttons: Vec<ChaosButton>,
+    /// The start buttons, numbered by their position in this list: plain
+    /// inputs, never chaos inputs of the device.
+    pub start_buttons: Vec<Input>,
+    /// How long a start button must be held before it fires.
+    pub start_hold: Duration,
     /// The start lights wired to the controller, each showing the lamps
     /// of its type; empty without any.
     pub start_lights: Vec<StartLightOutputs>,
@@ -283,6 +288,10 @@ pub enum PinSetup {
 /// The nominal length of one controller clock tick.
 pub const DEFAULT_TICK: Duration = Duration::from_millis(1);
 
+/// How long a start button is held before it fires, unless the wiring
+/// says otherwise.
+pub const DEFAULT_START_HOLD: Duration = Duration::from_secs(1);
+
 impl WiringConfig {
     /// What the controller can do with this wiring: relays, start light
     /// lamps, refuel points, timing points, speed traps and chaos inputs as
@@ -304,12 +313,14 @@ impl WiringConfig {
         }
     }
 
-    /// A configuration with the given lanes, no chaos buttons and the
-    /// nominal tick length.
+    /// A configuration with the given lanes, no chaos or start buttons and
+    /// the nominal tick length.
     pub fn new(lanes: Vec<LaneConfig>) -> WiringConfig {
         WiringConfig {
             lanes,
             chaos_buttons: Vec::new(),
+            start_buttons: Vec::new(),
+            start_hold: DEFAULT_START_HOLD,
             start_lights: Vec::new(),
             tick: DEFAULT_TICK,
             pin_setup: PinSetup::Wiring,
@@ -326,12 +337,7 @@ impl WiringConfig {
         if self.tick.is_zero() {
             return Err(ConfigError::ZeroTick);
         }
-        let inputs = self
-            .lanes
-            .iter()
-            .flat_map(LaneConfig::inputs)
-            .chain(self.chaos_buttons.iter().map(|button| button.input));
-        for input in inputs {
+        for input in self.inputs() {
             if input.number == 0 || input.number > input_count {
                 return Err(ConfigError::NoSuchInput(input.number));
             }
@@ -376,6 +382,16 @@ impl WiringConfig {
             }
         }
         Ok(())
+    }
+
+    /// Every wired input: the lanes', then the chaos buttons' and the
+    /// start buttons'.
+    pub fn inputs(&self) -> impl Iterator<Item = Input> + '_ {
+        self.lanes
+            .iter()
+            .flat_map(LaneConfig::inputs)
+            .chain(self.chaos_buttons.iter().map(|button| button.input))
+            .chain(self.start_buttons.iter().copied())
     }
 
     /// Every wired output with whether its load is on, to switch each
@@ -879,6 +895,16 @@ mod tests {
             lane: None,
             switch: false,
         }];
+        assert_eq!(config.validate(47, 0), Err(ConfigError::NoSuchInput(48)));
+    }
+
+    #[test]
+    fn rejects_start_buttons_the_board_does_not_have() {
+        let mut config = WiringConfig::new(vec![lane(1, None)]);
+        config.start_buttons = vec![low(47)];
+        assert_eq!(config.validate(47, 0), Ok(()));
+        assert_eq!(config.inputs().last(), Some(low(47)));
+        config.start_buttons.push(low(48));
         assert_eq!(config.validate(47, 0), Err(ConfigError::NoSuchInput(48)));
     }
 

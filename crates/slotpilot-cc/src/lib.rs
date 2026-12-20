@@ -8,7 +8,8 @@
 //! - [`Connection::events`], a channel of [`TrackEvent`]s: what happens on
 //!   the track (a car passes start/finish or a sector sensor, leaves the
 //!   sensor, reaches or leaves its refuel point, a chaos button is
-//!   pressed), each stamped with the time it happened;
+//!   pressed, a start button is held), each stamped with the time it
+//!   happened;
 //! - [`Connection::controller`], a [`Controller`]: the controller's clock,
 //!   the track power, the start lights, what the controller is and can do,
 //!   samples of its clock against the host's and, for testing the wiring,
@@ -296,6 +297,13 @@ pub enum TrackEvent {
         on: bool,
         at: Timestamp,
     },
+    /// A start button was held long enough to fire: `button` counts the
+    /// start buttons wired to this device from 0, in the order of its
+    /// wiring. The service starts or resumes as race control would, or
+    /// tells why it cannot. Report one event per hold, after it was held
+    /// for as long as the wiring asks (a short tap is none), and only
+    /// once it has been released again for the next.
+    StartButton { button: usize, at: Timestamp },
 }
 
 impl TrackEvent {
@@ -310,14 +318,15 @@ impl TrackEvent {
             | TrackEvent::RefuelExit { at, .. }
             | TrackEvent::Chaos { at, .. }
             | TrackEvent::ChaosSwitch { at, .. }
+            | TrackEvent::StartButton { at, .. }
             | TrackEvent::StartLights { at, .. }
             | TrackEvent::LightsOut { at }
             | TrackEvent::FalseStart { at, .. } => at,
         }
     }
 
-    /// The lane it concerns; `None` for a chaos input without a lane and
-    /// the start lights.
+    /// The lane it concerns; `None` for a chaos input without a lane, a
+    /// start button and the start lights.
     pub fn lane(self) -> Option<usize> {
         match self {
             TrackEvent::Pass { lane, .. }
@@ -328,7 +337,9 @@ impl TrackEvent {
             | TrackEvent::RefuelExit { lane, .. }
             | TrackEvent::FalseStart { lane, .. } => Some(lane),
             TrackEvent::Chaos { lane, .. } | TrackEvent::ChaosSwitch { lane, .. } => lane,
-            TrackEvent::StartLights { .. } | TrackEvent::LightsOut { .. } => None,
+            TrackEvent::StartLights { .. }
+            | TrackEvent::LightsOut { .. }
+            | TrackEvent::StartButton { .. } => None,
         }
     }
 }

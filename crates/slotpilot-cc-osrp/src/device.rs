@@ -436,12 +436,7 @@ where
 /// until the device's levels are read.
 fn inactive_mask(config: &WiringConfig) -> Inputs {
     let mut mask: Inputs = 0;
-    let inputs = config
-        .lanes
-        .iter()
-        .flat_map(|lane| lane.inputs())
-        .chain(config.chaos_buttons.iter().map(|button| button.input));
-    for input in inputs {
+    for input in config.inputs() {
         set_bit(&mut mask, input.number, off_level(input.active));
     }
     mask
@@ -1613,6 +1608,30 @@ mod tests {
         osrp.controller.close();
         assert_eq!(state(&fake).cfg, None, "BYE ends the configuration");
         assert_eq!(osrp.controller.ended(), Some(Ended::Closed));
+    }
+
+    #[test]
+    fn a_start_button_held_is_reported_and_cuts_no_power() {
+        let mut config = config();
+        config.start_buttons = vec![Input {
+            number: 3,
+            active: Level::Low,
+        }];
+        config.start_hold = Duration::from_millis(30);
+        let (osrp, fake) = open_fake(config);
+        assert_eq!(state(&fake).cfg_inputs[&3].chaos, None);
+        osrp.controller.set_power(&[true]);
+        wait_until("the relay", || {
+            state(&fake).outputs.get(&5) == Some(&Level::High)
+        });
+        state(&fake).set_input(3, Level::Low);
+        assert!(matches!(
+            pressed(&osrp),
+            TrackEvent::StartButton { button: 0, .. }
+        ));
+        assert!(!state(&fake).chaos_stands());
+        assert_eq!(state(&fake).outputs.get(&5), Some(&Level::High));
+        osrp.controller.close();
     }
 
     #[test]

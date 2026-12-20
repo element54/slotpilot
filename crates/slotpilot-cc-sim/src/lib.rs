@@ -294,6 +294,15 @@ impl Simulator {
         }
     }
 
+    /// Simulates start button `button` (counting the simulator's start
+    /// buttons from 0) held long enough, now.
+    pub fn start_button(&self, button: usize) -> Result<(), SimError> {
+        let at = Timestamp::from_duration((self.clock)());
+        self.events
+            .send(TrackEvent::StartButton { button, at })
+            .map_err(|_| SimError::Disconnected)
+    }
+
     /// Simulates a chaos switch switched on (`on`) or off now: the one of
     /// `lane`, or one without a lane (`None`).
     pub fn chaos_switch(&self, lane: Option<usize>, on: bool) -> Result<(), SimError> {
@@ -546,6 +555,21 @@ mod tests {
         assert_eq!(
             sim.speed_trap(2, Duration::from_millis(40)),
             Err(SimError::UnknownLane)
+        );
+    }
+
+    #[test]
+    fn start_buttons_are_reported_with_the_current_time() {
+        let (clock, time) = manual_clock();
+        let (sim, connection) = Simulator::with_clock(2, clock);
+        *time.lock().unwrap() = Duration::from_millis(4_000);
+        assert_eq!(sim.start_button(1), Ok(()));
+        assert_eq!(
+            connection.events.try_recv(),
+            Ok(TrackEvent::StartButton {
+                button: 1,
+                at: Timestamp::from_millis(4_000)
+            })
         );
     }
 

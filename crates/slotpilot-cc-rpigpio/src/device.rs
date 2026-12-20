@@ -71,7 +71,11 @@ impl Plan {
             .map_err(OpenError::Config)?;
         let mut inputs = BTreeMap::new();
         let sensors = config.lanes.iter().flat_map(|lane| lane.inputs());
-        let buttons = config.chaos_buttons.iter().map(|button| button.input);
+        let buttons = config
+            .chaos_buttons
+            .iter()
+            .map(|button| button.input)
+            .chain(config.start_buttons.iter().copied());
         let wired = sensors
             .map(|input| (input, SENSOR_DEBOUNCE))
             .chain(buttons.map(|input| (input, BUTTON_DEBOUNCE)));

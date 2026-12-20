@@ -920,6 +920,24 @@ mod tests {
     }
 
     #[test]
+    fn a_start_button_held_is_a_track_event() {
+        let mut config = config();
+        config.start_buttons = vec![low(8)];
+        config.start_hold = Duration::from_millis(100);
+        let (fake, state) = FakeBox::new();
+        let usb_box = start(fake, config, timing()).unwrap();
+        {
+            let mut state = lock(&state);
+            state.event(IDLE & !0b1000_0000);
+            state.now += TICKS_PER_SECOND / 5;
+        }
+        assert!(matches!(
+            usb_box.connection.events.recv_timeout(WAIT),
+            Ok(TrackEvent::StartButton { button: 0, .. })
+        ));
+    }
+
+    #[test]
     fn chaos_buttons_are_track_events_with_their_lane() {
         let (fake, state) = FakeBox::new();
         let usb_box = start(fake, config(), timing()).unwrap();
