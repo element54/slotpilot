@@ -245,6 +245,25 @@ describe("a display's own theme", () => {
     vi.restoreAllMocks();
   });
 
+  it("falls back to the installation's when the theme's package is deleted while it shows", async () => {
+    // As a preset whose theme was a package's: the delete raises the revision.
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const { look, loadTheme, themes, styles } = state(
+      () => Promise.resolve(appearance(1, own('club', '#111111'))),
+      () => Promise.resolve(appearance(2, own('club', '#111111'))),
+    );
+    themes.push(() => Promise.resolve(own('gone/theme', '#ff0000')));
+    await Promise.all([look.start(), look.showOwnTheme('gone/theme')]);
+    expect(styles.display).toContain(accent('#ff0000'));
+    themes.push(() => Promise.reject(new ApiError('unknown_theme')));
+    look.follow(2);
+    await settled();
+    expect(loadTheme).toHaveBeenLastCalledWith('gone/theme');
+    expect(styles.display).toContain(accent('#111111'));
+    expect(look.themes.display?.id).toBe('club');
+    vi.restoreAllMocks();
+  });
+
   it('keeps what it shows when the service does not answer', async () => {
     const { look, themes, styles } = state(
       () => Promise.resolve(appearance(1, own('club', '#111111'))),

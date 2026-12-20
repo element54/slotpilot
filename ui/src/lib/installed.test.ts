@@ -166,14 +166,20 @@ describe('the question before a package is deleted', () => {
   });
 });
 
-describe('the presets that show a view of a package', () => {
+describe('the presets that lose a view or theme of a package', () => {
   const club = extension('club', [
     ['layout', 'TV'],
     ['plugin', 'Board'],
     ['theme', 'Day'],
     ['certificate', 'Frame'],
   ]);
-  const preset = (name: string, design: unknown) => ({ name, settings: { design } });
+  const preset = (name: string, design: unknown, theme?: unknown) => ({
+    name,
+    settings: theme === undefined ? { design } : { design, theme },
+  });
+  const view = (name: string) => ({ name, view: true, theme: false });
+  const look = (name: string) => ({ name, view: false, theme: true });
+  const both = (name: string) => ({ name, view: true, theme: true });
 
   it('are those naming one of its layouts or a view of one of its plugins', () => {
     const presets = [
@@ -188,31 +194,113 @@ describe('the presets that show a view of a package', () => {
       preset('No view', undefined),
       { name: 'No settings', settings: {} },
     ];
-    expect(presetsUsing(club.parts, presets)).toEqual(['Big screen', 'Board', 'Split board']);
+    expect(presetsUsing(club.parts, presets)).toEqual([
+      view('Big screen'),
+      view('Board'),
+      view('Split board'),
+    ]);
+  });
+
+  it('are those naming one of its themes as their own, once with both', () => {
+    const presets = [
+      preset('Day', 'slotpilot-tv', 'club/theme-2'),
+      preset('Day board', 'club/plugin-1', 'club/theme-2'),
+      preset('Standard', 'slotpilot-tv', 'standard'),
+      preset('As set', 'slotpilot-tv', null),
+      preset('Other theme', 'slotpilot-tv', 'other/theme-2'),
+      preset('Longer id', 'slotpilot-tv', 'club/theme-20'),
+      preset('Layout id', 'slotpilot-tv', 'club/layout-0'),
+      preset('Old scheme', 'slotpilot-tv', 'dark'),
+    ];
+    expect(presetsUsing(club.parts, presets)).toEqual([look('Day'), both('Day board')]);
   });
 
   it('are those of the parts given only', () => {
-    const presets = [preset('Big screen', 'club/layout-0'), preset('Board', 'club/plugin-1.x')];
-    expect(presetsUsing([club.parts[1]], presets)).toEqual(['Board']);
-    expect(presetsUsing([club.parts[2]], presets)).toEqual([]);
+    const presets = [
+      preset('Big screen', 'club/layout-0'),
+      preset('Board', 'club/plugin-1.x'),
+      preset('Day', 'club/layout-0', 'club/theme-2'),
+    ];
+    expect(presetsUsing([club.parts[1]], presets)).toEqual([view('Board')]);
+    expect(presetsUsing([club.parts[2]], presets)).toEqual([look('Day')]);
+    expect(presetsUsing([club.parts[3]], presets)).toEqual([]);
   });
 
+  const inUse = (...presets: ReturnType<typeof preset>[]) => ({
+    themes: { display: null, interface: null },
+    certificate: null,
+    presets,
+  });
+  const removed =
+    'It removes 1 theme (Day), 1 layout (TV), 1 certificate design (Frame), 1 plugin (Board). ';
+  const gelöscht =
+    'Gelöscht werden 1 Theme (Day), 1 Layout (TV), 1 Urkunden-Design (Frame), 1 Plugin (Board). ';
+
   it('are named before the package is deleted, falling back to the standard view', () => {
-    const inUse = {
-      themes: { display: null, interface: null },
-      certificate: null,
-      presets: [preset('Big screen', 'club/layout-0')],
-    };
-    expect(deleteDetail(t, club, inUse)).toBe(
-      'It removes 1 theme (Day), 1 layout (TV), 1 certificate design (Frame), 1 plugin (Board). ' +
+    expect(deleteDetail(t, club, inUse(preset('Big screen', 'club/layout-0')))).toBe(
+      removed +
         'The preset “Big screen” shows a view from it and falls back to the standard view, ' +
         '“TV big screen”, afterwards.',
     );
-    const two = { ...inUse, presets: [...inUse.presets, preset('Board', 'club/plugin-1')] };
+    const two = inUse(preset('Big screen', 'club/layout-0'), preset('Board', 'club/plugin-1'));
     expect(deleteDetail(tIn('de'), club, two)).toBe(
-      'Gelöscht werden 1 Theme (Day), 1 Layout (TV), 1 Urkunden-Design (Frame), 1 Plugin (Board). ' +
+      gelöscht +
         'Die Presets „Big screen“, „Board“ zeigen eine Ansicht daraus und zeigen danach die ' +
         'Standardansicht „TV-Großbild“.',
+    );
+  });
+
+  it('are named before the package is deleted, falling back to the theme set for all displays', () => {
+    expect(deleteDetail(t, club, inUse(preset('Day', 'slotpilot-tv', 'club/theme-2')))).toBe(
+      removed +
+        'The preset “Day” uses a theme from it and falls back to the theme set for all displays ' +
+        'afterwards.',
+    );
+    const two = inUse(
+      preset('Day', 'slotpilot-tv', 'club/theme-2'),
+      preset('Tower', 'slotpilot-tower', 'club/theme-2'),
+    );
+    expect(deleteDetail(tIn('de'), club, two)).toBe(
+      gelöscht +
+        'Die Presets „Day“, „Tower“ nutzen ein Theme daraus und zeigen danach das für alle ' +
+        'Anzeigen eingestellte Theme.',
+    );
+  });
+
+  it('are named once with both fallbacks when they lose a view and a theme', () => {
+    const mixed = inUse(
+      preset('Big screen', 'club/layout-0'),
+      preset('Day', 'slotpilot-tv', 'club/theme-2'),
+      preset('Day board', 'club/plugin-1', 'club/theme-2'),
+      preset('Lobby', 'slotpilot-tv'),
+    );
+    expect(deleteDetail(t, club, mixed)).toBe(
+      removed +
+        'The preset “Big screen” shows a view from it and falls back to the standard view, ' +
+        '“TV big screen”, afterwards. ' +
+        'The preset “Day” uses a theme from it and falls back to the theme set for all displays ' +
+        'afterwards. ' +
+        'The preset “Day board” shows a view and uses a theme from it and falls back to the ' +
+        'standard view, “TV big screen”, in the theme set for all displays afterwards.',
+    );
+    const two = inUse(
+      preset('Day board', 'club/plugin-1', 'club/theme-2'),
+      preset('Day TV', 'club/layout-0', 'club/theme-2'),
+    );
+    expect(deleteDetail(t, club, two)).toBe(
+      removed +
+        'The presets “Day board”, “Day TV” show a view and use a theme from it and fall back to ' +
+        'the standard view, “TV big screen”, in the theme set for all displays afterwards.',
+    );
+    expect(deleteDetail(tIn('de'), club, two)).toBe(
+      gelöscht +
+        'Die Presets „Day board“, „Day TV“ zeigen eine Ansicht und nutzen ein Theme daraus und ' +
+        'zeigen danach die Standardansicht „TV-Großbild“ im für alle Anzeigen eingestellten Theme.',
+    );
+    expect(deleteDetail(tIn('de'), club, inUse(two.presets[0]))).toBe(
+      gelöscht +
+        'Das Preset „Day board“ zeigt eine Ansicht und nutzt ein Theme daraus und zeigt danach ' +
+        'die Standardansicht „TV-Großbild“ im für alle Anzeigen eingestellten Theme.',
     );
   });
 });
@@ -259,6 +347,24 @@ describe('removing a part of a package made here', () => {
     expect(question.detail).toBe(
       'Its files go with it. The preset “Lobby” shows a view from it and falls back to the ' +
         'standard view, “TV big screen”, afterwards.',
+    );
+  });
+
+  it('names the presets whose theme is the part removed', () => {
+    const club = extension('club', [
+      ['theme', 'Day'],
+      ['layout', 'TV'],
+    ]);
+    const question = removePartQuestion(t, club, club.parts[0], {
+      ...none,
+      presets: [
+        { name: 'Lobby', settings: { design: 'club/layout-1', theme: 'club/theme-0' } },
+        { name: 'Tower', settings: { design: 'slotpilot-tower', theme: 'club/theme-0' } },
+      ],
+    });
+    expect(question.detail).toBe(
+      'Its files go with it. The presets “Lobby”, “Tower” use a theme from it and fall back to ' +
+        'the theme set for all displays afterwards.',
     );
   });
 

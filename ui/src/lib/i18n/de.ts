@@ -526,10 +526,18 @@ const de = {
     'Die Oberfläche nutzt das Theme „{name}“ und zeigt danach Standard.',
   'installed.delete_used.both':
     'Anzeige und Oberfläche nutzen das Theme „{name}“ und zeigen danach Standard.',
-  'installed.delete_preset':
+  'installed.delete_preset.view':
     'Das Preset „{name}“ zeigt eine Ansicht daraus und zeigt danach die Standardansicht „{view}“.',
-  'installed.delete_presets':
+  'installed.delete_presets.view':
     'Die Presets {names} zeigen eine Ansicht daraus und zeigen danach die Standardansicht „{view}“.',
+  'installed.delete_preset.theme':
+    'Das Preset „{name}“ nutzt ein Theme daraus und zeigt danach das für alle Anzeigen eingestellte Theme.',
+  'installed.delete_presets.theme':
+    'Die Presets {names} nutzen ein Theme daraus und zeigen danach das für alle Anzeigen eingestellte Theme.',
+  'installed.delete_preset.both':
+    'Das Preset „{name}“ zeigt eine Ansicht und nutzt ein Theme daraus und zeigt danach die Standardansicht „{view}“ im für alle Anzeigen eingestellten Theme.',
+  'installed.delete_presets.both':
+    'Die Presets {names} zeigen eine Ansicht und nutzen ein Theme daraus und zeigen danach die Standardansicht „{view}“ im für alle Anzeigen eingestellten Theme.',
   'installed.preset_name': '„{name}“',
   'installed.delete_chosen':
     'Urkunden werden mit „{name}“ gedruckt; danach werden sie in {classic} angeboten.',

@@ -4,7 +4,8 @@
 // holds in words, its state, the tab of each of its parts, and the
 // question before one is deleted, which names what goes and what in use
 // goes with it (the themes and certificate design chosen, the presets that
-// show a view of it), or before a part of a package made here is removed.
+// show a view or theme of it), or before a part of a package made here is
+// removed.
 // See docs/development/ui.md, "The Installed tab".
 
 import type {
@@ -125,32 +126,50 @@ export function packageStatus(
 export interface InUse {
   themes: ChosenThemes;
   certificate: string | null;
-  /** The presets, whose view (`design`) may be one of a package. */
+  /** The presets, whose view (`design`) and own theme (`theme`) may be
+   * ones of a package. */
   presets: readonly Pick<Preset, 'name' | 'settings'>[];
 }
 
-/** The names of the presets, in their order, that show a view of `parts`:
- * a layout (`<package>/<part>`) or a plugin's view (its id, or with the
- * view's name after a dot). Once the part is gone they show the standard
- * view, as for any view not known (`resolvePending`). */
-export function presetsUsing(parts: readonly ExtensionPart[], presets: InUse['presets']): string[] {
-  const ids = parts
-    .filter((part) => part.kind === 'layout' || part.kind === 'plugin')
-    .map((part) => part.id);
-  return presets
-    .filter(({ settings }) => {
-      const design = settings.design;
-      return (
-        typeof design === 'string' && ids.some((id) => design === id || design.startsWith(`${id}.`))
-      );
-    })
-    .map((preset) => preset.name);
+/** A preset that loses something of a package: a view it shows, its own
+ * theme, or both. */
+export interface PresetLoss {
+  name: string;
+  /** It shows a view of the parts, and the standard view once they are
+   * gone, as for any view not known (`resolvePending`). */
+  view: boolean;
+  /** Its own theme is one of the parts; once that is gone it shows the
+   * theme set for all displays, as for any theme not known
+   * (`showOwnTheme`). */
+  theme: boolean;
+}
+
+/** The presets, in their order, that lose something of `parts`: a view
+ * (`design`) that is a layout (`<package>/<part>`) or a plugin's view (its
+ * id, or with the view's name after a dot), or a theme (`theme`, its id). */
+export function presetsUsing(
+  parts: readonly ExtensionPart[],
+  presets: InUse['presets'],
+): PresetLoss[] {
+  const ids = (...kinds: ExtensionPart['kind'][]) =>
+    parts.filter((part) => kinds.includes(part.kind)).map((part) => part.id);
+  const views = ids('layout', 'plugin');
+  const themes = ids('theme');
+  return presets.flatMap(({ name, settings }) => {
+    const { design, theme } = settings;
+    const view =
+      typeof design === 'string' &&
+      views.some((id) => design === id || design.startsWith(`${id}.`));
+    const own = typeof theme === 'string' && themes.includes(theme);
+    return view || own ? [{ name, view, theme: own }] : [];
+  });
 }
 
 /** The line below the question before `extension` is deleted: what it
  * removes, by kind with the names, then each theme an area uses, the
- * certificate design chosen and the presets that show a view of it, which
- * fall back to the standard, Classic and the standard view. */
+ * certificate design chosen and the presets that show a view or theme of
+ * it, which fall back to the standard, Classic, and the standard view or
+ * the theme set for all displays. */
 export function deleteDetail(t: Translate, extension: Extension, inUse: InUse): string {
   const { parts } = extension;
   const removed = KINDS.flatMap(([kind]) => {
@@ -167,8 +186,10 @@ export function deleteDetail(t: Translate, extension: Extension, inUse: InUse): 
 }
 
 /** What in use goes with `parts`: each theme an area uses, the
- * certificate design chosen and the presets that show a view of them,
- * which fall back to the standard, Classic and the standard view. */
+ * certificate design chosen and the presets that show a view or theme of
+ * them, which fall back to the standard, Classic, and the standard view or
+ * the theme set for all displays. Each preset is named once: among those
+ * that lose a view, a theme, or both. */
 function usedLines(t: Translate, parts: readonly ExtensionPart[], inUse: InUse): string[] {
   const lines: string[] = [];
   for (const part of parts.filter((part) => part.kind === 'theme')) {
@@ -187,19 +208,26 @@ function usedLines(t: Translate, parts: readonly ExtensionPart[], inUse: InUse):
     );
   }
   const presets = presetsUsing(parts, inUse.presets);
-  if (presets.length > 0) {
-    // A view built in, named by its key: the language matters for none.
-    const view = labelText(defaultView().names.title, t, '');
+  // A view built in, named by its key: the language matters for none.
+  const view = labelText(defaultView().names.title, t, '');
+  for (const loss of ['view', 'theme', 'both'] as const) {
+    const names = presets.filter((preset) => lossOf(preset) === loss).map((preset) => preset.name);
+    if (names.length === 0) continue;
     lines.push(
-      presets.length === 1
-        ? t('installed.delete_preset', { name: presets[0], view })
-        : t('installed.delete_presets', {
-            names: presets.map((name) => t('installed.preset_name', { name })).join(', '),
+      names.length === 1
+        ? t(`installed.delete_preset.${loss}`, { name: names[0], view })
+        : t(`installed.delete_presets.${loss}`, {
+            names: names.map((name) => t('installed.preset_name', { name })).join(', '),
             view,
           }),
     );
   }
   return lines;
+}
+
+/** What a preset loses, for the line that names it. */
+function lossOf({ view, theme }: PresetLoss): 'view' | 'theme' | 'both' {
+  return view && theme ? 'both' : view ? 'view' : 'theme';
 }
 
 /** Whether the parts of the row's package are removed one by one in its

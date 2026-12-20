@@ -514,10 +514,18 @@ const en: Record<keyof typeof de, Message> = {
     'The interface uses the theme “{name}” and shows the standard look afterwards.',
   'installed.delete_used.both':
     'The display and the interface use the theme “{name}” and show the standard look afterwards.',
-  'installed.delete_preset':
+  'installed.delete_preset.view':
     'The preset “{name}” shows a view from it and falls back to the standard view, “{view}”, afterwards.',
-  'installed.delete_presets':
+  'installed.delete_presets.view':
     'The presets {names} show a view from it and fall back to the standard view, “{view}”, afterwards.',
+  'installed.delete_preset.theme':
+    'The preset “{name}” uses a theme from it and falls back to the theme set for all displays afterwards.',
+  'installed.delete_presets.theme':
+    'The presets {names} use a theme from it and fall back to the theme set for all displays afterwards.',
+  'installed.delete_preset.both':
+    'The preset “{name}” shows a view and uses a theme from it and falls back to the standard view, “{view}”, in the theme set for all displays afterwards.',
+  'installed.delete_presets.both':
+    'The presets {names} show a view and use a theme from it and fall back to the standard view, “{view}”, in the theme set for all displays afterwards.',
   'installed.preset_name': '“{name}”',
   'installed.delete_chosen':
     'Certificates are printed with “{name}”; afterwards they are offered in {classic}.',

@@ -87,7 +87,7 @@
   let chosenCertificateDesign = $state<string | null>(null);
   let layouts = $state<ListedLayout[]>([]);
   let plugins = $state<Plugin[]>([]);
-  /** The presets, for those that show a view of a package deleted. */
+  /** The presets, for those that show a view or theme of a package deleted. */
   let presets = $state<Preset[]>([]);
   let uploading = $state(false);
 

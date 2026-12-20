@@ -82,7 +82,7 @@ A click on a row, or its details button, opens the package below the list: its d
 
 - a theme of it is chosen for the display or the interface: that area shows the standard look afterwards;
 - its certificate design is the one chosen for certificates: they are offered in **Classic** afterwards;
-- presets show one of its layouts or plugin views: the question names them, and they show the standard view, **TV big screen**, afterwards. You can still delete the package; choose another view for those presets under **Set up a display** later.
+- presets show one of its layouts or plugin views, or one of its themes as their own: the question names them, and they show the standard view, **TV big screen**, instead of the view, and the theme set for all displays instead of the theme. A preset that loses both is named once. You can still delete the package; choose another view or theme for those presets under **Set up a display** later.
 
 Links that name one of its layouts or plugin views are not counted; after a delete they show **Set up a display**. The themes that come with SlotPilot can be exported but not deleted.
 
@@ -126,7 +126,7 @@ Below the preview are the buttons:
 
 A theme with a problem shows only what is wrong.
 
-Exporting and deleting a theme's package are on the [Installed](#the-installed-tab) tab. Deleting a package whose theme an area uses gives that area the standard look; presets and links that chose the theme then show the theme set for all displays (see [Display settings](../race-control/race-views.md#display-settings)).
+Exporting and deleting a theme's package are on the [Installed](#the-installed-tab) tab. Deleting a package whose theme an area uses gives that area the standard look; presets and links that chose the theme then show the theme set for all displays (see [Display settings](../race-control/race-views.md#display-settings)); the question before the delete names those presets.
 
 ## Packages made here
 
@@ -144,7 +144,7 @@ To take a part out of a package made here, open the package on the **Installed**
 - its files go with it;
 - an area that shows the theme gets the standard look;
 - certificates chosen with the design are offered in **Classic**;
-- presets that show the layout or a view of the plugin are named and show the standard view, **TV big screen**, afterwards.
+- presets that show the layout or a view of the plugin are named and show the standard view, **TV big screen**, afterwards; presets with the theme as their own are named and show the theme set for all displays afterwards.
 
 The last part goes only with the whole package: then the question is whether to delete the package. Links that name a removed layout show **Set up a display**.
 
