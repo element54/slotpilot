@@ -314,20 +314,20 @@
   .track.column {
     top: 0;
     bottom: 0;
-    border-inline: 1px dotted rgb(37 99 235 / 30%);
+    border-inline: 1px dotted color-mix(in srgb, var(--accent) 30%, transparent);
   }
 
   .track.row {
     left: 0;
     right: 0;
-    border-block: 1px dotted rgb(37 99 235 / 30%);
+    border-block: 1px dotted color-mix(in srgb, var(--accent) 30%, transparent);
   }
 
   .drop {
     position: absolute;
     box-sizing: border-box;
-    border: 2px dashed #2563eb;
-    background: rgb(37 99 235 / 15%);
+    border: 2px dashed var(--accent);
+    background: color-mix(in srgb, var(--accent) 15%, transparent);
     pointer-events: none;
   }
 
@@ -338,32 +338,32 @@
     border: none;
     border-radius: 0;
     background: none;
-    outline: 1px dashed rgb(37 99 235 / 70%);
+    outline: 1px dashed color-mix(in srgb, var(--accent) 70%, transparent);
     outline-offset: 0;
-    box-shadow: 0 0 0 1px rgb(255 255 255 / 55%);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-fg) 55%, transparent);
     cursor: inherit;
     touch-action: none;
   }
 
   .frame.selected {
-    outline: 2px solid #2563eb;
-    box-shadow: 0 0 0 3px rgb(255 255 255 / 80%);
+    outline: 2px solid var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-fg) 80%, transparent);
   }
 
   .frame:focus-visible {
-    outline: 3px solid #2563eb;
+    outline: 3px solid var(--accent);
     outline-offset: 1px;
   }
 
   /* A block there is none of: a red edge, a hatched field and a mark in
      its corner, clear of the handle there. */
   .frame.missing {
-    outline-color: #dc2626;
+    outline-color: var(--button-danger);
     outline-style: solid;
     background: repeating-linear-gradient(
       -45deg,
-      rgb(220 38 38 / 12%) 0 8px,
-      rgb(220 38 38 / 4%) 8px 16px
+      color-mix(in srgb, var(--button-danger) 12%, transparent) 0 8px,
+      color-mix(in srgb, var(--button-danger) 4%, transparent) 8px 16px
     );
   }
 
@@ -375,8 +375,8 @@
     width: 18px;
     height: 18px;
     border-radius: 50%;
-    background: #dc2626;
-    color: #fff;
+    background: var(--button-danger);
+    color: var(--button-danger-fg);
     font:
       700 12px/18px system-ui,
       sans-serif;
@@ -389,9 +389,9 @@
     height: 10px;
     margin: -5px 0 0 -5px;
     box-sizing: border-box;
-    border: 2px solid #2563eb;
+    border: 2px solid var(--accent);
     border-radius: 2px;
-    background: #fff;
+    background: var(--accent-fg);
     pointer-events: none;
   }
 

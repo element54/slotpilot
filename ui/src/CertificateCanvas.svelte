@@ -294,6 +294,8 @@
     position: relative;
   }
 
+  /* The paper is white whatever the look, as it prints; what the editor
+     draws over it takes the look's colours. */
   .page {
     position: absolute;
     overflow: hidden;
@@ -320,27 +322,27 @@
     border: none;
     border-radius: 0;
     background: none;
-    outline: 1px dashed rgb(37 99 235 / 55%);
+    outline: 1px dashed color-mix(in srgb, var(--accent) 55%, transparent);
     outline-offset: 0;
-    box-shadow: 0 0 0 1px rgb(255 255 255 / 55%);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-fg) 55%, transparent);
     cursor: inherit;
     touch-action: none;
   }
 
   .frame.selected {
-    outline: 2px solid #2563eb;
-    box-shadow: 0 0 0 3px rgb(255 255 255 / 80%);
+    outline: 2px solid var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-fg) 80%, transparent);
   }
 
   .frame:focus-visible {
-    outline: 3px solid #2563eb;
+    outline: 3px solid var(--accent);
     outline-offset: 1px;
   }
 
   /* The text runs out of the field: a red edge and a mark inside its
      corner, clear of the handle there. */
   .frame.over {
-    outline-color: #dc2626;
+    outline-color: var(--button-danger);
     outline-style: solid;
   }
 
@@ -352,8 +354,8 @@
     width: 18px;
     height: 18px;
     border-radius: 50%;
-    background: #dc2626;
-    color: #fff;
+    background: var(--button-danger);
+    color: var(--button-danger-fg);
     font:
       700 12px/18px system-ui,
       sans-serif;
@@ -366,9 +368,9 @@
     height: 10px;
     margin: -5px 0 0 -5px;
     box-sizing: border-box;
-    border: 2px solid #2563eb;
+    border: 2px solid var(--accent);
     border-radius: 2px;
-    background: #fff;
+    background: var(--accent-fg);
     pointer-events: auto;
     touch-action: none;
     cursor: inherit;

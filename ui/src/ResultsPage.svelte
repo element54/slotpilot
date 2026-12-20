@@ -1113,10 +1113,6 @@
     gap: 0.5rem;
   }
 
-  .error {
-    color: var(--fuel-empty);
-  }
-
   /* The facts keep the space a plain list has around it. */
   .sheet > dl {
     margin-block: 1em;

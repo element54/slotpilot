@@ -1151,6 +1151,7 @@ The editor of certificate designs of one's own keeps its logic in `ui/src/lib/ce
 - **Keyboard**: every frame is a button in the drawing order, so **Tab** goes through the fields; focus selects. The arrow keys move by 1 mm, by 10 mm with **Shift** (`nudgeFrame`), **Delete** (and **Backspace**) asks to remove the field and moves the focus on to the next, **Esc** lets go of it.
 - **Accessible names**: the layer is a group named `certificate.canvas.page` and described by `certificate.canvas.help`; each frame is named by `frameLabel` and marked `aria-current` when selected. The drawn page is `aria-hidden`, since the frames name what is on it.
 - **Overflow**: `OwnDesign` reports after each measuring whether a text runs out of its field (`onoverflow`); such a frame is red with a mark in its corner and described by `certificate.canvas.overflow`.
+- **Colours**: the paper is white whatever the look, as it prints; the frames, handles and marks over it take the look's design values, as the layout editor's do: `--accent` for frames and handles (`--accent-fg` for the halo and the handle's inside), `--button-danger` for what is wrong.
 
 ### Frame geometry
 
@@ -1367,4 +1368,4 @@ Each thing has one name per language:
 
 A test in `i18n.test.ts` fails when `de.ts` uses a dropped synonym again (Heat, Fahrzeug, Bahnrekord, Setup, …); the handbook's glossary lists the German term of each.
 
-Colours are CSS variables in `ui/src/app.css` (the design values, [extensions.md](extensions.md)); components use only those. The app's pages take text sizes from the scale there too (`--text-2xs` … `--text-3xl`); the race views scale with the screen and keep their own.
+Colours are CSS variables in `ui/src/app.css` (the design values, [extensions.md](extensions.md)); components use only those, a lighter or see-through shade made with `color-mix` (as the editors' frames over their canvas). The one exception is paper, white in every look: printouts and the certificate editor's page. The app's pages take text sizes from the scale there too (`--text-2xs` … `--text-3xl`); the race views scale with the screen and keep their own.
