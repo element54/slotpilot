@@ -1,6 +1,7 @@
 <script lang="ts">
   import { limits } from './lib/limits';
   import { ApiError, apiErrorText, MIN_PASSWORD_CHARS, type Api, type Me } from './lib/api';
+  import { retypePassword } from './lib/authForm';
   import type { MessageKey, Params } from './lib/i18n';
   import LogIn from '@lucide/svelte/icons/log-in';
   import UserPlus from '@lucide/svelte/icons/user-plus';
@@ -21,6 +22,7 @@
   let repeat = $state('');
   let error = $state<string | null>(null);
   let busy = $state(false);
+  let passwordField = $state<HTMLInputElement>();
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -39,6 +41,11 @@
         return;
       }
       error = apiErrorText(failure, t);
+      // A refused login asks for the password again; the name stays.
+      if (retypePassword(mode, failure)) {
+        password = '';
+        passwordField?.focus();
+      }
     } finally {
       busy = false;
     }
@@ -58,6 +65,7 @@
     <span>{t('auth.password')}</span>
     <input
       type="password"
+      bind:this={passwordField}
       bind:value={password}
       autocomplete={mode === 'setup' ? 'new-password' : 'current-password'}
       required

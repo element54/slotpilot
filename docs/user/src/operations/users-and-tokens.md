@@ -37,6 +37,8 @@ You are logged in, and the page you asked for opens.
 
 Click **Log in** at the bottom of the menu, enter **User name** and **Password**, and click **Log in**. Your name and role then show at the bottom of the menu, with **Log out** beside them. The menu's other controls are described in [Finding your way](../introduction.md#finding-your-way).
 
+If the login is refused, for example for a wrong user name or password, the password field is emptied and ready for you to type the password again; the user name stays.
+
 A login lasts 12 hours by default (see [Login settings](#login-settings)).
 
 After 3 wrong passwords from one device, SlotPilot makes that device wait before the next attempt ("Too many failed attempts. Try again in … s."). The wait doubles each time, up to a minute.

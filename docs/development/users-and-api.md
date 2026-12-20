@@ -51,6 +51,8 @@ The server's `auth.rs` hashes passwords (Argon2id), makes session tokens (stored
 
 The login is the `slotpilot_session` cookie (`HttpOnly; SameSite=Strict`).
 
+The login form is `ui/src/AuthForm.svelte` (also the first administrator's form, `mode="setup"`). When the service refuses a login, it empties the password field and puts the focus there, keeping the name; a login that did not reach the service (`network`) and the first administrator's form keep what was typed (`retypePassword` in `ui/src/lib/authForm.ts`).
+
 ### The first administrator and a forgotten password
 
 Until the first administrator exists, every address (race views and presets too) shows only the page that creates them: `main.ts` mounts `ui/src/SetupPage.svelte` (logic in `ui/src/lib/setup.ts`) when `/api/me` says `setup`. After it the address asked for opens.
