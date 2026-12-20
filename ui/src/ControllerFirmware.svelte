@@ -13,6 +13,7 @@
     failureText,
   } from './lib/api';
   import { confirmDialog } from './lib/confirm';
+  import { Latest } from './lib/latest';
   import { showsFirmware, updatesHere, versionFromFileName } from './lib/controllerPage';
   import type { MessageKey, Params } from './lib/i18n';
   import { poll } from './lib/poll';
@@ -83,15 +84,21 @@
     }
   }
 
+  /** The checks asked for: only the answer for the image chosen last
+   * counts, as an earlier one's may come after it. */
+  const checks = new Latest();
+
   async function chooseImage(file: File) {
     image = file;
     check = null;
     message = null;
+    const latest = checks.begin();
     if (!image) return;
     try {
-      check = await api.checkFirmware(image, chosen);
+      const checked = await api.checkFirmware(image, chosen);
+      if (latest()) check = checked;
     } catch (problem) {
-      message = fail(failed(problem));
+      if (latest()) message = fail(failed(problem));
     }
   }
 
