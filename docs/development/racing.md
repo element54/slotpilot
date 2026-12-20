@@ -1086,6 +1086,7 @@ Race control gives penalties (time, laps, stop-and-go, disqualification) and tak
 
 - Ids count from 0 per run, per heat in a race in heats.
 - A revoked penalty keeps its id.
+- One `Laps` takes off at most `MAX_PENALTY_LAPS` (10000): the session refuses more as `invalid`, the API of saved results as `bad_request`. Laps taken off add up saturating, in the book and in saved results.
 
 `Race`, `Qualifying` and `Meeting` take `penalize` and `revoke_penalty`:
 

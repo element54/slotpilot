@@ -13,7 +13,7 @@ Both are for race control. Each penalty and correction is logged in the run's ev
 | Kind | What it does |
 |---|---|
 | **Time penalty** | Adds seconds to the driver's total time, which places drivers with equal laps. In a consistency race it adds to the spread. |
-| **Laps deducted** | Takes laps off. In a lap race the goal must be reached with the laps left after the deduction. In a qualifying it strikes the driver's best laps. |
+| **Laps deducted** | Takes laps off, at most 10,000 at once. In a lap race the goal must be reached with the laps left after the deduction. In a qualifying it strikes the driver's best laps. |
 | **Stop and go** | The driver must stop and stand for a while within a few laps; see [Stop and go](#stop-and-go). |
 | **Disqualification** | The driver's passes no longer count and the lane counts as done. The driver is placed last and marked **DSQ**. |
 

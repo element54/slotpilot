@@ -268,7 +268,9 @@ impl RaceResult {
             let mut disqualified = false;
             for penalty in mine {
                 match penalty.penalty {
-                    ResultPenaltyKind::Laps { laps: more } => laps += more,
+                    ResultPenaltyKind::Laps { laps: more } => {
+                        laps = usize::saturating_add(laps, more)
+                    }
                     ResultPenaltyKind::Disqualified {} => disqualified = true,
                     _ => {}
                 }
@@ -493,6 +495,18 @@ mod tests {
             (0, 2, 2)
         );
         assert_eq!(result.penalties[0].name.as_deref(), Some("Cutting"));
+    }
+
+    #[test]
+    fn laps_taken_off_add_up_saturating() {
+        let mut result = sample();
+        for laps in [usize::MAX - 1, 2] {
+            result
+                .give_penalty(WINNER, ResultPenaltyKind::Laps { laps }, None)
+                .unwrap();
+        }
+        let winner = &result.entries[1];
+        assert_eq!((winner.laps, winner.laps_deducted), (0, usize::MAX));
     }
 
     #[test]

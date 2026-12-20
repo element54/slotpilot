@@ -19,6 +19,9 @@ pub enum Penalty {
     Disqualified,
 }
 
+/// The most laps race control takes off with one [`Penalty::Laps`].
+pub const MAX_PENALTY_LAPS: usize = 10_000;
+
 /// How a stop-and-go is served, from the race profile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StopAndGoRules {
@@ -174,14 +177,14 @@ impl PenaltyBook {
             .sum()
     }
 
-    /// Laps taken off `lane`.
+    /// Laps taken off `lane`, adding up saturating.
     pub fn laps(&self, lane: usize) -> usize {
         self.of_lane(lane)
             .map(|record| match (record.penalty, record.status) {
                 (Penalty::Laps(laps), PenaltyStatus::Active) => laps,
                 _ => 0,
             })
-            .sum()
+            .fold(0, usize::saturating_add)
     }
 
     /// Whether the driver on `lane` is disqualified.
@@ -261,6 +264,14 @@ mod tests {
         assert_eq!(book.time(1), s(0));
         assert_eq!(book.laps(0), 1);
         assert_eq!(book.laps(1), 2);
+    }
+
+    #[test]
+    fn laps_add_up_saturating() {
+        let mut book = book();
+        book.give(0, Penalty::Laps(usize::MAX - 1), 4, true);
+        book.give(0, Penalty::Laps(2), 4, true);
+        assert_eq!(book.laps(0), usize::MAX);
     }
 
     #[test]

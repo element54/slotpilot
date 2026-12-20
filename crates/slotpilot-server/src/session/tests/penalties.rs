@@ -427,6 +427,30 @@ fn laps_added_or_taken_off_by_hand_are_bounded() {
 }
 
 #[test]
+fn laps_taken_off_by_a_penalty_are_bounded() {
+    let mut setup = Setup::new(RaceMode::Laps(10));
+    setup.command_at(0, Command::Start).unwrap();
+    for laps in [10_001, usize::MAX] {
+        assert_eq!(
+            setup
+                .session
+                .give_penalty(0, None, PenaltyDto::Laps { laps }, None),
+            Err(SessionError::Invalid),
+            "{laps}"
+        );
+    }
+    for _ in 0..2 {
+        setup
+            .session
+            .give_penalty(0, None, PenaltyDto::Laps { laps: 10_000 }, None)
+            .unwrap();
+    }
+    let snapshot = setup.session.snapshot();
+    let row = snapshot.standings.iter().find(|s| s.lane == 0).unwrap();
+    assert_eq!(row.laps_deducted, 20_000);
+}
+
+#[test]
 fn a_standing_counts_its_timed_laps_apart_from_penalties_and_laps_added() {
     let mut setup = Setup::new(RaceMode::Laps(10));
     setup.command_at(0, Command::Start).unwrap();

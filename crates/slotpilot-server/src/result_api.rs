@@ -21,7 +21,7 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
-use slotpilot_core::LockExt;
+use slotpilot_core::{LockExt, MAX_PENALTY_LAPS};
 use slotpilot_store::certificates::CertificateChoice;
 use slotpilot_store::{
     Assignment, CertificateTexts, CommandGiver, Database, EntryConsistency, Extensions, GhostLaps,
@@ -724,8 +724,8 @@ async fn change_result(
     request_body = GivePenalty,
     responses(
         (status = OK, description = "The result with the penalty", body = Detail),
-        (status = BAD_REQUEST, description = "Not the expected JSON, or a penalty of nothing \
-                                              (`bad_request`)"),
+        (status = BAD_REQUEST, description = "Not the expected JSON, a penalty of nothing, or \
+                                              more than 10000 laps at once (`bad_request`)"),
         (status = NOT_FOUND, description = "No such result (`unknown_result`) or entry \
                                             (`unknown_entry`)"),
         (status = CONFLICT, description = "The result takes no such penalty \
@@ -743,7 +743,11 @@ async fn give_penalty(
     let Ok(Json(body)) = body else {
         return Err(ApiError::Code(ErrorCode::BadRequest));
     };
-    if body.penalty.is_nothing() {
+    let too_many_laps = matches!(
+        body.penalty,
+        ResultPenaltyKind::Laps { laps } if laps > MAX_PENALTY_LAPS
+    );
+    if body.penalty.is_nothing() || too_many_laps {
         return Err(ApiError::Code(ErrorCode::BadRequest));
     }
     let name = body
@@ -2281,6 +2285,15 @@ mod tests {
                 &path,
                 true,
                 json!({"lane": 1, "driver": 7, "penalty": {"kind": "laps", "laps": 0}}),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::BAD_REQUEST);
+        // At most as many laps at once as race control takes off in a run.
+        let reply = f
+            .post(
+                &path,
+                true,
+                json!({"lane": 1, "driver": 7, "penalty": {"kind": "laps", "laps": 10_001}}),
             )
             .await;
         assert_eq!(reply.status, StatusCode::BAD_REQUEST);

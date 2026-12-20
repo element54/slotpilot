@@ -49,7 +49,9 @@ pub enum PenaltyDto {
         time_ms: u64,
     },
     /// Taken off the driver's laps; in qualifying, the best laps struck.
+    /// At most 10000 at once, else refused as `invalid`.
     Laps {
+        #[schema(maximum = 10_000)]
         laps: usize,
     },
     /// Stand still at the lane's refuel point, or over start/finish.

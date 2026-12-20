@@ -666,7 +666,7 @@ A driver is listed twice in a team or on a lane.
 
 ### invalid
 
-The settings do not make a valid race, e.g. a mini race of 0 laps.
+The settings do not make a valid race, e.g. a mini race of 0 laps; or a correction or penalty adds or takes off more than 10,000 laps at once.
 
 ### no_entrants
 

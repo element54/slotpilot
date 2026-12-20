@@ -9843,7 +9843,7 @@
             "type": "object"
           },
           {
-            "description": "Taken off the driver's laps; in qualifying, the best laps struck.",
+            "description": "Taken off the driver's laps; in qualifying, the best laps struck.\nAt most 10000 at once, else refused as `invalid`.",
             "properties": {
               "kind": {
                 "enum": [
@@ -9852,6 +9852,7 @@
                 "type": "string"
               },
               "laps": {
+                "maximum": 10000,
                 "minimum": 0,
                 "type": "integer"
               }
@@ -35966,7 +35967,7 @@
                 }
               }
             },
-            "description": "Not the expected JSON, or a penalty of nothing (`bad_request`)"
+            "description": "Not the expected JSON, a penalty of nothing, or more than 10000 laps at once (`bad_request`)"
           },
           "401": {
             "content": {

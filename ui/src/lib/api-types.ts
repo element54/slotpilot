@@ -21690,7 +21690,7 @@ export interface operations {
           'application/json': components['schemas']['SavedResult'];
         };
       };
-      /** @description Not the expected JSON, or a penalty of nothing (`bad_request`) */
+      /** @description Not the expected JSON, a penalty of nothing, or more than 10000 laps at once (`bad_request`) */
       400: {
         headers: {
           [name: string]: unknown;

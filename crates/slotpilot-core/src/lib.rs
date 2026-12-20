@@ -56,8 +56,8 @@ pub use meeting::{
     MeetingSetupError, MeetingStanding, MeetingState, Round,
 };
 pub use penalty::{
-    Penalty, PenaltyBook, PenaltyError, PenaltyId, PenaltyRecord, PenaltyStatus, StopAndGoDue,
-    StopAndGoRules,
+    MAX_PENALTY_LAPS, Penalty, PenaltyBook, PenaltyError, PenaltyId, PenaltyRecord, PenaltyStatus,
+    StopAndGoDue, StopAndGoRules,
 };
 pub use practice::{Practice, PracticeEnd, PracticeRanking, PracticeRules, PracticeStanding};
 pub use practice_announce::PracticeAnnouncer;

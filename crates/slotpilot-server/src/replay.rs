@@ -1674,7 +1674,9 @@ impl Part {
                 for kind in &given {
                     match *kind {
                         ResultPenaltyKind::Time { time_ms } => penalty_ms += time_ms,
-                        ResultPenaltyKind::Laps { laps } => deducted += laps,
+                        ResultPenaltyKind::Laps { laps } => {
+                            deducted = usize::saturating_add(deducted, laps)
+                        }
                         ResultPenaltyKind::StopAndGo { .. } => {}
                         ResultPenaltyKind::Disqualified {} => disqualified = true,
                     }

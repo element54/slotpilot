@@ -81,7 +81,8 @@ impl Session {
 
     /// Gives `penalty` to standings row `lane` (in qualifying the
     /// participant), in heat `heat` of a race in heats or the heat on
-    /// show, now. For race control.
+    /// show, now. For race control. More laps taken off at once than
+    /// `MAX_PENALTY_LAPS` are refused as invalid.
     pub fn give_penalty(
         &mut self,
         lane: usize,
@@ -89,6 +90,11 @@ impl Session {
         penalty: PenaltyDto,
         name: Option<String>,
     ) -> Result<(), SessionError> {
+        if let PenaltyDto::Laps { laps } = penalty
+            && laps > MAX_PENALTY_LAPS
+        {
+            return Err(SessionError::Invalid);
+        }
         let now = self.now();
         let penalty = penalty_of(penalty).ok_or(SessionError::NotAllowed)?;
         let name = name

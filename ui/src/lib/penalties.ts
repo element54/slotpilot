@@ -48,8 +48,12 @@ export function penaltyKindsFor(kind: SessionKind): PenaltyKind[] {
   }
 }
 
+/** The most laps one penalty takes off, as the service takes. */
+export const MAX_PENALTY_LAPS = 10_000;
+
 /** The penalty of `kind` with `value` (seconds or laps, ignored for the
- * others); `null` if it would take nothing. */
+ * others); `null` if it would take nothing, or more laps than
+ * `MAX_PENALTY_LAPS`. */
 export function penaltyFromInput(kind: PenaltyKind, value: number): Penalty | null {
   switch (kind) {
     case 'time':
@@ -57,7 +61,9 @@ export function penaltyFromInput(kind: PenaltyKind, value: number): Penalty | nu
         ? { kind: 'time', time_ms: Math.round(value * 1000) }
         : null;
     case 'laps':
-      return Number.isInteger(value) && value > 0 ? { kind: 'laps', laps: value } : null;
+      return Number.isInteger(value) && value > 0 && value <= MAX_PENALTY_LAPS
+        ? { kind: 'laps', laps: value }
+        : null;
     case 'stop_and_go':
     case 'disqualified':
       return { kind };

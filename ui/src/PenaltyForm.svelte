@@ -3,7 +3,13 @@
   // freely. Race control (PenaltyPanel) and saved results use it alike.
   import { confirmDialog } from './lib/confirm';
   import type { MessageKey, Params } from './lib/i18n';
-  import { penaltyFromInput, penaltyText, replacementMs, type PenaltyKind } from './lib/penalties';
+  import {
+    MAX_PENALTY_LAPS,
+    penaltyFromInput,
+    penaltyText,
+    replacementMs,
+    type PenaltyKind,
+  } from './lib/penalties';
   import type { Penalty } from './lib/protocol';
   import { idEntries } from './lib/pick';
   import PickBox from './PickBox.svelte';
@@ -116,6 +122,7 @@
         <input
           type="number"
           min={kind === 'time' ? 0.1 : 1}
+          max={kind === 'laps' ? MAX_PENALTY_LAPS : undefined}
           step={kind === 'time' ? 0.1 : 1}
           bind:value
         />

@@ -3,6 +3,7 @@ import { translate } from './i18n';
 import {
   penaltiesOfHeat,
   penaltyBadges,
+  MAX_PENALTY_LAPS,
   penaltyFromInput,
   penaltyKindsFor,
   penaltyText,
@@ -71,6 +72,12 @@ describe('penaltyFromInput', () => {
     expect(penaltyFromInput('time', Number.NaN)).toBeNull();
     expect(penaltyFromInput('laps', 0)).toBeNull();
     expect(penaltyFromInput('laps', 1.5)).toBeNull();
+  });
+
+  it('refuses more laps at once than the service takes', () => {
+    expect(MAX_PENALTY_LAPS).toBe(10_000);
+    expect(penaltyFromInput('laps', MAX_PENALTY_LAPS)).toEqual({ kind: 'laps', laps: 10_000 });
+    expect(penaltyFromInput('laps', MAX_PENALTY_LAPS + 1)).toBeNull();
   });
 });
 
