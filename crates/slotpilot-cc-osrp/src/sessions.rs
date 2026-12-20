@@ -527,9 +527,12 @@ impl Player {
                 self.shown = self.shown.max(seq);
                 self.sent_events = self.sent_events.max(seq);
                 self.io_since_event = false;
-                if line.word() == "IN" {
-                    let pin: u8 = line.fields[1].parse().unwrap();
-                    self.ins.insert(pin, parse_level(&line.fields[2]).unwrap());
+                // An `IN` the host cannot read sets no level.
+                if line.word() == "IN"
+                    && let Some(pin) = line.fields.get(1).and_then(|pin| pin.parse::<u8>().ok())
+                    && let Some(level) = line.fields.get(2).and_then(|level| parse_level(level))
+                {
+                    self.ins.insert(pin, level);
                 }
                 if seq == self.expect_next {
                     self.expect_next += 1;

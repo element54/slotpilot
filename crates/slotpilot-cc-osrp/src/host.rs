@@ -638,7 +638,9 @@ impl Host {
                     }
                 }
             }
-            Event::Lost { .. } => {
+            // An event that cannot be read may have been a change of an
+            // input, a chaos one too: as after one lost.
+            Event::Lost { .. } | Event::Unreadable(_) => {
                 self.need_io = true;
                 self.known.clear();
             }

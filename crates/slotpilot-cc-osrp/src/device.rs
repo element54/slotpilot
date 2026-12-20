@@ -1423,6 +1423,10 @@ impl<P: Read + Write> Runner<P> {
                 set_bit(&mut self.mask, pin, level);
                 self.sample(latest, at, true)?;
             }
+            Event::Unreadable(words) => {
+                tracing::warn!("{NAME}: the device sent an event that cannot be read: {words:?}");
+                let _ = self.inputs.send(InputEvent::EventsLost { count: 1 });
+            }
             Event::Lost { count, at } => {
                 tracing::warn!("{NAME}: the device lost {count} events");
                 self.observe(at);
@@ -1606,6 +1610,22 @@ mod tests {
         osrp.controller.close();
         assert_eq!(state(&fake).cfg, None, "BYE ends the configuration");
         assert_eq!(osrp.controller.ended(), Some(Ended::Closed));
+    }
+
+    #[test]
+    fn an_unreadable_event_counts_as_lost_and_blocks_nothing() {
+        let (osrp, fake) = open_fake(config());
+        state(&fake).push_event(vec!["IN".into(), "0".into(), "L".into(), "5".into()]);
+        state(&fake).set_input(1, Level::Low);
+        assert!(matches!(pressed(&osrp), TrackEvent::Pass { lane: 0, .. }));
+        let last = state(&fake).last();
+        wait_until("the acknowledgement", || state(&fake).acked >= last);
+        let reported: Vec<InputEvent> = osrp.inputs.try_iter().collect();
+        assert!(
+            reported.contains(&InputEvent::EventsLost { count: 1 }),
+            "{reported:?}"
+        );
+        osrp.controller.close();
     }
 
     #[test]

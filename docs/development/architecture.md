@@ -125,7 +125,7 @@ Lines carry a CRC (`line`): lines from the device must carry an upper-case check
   - lamps `chaos=0`.
 
   `Setup::id` is `sp-` and the first 16 hex digits of the SHA-256 of its lines (`cfg::is_ours`). It is sent with `CFG BEGIN`/`IN`/`OUT`/`END id=` only when the device's `cfg` differs.
-- **Start.** Then every output is switched off with `OUT`, followed by `START` (`OK first=`). Events (`A` acknowledged, `IN`, `LOST`, `KEPT`) are taken in up to `HELLO`'s `last` before it is ready; the levels are read again with `IO` after `LOST`. An `OUT` away from off goes out only once those are in.
+- **Start.** Then every output is switched off with `OUT`, followed by `START` (`OK first=`). Events (`A` acknowledged, `IN`, `LOST`, `KEPT`) are taken in up to `HELLO`'s `last` before it is ready; the levels are read again with `IO` after `LOST`. An event of a known kind that cannot be read (a fault of the device) is taken in and acknowledged too, reported as one event lost (`EventsLost`), and the levels are read again as after `LOST`. An `OUT` away from off goes out only once those are in.
 - **Commands.** One command at a time; its answer is due within 1 s or a `WAIT`, and it is given up after 3 s without a line (`HostTiming::response`), never sent again. After a lost answer the host sends `HELLO` again.
 - **Silence and clock.** The connection is broken after 3 s without a valid line (`silence`). Ticks (`T`) are taken as the device clock, and a `PING` goes out at least every second for clock samples.
 - **Outputs.** The outputs wanted are kept apart from those known; the latter are dropped when a chaos input fires (an `OUT` refused with `chaos` is tried again after `chaos_retry`).

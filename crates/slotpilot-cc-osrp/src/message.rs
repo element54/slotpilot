@@ -209,6 +209,11 @@ pub enum Event {
     Kept { at: u64 },
     /// An event this connector does not know: its words.
     Unknown(Vec<String>),
+    /// An event of a known kind whose arguments cannot be read (missing,
+    /// malformed or out of range), a fault of the device: its words. It
+    /// is taken in like an unknown one, but stands for an event lost
+    /// (section 4.4).
+    Unreadable(Vec<String>),
 }
 
 /// Something the device sent.
@@ -287,24 +292,7 @@ impl FromDevice {
             }
             Kind::Event => {
                 let seq = line.number.ok_or_else(bad)?;
-                let event = match fields[0].as_str() {
-                    "IN" if fields.len() >= 4 => Event::Input {
-                        pin: number::<u8>(&fields[1])
-                            .filter(|pin| (1..=MAX_PIN).contains(pin))
-                            .ok_or_else(bad)?,
-                        level: parse_level(&fields[2]).ok_or_else(bad)?,
-                        at: number(&fields[3]).ok_or_else(bad)?,
-                    },
-                    "LOST" if fields.len() >= 3 => Event::Lost {
-                        count: number(&fields[1]).ok_or_else(bad)?,
-                        at: number(&fields[2]).ok_or_else(bad)?,
-                    },
-                    "KEPT" if fields.len() >= 2 => Event::Kept {
-                        at: number(&fields[1]).ok_or_else(bad)?,
-                    },
-                    "IN" | "LOST" | "KEPT" => return Err(bad()),
-                    _ => Event::Unknown(fields.clone()),
-                };
+                let event = read_event(fields).unwrap_or_else(|| Event::Unreadable(fields.clone()));
                 Ok(FromDevice::Event { seq, event })
             }
             Kind::Tick => Ok(FromDevice::Tick {
@@ -314,6 +302,29 @@ impl FromDevice {
             Kind::Command | Kind::Ack => Err(bad()),
         }
     }
+}
+
+/// The event `fields` give; `None` for one of a known kind whose arguments
+/// cannot be read.
+fn read_event(fields: &[String]) -> Option<Event> {
+    let argument = |at: usize| fields.get(at).map(String::as_str);
+    Some(match fields[0].as_str() {
+        "IN" => Event::Input {
+            pin: argument(1)
+                .and_then(number::<u8>)
+                .filter(|pin| (1..=MAX_PIN).contains(pin))?,
+            level: argument(2).and_then(parse_level)?,
+            at: argument(3).and_then(number)?,
+        },
+        "LOST" => Event::Lost {
+            count: argument(1).and_then(number)?,
+            at: argument(2).and_then(number)?,
+        },
+        "KEPT" => Event::Kept {
+            at: argument(1).and_then(number)?,
+        },
+        _ => Event::Unknown(fields.to_vec()),
+    })
 }
 
 /// Whether `text` is upper-case hex digits, `len` of them if given.
@@ -623,6 +634,22 @@ mod tests {
                 event: Event::Unknown(words("CAR 1 3 99"))
             }
         );
+        for unreadable in [
+            "IN 0 H 5",
+            "IN 4 X 5",
+            "IN 4 L",
+            "LOST 4294967296 5",
+            "KEPT soon",
+        ] {
+            assert_eq!(
+                device(&format!("E11 {unreadable}")),
+                FromDevice::Event {
+                    seq: 11,
+                    event: Event::Unreadable(words(unreadable))
+                },
+                "{unreadable}"
+            );
+        }
         assert_eq!(
             device("T 1520003 7"),
             FromDevice::Tick {
