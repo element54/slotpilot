@@ -40,7 +40,7 @@ Finished runs are saved as results, in which penalties and lap corrections can s
 
 ## What runs
 
-Race control chooses what runs (practice, qualifying, race or mini race) in setup with `select_kind`; `session.rs` keeps it as a `Heat`. Race control may name the next run with the `start` command; the session keeps the name (`Session::name_next_run`) and hands it over as `ResultChange::Name` once the run begins (see [Names of runs](results.md#names-of-runs)).
+Race control chooses what runs (practice, qualifying, race or mini race) in setup with `select_kind`; `session.rs` keeps it as a `Heat`. Race control may name the next run in setup (`name_next_run`, or a name given with `start`); the session keeps the name (`Session::name_next_run`) and hands it over as `ResultChange::Name` once a run begins, keeps it for a restart and empties it with `back_to_setup` (see [Names of runs](results.md#names-of-runs)).
 
 ### Mini races
 

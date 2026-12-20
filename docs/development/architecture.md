@@ -338,7 +338,7 @@ Every client (browsers and other programs alike) sees the race through two WebSo
 
 ### Snapshot and status
 
-- **`snapshot`**: only the race (kind, state, race profile, mode, fuel, clock, track with lanes, drivers, cars and teams, standings, practice, qualifying, meeting, start lights, track power, power cut, chaos switches, penalties, corrections, podium). It is sent complete after each change and 10 times a second while a race is live or the start lights count down.
+- **`snapshot`**: only the race (kind, state, race profile, mode, fuel, clock, track with lanes, drivers, cars and teams, standings, practice, qualifying, meeting, start lights, track power, power cut, chaos switches, penalties, corrections, podium) and the setup choices every browser of race control shares (such as the series choice and the name of the next run). It is sent complete after each change and 10 times a second while a race is live or the start lights count down.
 - **`status`**: what changes rarely, sent before the snapshot and only when it changed (`App::publish_status` compares it with the status last sent).
 
 `Status` holds `speech`, `devices`, `recovery`, `mini`, `penalty_rules`, the profile lists `profiles`, `backup`, `signups` and `appearance` (the theme chosen per area and its revision, [extensions.md](extensions.md#choosing-the-status-and-the-revision)). `Session::status` gives it with the links' states and the speech settings.
@@ -433,8 +433,8 @@ The page is `ui/src/CommandLogPage.svelte` (`/command-log`, `view_command_log`),
 
 What race control chose in setup survives a restart of the service.
 
-- `Session::setup_choices` and `restore_choices` handle them (`SetupChoices`: drivers and cars by id, the start order of the last qualifying, `qualifying_result`, each driver's best lap in it in ms, `qualifying_best`, for the gaps of a [pursuit race](racing.md#pursuit-races), and the series and round results go to, `series`, see [Race series](results.md#race-series)).
-- Fields added later have serde defaults, so choices kept by an older version still load (`series` and `qualifying_best` missing: none).
+- `Session::setup_choices` and `restore_choices` handle them (`SetupChoices`: drivers and cars by id, the start order of the last qualifying, `qualifying_result`, each driver's best lap in it in ms, `qualifying_best`, for the gaps of a [pursuit race](racing.md#pursuit-races), the series and round results go to, `series`, see [Race series](results.md#race-series), and the name of the next run, `next_run_name`, see [Names of runs](results.md#names-of-runs)).
+- Fields added later have serde defaults, so choices kept by an older version still load (`series`, `qualifying_best` and `next_run_name` missing: none).
 - `app.rs` writes them as JSON to the `setup_choices` setting whenever they change and restores them on start, before a journaled run is offered for recovery.
 
 ## Crash recovery

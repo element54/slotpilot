@@ -3437,12 +3437,30 @@
             "description": "Start the chosen kind; in qualifying between runs, the next run; in\na race in heats between heats, the next heat.\n\nRole: race control.",
             "properties": {
               "name": {
-                "description": "The name of the run it begins, e.g. \"Club race December\", which\nall its results share (at most 60 characters, trimmed; empty or\nleft out: none). Ignored where no new run begins (the next run\nof qualifying, the next heat); a restart begins a new run, which\nits start names anew.",
+                "description": "The name of the run it begins, e.g. \"Club race December\", which\nall its results share (at most 60 characters, trimmed). Given, it\nalso becomes the name of the next run (`name_next_run`, kept if\nthe start is refused); empty or left out, the run gets the name\nof the next run, if race control set one. Ignored where no new\nrun begins (the next run of qualifying, the next heat).",
                 "type": "string"
               },
               "type": {
                 "enum": [
                   "start"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Name the next run, e.g. \"Club race December\", for race control on\nevery display: each start that gives no name of its own names the\nrun it begins with it (at most 60 characters, trimmed; empty or left\nout: none). It stays for a restart or a run discarded and is emptied\nby `back_to_setup`; the snapshot shows it as `next_run_name`. It\nchanges nothing of a run under way, so it may be given at any time.\n\nRole: race control.",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "name_next_run"
                 ],
                 "type": "string"
               }
@@ -16719,6 +16737,10 @@
           },
           "mode": {
             "$ref": "#/components/schemas/Mode"
+          },
+          "next_run_name": {
+            "description": "The name race control gave the next run in setup (`name_next_run`):\na start without a name of its own names the run it begins with it.\nKept for a restart, emptied by `back_to_setup`. Left out without\none.",
+            "type": "string"
           },
           "penalties": {
             "description": "The penalties of the run under way or just over (in a race in\nheats, of every heat driven so far), in order.",

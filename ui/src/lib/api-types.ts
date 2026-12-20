@@ -6120,14 +6120,20 @@ export interface components {
       | {
           /**
            * @description The name of the run it begins, e.g. "Club race December", which
-           *     all its results share (at most 60 characters, trimmed; empty or
-           *     left out: none). Ignored where no new run begins (the next run
-           *     of qualifying, the next heat); a restart begins a new run, which
-           *     its start names anew.
+           *     all its results share (at most 60 characters, trimmed). Given, it
+           *     also becomes the name of the next run (`name_next_run`, kept if
+           *     the start is refused); empty or left out, the run gets the name
+           *     of the next run, if race control set one. Ignored where no new
+           *     run begins (the next run of qualifying, the next heat).
            */
           name?: string;
           /** @enum {string} */
           type: 'start';
+        }
+      | {
+          name?: string;
+          /** @enum {string} */
+          type: 'name_next_run';
         }
       | {
           /** @enum {string} */
@@ -11680,6 +11686,13 @@ export interface components {
       knockout?: components['schemas']['Knockout'];
       meeting: components['schemas']['Meeting'] | null;
       mode: components['schemas']['Mode'];
+      /**
+       * @description The name race control gave the next run in setup (`name_next_run`):
+       *     a start without a name of its own names the run it begins with it.
+       *     Kept for a restart, emptied by `back_to_setup`. Left out without
+       *     one.
+       */
+      next_run_name?: string;
       /**
        * @description The penalties of the run under way or just over (in a race in
        *     heats, of every heat driven so far), in order.

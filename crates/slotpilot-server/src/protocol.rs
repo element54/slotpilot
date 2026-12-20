@@ -25,10 +25,24 @@ pub enum ClientMessage {
     /// Role: race control.
     Start {
         /// The name of the run it begins, e.g. "Club race December", which
-        /// all its results share (at most 60 characters, trimmed; empty or
-        /// left out: none). Ignored where no new run begins (the next run
-        /// of qualifying, the next heat); a restart begins a new run, which
-        /// its start names anew.
+        /// all its results share (at most 60 characters, trimmed). Given, it
+        /// also becomes the name of the next run (`name_next_run`, kept if
+        /// the start is refused); empty or left out, the run gets the name
+        /// of the next run, if race control set one. Ignored where no new
+        /// run begins (the next run of qualifying, the next heat).
+        #[serde(default)]
+        #[schema(nullable = false)]
+        name: Option<String>,
+    },
+    /// Name the next run, e.g. "Club race December", for race control on
+    /// every display: each start that gives no name of its own names the
+    /// run it begins with it (at most 60 characters, trimmed; empty or left
+    /// out: none). It stays for a restart or a run discarded and is emptied
+    /// by `back_to_setup`; the snapshot shows it as `next_run_name`. It
+    /// changes nothing of a run under way, so it may be given at any time.
+    ///
+    /// Role: race control.
+    NameNextRun {
         #[serde(default)]
         #[schema(nullable = false)]
         name: Option<String>,
@@ -643,6 +657,13 @@ pub struct Snapshot {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub series_choice: Option<SeriesChoice>,
+    /// The name race control gave the next run in setup (`name_next_run`):
+    /// a start without a name of its own names the run it begins with it.
+    /// Kept for a restart, emptied by `back_to_setup`. Left out without
+    /// one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub next_run_name: Option<String>,
     /// The race evening under way, if one is open: its plan and where it
     /// stands, for race control and the race views between sections.
     /// Left out without one.
@@ -2632,6 +2653,7 @@ mod tests {
                 series: None,
             }),
             series_choice: None,
+            next_run_name: None,
             evening: None,
         };
         let value = serde_json::to_value(ServerMessage::Snapshot(Box::new(snapshot))).unwrap();

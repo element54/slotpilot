@@ -7,10 +7,10 @@
     blockedBy,
     giveCommand,
     inHeats,
-    nameAfter,
     offeredCommands,
     sensorBounceNotices,
   } from './lib/raceControl';
+  import { RunNameField } from './lib/runName.svelte';
   import { untrack } from 'svelte';
   import AboutPage from './AboutPage.svelte';
   import AccountPage from './AccountPage.svelte';
@@ -129,7 +129,6 @@
     usesFuel,
     type Announcement,
     type ClientMessage,
-    type RaceCommand,
     type SessionKind,
     type Snapshot,
   } from './lib/protocol';
@@ -553,13 +552,22 @@
   );
 
   const simKeys = new SimKeys();
-  const send = (message: ClientMessage) => connection.send(message);
 
-  /** The name race control gives the run a start begins, as the field in
-   * setup has it: kept for a restart, emptied once the next run is set up
-   * (`nameAfter`). */
-  let runName = $state('');
-  const given = (command: RaceCommand) => (runName = nameAfter(command, runName));
+  /** The name of the next run, as the field in setup has it: shared with
+   * every browser by the service, which names the run a start begins with
+   * it, keeps it for a restart and empties it once the next run is set up. */
+  const runName = new RunNameField((message) => connection.send(message));
+  $effect(() => {
+    if (!snapshot) return;
+    const shared = snapshot.next_run_name ?? null;
+    untrack(() => runName.follow(shared));
+  });
+  /** Sends a command, after the name of the next run still being typed, so
+   * a start right after typing takes it. */
+  const send = (message: ClientMessage) => {
+    runName.commit();
+    connection.send(message);
+  };
   /** The name of the run under way, for race control's bar; read again
    * whenever the state of the run changes. */
   let liveName = $state<string | null>(null);
@@ -607,10 +615,7 @@
     if (shortcut === null) return;
     event.preventDefault();
     if (shortcut === 'help') helpOpen = true;
-    else
-      void giveCommand(shortcut, kind, send, t, runName).then((sent) => {
-        if (sent) given(shortcut);
-      });
+    else void giveCommand(shortcut, kind, send, t);
   }
 </script>
 
@@ -715,7 +720,7 @@
           {/if}
           <WeatherBanner weather={snapshot.weather} {t} />
         </div>
-        <RaceCommands {snapshot} {devices} {send} {t} startName={runName} ongiven={given}>
+        <RaceCommands {snapshot} {devices} {send} {t}>
           <button
             class="shortcuts-button"
             title={t('shortcuts.title')}
@@ -1108,7 +1113,9 @@
               <span>{t('setup.run_name')}</span>
               <input
                 class="run-name-field"
-                bind:value={runName}
+                value={runName.text}
+                oninput={(event) => runName.typed(event.currentTarget.value)}
+                onchange={() => runName.commit()}
                 maxlength="60"
                 placeholder={t('setup.run_name_placeholder')}
               />

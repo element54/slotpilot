@@ -73,31 +73,21 @@ const confirmations: Partial<Record<RaceCommand, MessageKey>> = {
   restart: 'confirm.restart',
 };
 
-/** The message of `command`; a start carries the name race control gave
- * the run (`name`, trimmed), if any. The service takes it only where a
- * new run begins, not for the next run or heat. */
-export function commandMessage(command: RaceCommand, name = ''): ClientMessage {
-  const trimmed = name.trim();
-  return command === 'start' && trimmed !== ''
-    ? { type: 'start', name: trimmed }
-    : { type: command };
+/** The message of `command`. A start carries no name: the service names
+ * the run it begins with the name of the next run, which is part of the
+ * shared setup (`name_next_run`), so the race page and the buttons over a
+ * race view start alike. */
+export function commandMessage(command: RaceCommand): ClientMessage {
+  return { type: command };
 }
 
-/** The name for the next start after `command` was given: kept, so a
- * restart (or a start called off, or a run discarded) is named again;
- * emptied once race control sets up the next run. */
-export function nameAfter(command: RaceCommand, name: string): string {
-  return command === 'back_to_setup' ? '' : name;
-}
-
-/** Gives `command`, after asking where it cannot be undone; a start with
- * the run's `name`. Whether it was given. */
+/** Gives `command`, after asking where it cannot be undone. Whether it was
+ * given. */
 export async function giveCommand(
   command: RaceCommand,
   kind: Snapshot['kind'],
   send: (message: ClientMessage) => void,
   t: Translate,
-  name = '',
 ): Promise<boolean> {
   const question = confirmations[command];
   if (
@@ -108,7 +98,7 @@ export async function giveCommand(
     }))
   )
     return false;
-  send(commandMessage(command, name));
+  send(commandMessage(command));
   return true;
 }
 

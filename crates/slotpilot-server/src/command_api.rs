@@ -287,6 +287,24 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn race_control_names_the_next_run() {
+        let f = fixture();
+        let name = json!({"type": "name_next_run", "name": "Club race"});
+        assert_eq!(
+            f.run_anonymously(name.clone()).await,
+            refused(StatusCode::UNAUTHORIZED, "unauthorized")
+        );
+        assert_eq!(f.run(name).await, DONE);
+        assert_eq!(snapshot(&f.app)["next_run_name"], "Club race");
+        assert_eq!(f.run(json!({"type": "start"})).await, DONE);
+        let run = f.app.run_id().unwrap();
+        assert_eq!(
+            f.app.roster().db().run_name(&run).unwrap().as_deref(),
+            Some("Club race")
+        );
+    }
+
+    #[tokio::test]
     async fn what_changes_a_run_is_logged_with_who_did_it() {
         let f = fixture();
         // A setup choice and what is refused are not.

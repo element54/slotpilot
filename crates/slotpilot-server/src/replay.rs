@@ -1589,6 +1589,7 @@ impl Part {
             podium,
             heat_podium,
             series_choice: None,
+            next_run_name: None,
             evening: None,
         }
     }

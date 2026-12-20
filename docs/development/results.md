@@ -41,7 +41,7 @@ The session gives each run a random id and, at each publish, hands over `ResultC
 - `Save` once per finished run or heat;
 - `Forget` when race control discards a run (or restarts one not yet over);
 - `SaveIfMissing` from a replay of the journal (see [crash recovery](architecture.md#crash-recovery));
-- `Name` when a run begins that its start command named (see [Names of runs](#names-of-runs)).
+- `Name` when a run begins that has a name: the name of the next run, or its start command's own (see [Names of runs](#names-of-runs)).
 
 A result that cannot be saved is handed over again at the next publish while its run is still there (`Session::result_not_saved`).
 
@@ -71,11 +71,15 @@ Race control may name a run; all results of the run (`results.run`) share the na
 
 The name travels as follows:
 
-- **Naming at the start:** the WebSocket's `start` takes an optional `name`. `App::dispatch` checks it and hands it to `Session::name_next_run` before the start (put back if the start is refused); `Session::new_run` takes it and hands it over as `ResultChange::Name`, which `App::store_results` writes, so a run that waits for the start lights is named once they go out, and a start that begins no new run (the next heat) leaves it unused. A replay of the journal names nothing: the name was written when the run began.
+- **The name of the next run** is part of the shared setup: the session keeps it (`Session::name_next_run`, `next_run_name`), the snapshot shows it as `next_run_name` (left out without one) and the setup choices keep it over a restart of the service (`SetupChoices::next_run_name`, optional; choices kept before have none, and a name too long is dropped on restoring).
+  - Race control sets it with the command `name_next_run` (`name`, checked by `checked_run_name`; empty or left out: none), over the WebSocket and `POST /api/commands`, at any time: it changes nothing of a run under way. It is a setup choice, so it is not in the log of commands.
+  - `Session::new_run` copies it into `ResultChange::Name`, which `App::store_results` writes, so a run that waits for the start lights is named once they go out, and a start that begins no new run (the next heat) leaves it unused.
+  - It stays for a restart and a run discarded, which begin the run again under the same name, and only `back_to_setup` (`Command::BackToSetup`) empties it, as the race page's field did when the name lived in the browser.
+- **Naming at the start:** the WebSocket's `start` takes an optional `name` as well. `App::dispatch` checks it and, if it is not empty, makes it the name of the next run before the start (put back if the start is refused), so it wins and a restart keeps it. A start without one, such as the race page's and the buttons over a race view, takes the name of the next run. A replay of the journal names nothing: the name was written when the run began.
 - **Naming later:** `PUT /api/runs/{run}/name` (`result_api.rs`, race control) for a run with a saved result or the run under way.
 - **Where it shows:** `name` in `ResultSummary`, `SavedResult`, `LiveRun` (`GET /api/run`), `ReplayFrame` and the WebSocket's `replay` (`Replay::name`), the statistics' best laps (`StatisticsBestLap`), the series' results and the import preview.
 - **In the UI:**
-  - race control's setup on the race page has the field (`runName` in `App.svelte`), which `RaceCommands` (`startName`) and the **Enter** shortcut hand to `giveCommand`; `commandMessage` in `lib/raceControl.ts` puts the trimmed name into the start only, and `nameAfter` keeps it for a restart and empties it with `back_to_setup`; the buttons over a race view send no name;
+  - race control's setup on the race page has the field of the name of the next run (`runName` in `App.svelte`, a `RunNameField` of `lib/runName.svelte.ts`): it shows the snapshot's `next_run_name` (`follow`, only when that changed, and never over what is typed and not sent yet, nor over the same name with spaces the service trims) and sends `name_next_run` 600 ms after the last key (`RUN_NAME_DELAY_MS`) or at once when the field is left or Enter is pressed (`commit`); the page commits it before every command it sends, so a start right after typing takes it. Starts carry no name (`commandMessage` in `lib/raceControl.ts`), from the race page as from the buttons over a race view;
   - race control's bar reads `GET /api/run` whenever the state of the run changes, to show the name of the run under way;
   - `resultTitle(result, t, name)` in `lib/results.ts` titles a result: with a name `"Club race · Heat 3"` (the heat short, `results.part.*`), without one by its kind; `withName(name, title, t)` puts a name before any other title (the slide show, the series' calendar and import, an evening's plan, the replay's title, the log of commands); pass the result's or summary's own `name` (`SavedResult.name`, not `result.name`, which only an exported file has);
   - the result page renames the run (`Api.setRunName`, action `name_runs`), and the certificates fill the name in as the event (`defaultTexts`, `textsOf`) until texts are kept.

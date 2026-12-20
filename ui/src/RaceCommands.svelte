@@ -1,13 +1,12 @@
 <script lang="ts">
   // Race control's command buttons: those the state of the run allows, each
   // with its keys. Used on the race page and over the race views, which
-  // place them; what a page adds comes as children after the buttons. A
-  // start carries `startName`, the name race control gave the run.
+  // place them; what a page adds comes as children after the buttons.
   import type { Snippet } from 'svelte';
   import { commandLabel } from './lib/commands';
   import type { MessageKey, Translate } from './lib/i18n';
   import { commandIcon } from './lib/icons';
-  import type { ClientMessage, DeviceStatus, RaceCommand, Snapshot } from './lib/protocol';
+  import type { ClientMessage, DeviceStatus, Snapshot } from './lib/protocol';
   import CloudRain from '@lucide/svelte/icons/cloud-rain';
   import Sun from '@lucide/svelte/icons/sun';
   import { blockedBy, giveCommand, inHeats, offeredCommands, weatherCall } from './lib/raceControl';
@@ -19,8 +18,6 @@
     devices,
     send,
     locked = false,
-    startName = '',
-    ongiven,
     children,
     t,
   }: {
@@ -29,10 +26,6 @@
     send: (message: ClientMessage) => void;
     /** None can be pressed for now. */
     locked?: boolean;
-    /** The name of the run a start begins; empty: none. */
-    startName?: string;
-    /** Called with each command once given (not called off). */
-    ongiven?: (command: RaceCommand) => void;
     children?: Snippet;
     t: Translate;
   } = $props();
@@ -56,9 +49,7 @@
       class="command command-{command}"
       disabled={locked || reason !== null}
       title={reason ?? undefined}
-      onclick={async () => {
-        if (await giveCommand(command, snapshot.kind, send, t, startName)) ongiven?.(command);
-      }}
+      onclick={() => void giveCommand(command, snapshot.kind, send, t)}
     >
       <span class="command-label">
         <Icon />{t(commandLabel(command, snapshot.state, heats, countingDown))}

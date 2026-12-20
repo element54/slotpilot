@@ -5,7 +5,6 @@ import {
   blockedBy,
   commandMessage,
   giveCommand,
-  nameAfter,
   offeredCommands,
   sensorBounceNotices,
   weatherCall,
@@ -116,26 +115,11 @@ describe('sensorBounceNotices', () => {
   });
 });
 
-describe('naming a run at its start', () => {
-  it('sends the name with the start only', () => {
-    expect(commandMessage('start', '  Club race ')).toEqual({ type: 'start', name: 'Club race' });
-    expect(commandMessage('start', '  ')).toEqual({ type: 'start' });
+describe('a start', () => {
+  it('carries no name: the service gives the run the name of the next run', async () => {
     expect(commandMessage('start')).toEqual({ type: 'start' });
-    expect(commandMessage('pause', 'Club race')).toEqual({ type: 'pause' });
-  });
-
-  it('gives the start with the name', async () => {
     const sent: ClientMessage[] = [];
-    expect(await giveCommand('start', 'race', (message) => sent.push(message), t, 'Final')).toBe(
-      true,
-    );
-    expect(sent).toEqual([{ type: 'start', name: 'Final' }]);
-  });
-
-  it('keeps the name for a restart, not for the next run set up', () => {
-    expect(nameAfter('restart', 'Club race')).toBe('Club race');
-    expect(nameAfter('discard', 'Club race')).toBe('Club race');
-    expect(nameAfter('start', 'Club race')).toBe('Club race');
-    expect(nameAfter('back_to_setup', 'Club race')).toBe('');
+    expect(await giveCommand('start', 'race', (message) => sent.push(message), t)).toBe(true);
+    expect(sent).toEqual([{ type: 'start' }]);
   });
 });

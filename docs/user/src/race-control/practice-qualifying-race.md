@@ -37,18 +37,19 @@ The header also shows **Track power on** or **Track power off** when the track h
 
 If you changed a profile file by hand, click **Reload profiles** to read the profiles again.
 
-SlotPilot keeps what you chose in setup, also over a restart of the service: the profiles, what runs, the drivers and cars, the start order and the series.
+SlotPilot keeps what you chose in setup, also over a restart of the service: the profiles, what runs, the drivers and cars, the start order, the series and the name of the race.
 
 > **Note:** A lane without a driver is not waited for. Its car may still drive, but the race ends once every lane with a driver has finished. A qualifying likewise only qualifies the lanes with a driver. With no driver on any lane, every lane counts.
 
 ### Naming a run
 
-The **Name of the race** goes with the start and names the run once it begins, after the start lights. All results of the run share it, e.g. the heats and the overall result of a race in heats. Wherever a result shows, the name comes before the kind of run, e.g. "Club race December · Heat 3": in the results and their printouts, certificates and exports, the analysis, the event log, the replay, the slide show, race series, race evenings, records and the race control log. Without a name, a result is titled by the kind of run.
+The **Name of the race** names the next run once it begins, after the start lights. All results of the run share it, e.g. the heats and the overall result of a race in heats. Wherever a result shows, the name comes before the kind of run, e.g. "Club race December · Heat 3": in the results and their printouts, certificates and exports, the analysis, the event log, the replay, the slide show, race series, race evenings, records and the race control log. Without a name, a result is titled by the kind of run.
 
 - While the run is under way, the command bar shows its name beside the race clock.
 - **Next run** and **Next heat** do not change the name: the run goes on.
-- The field keeps its text, so after **Restart** the next **Start** names the run again. **Set up next** empties it for the next run.
-- The field is on the **Race** page only: a start from the buttons over a race view names nothing.
+- The name belongs to the setup and is kept by SlotPilot, also over a restart of the service: every browser of race control shows the same name, and a change shows on the others once you leave the field, press **Enter** or stop typing for a moment.
+- It stays after **Start**, so after **Restart** or **Discard** the next **Start** names the run again. **Set up next** empties it for the next run.
+- The field is on the **Race** page only, but a start from the buttons over a race view names the run with it too.
 - Name or rename a run later on its result (see [A result](results-and-analysis.md#a-result)).
 
 ### Practice

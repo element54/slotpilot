@@ -151,7 +151,7 @@ A race view's link now names its colour scheme with `mode=light` or `mode=dark` 
 
 ### Names of runs
 
-Race control can name a run when it starts it, or later on its result (see [Naming a run](../race-control/practice-qualifying-race.md#naming-a-run)). Runs saved before the update have no name and show as before. Backups hold the names.
+Race control can name a run in setup before it starts it, or later on its result (see [Naming a run](../race-control/practice-qualifying-race.md#naming-a-run)). The name belongs to the setup: every browser of race control shows it, and a start from the buttons over a race view uses it too. Runs saved before the update have no name and show as before. Backups hold the names.
 
 ### Browser settings
 
@@ -166,7 +166,7 @@ Programs that talk to SlotPilot's [API](../reference/api.md), such as a stream o
 - **Presets** have `in_menu`, whether the menu lists them; a program that changes a preset and leaves it out keeps it as it is. The status has `presets_revision`, which changes with every preset made, changed or deleted.
 - **Presets** name their design in `design` by the new name, such as `slotpilot-tv`; presets saved before the update still have the old one (`tv`) until they are saved again. Read both.
 - **Extensions**: themes, layouts, certificate designs and plugins are named `<package>/<part>`.
-- **Names of runs**: results, the run under way and replays have `name` (`null` without one). A CSV export of a named run begins with a title row of the name, and its file name carries the name too.
+- **Names of runs**: results, the run under way and replays have `name` (`null` without one). A CSV export of a named run begins with a title row of the name, and its file name carries the name too. The command `name_next_run` names the next run, which the snapshot shows as `next_run_name`; a start without a name of its own names its run with it.
 
 ## Going back to SlotPilot 0.1.0
 

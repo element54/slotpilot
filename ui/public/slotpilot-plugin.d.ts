@@ -1686,6 +1686,13 @@ export type Snapshot = {
   meeting: Meeting | null;
   mode: Mode;
   /**
+   * @description The name race control gave the next run in setup (`name_next_run`):
+   *     a start without a name of its own names the run it begins with it.
+   *     Kept for a restart, emptied by `back_to_setup`. Left out without
+   *     one.
+   */
+  next_run_name?: string;
+  /**
    * @description The penalties of the run under way or just over (in a race in
    *     heats, of every heat driven so far), in order.
    */

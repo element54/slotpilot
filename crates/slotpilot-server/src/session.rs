@@ -30,7 +30,7 @@ use slotpilot_store::{
     PassStatus, PenaltySource, PitExcess, QualifyingStyle, RaceProfile, RaceResult, RefuelPlace,
     ResultCorrection, ResultCorrectionKind, ResultDevice, ResultDriver, ResultEventKind,
     ResultKind, ResultLength, ResultPenalty, ResultPenaltyKind, ResultPenaltyStatus, ResultProfile,
-    RuleBreach, StartLight, TrackProfile,
+    RuleBreach, StartLight, TrackProfile, checked_run_name,
 };
 
 use crate::protocol::{
@@ -295,8 +295,9 @@ pub struct Session {
     journal_changes: Vec<JournalChange>,
     /// Runs begun by the command being applied, for the journal.
     new_runs: Vec<(String, String)>,
-    /// The name the start command being applied gives the run it begins,
-    /// now or when the start lights go out.
+    /// The name race control gave the next run: the run the next start
+    /// begins gets it, now or when the start lights go out. Kept for a
+    /// restart, emptied once race control goes back to setup.
     next_run_name: Option<String>,
     /// Journal entries made while no run is under way, e.g. for the
     /// countdown of the start lights: journaled once the next run begins.
@@ -413,6 +414,10 @@ pub struct SetupChoices {
     /// Missing in choices kept before there were series.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub series: Option<SeriesChoice>,
+    /// The name of the next run ([`Session::name_next_run`]); missing
+    /// without one and in choices kept before it was part of setup.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_run_name: Option<String>,
 }
 
 /// A command that waits for the start lights.
@@ -1317,9 +1322,11 @@ impl Session {
 
     /// Names the run the next start begins `name` (none: no name), e.g.
     /// "Club race December": asked for as a [`ResultChange::Name`] once the
-    /// run begins (when the start lights go out). Each start says it anew;
-    /// a start that begins no new run (the next heat) leaves it unused.
-    /// Answers the name it replaces, to put back if the start is refused.
+    /// run begins (when the start lights go out). It stays for the run a
+    /// restart begins again and is emptied by [`Command::BackToSetup`]; a
+    /// start that begins no new run (the next heat) leaves it unused. Part
+    /// of the setup choices; it changes nothing of a run under way. Answers
+    /// the name it replaces, to put back if a start naming it is refused.
     pub fn name_next_run(&mut self, name: Option<String>) -> Option<String> {
         std::mem::replace(&mut self.next_run_name, name)
     }
@@ -1659,7 +1666,7 @@ impl Session {
             .replay
             .as_mut()
             .and_then(|replay| replay.runs.pop_front());
-        let name = self.next_run_name.take().filter(|_| replayed.is_none());
+        let name = self.next_run_name.clone().filter(|_| replayed.is_none());
         let (id, started_at) = replayed.unwrap_or_else(|| (run_id(), self.utc()));
         self.new_runs.push((id.clone(), started_at.clone()));
         if let Some(name) = name {
@@ -3598,6 +3605,7 @@ impl Session {
             qualifying_result: self.qualifying_result.clone(),
             qualifying_best: self.qualifying_best.clone(),
             series: self.series_choice,
+            next_run_name: self.next_run_name.clone(),
         }
     }
 
@@ -3646,6 +3654,10 @@ impl Session {
         self.qualifying_result = choices.qualifying_result.clone();
         self.qualifying_best = choices.qualifying_best.clone();
         self.series_choice = choices.series;
+        // A name no start would take, e.g. edited by hand, is dropped.
+        self.next_run_name = checked_run_name(choices.next_run_name.as_deref())
+            .ok()
+            .flatten();
         self.set_entrants(entrants)
     }
 
@@ -4227,6 +4239,7 @@ impl Session {
             }
             self.heat = None;
             self.run = None;
+            self.next_run_name = None;
             return Ok(());
         }
         match (command, heat) {
@@ -5385,6 +5398,7 @@ impl Session {
             podium: self.podium(),
             heat_podium: self.heat_podium(heat),
             series_choice: self.series_choice,
+            next_run_name: self.next_run_name.clone(),
             evening: None,
         }
     }
@@ -7400,6 +7414,40 @@ mod tests {
         old.as_object_mut().unwrap().remove("series");
         let old: SetupChoices = serde_json::from_value(old).unwrap();
         assert_eq!(old.series, None);
+    }
+
+    #[test]
+    fn the_name_of_the_next_run_is_kept_with_the_setup_choices() {
+        let mut before = two_of_each();
+        before.session.name_next_run(Some("Club race".to_owned()));
+        let choices = before.session.setup_choices();
+        assert_eq!(choices.next_run_name.as_deref(), Some("Club race"));
+        let json = serde_json::to_string(&choices).unwrap();
+        let mut after = two_of_each();
+        after
+            .session
+            .restore_choices(&serde_json::from_str(&json).unwrap(), Vec::new())
+            .unwrap();
+        assert_eq!(
+            after.session.snapshot().next_run_name.as_deref(),
+            Some("Club race")
+        );
+        // Choices kept before the name was shared have none; without one,
+        // none is written.
+        let mut old: serde_json::Value = serde_json::from_str(&json).unwrap();
+        old.as_object_mut().unwrap().remove("next_run_name");
+        let old: SetupChoices = serde_json::from_value(old).unwrap();
+        assert_eq!(old.next_run_name, None);
+        assert!(
+            !serde_json::to_string(&old)
+                .unwrap()
+                .contains("next_run_name")
+        );
+        // A name no start would take is dropped.
+        let mut long = choices.clone();
+        long.next_run_name = Some("x".repeat(61));
+        after.session.restore_choices(&long, Vec::new()).unwrap();
+        assert_eq!(after.session.snapshot().next_run_name, None);
     }
 
     #[test]
@@ -11512,10 +11560,60 @@ mod tests {
         setup.session.name_next_run(Some("Club race".to_owned()));
         setup.command_at(0, Command::Start).unwrap();
         let run = setup.session.run_id().unwrap();
-        assert_eq!(names(&mut setup), [(run, "Club race".to_owned())]);
-        // Once only.
+        assert_eq!(names(&mut setup), [(run.clone(), "Club race".to_owned())]);
+        // Kept for a restart, which begins a new run of the same name.
         setup.command_at(1_000, Command::Restart).unwrap();
         setup.command_at(2_000, Command::Start).unwrap();
+        let again = setup.session.run_id().unwrap();
+        assert_ne!(again, run);
+        assert_eq!(names(&mut setup), [(again, "Club race".to_owned())]);
+    }
+
+    #[test]
+    fn the_name_of_the_next_run_is_shared_until_race_control_sets_up_the_next() {
+        let mut setup = Setup::new(RaceMode::Laps(1));
+        assert_eq!(setup.session.snapshot().next_run_name, None);
+        setup.session.name_next_run(Some("Club race".to_owned()));
+        assert_eq!(
+            setup.session.snapshot().next_run_name.as_deref(),
+            Some("Club race")
+        );
+        // Discarded, the run is started again under the same name.
+        setup.command_at(0, Command::Start).unwrap();
+        setup.command_at(500, Command::Discard).unwrap();
+        names(&mut setup);
+        setup.command_at(1_000, Command::Start).unwrap();
+        let run = setup.session.run_id().unwrap();
+        assert_eq!(names(&mut setup), [(run, "Club race".to_owned())]);
+        assert_eq!(
+            setup.session.snapshot().next_run_name.as_deref(),
+            Some("Club race"),
+            "shown while the run is under way"
+        );
+        setup.pass(0, 3_000);
+        setup.pass(1, 3_500);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Over);
+        assert_eq!(
+            setup.session.snapshot().next_run_name.as_deref(),
+            Some("Club race")
+        );
+        setup.command_at(5_000, Command::BackToSetup).unwrap();
+        assert_eq!(setup.session.snapshot().next_run_name, None);
+        setup.command_at(6_000, Command::Start).unwrap();
+        assert_eq!(names(&mut setup), []);
+    }
+
+    #[test]
+    fn the_next_heat_keeps_the_name_of_its_run() {
+        let mut setup = meeting(2, 5, rotation(), &[1, 2, 3]);
+        setup.session.name_next_run(Some("Club race".to_owned()));
+        setup.command_at(0, Command::Start).unwrap();
+        let run = setup.session.run_id().unwrap();
+        assert_eq!(names(&mut setup), [(run.clone(), "Club race".to_owned())]);
+        setup.command_at(6_000, Command::EndRun).unwrap();
+        setup.session.name_next_run(Some("Final".to_owned()));
+        setup.command_at(10_000, Command::Start).unwrap();
+        assert_eq!(setup.session.run_id().unwrap(), run);
         assert_eq!(names(&mut setup), []);
     }
 

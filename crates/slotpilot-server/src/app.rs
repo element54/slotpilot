@@ -2188,12 +2188,21 @@ impl App {
             ClientMessage::Start { name } => {
                 let name = checked_run_name(name.as_deref()).map_err(|_| ErrorCode::Invalid)?;
                 return change_run(CommandAction::Start, &|session| {
-                    let before = session.name_next_run(name.clone());
+                    // Its own name wins and stays the name of the next run;
+                    // without one, the name of the next run names it.
+                    let before = name.clone().map(|name| session.name_next_run(Some(name)));
                     let started = session.command(Command::Start);
-                    if started.is_err() {
+                    if let (Err(_), Some(before)) = (&started, before) {
                         session.name_next_run(before);
                     }
                     started
+                });
+            }
+            ClientMessage::NameNextRun { name } => {
+                let name = checked_run_name(name.as_deref()).map_err(|_| ErrorCode::Invalid)?;
+                return self.change(|session| {
+                    session.name_next_run(name);
+                    Ok(())
                 });
             }
             ClientMessage::Pause => (CommandAction::Pause, Command::Pause),
@@ -2415,6 +2424,7 @@ fn required_role(message: &ClientMessage) -> Option<Role> {
     match message {
         ClientMessage::Chaos | ClientMessage::ProbeAck { .. } => None,
         ClientMessage::Start { .. }
+        | ClientMessage::NameNextRun { .. }
         | ClientMessage::Pause
         | ClientMessage::Resume
         | ClientMessage::End
@@ -3500,12 +3510,84 @@ pub(crate) mod tests {
         // Discarded, the run takes its name along.
         app.handle(r#"{"type":"discard"}"#, STAFF).unwrap();
         assert_eq!(db().run_name(&run).unwrap(), None);
-        // A start without a name names nothing.
+        // A start without a name names nothing once the name of the next
+        // run is taken away.
+        app.handle(r#"{"type":"name_next_run","name":""}"#, STAFF)
+            .unwrap();
         app.handle(r#"{"type":"start","name":"  "}"#, STAFF)
             .unwrap();
         let next = app.run_id().unwrap();
         assert_ne!(next, run);
         assert_eq!(db().run_name(&next).unwrap(), None);
+    }
+
+    #[test]
+    fn the_name_of_the_next_run_is_shared_with_every_display() {
+        let (app, _events, _folder) = app();
+        let db = || app.roster().db();
+        app.handle(r#"{"type":"select_kind","kind":"practice"}"#, STAFF)
+            .unwrap();
+        let name = r#"{"type":"name_next_run","name":"  Club practice "}"#;
+        assert_eq!(app.handle(name, None), Err(ErrorCode::Unauthorized));
+        let long = format!(r#"{{"type":"name_next_run","name":"{}"}}"#, "x".repeat(61));
+        assert_eq!(app.handle(&long, STAFF), Err(ErrorCode::Invalid));
+        assert_eq!(snapshot(&app).get("next_run_name"), None);
+        let mut updates = app.subscribe();
+        app.handle(name, STAFF).unwrap();
+        let sent: Vec<Value> = std::iter::from_fn(|| updates.try_recv().ok())
+            .map(|text| serde_json::from_str::<Value>(&text).unwrap())
+            .filter(|message| message["type"] == "snapshot")
+            .collect();
+        assert_eq!(sent.last().unwrap()["next_run_name"], "Club practice");
+
+        // A start without a name of its own, as the buttons over a race
+        // view give it, names the run with it.
+        app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+        let run = app.run_id().unwrap();
+        assert_eq!(
+            db().run_name(&run).unwrap().as_deref(),
+            Some("Club practice")
+        );
+        assert_eq!(snapshot(&app)["next_run_name"], "Club practice");
+        app.handle(r#"{"type":"end"}"#, STAFF).unwrap();
+        app.handle(r#"{"type":"back_to_setup"}"#, STAFF).unwrap();
+        assert_eq!(snapshot(&app).get("next_run_name"), None);
+
+        // A start's own name wins and becomes the name of the next run.
+        app.handle(r#"{"type":"name_next_run","name":"Warm-up"}"#, STAFF)
+            .unwrap();
+        app.handle(r#"{"type":"start","name":"Final"}"#, STAFF)
+            .unwrap();
+        let run = app.run_id().unwrap();
+        assert_eq!(db().run_name(&run).unwrap().as_deref(), Some("Final"));
+        assert_eq!(snapshot(&app)["next_run_name"], "Final");
+        // One refused keeps the name as it was.
+        assert_eq!(
+            app.handle(r#"{"type":"start","name":"Other"}"#, STAFF),
+            Err(ErrorCode::NotAllowed)
+        );
+        assert_eq!(snapshot(&app)["next_run_name"], "Final");
+        // Taken away with nothing in it, also while a run is under way.
+        app.handle(r#"{"type":"name_next_run"}"#, STAFF).unwrap();
+        assert_eq!(snapshot(&app).get("next_run_name"), None);
+        assert_eq!(db().run_name(&run).unwrap().as_deref(), Some("Final"));
+    }
+
+    #[test]
+    fn the_name_of_the_next_run_survives_a_restart_of_the_service() {
+        let folder = tempfile::tempdir().unwrap();
+        let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
+        let (app, _events) = app_on(&folder, db.clone());
+        app.handle(r#"{"type":"name_next_run","name":"Club race"}"#, STAFF)
+            .unwrap();
+        drop(app);
+        let (app, _events) = app_on(&folder, db.clone());
+        assert_eq!(snapshot(&app)["next_run_name"], "Club race");
+        app.handle(r#"{"type":"name_next_run","name":""}"#, STAFF)
+            .unwrap();
+        drop(app);
+        let (app, _events) = app_on(&folder, db);
+        assert_eq!(snapshot(&app).get("next_run_name"), None);
     }
 
     #[test]
@@ -5257,6 +5339,7 @@ pub(crate) mod tests {
     fn one_of_each_command() -> Vec<Value> {
         vec![
             json!({"type": "start"}),
+            json!({"type": "name_next_run", "name": "Club race"}),
             json!({"type": "pause"}),
             json!({"type": "resume"}),
             json!({"type": "chaos"}),
