@@ -230,6 +230,8 @@ Several race profiles exist side by side (e.g. short and long lap race); a race 
 
 Profiles are stored as JSON files, one per profile, versioned and with a JSON Schema, so they can be shared; everything else is in SQLite. In `slotpilot-core` they map to `TrackSettings` and `RaceRules`.
 
+Writes to SQLite that must happen all together or not at all go through `Database::atomically`: a savepoint, a transaction of its own or a part of one begun already, so such writes nest (the journal, deleting a driver, deciding a sign-up, teams, lane assignments, presets, the import of drivers and cars, the series import). Only the migrations and the writes of users and logins, which take the database `&mut` and so never run inside one, begin transactions of their own.
+
 ### Race control
 
 Race control can start, pause, resume, abort and restart a race; chaos is a pause that stops all lanes. The race profile sets:

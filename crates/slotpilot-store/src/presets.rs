@@ -84,25 +84,27 @@ impl Database {
             slug if slug.is_empty() => FALLBACK_SLUG.to_owned(),
             slug => slug,
         };
-        let tx = self.conn().unchecked_transaction()?;
-        let taken = |slug: &str| -> rusqlite::Result<bool> {
-            tx.query_row("SELECT 1 FROM view_presets WHERE slug = ?1", [slug], |_| {
-                Ok(())
-            })
-            .optional()
-            .map(|found| found.is_some())
-        };
-        let mut slug = base.clone();
-        let mut number = 2;
-        while taken(&slug)? {
-            slug = format!("{base}-{number}");
-            number += 1;
-        }
-        tx.execute(
-            "INSERT INTO view_presets (slug, name, settings) VALUES (?1, ?2, ?3)",
-            params![slug, name, settings],
-        )?;
-        tx.commit()?;
+        let slug = self.atomically(|db| -> Result<String, DbError> {
+            let taken = |slug: &str| -> rusqlite::Result<bool> {
+                db.conn()
+                    .query_row("SELECT 1 FROM view_presets WHERE slug = ?1", [slug], |_| {
+                        Ok(())
+                    })
+                    .optional()
+                    .map(|found| found.is_some())
+            };
+            let mut slug = base.clone();
+            let mut number = 2;
+            while taken(&slug)? {
+                slug = format!("{base}-{number}");
+                number += 1;
+            }
+            db.conn().execute(
+                "INSERT INTO view_presets (slug, name, settings) VALUES (?1, ?2, ?3)",
+                params![slug, name, settings],
+            )?;
+            Ok(slug)
+        })?;
         Ok(Preset {
             slug,
             name,

@@ -128,26 +128,27 @@ impl Database {
         {
             return Err(Invalid::UnknownTeam(id).into());
         }
-        let tx = self.conn().unchecked_transaction()?;
-        tx.execute(
-            "INSERT INTO lane_assignments (lane, driver_id, car_id, team_id) VALUES (?1, ?2, ?3, ?4)
-             ON CONFLICT (lane) DO UPDATE SET driver_id = ?2, car_id = ?3, team_id = ?4",
-            params![
-                lane as i64,
-                assignment.driver.map(|id| id.0),
-                assignment.car.map(|id| id.0),
-                assignment.team.map(|id| id.0)
-            ],
-        )?;
-        tx.execute("DELETE FROM lane_drivers WHERE lane = ?1", [lane as i64])?;
-        for (position, driver) in assignment.co_drivers.iter().enumerate() {
-            tx.execute(
-                "INSERT INTO lane_drivers (lane, position, driver_id) VALUES (?1, ?2, ?3)",
-                params![lane as i64, position as i64, driver.0],
+        self.atomically(|db| -> Result<(), RecordError> {
+            let conn = db.conn();
+            conn.execute(
+                "INSERT INTO lane_assignments (lane, driver_id, car_id, team_id) VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT (lane) DO UPDATE SET driver_id = ?2, car_id = ?3, team_id = ?4",
+                params![
+                    lane as i64,
+                    assignment.driver.map(|id| id.0),
+                    assignment.car.map(|id| id.0),
+                    assignment.team.map(|id| id.0)
+                ],
             )?;
-        }
-        tx.commit()?;
-        Ok(())
+            conn.execute("DELETE FROM lane_drivers WHERE lane = ?1", [lane as i64])?;
+            for (position, driver) in assignment.co_drivers.iter().enumerate() {
+                conn.execute(
+                    "INSERT INTO lane_drivers (lane, position, driver_id) VALUES (?1, ?2, ?3)",
+                    params![lane as i64, position as i64, driver.0],
+                )?;
+            }
+            Ok(())
+        })
     }
 }
 

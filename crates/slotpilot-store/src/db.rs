@@ -566,7 +566,7 @@ pub(crate) fn write_version_3(path: &Path, fill: &str) {
 mod tests {
     use super::*;
     use crate::drivers::DriverId;
-    use crate::{DriverInput, LaneAssignment, TeamId};
+    use crate::{DriverInput, LaneAssignment, RecordError, TeamId};
 
     #[test]
     fn what_fails_atomically_leaves_nothing_behind() {
@@ -615,6 +615,55 @@ mod tests {
         assert_eq!(names(&db), ["Bert", "Dora"]);
         db.create_driver(&DriverInput::named("Fritz", "FRI"))
             .unwrap();
+        assert!(db.conn().is_autocommit());
+    }
+
+    #[test]
+    fn writes_of_their_own_all_or_nothing_nest_in_a_part() {
+        use crate::journal::JournalWrite;
+        let folder = tempfile::tempdir().unwrap();
+        let photos = crate::Photos::new(folder.path());
+        let db = Database::open_in_memory().unwrap();
+        let anna = db
+            .create_driver(&DriverInput::named("Anna", "ANN"))
+            .unwrap();
+        let refused: Result<(), RecordError> = db.atomically(|db| {
+            db.write_journal(&[JournalWrite::Append("{}")])?;
+            let team = db.create_team(&crate::TeamInput {
+                name: "Red".to_owned(),
+                short_name: "RED".to_owned(),
+                spoken_name: None,
+                members: vec![anna.id],
+            })?;
+            db.update_team(
+                team.id,
+                &crate::TeamInput {
+                    name: "Blue".to_owned(),
+                    short_name: "BLU".to_owned(),
+                    spoken_name: None,
+                    members: vec![],
+                },
+            )?;
+            db.set_lane_assignment(
+                0,
+                &LaneAssignment {
+                    driver: Some(anna.id),
+                    ..LaneAssignment::default()
+                },
+            )?;
+            db.create_preset(&crate::PresetInput {
+                name: "Big".to_owned(),
+                settings: Default::default(),
+            })?;
+            db.delete_driver(anna.id, &photos)?;
+            Err(RecordError::NotFound)
+        });
+        assert!(matches!(refused, Err(RecordError::NotFound)));
+        assert!(db.journal().unwrap().is_empty());
+        assert!(db.teams().unwrap().is_empty());
+        assert_eq!(db.lane_assignments().unwrap()[0], LaneAssignment::default());
+        assert!(db.presets().unwrap().is_empty());
+        assert_eq!(db.drivers().unwrap().len(), 1);
         assert!(db.conn().is_autocommit());
     }
 

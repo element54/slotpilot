@@ -565,44 +565,45 @@ impl Database {
         let mut counts = ImportCounts::default();
         let mut new_photos: Vec<(DriverId, Option<Vec<u8>>)> = Vec::new();
         let mut new_melodies: Vec<(DriverId, Option<Vec<u8>>)> = Vec::new();
-        let tx = self.conn().unchecked_transaction()?;
-        for driver in &file.drivers {
-            let input = driver.input();
-            let name = input.name().full();
-            let photo = match &driver.photo {
-                Some(photo) => Some(photo.bytes().map_err(ImportError::Photo)?),
-                None => None,
-            };
-            let melody = match &driver.melody {
-                Some(melody) => Some(melody.bytes().map_err(ImportError::Photo)?),
-                None => None,
-            };
-            let existing = self
-                .drivers()?
-                .into_iter()
-                .filter(|known| same_name(&known.name.full(), &name))
-                .min_by_key(|known| known.id);
-            let id = match existing {
-                Some(known) if replace.contains(&name) => {
-                    self.update_driver(known.id, &input)?;
-                    counts.replaced += 1;
-                    known.id
+        self.atomically(|db| -> Result<(), ImportError> {
+            for driver in &file.drivers {
+                let input = driver.input();
+                let name = input.name().full();
+                let photo = match &driver.photo {
+                    Some(photo) => Some(photo.bytes().map_err(ImportError::Photo)?),
+                    None => None,
+                };
+                let melody = match &driver.melody {
+                    Some(melody) => Some(melody.bytes().map_err(ImportError::Photo)?),
+                    None => None,
+                };
+                let existing = db
+                    .drivers()?
+                    .into_iter()
+                    .filter(|known| same_name(&known.name.full(), &name))
+                    .min_by_key(|known| known.id);
+                let id = match existing {
+                    Some(known) if replace.contains(&name) => {
+                        db.update_driver(known.id, &input)?;
+                        counts.replaced += 1;
+                        known.id
+                    }
+                    Some(_) => {
+                        counts.skipped += 1;
+                        continue;
+                    }
+                    None => {
+                        counts.created += 1;
+                        db.create_driver(&input)?.id
+                    }
+                };
+                new_photos.push((id, photo));
+                if file.version >= MELODIES_SINCE {
+                    new_melodies.push((id, melody));
                 }
-                Some(_) => {
-                    counts.skipped += 1;
-                    continue;
-                }
-                None => {
-                    counts.created += 1;
-                    self.create_driver(&input)?.id
-                }
-            };
-            new_photos.push((id, photo));
-            if file.version >= MELODIES_SINCE {
-                new_melodies.push((id, melody));
             }
-        }
-        tx.commit()?;
+            Ok(())
+        })?;
         write_photos(photos, new_photos, "driver");
         write_melodies(melodies, new_melodies);
         Ok(counts)
@@ -621,37 +622,38 @@ impl Database {
     ) -> Result<ImportCounts, ImportError> {
         let mut counts = ImportCounts::default();
         let mut new_photos = Vec::new();
-        let tx = self.conn().unchecked_transaction()?;
-        for car in &file.cars {
-            let input = car.input();
-            let photo = match &car.photo {
-                Some(photo) => Some(photo.bytes().map_err(ImportError::Photo)?),
-                None => None,
-            };
-            let existing = self
-                .cars()?
-                .into_iter()
-                .filter(|known| same_name(&known.name, &car.name))
-                .map(|known| known.id)
-                .min();
-            let id = match existing {
-                Some(id) if replace.contains(&car.name) => {
-                    self.update_car(id, &input)?;
-                    counts.replaced += 1;
-                    id
-                }
-                Some(_) => {
-                    counts.skipped += 1;
-                    continue;
-                }
-                None => {
-                    counts.created += 1;
-                    self.create_car(&input)?.id
-                }
-            };
-            new_photos.push((id, photo));
-        }
-        tx.commit()?;
+        self.atomically(|db| -> Result<(), ImportError> {
+            for car in &file.cars {
+                let input = car.input();
+                let photo = match &car.photo {
+                    Some(photo) => Some(photo.bytes().map_err(ImportError::Photo)?),
+                    None => None,
+                };
+                let existing = db
+                    .cars()?
+                    .into_iter()
+                    .filter(|known| same_name(&known.name, &car.name))
+                    .map(|known| known.id)
+                    .min();
+                let id = match existing {
+                    Some(id) if replace.contains(&car.name) => {
+                        db.update_car(id, &input)?;
+                        counts.replaced += 1;
+                        id
+                    }
+                    Some(_) => {
+                        counts.skipped += 1;
+                        continue;
+                    }
+                    None => {
+                        counts.created += 1;
+                        db.create_car(&input)?.id
+                    }
+                };
+                new_photos.push((id, photo));
+            }
+            Ok(())
+        })?;
         write_photos(photos, new_photos, "car");
         Ok(counts)
     }

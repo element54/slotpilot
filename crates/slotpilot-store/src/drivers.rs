@@ -239,13 +239,16 @@ impl Database {
     /// Deletes the driver and their photo, and takes them off any lane.
     /// If the photo cannot be deleted, the driver is kept.
     pub fn delete_driver(&self, id: DriverId, photos: &Photos) -> Result<(), RecordError> {
-        let tx = self.conn().unchecked_transaction()?;
-        if tx.execute("DELETE FROM drivers WHERE id = ?1", [id.0])? == 0 {
-            return Err(RecordError::NotFound);
-        }
-        photos.remove(id).map_err(RecordError::Io)?;
-        tx.commit()?;
-        Ok(())
+        self.atomically(|db| {
+            if db
+                .conn()
+                .execute("DELETE FROM drivers WHERE id = ?1", [id.0])?
+                == 0
+            {
+                return Err(RecordError::NotFound);
+            }
+            photos.remove(id).map_err(RecordError::Io)
+        })
     }
 }
 

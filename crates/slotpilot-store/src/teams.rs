@@ -86,14 +86,15 @@ impl Database {
 
     pub fn create_team(&self, input: &TeamInput) -> Result<Team, RecordError> {
         let input = input.checked(self)?;
-        let tx = self.conn().unchecked_transaction()?;
-        tx.execute(
-            "INSERT INTO teams (name, short_name, spoken_name) VALUES (?1, ?2, ?3)",
-            params![input.name, input.short_name, input.spoken_name],
-        )?;
-        let id = TeamId(tx.last_insert_rowid());
-        self.write_members(id, &input.members)?;
-        tx.commit()?;
+        let id = self.atomically(|db| -> Result<TeamId, DbError> {
+            db.conn().execute(
+                "INSERT INTO teams (name, short_name, spoken_name) VALUES (?1, ?2, ?3)",
+                params![input.name, input.short_name, input.spoken_name],
+            )?;
+            let id = TeamId(db.conn().last_insert_rowid());
+            db.write_members(id, &input.members)?;
+            Ok(id)
+        })?;
         Ok(input.with_id(id))
     }
 
@@ -154,16 +155,16 @@ impl Database {
 
     pub fn update_team(&self, id: TeamId, input: &TeamInput) -> Result<Team, RecordError> {
         let input = input.checked(self)?;
-        let tx = self.conn().unchecked_transaction()?;
-        let changed = tx.execute(
-            "UPDATE teams SET name = ?2, short_name = ?3, spoken_name = ?4 WHERE id = ?1",
-            params![id.0, input.name, input.short_name, input.spoken_name],
-        )?;
-        if changed == 0 {
-            return Err(RecordError::NotFound);
-        }
-        self.write_members(id, &input.members)?;
-        tx.commit()?;
+        self.atomically(|db| {
+            let changed = db.conn().execute(
+                "UPDATE teams SET name = ?2, short_name = ?3, spoken_name = ?4 WHERE id = ?1",
+                params![id.0, input.name, input.short_name, input.spoken_name],
+            )?;
+            if changed == 0 {
+                return Err(RecordError::NotFound);
+            }
+            Ok(db.write_members(id, &input.members)?)
+        })?;
         Ok(input.with_id(id))
     }
 

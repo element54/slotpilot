@@ -655,64 +655,65 @@ impl Database {
         // come with the guest's photo.
         let mut driver_photo = None;
         let mut new_car_photo = None;
-        let tx = self.conn().unchecked_transaction()?;
-        let driver = match decision {
-            Decision::Reject => None,
-            Decision::Accept => {
-                let driver = self.create_driver(&DriverInput {
-                    first_name: signup.name.first.clone(),
-                    last_name: signup.name.last.clone(),
-                    short_name: short_name_for(&signup.name),
-                    spoken_name: signup.spoken_name.clone(),
-                })?;
-                driver_photo = Some((driver.id, guest_photo));
-                Some(driver.id)
-            }
-            Decision::Merge(driver_id) => {
-                let driver = self.driver(driver_id)?.ok_or(SignupError::UnknownDriver)?;
-                if driver.spoken_name.is_none() && signup.spoken_name.is_some() {
-                    self.conn().execute(
-                        "UPDATE drivers SET spoken_name = ?2 WHERE id = ?1",
-                        params![driver_id.0, signup.spoken_name],
-                    )?;
-                }
-                if guest_photo.is_some()
-                    && photos.find(driver_id).map_err(SignupError::Io)?.is_none()
-                {
-                    driver_photo = Some((driver_id, guest_photo));
-                }
-                Some(driver_id)
-            }
-        };
-        if let Some(driver) = driver {
-            let car = match &signup.car {
-                SignupCar::None => None,
-                SignupCar::Saved { id } => Some(CarId(*id)),
-                SignupCar::New { maker, model } => {
-                    let car = self.create_car(&CarInput {
-                        name: car_name(maker.as_deref(), model.as_deref()),
-                        maker: maker.clone(),
-                        model: model.clone(),
-                        ..CarInput::default()
+        let driver = self.atomically(|db| -> Result<Option<DriverId>, SignupError> {
+            let driver = match decision {
+                Decision::Reject => None,
+                Decision::Accept => {
+                    let driver = db.create_driver(&DriverInput {
+                        first_name: signup.name.first.clone(),
+                        last_name: signup.name.last.clone(),
+                        short_name: short_name_for(&signup.name),
+                        spoken_name: signup.spoken_name.clone(),
                     })?;
-                    new_car_photo = Some((car.id, car_photo));
-                    Some(car.id)
+                    driver_photo = Some((driver.id, guest_photo));
+                    Some(driver.id)
+                }
+                Decision::Merge(driver_id) => {
+                    let driver = db.driver(driver_id)?.ok_or(SignupError::UnknownDriver)?;
+                    if driver.spoken_name.is_none() && signup.spoken_name.is_some() {
+                        db.conn().execute(
+                            "UPDATE drivers SET spoken_name = ?2 WHERE id = ?1",
+                            params![driver_id.0, signup.spoken_name],
+                        )?;
+                    }
+                    if guest_photo.is_some()
+                        && photos.find(driver_id).map_err(SignupError::Io)?.is_none()
+                    {
+                        driver_photo = Some((driver_id, guest_photo));
+                    }
+                    Some(driver_id)
                 }
             };
-            if let Some(car) = car {
-                self.set_preferred_car(driver, Some(car))?;
+            if let Some(driver) = driver {
+                let car = match &signup.car {
+                    SignupCar::None => None,
+                    SignupCar::Saved { id } => Some(CarId(*id)),
+                    SignupCar::New { maker, model } => {
+                        let car = db.create_car(&CarInput {
+                            name: car_name(maker.as_deref(), model.as_deref()),
+                            maker: maker.clone(),
+                            model: model.clone(),
+                            ..CarInput::default()
+                        })?;
+                        new_car_photo = Some((car.id, car_photo));
+                        Some(car.id)
+                    }
+                };
+                if let Some(car) = car {
+                    db.set_preferred_car(driver, Some(car))?;
+                }
             }
-        }
-        let state = if driver.is_some() {
-            SignupState::Accepted
-        } else {
-            SignupState::Rejected
-        };
-        tx.execute(
-            "UPDATE signups SET state = ?2, driver_id = ?3, decided_at = ?4 WHERE id = ?1",
-            params![id.0, state.as_str(), driver.map(|d| d.0), now],
-        )?;
-        tx.commit()?;
+            let state = if driver.is_some() {
+                SignupState::Accepted
+            } else {
+                SignupState::Rejected
+            };
+            db.conn().execute(
+                "UPDATE signups SET state = ?2, driver_id = ?3, decided_at = ?4 WHERE id = ?1",
+                params![id.0, state.as_str(), driver.map(|d| d.0), now],
+            )?;
+            Ok(driver)
+        })?;
         // Decided: a photo that cannot be written leaves the driver or car
         // without one, which race control can add again. A new one gets
         // no photo left behind by anything before either.

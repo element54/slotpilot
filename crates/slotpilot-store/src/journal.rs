@@ -26,16 +26,16 @@ impl Database {
         if changes.is_empty() {
             return Ok(());
         }
-        let tx = self.conn().unchecked_transaction()?;
-        for change in changes {
-            match *change {
-                JournalWrite::Append(entry) => self.append_journal(entry)?,
-                JournalWrite::Clear => self.clear_journal()?,
-                JournalWrite::Clock(at_ms) => self.set_journal_clock(at_ms)?,
+        self.atomically(|db| {
+            for change in changes {
+                match *change {
+                    JournalWrite::Append(entry) => db.append_journal(entry)?,
+                    JournalWrite::Clear => db.clear_journal()?,
+                    JournalWrite::Clock(at_ms) => db.set_journal_clock(at_ms)?,
+                }
             }
-        }
-        tx.commit()?;
-        Ok(())
+            Ok(())
+        })
     }
 
     /// Appends `entry` to the journal.
