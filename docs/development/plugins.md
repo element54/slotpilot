@@ -9,7 +9,9 @@ The store reads, checks and lists plugins. The service:
 - serves the package's files by the checksum of its code;
 - gives the plugins that run to the displays and keeps a log of each.
 
-A new package's plugins are on but not approved ([extensions.md](extensions.md#on-and-off)): approving them, once for the whole package, is the administrator's confirmation that the code of its plugins may run in the browsers of the displays, with the login of whoever looks at them, which the UI says before. A new version uploaded over it keeps the approval only if it brings no new plugin and none asks for more rights ([extensions.md](extensions.md#approval-on-replace)). A plugin runs while it is on and its package's plugins are approved; the browser then loads its views and blocks ([views.md](views.md#views-and-blocks-of-plugins)).
+A new package's plugins are on but not approved ([extensions.md](extensions.md#on-and-off)): approving them, once for the whole package, is the administrator's confirmation that the code of its plugins may run in the browsers of the displays and pages that show them, the previews of the extensions page included, with the login of whoever looks at them, which the UI says before.
+
+A plugin's rights (`role`) bind only code in the service, which this version does not run. Its code in the browser is not held to them: it runs in the page's window with the viewer's login, can do whatever that login may, and can carry data to other sites by navigating ([views.md](views.md#one-window-no-isolation)). This is a known limitation of this version; a real boundary would need the plugins' code in sandboxed frames of an origin of their own. A new version uploaded over it keeps the approval only if it brings no new plugin and none asks for more rights ([extensions.md](extensions.md#approval-on-replace)). A plugin runs while it is on and its package's plugins are approved; the browser then loads its views and blocks ([views.md](views.md#views-and-blocks-of-plugins)).
 
 Where it lives:
 

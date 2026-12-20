@@ -673,7 +673,7 @@ const de = {
   'plugins.approve_trust':
     'Ihr Code läuft im Browser jeder Anzeige und Seite, die eine ihrer Ansichten oder Bausteine zeigt, mit der Anmeldung dessen, der dort angemeldet ist: Er kann alles, was diese Person in SlotPilot darf. Gib nur Plugins frei, denen du vertraust.',
   'plugins.approve': 'Freigeben',
-  'plugins.rights': 'Rechte',
+  'plugins.rights': 'Rechte im Dienst',
   'plugins.role.read': 'liest, was jeder ohne Login sieht',
   'plugins.role.race_control': 'Rennleitung',
   'plugins.role.admin': 'Verwaltung',

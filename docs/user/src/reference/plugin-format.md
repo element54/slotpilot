@@ -92,7 +92,7 @@ The machine-readable description is the JSON schema [`slotpilot.extension.v1.sch
 
 | Key | What it holds |
 |---|---|
-| `role` | the rights it needs: `read`, what anyone sees without a login. `race_control` and `admin` are for a later version. Optional; `read` if left out |
+| `role` | the rights it needs in the service: `read`, what anyone sees without a login. `race_control` and `admin` are for a later version. They do not limit the plugin's code in the browser, which runs with the login of whoever looks at it (see [Trust](../operations/plugins.md#trust)). Optional; `read` if left out |
 | `features` | the additions to the interface it needs, by name (a lowercase letter and up to 39 of `a-z 0-9 _`), at most 32. A plugin that needs one this SlotPilot does not have is not loaded (`feature_missing`). This version has none yet: version 1 is the first. Optional |
 | `settings` | its own settings, which an administrator fills in: fields of the kinds `text`, `number`, `choice` and `switch` (see [Settings](#settings)). Optional |
 | `views` | up to 20 race views (below). Optional |

@@ -708,14 +708,15 @@ There is one version for everything: the extension interface's `api`, `EXTENSION
 
 ## One window, no isolation
 
-The views and blocks of plugins run as ES modules in the page's own window, mounted the same way as the built-in ones. In the browser nothing isolates them:
+The views and blocks of plugins run as ES modules in the page's own window, mounted the same way as the built-in ones. In the browser nothing isolates them. This is a known limitation, said plainly in the handbook's page on plugins: install plugins only from a trusted source.
 
-- A view can do all that the person logged in may: it can call the API with their cookie (as an administrator: settings, users, backups), send commands over the WebSocket, and read and change the page.
-- The permissions of packages only bind code in the service. For code in the browser, the administrator's installing it is the decision to trust it.
+- A view can do all that the person logged in may: it can call the API with their cookie (as an administrator: settings, users, backups, API tokens), send commands over the WebSocket, and read and change the page.
+- That holds in the previews too: the previews of race views, themes and layouts (`PreviewFrame.svelte`) are frames of the same origin without `sandbox`, so a plugin's view or block shown there runs with the login of the administrator who edits a layout or theme.
+- The permissions of packages only bind code in the service. A plugin's `role` (in this version only `read`) is no boundary for its code in the browser, and neither is the rule that an approval stays when no plugin asks for more rights. For code in the browser, the administrator's approving it is the decision to trust it; the approval dialog says so (`plugins.approve_trust`), and its line of rights is labelled as the rights in the service.
 - That a view only shows is therefore a rule of the interface, not a security boundary: a plugin's module gets only the published interface (`publishedView`), but nothing keeps it from the page. The interface has no commands, and guard tests (`viewApi.test.ts`) hold `viewApi.ts` to that and to `import type` from the texts, forms, protocol, ghost and speed, with the version as its one value import; `blockApi.test.ts` holds the interface of blocks the same way.
 - The service serves the JavaScript of a plugin that is on, by the checksum of its files ([plugins.md](plugins.md#serving-a-plugins-files)); the page loads it when it first shows one of its views or blocks ([Views and blocks of plugins](#views-and-blocks-of-plugins)).
 - The pages carry a content security policy ([architecture.md](architecture.md#the-content-security-policy-of-the-pages)):
   - scripts, styles, fonts, images, sounds, frames and connections only from the service itself (`'self'`, and `data:`/`blob:` addresses the page makes);
   - a module of a view or block of a package must therefore come from the service (its package's files) and load what it needs from there: it cannot import code, fetch data or show images from other sites;
-  - it shields nothing within the service; it only keeps other network destinations out;
+  - it shields nothing within the service, and it keeps other sites only out of what the page loads and connects to: a module can still navigate the page, open a window or send a form to another site and carry data in the address;
   - inline scripts and `eval` are refused; inline styles are allowed.

@@ -5,7 +5,9 @@
 // service's own), at most `PLUGIN_LOAD_DEADLINE_MS`, once per address.
 // A plugin's module gets only the published interface (`publishedView`,
 // `publishedBlock`), never what the views and blocks built in get besides
-// (texts, commands, the login). What goes wrong (a module that does not
+// (texts, commands). That is no boundary: the module runs in the page's
+// own window, with the login of whoever looks at it (docs/development/
+// views.md, "One window, no isolation"). What goes wrong (a module that does not
 // load, has no `mount`, or throws when it mounts or unmounts) goes into
 // the plugin's log on the service, with its file and line, when an
 // administrator is logged in on the page, once per page; the frame shows

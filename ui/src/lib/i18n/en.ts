@@ -654,7 +654,7 @@ const en: Record<keyof typeof de, Message> = {
   'plugins.approve_trust':
     'Their code runs in the browser of every display and page that shows one of their views or blocks, with the login of whoever is signed in there: it can do anything that person may do in SlotPilot. Only approve plugins you trust.',
   'plugins.approve': 'Approve',
-  'plugins.rights': 'Rights',
+  'plugins.rights': 'Rights in the service',
   'plugins.role.read': 'reads what anyone sees without a login',
   'plugins.role.race_control': 'race control',
   'plugins.role.admin': 'administration',

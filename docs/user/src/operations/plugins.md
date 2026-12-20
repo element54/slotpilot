@@ -26,9 +26,11 @@ Until then, such a connection is a program of its own, which talks to SlotPilot 
 
 ## Trust
 
-A plugin's views and blocks are code, written in JavaScript, that runs in the browser of every display and page that shows them. That code runs with the login of whoever is signed in on that browser: on a page where an administrator is signed in, it can do anything an administrator may do in SlotPilot, such as delete results or change users.
+A plugin's views and blocks are code, written in JavaScript, that runs in the browser of every display and page that shows them. That code runs with the login of whoever is signed in on that browser: on a page where an administrator is signed in, it can do anything an administrator may do in SlotPilot, such as delete results, change users or create API tokens. This includes the previews on the **Extensions** page, where you are signed in as an administrator while you edit a layout or a theme.
 
-So install only plugins from people you trust, and only as many as you need. SlotPilot asks before the plugins of a package may run for the first time and says this again (see [Approving a package's plugins](#approving-a-packages-plugins)).
+> **Known limitation:** SlotPilot does not shut a plugin's code in the browser off from the page. The rights a plugin asks for (in this version only reading what anyone sees without a login) apply only to code in the service, not to its code in the browser, and that code can also send what it reads to another site.
+
+So install only plugins from a source you trust, and only as many as you need. SlotPilot asks before the plugins of a package may run for the first time and says this again (see [Approving a package's plugins](#approving-a-packages-plugins)).
 
 ## Installing a plugin
 
@@ -48,7 +50,7 @@ A package may hold several plugins. None of them runs until you approve them, on
 - when you click **Approve plugins …** in the package's details on the **Installed** tab (click its row);
 - when you switch on one of its plugins on the **Plugins** tab.
 
-The question shows the package's name and version and, for each of its plugins, the race views and the blocks for layouts it brings and the rights it asks for (in this version only reading what anyone sees without a login), with the warning that their code runs with the login of whoever looks at it (see [Trust](#trust)).
+The question shows the package's name and version and, for each of its plugins, the race views and the blocks for layouts it brings and the rights it asks for in the service (in this version only reading what anyone sees without a login; they do not limit its code in the browser), with the warning that their code runs with the login of whoever looks at it (see [Trust](#trust)).
 
 ![The question before the plugins of a package are approved: the package's name and version, its plugin Board view with the race view Lap board, the block Latest event and its rights, the warning about their code, and the buttons Cancel and Approve.](../images/operations/plugin-switch-on.png)
 
