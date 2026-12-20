@@ -101,16 +101,33 @@ impl App {
             let safety = write_safety_backup(&data_dir, &db, now)?;
             // Close the database file before it is swapped.
             *db = Database::open_in_memory().map_err(BackupError::Database)?;
-            let applied = staged.apply(&data_dir);
             let path = data_dir.join(db::FILE_NAME);
-            match Database::open(&path) {
+            // A restored database that does not open is taken out again,
+            // and what was there before put back.
+            let applied = staged.apply_then(&data_dir, || {
+                Database::open(&path).map_err(|error| {
+                    tracing::error!("cannot open the restored {}: {error}", path.display());
+                    BackupError::Database(error)
+                })
+            });
+            match applied {
                 Ok(opened) => *db = opened,
                 Err(error) => {
-                    tracing::error!("cannot open {}: {error}", path.display());
-                    return Err(BackupError::Database(error).into());
+                    match Database::open(&path) {
+                        Ok(previous) => *db = previous,
+                        // Never on with an empty database in memory, which
+                        // would offer anyone to become the first
+                        // administrator and keep no results.
+                        Err(again) => crate::fail(format!(
+                            "cannot open {} again after a failed restore: {again}; \
+                             the data before the restore is in {}",
+                            path.display(),
+                            data_dir.join(&safety).display()
+                        )),
+                    }
+                    return Err(error.into());
                 }
             }
-            applied?;
             drop(db);
             // Spoken texts may come from voices that are gone now.
             let cache = data_dir.join(crate::speech::CACHE_FOLDER);

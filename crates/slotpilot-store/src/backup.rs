@@ -506,14 +506,26 @@ impl StagedRestore {
     /// Everything is moved in by renaming; if one step fails, the steps
     /// before it are undone. The database must not be open.
     pub fn apply(self, data_dir: &Path) -> Result<(), BackupError> {
-        self.apply_with(data_dir, |from, to| fs::rename(from, to))
+        self.apply_then(data_dir, || Ok(()))
     }
 
-    fn apply_with(
+    /// Like [`apply`](Self::apply), and then `open` (the database, say)
+    /// while what was replaced is still kept: if it fails, every step is
+    /// undone as if one had failed, so the data from before is back.
+    pub fn apply_then<T>(
+        self,
+        data_dir: &Path,
+        open: impl FnOnce() -> Result<T, BackupError>,
+    ) -> Result<T, BackupError> {
+        self.apply_with(data_dir, |from, to| fs::rename(from, to), open)
+    }
+
+    fn apply_with<T>(
         self,
         data_dir: &Path,
         mut rename: impl FnMut(&Path, &Path) -> io::Result<()>,
-    ) -> Result<(), BackupError> {
+        open: impl FnOnce() -> Result<T, BackupError>,
+    ) -> Result<T, BackupError> {
         // Removed by hand from here on: after a crash they are what the
         // next start needs.
         let staged = self.dir.keep();
@@ -571,25 +583,29 @@ impl StagedRestore {
             }
             Ok::<_, io::Error>(())
         });
-        if let Err(error) = result {
-            let mut undone_all = true;
-            for step in done.iter().rev() {
-                let undone = match step {
-                    Step::MovedIn(name) => fs::rename(data_dir.join(name), staged.join(name)),
-                    Step::MovedOut(name) => fs::rename(old.join(name), data_dir.join(name)),
-                };
-                if let Err(undo) = undone {
-                    undone_all = false;
-                    tracing::error!("cannot undo a step of the restore ({step:?}): {undo}");
+        let result = result.map_err(BackupError::from).and_then(|()| open());
+        let opened = match result {
+            Ok(opened) => opened,
+            Err(error) => {
+                let mut undone_all = true;
+                for step in done.iter().rev() {
+                    let undone = match step {
+                        Step::MovedIn(name) => fs::rename(data_dir.join(name), staged.join(name)),
+                        Step::MovedOut(name) => fs::rename(old.join(name), data_dir.join(name)),
+                    };
+                    if let Err(undo) = undone {
+                        undone_all = false;
+                        tracing::error!("cannot undo a step of the restore ({step:?}): {undo}");
+                    }
                 }
+                // Else the marker stays, and the next start completes it.
+                if undone_all && fs::remove_file(&marker).is_ok() {
+                    remove_folder(&old);
+                    remove_folder(&staged);
+                }
+                return Err(error);
             }
-            // Else the marker stays, and the next start completes it.
-            if undone_all && fs::remove_file(&marker).is_ok() {
-                remove_folder(&old);
-                remove_folder(&staged);
-            }
-            return Err(error.into());
-        }
+        };
         // The names moved in are on the disk before the marker and the
         // old files go.
         crate::atomic_file::sync_folder(data_dir);
@@ -597,7 +613,7 @@ impl StagedRestore {
         fs::remove_file(&marker)?;
         remove_folder(&old);
         remove_folder(&staged);
-        Ok(())
+        Ok(opened)
     }
 }
 
@@ -1575,14 +1591,18 @@ mod tests {
         drop(target_db);
         let staged = stage(target.path(), &zip).unwrap();
         let mut renames = 0;
-        let result = staged.apply_with(target.path(), |from, to| {
-            renames += 1;
-            // Fails half-way: the database and the tracks are swapped.
-            if renames == 5 {
-                return Err(io::Error::other("disk gone"));
-            }
-            fs::rename(from, to)
-        });
+        let result = staged.apply_with(
+            target.path(),
+            |from, to| {
+                renames += 1;
+                // Fails half-way: the database and the tracks are swapped.
+                if renames == 5 {
+                    return Err(io::Error::other("disk gone"));
+                }
+                fs::rename(from, to)
+            },
+            || Ok(()),
+        );
         assert!(matches!(result, Err(BackupError::Io(_))));
         let db = Database::open(&target.path().join(db::FILE_NAME)).unwrap();
         let drivers: Vec<_> = db
@@ -1595,6 +1615,41 @@ mod tests {
         assert!(target.path().join("tracks").is_dir());
         assert!(target.path().join("races").is_dir());
         assert!(target.path().join("photos/1.png").is_file());
+    }
+
+    #[test]
+    fn a_database_that_does_not_open_once_applied_puts_everything_back() {
+        let (source, db) = data_folder("Anna");
+        let zip = backup_of(source.path(), &db);
+        let (target, target_db) = data_folder("Bert");
+        drop(target_db);
+        let staged = stage(target.path(), &zip).unwrap();
+        let path = target.path().join(db::FILE_NAME);
+        let result: Result<Database, _> = staged.apply_then(target.path(), || {
+            // The restored database is in place, but does not open.
+            assert_eq!(drivers_in(target.path()), ["Anna"]);
+            Err(BackupError::Io(io::Error::other("disk gone")))
+        });
+        assert!(matches!(result, Err(BackupError::Io(_))));
+        assert_eq!(drivers_in(target.path()), ["Bert"]);
+        assert!(path.is_file());
+        assert!(target.path().join("photos/1.png").is_file());
+        assert_eq!(hidden_in(target.path()), Vec::<String>::new());
+
+        // Opened, it is what the restore gives.
+        let staged = stage(target.path(), &zip).unwrap();
+        let opened = staged
+            .apply_then(target.path(), || {
+                Database::open(&path).map_err(BackupError::Database)
+            })
+            .unwrap();
+        let drivers: Vec<_> = opened
+            .drivers()
+            .unwrap()
+            .into_iter()
+            .map(|d| d.name.full())
+            .collect();
+        assert_eq!(drivers, ["Anna"]);
     }
 
     /// The hidden files and folders in `dir`.
@@ -1635,17 +1690,21 @@ mod tests {
             let staged = stage(target.path(), &zip).unwrap();
             let mut renames = 0;
             let crashed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                staged.apply_with(target.path(), |from, to| {
-                    if crash_after == 0 {
-                        panic!("the power goes");
-                    }
-                    fs::rename(from, to)?;
-                    renames += 1;
-                    if renames == crash_after {
-                        panic!("the power goes");
-                    }
-                    Ok(())
-                })
+                staged.apply_with(
+                    target.path(),
+                    |from, to| {
+                        if crash_after == 0 {
+                            panic!("the power goes");
+                        }
+                        fs::rename(from, to)?;
+                        renames += 1;
+                        if renames == crash_after {
+                            panic!("the power goes");
+                        }
+                        Ok(())
+                    },
+                    || Ok(()),
+                )
             }));
             if crashed.is_ok() {
                 total = Some(renames);

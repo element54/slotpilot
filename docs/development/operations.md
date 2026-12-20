@@ -60,13 +60,13 @@ A backup may leave out the voices (`Content`; the manifest then says `"voices": 
 
 It also clears the journal and the firmware update kept (`forget_firmware_update`), so a job from the backup is never taken up. Each file unpacked is synced to the disk, then every folder of the hidden one (`atomic_file::sync_tree`), so that a power cut after the swap never leaves empty files where the old ones were.
 
-`StagedRestore::apply` swaps the items in by renaming and undoes the steps if one fails. Before the first swap it writes the marker `.restoring.json` (`APPLYING_FILE`: the staged and old folders, what is swapped and what the backup has), removed once all is swapped and the data folder synced.
+`StagedRestore::apply` swaps the items in by renaming and undoes the steps if one fails. Before the first swap it writes the marker `.restoring.json` (`APPLYING_FILE`: the staged and old folders, what is swapped and what the backup has), removed once all is swapped and the data folder synced. `apply_then` also opens something (the database) once all is swapped, while the old items are still kept, and undoes every step the same way if that fails.
 
 `App::restore` (only in setup):
 
 1. writes a safety backup to `<data dir>/backups/`;
 2. swaps the open `Database` in the shared mutex for an in-memory one while the files move;
-3. reopens it;
+3. opens the restored database (`apply_then`); if it does not open, the data before the restore is put back and opened again, and the restore is refused. Should that fail too, the service ends with an error (`fail`) rather than go on with the empty database in memory, which would keep no results and let anyone create the first administrator; the safety backup holds the data from before;
 4. clears the speech cache and reloads profiles, setup choices, the speech settings, the theme chosen per area (a new revision, so every page shows the restored look) and lanes.
 
 Logins are those of the restored database, so the UI (`BackupPage.svelte`) asks to log in again if needed.
