@@ -75,6 +75,17 @@ function drives(snapshot: Snapshot, standing: Standing): boolean {
   return snapshot.kind !== 'qualifying' || snapshot.qualifying.run.includes(standing.lane);
 }
 
+/** How often the watches move while a run is under way, in ms. */
+export const TICK_MS = 50;
+
+/** Whether the watches tick in the state `state`: only while the run is
+ * under way, since a lap is timed only then; at rest (setup, a pause,
+ * between runs, over) every hand stands still, and the next snapshot
+ * draws it. */
+export function watchesTick(state: Snapshot['state']): boolean {
+  return state === 'running';
+}
+
 /** Snapshots come ten times a second while a run is live: after a longer
  * gap the connection was lost or stalled. */
 const GAP_MS = 1_000;

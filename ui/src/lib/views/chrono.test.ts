@@ -7,6 +7,7 @@ import {
   formatRunning,
   lapHandAngle,
   secondsAngle,
+  watchesTick,
 } from './chrono';
 
 function standing(lane: number, laps: number, recent: number[] = []): Standing {
@@ -223,5 +224,21 @@ describe('RunningLaps', () => {
     const row = { ...standing(0, 2, [6_000, 5_000]), finished: true };
     laps.observe(at(11_000, row), 500);
     expect(laps.reading(row, 3_000)).toEqual({ last: true, ms: 5_000 });
+  });
+});
+
+describe('watchesTick', () => {
+  it('ticks only while the run is under way, when a lap can be timed', () => {
+    expect(watchesTick('running')).toBe(true);
+    for (const state of ['setup', 'paused', 'between_runs', 'over'] as const) {
+      expect(watchesTick(state), state).toBe(false);
+    }
+  });
+
+  it('needs no tick at rest: a watch then stands still', () => {
+    const laps = new RunningLaps();
+    laps.observe(snapshot('running', 10_000, [standing(0, 2)]), 0);
+    laps.observe(snapshot('paused', 10_500, [standing(0, 2)]), 500);
+    expect(laps.running(0, 60_000)).toBe(laps.running(0, 1_000));
   });
 });

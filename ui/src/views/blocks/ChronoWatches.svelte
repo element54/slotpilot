@@ -9,7 +9,6 @@
   // to 16 lanes fit. The block `chrono-watches`, the second part of the
   // chronograph; its head is `chrono-header` (ChronoHeader.svelte).
   import { isRace } from '../../lib/protocol';
-  import { onMount } from 'svelte';
   import { formatLapTime } from '../../lib/format';
   import { laneName } from '../../lib/lanes';
   import type { ViewProps } from '../../lib/views/props';
@@ -21,6 +20,8 @@
     formatRunning,
     lapHandAngle,
     secondsAngle,
+    TICK_MS,
+    watchesTick,
   } from '../../lib/views/chrono';
   import { lapTarget } from '../../lib/views/cockpit';
   import { arcPath, dialPoint, ticksPath } from '../../lib/views/dial';
@@ -53,8 +54,11 @@
     running.observe(snapshot, performance.now());
     now = performance.now();
   });
-  onMount(() => {
-    const timer = setInterval(() => (now = performance.now()), 50);
+  // The hands move only while the run is under way; at rest they stand.
+  const ticking = $derived(watchesTick(snapshot.state));
+  $effect(() => {
+    if (!ticking) return;
+    const timer = setInterval(() => (now = performance.now()), TICK_MS);
     return () => clearInterval(timer);
   });
 

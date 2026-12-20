@@ -652,7 +652,7 @@ The chronograph is made of its old root's two children ([Views built in made of 
   - It is smaller than the TV's head (the logo 36 design pixels high, the state and the weather's pill at 16) and has a legend instead of the race clock, so it is a block of its own rather than the block `header` with settings.
   - The smaller pills are a rule of the block now, no longer of the root.
 - `chrono-watches` (`ui/src/views/blocks/ChronoWatches.svelte`), with lanes: a stopwatch per lane shown (snapshot, lanes, speed, `t`).
-  - The watches are in a grid of its own (`.watches`) of as many columns as `gridColumns` gives for their number, all at the same pace (`lib/views/chrono.ts`, which also times the lap under way in the browser, `RunningLaps`).
+  - The watches are in a grid of its own (`.watches`) of as many columns as `gridColumns` gives for their number, all at the same pace (`lib/views/chrono.ts`, which also times the lap under way in the browser, `RunningLaps`). The hands move every `TICK_MS` (50 ms) only while the run is under way (`watchesTick`); at rest they stand, drawn anew by the next snapshot.
   - The grid takes the room left in a column (`flex: 1; min-height: 0`), so it fills what the head leaves of the root in the view and its field in a grid.
 
 ## The vintage board made of blocks
