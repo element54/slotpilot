@@ -13,7 +13,7 @@ use std::future::Future;
 use std::io::{self, ErrorKind};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::sync::{Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use btleplug::api::{
     Central as _, CentralEvent, CentralState, Characteristic, Manager as _, Peripheral as _,
@@ -77,6 +77,13 @@ async fn within<T>(
     tokio::time::timeout(limit, work)
         .await
         .unwrap_or(Err(btleplug::Error::TimedOut(limit)))
+}
+
+/// `step`, but no later than `until` if given.
+fn limit(step: Duration, until: Option<Instant>) -> Duration {
+    until.map_or(step, |until| {
+        step.min(until.saturating_duration_since(Instant::now()))
+    })
 }
 
 /// The computer's first Bluetooth adapter.
@@ -213,7 +220,7 @@ impl Central for BtleCentral {
             .collect())
     }
 
-    fn connect(&self, id: &str) -> Result<Box<dyn Link>, BleError> {
+    fn connect(&self, id: &str, until: Option<Instant>) -> Result<Box<dyn Link>, BleError> {
         self.adapter()?;
         let peripheral = self
             .peripherals
@@ -224,9 +231,9 @@ impl Central for BtleCentral {
         let connecting = peripheral.clone();
         let characteristics = block(async move {
             if !connecting.is_connected().await.unwrap_or(false) {
-                within(CONNECT_TIMEOUT, connecting.connect()).await?;
+                within(limit(CONNECT_TIMEOUT, until), connecting.connect()).await?;
             }
-            within(SETUP_TIMEOUT, connecting.discover_services()).await?;
+            within(limit(SETUP_TIMEOUT, until), connecting.discover_services()).await?;
             let characteristics = connecting.characteristics();
             Ok::<_, btleplug::Error>(characteristics)
         })?
@@ -269,7 +276,7 @@ impl Link for BtleLink {
         usize::from(self.peripheral.mtu())
     }
 
-    fn subscribe(&mut self) -> Result<(), BleError> {
+    fn subscribe(&mut self, until: Option<Instant>) -> Result<(), BleError> {
         let peripheral = self.peripheral.clone();
         let from_device = self.from_device.clone();
         let (sender, receiver) = mpsc::channel();
@@ -279,7 +286,11 @@ impl Link for BtleLink {
             async move {
                 // Listen before subscribing, so nothing is missed.
                 let notifications = peripheral.notifications().await?;
-                within(SETUP_TIMEOUT, peripheral.subscribe(&from_device)).await?;
+                within(
+                    limit(SETUP_TIMEOUT, until),
+                    peripheral.subscribe(&from_device),
+                )
+                .await?;
                 Ok::<_, btleplug::Error>(notifications)
             }
         })?

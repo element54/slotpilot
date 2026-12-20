@@ -1087,6 +1087,8 @@ pub struct FakeBle {
     pub subscriptions: usize,
     /// Its scan response carries its uid (section 3.2).
     pub advertises_uid: bool,
+    /// How long connecting to it takes.
+    pub connect_delay: Duration,
 }
 
 /// Fake Bluetooth LE air with fake devices, standing in for the radio.
@@ -1117,6 +1119,7 @@ impl FakeAir {
             lines_shared_a_piece: false,
             subscriptions: 0,
             advertises_uid: true,
+            connect_delay: Duration::ZERO,
         }));
         self.devices
             .lock()
@@ -1161,7 +1164,11 @@ impl crate::ble::Central for FakeAir {
             .collect())
     }
 
-    fn connect(&self, id: &str) -> Result<Box<dyn crate::ble::Link>, crate::ble::BleError> {
+    fn connect(
+        &self,
+        id: &str,
+        until: Option<Instant>,
+    ) -> Result<Box<dyn crate::ble::Link>, crate::ble::BleError> {
         let ble = self
             .devices
             .lock()
@@ -1169,6 +1176,14 @@ impl crate::ble::Central for FakeAir {
             .get(id)
             .cloned()
             .ok_or_else(|| crate::ble::BleError::Connect("no such peripheral".into()))?;
+        let delay = ble.lock().unwrap().connect_delay;
+        let left = until.map_or(delay, |until| {
+            until.saturating_duration_since(Instant::now())
+        });
+        thread::sleep(delay.min(left));
+        if delay > left {
+            return Err(crate::ble::BleError::Connect("timed out".into()));
+        }
         if !ble.lock().unwrap().in_range {
             return Err(crate::ble::BleError::Connect("out of range".into()));
         }
@@ -1201,7 +1216,7 @@ impl crate::ble::Link for FakeBleLink {
         self.ble.lock().unwrap().mtu
     }
 
-    fn subscribe(&mut self) -> Result<(), crate::ble::BleError> {
+    fn subscribe(&mut self, _until: Option<Instant>) -> Result<(), crate::ble::BleError> {
         let mut ble = self.ble.lock().unwrap();
         if !ble.in_range {
             return Err(crate::ble::BleError::Connect("out of range".into()));

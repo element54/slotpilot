@@ -100,7 +100,7 @@ The browser UI is not a crate: it is the pnpm app in `ui/`, which talks to the s
     3. and, if `set_scan_allowed` says so, a scan for the service, taking only those whose scan response carries the uid (service data, AD type `0x21`, `uid_from_service_data`).
 
     The uid is checked again in the answer to `HELLO`.
-  - It lists devices nearby without connecting to any (`nearby`). One scan runs at a time, apart from the one connection attempt at a time, so a scan for the list never holds back reaching a remembered peripheral within `resume_within`. How a device is known is a `Reached`:
+  - It lists devices nearby without connecting to any (`nearby`). One scan runs at a time, apart from the connection attempts, of which one runs at a time to each peripheral, so neither a scan for the list nor reaching another peripheral holds back reaching a remembered peripheral within `resume_within`. Reaching the remembered peripheral again (`Search::Remembered`, after a break) gives up after 4 s, all steps together (`again_within`), so a second attempt fits within `resume_within`. How a device is known is a `Reached`:
     - `InUse`: this service is connected to it now (with its uid if known); this comes before the others;
     - `Advertised`: its scan response carries the uid;
     - `Remembered`: its scan response carries none, but this process reached the peripheral before and kept the uid it answered with;

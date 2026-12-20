@@ -33,10 +33,10 @@ pub mod btle;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, ErrorKind, Read, Write};
-use std::sync::{Arc, Mutex, RwLock};
-use std::time::Duration;
+use std::sync::{Arc, Condvar, Mutex, RwLock};
+use std::time::{Duration, Instant};
 
-use slotpilot_core::{LockExt, RwLockExt};
+use slotpilot_core::{CondvarExt, LockExt, RwLockExt};
 use uuid::Uuid;
 
 /// The OSRP service.
@@ -54,6 +54,11 @@ const ATT_HEADER: usize = 3;
 /// How long a read waits for a notification before it times out, as a
 /// serial port does, so the session also sends in time.
 const READ_WAIT: Duration = Duration::from_millis(20);
+
+/// How long reaching the peripheral remembered may take at most, all
+/// steps together, when going on after a break: well within the time a
+/// connection has to come back, so that a second attempt fits in.
+const AGAIN_WITHIN: Duration = Duration::from_secs(4);
 
 /// Why a device could not be reached over Bluetooth LE.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -136,8 +141,9 @@ pub trait Central: Send + Sync {
     /// advertising it within that time; without, those the system knows
     /// already (e.g. paired ones), without scanning.
     fn peripherals(&self, scan: Option<Duration>) -> Result<Vec<Advertised>, BleError>;
-    /// Connects to the peripheral `id` and finds the OSRP characteristics.
-    fn connect(&self, id: &str) -> Result<Box<dyn Link>, BleError>;
+    /// Connects to the peripheral `id` and finds the OSRP characteristics,
+    /// giving up at `until` if given.
+    fn connect(&self, id: &str, until: Option<Instant>) -> Result<Box<dyn Link>, BleError>;
 }
 
 /// A connection to one peripheral's OSRP service. Dropping it
@@ -146,8 +152,9 @@ pub trait Link: Send {
     /// The negotiated ATT_MTU.
     fn mtu(&self) -> usize;
     /// Subscribes to the device's notifications; from then on the device
-    /// counts the link as its connection and takes what is written.
-    fn subscribe(&mut self) -> Result<(), BleError>;
+    /// counts the link as its connection and takes what is written. Gives
+    /// up at `until` if given.
+    fn subscribe(&mut self, until: Option<Instant>) -> Result<(), BleError>;
     /// Writes one piece of at most ATT_MTU − 3 bytes, without response.
     fn write(&mut self, piece: &[u8]) -> io::Result<()>;
     /// The next notification, waiting up to `wait`; `None` if none came.
@@ -170,8 +177,13 @@ pub struct BleStream {
 impl BleStream {
     /// Subscribes on `link` and makes it a stream. Nothing is written
     /// before, since the device drops what comes before the subscription.
-    pub fn open(mut link: Box<dyn Link>) -> Result<BleStream, BleError> {
-        link.subscribe()?;
+    pub fn open(link: Box<dyn Link>) -> Result<BleStream, BleError> {
+        BleStream::open_until(link, None)
+    }
+
+    /// [`BleStream::open`], giving up at `until` if given.
+    fn open_until(mut link: Box<dyn Link>, until: Option<Instant>) -> Result<BleStream, BleError> {
+        link.subscribe(until)?;
         Ok(BleStream {
             link,
             incoming: Vec::new(),
@@ -303,18 +315,35 @@ impl Drop for Held {
 pub type ScanAllowed = Arc<dyn Fn() -> bool + Send + Sync>;
 
 /// Finds OSRP devices over Bluetooth LE by their uid and lists those
-/// nearby; one connection attempt at a time and one scan at a time, apart,
-/// so that a scan for the list does not hold back a connection to a
-/// peripheral remembered.
+/// nearby; one connection attempt at a time to each peripheral and one
+/// scan at a time, apart, so that neither a scan nor reaching another
+/// peripheral holds back a connection to a peripheral remembered.
 pub struct Bluetooth {
     central: Arc<dyn Central>,
     timing: BleTiming,
+    /// How long reaching the peripheral remembered may take.
+    again_within: Duration,
     memory: Arc<Mutex<Memory>>,
-    /// Held while connecting.
-    busy: Mutex<()>,
+    /// The peripherals being connected to now.
+    connecting: Mutex<BTreeSet<String>>,
+    /// Told when one of `connecting` is done.
+    connected: Condvar,
     /// Held while scanning.
     scanning: Mutex<()>,
     scan_allowed: RwLock<ScanAllowed>,
+}
+
+/// Claims a peripheral for one connection attempt until dropped.
+struct Claim<'a> {
+    bluetooth: &'a Bluetooth,
+    id: String,
+}
+
+impl Drop for Claim<'_> {
+    fn drop(&mut self) {
+        self.bluetooth.connecting.lock_or_recover().remove(&self.id);
+        self.bluetooth.connected.notify_all();
+    }
 }
 
 impl Bluetooth {
@@ -322,11 +351,20 @@ impl Bluetooth {
         Bluetooth {
             central,
             timing,
+            again_within: AGAIN_WITHIN,
             memory: Arc::default(),
-            busy: Mutex::new(()),
+            connecting: Mutex::default(),
+            connected: Condvar::new(),
             scanning: Mutex::new(()),
             scan_allowed: RwLock::new(Arc::new(|| true)),
         }
+    }
+
+    /// Sets how long reaching the peripheral remembered may take, all
+    /// steps together.
+    pub fn again_within(mut self, again_within: Duration) -> Bluetooth {
+        self.again_within = again_within;
+        self
     }
 
     /// Sets what says whether scanning is allowed now; it always is
@@ -345,16 +383,18 @@ impl Bluetooth {
     /// last first; with [`Search::Everywhere`] then those the system knows
     /// and, if allowed, those a scan finds, but only those that advertise
     /// the uid: a peripheral is never connected to just to find out what
-    /// it is. The uid is checked again in the answer to `HELLO`.
+    /// it is. The uid is checked again in the answer to `HELLO`. With
+    /// [`Search::Remembered`], to go on after a break, it gives up after
+    /// a few seconds.
     pub fn connect(&self, uid: &str, search: Search) -> Result<BleStream, BleError> {
-        let _busy = self.busy.lock_or_recover();
+        let until = (search == Search::Remembered).then(|| Instant::now() + self.again_within);
         let uid = uid.to_ascii_uppercase();
         let mut tried = BTreeSet::new();
         let mut refused = None;
         let remembered = self.memory.lock_or_recover().by_uid.get(&uid).cloned();
         if let Some(id) = remembered {
             tried.insert(id.clone());
-            match self.reach(&id, &uid) {
+            match self.reach(&id, &uid, until) {
                 Ok(stream) => return Ok(stream),
                 Err(BleError::Subscribe(why)) => refused = Some(why),
                 Err(e) => tracing::debug!("OSRP: {uid} not at {id}: {e}"),
@@ -380,7 +420,7 @@ impl Bluetooth {
                     if busy || !tried.insert(found.id.clone()) {
                         continue;
                     }
-                    match self.reach(&found.id, &uid) {
+                    match self.reach(&found.id, &uid, None) {
                         Ok(stream) => return Ok(stream),
                         Err(BleError::Subscribe(why)) => {
                             let name = found.name.as_deref().unwrap_or(&found.id);
@@ -398,9 +438,11 @@ impl Bluetooth {
     }
 
     /// Connects to `id`, subscribes and marks it in use as the one with
-    /// `uid`.
-    fn reach(&self, id: &str, uid: &str) -> Result<BleStream, BleError> {
-        let mut stream = BleStream::open(self.central.connect(id)?)?;
+    /// `uid`; gives up at `until` if given.
+    fn reach(&self, id: &str, uid: &str, until: Option<Instant>) -> Result<BleStream, BleError> {
+        let _claim = self.claim(id, until)?;
+        let link = self.central.connect(id, until)?;
+        let mut stream = BleStream::open_until(link, until)?;
         let mut memory = self.memory.lock_or_recover();
         memory.by_uid.insert(uid.to_owned(), id.to_owned());
         memory.in_use.insert(id.to_owned());
@@ -409,6 +451,28 @@ impl Bluetooth {
             id: id.to_owned(),
         });
         Ok(stream)
+    }
+
+    /// Waits until no other attempt connects to `id`, then claims it;
+    /// gives up at `until` if given.
+    fn claim(&self, id: &str, until: Option<Instant>) -> Result<Claim<'_>, BleError> {
+        let mut connecting = self.connecting.lock_or_recover();
+        while connecting.contains(id) {
+            let left = until.map_or(Duration::from_secs(1), |until| {
+                until.saturating_duration_since(Instant::now())
+            });
+            if left.is_zero() {
+                return Err(BleError::Connect(format!(
+                    "another attempt is connecting to {id}"
+                )));
+            }
+            connecting = self.connected.wait_timeout_or_recover(connecting, left).0;
+        }
+        connecting.insert(id.to_owned());
+        Ok(Claim {
+            bluetooth: self,
+            id: id.to_owned(),
+        })
     }
 
     /// The peripherals with the OSRP service, as
@@ -525,7 +589,7 @@ mod tests {
     #[test]
     fn a_connection_runs_over_pieces_cut_anywhere() {
         let (air, ble, fake) = one_device(MIN_MTU);
-        let stream = BleStream::open(air.connect("dev-1").unwrap()).unwrap();
+        let stream = BleStream::open(air.connect("dev-1", None).unwrap()).unwrap();
         let osrp = start(stream, config(), Options::default()).unwrap();
         assert_eq!(osrp.controller.hello().uid, "F00D");
         state(&fake).set_input(2, Level::Low);
@@ -544,7 +608,7 @@ mod tests {
     #[test]
     fn a_larger_mtu_takes_whole_lines_in_one_write() {
         let (air, ble, _fake) = one_device(247);
-        let stream = BleStream::open(air.connect("dev-1").unwrap()).unwrap();
+        let stream = BleStream::open(air.connect("dev-1", None).unwrap()).unwrap();
         let _osrp = start(stream, config(), Options::default()).unwrap();
         let ble = ble.lock().unwrap();
         assert!(ble.written.iter().all(|&n| n <= 244));
@@ -554,7 +618,7 @@ mod tests {
     #[test]
     fn nothing_written_before_the_subscription_counts() {
         let (air, ble, fake) = one_device(MIN_MTU);
-        let mut link = air.connect("dev-1").unwrap();
+        let mut link = air.connect("dev-1", None).unwrap();
         link.write(b"C1 HELLO 1\n").unwrap();
         assert_eq!(ble.lock().unwrap().dropped, 1);
         assert!(state(&fake).received.is_empty());
@@ -692,16 +756,58 @@ mod tests {
     }
 
     #[test]
+    fn reaching_a_remembered_peripheral_again_gives_up_in_time() {
+        let (air, ble, _fake) = one_device(MIN_MTU);
+        let bluetooth = Bluetooth::new(air, timing()).again_within(Duration::from_millis(300));
+        drop(bluetooth.connect("F00D", Search::Everywhere).unwrap());
+        thread::sleep(Duration::from_millis(50));
+        // The radio would take far longer than the time left to go on.
+        ble.lock().unwrap().connect_delay = Duration::from_secs(20);
+        let began = Instant::now();
+        assert!(bluetooth.connect("F00D", Search::Remembered).is_err());
+        assert!(
+            began.elapsed() < Duration::from_secs(2),
+            "{:?}",
+            began.elapsed()
+        );
+    }
+
+    #[test]
+    fn reaching_one_peripheral_holds_back_no_other() {
+        let air = Arc::new(FakeAir::default());
+        let slow = air.add("dev-1", Some("OSRP Basement"), MIN_MTU);
+        let other = air.add("dev-2", Some("OSRP Garage"), MIN_MTU);
+        other.lock().unwrap().device.lock().unwrap().uid = "BEEF".into();
+        let bluetooth = Arc::new(Bluetooth::new(air.clone(), timing()));
+        drop(bluetooth.connect("F00D", Search::Everywhere).unwrap());
+        drop(bluetooth.connect("BEEF", Search::Everywhere).unwrap());
+        thread::sleep(Duration::from_millis(50));
+        slow.lock().unwrap().connect_delay = Duration::from_secs(2);
+        let reaching = bluetooth.clone();
+        let first = thread::spawn(move || reaching.connect("F00D", Search::Remembered).is_ok());
+        thread::sleep(Duration::from_millis(100));
+        let began = Instant::now();
+        let stream = bluetooth.connect("BEEF", Search::Remembered).unwrap();
+        assert!(
+            began.elapsed() < Duration::from_secs(1),
+            "{:?}",
+            began.elapsed()
+        );
+        drop(stream);
+        assert!(first.join().unwrap());
+    }
+
+    #[test]
     fn the_newest_hello_takes_over() {
         let (air, _ble, fake) = one_device(MIN_MTU);
         let ours = start(
-            BleStream::open(air.connect("dev-1").unwrap()).unwrap(),
+            BleStream::open(air.connect("dev-1", None).unwrap()).unwrap(),
             config(),
             Options::default(),
         )
         .unwrap();
         let theirs = start(
-            BleStream::open(air.connect("dev-1").unwrap()).unwrap(),
+            BleStream::open(air.connect("dev-1", None).unwrap()).unwrap(),
             config(),
             Options::default(),
         )
