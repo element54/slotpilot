@@ -99,6 +99,9 @@ pub struct App {
     backup_notice: Arc<Mutex<Option<BackupNotice>>>,
     /// Guests signing themselves up, as the status tells race control.
     signup_notice: Arc<Mutex<SignupNotice>>,
+    /// What the sign-up's QR codes carried when last read, the key of an
+    /// opening and the Wi-Fi, to tell when `SignupNotice::revision` moves.
+    signup_codes: Arc<Mutex<Option<SignupCodesSeen>>>,
     /// The extension packages of the data folder, with what was checked
     /// of them: one for the whole service.
     extensions: Extensions,
@@ -418,6 +421,10 @@ impl Feed {
 
 /// The first revision of the look: the time of the start in milliseconds
 /// since 1970, so that it differs from the last run's.
+/// What the sign-up's QR codes carry: the key of the opening (`None` while
+/// closed) and the Wi-Fi.
+type SignupCodesSeen = (Option<String>, Option<slotpilot_store::Wifi>);
+
 fn first_revision(now: SystemTime) -> u64 {
     now.duration_since(SystemTime::UNIX_EPOCH)
         .map(|since| u64::try_from(since.as_millis()).unwrap_or(u64::MAX / 2))
@@ -462,7 +469,11 @@ impl App {
             backup_busy: Arc::default(),
             race_ended: Arc::default(),
             backup_notice: Arc::default(),
-            signup_notice: Arc::default(),
+            signup_notice: Arc::new(Mutex::new(SignupNotice {
+                revision: first_revision(SystemTime::now()),
+                ..SignupNotice::default()
+            })),
+            signup_codes: Arc::default(),
             extensions,
             appearance: Arc::new(Mutex::new(AppearanceNotice {
                 revision: first_revision(SystemTime::now()),
@@ -1131,10 +1142,13 @@ impl App {
     /// sign-ups, and now and then, since the desk closes by itself.
     pub fn refresh_signups(&self) {
         let now = slotpilot_store::unix_seconds(std::time::SystemTime::now());
-        let notice = {
+        let (open, pending, codes) = {
             let db = self.roster().db();
-            let open = match db.signup_desk() {
-                Ok(desk) => desk.is_open(now),
+            let (open, codes) = match db.signup_desk() {
+                Ok(desk) => {
+                    let key = desk.open_key(now).map(str::to_owned);
+                    (desk.is_open(now), (key, desk.wifi))
+                }
                 Err(error) => {
                     tracing::error!("cannot read the sign-up desk: {error}");
                     return;
@@ -1143,13 +1157,22 @@ impl App {
             if let Err(error) = db.forget_decided_signups(now - slotpilot_store::KEEP_DECIDED_S) {
                 tracing::warn!("cannot forget old sign-ups: {error}");
             }
-            SignupNotice {
-                open,
-                pending: db.pending_signups().unwrap_or_default(),
-            }
+            (open, db.pending_signups().unwrap_or_default(), codes)
         };
         let changed = {
             let mut current = self.signup_notice.lock_or_recover();
+            let mut seen = self.signup_codes.lock_or_recover();
+            let revision = if seen.as_ref() == Some(&codes) {
+                current.revision
+            } else {
+                current.revision.wrapping_add(1)
+            };
+            *seen = Some(codes);
+            let notice = SignupNotice {
+                open,
+                pending,
+                revision,
+            };
             let changed = *current != notice;
             *current = notice;
             changed

@@ -685,7 +685,7 @@ describe('the blocks of design', () => {
     await expect((qr.load as () => Promise<unknown>)()).resolves.toBe(sight);
     expect(reads).toBe(1);
     expect(qr.status).toBeNull();
-    shown.status = { signups: { open: true, pending: 0 } } as Status;
+    shown.status = { signups: { open: true, pending: 0, revision: 1 } } as Status;
     expect(qr.status).toBe(shown.status);
     expect(qr.preview).toBe(false);
     expect(qr.options).toEqual({ wifi: true });

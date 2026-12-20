@@ -1642,6 +1642,13 @@ export type SignupNotice = {
   open: boolean;
   /** @description How many sign-ups wait to be accepted, merged or rejected. */
   pending: number;
+  /**
+   * Format: int64
+   * @description Changes whenever what the sign-up's QR codes carry changes (an
+   *     opening with a new key, the Wi-Fi, the closing), so displays read
+   *     them again (`GET /api/signup/codes`); only compared, never counted.
+   */
+  revision: number;
 };
 
 /** @description Everything a race view needs to show the race. */

@@ -501,10 +501,14 @@ async fn set_wifi(
 ) -> ApiResult<Json<DeskDto>> {
     let Json(body) = body?;
     blocking(&state, &headers, Some(Role::Admin), move |app| {
-        let db = app.roster().db();
-        db.set_signup_wifi(body.wifi.as_ref())
-            .map_err(signup_error)?;
-        Ok(Json(desk_dto(db.signup_desk().map_err(internal)?, now())))
+        let desk = {
+            let db = app.roster().db();
+            db.set_signup_wifi(body.wifi.as_ref())
+                .map_err(signup_error)?;
+            db.signup_desk().map_err(internal)?
+        };
+        app.refresh_signups();
+        Ok(Json(desk_dto(desk, now())))
     })
     .await
 }
@@ -1274,13 +1278,45 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_status_tells_when_the_codes_of_the_sign_up_change() {
+        let f = fixture();
+        let revision = || crate::app::tests::status(&f.app)["signups"]["revision"].clone();
+        let closed = revision();
+        assert!(closed.is_u64(), "{closed}");
+        f.open().await;
+        let opened = revision();
+        assert_ne!(opened, closed);
+        // Opened again: a new key, the old one refused.
+        f.open().await;
+        let again = revision();
+        assert_ne!(again, opened);
+        // Nothing changed: the same.
+        f.app.refresh_signups();
+        assert_eq!(revision(), again);
+        // A Wi-Fi set.
+        let (status, _) = f
+            .call(
+                Method::PUT,
+                "/api/signups/wifi",
+                Some(json!({"wifi": {"name": "Club", "password": "secret12"}})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        let wifi = revision();
+        assert_ne!(wifi, again);
+        let (status, _) = f.call(Method::POST, "/api/signups/close", None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_ne!(revision(), wifi);
+    }
+
+    #[tokio::test]
     async fn a_guest_signs_up_and_race_control_accepts() {
         let f = fixture();
         let key = f.open().await;
         assert!(
             f.app
                 .status_json()
-                .contains(r#""signups":{"open":true,"pending":0}"#)
+                .contains(r#""signups":{"open":true,"pending":0,"#)
         );
 
         let reply = f.guest_call(&format!("/api/signup?key={key}")).await;

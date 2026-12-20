@@ -820,6 +820,10 @@ pub struct SignupNotice {
     pub open: bool,
     /// How many sign-ups wait to be accepted, merged or rejected.
     pub pending: usize,
+    /// Changes whenever what the sign-up's QR codes carry changes (an
+    /// opening with a new key, the Wi-Fi, the closing), so displays read
+    /// them again (`GET /api/signup/codes`); only compared, never counted.
+    pub revision: u64,
 }
 
 /// The classification of a run that is over, as the winner screen shows
@@ -2858,6 +2862,7 @@ mod tests {
             signups: SignupNotice {
                 open: true,
                 pending: 2,
+                revision: 5,
             },
             appearance: AppearanceNotice {
                 display: Some("slotpilot-neon".into()),
@@ -2935,7 +2940,7 @@ mod tests {
                     "tracks": [{"id": "home", "name": "Home"}],
                     "races": [{"id": "laps-10", "name": "10 laps"}],
                 },
-                "signups": {"open": true, "pending": 2},
+                "signups": {"open": true, "pending": 2, "revision": 5},
                 "appearance": {"display": "slotpilot-neon", "interface": null,
                                "revision": 1_766_000_000_000u64},
                 "views_revision": 1_766_000_000_007u64,

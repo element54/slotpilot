@@ -305,7 +305,7 @@ Limits, all answered with `too_many_signups` (429) before the form is read:
 - `MAX_PER_CLIENT_PER_HOUR` 5 per client address (in memory);
 - `MAX_SIGNUPS_AT_ONCE` 4 taken in at the same time, one per client address (`SignupsUnderWay`, held from before the form is read until the sign-up is saved or refused), so that guests cannot make the service hold many photos at once, refused ones included. A form that takes longer than `FORM_TIME` (two minutes) is given up with `bad_request`.
 
-The status carries `signups` (`SignupNotice`: `open`, `pending`), refreshed after each change and every 15 s by `App::refresh_signups` (which also closes by time and forgets old decided ones).
+The status carries `signups` (`SignupNotice`: `open`, `pending`, and `revision`, which moves whenever what the QR codes carry changes: the key of an opening, the Wi-Fi, the closing; it starts from the time the service started, as the appearance's), refreshed after each change (the Wi-Fi's too) and every 15 s by `App::refresh_signups` (which also closes by time and forgets old decided ones).
 
 ### UI
 

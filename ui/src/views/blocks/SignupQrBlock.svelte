@@ -3,12 +3,20 @@
   // show shows them (SignupPoster.svelte), sized to the field, while race
   // control has the sign-up open (lib/blocks/signupQr.ts). What the codes
   // carry is read (`load`, without a login) when the block mounts and
-  // whenever the sign-up opens; while it is closed, or cannot be read, the
-  // field stays empty. A preview shows an example.
+  // whenever the status says they changed (`signupReadKey`), and again a
+  // while after a read that failed (`followSignup`); while the sign-up is
+  // closed, or cannot be read, the field stays empty. A preview shows an
+  // example.
   import type { FormValues } from '../../lib/form/described';
   import type { MessageKey, Params } from '../../lib/i18n';
   import type { Status } from '../../lib/protocol';
-  import { signupShown, signupWanted, type SignupSight } from '../../lib/blocks/signupQr';
+  import {
+    followSignup,
+    signupReadKey,
+    signupShown,
+    signupWanted,
+    type SignupSight,
+  } from '../../lib/blocks/signupQr';
   import SignupPoster from '../../SignupPoster.svelte';
 
   let {
@@ -27,21 +35,13 @@
   } = $props();
 
   const wanted = $derived(signupWanted(status, preview));
+  const readKey = $derived(signupReadKey(status, preview));
   let sight = $state<SignupSight | null>(null);
   $effect(() => {
-    if (wanted !== 'read') return;
-    let current = true;
-    load().then(
-      (read) => {
-        if (current) sight = read;
-      },
-      () => {
-        if (current) sight = null;
-      },
-    );
-    return () => {
-      current = false;
-    };
+    if (readKey === null) return;
+    return followSignup(load, (read) => {
+      sight = read;
+    });
   });
 
   const shown = $derived(signupShown(wanted, sight?.signup ?? null, options));

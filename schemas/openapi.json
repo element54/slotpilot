@@ -16325,11 +16325,18 @@
             "description": "How many sign-ups wait to be accepted, merged or rejected.",
             "minimum": 0,
             "type": "integer"
+          },
+          "revision": {
+            "description": "Changes whenever what the sign-up's QR codes carry changes (an\nopening with a new key, the Wi-Fi, the closing), so displays read\nthem again (`GET /api/signup/codes`); only compared, never counted.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
           "open",
-          "pending"
+          "pending",
+          "revision"
         ],
         "type": "object"
       },
