@@ -126,6 +126,7 @@ fn fixture() -> Fixture {
         replays: Arc::new(|_| Err(crate::protocol::ErrorCode::UnknownResult)),
         ghosts: GhostCache::default(),
         extensions: app.extensions().clone(),
+        race_catalog: Arc::new(|_| Vec::new()),
     }))
     .merge(crate::extension_api::router(ExtensionState::new(
         auth.clone(),

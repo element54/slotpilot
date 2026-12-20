@@ -8010,7 +8010,11 @@ export interface components {
        *     in heats) and driver.
        */
       lane?: number | null;
-      /** @description What it is for, e.g. the name of the catalog entry. */
+      /**
+       * @description What it is for, e.g. the name of the catalog entry; at most 60
+       *     characters, unless the catalog of the result's race profile has
+       *     it.
+       */
       name?: string | null;
       /**
        * @description What it takes: a time above 0, laps above 0, a stop-and-go with a
@@ -9892,6 +9896,7 @@ export interface components {
       penalties?: null | {
         /** @description Named penalties race control picks from, in this order. */
         catalog?: {
+          /** @description At most 60 characters when saved through the service; files written before that limit are read with longer names. */
           name: string;
           penalty: components['schemas']['RaceProfilePenalty'];
         }[];
@@ -21690,7 +21695,7 @@ export interface operations {
           'application/json': components['schemas']['SavedResult'];
         };
       };
-      /** @description Not the expected JSON, a penalty of nothing, or more than 10000 laps at once (`bad_request`) */
+      /** @description Not the expected JSON, a penalty of nothing, more than 10000 laps at once, or a name too long (`bad_request`) */
       400: {
         headers: {
           [name: string]: unknown;

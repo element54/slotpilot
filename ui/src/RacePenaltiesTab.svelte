@@ -6,6 +6,7 @@
   import HelpTip from './HelpTip.svelte';
   import type { MessageKey, Params } from './lib/i18n';
   import { PENALTY_KINDS, type RaceForm } from './lib/profiles';
+  import { MAX_PENALTY_NAME_CHARS } from './lib/penalties';
   import DeleteButton from './DeleteButton.svelte';
   import Plus from '@lucide/svelte/icons/plus';
 
@@ -85,7 +86,7 @@
               <td>
                 <input
                   type="text"
-                  maxlength="60"
+                  maxlength={MAX_PENALTY_NAME_CHARS}
                   aria-label={`${t('penalties.catalog')} ${index + 1}: ${t('profiles.penalty_name')}`}
                   bind:value={named.name}
                 />

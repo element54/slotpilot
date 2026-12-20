@@ -22,6 +22,10 @@ pub enum Penalty {
 /// The most laps race control takes off with one [`Penalty::Laps`].
 pub const MAX_PENALTY_LAPS: usize = 10_000;
 
+/// The most characters of a penalty's name: the reason race control gives
+/// it for, or the name of a race profile's catalog entry.
+pub const MAX_PENALTY_NAME_CHARS: usize = 60;
+
 /// How a stop-and-go is served, from the race profile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StopAndGoRules {

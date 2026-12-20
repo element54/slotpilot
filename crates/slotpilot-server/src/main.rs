@@ -667,6 +667,23 @@ async fn run(
             },
             ghosts: GhostCache::default(),
             extensions: app.extensions().clone(),
+            race_catalog: {
+                let app = app.clone();
+                Arc::new(move |id| {
+                    let races = app.profile_dir().load().races;
+                    races
+                        .into_iter()
+                        .find(|race| race.id == id)
+                        .map(|race| {
+                            race.penalties
+                                .catalog
+                                .into_iter()
+                                .map(|named| named.name)
+                                .collect()
+                        })
+                        .unwrap_or_default()
+                })
+            },
         }))
         .merge(statistics_api::router(statistics.clone()))
         .merge(slideshow_api::router(SlideshowState {

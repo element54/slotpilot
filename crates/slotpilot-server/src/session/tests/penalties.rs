@@ -451,6 +451,42 @@ fn laps_taken_off_by_a_penalty_are_bounded() {
 }
 
 #[test]
+fn a_penalty_name_is_bounded_unless_the_catalog_has_it() {
+    // A catalog name longer than the limit, from a file written before it.
+    let old = "o".repeat(MAX_PENALTY_NAME_CHARS + 5);
+    let mut profile = race_profile("r", RaceMode::Laps(10));
+    profile.penalties.catalog = vec![slotpilot_store::NamedPenalty {
+        name: old.clone(),
+        penalty: Penalty::Time(Duration::from_secs(5)),
+    }];
+    let mut setup = with_profile(profile);
+    setup.command_at(0, Command::Start).unwrap();
+    let time = PenaltyDto::Time { time_ms: 1_000 };
+    let too_long = "ü".repeat(MAX_PENALTY_NAME_CHARS + 1);
+    assert_eq!(
+        setup.session.give_penalty(0, None, time, Some(too_long)),
+        Err(SessionError::Invalid)
+    );
+    let fits = format!("  {}  ", "ü".repeat(MAX_PENALTY_NAME_CHARS));
+    setup
+        .session
+        .give_penalty(0, None, time, Some(fits))
+        .unwrap();
+    setup
+        .session
+        .give_penalty(0, None, time, Some(old.clone()))
+        .unwrap();
+    let names: Vec<_> = setup
+        .session
+        .snapshot()
+        .penalties
+        .iter()
+        .map(|entry| entry.name.clone().unwrap())
+        .collect();
+    assert_eq!(names, ["ü".repeat(MAX_PENALTY_NAME_CHARS), old]);
+}
+
+#[test]
 fn a_standing_counts_its_timed_laps_apart_from_penalties_and_laps_added() {
     let mut setup = Setup::new(RaceMode::Laps(10));
     setup.command_at(0, Command::Start).unwrap();

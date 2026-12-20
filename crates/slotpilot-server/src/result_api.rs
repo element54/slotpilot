@@ -21,7 +21,7 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
-use slotpilot_core::{LockExt, MAX_PENALTY_LAPS};
+use slotpilot_core::{LockExt, MAX_PENALTY_LAPS, MAX_PENALTY_NAME_CHARS};
 use slotpilot_store::certificates::CertificateChoice;
 use slotpilot_store::{
     Assignment, CertificateTexts, CommandGiver, Database, EntryConsistency, Extensions, GhostLaps,
@@ -56,7 +56,12 @@ pub struct ResultState {
     /// The extension packages (the app's): the certificate designs of
     /// one's own the certificate settings may name.
     pub extensions: Extensions,
+    pub race_catalog: RaceCatalog,
 }
+
+/// The names of the penalty catalog of race profile `id` as it is now;
+/// none if it is gone.
+pub type RaceCatalog = Arc<dyn Fn(&str) -> Vec<String> + Send + Sync>;
 
 /// The laps to drive against of every track, with the results stamp they
 /// were worked out at.
@@ -661,7 +666,9 @@ struct GivePenalty {
     /// replacement time above 0 (times in milliseconds), or
     /// disqualification.
     penalty: ResultPenaltyKind,
-    /// What it is for, e.g. the name of the catalog entry.
+    /// What it is for, e.g. the name of the catalog entry; at most 60
+    /// characters, unless the catalog of the result's race profile has
+    /// it.
     #[serde(default)]
     name: Option<String>,
 }
@@ -724,8 +731,9 @@ async fn change_result(
     request_body = GivePenalty,
     responses(
         (status = OK, description = "The result with the penalty", body = Detail),
-        (status = BAD_REQUEST, description = "Not the expected JSON, a penalty of nothing, or \
-                                              more than 10000 laps at once (`bad_request`)"),
+        (status = BAD_REQUEST, description = "Not the expected JSON, a penalty of nothing, \
+                                              more than 10000 laps at once, or a name too long \
+                                              (`bad_request`)"),
         (status = NOT_FOUND, description = "No such result (`unknown_result`) or entry \
                                             (`unknown_entry`)"),
         (status = CONFLICT, description = "The result takes no such penalty \
@@ -758,7 +766,17 @@ async fn give_penalty(
         lane: body.lane,
         driver: body.driver,
     };
+    let race_catalog = state.race_catalog.clone();
     change_result(&state, &headers, id, move |result| {
+        // A longer name from a race profile written before the limit.
+        if name.as_deref().is_some_and(|name| {
+            name.chars().count() > MAX_PENALTY_NAME_CHARS
+                && !race_catalog(&result.race_profile.id)
+                    .iter()
+                    .any(|named| named == name)
+        }) {
+            return Err(ApiError::Code(ErrorCode::BadRequest));
+        }
         result
             .give_penalty(target, body.penalty, name)
             .map(|id| ResultChange::Penalty { id, revoked: false })
@@ -1394,6 +1412,13 @@ mod tests {
                 },
                 ghosts: GhostCache::default(),
                 extensions: Extensions::new(folder.path()),
+                race_catalog: Arc::new(|id| {
+                    if id == "laps-2" {
+                        vec!["o".repeat(MAX_PENALTY_NAME_CHARS + 5)]
+                    } else {
+                        Vec::new()
+                    }
+                }),
             })
             .split_for_parts()
             .0,
@@ -1590,6 +1615,7 @@ mod tests {
             },
             ghosts: GhostCache::default(),
             extensions: app.extensions().clone(),
+            race_catalog: Arc::new(|_| Vec::new()),
         })
         .split_for_parts()
         .0;
@@ -1636,6 +1662,7 @@ mod tests {
             },
             ghosts: GhostCache::default(),
             extensions: app.extensions().clone(),
+            race_catalog: Arc::new(|_| Vec::new()),
         })
         .split_for_parts()
         .0;
@@ -2256,6 +2283,34 @@ mod tests {
             commands[2]["correction"],
             json!({"kind": "adjust_laps", "laps": 1})
         );
+    }
+
+    #[tokio::test]
+    async fn a_penalty_name_is_bounded_unless_the_race_profiles_catalog_has_it() {
+        let f = fixture();
+        let id = f.save("run");
+        let path = format!("/api/results/{id}/penalties");
+        let give = |name: String| {
+            json!({
+                "lane": 1, "driver": 7, "name": name,
+                "penalty": {"kind": "time", "time_ms": 1_000},
+            })
+        };
+        let too_long = "ü".repeat(MAX_PENALTY_NAME_CHARS + 1);
+        let reply = f.post(&path, true, give(too_long)).await;
+        assert_eq!(reply.status, StatusCode::BAD_REQUEST);
+        assert_eq!(reply.json(), test_support::problem_named("bad_request"));
+        let fits = "ü".repeat(MAX_PENALTY_NAME_CHARS);
+        let reply = f.post(&path, true, give(format!(" {fits} "))).await;
+        assert_eq!(reply.status, StatusCode::OK);
+        // A longer name of the result's race profile's catalog, from a
+        // file written before the limit.
+        let old = "o".repeat(MAX_PENALTY_NAME_CHARS + 5);
+        let reply = f.post(&path, true, give(old.clone())).await;
+        assert_eq!(reply.status, StatusCode::OK);
+        let penalties = reply.json()["result"]["penalties"].clone();
+        assert_eq!(penalties[0]["name"], json!(fits));
+        assert_eq!(penalties[1]["name"], json!(old));
     }
 
     #[tokio::test]

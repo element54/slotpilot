@@ -107,6 +107,12 @@ trait Kind: Sized + Send + 'static {
     fn create(dir: &ProfileDir, profile: &Self) -> Result<Self, SaveError>;
     fn update(dir: &ProfileDir, profile: &Self) -> Result<Self, SaveError>;
     fn chosen(chosen: &Chosen) -> &str;
+    /// Holds the profile to the rules only new input follows, which files
+    /// written before them need not: `kept` is the profile it replaces,
+    /// whose values may stay.
+    fn check_new(&self, _kept: Option<&Self>) -> Result<(), ProfileError> {
+        Ok(())
+    }
     /// Where the profile's logo is served, for kinds with logos: `Some(None)`
     /// for a profile without one.
     fn logo(_dir: &ProfileDir, _id: &str) -> Option<Option<String>> {
@@ -245,6 +251,10 @@ impl Kind for RaceProfile {
     fn chosen(chosen: &Chosen) -> &str {
         &chosen.race
     }
+    fn check_new(&self, kept: Option<&Self>) -> Result<(), ProfileError> {
+        self.penalties
+            .check_new_names(kept.map(|kept| &kept.penalties))
+    }
 }
 
 /// A profile with its id; `profile` is the file content. A track profile
@@ -286,6 +296,18 @@ fn invalid_profile(error: &ProfileError) -> ApiError {
 
 fn parse<K: Kind>(id: &str, body: &Value) -> Result<K, ApiError> {
     K::parse(id, &body.to_string()).map_err(|error| invalid_profile(&error))
+}
+
+/// [`Kind::check_new`] against the stored profile `replaced`, if any.
+fn check_new<K: Kind>(
+    dir: &ProfileDir,
+    profile: &K,
+    replaced: Option<&str>,
+) -> Result<(), ApiError> {
+    let kept = replaced.and_then(|id| find::<K>(dir, id).ok());
+    profile
+        .check_new(kept.as_ref())
+        .map_err(|error| invalid_profile(&error))
 }
 
 fn save_error(error: SaveError) -> ApiError {
@@ -365,6 +387,7 @@ async fn create<K: Kind>(
             None => None,
         };
         app.change_profiles(|dir, _| {
+            check_new(dir, &profile, None)?;
             profile.set_id(dir.free_id(K::KIND, profile.name()));
             let created = K::create(dir, &profile).map_err(save_error)?;
             if let Some(logo) = logo {
@@ -386,6 +409,7 @@ async fn update<K: Kind>(
     run(&state, &headers, K::EDIT_ROLE, move |app| {
         let profile: K = parse(&id, &body)?;
         app.change_profiles(|dir, _| {
+            check_new(dir, &profile, Some(profile.id()))?;
             let updated = K::update(dir, &profile).map_err(save_error)?;
             Ok(Json(dto(&updated, dir)))
         })
@@ -419,6 +443,7 @@ async fn import<K: Kind>(
         let profile: K = parse(&body.id, &body.profile)?;
         let logo = K::imported_logo(&body.profile)?;
         app.change_profiles(|dir, _| {
+            check_new(dir, &profile, body.replace.then_some(profile.id()))?;
             let (status, saved) = if body.replace {
                 (StatusCode::OK, K::update(dir, &profile))
             } else {
@@ -1042,6 +1067,7 @@ mod tests {
     use super::*;
     use crate::roster::tests::PNG;
     use crate::test_support;
+    use slotpilot_core::MAX_PENALTY_NAME_CHARS;
     use slotpilot_store::ImageType;
 
     use crate::app::tests::{app, snapshot, status as live_status};
@@ -1693,6 +1719,87 @@ mod tests {
         assert_eq!(test_support::code_of(&reply.json), "invalid_profile");
         let reply = f.admin(Method::POST, "/api/races", Some(json!("{"))).await;
         assert_eq!(reply.status, StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn penalty_names_are_bounded_unless_the_profile_had_them() {
+        let with_names = |name: &str, names: &[String]| {
+            let mut profile = race(name);
+            let catalog: Vec<_> = names
+                .iter()
+                .map(|name| json!({"name": name, "penalty": {"kind": "stop_and_go"}}))
+                .collect();
+            profile["penalties"] = json!({"catalog": catalog});
+            profile
+        };
+        let f = fixture();
+        let fits = "ä".repeat(MAX_PENALTY_NAME_CHARS);
+        let too_long = "ä".repeat(MAX_PENALTY_NAME_CHARS + 1);
+        let reply = f
+            .staff(
+                Method::POST,
+                "/api/races",
+                Some(with_names("Long", std::slice::from_ref(&too_long))),
+            )
+            .await;
+        assert_eq!(test_support::code_of(&reply.json), "invalid_profile");
+        assert_eq!(
+            reply.json["detail"],
+            "penalties: catalog: a name has at most 60 characters"
+        );
+        let body =
+            json!({"id": "long", "profile": with_names("Long", std::slice::from_ref(&too_long))});
+        let reply = f.staff(Method::POST, "/api/races/import", Some(body)).await;
+        assert_eq!(test_support::code_of(&reply.json), "invalid_profile");
+        let reply = f
+            .staff(
+                Method::POST,
+                "/api/races",
+                Some(with_names("Fits", std::slice::from_ref(&fits))),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::CREATED);
+
+        // A file written before the limit: read, and its names may stay
+        // when it is changed, but no other long one comes in.
+        let old = "o".repeat(MAX_PENALTY_NAME_CHARS + 5);
+        let file = with_names("Old", std::slice::from_ref(&old));
+        std::fs::write(f.folder.path().join("races/old.json"), file.to_string()).unwrap();
+        let reply = f.staff(Method::GET, "/api/races/old", None).await;
+        assert_eq!(
+            reply.json["profile"]["penalties"]["catalog"][0]["name"],
+            json!(old)
+        );
+        let reply = f
+            .staff(
+                Method::PUT,
+                "/api/races/old",
+                Some(with_names("Old changed", &[old.clone(), fits.clone()])),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::OK);
+        let reply = f
+            .staff(
+                Method::PUT,
+                "/api/races/old",
+                Some(with_names("Old", &[old.clone(), too_long.clone()])),
+            )
+            .await;
+        assert_eq!(test_support::code_of(&reply.json), "invalid_profile");
+        let body = json!({
+            "id": "old", "profile": with_names("Old", std::slice::from_ref(&old)), "replace": true,
+        });
+        let reply = f.staff(Method::POST, "/api/races/import", Some(body)).await;
+        assert_eq!(reply.status, StatusCode::OK);
+        // Another profile does not inherit them.
+        let reply = f
+            .staff(
+                Method::PUT,
+                "/api/races/fits",
+                Some(with_names("Fits", std::slice::from_ref(&old))),
+            )
+            .await;
+        assert_eq!(test_support::code_of(&reply.json), "invalid_profile");
     }
 
     #[tokio::test]

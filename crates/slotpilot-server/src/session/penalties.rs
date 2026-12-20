@@ -82,7 +82,9 @@ impl Session {
     /// Gives `penalty` to standings row `lane` (in qualifying the
     /// participant), in heat `heat` of a race in heats or the heat on
     /// show, now. For race control. More laps taken off at once than
-    /// `MAX_PENALTY_LAPS` are refused as invalid.
+    /// `MAX_PENALTY_LAPS` are refused as invalid, and so is a name longer
+    /// than `MAX_PENALTY_NAME_CHARS` unless the race profile's catalog has
+    /// it (from a file written before the limit).
     pub fn give_penalty(
         &mut self,
         lane: usize,
@@ -100,6 +102,17 @@ impl Session {
         let name = name
             .map(|name| name.trim().to_owned())
             .filter(|name| !name.is_empty());
+        if name.as_deref().is_some_and(|name| {
+            name.chars().count() > MAX_PENALTY_NAME_CHARS
+                && !self
+                    .profile()
+                    .penalties
+                    .catalog
+                    .iter()
+                    .any(|named| named.name == name)
+        }) {
+            return Err(SessionError::Invalid);
+        }
         // A heat called up but not started takes none, rather than the
         // driver of the same lane in the heat before getting it.
         let heat = heat.or(self.heat_on_show());

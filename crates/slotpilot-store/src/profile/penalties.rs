@@ -3,7 +3,7 @@
 
 use super::{ProfileError, invalid, positive_seconds};
 use serde::{Deserialize, Serialize};
-use slotpilot_core::{Penalty, StopAndGoRules};
+use slotpilot_core::{MAX_PENALTY_NAME_CHARS, Penalty, StopAndGoRules};
 
 /// The penalties of a race profile. Default: no catalog and none given
 /// automatically.
@@ -17,6 +17,27 @@ pub struct PenaltySettings {
     pub false_start: Option<Penalty>,
     /// Given to the driver whose lane's chaos button calls chaos.
     pub chaos: Option<Penalty>,
+}
+
+impl PenaltySettings {
+    /// Holds the catalog's names to [`MAX_PENALTY_NAME_CHARS`] as new
+    /// input, apart from names `kept` (the profile it replaces) has
+    /// already. Files are read with longer names, so profiles written
+    /// before the limit stay usable; only names saved anew are held to it.
+    pub fn check_new_names(&self, kept: Option<&PenaltySettings>) -> Result<(), ProfileError> {
+        let had =
+            |name: &str| kept.is_some_and(|kept| kept.catalog.iter().any(|old| old.name == name));
+        if self
+            .catalog
+            .iter()
+            .any(|named| named.name.chars().count() > MAX_PENALTY_NAME_CHARS && !had(&named.name))
+        {
+            return Err(invalid(format!(
+                "penalties: catalog: a name has at most {MAX_PENALTY_NAME_CHARS} characters"
+            )));
+        }
+        Ok(())
+    }
 }
 
 /// A penalty of the catalog, e.g. "Pushing: 5 s".
@@ -242,5 +263,46 @@ mod tests {
         assert_eq!(profile.penalties.chaos, Some(Penalty::StopAndGo));
         let written = profile.to_json();
         assert_eq!(RaceProfile::from_json("short", &written), Ok(profile));
+    }
+
+    fn named(name: &str) -> NamedPenalty {
+        NamedPenalty {
+            name: name.to_owned(),
+            penalty: Penalty::StopAndGo,
+        }
+    }
+
+    #[test]
+    fn long_catalog_names_are_read_but_not_taken_anew() {
+        let long = "x".repeat(MAX_PENALTY_NAME_CHARS + 1);
+        let mut value = race_json();
+        value["penalties"] = json!({
+            "catalog": [{"name": long, "penalty": {"kind": "stop_and_go"}}],
+        });
+        // Files written before the limit stay usable.
+        let profile = race(value).unwrap();
+        assert_eq!(profile.penalties.catalog[0].name, long);
+
+        let fits = PenaltySettings {
+            catalog: vec![named(&"ä".repeat(MAX_PENALTY_NAME_CHARS))],
+            ..PenaltySettings::default()
+        };
+        assert_eq!(fits.check_new_names(None), Ok(()));
+        assert_eq!(
+            profile.penalties.check_new_names(None),
+            Err(ProfileError::Invalid(
+                "penalties: catalog: a name has at most 60 characters".to_owned()
+            ))
+        );
+        // A name the profile had already may stay.
+        assert_eq!(
+            profile.penalties.check_new_names(Some(&profile.penalties)),
+            Ok(())
+        );
+        let other = PenaltySettings {
+            catalog: vec![named(&format!("{long}y"))],
+            ..PenaltySettings::default()
+        };
+        assert!(other.check_new_names(Some(&profile.penalties)).is_err());
     }
 }

@@ -52,6 +52,10 @@ export function penaltyKindsFor(kind: SessionKind): PenaltyKind[] {
 /** The most laps one penalty takes off, as the service takes. */
 export const MAX_PENALTY_LAPS = limits.penalty_laps;
 
+/** The most characters of a penalty's name, given or in the race
+ * profile's catalog, as the service takes. */
+export const MAX_PENALTY_NAME_CHARS = limits.penalty_name_chars;
+
 /** The penalty of `kind` with `value` (seconds or laps, ignored for the
  * others); `null` if it would take nothing, or more laps than
  * `MAX_PENALTY_LAPS`. */

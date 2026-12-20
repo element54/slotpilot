@@ -4022,7 +4022,7 @@
             "type": "object"
           },
           {
-            "description": "Give a penalty to the driver of standings row `lane` (in qualifying,\nthe participant); in a race in heats in heat `heat` (counting from\n0), else the heat on show. `name` is the catalog entry it came from,\nif any.\n\nRole: race control.",
+            "description": "Give a penalty to the driver of standings row `lane` (in qualifying,\nthe participant); in a race in heats in heat `heat` (counting from\n0), else the heat on show. `name` is the catalog entry it came from\nor what it is for, if any: at most 60 characters, unless the race\nprofile's catalog has it, else refused as `invalid`.\n\nRole: race control.",
             "properties": {
               "heat": {
                 "minimum": 0,
@@ -7512,7 +7512,7 @@
             ]
           },
           "name": {
-            "description": "What it is for, e.g. the name of the catalog entry.",
+            "description": "What it is for, e.g. the name of the catalog entry; at most 60\ncharacters, unless the catalog of the result's race profile has\nit.",
             "type": [
               "string",
               "null"
@@ -11848,6 +11848,7 @@
                       "additionalProperties": false,
                       "properties": {
                         "name": {
+                          "description": "At most 60 characters when saved through the service; files written before that limit are read with longer names.",
                           "pattern": "\\S",
                           "type": "string"
                         },
@@ -35967,7 +35968,7 @@
                 }
               }
             },
-            "description": "Not the expected JSON, a penalty of nothing, or more than 10000 laps at once (`bad_request`)"
+            "description": "Not the expected JSON, a penalty of nothing, more than 10000 laps at once, or a name too long (`bad_request`)"
           },
           "401": {
             "content": {

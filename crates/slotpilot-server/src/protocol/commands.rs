@@ -192,8 +192,9 @@ pub enum ClientMessage {
     DrawStartOrder,
     /// Give a penalty to the driver of standings row `lane` (in qualifying,
     /// the participant); in a race in heats in heat `heat` (counting from
-    /// 0), else the heat on show. `name` is the catalog entry it came from,
-    /// if any.
+    /// 0), else the heat on show. `name` is the catalog entry it came from
+    /// or what it is for, if any: at most 60 characters, unless the race
+    /// profile's catalog has it, else refused as `invalid`.
     ///
     /// Role: race control.
     GivePenalty {

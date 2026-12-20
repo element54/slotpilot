@@ -27,7 +27,7 @@ Once a run has started, the **Race** page shows **Penalties** below the standing
 2. Either click a penalty of the race profile's **Penalty catalog**, which gives it at once, or give one freely:
    1. Choose the **Kind of penalty**.
    2. Enter the seconds or laps. For a stop and go you can change the time penalty given instead (**Stop and go afterwards: time instead**).
-   3. Enter a **Reason (optional)**.
+   3. Enter a **Reason (optional)**, at most 60 characters.
    4. Click **Give penalty**.
 
 A disqualification asks first. The penalty is announced with the driver's name.
@@ -88,7 +88,7 @@ The race profile's **Penalties** tab sets (see [Race profiles](race-profiles.md)
 | **Stop and go: stand (s)** | How long the car must stand. | 5 |
 | **to serve within (laps)** | How many laps the driver has to serve it. | 3 |
 | **else time penalty (s)** | The time penalty if it is not served. | 20 |
-| **Penalty catalog** | Penalties with a **Name**, a kind and an **Amount**, offered to race control as buttons. Add one with **Add a penalty to the catalog**. | empty |
+| **Penalty catalog** | Penalties with a **Name** (at most 60 characters), a kind and an **Amount**, offered to race control as buttons. Add one with **Add a penalty to the catalog**. | empty |
 | **For a false start** | An automatic penalty for a false start. | **no penalty** |
 | **For pressing the lane's own chaos button** | An automatic penalty for the lane's own chaos button. | **no penalty** |
 

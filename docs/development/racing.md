@@ -1110,6 +1110,11 @@ A stop-and-go is `Pending` for `within_laps` laps and served by standing `stand`
 
 The race profile's `penalties` section (`stop_and_go`, `catalog`, `false_start`, `chaos`; left out while all default) is `PenaltySettings` in the store.
 
+A penalty's name, in the catalog or given (the reason), has at most `MAX_PENALTY_NAME_CHARS` (60, in `slotpilot-core`, in the limits file as `penalty_name_chars`) characters. Profile files are read with longer names, as files from before the limit had no such rule; only new input is held to it:
+
+- the profile API refuses a longer catalog name with `invalid_profile` when it creates, changes or imports a race profile (`PenaltySettings::check_new_names`, through `Kind::check_new` in `profile_api.rs`), unless the profile it replaces had that name already;
+- `give_penalty` (the session) and `POST /api/results/{id}/penalties` refuse a longer name (`invalid`, `bad_request`) unless the catalog of the race profile has it: the chosen one, or, for a saved result, its race profile as it is now (`ResultState::race_catalog`).
+
 ### In the session
 
 The session takes `give_penalty`/`revoke_penalty` over the WebSocket:

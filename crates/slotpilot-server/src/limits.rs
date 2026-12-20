@@ -32,6 +32,10 @@ fn limits() -> Vec<(&'static str, Value)> {
             "penalty_laps",
             json!(slotpilot_core::penalty::MAX_PENALTY_LAPS),
         ),
+        (
+            "penalty_name_chars",
+            json!(slotpilot_core::penalty::MAX_PENALTY_NAME_CHARS),
+        ),
         ("run_name_chars", json!(run_names::MAX_RUN_NAME_CHARS)),
         ("evening_sections", json!(evening::MAX_EVENING_SECTIONS)),
         ("evening_name_chars", json!(evening::MAX_EVENING_NAME_CHARS)),

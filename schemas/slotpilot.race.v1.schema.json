@@ -468,7 +468,11 @@
                 "additionalProperties": false,
                 "required": ["name", "penalty"],
                 "properties": {
-                  "name": { "type": "string", "pattern": "\\S" },
+                  "name": {
+                    "description": "At most 60 characters when saved through the service; files written before that limit are read with longer names.",
+                    "type": "string",
+                    "pattern": "\\S"
+                  },
                   "penalty": { "$ref": "#/$defs/penalty" }
                 }
               }

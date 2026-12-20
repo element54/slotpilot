@@ -20,13 +20,13 @@ use slotpilot_core::time::saturating_millis;
 use slotpilot_core::{
     Announcement, Announcer, BounceWatch, Consumption, Correction, CorrectionId, CorrectionRecord,
     DuelSide, FuelGauge, Gap, HEAT_PLAN_VERSION, KnockoutDue, KnockoutInterval, MAX_LAP_ADJUSTMENT,
-    MAX_PENALTY_LAPS, Meeting, MeetingFormat, MeetingPass, MeetingRejection, MeetingStanding,
-    MeetingState, ParticipantId, Penalty, PenaltyId, PenaltyRecord, PenaltyStatus, Practice,
-    PracticeAnnouncer, PracticeEnd, PracticeRanking, Qualifying, QualifyingAnnouncement,
-    QualifyingAnnouncer, QualifyingFormat, QualifyingLength, QualifyingPass, QualifyingRejection,
-    QualifyingState, Race, RaceMode, RacePass, RaceRejection, RaceRules, RaceState, RainRules,
-    Ranking, Rejection, Round, Seat, Standing, StartMode, StopAndGoDue, Thirst, Timestamp,
-    TireGauge, TireRules, TireType,
+    MAX_PENALTY_LAPS, MAX_PENALTY_NAME_CHARS, Meeting, MeetingFormat, MeetingPass,
+    MeetingRejection, MeetingStanding, MeetingState, ParticipantId, Penalty, PenaltyId,
+    PenaltyRecord, PenaltyStatus, Practice, PracticeAnnouncer, PracticeEnd, PracticeRanking,
+    Qualifying, QualifyingAnnouncement, QualifyingAnnouncer, QualifyingFormat, QualifyingLength,
+    QualifyingPass, QualifyingRejection, QualifyingState, Race, RaceMode, RacePass, RaceRejection,
+    RaceRules, RaceState, RainRules, Ranking, Rejection, Round, Seat, Standing, StartMode,
+    StopAndGoDue, Thirst, Timestamp, TireGauge, TireRules, TireType,
 };
 use slotpilot_store::{
     ChangePlan, ChangeProcedure, ChaosKind, CommandAction, CommandGiver, CommandPenalty,

@@ -5,6 +5,7 @@
   import type { MessageKey, Params } from './lib/i18n';
   import {
     MAX_PENALTY_LAPS,
+    MAX_PENALTY_NAME_CHARS,
     penaltyFromInput,
     penaltyText,
     replacementMs,
@@ -147,7 +148,7 @@
     <input
       class="reason"
       type="text"
-      maxlength="60"
+      maxlength={MAX_PENALTY_NAME_CHARS}
       placeholder={t('penalties.reason')}
       bind:value={reason}
     />
