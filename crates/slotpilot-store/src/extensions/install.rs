@@ -229,8 +229,9 @@ impl Extensions {
             if let Some(parent) = target.parent() {
                 fs::create_dir_all(parent)?;
             }
-            fs::write(&target, &bytes)?;
+            atomic_file::write_synced(&target, &bytes)?;
         }
+        atomic_file::sync_tree(staging.path())?;
         let checked = check_package(&FolderSource::new(staging.path()), None, false)?;
         let id = checked.manifest.id.clone();
         let target = self.folder.join(&id);
@@ -284,6 +285,9 @@ impl Extensions {
         });
         match approval {
             Ok(approval) => {
+                // The new package's name is on the disk before the old
+                // one goes.
+                atomic_file::sync_folder(&self.folder);
                 if let Some(old) = old {
                     remove_folder(&old);
                     self.replaced(&id);

@@ -58,9 +58,9 @@ A backup may leave out the voices (`Content`; the manifest then says `"voices": 
 - the database whole by `PRAGMA quick_check` (`db::quick_check`, read-only, before it is opened: a file damaged past its first page opens all the same), then opens and migrates it;
 - at least one usable track and race profile.
 
-It also clears the journal and the firmware update kept (`forget_firmware_update`), so a job from the backup is never taken up.
+It also clears the journal and the firmware update kept (`forget_firmware_update`), so a job from the backup is never taken up. Each file unpacked is synced to the disk, then every folder of the hidden one (`atomic_file::sync_tree`), so that a power cut after the swap never leaves empty files where the old ones were.
 
-`StagedRestore::apply` swaps the items in by renaming and undoes the steps if one fails. Before the first swap it writes the marker `.restoring.json` (`APPLYING_FILE`: the staged and old folders, what is swapped and what the backup has), removed once all is swapped.
+`StagedRestore::apply` swaps the items in by renaming and undoes the steps if one fails. Before the first swap it writes the marker `.restoring.json` (`APPLYING_FILE`: the staged and old folders, what is swapped and what the backup has), removed once all is swapped and the data folder synced.
 
 `App::restore` (only in setup):
 

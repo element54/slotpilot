@@ -423,8 +423,11 @@ pub fn stage_restore<R: Read + Seek>(
         if written > left {
             return Err(BackupError::TooLarge);
         }
+        // On the disk before the restore removes what it replaces.
+        file.sync_all()?;
         left -= written;
     }
+    crate::atomic_file::sync_tree(dir.path())?;
 
     let db_path = dir.path().join(db::FILE_NAME);
     if !db_path.is_file() {
@@ -587,6 +590,9 @@ impl StagedRestore {
             }
             return Err(error.into());
         }
+        // The names moved in are on the disk before the marker and the
+        // old files go.
+        crate::atomic_file::sync_folder(data_dir);
         // Done: from here the next start has nothing to complete.
         fs::remove_file(&marker)?;
         remove_folder(&old);

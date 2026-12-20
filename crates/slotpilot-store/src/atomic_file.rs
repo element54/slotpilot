@@ -32,6 +32,30 @@ pub fn write_atomic_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
     file.commit_new(path).map_err(|error| error.error)
 }
 
+/// Writes `bytes` to the new file `path` (replacing one there) and syncs
+/// it to the disk; for files in a hidden folder that takes its place by
+/// a rename once all are written, after [`sync_tree`].
+pub(crate) fn write_synced(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let mut file = File::create(path)?;
+    file.write_all(bytes)?;
+    file.sync_all()
+}
+
+/// Syncs the names in `folder` and in every folder in it to the disk,
+/// where the system can ([`sync_folder`]): before a folder written file by
+/// file ([`write_synced`]) takes its place by a rename, so that the place
+/// never holds the folder without its files after a power cut.
+pub(crate) fn sync_tree(folder: &Path) -> io::Result<()> {
+    for entry in fs::read_dir(folder)? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            sync_tree(&entry.path())?;
+        }
+    }
+    sync_folder(folder);
+    Ok(())
+}
+
 /// A file being written, under a hidden temporary name until
 /// [`commit`](Self::commit) gives it its own; dropped before, it is
 /// removed.
@@ -189,7 +213,7 @@ fn folder_of(path: &Path) -> &Path {
 /// Syncs the names in `folder` to the disk, where the system can: on Unix.
 /// The file is in place by then, so a folder that cannot be synced (some
 /// file systems refuse) leaves it so.
-fn sync_folder(folder: &Path) {
+pub(crate) fn sync_folder(folder: &Path) {
     #[cfg(unix)]
     if let Err(error) = File::open(folder).and_then(|folder| folder.sync_all()) {
         tracing::debug!("cannot sync the folder {}: {error}", folder.display());
@@ -345,6 +369,19 @@ mod tests {
             .unwrap();
         let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode, 0o600);
+    }
+
+    #[test]
+    fn a_tree_written_to_stay_holds_its_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a/b/file.txt");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        write_synced(&path, b"kept").unwrap();
+        write_synced(&path, b"again").unwrap();
+        sync_tree(dir.path()).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"again");
+        assert_eq!(names(dir.path()), ["a"]);
+        assert!(sync_tree(&dir.path().join("missing")).is_err());
     }
 
     #[test]
