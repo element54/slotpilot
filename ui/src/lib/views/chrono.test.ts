@@ -95,6 +95,29 @@ describe('RunningLaps', () => {
     expect(laps.running(1, 0)).toBe(3_000);
   });
 
+  it('goes on with the lap under way when a lap penalty or a correction changes the count', () => {
+    const laps = new RunningLaps();
+    const timed = (count: number) => ({ ...standing(0, 3, [3_000, 3_000, 3_000]), laps: count });
+    laps.observe(snapshot('running', 10_000, [timed(3)]), 0);
+    expect(laps.running(0, 0)).toBe(1_000);
+    // A lap penalty: one lap fewer counted, none driven.
+    laps.observe(snapshot('running', 10_500, [timed(2)]), 500);
+    expect(laps.running(0, 500)).toBe(1_500);
+    // Two laps added by hand.
+    laps.observe(snapshot('running', 11_000, [timed(4)]), 1_000);
+    expect(laps.running(0, 1_000)).toBe(2_000);
+  });
+
+  it('works out the lap under way by the laps timed, not those counted', () => {
+    const laps = new RunningLaps();
+    const penalised = { ...standing(0, 2, [4_000, 4_500]), laps: 1 };
+    laps.observe(snapshot('running', 10_000, [penalised]), 0);
+    expect(laps.running(0, 200)).toBe(1_700);
+    const corrected = { ...standing(1, 2, [4_000, 4_500]), laps: 4 };
+    laps.observe(snapshot('running', 10_000, [corrected]), 0);
+    expect(laps.running(1, 200)).toBe(1_700);
+  });
+
   it('knows nothing of a lap under way whose start it did not see', () => {
     const laps = new RunningLaps();
     const recent = [4_000, 4_000, 4_000, 4_000, 4_000, 4_000];

@@ -454,7 +454,7 @@ Every design reads the theme's fonts, the leader's colour and the page backgroun
   - the driver's name keeps a least width;
   - the tank narrows first, then the others;
   - the interval goes when that is not enough.
-- The `chrono` stopwatches (made of blocks: `views/blocks/ChronoHeader.svelte` and `ChronoWatches.svelte`; see [views.md](views.md#the-chronograph-made-of-blocks)) time the lap under way in the browser from the snapshot in which the lap count changed (`chrono.ts`, `RunningLaps`; for show only).
+- The `chrono` stopwatches (made of blocks: `views/blocks/ChronoHeader.svelte` and `ChronoWatches.svelte`; see [views.md](views.md#the-chronograph-made-of-blocks)) time the lap under way in the browser from the snapshot in which the laps timed changed (`chrono.ts`, `RunningLaps`, by `timed_laps`, so a lap penalty or laps added by hand neither restart nor lose the lap under way; for show only). The driver cockpit and the block `last-laps` number the recent laps by `timed_laps` too (`recentLaps` in `cockpit.ts`).
   - A lap that began in a gap of the snapshots, as after a lost connection, is worked out from the known laps or not timed.
   - They rest on the last lap once none is under way (finished, disqualified, not in the qualifying run, run over).
 - The `vintage` board (made of blocks: `views/blocks/VintageBoard.svelte` and `VintageClock.svelte`; see [views.md](views.md#the-vintage-board-made-of-blocks)) compares the last lap with the average of the recent laps (`vintage.ts`) and has its own internal design values (`--vintage-*`).

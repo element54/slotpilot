@@ -45,6 +45,13 @@ describe('recentLaps', () => {
     expect(recentLaps(mine, null).map((lap) => lap.lap)).toEqual([17, 18, 19, 20, 21, 22]);
   });
 
+  it('numbers the laps by those timed, whatever penalties and corrections did to the count', () => {
+    const numbers = (laps: number) => recentLaps({ ...mine, laps }, null).map((lap) => lap.lap);
+    // A lap penalty takes one off the count, laps added by hand add two.
+    expect(numbers(21)).toEqual([17, 18, 19, 20, 21, 22]);
+    expect(numbers(24)).toEqual([17, 18, 19, 20, 21, 22]);
+  });
+
   it('marks the personal best and laps far slower than it', () => {
     expect(recentLaps(mine, 5_874).map((lap) => lap.mark)).toEqual([
       null,

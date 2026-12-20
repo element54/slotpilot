@@ -59,6 +59,8 @@ export function formatRunning(ms: number | null): string {
 }
 
 interface Lap {
+  /** The laps timed when it began (`Standing.timed_laps`): a pass adds
+   * one, a lap penalty or laps added by hand none. */
   laps: number;
   /** The lap's time until `since`; `null` if its start was not seen. */
   base: number | null;
@@ -121,15 +123,18 @@ export class RunningLaps {
       const before = this.#lanes.get(standing.lane);
       const since = live ? now : null;
       // A pass during a gap was not seen when it happened.
-      const unseen = gap && before !== undefined && standing.laps > before.laps;
-      if (before === undefined || standing.laps < before.laps || unseen) {
+      // By the laps timed: a penalty or laps added by hand change the
+      // count, not the lap under way.
+      const timed = standing.timed_laps;
+      const unseen = gap && before !== undefined && timed > before.laps;
+      if (before === undefined || timed < before.laps || unseen) {
         // Every lap so far is known: the lap under way began after them.
-        const known = standing.recent_laps_ms.length === standing.laps;
+        const known = standing.recent_laps_ms.length === timed;
         const driven = standing.recent_laps_ms.reduce((sum, lap) => sum + lap, 0);
         const base = known ? Math.max(0, snapshot.elapsed_ms - driven) : null;
-        this.#lanes.set(standing.lane, { laps: standing.laps, base, since });
-      } else if (standing.laps > before.laps) {
-        this.#lanes.set(standing.lane, { laps: standing.laps, base: 0, since });
+        this.#lanes.set(standing.lane, { laps: timed, base, since });
+      } else if (timed > before.laps) {
+        this.#lanes.set(standing.lane, { laps: timed, base: 0, since });
       } else if (live && before.since === null) {
         before.since = now;
       } else if (!live && before.since !== null) {

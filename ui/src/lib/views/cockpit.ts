@@ -30,10 +30,11 @@ export interface CockpitLap {
   mark: 'fastest' | 'personal' | 'slow' | null;
 }
 
-/** The recent laps of `standing`, oldest first; `fastestMs` is the fastest
- * lap of all lanes. */
+/** The recent laps of `standing`, oldest first, numbered by the laps timed
+ * (`timed_laps`: a lap penalty or laps added by hand shift no number);
+ * `fastestMs` is the fastest lap of all lanes. */
 export function recentLaps(standing: Standing, fastestMs: number | null): CockpitLap[] {
-  const first = standing.laps - standing.recent_laps_ms.length + 1;
+  const first = standing.timed_laps - standing.recent_laps_ms.length + 1;
   const best = standing.best_lap_ms;
   return standing.recent_laps_ms.map((ms, index) => ({
     lap: first + index,
