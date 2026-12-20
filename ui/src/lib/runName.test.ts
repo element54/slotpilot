@@ -82,4 +82,71 @@ describe('the field of the name of the next run', () => {
     field.follow('Club');
     expect(field.text).toBe('Club race');
   });
+
+  it('sends a name the service has not confirmed again once connected', () => {
+    field.follow('Club');
+    field.typed('Final');
+    // Sent while reconnecting: the connection drops it.
+    field.commit();
+    expect(sent).toEqual([{ type: 'name_next_run', name: 'Final' }]);
+    // The new connection's first snapshot brings the old name.
+    field.follow('Club');
+    expect(field.text).toBe('Final');
+    field.connected();
+    expect(sent).toEqual([
+      { type: 'name_next_run', name: 'Final' },
+      { type: 'name_next_run', name: 'Final' },
+    ]);
+    // Once the service has it, nothing is sent again.
+    field.follow('Final');
+    field.connected();
+    expect(sent).toHaveLength(2);
+  });
+
+  it('sends an emptying not confirmed again as well', () => {
+    field.follow('Club');
+    field.typed('');
+    field.commit();
+    field.connected();
+    expect(sent).toEqual([
+      { type: 'name_next_run', name: '' },
+      { type: 'name_next_run', name: '' },
+    ]);
+    field.follow(null);
+    field.connected();
+    expect(sent).toHaveLength(2);
+  });
+
+  it('sends nothing again when connected with nothing waiting', () => {
+    field.follow('Club');
+    field.connected();
+    field.typed('Club race');
+    // Still typing: the pause sends it, not the connection.
+    field.connected();
+    expect(sent).toEqual([]);
+    vi.advanceTimersByTime(RUN_NAME_DELAY_MS);
+    expect(sent).toEqual([{ type: 'name_next_run', name: 'Club race' }]);
+  });
+
+  it('gives up a name not confirmed once another browser names the run', () => {
+    field.follow('Club');
+    field.typed('Final');
+    field.commit();
+    field.follow('Semi-final');
+    expect(field.text).toBe('Semi-final');
+    field.connected();
+    expect(sent).toHaveLength(1);
+  });
+
+  it('sends the shared name back when typed again before the service confirmed another', () => {
+    field.follow('Club');
+    field.typed('Final');
+    field.commit();
+    field.typed('Club');
+    field.commit();
+    expect(sent).toEqual([
+      { type: 'name_next_run', name: 'Final' },
+      { type: 'name_next_run', name: 'Club' },
+    ]);
+  });
 });

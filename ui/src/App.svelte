@@ -562,6 +562,11 @@
     const shared = snapshot.next_run_name ?? null;
     untrack(() => runName.follow(shared));
   });
+  /** A name sent while the page had no connection was dropped: sent again
+   * once it has one. */
+  $effect(() => {
+    if (connection.connected && can(role, 'name_runs')) untrack(() => runName.connected());
+  });
   /** Sends a command, after the name of the next run still being typed, so
    * a start right after typing takes it. */
   const send = (message: ClientMessage) => {

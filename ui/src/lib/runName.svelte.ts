@@ -20,12 +20,18 @@ export function runNameMessage(text: string, shared: string | null): ClientMessa
 /** Race control's field of the name of the next run: shows the shared name
  * and sends what is typed once typing pauses or the field is left
  * (`commit`), so other browsers see it. What is typed and not sent yet is
- * never overwritten by the shared name. */
+ * never overwritten by the shared name. A name sent that the service has
+ * not confirmed yet is sent again when the page connects (`connected`):
+ * the connection drops what is sent without one, e.g. while it reconnects,
+ * and the field would show a name the next run does not get. */
 export class RunNameField {
   /** What the field shows. */
   text = $state('');
   /** Typed and not sent yet. */
   private dirty = false;
+  /** The name last sent, trimmed, until a snapshot brings it or another
+   * name; `null`: nothing waits for the service. */
+  private unconfirmed: string | null = null;
   /** The shared name last seen; `undefined` before the first. */
   private shared: string | null | undefined = undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -37,10 +43,12 @@ export class RunNameField {
 
   /** The service's name of the next run, from a snapshot: shown when it
    * changed, unless something is being typed or the field says it already
-   * (only trimmed). */
+   * (only trimmed). A change confirms the name sent, or else replaces it:
+   * another browser named the run since. */
   follow(shared: string | null): void {
     if (shared === this.shared) return;
     this.shared = shared;
+    this.unconfirmed = null;
     if (!this.dirty && this.text.trim() !== (shared ?? '')) this.text = shared ?? '';
   }
 
@@ -59,7 +67,20 @@ export class RunNameField {
     this.timer = undefined;
     if (!this.dirty) return;
     this.dirty = false;
-    const message = runNameMessage(this.text, this.shared ?? null);
+    const message = runNameMessage(this.text, this.unconfirmed ?? this.shared ?? null);
+    if (message) {
+      this.unconfirmed = this.text.trim();
+      this.send(message);
+    }
+  }
+
+  /** The page connected (again): sends the name sent before once more if
+   * the service has not confirmed it, unless it is being typed anew (the
+   * pause sends that). */
+  connected(): void {
+    if (this.dirty || this.unconfirmed === null) return;
+    const message = runNameMessage(this.unconfirmed, this.shared ?? null);
     if (message) this.send(message);
+    else this.unconfirmed = null;
   }
 }
