@@ -199,6 +199,7 @@ The service page (`/service`) lets administrators see how the service runs, read
 `shutdown.rs` has one graceful path for the page, **Ctrl** + **C**, `SIGTERM` and `SIGHUP`:
 
 - `Shutdown` is a watch the server waits on with `with_graceful_shutdown`, at most `SHUTDOWN_WAIT` 5 s (in `main.rs`). Then `Links::stop` ends every connection thread, each closing its controller, an OSRP device with `BYE`.
+- `serve` builds the runtime itself, so that it waits for jobs still running on threads for blocking work at most `BLOCKING_WAIT` 3 s (`shutdown_timeout`; `#[tokio::main]` would wait for them without end). Such a job is mostly a backup being written, automatic or asked for, to a slow USB stick or network drive: it ends unfinished with the process, a warning in the log says so, and its half-written file stays hidden (a name starting with a dot) and is never taken for a backup; one of an automatic backup is removed a day later. All three waits together (at most 13 s) stay within the 15 s the tray gives a stop before it ends the service.
 - `plan` decides how the process ends:
   - stop: 0;
   - restart: `EXIT_RESTART` 75 with `SLOTPILOT_SUPERVISED=1`, else `exec` of `current_exe` with the same arguments on Unix, else a new copy on Windows.

@@ -182,6 +182,12 @@ const EXPIRE_INTERVAL: Duration = Duration::from_secs(60 * 60);
 /// controller to close.
 const SHUTDOWN_WAIT: Duration = Duration::from_secs(5);
 
+/// How long a stop or restart waits, once the server and the controllers
+/// are done, for jobs still running on threads for blocking work (a backup
+/// to a slow USB stick, say); what still runs then ends with the process.
+/// With both waits above it stays within what the tray waits.
+const BLOCKING_WAIT: Duration = Duration::from_secs(3);
+
 /// Where the profiles live: `SLOTPILOT_DATA_DIR`, else the system's
 /// configuration folder.
 fn data_dir() -> PathBuf {
@@ -367,9 +373,39 @@ fn end(action: shutdown::Action) -> ! {
 }
 
 /// Runs the service until it is asked to stop or restart, then shuts it
-/// down gracefully and says which was asked for.
-#[tokio::main]
-async fn serve(
+/// down gracefully and says which was asked for. Jobs on threads for
+/// blocking work are waited for at most [`BLOCKING_WAIT`].
+fn serve(
+    shutdown: shutdown::Shutdown,
+    open_browser: bool,
+    skip_update_backup: bool,
+    console: logging::LogBuffer,
+    logs: Logs,
+) -> shutdown::Action {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .unwrap_or_else(|error| fail(format!("cannot start the runtime: {error}")));
+    let action = runtime.block_on(run(
+        shutdown,
+        open_browser,
+        skip_update_backup,
+        console,
+        logs,
+    ));
+    let since = std::time::Instant::now();
+    runtime.shutdown_timeout(BLOCKING_WAIT);
+    if since.elapsed() >= BLOCKING_WAIT {
+        tracing::warn!(
+            "a job (a backup, say) still ran {} s after the shutdown: it ends unfinished",
+            BLOCKING_WAIT.as_secs()
+        );
+    }
+    action
+}
+
+/// The service on the runtime of [`serve`].
+async fn run(
     shutdown: shutdown::Shutdown,
     open_browser: bool,
     skip_update_backup: bool,
