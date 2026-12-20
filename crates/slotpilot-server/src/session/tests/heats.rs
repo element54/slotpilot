@@ -38,15 +38,22 @@ fn a_race_in_heats_shows_its_plan_before_the_start() {
 #[test]
 fn a_race_in_heats_needs_drivers() {
     let mut setup = meeting(2, 2, rotation(), &[]);
+    setup.session.name_next_run(Some("Club race".to_owned()));
     assert_eq!(
         setup.command_at(0, Command::Start),
         Err(SessionError::NoEntrants)
     );
     assert_eq!(setup.session.snapshot().state, RaceStatus::Setup);
     // No run is left behind that a race evening or the log would take
-    // for one under way.
+    // for one under way, nor a name for it.
     assert_eq!(setup.session.run_id(), None);
     assert!(setup.session.take_journal_changes().is_empty());
+    assert!(setup.session.take_result_changes().is_empty());
+    // The name waits for the run that begins.
+    assert_eq!(
+        setup.session.snapshot().next_run_name.as_deref(),
+        Some("Club race")
+    );
 }
 
 #[test]

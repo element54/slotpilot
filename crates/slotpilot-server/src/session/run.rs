@@ -191,7 +191,12 @@ impl Session {
         self.run = Some(self.new_run(kind));
         let heat = self.begin_heat(kind, now, restart);
         if heat.is_err() {
-            self.run = None;
+            // The run never began: nothing of it is kept, not its name.
+            if let Some(run) = self.run.take() {
+                self.result_changes.retain(|change| {
+                    !matches!(change, ResultChange::Name { run: named, .. } if *named == run.id)
+                });
+            }
             self.new_runs.clear();
         }
         heat
