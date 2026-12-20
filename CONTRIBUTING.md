@@ -49,7 +49,7 @@ pnpm test
 pnpm build
 ```
 
-If you change what the HTTP API or the WebSocket takes or gives, write the specification anew with `UPDATE_OPENAPI=1 cargo test -p slotpilot-server the_specification_file`, run `pnpm gen:api` in `ui/`, and commit both files with the change. `ui/src/lib/api-types.ts` is generated; never edit it by hand.
+If you change what the HTTP API or the WebSocket takes or gives, write the specification anew with `UPDATE_OPENAPI=1 cargo test -p slotpilot-server the_specification_file`, run `pnpm gen:api` in `ui/`, and commit both files with the change. `ui/src/lib/api-types.ts` is generated; never edit it by hand. If that changes the race data views get (`Snapshot`, `Status`, the events), also run `pnpm gen:plugin-types` in `ui/` and commit the type file for plugins it makes, `ui/public/slotpilot-plugin.d.ts` (also generated; a test fails until it is made anew).
 
 ## Tests first
 

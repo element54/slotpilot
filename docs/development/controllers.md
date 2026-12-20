@@ -547,13 +547,13 @@ Devices found are in `osrp_devices.rs` (`GET /api/controller/devices`, `FoundDev
 The track profile's devices and the one this page manages (`managed`) are described from their connections:
 
 - The track profile's devices are `profile:<device id>` (`?device=` left out the main device).
-- Each is described through its own link with `profile_device`, its id, and `profile_name`, also on `GET /api/controller` (`is_profile_device`).
+- Each is described through its own link with `profile_device`, its id, and `profile_name`, also on `GET /api/controller` (`profile_device` finds the track profile's device a link names).
 
 ### Opening a device
 
 Opening a device (`GET /api/controller?device=`, `found_to_change`) connects to it with `osrp::manage` (never to one of the race's devices named so). A serial port where no OSRP device answers gives `no_osrp_device`, one with a firmware of an older OSRP `old_firmware`.
 
-Each device has a `link` (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`, `DeviceTarget`) that every other request of the page takes as `?device=`. It also takes a device named by hand that is not in the list, on a serial port or at a network address (`tcp:<host>:<port>`, an IPv6 address in brackets; `is_profile_device` holds it against the track profile's address).
+Each device has a `link` (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`, `DeviceTarget`) that every other request of the page takes as `?device=`. It also takes a device named by hand that is not in the list, on a serial port or at a network address (`tcp:<host>:<port>`, an IPv6 address in brackets; `profile_device` holds it against the track profile's addresses).
 
 `Chosen`, `choose`: a link naming one of the track profile's devices means that device, managed through its link. It names one:
 

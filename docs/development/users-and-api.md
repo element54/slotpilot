@@ -364,7 +364,7 @@ A new public endpoint goes into `PUBLIC_READS`, one needing a login never. A tes
 `command_api.rs` serves `POST /api/commands` (tag `race`, `runCommand`, experimental, since the commands move with the WebSocket). For each request it:
 
 1. takes the WebSocket's message (`ClientMessage`, `ToSchema` as the component `Command`, a `oneOf` with a fixed `type` and no discriminator; what it holds derives `ToSchema` too, e.g. `Penalty`, `Correction`, `MiniRace` from the store);
-2. runs it through `App::command` (which `App::handle` calls after parsing) with the role of the caller's login (`caller_role`: the session cookie or an API token);
+2. runs it through `App::command` (which `App::handle` calls after parsing) with the caller as its `Sender` (`Sender::of`: the role and the name of the login, from the session cookie or an API token);
 3. answers 204.
 
 - `probe_ack` is refused (`websocket_only`, 400).
