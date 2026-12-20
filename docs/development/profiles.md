@@ -13,7 +13,7 @@ Track and race profiles are JSON files in the data folder, one file per profile,
 The parser is the store's `profile` module (`crates/slotpilot-store/src/profile/`), one file per part, each with its tests:
 
 - `mod.rs`: `ProfileError` and what both kinds of files share (reading a file and checking its format and version, writing it, small checks of values);
-- the track profile: `track.rs` (`TrackProfile`, its file and the sensor bounce rule), `devices.rs` (device ids and the checks of the list of devices), `controller.rs` (`ControllerChoice`, `OsrpTarget` and the pins each kind has), `start_light.rs` (start lights at outputs and of LEDs), `lanes.rs` (refuel points, timing points, speed traps) and `wiring.rs` (pins, chaos inputs, `relay_power` and the wiring check);
+- the track profile: `track.rs` (`TrackProfile`, its file and the sensor bounce rule), `devices.rs` (device ids and the checks of the list of devices), `controller.rs` (`ControllerChoice`, `OsrpTarget` and the pins each kind has), `start_light.rs` (start lights at outputs and of LEDs), `lanes.rs` (refuel points, timing points, speed traps) and `wiring.rs` (pins, chaos inputs, `relay_power` and the wiring check, start buttons included);
 - the race profile: `race.rs` (`RaceProfile`, its file, practice and qualifying), with a file per section: `race_format.rs` (meetings, knock-outs, pursuit starts), `race_start.rs` (start lights and start modes), `penalties.rs`, `pit_stops.rs`, `driver_changes.rs`, `fuel.rs`, `tires.rs` (tires and rain) and `driving_style.rs`; `mini_race.rs` is `MiniRace`;
 - `test_support.rs`: the helpers the tests share.
 
@@ -137,6 +137,8 @@ The track profile says how each lane is wired:
 
 Besides the lanes, `chaos_buttons` lists chaos buttons that belong to no lane (e.g. a marshal's).
 
+`start_buttons` lists the start buttons at the track, each an input (`{"device", "input", "active"}`) of any device with inputs, no lane, any number; `start_button_hold_s` is how long one is held before it fires (0.5 to 5 s, `MIN_START_BUTTON_HOLD`/`MAX_START_BUTTON_HOLD` in `track.rs`, which the limits file gives the UI; left out at the default, 1 s). Both are optional, so profiles without them read as before. The wiring check gives a start button an input of its own like every other input. What a press does is in [racing.md](racing.md#start-buttons).
+
 Each lane may say where it refuels in `refuel`:
 
 - missing or `{"kind": "start_finish"}`;
@@ -226,7 +228,7 @@ It has up to five tabs (`trackTabs`):
 | general | always | name, grid, bouncing sensors, logo |
 | devices | always | the devices |
 | lanes | always | the lanes |
-| chaos | only when a device has pins to wire (`hasWiredDevice`: any but the simulator and an LED start light) | the chaos buttons without a lane |
+| buttons ("Buttons", "Taster") | only when a device has pins to wire (`hasWiredDevice`: any but the simulator and an LED start light) | the chaos buttons without a lane, the start buttons and their hold time |
 | start lights | only with such a device or an LED start light | the start lights |
 
 A tab the track no longer has, e.g. after the last such device is removed, falls back to general.
@@ -251,7 +253,7 @@ The devices tab (`DevicesPanel.svelte`, `ui/src/lib/devicesPanel.ts`):
 
 The lanes tab has one row per lane: tables for the settings, the wiring and, once a lane has any, its further sensors. The lane's heading stays in view when a table scrolls sideways.
 
-The chaos tab lists the chaos buttons without a lane, each with its pin, level and kind (button or switch).
+The buttons tab lists the chaos buttons without a lane, each with its pin, level and kind (button or switch), then the start buttons, each with its pin and level (`addStartButton`, `removeStartButton`), and the hold time (`startHoldS`, checked against the limits file's `start_button_hold_s_min`/`_max` and left out of the file at `_default`). The occupancy names start buttons (`start_button`); they do not make a device pause the run when it fails (`proposedOnFailure`).
 
 The start lights tab lists the lights of every device in one list (`StartLightsList.svelte`, `ui/src/lib/startLightList.ts`). Where several devices can carry lamps, the device of a new light is chosen.
 

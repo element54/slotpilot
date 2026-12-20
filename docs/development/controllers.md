@@ -88,6 +88,13 @@ It is shown in race control and the track test (`configNotice` in `ui/src/lib/de
 
 `App::publish` hands the chosen track profile to `Links::want`, which gives each device's `Link` its wiring (`Wanted::Hardware` with the device's `WiringConfig`).
 
+Each device's `WiringConfig` gets the profile's start buttons on that device, in the profile's order (`start_buttons`; the device's `n`-th is button `n - 1` of its events), and the hold time (`start_hold`):
+
+- The shared tracker of `slotpilot-cc-wiring` times a hold on the controller clock (`Tracker::start_buttons`, `StartHold`): `InputEvent::StartPressed` once the button has been active for the hold time, at the time it reached it, then nothing until it is released. One active at the first sample, or whose level is unknown after lost events, begins its hold anew. It needs samples while nothing changes, as every wired connector sends them (polls, OSRP's ticks at least every 250 ms, the Raspberry Pi's reads at least every 50 ms), so a hold fires within that time after it is complete.
+- `track_event` makes it `TrackEvent::StartButton { button }`.
+- The legacy connectors and the Raspberry Pi's pins read a start button like any input (the Pi with the buttons' debounce); an OSRP device sets it up as a plain `CFG IN` without `chaos=`, so the device never switches its outputs off for it (`cfg::plan`).
+- The simulator presses one with `Simulator::start_button`.
+
 The `Link` also keeps the connected OSRP device's `OsrpController` for the OSRP devices page (`Opened::osrp`, `Link::osrp`).
 
 - It is kept only while connected, held weakly and forgotten as soon as something else is wanted or a connector test runs.
@@ -176,7 +183,7 @@ Start and resume are refused (`not_connected`, `App::devices_ready`):
 - unless the main device, every `pause` device and every device refused for its wiring is connected and not under a connector test;
 - while a connected device with timing inputs (`has_timing_inputs`) is `syncing` (`unsynced` never holds a start).
 
-Simulated passes and chaos buttons are refused (`not_simulated`) unless the simulator is the main device.
+Simulated passes, chaos buttons and start buttons are refused (`not_simulated`) unless the simulator is the main device.
 
 ### Tests
 
@@ -302,7 +309,8 @@ Two pages for administrators in **Admin** → **Track & devices** test the hardw
 
 - with its dot; the main device's open at first, each opened or closed by hand and kept so while polling;
 - pins with their device's name when there are several;
-- each lane's sensors, refuel and timing points and relays read from their own device's levels; a relay other lanes share names them (`relaySharers` in `ui/src/lib/wiring.ts`), as switching it switches them too.
+- each lane's sensors, refuel and timing points and relays read from their own device's levels; a relay other lanes share names them (`relaySharers` in `ui/src/lib/wiring.ts`), as switching it switches them too;
+- the start buttons, each pressed or released (`startButtonStates`).
 
 `ui/src/lib/wiring.ts` says what each pin means; a start light's outputs are listed in the order of its type's lamps, a drag tree's ambers among them, and named as the track profile editor names them (`lampUseText`: "red 3" of five-light start lights, just "red" of a light with one).
 

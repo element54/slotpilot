@@ -104,6 +104,8 @@ The service then finds the device by its uid alone, never by its name or address
 
 > **Warning:** Wire the chaos buttons of a lane to the same device as its track power, so that they can switch it off when SlotPilot is gone.
 
+A start button (see [Start buttons](../../race-control/track-profiles.md#start-buttons)) is set up as a plain input, not as a chaos input: pressing it never switches the device's outputs off, and SlotPilot decides what it starts.
+
 ## When it does not connect
 
 Race control shows a notice for each device that is not connected, with one of the messages below, and tries again every few seconds (see [In race control](several-devices.md#in-race-control)).

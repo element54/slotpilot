@@ -315,7 +315,8 @@ Every race control command is stamped with `controller.now()`, never the host cl
 - Passes of timing points between start/finish and start/finish (`Sector`, numbered from 1; journaled and logged as `sector` in the event log).
 - A speed trap's two sensors (`SpeedTrap` with the times of entry and exit, feature `speed_trap`).
 - `RefuelEnter`/`RefuelExit`: a car reaches or leaves its lane's refuel point apart from start/finish (a refuel sensor active and free again, or a refuel zone's entry and exit; the connector maps the wiring).
-- Chaos buttons.
+- Chaos buttons and switches.
+- Start buttons held long enough (`StartButton`), which the app turns into race control's start or resume ([racing.md](racing.md#start-buttons)).
 
 ### Clock samples
 
@@ -416,7 +417,7 @@ The store's `command_log.rs` keeps it (table `command_log`, one JSON document pe
 
 The server's `command_log.rs` writes it after the command (`App::log_commands`, and `result_api.rs` for saved results); a failed write is only traced and never stops a command.
 
-- **Recorded:** whatever changes a run (start, pause, chaos, resume, end, discard, restart, recovery, driver change), penalties, corrections, deleting a result; only what took effect.
+- **Recorded:** whatever changes a run (start, pause, chaos, resume, end, discard, restart, recovery, driver change), penalties, corrections, deleting a result; only what took effect, but for the presses of a start button that started nothing.
 - **Never recorded:** setup choices, back to setup, simulated passes, certificate texts, configuration, roster or users.
 
 A new command of that kind needs a `CommandAction`.
@@ -430,7 +431,9 @@ A new command of that kind needs a `CommandAction`.
 
 `App::expire_command_log` removes expired entries at the start and every hour (`EXPIRE_INTERVAL` in `main.rs`), and at once on a change of the setting.
 
-The page is `ui/src/CommandLogPage.svelte` (`/command-log`, `view_command_log`), with `CommandLogSettings.svelte` for administrators and the words in `ui/src/lib/commandLog.ts`.
+A start or resume by a start button at the track has no giver but the button (`LoggedCommand::button`: the device's name then, the input); a press that started nothing is logged too, with `refused`, the reason (`StartRefusal`), under the action it would have been. Entries written before have no `button` and read as `null`.
+
+The page is `ui/src/CommandLogPage.svelte` (`/command-log`, `view_command_log`), with `CommandLogSettings.svelte` for administrators and the words in `ui/src/lib/commandLog.ts` and, for start buttons ("Started by button (Main · input 9)", "Start by button refused: …"), `ui/src/lib/startButtons.ts`.
 
 ## Setup choices
 
@@ -507,7 +510,7 @@ Latency is how long a pass takes to show. `latency.rs` keeps it as an upper boun
 
 ## Chaos
 
-The `chaos` command (WebSocket or `POST /api/commands`) is the only one that changes something and needs no login (`required_role` returns `None`, as for `probe_ack`; `call_chaos` in `permissions.ts`). It pauses what runs, and only race control resumes.
+The `chaos` command (WebSocket or `POST /api/commands`) is the only one that changes something and needs no login (`required_role` returns `None`, as for `probe_ack`; `call_chaos` in `permissions.ts`). It pauses what runs, and only race control resumes, or a start button at the track, which needs no login either, as physical access is enough ([racing.md](racing.md#start-buttons)).
 
 ## Serving the UI and the handbook
 

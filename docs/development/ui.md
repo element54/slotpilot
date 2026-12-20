@@ -597,6 +597,7 @@ Logged in, the keyboard also plays the simulator (`ui/src/lib/simkeys.ts`; which
 | The top letter row from Q (`KeyQ` to `KeyI` by position, so Q W E R T Z U I on a German keyboard; `sectorKey`) | pass that lane's next timing point in turn (`sim_sector`); on a lane with a speed trap of sensors also a trap, which takes 60 to 140 ms |
 | **Alt** with a digit | hold the car at that lane's refuel sensor or in its refuel zone: pressing is the entry, releasing the exit; nothing on lanes that refuel at start/finish or not at all |
 | **Shift** with a digit | press that lane's chaos button, **Shift** + **0** one without a lane (`chaosKey`) |
+| **S** (`KeyS` by position) | hold the simulator's first start button long enough (`startButtonKey`, `sim_start_button`) |
 
 ### Start lights that stay dark
 

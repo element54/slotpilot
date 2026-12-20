@@ -95,4 +95,4 @@ Devices that only warn and are not connected are named too ("Not connected, the 
 
 When race control chooses another track profile in setup, devices that are the same in both keep their connection; the others are connected anew or let go.
 
-Simulated passes and chaos buttons from the keyboard work only while the simulator is the main device.
+Simulated passes, chaos buttons and the start button from the keyboard work only while the simulator is the main device.

@@ -16,7 +16,7 @@ What runs and how a run goes: race formats, sector times, pit stops, tires and r
 - [Event log of a run](#event-log-of-a-run), with [sensor bounce](#sensor-bounce).
 - [Start lights](#start-lights)
 - [Reaction times](#reaction-times)
-- [Track power and chaos buttons](#track-power-and-chaos-buttons)
+- [Track power and chaos buttons](#track-power-and-chaos-buttons), with [start buttons](#start-buttons)
 - [Lane off at the finish](#lane-off-at-the-finish)
 - [Penalties](#penalties)
 - [Lap corrections](#lap-corrections)
@@ -1037,8 +1037,22 @@ What the session does:
 - `App::track_event` takes it and resumes through `App::resume_after_chaos_switches` with the checks of race control's `resume`: not while a firmware update runs or a needed device is missing or matching its clock (`devices_ready`). The resume is then as race control's (start lights included) and journaled as a command. Otherwise the race stays paused, the service logs why, and race control resumes once it can (its resume button says what holds it back).
 - The replay never touches the switches.
 
+### Start buttons
+
+A start button at the track (`start_buttons` of the track profile, [profiles.md](profiles.md#lanes)) is the track event `TrackEvent::StartButton { button }`, reported once it was held for the profile's hold time ([controllers.md](controllers.md#controller-connection)).
+
+`App::track_event` takes it before the session (`App::start_button` in `app/events.rs`):
+
+- It finds the profile's entry by the device and the button's place among that device's (a press of the simulator without one in the profile counts as a button of the simulator, `input` `null`; another unknown one is only traced).
+- `Session::button_press` says what it does (`ButtonPress`): in setup and between heats or qualifying runs (`BetweenRuns`) race control's `Start`, in a pause `Resume`; during a run and any countdown nothing (`Ignored`, only traced); refused (`Refused`) after the end (`run_over`: a button never restarts) and in setup while a run waits to be recovered (`recovery_offered`: a start would throw it away).
+- Then the checks of race control's buttons: no firmware update (`update_running`), every needed device ready and synced (`devices_ready`, else `not_connected`), and the session's own (`no_entrants`, `chaos_switch_on`, else `not_allowed`). The start or resume is race control's own (`Start` with the name of the next run, the start lights of the race profile), given through `Session::given_by_button`: no giver, as no login is needed, and the log of commands keeps the button (`LoggedCommand::button`: the device's name, the input).
+- A refusal (`Session::button_refused`) queues the announcement `start_refused` with its reason (`StartRefusal`) outside the run's event log, which race control shows as a notice and the race views play with a warning tone (group `technical`), and logs the press with `refused` in the log of commands under the action it would have been.
+
+Nothing new is journaled: a start by button is journaled as race control's, so a replay is unchanged.
+
 ### Simulator
 
+- The simulator presses a start button with `sim_start_button` (**S** in race control; `button` counts the profile's start buttons on the simulator, a button of the simulator's own without one).
 - The simulator presses a chaos button with `sim_chaos` (**Shift** + the lane's digit in race control, **Shift** + **0** for one without a lane; a switch in the track profile toggles on and off).
 - It holds a car at its refuel point with `sim_refuel_enter` and `sim_refuel_exit` (**Alt** + the digit).
 

@@ -34,6 +34,7 @@ The legacy controllers do everything their inputs and outputs are wired for:
 - start/finish sensors, refuel sensors and refuel zones, timing points and speed traps;
 - track power relays per lane;
 - chaos buttons and chaos switches, with or without a lane;
+- start buttons (see [Start buttons](../../race-control/track-profiles.md#start-buttons));
 - start light lamps at their outputs.
 
 A chaos button or switch counts once it has held its level for 30 ms, so a bouncing contact calls chaos only once.

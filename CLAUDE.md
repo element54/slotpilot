@@ -12,7 +12,7 @@ Tried on a real track so far:
 - an OSRP device of the earlier, session-based OSRP (the OSC firmware on a Waveshare ESP32-S3-ETH-8DI-8RO, on Linux) over USB, Wi-Fi and Bluetooth LE: the connector test with inputs and relays, a short race, the radio settings, a firmware update with its trial and a rollback, a pass shown within 70 ms;
 - the tray on KDE and on Windows (with the Legacy USB-Box above; macOS built by hand only, CI just compiles its code on Linux).
 
-Not tried yet: the simplified OSRP on a real device and a longer race on it; the Legacy Arduino Due on the track (not planned for now); hardware on Windows other than the Legacy USB-Box, on macOS and on the Raspberry Pi; start lights at the controller's outputs on a real track (fake controllers only); lap corrections and chaos switches on a real track; an OSRP device's USB cable unplugged during a race; the OSC firmware on the Arduino Due and the Raspberry Pi Pico 2.
+Not tried yet: the simplified OSRP on a real device and a longer race on it; the Legacy Arduino Due on the track (not planned for now); hardware on Windows other than the Legacy USB-Box, on macOS and on the Raspberry Pi; start lights at the controller's outputs on a real track (fake controllers only); lap corrections, chaos switches and start buttons on a real track; an OSRP device's USB cable unplugged during a race; the OSC firmware on the Arduino Due and the Raspberry Pi Pico 2.
 
 ## Languages and private notes
 
