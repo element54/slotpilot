@@ -3,7 +3,7 @@
 This page helps you describe your track to SlotPilot: its lanes, the devices it is wired to, where its sensors are, where cars refuel, and its logo.
 
 - [Managing track profiles](#managing-track-profiles): the list and the editor.
-- The editor's tabs: [General](#general), [Devices](#devices), [Lanes](#lanes) (with [Wiring](#wiring), [Refuel point](#refuel-point), [Timing points and speed trap](#timing-points-and-speed-trap)), [Buttons](#buttons) (with [Start buttons](#start-buttons)) and [Start lights](#start-lights).
+- The editor's tabs: [General](#general), [Devices](#devices), [Lanes](#lanes) (with [Wiring](#wiring), [Refuel point](#refuel-point), [Timing points and speed trap](#timing-points-and-speed-trap)), [Buttons](#buttons) (with [Chaos buttons and switches](#chaos-buttons-and-switches), [Start buttons](#start-buttons)) and [Start lights](#start-lights).
 - [Track logo](#track-logo) and [Export and import](#export-and-import).
 
 ## What a track profile is
@@ -12,8 +12,9 @@ A track profile holds everything about the track itself, and nothing about the r
 
 - the lanes, with name, colour, minimum lap time and lap length;
 - the devices the track is wired to, e.g. a controller with the lap sensors and a relay board for the track power;
-- for each lane its start/finish sensor, track power relay and chaos button, and where it refuels; if you have them, its timing points and speed trap;
-- chaos buttons that belong to no lane, start buttons, and start lights at the devices;
+- for each lane its start/finish sensor and track power relay, and where it refuels; if you have them, its timing points and speed trap;
+- the buttons at the track: chaos buttons and switches, of a lane or of none, and start buttons;
+- start lights at the devices;
 - the track's logo.
 
 Race control chooses the track profile on the **Race** page under **Track profile**, in setup.
@@ -36,14 +37,14 @@ Only administrators edit track profiles, under **Admin** → **Track & devices**
 
 Changes apply at once before the start; during a run, once race control is back in setup.
 
-The editor has the tabs **General**, **Devices**, **Lanes**, **Chaos** and **Start lights**. Click **Save** when you are done.
+The editor has the tabs **General**, **Devices**, **Lanes**, **Buttons** and **Start lights**. Click **Save** when you are done.
 
 Below the tabs the editor lists two kinds of message:
 
 - what is wrong, which you fix before saving;
 - warnings, which you may save anyway.
 
-> **Note:** **Chaos** shows only when a device has pins to wire (any but the simulator and an LED start light). **Start lights** shows only with such a device or an LED start light.
+> **Note:** **Buttons** shows only when a device has pins to wire (any but the simulator and an LED start light). **Start lights** shows only with such a device or an LED start light.
 
 ![The track profile editor on the General tab, with the name, the grid, the notice for bouncing sensors and the logo.](../images/race-control/track-profile-general.png)
 
@@ -106,9 +107,8 @@ With a device that has pins (any but the simulator and an LED start light), the 
 
 - **Start/finish sensor**: the input that counts the laps. Every lane needs one unless the simulator is the main device.
 - **Track power relay**: the output that switches the lane's power. Several lanes may share one, see [A relay for several lanes](#a-relay-for-several-lanes).
-- **Chaos button or switch**: the input of the lane's chaos button, and its **Kind**:
-  - **Button**: race control resumes after it.
-  - **Switch**: the race goes on once every switch is off again; race control cannot start or resume while one is on.
+
+A lane's chaos button is on the **Buttons** tab, with the lane chosen there (see [Buttons](#buttons)).
 
 How to fill in a pin:
 
@@ -158,28 +158,39 @@ Timing points split a lap into sectors, for sector times in the results and the 
 
 ## Buttons
 
-The **Buttons** tab holds the buttons at the track that belong to no lane: chaos buttons and start buttons. It shows once a device with pins is in the profile.
+The **Buttons** tab lists every button and switch at the track in one table: chaos buttons of a lane or of none, and start buttons. It shows once a device with pins is in the profile. Add as many as you like, on any device with inputs: the Legacy Arduino Due, the Legacy USB-Box, an OSRP device or the Raspberry Pi's own pins. Not on an LED start light, which has no inputs.
 
-**Chaos buttons without a lane**, e.g. for a marshal or race control, pause the run like the lanes' buttons.
+1. Click **Add button**. A new row "Button 1", "Button 2", … appears.
+2. Set its pin and **active when**. Each input is used once, like every other input.
+3. Choose what it **Does**: **Chaos** or **Start**.
+4. For chaos, choose its **Kind** and its **Lane** (see below). A start button is always a button of no lane, so the editor offers neither.
 
-1. Click **Add chaos button**.
-2. Set its pin, **active when** and **Kind** (**Button** or **Switch**).
+**Remove** takes one out. Removing a lane on the **Lanes** tab removes its chaos buttons too.
 
-**Remove** takes one out.
+The **Occupancy** on the Devices tab names each input by its row, e.g. "Button 3: chaos, lane 2" or "Button 4: start".
 
-A penalty for pressing a lane's own chaos button can be set in the race profile: see [Penalties and corrections](penalties-and-corrections.md).
+### Chaos buttons and switches
+
+A chaos button pauses the run, as race control's **Pause** does.
+
+- **Lane**: a lane's chaos button, e.g. at the driver's stand, names its lane when it is pressed. With **No lane** it is a chaos button for a marshal or race control. A lane may have more than one.
+- **Kind**:
+  - **Button**: race control resumes after it.
+  - **Switch**: the race goes on once every switch is off again; race control cannot start or resume while one is on.
+
+A penalty for pressing a lane's own chaos button can be set in the race profile: see [Penalties and corrections](penalties-and-corrections.md). It applies to chaos buttons with a lane.
+
+The page **Test track profile** shows each lane's chaos buttons, pressed or released.
 
 ### Start buttons
 
-A start button starts the race from the track, e.g. one at race control's desk and one at the start line. Add as many as you like, on any device with inputs: the Legacy Arduino Due, the Legacy USB-Box, an OSRP device or the Raspberry Pi's own pins. Not on an LED start light, which has no inputs.
-
-1. Click **Add start button**.
-2. Set its pin and **active when**. Its input is used once, like every other input.
-3. Set **Hold before it fires (s)** for all start buttons of the track: from 0.5 to 5 s, 1 s unless you change it.
+A start button starts the race from the track, e.g. one at race control's desk and one at the start line. Choose **Start** under **Does**, and set **Hold before it fires (s)** below the table for all start buttons of the track: from 0.5 to 5 s, 1 s unless you change it.
 
 What a press does is in [Starting by a button at the track](practice-qualifying-race.md#starting-by-a-button-at-the-track). A short tap does nothing; a button held fires once and fires again only after it was released. On an OSRP device a start button is a plain input: unlike a chaos input, it never switches the device's outputs off.
 
-The **Occupancy** on the Devices tab lists each start button's input, and the page **Test track profile** shows whether it is pressed.
+The page **Test track profile** shows whether each start button is pressed.
+
+> **Note:** Track profiles of SlotPilot 0.1.0 kept a lane's chaos button in the lane and the others apart. They load as they are, with their buttons in the one list, and are saved in the new form the next time; a profile saved so can no longer be read by 0.1.0. Exported files of 0.1.0 import the same way.
 
 ## Start lights
 

@@ -88,7 +88,7 @@ It is shown in race control and the track test (`configNotice` in `ui/src/lib/de
 
 `App::publish` hands the chosen track profile to `Links::want`, which gives each device's `Link` its wiring (`Wanted::Hardware` with the device's `WiringConfig`).
 
-Each device's `WiringConfig` gets the profile's start buttons on that device, in the profile's order (`start_buttons`; the device's `n`-th is button `n - 1` of its events), and the hold time (`start_hold`):
+Each device's `WiringConfig` gets the buttons of the profile's one list (`buttons`, [profiles.md](profiles.md#buttons)) on that device, apart by what they do: the chaos buttons and switches with their lane, if any (`chaos_buttons`, `ChaosButton` with `lane` and `switch`), and the start buttons in the profile's order (`start_buttons`; the device's `n`-th start button is button `n - 1` of its events) with the hold time (`start_hold`):
 
 - The shared tracker of `slotpilot-cc-wiring` times a hold on the controller clock (`Tracker::start_buttons`, `StartHold`): `InputEvent::StartPressed` once the button has been active for the hold time, at the time it reached it, then nothing until it is released. One active at the first sample, or whose level is unknown after lost events, begins its hold anew. It needs samples while nothing changes, as every wired connector sends them (polls, OSRP's ticks at least every 250 ms, the Raspberry Pi's reads at least every 50 ms), so a hold fires within that time after it is complete.
 - `track_event` makes it `TrackEvent::StartButton { button }`.
@@ -309,7 +309,7 @@ Two pages for administrators in **Admin** → **Track & devices** test the hardw
 
 - with its dot; the main device's open at first, each opened or closed by hand and kept so while polling;
 - pins with their device's name when there are several;
-- each lane's sensors, refuel and timing points and relays read from their own device's levels; a relay other lanes share names them (`relaySharers` in `ui/src/lib/wiring.ts`), as switching it switches them too;
+- each lane's sensors, chaos buttons (every chaos entry of the profile's `buttons` with that lane, `laneChaosButtons`), refuel and timing points and relays read from their own device's levels; a relay other lanes share names them (`relaySharers` in `ui/src/lib/wiring.ts`), as switching it switches them too;
 - the start buttons, each pressed or released (`startButtonStates`).
 
 `ui/src/lib/wiring.ts` says what each pin means; a start light's outputs are listed in the order of its type's lamps, a drag tree's ambers among them, and named as the track profile editor names them (`lampUseText`: "red 3" of five-light start lights, just "red" of a light with one).

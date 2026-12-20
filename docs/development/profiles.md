@@ -3,7 +3,7 @@
 How track and race profiles are kept as JSON files and edited in the browser.
 
 - [Overview](#overview)
-- [Profile files](#profile-files): the format, devices, connections, start lights, start modes and pursuit starts in race profiles, lanes, the parser's checks, refuel points in the core, loading.
+- [Profile files](#profile-files): the format, devices, connections, start lights, start modes and pursuit starts in race profiles, lanes, buttons, the parser's checks, refuel points in the core, loading.
 - [Profile editing](#profile-editing): the API and storage, default profiles, the track and race profile editors, schemas, export and import, track logos.
 
 ## Overview
@@ -13,14 +13,15 @@ Track and race profiles are JSON files in the data folder, one file per profile,
 The parser is the store's `profile` module (`crates/slotpilot-store/src/profile/`), one file per part, each with its tests:
 
 - `mod.rs`: `ProfileError` and what both kinds of files share (reading a file and checking its format and version, writing it, small checks of values);
-- the track profile: `track.rs` (`TrackProfile`, its file and the sensor bounce rule), `devices.rs` (device ids and the checks of the list of devices), `controller.rs` (`ControllerChoice`, `OsrpTarget` and the pins each kind has), `start_light.rs` (start lights at outputs and of LEDs), `lanes.rs` (refuel points, timing points, speed traps) and `wiring.rs` (pins, chaos inputs, `relay_power` and the wiring check, start buttons included);
+- the track profile: `track.rs` (`TrackProfile`, its file and the sensor bounce rule), `devices.rs` (device ids and the checks of the list of devices), `controller.rs` (`ControllerChoice`, `OsrpTarget` and the pins each kind has), `start_light.rs` (start lights at outputs and of LEDs), `lanes.rs` (refuel points, timing points, speed traps) and `wiring.rs` (pins, the buttons at the track and their older file forms, `relay_power` and the wiring check);
 - the race profile: `race.rs` (`RaceProfile`, its file, practice and qualifying), with a file per section: `race_format.rs` (meetings, knock-outs, pursuit starts), `race_start.rs` (start lights and start modes), `penalties.rs`, `pit_stops.rs`, `driver_changes.rs`, `fuel.rs`, `tires.rs` (tires and rain) and `driving_style.rs`; `mini_race.rs` is `MiniRace`;
 - `test_support.rs`: the helpers the tests share.
 
 - A track profile describes the track:
   - the devices it is wired to;
   - how each device is connected;
-  - how each lane is wired (sensors, power, chaos buttons, refuel point, timing points, speed trap).
+  - how each lane is wired (sensors, power, refuel point, timing points, speed trap);
+  - the buttons at the track (chaos and start).
 - A race profile sets the rules a run is raced under.
 
 Where they are used:
@@ -71,7 +72,7 @@ Every device is connected. `connector::wanted_devices` gives each device a `Wiri
   - `LaneConfig.sensor` is an `Option`; a lane without one on that device makes no passes there;
   - `timing_points: Vec<Option<Input>>` keeps every point's place, `None` where the point is on another device, so sector numbers hold;
 - only the pins on that device;
-- its chaos inputs;
+- its chaos buttons and switches and its start buttons, with the hold time;
 - all its start lights.
 
 `WiringConfig::validate` checks it as the track profile's parser does: lanes may share a relay, `ConfigError::RelayLevels` when they switch it on at different levels, and `ConfigError::OutputTwice` for a lamp on an output another lamp or a relay uses. The service switches a shared relay by one rule, see [The session's devices](controllers.md#the-sessions-devices).
@@ -132,12 +133,8 @@ A race profile's optional `pursuit` section, `{"order": "pursuit" | "handicap", 
 
 The track profile says how each lane is wired:
 
-- `sensor`, `power`, `chaos_button`: the device's id, its input or output number and active level, `{"device", "input", "active"}`. The same number on another device is another pin.
+- `sensor`, `power`: the device's id, its input or output number and active level, `{"device", "input", "active"}`. The same number on another device is another pin.
 - `length_cm` (optional): how long a lap on the lane is, in whole centimetres, passed on in the snapshot's track lanes for speeds.
-
-Besides the lanes, `chaos_buttons` lists chaos buttons that belong to no lane (e.g. a marshal's).
-
-`start_buttons` lists the start buttons at the track, each an input (`{"device", "input", "active"}`) of any device with inputs, no lane, any number; `start_button_hold_s` is how long one is held before it fires (0.5 to 5 s, `MIN_START_BUTTON_HOLD`/`MAX_START_BUTTON_HOLD` in `track.rs`, which the limits file gives the UI; left out at the default, 1 s). Both are optional, so profiles without them read as before. The wiring check gives a start button an input of its own like every other input. What a press does is in [racing.md](racing.md#start-buttons).
 
 Each lane may say where it refuels in `refuel`:
 
@@ -157,6 +154,29 @@ A lane may also have a `speed_trap`:
 
 - `{"kind": "sensors", "entry", "exit", "distance_cm"}`, or
 - `{"kind": "sector", "sector", "length_cm"}` (a lane with timing points).
+
+### Buttons
+
+Besides the lanes, `buttons` lists every button and switch at the track, any number, each on any device with inputs (`TrackButton` in `wiring.rs`, `ButtonFile` in the file):
+
+```json
+"buttons": [
+  {"device": "due", "input": 9, "active": "low", "action": "chaos", "lane": 1},
+  {"device": "due", "input": 10, "active": "low", "kind": "switch", "action": "chaos"},
+  {"device": "relays", "input": 4, "active": "low", "action": "start"}
+]
+```
+
+- `device`, `input`, `active`: its input, as a sensor's.
+- `action`: `chaos` pauses what runs ([Chaos buttons](racing.md#chaos-buttons), [Chaos switches](racing.md#chaos-switches)); `start` starts or resumes once held ([Start buttons](racing.md#start-buttons)).
+- `kind`: `button` (left out, the default) or `switch` (`ButtonKind`); only chaos may be a switch.
+- `lane`: the lane of a chaos button, counting from 1 (`TrackButton::lane` counts from 0); left out for one of no lane, e.g. a marshal's. A chaos button of a lane names it in its pause and counts as that lane's own for the chaos penalty; a lane may have several. A start button has none.
+
+The parser refuses a start switch, a start button with a lane and a lane the track does not have. The wiring check gives each button an input of its own like every other input. `TrackProfile::chaos_buttons`, `start_buttons` and `chaos_button(lane)` pick from the list; the connectors get its chaos and start buttons apart ([Controller connection](controllers.md#controller-connection)).
+
+`start_button_hold_s` is how long a start button is held before it fires, one value for all (0.5 to 5 s, `MIN_START_BUTTON_HOLD`/`MAX_START_BUTTON_HOLD` in `track.rs`, which the limits file gives the UI; left out at the default, 1 s).
+
+Files from before the one list had buttons in three places: a lane's `chaos_button`, `chaos_buttons` (chaos buttons of no lane, both `{"device", "input", "active", "kind"}`) and `start_buttons` (inputs, never released). They are still read (`ChaosInput` in `wiring.rs`, `buttons` in `track.rs`) and become entries of `buttons`: the lanes' chaos buttons in lane order, then `chaos_buttons`, then `start_buttons`. The profile is written with `buttons` only, so the next save, and every export, has the one list (`chaos_buttons_of_the_installed_version_become_buttons` in `tests/installed.rs`); a version before it cannot read such a file. A file with `buttons` and any of the older fields is refused, as it is unclear which it means. The schema has the older fields as deprecated and refuses them beside `buttons`; the format version stays 2, as the start lights' types and the start modes kept theirs.
 
 ### Checks of the parser
 
@@ -228,7 +248,7 @@ It has up to five tabs (`trackTabs`):
 | general | always | name, grid, bouncing sensors, logo |
 | devices | always | the devices |
 | lanes | always | the lanes |
-| buttons ("Buttons", "Taster") | only when a device has pins to wire (`hasWiredDevice`: any but the simulator and an LED start light) | the chaos buttons without a lane, the start buttons and their hold time |
+| buttons ("Buttons", "Taster") | only when a device has pins to wire (`hasWiredDevice`: any but the simulator and an LED start light) | the buttons at the track, chaos and start, and the hold time of start buttons |
 | start lights | only with such a device or an LED start light | the start lights |
 
 A tab the track no longer has, e.g. after the last such device is removed, falls back to general.
@@ -246,14 +266,21 @@ The devices tab (`DevicesPanel.svelte`, `ui/src/lib/devicesPanel.ts`):
   - a speed trap's or refuel zone's sensors on two devices.
 - Warnings:
   - timing inputs on a Legacy USB-Box other than the main device (matched only to about ±30 ms);
-  - input 12 of a Legacy USB-Box used for anything but chaos (its relay card with 12 inputs and 4 relays switches all relays off while that input is low);
+  - input 12 of a Legacy USB-Box used for anything but chaos (its relay card with 12 inputs and 4 relays switches all relays off while that input is low), a start button included;
   - chaos inputs on a device that only warns;
-  - a lane's chaos input and power on different devices.
+  - a chaos button of a lane and the lane's power on different devices.
 - Each device's occupancy below it (`OccupancyPanel.svelte`, `ui/src/lib/occupancy.ts`): every pin the form wires, by device, with what it is for; those used twice are flagged. An output that only lanes' power uses is no pin used twice: it is listed once as a relay the lanes share (`sharedRelay`, `purposeTexts`), and the editor's check (`wiringProblems` in `profiles/track.ts`) lets lanes share it as the parser does, at one level (`profiles.occupancy.problem.relay_levels`).
 
 The lanes tab has one row per lane: tables for the settings, the wiring and, once a lane has any, its further sensors. The lane's heading stays in view when a table scrolls sideways.
 
-The buttons tab lists the chaos buttons without a lane, each with its pin, level and kind (button or switch), then the start buttons, each with its pin and level (`addStartButton`, `removeStartButton`), and the hold time (`startHoldS`, checked against the limits file's `start_button_hold_s_min`/`_max` and left out of the file at `_default`). The occupancy names start buttons (`start_button`); they do not make a device pause the run when it fails (`proposedOnFailure`).
+The lanes tab has no buttons: they are all in the buttons tab.
+
+The buttons tab is one table of the form's `buttons` (`ButtonForm`: a pin, `action`, `switch` and `lane`, counting from 1 or `null`), each row "Button n" with its pin, level, action, kind and lane (`addButton`, `removeButton`), then the hold time (`startHoldS`, checked against the limits file's `start_button_hold_s_min`/`_max` and left out of the file at `_default`).
+
+- A start button's kind and lane are not offered; what the form keeps of them is for switching back to chaos, and `buttonFile` writes a start button as a button of no lane.
+- `trackFormFrom` reads the buttons through `fileButtons`, which turns the older fields of a file from before the one list into buttons as the parser does; the track test page (`ui/src/lib/wiring.ts`) reads them the same way.
+- `removeLane` takes the removed lane's chaos buttons with it and moves those of the lanes after it down by one.
+- The occupancy names each button by its row (`button` purpose with `action` and `lane`: "Button 3: chaos, lane 2", "Button 4: start"). Start buttons do not make a device pause the run when it fails (`proposedOnFailure`); chaos buttons do.
 
 The start lights tab lists the lights of every device in one list (`StartLightsList.svelte`, `ui/src/lib/startLightList.ts`). Where several devices can carry lamps, the device of a new light is chosen.
 
