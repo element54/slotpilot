@@ -1009,7 +1009,7 @@ The snapshot's `track_power` says whether the lanes get power:
 Apart from it, `Controller::set_drive` gets what the cars should do, for controllers that stop all cars at once (feature `halts`, e.g. a digital system):
 
 - `Drive`: `Free`, `Countdown` while the start lights count down, `Halted`;
-- worked out by `wanted_drive` in `app.rs`.
+- worked out by `wanted_drive` in `app/devices.rs`.
 
 `track.power_relays` is true for either feature.
 

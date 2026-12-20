@@ -76,7 +76,7 @@ A change to the specification or the vectors is made in the `osrp` repository fi
 
 `slotpilot-cc-sim` is a connector for a track that does not exist. A test (or a key in race control) calls `Simulator::pass`, `sector`, `speed_trap`, `chaos` and so on, and the simulator stamps the events with its own clock. Behind it runs the real server: session, race logic, store and WebSocket.
 
-The server's tests build their app with `app::tests::app()` in `crates/slotpilot-server/src/app.rs`. It is an `App` on:
+The server's tests build their app with `app::tests::app()` in `crates/slotpilot-server/src/app/tests/mod.rs`. It is an `App` on:
 
 - a fresh temporary profile folder with the default profiles,
 - an in-memory database,

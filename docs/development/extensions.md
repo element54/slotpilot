@@ -32,7 +32,7 @@ Where it lives:
 - `crates/slotpilot-store/src/extension_state.rs`: what is kept of the packages in the database: whether each layout and plugin is on, whether a package's plugins are approved, whether an editor made it;
 - `crates/slotpilot-store/src/settings.rs`: the theme chosen per area (`Appearance`);
 - `builtin/extensions/<id>/`: the themes built into the program, which `crates/slotpilot-store/src/builtin_themes.rs` carries inside it;
-- `crates/slotpilot-server/src/extension_api.rs`, `theme_api.rs`, `layout_api.rs`, `certificate_api.rs`, `views_api.rs` and `preview_api.rs`: the HTTP APIs of packages, themes, layouts, certificate designs, the views of displays and previews (plugins: `plugin_api.rs`, [plugins.md](plugins.md)); `sample.rs`: the sample race; `app.rs`: the choice per area, the revision of the look and that of the views;
+- `crates/slotpilot-server/src/extension_api.rs`, `theme_api.rs`, `layout_api.rs`, `certificate_api.rs`, `views_api.rs` and `preview_api.rs`: the HTTP APIs of packages, themes, layouts, certificate designs, the views of displays and previews (plugins: `plugin_api.rs`, [plugins.md](plugins.md)); `sample.rs`: the sample race; `app/settings.rs`: the choice per area, the revision of the look and that of the views;
 - `ui/src/lib/look.ts`: the area of each page;
 - `ui/src/lib/appearance/`: applying a theme in the browser: the CSS generator, the mirror of the service's rules, the look each page shows;
 - `ui/src/Logo.svelte`: the logo of the page's area;
@@ -446,7 +446,7 @@ Which theme each area shows is the `appearance` setting in the store's `settings
 
 ### Choosing, the status and the revision
 
-`App` keeps the choice as the status tells it, `AppearanceNotice {display, interface, revision}` (`protocol.rs`), next to the other notices of the status (as `signup_notice`). `Status.appearance` carries it; `Session::status` leaves a default for `App::status` to fill in.
+`App` keeps the choice as the status tells it, `AppearanceNotice {display, interface, revision}` (`protocol/status.rs`), next to the other notices of the status (as `signup_notice`). `Status.appearance` carries it; `Session::status` leaves a default for `App::status` to fill in.
 
 - **The revision** lives only in memory. It starts at the service's start time in milliseconds (`first_revision`) and goes up by one whenever the look changes through the service, and each change sends the status:
   - a choice (`App::set_appearance`);

@@ -26,7 +26,7 @@ SlotPilot is one local Rust service on the machine wired to the track; it serves
 - `slotpilot-store` keeps profiles as JSON files, extension packages as folders, and everything else in SQLite.
 - `slotpilot-server` ties them together.
 
-In the server, the session (`session/`) holds the race and takes the connection's events and race control's commands. `app.rs` broadcasts the race to every client and journals it, so a run survives a crash of the service.
+In the server, the session (`session/`) holds the race and takes the connection's events and race control's commands. `app/` broadcasts the race to every client and journals it, so a run survives a crash of the service.
 
 ## Decided architecture
 
@@ -290,7 +290,7 @@ Never write `.lock().unwrap_or_else(…into_inner)` or a local `lock` helper.
 
 ### Protocol types
 
-The server maps core types to its own DTOs in `crates/slotpilot-server/src/protocol.rs`; that file defines the WebSocket JSON protocol.
+The server maps core types to its own DTOs in `crates/slotpilot-server/src/protocol/`; that module defines the WebSocket JSON protocol. Its `mod.rs` re-exports the messages, which are in one submodule per topic (`commands.rs`, `messages.rs`, `snapshot.rs`, `status.rs`, `devices.rs`, `penalties.rs`, `podium.rs`, `start_lights.rs`, `meeting.rs`, `track.rs`, `refs.rs`, `events.rs`, `standings.rs`, `fuel.rs`), and its tests are in `protocol/tests/`.
 
 - Its types derive `ToSchema`.
 - `ServerMessage` (with everything in it) and `ClientMessage` (as `Command`) are components of the API specification, from which the UI's types are generated (`ui/src/lib/protocol.ts` aliases them).
@@ -334,7 +334,7 @@ The interface is documented for third-party connectors in `crates/slotpilot-cc` 
 
 Every client (browsers and other programs alike) sees the race through two WebSocket messages, and the service keeps each client's feed alive and in order.
 
-`session/` holds the race and is tested without a network. Its `mod.rs` has the types; the methods of `Session` are in one submodule per topic (`setup.rs`, `run.rs`, `heats.rs`, `start.rs`, `changes.rs`, `pits.rs`, `power.rs`, `devices.rs`, `events.rs`, `penalties.rs`, `announce.rs`, `commands.rs`, `result.rs`, `recovery.rs`, `snapshot.rs`, with the conversions to DTOs in `dto.rs`), and its tests are in `session/tests/`, also by topic. `app.rs` parses client messages and broadcasts over one `broadcast` channel to every client.
+`session/` holds the race and is tested without a network. Its `mod.rs` has the types; the methods of `Session` are in one submodule per topic (`setup.rs`, `run.rs`, `heats.rs`, `start.rs`, `changes.rs`, `pits.rs`, `power.rs`, `devices.rs`, `events.rs`, `penalties.rs`, `announce.rs`, `commands.rs`, `result.rs`, `recovery.rs`, `snapshot.rs`, with the conversions to DTOs in `dto.rs`), and its tests are in `session/tests/`, also by topic. `app/` parses client messages (`commands.rs`) and broadcasts over one `broadcast` channel to every client (`publish.rs`). Its `mod.rs` has `App`; the other methods are in one submodule per topic (`settings.rs`, `journal.rs`, `profiles.rs`, `backup.rs`, `entrants.rs`, `publish.rs`, `devices.rs`, `diagnostics.rs`, `results.rs`, `replay.rs`, `events.rs`, `commands.rs`), and its tests are in `app/tests/`, also by topic.
 
 ### Snapshot and status
 
@@ -435,7 +435,7 @@ What race control chose in setup survives a restart of the service.
 
 - `Session::setup_choices` and `restore_choices` handle them (`SetupChoices`: drivers and cars by id, the start order of the last qualifying, `qualifying_result`, each driver's best lap in it in ms, `qualifying_best`, for the gaps of a [pursuit race](racing.md#pursuit-races), the series and round results go to, `series`, see [Race series](results.md#race-series), and the name of the next run, `next_run_name`, see [Names of runs](results.md#names-of-runs)).
 - Fields added later have serde defaults, so choices kept by an older version still load (`series`, `qualifying_best` and `next_run_name` missing: none).
-- `app.rs` writes them as JSON to the `setup_choices` setting whenever they change and restores them on start, before a journaled run is offered for recovery.
+- `app/journal.rs` writes them as JSON to the `setup_choices` setting whenever they change and restores them on start, before a journaled run is offered for recovery.
 
 ## Crash recovery
 
@@ -448,7 +448,7 @@ While a run is under way the session journals it (`journal.rs`):
 - a `Begin` entry with the profiles as JSON, lanes, entrants and start order, and in a pursuit race the start gap of each lane in ms (`start_gaps_ms`, worked out from the qualifying when the run began; empty otherwise and in older journals, which then start everyone together);
 - then every accepted command and every pass, leave, sector, speed trap and refuel point entry and exit with its device and its time on the race clock, and run ids.
 
-`app.rs` writes the entries through `slotpilot-store/src/journal.rs`, and the race clock at most once a second. Both are taken from the session in `App::publish` together and written in one transaction (`Database::write_journal`, all or nothing; the journal mode and `synchronous` stay SQLite's defaults). Leaving the run clears the journal. A write that fails (e.g. a full disk) loses nothing: `JournalBacklog` (`journal.rs`) holds its changes, logs once, and writes them first at the next publish, so the journal keeps every entry in order (what came before a clear is dropped, since the clear makes it moot).
+`app/journal.rs` writes the entries through `slotpilot-store/src/journal.rs`, and the race clock at most once a second. Both are taken from the session in `App::publish` together and written in one transaction (`Database::write_journal`, all or nothing; the journal mode and `synchronous` stay SQLite's defaults). Leaving the run clears the journal. A write that fails (e.g. a full disk) loses nothing: `JournalBacklog` (`journal.rs`) holds its changes, logs once, and writes them first at the next publish, so the journal keeps every entry in order (what came before a clear is dropped, since the clear makes it moot).
 
 ### Publishing in order
 

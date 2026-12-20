@@ -47,7 +47,7 @@ A result that cannot be saved is handed over again at the next publish while its
 
 ### Storage and API
 
-`app.rs` writes the results through `slotpilot-store/src/results.rs`:
+`app/results.rs` writes the results through `slotpilot-store/src/results.rs`:
 
 - `RaceResult`;
 - the `slotpilot.result` format with `schemas/slotpilot.result.v1.schema.json`;
@@ -203,7 +203,7 @@ The server's `replay.rs` builds, purely from a saved result:
 
 ### Playing
 
-`ReplayPlayer` moves the replay on in real time at 1, 2, 4 or 8 times (`SPEEDS`), pauses, jumps (a jump says nothing of what it skips) and gives the `Replay` DTO. `ReplayDto` in `protocol.rs` carries:
+`ReplayPlayer` moves the replay on in real time at 1, 2, 4 or 8 times (`SPEEDS`), pauses, jumps (a jump says nothing of what it skips) and gives the `Replay` DTO. `ReplayDto` in `protocol/messages.rs` carries:
 
 - result, `scope` (`all` or `own`), `at_ms`, `length_ms`, speed, paused;
 - `parts` (where each heat begins);

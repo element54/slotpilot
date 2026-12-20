@@ -29,7 +29,7 @@ Names from before there were last names are split by one rule, `DriverName::spli
 
 - by the database's migration,
 - on importing a version 1 drivers file,
-- on reading an older journal (`JournaledDriver` in `protocol.rs`).
+- on reading an older journal (`JournaledDriver` in `protocol/refs.rs`).
 
 ### Photos and car images
 

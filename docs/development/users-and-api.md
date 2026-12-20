@@ -118,13 +118,13 @@ The login settings (`/api/settings`, `open_race_control`, kept as the `open_race
 - A message that changes something is accepted only if the upgrade request brought a valid login with a sufficient role (`websocket_credential`):
   - an API token as `Authorization: Bearer` from anywhere, which browsers cannot send;
   - or the session cookie only from pages of the service.
-- It is checked again for each message (`app.rs` gets the caller's role; refused messages get the error `unauthorized`).
+- It is checked again for each message (`app/commands.rs` gets the caller's role; refused messages get the error `unauthorized`).
 - After login or logout the UI opens a new WebSocket.
 - Pages of other sites may show the app's pages in a frame: their content security policy has no `frame-ancestors` and there is no `X-Frame-Options` ([architecture.md](architecture.md#the-content-security-policy-of-the-pages)). The session cookie is `SameSite=Strict`, so a page framed by another site has no login: it shows what everyone may see.
 
 ### Roles
 
-What each role may do is in `required_role` in `app.rs` and the `Auth` methods. `ui/src/lib/permissions.ts` mirrors it for showing and hiding controls.
+What each role may do is in `required_role` in `app/commands.rs` and the `Auth` methods. `ui/src/lib/permissions.ts` mirrors it for showing and hiding controls.
 
 Each variant of `ClientMessage` ends its doc comment, which becomes its description in the component `Command`, with the role `required_role` gives (`Role: none.` or `Role: race control.`). `every_command_says_the_role_it_needs` checks one message of each kind against both, so a new command needs a sample there.
 
@@ -368,7 +368,7 @@ A new public endpoint goes into `PUBLIC_READS`, one needing a login never. A tes
 - Chaos needs no login.
 - `same_origin_only` applies.
 
-A refusal keeps the WebSocket's `ErrorCode` under the HTTP code of the same name, mapped explicitly in `refusal`. The WebSocket's `ErrorCode` (`protocol.rs`, the component `WsErrorCode`) is an enum apart from the HTTP `ErrorCode`, since `bad_message` is named otherwise on the wire.
+A refusal keeps the WebSocket's `ErrorCode` under the HTTP code of the same name, mapped explicitly in `refusal`. The WebSocket's `ErrorCode` (`protocol/messages.rs`, the component `WsErrorCode`) is an enum apart from the HTTP `ErrorCode`, since `bad_message` is named otherwise on the wire.
 
 | WebSocket code | HTTP answer |
 |---|---|

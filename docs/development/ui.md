@@ -221,7 +221,7 @@ Once a race, mini race, qualifying or race in heats is over, every race view sho
 
 ### Podium in the snapshot
 
-The snapshot's `podium` is `PodiumDto` in `protocol.rs`, built by `Session::podium` through the server's `podium.rs` from the run's result as `results.rs` builds it:
+The snapshot's `podium` is `PodiumDto` in `protocol/podium.rs`, built by `Session::podium` through the server's `podium.rs` from the run's result as `results.rs` builds it:
 
 - `race_result`;
 - `qualifying_result` with `ranking: qualifying`;
