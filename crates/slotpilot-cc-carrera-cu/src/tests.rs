@@ -1,6 +1,6 @@
 //! The connection against the fake Control Unit on its serial port.
 
-use std::sync::mpsc::Receiver;
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -47,6 +47,20 @@ fn until(events: &Receiver<TrackEvent>, wanted: impl Fn(&TrackEvent) -> bool) ->
         seen.push(event);
         if wanted(&event) {
             return seen;
+        }
+    }
+}
+
+/// Waits for the end of the event stream, which comes only once the
+/// connection has noted why it ended.
+pub(crate) fn until_the_end(events: &Receiver<TrackEvent>) {
+    let until = Instant::now() + 3 * WAIT;
+    loop {
+        let left = until.saturating_duration_since(Instant::now());
+        match events.recv_timeout(left) {
+            Ok(_) => {}
+            Err(RecvTimeoutError::Disconnected) => return,
+            Err(RecvTimeoutError::Timeout) => panic!("the events did not end"),
         }
     }
 }
@@ -373,7 +387,7 @@ fn a_control_unit_asleep_ends_the_connection() {
     let cu = open(&fake);
     settled(&cu);
     fake.state().standby = true;
-    while cu.connection.events.recv_timeout(WAIT).is_ok() {}
+    until_the_end(&cu.connection.events);
     assert_eq!(cu.controller.ended(), Some(Ended::NoAnswer { missed: 3 }));
 }
 
@@ -383,7 +397,7 @@ fn a_cable_pulled_ends_the_connection() {
     let cu = open(&fake);
     settled(&cu);
     fake.state().gone = true;
-    while cu.connection.events.recv_timeout(WAIT).is_ok() {}
+    until_the_end(&cu.connection.events);
     assert!(matches!(cu.controller.ended(), Some(Ended::Failed(_))));
 }
 

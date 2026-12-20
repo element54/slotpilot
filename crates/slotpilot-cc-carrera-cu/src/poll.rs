@@ -400,12 +400,21 @@ struct Poller<T> {
 }
 
 impl<T: Transport> Poller<T> {
+    /// Polls until the end and notes why. It lets go of the transport
+    /// first, so that the Control Unit can be opened again, and ends the
+    /// event stream last, so that whoever stops at its end finds why.
     fn run(mut self) {
         let ended = self.poll_until_end();
-        let shared = self.shared.clone();
-        drop(self);
+        let Poller {
+            transport,
+            shared,
+            events,
+            ..
+        } = self;
+        drop(transport);
         ended.log(NAME);
         *shared.ended.lock_or_recover() = Some(ended);
+        drop(events);
     }
 
     fn poll_until_end(&mut self) -> Ended {
@@ -600,6 +609,7 @@ mod tests {
 
     use super::*;
     use crate::codec::Version;
+    use crate::tests::until_the_end;
 
     /// What a script answers to a request.
     type Answer = Box<dyn FnMut(&[u8]) -> Vec<Vec<u8>> + Send>;
@@ -1088,7 +1098,7 @@ mod tests {
         )
         .unwrap();
         let events = &cu.connection.events;
-        while events.recv_timeout(Duration::from_secs(2)).is_ok() {}
+        until_the_end(events);
         assert_eq!(cu.controller.ended(), Some(Ended::NoAnswer { missed: 3 }));
     }
 
@@ -1114,7 +1124,7 @@ mod tests {
         let state = controller.state();
         assert_eq!(state.version.0, "5337");
         drop((controller, shared));
-        while events.recv_timeout(Duration::from_secs(2)).is_ok() {}
+        until_the_end(&events);
     }
 
     #[test]

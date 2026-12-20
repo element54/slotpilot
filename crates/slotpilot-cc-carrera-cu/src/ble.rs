@@ -396,6 +396,7 @@ mod tests {
     use super::*;
     use crate::codec::Key;
     use crate::fake::{FakeCu, FakeRadio, Settings};
+    use crate::tests::until_the_end;
 
     const WAIT: Duration = Duration::from_secs(3);
 
@@ -560,7 +561,7 @@ mod tests {
         let cu = open(bluetooth, None).unwrap();
         radio.peripheral("dev-1", |p| p.in_range = false);
         radio.cut("dev-1");
-        while cu.connection.events.recv_timeout(WAIT).is_ok() {}
+        until_the_end(&cu.connection.events);
         assert!(cu.controller.ended().is_some());
     }
 
