@@ -1726,6 +1726,30 @@ mod tests {
     }
 
     #[test]
+    fn a_pin_the_device_cannot_set_up_so_is_named_as_input_or_output() {
+        for (pin, problem) in [(1, PinProblem::NoPull), (5, PinProblem::NotOutput)] {
+            let (device, fake) = FakeDevice::new();
+            state(&fake).cannot.push(pin);
+            let result = start(device, config(), Options::default());
+            assert!(
+                matches!(result, Err(OpenError::Pin(p, ref found)) if p == pin && *found == problem),
+                "pin {pin}: {:?}",
+                result.err()
+            );
+        }
+        // Without a pull to make, only being an input is left.
+        let (device, fake) = FakeDevice::new();
+        state(&fake).pins[0].2 = "in,out".into();
+        state(&fake).cannot.push(1);
+        let result = start(device, config(), Options::default());
+        assert!(
+            matches!(result, Err(OpenError::Pin(1, PinProblem::NotInput))),
+            "{:?}",
+            result.err()
+        );
+    }
+
+    #[test]
     fn chaos_switches_the_power_off_until_it_is_released() {
         let (osrp, fake) = open_fake(config());
         osrp.controller.set_power(&[true]);

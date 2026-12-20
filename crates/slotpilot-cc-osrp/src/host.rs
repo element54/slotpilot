@@ -26,7 +26,7 @@ use slotpilot_cc_wiring::Level;
 use crate::cfg::{PinProblem, Setup};
 use crate::line::{Kind, Line};
 use crate::message::{
-    Cap, Command, Event, FromDevice, Hello, HelloError, MAJOR, Pin, Reply, field, level_line,
+    Cap, Command, Event, FromDevice, Hello, HelloError, MAJOR, Pin, Pull, Reply, field, level_line,
     number,
 };
 
@@ -752,25 +752,40 @@ impl Host {
                 self.notes.push_back(Note::Configured);
             }
             (What::CfgBegin | What::CfgLine(_) | What::CfgEnd, Err((code, text))) => {
+                // The pin of the line and what it cannot do, should it be
+                // refused `pin_cannot`.
                 let pin = match &pending.what {
                     What::CfgLine(index) => self
                         .setup
                         .as_ref()
                         .and_then(|setup| setup.lines().get(*index).cloned())
                         .and_then(|line| match line {
-                            Command::CfgIn(input) => Some(input.pin),
-                            Command::CfgOut(output) => Some(output.pin),
+                            Command::CfgIn(input) => {
+                                // Offered as an input, so the pull asked
+                                // is what it cannot make.
+                                let pulled = input.pull != Pull::None
+                                    && self
+                                        .pins
+                                        .iter()
+                                        .flatten()
+                                        .any(|pin| pin.id == input.pin && pin.input);
+                                let cannot = if pulled {
+                                    PinProblem::NoPull
+                                } else {
+                                    PinProblem::NotInput
+                                };
+                                Some((input.pin, cannot))
+                            }
+                            Command::CfgOut(output) => Some((output.pin, PinProblem::NotOutput)),
                             _ => None,
                         }),
                     _ => None,
                 };
                 match (pin, code.as_str()) {
-                    (Some(pin), "no_such_pin") => {
+                    (Some((pin, _)), "no_such_pin") => {
                         self.fail(Failure::Pin(pin, PinProblem::NoSuchPin))
                     }
-                    (Some(pin), "pin_cannot") => {
-                        self.fail(Failure::Pin(pin, PinProblem::NotOutput))
-                    }
+                    (Some((pin, cannot)), "pin_cannot") => self.fail(Failure::Pin(pin, cannot)),
                     _ => self.refused(&pending, code, text),
                 }
             }

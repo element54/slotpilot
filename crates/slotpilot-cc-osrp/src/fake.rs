@@ -100,6 +100,9 @@ pub struct FakeState {
     pub settings: Vec<Vec<String>>,
     /// Every `SET` is refused with this code.
     pub refuse_sets: Option<String>,
+    /// Pins whose `CFG IN` and `CFG OUT` it refuses with `pin_cannot`,
+    /// though `PINS` offers what is asked (e.g. a pull it cannot make).
+    pub cannot: Vec<u8>,
     /// The size of an update block.
     pub update_chunk: usize,
     /// The firmware an applied image reports; else the version unchanged.
@@ -542,7 +545,10 @@ impl FakeState {
                 let what = if part == "IN" { "in" } else { "out" };
                 match self.pin_can(pin, what) {
                     None => return self.err(number, "no_such_pin"),
-                    Some(false) => return self.err(number, "unsupported"),
+                    Some(false) => return self.err(number, "pin_cannot"),
+                    Some(true) if self.cannot.contains(&pin) => {
+                        return self.err(number, "pin_cannot");
+                    }
                     Some(true) => {}
                 }
                 let options = &rest[2..];
@@ -877,6 +883,7 @@ impl FakeDevice {
             no_ticks: false,
             settings: Vec::new(),
             refuse_sets: None,
+            cannot: Vec::new(),
             update_chunk: 128,
             image_firmware: None,
             roll_back: false,
