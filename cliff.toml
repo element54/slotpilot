@@ -117,6 +117,13 @@ split_commits = false
 commit_preprocessors = [
   # Drop the trailers that credit co-authors.
   { pattern = '(?im)^co-authored-by:.*$', replace = "" },
+  # Keep a footer's continuation lines in the footer. The parser takes any line that starts
+  # with a word and a colon for a new footer, so a `BREAKING CHANGE:` footer whose next line
+  # begins with "`{"error": …" or "https://…" was cut after its first line. A footer's token
+  # is letters, digits and "-", followed by ": " or " #" (Conventional Commits); a line that
+  # starts like a footer but with another token or a colon without a space is joined to the
+  # line before it. Real footers (Refs: …, Co-Authored-By: …) stay as they are.
+  { pattern = '([^\n])\n([^\s:#]*[^\w\s:#-][^\s:#]*(?::| #)|[\w-]+:[^\s])', replace = "$1 $2" },
 ]
 # The first parser that matches decides. Types: feat, fix, docs, refactor, perf, test, build,
 # ci, chore, style (see CLAUDE.md). The changelog is for the people who use SlotPilot: only

@@ -112,7 +112,9 @@ The changelog is for the people who use SlotPilot. How `cliff.toml` sorts the co
 A breaking change is never left out. How an entry looks:
 
 - The scope is shown in bold.
-- A breaking change is marked **BREAKING:** with the text of its `BREAKING CHANGE:` footer below it.
+- A breaking change is marked **BREAKING:** with the text of its `BREAKING CHANGE:` footer below it: the footer's first paragraph, on one line.
+  - git-cliff's parser takes a line that begins with anything and a colon for a new footer, so a footer's next line that begins with `` `{"error": `` or `https://` would end the footer there. A `commit_preprocessors` entry joins such a line to the line before it.
+  - A real footer, a token of letters, digits and `-` followed by `: ` or ` #` (`Refs: …`), still starts a new footer.
 - `Co-authored-by` lines are dropped.
 
 This is why commit descriptions are written for the people who read the changelog.
