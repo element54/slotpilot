@@ -3458,6 +3458,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "slotpilot-cc-carrera-cu"
+version = "0.1.0"
+
+[[package]]
 name = "slotpilot-cc-legacy"
 version = "0.1.0"
 dependencies = [

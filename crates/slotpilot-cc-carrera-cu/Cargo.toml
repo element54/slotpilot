@@ -1,0 +1,13 @@
+[package]
+name = "slotpilot-cc-carrera-cu"
+description = "Circuit Connectors for the Carrera Digital 124/132 Control Unit, over its serial cable and over Bluetooth LE."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
