@@ -695,7 +695,11 @@
         {/if}
         {#if !controls}{@render clock(snapshot)}{/if}
       {/if}
-      <HandbookLink {t} place={page} />
+      <HandbookLink
+        {t}
+        place={page}
+        tab={page === 'extensions' ? (tab ?? extensionTabs[0]) : tab}
+      />
     </header>
 
     {#if controls && snapshot}

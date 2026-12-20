@@ -3,8 +3,9 @@
 // link to the handbook page about it, the side menu one to the handbook's
 // start; the race views on displays and the guests' sign-up page have none. A page without a page of
 // its own in the handbook links to the section about it, or to the closest chapter.
+// A page with tabs in its path links to the page or section about the tab open.
 
-import type { Page } from './menu';
+import type { Page, Tab } from './menu';
 
 /** The start of the handbook. */
 export const HANDBOOK_URL = '/docs/';
@@ -53,7 +54,22 @@ export const handbookPages: Record<HelpPlace, string> = {
   setup: 'getting-started/first-race.html',
 };
 
-/** The address of the handbook page about `place`. */
-export function handbookUrl(place: HelpPlace): string {
-  return `${HANDBOOK_URL}${handbookPages[place]}`;
+/** The handbook page of each tab of the pages with tabs in their path, as
+ * `handbookPages`; these take its place for the page while the tab is open. */
+export const tabHandbookPages = {
+  extensions: {
+    installed: 'operations/themes-and-extensions.html#the-installed-tab',
+    themes: 'operations/themes-and-extensions.html#choosing-a-theme',
+    certificates: 'operations/certificate-designs.html',
+    layouts: 'operations/themes-and-extensions.html#layouts',
+    plugins: 'operations/plugins.html',
+  },
+} as const satisfies Partial<Record<HelpPlace, Record<Tab, string>>>;
+
+/** The address of the handbook page about `place`, with `tab` open on a
+ * page with tabs (a tab on another page changes nothing). */
+export function handbookUrl(place: HelpPlace, tab?: Tab): string {
+  const tabs: Partial<Record<HelpPlace, Record<Tab, string>>> = tabHandbookPages;
+  const page = tab === undefined ? undefined : tabs[place]?.[tab];
+  return `${HANDBOOK_URL}${page ?? handbookPages[place]}`;
 }

@@ -818,15 +818,16 @@ The handbook (`/docs/`) is linked in one place, `ui/src/lib/help.ts`:
 
 - `handbookPages` maps every page of the app (`Page` in `menu.ts`) and the setup page (`HelpPlace`) to a handbook page (`<path of its .md in docs/user/src/>.html`, the closest chapter where none fits better).
   - Where the handbook page covers more than that place, the link is `<path>.html#<anchor>` and opens the section about it (several do, e.g. `log` → `race-control/results-and-analysis.html#event-log-of-a-run`).
-- `handbookUrl` builds the link.
-- `help.test.ts` holds it:
+- `tabHandbookPages` does the same per tab for the pages with tabs in their path (`pageTabs` in `menu.ts`, typed by `Tab`): on the extensions page the link follows the open tab, e.g. `plugins` → `operations/plugins.html`, `installed` → `operations/themes-and-extensions.html#the-installed-tab`.
+- `handbookUrl(place, tab?)` builds the link: the tab's where the page has one for it, else the page's.
+- `help.test.ts` holds it (the tabs' links too):
   - to every route kind of `parseRoute` (none for race views, presets and the guests' sign-up page);
   - to the pages `docs/user/src/SUMMARY.md` lists;
   - and each `#<anchor>` to the headings of that page's Markdown. The test derives an anchor as mdBook does: the heading's text without links, `*` and backticks, in lower case, spaces as `-`, only letters, digits, `-` and `_` kept; headings in code blocks skipped and a repeated one numbered `-1`, `-2`, ….
 
 `ui/src/HandbookLink.svelte` is the "?" (`a.button.icon-only`, Lucide `circle-question-mark`, opening it in a new tab):
 
-- at the end of the app's header in `App.svelte`;
+- at the end of the app's header in `App.svelte`, with the tab shown (the first where the path names none);
 - as `corner`, in the top right of the setup page.
 
 The race views, presets and the guests' sign-up page have none; race control's sign-up desk has one. The side menu's Handbook entry, above About, opens `/docs/` in a new tab.

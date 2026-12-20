@@ -74,7 +74,7 @@ The browser keeps the language and the colour scheme. Race views have their own 
 
 On the pages:
 
-- the **?** in a page's header opens the handbook section about that page;
+- the **?** in a page's header opens the handbook section about that page (on the **Extensions** page about the tab open);
 - a small ⓘ beside a field or heading shows a help text while you point at it; a click keeps it open, **Esc** closes it;
 - in lists, a click anywhere in a row opens what the row shows.
 

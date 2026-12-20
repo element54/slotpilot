@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import summary from '../../../docs/user/src/SUMMARY.md?raw';
-import { HANDBOOK_URL, handbookUrl, handbookPages, type HelpPlace } from './help';
+import { HANDBOOK_URL, handbookUrl, handbookPages, tabHandbookPages, type HelpPlace } from './help';
 import { translate } from './i18n';
-import { pages } from './menu';
+import { extensionTabs, pages } from './menu';
 import { viewEntries } from './views/directory';
 import type { Route } from './views/route';
 
@@ -59,6 +59,15 @@ function headingAnchors(page: string): Set<string> {
   return anchors;
 }
 
+/** Every link of `help.ts`, named by its place, and by `<place>/<tab>`
+ * for the tabs of a page. */
+const allLinks: [string, string][] = [
+  ...Object.entries(handbookPages),
+  ...Object.entries(tabHandbookPages).flatMap(([place, tabs]) =>
+    Object.entries(tabs).map(([tab, link]): [string, string] => [`${place}/${tab}`, link]),
+  ),
+];
+
 /** What each kind of route of `main.ts` shows: the places with a "?" link,
  * or `none` for a race view on a display, the guests' sign-up page and the
  * sample page of the interface, which have no link. Typed by every kind of route, so a new one has to be
@@ -92,7 +101,7 @@ describe('handbook links', () => {
 
   it('maps only to pages the handbook has', () => {
     const found = bookPages(summary);
-    for (const [place, link] of Object.entries(handbookPages)) {
+    for (const [place, link] of allLinks) {
       const page = link.split('#')[0];
       expect(found.has(page), `${place} → ${page}`).toBe(true);
     }
@@ -110,7 +119,7 @@ describe('handbook links', () => {
   });
 
   it('links only to sections the handbook pages have', () => {
-    const withSection = Object.entries(handbookPages).filter(([, link]) => link.includes('#'));
+    const withSection = allLinks.filter(([, link]) => link.includes('#'));
     expect(withSection.length).toBeGreaterThan(0);
     for (const [place, link] of withSection) {
       const [page, anchor] = link.split('#');
@@ -138,6 +147,21 @@ describe('handbook links', () => {
     for (const [route] of without) expect(places).not.toContain(route);
     for (const entry of viewEntries())
       for (const name of [entry.id, ...entry.aliases]) expect(places).not.toContain(name);
+  });
+
+  it("links the extensions page to the open tab's page or section", () => {
+    expect(extensionTabs.map((tab) => handbookUrl('extensions', tab))).toEqual([
+      '/docs/operations/themes-and-extensions.html#the-installed-tab',
+      '/docs/operations/themes-and-extensions.html#choosing-a-theme',
+      '/docs/operations/certificate-designs.html',
+      '/docs/operations/themes-and-extensions.html#layouts',
+      '/docs/operations/plugins.html',
+    ]);
+  });
+
+  it('links a page without tabs the same whatever tab is named', () => {
+    expect(handbookUrl('extensions')).toBe('/docs/operations/themes-and-extensions.html');
+    expect(handbookUrl('users', 'plugins')).toBe('/docs/operations/users-and-tokens.html');
   });
 
   it("keeps the link on race control's sign-up desk", () => {
