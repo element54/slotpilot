@@ -10,6 +10,8 @@
 //! - [`poll`] runs the connection on a thread of its own and hands out a
 //!   [`Cu`]: the common [`Connection`](slotpilot_cc::Connection) plus what
 //!   only a Control Unit can do.
+//!
+//! It is reached on its serial cable ([`serial`]).
 
 pub mod clock;
 pub mod codec;
@@ -18,6 +20,9 @@ pub mod fake;
 pub mod lights;
 pub mod link;
 pub mod poll;
+pub mod serial;
+#[cfg(test)]
+mod tests;
 
 pub use link::{SerialLink, Transport};
 pub use poll::{Cu, CuController, CuState, LANES, OpenError, Options, Timing, start};
