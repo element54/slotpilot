@@ -5,6 +5,7 @@ import {
   chooseReference,
   fallbackOrder,
   ghostFrom,
+  ghostReferences,
   ghostRuns,
   ghostState,
   hasGhost,
@@ -157,6 +158,28 @@ describe('the reference', () => {
     expect(none).toEqual({ run: null, track: null, record: null });
     // A lane without a driver has no best on the track.
     expect(referenceLaps(snapshot([bert], [null, null]), bert, saved).track).toBeNull();
+  });
+
+  it('compares the last lap only with a reference of the kind shown', () => {
+    // The first lap timed in the run: the bar says "best in the run", but
+    // before that lap there was none, and the track's or the record's
+    // would stand in for it.
+    const first = standing(0, {
+      last_lap_ms: 4_000,
+      best_lap_ms: 4_000,
+      previous_best_lap_ms: null,
+    });
+    const once = ghostReferences('run', snapshot([first], ['Anna']), first, saved);
+    expect(once.reference?.source).toBe('run');
+    expect(once.before).toBeNull();
+    // From the second lap on, the run's best before it.
+    const second = { ...first, previous_best_lap_ms: 4_300 };
+    const twice = ghostReferences('run', snapshot([second], ['Anna']), second, saved);
+    expect(twice.before).toEqual({ ...lap(4_300, [], 'Anna'), source: 'run' });
+    // The track's best before the lap, as shown.
+    const track = ghostReferences('track', snapshot([first], ['Anna']), first, saved);
+    expect(track.reference?.source).toBe('track');
+    expect(track.before?.source).toBe('track');
   });
 
   it('is the best before the last lap for the gap of that lap', () => {

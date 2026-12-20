@@ -135,6 +135,24 @@ export function referenceLaps(
   return { run, track, record };
 }
 
+/** The reference `standing` drives against for `source` (`reference`),
+ * and the one its last lap compares to (`before`): the same kind as it was
+ * before that lap, or none should that kind not have been there then (the
+ * first lap timed in the run against "best in the run"), so that the gap
+ * at start/finish never compares with another reference than the bar
+ * names. */
+export function ghostReferences(
+  source: GhostSource,
+  snapshot: Pick<Snapshot, 'track' | 'standings'>,
+  standing: Standing,
+  saved: GhostLaps | null,
+): { reference: GhostReference | null; before: GhostReference | null } {
+  const reference = chooseReference(source, referenceLaps(snapshot, standing, saved));
+  const earlier = chooseReference(source, referenceLaps(snapshot, standing, saved, true));
+  const before = reference !== null && earlier?.source === reference.source ? earlier : null;
+  return { reference, before };
+}
+
 /** The time from the start of a lap to each timing point (point 1 first)
  * as `sectorsMs` gives it, for a lane with `points` timing points; `null`
  * where a sector before it was not timed. */

@@ -10,10 +10,9 @@
   import type { Snapshot } from '../lib/protocol';
   import { formatDelta } from '../lib/views/cockpit';
   import {
-    chooseReference,
     GHOST_RUN_ON_MS,
+    ghostReferences,
     ghostState,
-    referenceLaps,
     type GhostReference,
     type GhostSetup,
   } from '../lib/views/ghost';
@@ -32,13 +31,13 @@
   } = $props();
 
   const own = $derived(snapshot.standings.find((entry) => entry.lane === lane) ?? null);
-  const reference = $derived(
-    own ? chooseReference(ghost.source, referenceLaps(snapshot, own, ghost.laps)) : null,
+  /** The reference, and the same kind as it was before the last lap,
+   * which that lap compares to. */
+  const references = $derived(
+    own ? ghostReferences(ghost.source, snapshot, own, ghost.laps) : null,
   );
-  /** The reference as it was before the last lap, which compares to it. */
-  const before = $derived(
-    own ? chooseReference(ghost.source, referenceLaps(snapshot, own, ghost.laps, true)) : null,
-  );
+  const reference = $derived(references?.reference ?? null);
+  const before = $derived(references?.before ?? null);
   const running = $derived(
     snapshot.state === 'running' && (own?.lap_clock?.running_ms ?? null) !== null,
   );

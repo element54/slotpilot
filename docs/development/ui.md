@@ -537,7 +537,7 @@ The bar:
 - marks the car at the last timing point passed;
 - shows the gap of the latest comparison:
   - at a timing point the split against the reference's;
-  - at start/finish the last lap (only when whole) against the reference as it was before that lap;
+  - at start/finish the last lap (only when whole) against the reference as it was before that lap, only if that was of the same kind as the one the bar names (`ghostReferences`): the first lap timed in the run shows no gap against "best in the run", rather than one against the track's best or the record;
   - once the ghost has finished its lap the time the driver is late.
 
 A pause empties it until the next pass at start/finish after the resume, and the first lap from the start is not timed by it. It has no sound of its own.
