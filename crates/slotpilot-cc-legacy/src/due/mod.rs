@@ -385,21 +385,20 @@ impl<P: Read + Write> Worker<P> {
     }
 
     /// Sends the outputs if due and fetches one record, which is also a
-    /// clock sample: the controller's time when it was polled. Not so the
-    /// first after a timeout, whose answer may have been sent for an
-    /// earlier request. Events whose records were dropped, as a late
-    /// answer is, show as a gap in the events' numbers and are reported
-    /// lost.
+    /// clock sample: the controller's time when it was polled. Not so one
+    /// that came late or soon after, whose answer may have been sent for
+    /// an earlier request. Events whose records were dropped show as a
+    /// gap in the events' numbers and are reported lost.
     fn poll(
         &mut self,
         passes: &Sender<TrackEvent>,
         inputs: &Sender<InputEvent>,
     ) -> io::Result<Poll> {
-        let in_step = !self.link.take_timed_out();
         self.send_outputs()?;
         let sent = Instant::now();
         let mut record = self.link.next_event()?;
         let received = Instant::now();
+        let in_step = self.link.in_step();
         let skipped = record.skipped_since(self.last_event);
         if record.is_event() {
             self.last_event = record.sequence;
@@ -904,7 +903,7 @@ mod tests {
     }
 
     #[test]
-    fn a_late_answer_is_dropped_and_its_event_reported_lost() {
+    fn a_late_answer_is_passed_on_with_its_event() {
         let (board, state) = fake();
         let legacy = start(board, config(), timing()).unwrap();
         // A first event, whose number the next ones follow.
@@ -915,8 +914,8 @@ mod tests {
         ));
         let at = {
             let mut state = lock(&state);
-            // Comes after the poll gave up, and after the outputs are due
-            // again: taken for their answer, it would vanish unnoticed.
+            // Comes after the poll's time is up, but before the port is
+            // quiet for as long.
             state.late_event = Some(Duration::from_millis(45));
             state.event(IDLE);
             state.event(IDLE & !0b10);
@@ -931,7 +930,9 @@ mod tests {
             std::iter::from_fn(|| legacy.inputs.recv_timeout(Duration::from_millis(100)).ok())
                 .collect();
         assert!(
-            reported.contains(&InputEvent::EventsLost { count: 1 }),
+            !reported
+                .iter()
+                .any(|event| matches!(event, InputEvent::EventsLost { .. })),
             "{reported:?}"
         );
         assert!(reported.contains(&InputEvent::SensorFree {
@@ -941,7 +942,7 @@ mod tests {
     }
 
     #[test]
-    fn the_answer_after_a_timeout_is_no_clock_sample() {
+    fn a_late_answer_and_those_soon_after_are_no_clock_samples() {
         let (board, state) = fake();
         let (mut worker, controller, _) = set_up(None, board, config(), timing()).unwrap();
         let (passes, _passes) = mpsc::channel();
@@ -951,10 +952,14 @@ mod tests {
             state.late_event = Some(Duration::from_millis(45));
             state.event(IDLE & !0b01);
         }
-        assert!(worker.poll(&passes, &inputs).is_err_and(|e| is_timeout(&e)));
+        // Late: taken, but no clock sample, nor are those soon after.
         assert!(worker.poll(&passes, &inputs).is_ok());
         assert_eq!(controller.clock_sample(), None);
         assert!(worker.poll(&passes, &inputs).is_ok());
+        assert_eq!(controller.clock_sample(), None);
+        for _ in 0..3 {
+            assert!(worker.poll(&passes, &inputs).is_ok());
+        }
         assert!(controller.clock_sample().is_some());
     }
 

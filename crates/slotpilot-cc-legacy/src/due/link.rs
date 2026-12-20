@@ -37,6 +37,10 @@ impl Default for Timing {
     }
 }
 
+/// Answers in time, each after a port found empty, that a link in doubt
+/// waits for before its answers count as in step again.
+const DOUBT: u32 = 3;
+
 /// A byte stream to the controller plus the decoder for its answers.
 pub(crate) struct Link<P> {
     port: P,
@@ -44,8 +48,13 @@ pub(crate) struct Link<P> {
     timeout: Duration,
     /// The decoder's count of skipped bytes last logged.
     skipped: usize,
-    /// A request timed out since [`Link::take_timed_out`] was last asked.
-    timed_out: bool,
+    /// Answers still to come in time before the link is out of doubt; set
+    /// after an answer was late or missing, when answers to earlier
+    /// requests may still arrive.
+    doubt: u32,
+    /// Whether the last answer came in time to a request sent while the
+    /// link was out of doubt.
+    in_step: bool,
 }
 
 impl<P: Read + Write> Link<P> {
@@ -55,7 +64,8 @@ impl<P: Read + Write> Link<P> {
             decoder: Decoder::new(),
             timeout,
             skipped: 0,
-            timed_out: false,
+            doubt: 0,
+            in_step: true,
         }
     }
 
@@ -63,12 +73,18 @@ impl<P: Read + Write> Link<P> {
     /// [`ErrorKind::TimedOut`] if none arrives in time.
     ///
     /// Commands go one at a time, so whatever was received before
-    /// `command` is sent answers an earlier one and is dropped. After a
-    /// timeout the answer may still come: what arrives until the port has
-    /// been quiet for the length of a timeout is dropped too, so it is not
-    /// taken for the answer to the next command.
+    /// `command` is sent answers an earlier one and is dropped: what the
+    /// decoder holds, and while the link is in doubt also what the port
+    /// has received. After a timeout the answer may still come: what
+    /// arrives until the port has been quiet for the length of a timeout
+    /// is taken as the late answer, or else dropped, so it is not taken
+    /// for the answer to the next command.
     pub(crate) fn request(&mut self, command: Command) -> io::Result<Response> {
+        let trusted = self.doubt == 0;
         self.decoder.clear();
+        if !trusted && self.drain() > 0 {
+            self.doubt = DOUBT;
+        }
         self.log_skipped();
         self.port.write_all(&command.encode())?;
         self.port.flush()?;
@@ -85,6 +101,8 @@ impl<P: Read + Write> Link<P> {
                     let response = self.decoder.push(&buffer[..n]);
                     self.log_skipped();
                     if let Some(response) = response {
+                        self.in_step = trusted;
+                        self.doubt = self.doubt.saturating_sub(1);
                         return Ok(response);
                     }
                 }
@@ -95,41 +113,66 @@ impl<P: Read + Write> Link<P> {
                 break;
             }
         }
-        self.timed_out = true;
-        self.decoder.clear();
-        self.drop_late_answers();
-        Err(ErrorKind::TimedOut.into())
+        self.doubt = DOUBT;
+        self.in_step = false;
+        match self.late_answer() {
+            Some(response) => Ok(response),
+            None => Err(ErrorKind::TimedOut.into()),
+        }
     }
 
-    /// Whether a request timed out since the last call. An answer right
-    /// after one may be out of step with its request, so its timing is
-    /// not to be trusted.
-    pub(crate) fn take_timed_out(&mut self) -> bool {
-        std::mem::take(&mut self.timed_out)
+    /// Whether the last answer came in time and in step with its request,
+    /// so that its timing can be trusted: not one that came late, nor one
+    /// soon after, which an answer to an earlier request may have stood
+    /// for.
+    pub(crate) fn in_step(&self) -> bool {
+        self.in_step
     }
 
-    /// Reads and drops what arrives until the port has been quiet for the
-    /// length of a timeout, at most four timeouts long.
-    fn drop_late_answers(&mut self) {
+    /// The answer that comes after its time is up, as long as the port has
+    /// not been quiet for the length of a timeout, at most four timeouts
+    /// long; what comes until then and is no answer is dropped.
+    fn late_answer(&mut self) -> Option<Response> {
         let start = Instant::now();
         let mut heard = start;
-        let mut dropped = 0;
         let mut buffer = [0u8; 64];
         while heard.elapsed() < self.timeout && start.elapsed() < 4 * self.timeout {
             match self.port.read(&mut buffer) {
                 Ok(0) => break,
                 Ok(n) => {
-                    dropped += n;
                     heard = Instant::now();
+                    if let Some(response) = self.decoder.push(&buffer[..n]) {
+                        tracing::debug!("Legacy Arduino Due: an answer came late");
+                        return Some(response);
+                    }
                 }
                 Err(e) if is_timeout(&e) => {}
                 // The next request will meet it.
                 Err(_) => break,
             }
         }
+        self.decoder.clear();
+        self.log_skipped();
+        None
+    }
+
+    /// Reads and drops what the port has received, until a read finds
+    /// nothing; returns how many bytes that was.
+    fn drain(&mut self) -> usize {
+        let start = Instant::now();
+        let mut dropped = 0;
+        let mut buffer = [0u8; 64];
+        while start.elapsed() < self.timeout {
+            match self.port.read(&mut buffer) {
+                Ok(n) if n > 0 => dropped += n,
+                // The request will meet an error.
+                _ => break,
+            }
+        }
         if dropped > 0 {
             tracing::debug!("Legacy Arduino Due: dropped {dropped} bytes that came too late");
         }
+        dropped
     }
 
     /// Logs bytes that fit no answer, e.g. noise after the board starts.
@@ -188,6 +231,7 @@ mod tests {
     use std::thread;
 
     use super::*;
+    use crate::due::protocol::record_bytes;
 
     /// A port whose answer is there at once, read by a host thread that
     /// first sleeps `late` and finds nothing, like one that did not get to
@@ -222,6 +266,95 @@ mod tests {
         }
     }
 
+    /// A port that answers each poll with a record of its number as the
+    /// controller time; an answer comes as late as `delays` says, and every
+    /// byte after it no sooner, like a stalled USB link.
+    #[derive(Default)]
+    struct Stalling {
+        delays: VecDeque<Duration>,
+        polls: u32,
+        sending: VecDeque<(Instant, u8)>,
+    }
+
+    impl Write for Stalling {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            assert_eq!(bytes, b"t");
+            self.polls += 1;
+            let record = EventRecord {
+                sequence: 0,
+                lost: 0,
+                polled_at: self.polls,
+                happened_at: self.polls,
+                inputs: 0,
+            };
+            let delay = self.delays.pop_front().unwrap_or_default();
+            let after = self.sending.back().map(|(at, _)| *at);
+            let at = after.map_or(Instant::now() + delay, |after| {
+                after.max(Instant::now() + delay)
+            });
+            self.sending
+                .extend(record_bytes(&record).into_iter().map(|byte| (at, byte)));
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl Read for Stalling {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            let mut n = 0;
+            while n < buffer.len()
+                && let Some(&(at, byte)) = self.sending.front()
+                && at <= Instant::now()
+            {
+                buffer[n] = byte;
+                self.sending.pop_front();
+                n += 1;
+            }
+            if n == 0 {
+                thread::sleep(Duration::from_millis(1));
+                return Err(ErrorKind::TimedOut.into());
+            }
+            Ok(n)
+        }
+    }
+
+    #[test]
+    fn a_late_answer_is_taken_but_is_no_clock_sample() {
+        let port = Stalling {
+            delays: [Duration::from_millis(45)].into(),
+            ..Stalling::default()
+        };
+        let mut link = Link::new(port, Duration::from_millis(30));
+        assert_eq!(link.next_event().unwrap().polled_at, 1);
+        assert!(!link.in_step());
+    }
+
+    #[test]
+    fn an_answer_later_still_puts_no_answer_out_of_step() {
+        let port = Stalling {
+            delays: [Duration::from_millis(250)].into(),
+            ..Stalling::default()
+        };
+        let mut link = Link::new(port, Duration::from_millis(30));
+        assert!(link.next_event().is_err_and(|e| is_timeout(&e)));
+        // The first answer comes after the late ones are given up on.
+        thread::sleep(Duration::from_millis(300));
+        for poll in 2..10 {
+            assert_eq!(link.next_event().unwrap().polled_at, poll);
+        }
+        assert!(link.in_step());
+    }
+
+    #[test]
+    fn answers_in_time_are_clock_samples() {
+        let mut link = Link::new(Stalling::default(), Duration::from_millis(30));
+        assert_eq!(link.next_event().unwrap().polled_at, 1);
+        assert!(link.in_step());
+    }
+
     #[test]
     fn an_answer_there_when_the_time_is_up_counts() {
         let port = LateReader {
@@ -230,6 +363,6 @@ mod tests {
         };
         let mut link = Link::new(port, Duration::from_millis(30));
         assert_eq!(link.version().unwrap(), Firmware(*b"1.5"));
-        assert!(!link.take_timed_out());
+        assert!(link.in_step());
     }
 }

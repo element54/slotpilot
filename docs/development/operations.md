@@ -251,7 +251,7 @@ The console log uses `tracing`, set up in the server's `logging.rs`:
 `slotpilot-cc-legacy` logs:
 
 - what it found on connecting;
-- events the controller lost (on the Due also events that came too late to be used);
+- events the controller lost (on the Due also events whose answer came too late to be used, after the port had been quiet for as long as an answer may take);
 - why a connection ended (also kept as `ended()` on both controllers; the service shows it as the detail of a lost connection in race control and in the connector test's log);
 - and at trace level the input changes and the outputs set.
 
