@@ -101,6 +101,11 @@ pub struct App {
     power_switched: Arc<Mutex<Option<Vec<bool>>>>,
     /// What the controller was last told of the cars.
     drive_switched: Arc<Mutex<Option<Drive>>>,
+    /// The mask sent to the track's Control Unit: the cars whose passes it
+    /// ignores; `None` until one was sent to the one connected.
+    mask_switched: Arc<Mutex<Option<u8>>>,
+    /// The starts begun that the track's Control Unit reset its timer for.
+    timer_reset_for: Arc<Mutex<u64>>,
     /// The start lights last shown on the controller's lamps.
     lights_switched: Arc<Mutex<Option<Lights>>>,
     /// Relays switched by an administrator in setup to test the wiring;
@@ -215,6 +220,8 @@ impl App {
             choices_written: Arc::default(),
             power_switched: Arc::default(),
             drive_switched: Arc::default(),
+            mask_switched: Arc::default(),
+            timer_reset_for: Arc::default(),
             latency: Arc::default(),
             sim_points: Arc::new(Mutex::new(vec![0; SIMULATOR_LANES])),
             lights_switched: Arc::default(),

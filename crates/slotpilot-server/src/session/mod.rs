@@ -388,6 +388,10 @@ pub struct Session {
     /// made: the service resumes, if race control could
     /// ([`Session::take_resume_due`]).
     resume_due: bool,
+    /// How many starts began so far (a countdown to a start, or a start at
+    /// once), so the app can tell a controller that keeps a timer of its
+    /// own when one begins ([`Session::starts_begun`]).
+    starts_begun: u64,
     /// What the track's Control Unit reported of its fuel and pit lane,
     /// whatever runs; empty on any other track.
     control_unit: ControlUnitFuel,
@@ -700,6 +704,7 @@ impl Session {
             paused_at: None,
             switch_paused: false,
             resume_due: false,
+            starts_begun: 0,
             control_unit: ControlUnitFuel::default(),
             control_unit_run: None,
             track_record: None,

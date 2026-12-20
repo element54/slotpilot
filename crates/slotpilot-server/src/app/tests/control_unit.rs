@@ -7,7 +7,8 @@ use slotpilot_cc_carrera_cu::{self as cu, fake::FakeCu, fake::Settings};
 
 use super::*;
 
-/// Two lanes on a Control Unit on its cable at `COM9`, with `buttons`.
+/// Two lanes on a Control Unit on its cable at `COM9`, with `buttons`;
+/// lane 1 has a check lane's timing point.
 fn control_unit_track(buttons: Value) -> String {
     json!({
         "format": "slotpilot.track", "version": 2, "name": "Digital",
@@ -15,7 +16,7 @@ fn control_unit_track(buttons: Value) -> String {
         "devices": [{"id": "cu", "name": "Control Unit", "main": true,
                      "connection": {"kind": "carrera_cu_serial", "port": "COM9"}}],
         "lanes": [
-            {"color": "#3b82f6", "min_lap_s": 0.05},
+            {"color": "#3b82f6", "min_lap_s": 0.05, "timing_points": [{}]},
             {"color": "#ef4444", "min_lap_s": 0.05}
         ],
         "buttons": buttons,
@@ -345,5 +346,76 @@ fn with_the_fuel_switch_on_the_control_unit_has_the_fuel_and_counts_pit_stops() 
     switch_fuel(&running, 4);
     let status = wait_for_status(app, |s| s["control_unit"]["changed"] == true);
     assert_eq!(status["control_unit"]["fuel"], "control_unit");
+    running.stop();
+}
+
+#[test]
+fn a_start_resets_the_timer_first_and_cars_without_a_driver_are_masked() {
+    let running = on_control_unit(json!([]));
+    let app = &running.app;
+    let anna = add_driver(app, "Anna");
+    app.handle(
+        &json!({"type": "assign_lane", "lane": 0, "driver": anna, "car": null}).to_string(),
+        STAFF,
+    )
+    .unwrap();
+    assert_eq!(running.fake.state().mask, 0);
+    app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+    wait_for_snapshot(app, |s| s["state"] == "running");
+    // The reset went out before the start key was pressed for the start.
+    let received = running.fake.state().received.clone();
+    let reset = received.iter().position(|frame| frame.starts_with(b"="));
+    let pressed = received.iter().position(|frame| frame.starts_with(b"T"));
+    assert!(reset.is_some() && reset < pressed, "{received:?}");
+    // Lane 2 has no driver: the Control Unit ignores car 2, and cars 3 to
+    // 6, which are no lanes of the track.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while running.fake.state().mask != 0b11_1110 {
+        assert!(
+            Instant::now() < deadline,
+            "car 2 is not masked: {:?} {}",
+            running
+                .fake
+                .state()
+                .received
+                .iter()
+                .filter(|frame| frame.starts_with(b":"))
+                .map(|frame| String::from_utf8_lossy(frame).into_owned())
+                .collect::<Vec<_>>(),
+            snapshot(app)["standings"]
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    app.handle(r#"{"type":"end"}"#, STAFF).unwrap();
+    app.handle(r#"{"type":"back_to_setup"}"#, STAFF).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while running.fake.state().mask != 0 {
+        assert!(Instant::now() < deadline, "every car counts in setup");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    running.stop();
+}
+
+#[test]
+fn a_check_lane_times_sectors() {
+    let running = on_control_unit(json!([]));
+    let app = &running.app;
+    app.handle(r#"{"type":"select_kind","kind":"practice"}"#, STAFF)
+        .unwrap();
+    app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+    wait_for_snapshot(app, |s| s["state"] == "running");
+    for _ in 0..3 {
+        running.fake.pass(1);
+        std::thread::sleep(Duration::from_millis(60));
+        running.fake.sector(1, 2);
+        std::thread::sleep(Duration::from_millis(60));
+    }
+    // The lap under way is split at the check lane's timing point.
+    let snapshot = wait_for_snapshot(app, |s| {
+        s["standings"][0]["lap_clock"]["splits_ms"]
+            .as_array()
+            .is_some_and(|splits| splits.len() == 1)
+    });
+    assert_eq!(snapshot["standings"][0]["laps"], 2);
     running.stop();
 }

@@ -302,6 +302,9 @@ impl Session {
         if let Some(mode) = self.start_mode(command) {
             self.check_start(command)?;
             self.false_starts_shown = None;
+            if command == Command::Start {
+                self.starts_begun += 1;
+            }
             if mode == StartMode::RaceControl {
                 // Green at once: no countdown, so no false start.
                 self.lights_mode = mode;
@@ -331,7 +334,12 @@ impl Session {
             self.check_power(now, true);
             return Ok(());
         }
-        self.execute(command, now)
+        let started = command == Command::Start;
+        self.execute(command, now)?;
+        if started {
+            self.starts_begun += 1;
+        }
+        Ok(())
     }
 
     /// Applies a race control command given at `now` on the race clock and

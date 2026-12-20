@@ -191,6 +191,8 @@ impl App {
             waits,
             run,
             clock,
+            starts,
+            in_run,
         ) = {
             let mut session = self.session();
             // A track chosen or changed in setup may name another controller.
@@ -208,6 +210,8 @@ impl App {
                 session.waits_in_setup(),
                 session.run_id(),
                 session.journal_clock(),
+                session.starts_begun(),
+                session.lanes_in_run(),
             )
         };
         if !waits {
@@ -215,6 +219,8 @@ impl App {
         }
         let power = self.wanted_power(&snapshot, waits);
         self.switch_power(&devices, power);
+        // Before the drive, so a timer reset goes out before the start key.
+        self.switch_control_unit(starts, in_run);
         self.switch_drive(&devices, wanted_drive(&snapshot, counting_down));
         self.switch_lights();
         self.store_journal(journal, clock);

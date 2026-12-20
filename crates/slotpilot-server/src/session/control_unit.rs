@@ -146,6 +146,40 @@ impl Session {
         standings
     }
 
+    /// How many starts began so far: a countdown to a start (of a run, a
+    /// heat or a qualifying run) or a start at once. A Control Unit's
+    /// timer is reset when one begins.
+    pub fn starts_begun(&self) -> u64 {
+        self.starts_begun
+    }
+
+    /// The track lanes whose cars take part in the run under way: in a
+    /// race those not left out, in a heat and a qualifying run those
+    /// driven, in practice those with a driver (every lane if none has
+    /// one); `None` in setup, between heats or qualifying runs and once
+    /// the run is over, when every car counts. A Control Unit ignores the
+    /// others' passes.
+    pub fn lanes_in_run(&self) -> Option<Vec<bool>> {
+        let heat = self.heat.as_ref()?;
+        if matches!(heat.status(), RaceStatus::Over | RaceStatus::BetweenRuns) {
+            return None;
+        }
+        let lanes = self.track.lanes.len();
+        let drivers = |lane: usize| {
+            self.lane_entries
+                .get(lane)
+                .is_some_and(|entry| entry.driver.is_some())
+        };
+        Some(match heat {
+            Heat::Race { race, .. } => (0..lanes).map(|lane| !race.left_out(lane)).collect(),
+            Heat::Meeting { .. } | Heat::Qualifying { .. } => (0..lanes)
+                .map(|lane| self.driving(lane).is_some())
+                .collect(),
+            Heat::Practice { .. } if (0..lanes).any(drivers) => (0..lanes).map(drivers).collect(),
+            Heat::Practice { .. } => vec![true; lanes],
+        })
+    }
+
     /// The track's lanes as the race logic gets them: with the Control
     /// Unit's pit lane, every lane that refuels does so apart from
     /// start/finish, at the pit lane.

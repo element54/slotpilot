@@ -118,6 +118,37 @@ impl App {
         }
     }
 
+    /// Tells the track's Control Unit, if it is the main device and
+    /// connected, what the run wants of it: before a start (a countdown or a
+    /// start at once) a reset of its timer, which also clears its pit lane
+    /// flags and fills the tanks unless its lights are on, sent before the
+    /// start key is pressed; and the mask of the cars without a driver in
+    /// the run, whose passes it then ignores (none in setup, between runs
+    /// and after the end). The Control Unit clears the mask whenever its
+    /// lights change; its connection sends it again.
+    pub(super) fn switch_control_unit(&self, starts: u64, in_run: Option<Vec<bool>>) {
+        let Some(cu) = self.links.main().control_unit() else {
+            return;
+        };
+        {
+            let mut reset_for = self.timer_reset_for.lock_or_recover();
+            if *reset_for != starts {
+                cu.reset_timer();
+                *reset_for = starts;
+            }
+        }
+        let mask = in_run.map_or(0, |lanes| {
+            (0..usize::from(slotpilot_cc_carrera_cu::LANES))
+                .filter(|&lane| !lanes.get(lane).copied().unwrap_or(false))
+                .fold(0u8, |mask, lane| mask | 1 << lane)
+        });
+        let mut switched = self.mask_switched.lock_or_recover();
+        if *switched != Some(mask) {
+            cu.set_mask(mask);
+            *switched = Some(mask);
+        }
+    }
+
     /// Shows the start lights on the devices' lamps, if they changed.
     /// Called after every change and, since the lights also change with
     /// time (the countdown, a flashing yellow), every few milliseconds.
@@ -239,6 +270,7 @@ impl Target for App {
         // lights shown before.
         *self.power_switched.lock_or_recover() = None;
         *self.drive_switched.lock_or_recover() = None;
+        *self.mask_switched.lock_or_recover() = None;
         *self.lights_switched.lock_or_recover() = None;
         self.publish();
     }

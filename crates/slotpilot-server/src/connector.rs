@@ -931,6 +931,16 @@ impl Link {
         }
     }
 
+    /// The Control Unit the chosen track profile names, while it is
+    /// connected.
+    pub fn control_unit(&self) -> Option<Arc<carrera_cu::CuController>> {
+        let inner = self.lock();
+        let connected = inner.state == State::Connected && !inner.suspended;
+        connected
+            .then(|| inner.cu.as_ref().and_then(Weak::upgrade))
+            .flatten()
+    }
+
     /// Keeps the LED start light connected for `generation`.
     fn set_leds(&self, generation: u64, leds: Option<Arc<adalight::AdalightController>>) {
         let mut inner = self.lock();
