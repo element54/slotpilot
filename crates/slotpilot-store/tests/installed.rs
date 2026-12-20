@@ -17,9 +17,9 @@ use std::path::Path;
 use serde_json::Value;
 use slotpilot_store::certificates::CertificateChoice;
 use slotpilot_store::{
-    Appearance, CertificateDesign, CommandAction, Database, ExtensionKind, FalseStart, LightType,
-    ProfileDir, RaceProfile, RaceResult, Role, StartLight, StartMode, TrackProfile,
-    pending_migrations, write_update_backup,
+    Appearance, ButtonKind, CertificateDesign, CommandAction, Database, DeviceId, ExtensionKind,
+    FalseStart, Level, LightType, ProfileDir, RaceProfile, RaceResult, Role, StartLight, StartMode,
+    TrackButton, TrackProfile, pending_migrations, write_update_backup,
 };
 
 const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/a9736f8");
@@ -105,7 +105,53 @@ fn start_lights_of_the_installed_version_are_f1_lights_written_as_they_were() {
             StartLight::Leds(led) => assert!(led.ambers.is_empty()),
         }
     }
-    assert_eq!(track.to_json(), text);
+    // Written again, its devices are byte for byte as they were (only its
+    // buttons move into the one list, see below).
+    let written: Value = serde_json::from_str(&track.to_json()).unwrap();
+    let file: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(
+        serde_json::to_string_pretty(&written["devices"]).unwrap(),
+        serde_json::to_string_pretty(&file["devices"]).unwrap()
+    );
+}
+
+#[test]
+fn chaos_buttons_of_the_installed_version_become_buttons() {
+    // Its club track has a chaos button on lane 1, a chaos switch on lane
+    // 2 and a chaos button of no lane on another device.
+    let text = fs::read_to_string(Path::new(DATA).join("tracks/club.json")).unwrap();
+    let track = TrackProfile::from_json("club", &text).unwrap();
+    let due = DeviceId::new("due").unwrap();
+    let relays = DeviceId::new("relays").unwrap();
+    assert_eq!(
+        track.buttons,
+        [
+            TrackButton::chaos(due, 9, Level::Low, Some(0)),
+            TrackButton {
+                kind: ButtonKind::Switch,
+                ..TrackButton::chaos(due, 10, Level::Low, Some(1))
+            },
+            TrackButton::chaos(relays, 3, Level::Low, None),
+        ]
+    );
+    // Written again, the file is the same but for the buttons, now in the
+    // one list, and matches the schema.
+    let written: Value = serde_json::from_str(&track.to_json()).unwrap();
+    assert!(validator(TRACK_SCHEMA).is_valid(&written));
+    let mut expected: Value = serde_json::from_str(&text).unwrap();
+    let object = expected.as_object_mut().unwrap();
+    object.remove("chaos_buttons");
+    for lane in object["lanes"].as_array_mut().unwrap() {
+        lane.as_object_mut().unwrap().remove("chaos_button");
+    }
+    expected["buttons"] = serde_json::json!([
+        {"device": "due", "input": 9, "active": "low", "action": "chaos", "lane": 1},
+        {"device": "due", "input": 10, "active": "low", "kind": "switch", "action": "chaos",
+         "lane": 2},
+        {"device": "relays", "input": 3, "active": "low", "action": "chaos"},
+    ]);
+    assert_eq!(written, expected);
+    assert_eq!(TrackProfile::from_json("club", &track.to_json()), Ok(track));
 }
 
 #[test]

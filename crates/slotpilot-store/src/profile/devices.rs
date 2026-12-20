@@ -378,7 +378,7 @@ mod tests {
     use super::*;
     use crate::profile::TrackProfile;
     use crate::profile::test_support::{
-        add_device, invalid, main, track, track_json, two_devices_json,
+        add_button, add_device, invalid, main, track, track_json, two_devices_json,
     };
 
     #[test]
@@ -410,8 +410,11 @@ mod tests {
     fn reads_and_writes_several_devices() {
         let mut value = two_devices_json();
         value["devices"][1]["on_failure"] = json!("warn");
-        value["lanes"][0]["chaos_button"]["device"] = json!("relays");
-        value["chaos_buttons"] = json!([{"device": "relays", "input": 1, "active": "low"}]);
+        value["buttons"][0]["device"] = json!("relays");
+        add_button(
+            &mut value,
+            json!({"device": "relays", "input": 1, "active": "low", "action": "chaos"}),
+        );
         let profile = track(value).unwrap();
         let relays = DeviceId::new("relays").unwrap();
         assert_eq!(profile.devices.len(), 2);
@@ -419,8 +422,8 @@ mod tests {
         let second = profile.device(relays).unwrap();
         assert!(!second.main);
         assert_eq!(second.on_failure, OnFailure::Warn);
-        assert_eq!(profile.lanes[0].chaos_button.unwrap().device, relays);
-        assert_eq!(profile.chaos_buttons[0].device, relays);
+        assert_eq!(profile.chaos_button(Some(0)).unwrap().device, relays);
+        assert_eq!(profile.chaos_button(None).unwrap().device, relays);
         // The same number on another device is another pin.
         assert_eq!(profile.lanes[0].sensor.unwrap().input, 1);
         assert_eq!(profile.lanes[1].power.unwrap().output, 2);
@@ -441,7 +444,7 @@ mod tests {
         );
         let pins = [
             ("lanes/1/power/device", json!("relays")),
-            ("lanes/1/chaos_button/device", json!("relays")),
+            ("buttons/1/device", json!("relays")),
             (
                 "lanes/1/timing_points",
                 json!([{"sensor": {"device": "relays", "input": 9, "active": "low"}}]),
@@ -457,8 +460,8 @@ mod tests {
                        "exit": {"device": "relays", "input": 10, "active": "low"}}),
             ),
             (
-                "chaos_buttons",
-                json!([{"device": "relays", "input": 9, "active": "low"}]),
+                "buttons",
+                json!([{"device": "relays", "input": 9, "active": "low", "action": "start"}]),
             ),
             (
                 "devices/1/start_lights",

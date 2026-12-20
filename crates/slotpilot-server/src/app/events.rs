@@ -79,8 +79,7 @@ impl App {
             let session = self.session();
             let track = session.track();
             let pin = track
-                .start_buttons
-                .iter()
+                .start_buttons()
                 .filter(|pin| pin.device == *device)
                 .nth(button);
             let profile = track.device(*device);

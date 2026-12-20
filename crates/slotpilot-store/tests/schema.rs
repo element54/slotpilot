@@ -275,6 +275,7 @@ fn schema_and_parser_agree_on_track_profiles() {
     let kind = track();
     let base = track_sample();
     let wired = wired_sample();
+    let older = older_wired_sample();
     let lanes = |count: usize| json!(vec![json!({"color": "#000000", "min_lap_s": 1}); count]);
     // Every lane with a sensor of its own, for a controller other than the
     // simulator.
@@ -325,30 +326,46 @@ fn schema_and_parser_agree_on_track_profiles() {
         ),
         wired.clone(),
         without(&wired, "lanes/0/power"),
-        without(&wired, "lanes/1/chaos_button"),
+        without(&wired, "buttons/1"),
+        without(&wired, "buttons"),
+        set(&wired, "buttons", json!([])),
+        set(&wired, "buttons/0/kind", json!("switch")),
+        set(&wired, "buttons/2/kind", json!("switch")),
+        set(&wired, "buttons/3/kind", json!("button")),
+        set(&wired, "buttons/0/lane", json!(2)),
+        without(&wired, "buttons/0/lane"),
+        set(
+            &wired,
+            "buttons/3",
+            json!({"device": "main", "input": 8, "active": "high", "action": "start"}),
+        ),
+        // Buttons as older versions wrote them.
+        older.clone(),
+        without(&older, "lanes/1/chaos_button"),
+        without(&without(&older, "chaos_buttons"), "start_buttons"),
         set(
             &without(&wired, "lanes/0/sensor"),
             "devices/0/connection",
             json!({"kind": "simulator"}),
         ),
         set(
-            &wired,
+            &older,
             "chaos_buttons",
             json!([{"device": "main", "input": 5, "active": "low"}]),
         ),
-        set(&wired, "chaos_buttons", json!([])),
+        set(&older, "chaos_buttons", json!([])),
         set(
-            &wired,
+            &older,
             "start_buttons",
             json!([{"device": "main", "input": 9, "active": "low"},
                    {"device": "main", "input": 10, "active": "high"}]),
         ),
-        set(&wired, "start_buttons", json!([])),
+        set(&older, "start_buttons", json!([])),
         set(&wired, "start_button_hold_s", json!(0.5)),
         set(&wired, "start_button_hold_s", json!(2.5)),
         set(&wired, "start_button_hold_s", json!(5)),
-        set(&wired, "lanes/0/chaos_button/kind", json!("switch")),
-        set(&wired, "chaos_buttons/0/kind", json!("button")),
+        set(&older, "lanes/0/chaos_button/kind", json!("switch")),
+        set(&older, "chaos_buttons/0/kind", json!("button")),
         set(
             &wired,
             "devices/0/connection",
@@ -611,44 +628,85 @@ fn schema_and_parser_agree_on_track_profiles() {
         set(&wired, "lanes/0/power/output", json!(129)),
         set(&wired, "lanes/0/power/on", json!("off")),
         set(&wired, "lanes/0/power/pin", json!(1)),
-        set(&wired, "lanes/0/chaos_button/input", json!(0)),
-        set(&wired, "lanes/0/chaos_button/input", json!(1.5)),
+        set(&older, "lanes/0/chaos_button/input", json!(0)),
+        set(&older, "lanes/0/chaos_button/input", json!(1.5)),
         set(
-            &wired,
+            &older,
             "chaos_buttons",
             json!({"device": "main", "input": 5, "active": "low"}),
         ),
         set(
-            &wired,
+            &older,
             "chaos_buttons",
             json!([{"device": "main", "input": 0, "active": "low"}]),
         ),
         set(
-            &wired,
+            &older,
             "chaos_buttons",
             json!([{"device": "main", "input": 5}]),
         ),
-        set(&wired, "lanes/0/chaos_button/kind", json!("lever")),
         set(
-            &wired,
+            &older,
+            "chaos_buttons",
+            json!([{"device": "main", "input": 5, "active": "low", "action": "chaos"}]),
+        ),
+        set(&older, "lanes/0/chaos_button/kind", json!("lever")),
+        set(
+            &older,
             "start_buttons",
             json!({"device": "main", "input": 9, "active": "low"}),
         ),
         set(
-            &wired,
+            &older,
             "start_buttons",
             json!([{"device": "main", "input": 0, "active": "low"}]),
         ),
         set(
-            &wired,
+            &older,
             "start_buttons",
             json!([{"device": "main", "input": 9}]),
         ),
         set(
-            &wired,
+            &older,
             "start_buttons",
             json!([{"device": "main", "input": 9, "active": "low", "kind": "button"}]),
         ),
+        // The buttons.
+        set(&wired, "buttons", Value::Null),
+        set(
+            &wired,
+            "buttons",
+            json!({"device": "main", "input": 9, "active": "low", "action": "start"}),
+        ),
+        without(&wired, "buttons/0/action"),
+        without(&wired, "buttons/0/active"),
+        without(&wired, "buttons/0/device"),
+        set(&wired, "buttons/0/action", json!("pause")),
+        set(&wired, "buttons/0/kind", json!("lever")),
+        set(&wired, "buttons/0/input", json!(0)),
+        set(&wired, "buttons/0/input", json!(129)),
+        set(&wired, "buttons/0/lane", json!(0)),
+        set(&wired, "buttons/0/lane", json!(17)),
+        set(&wired, "buttons/0/lane", json!(1.5)),
+        set(&wired, "buttons/0/lane", Value::Null),
+        set(&wired, "buttons/0/pin", json!(1)),
+        // A start button is a button of no lane.
+        set(&wired, "buttons/3/kind", json!("switch")),
+        set(&wired, "buttons/3/lane", json!(1)),
+        // The one list or the older fields, never both.
+        set(&wired, "chaos_buttons", json!([])),
+        set(
+            &wired,
+            "chaos_buttons",
+            json!([{"device": "main", "input": 9, "active": "low"}]),
+        ),
+        set(&wired, "start_buttons", json!([])),
+        set(
+            &wired,
+            "lanes/0/chaos_button",
+            json!({"device": "main", "input": 9, "active": "low"}),
+        ),
+        set(&older, "buttons", json!([])),
         set(&wired, "start_button_hold_s", json!(0.4)),
         set(&wired, "start_button_hold_s", json!(5.5)),
         set(&wired, "start_button_hold_s", json!("1")),
@@ -658,7 +716,9 @@ fn schema_and_parser_agree_on_track_profiles() {
     }
 }
 
-/// `track_sample` wired to the legacy controller.
+/// `track_sample` wired to the legacy controller, with the chaos
+/// buttons of both lanes (buttons 1 and 2), one of no lane (3) and a start
+/// button (4).
 fn wired_sample() -> Value {
     let mut value = track_sample();
     value["devices"][0]["connection"] =
@@ -667,12 +727,29 @@ fn wired_sample() -> Value {
         value["lanes"][lane]["sensor"] =
             json!({"device": "main", "input": lane + 1, "active": "low"});
         value["lanes"][lane]["power"] = json!({"device": "main", "output": lane + 1, "on": "high"});
+    }
+    value["buttons"] = json!([
+        {"device": "main", "input": 3, "active": "low", "action": "chaos", "lane": 1},
+        {"device": "main", "input": 4, "active": "low", "action": "chaos", "lane": 2},
+        {"device": "main", "input": 7, "active": "low", "action": "chaos"},
+        {"device": "main", "input": 8, "active": "low", "action": "start"},
+    ]);
+    value["start_button_hold_s"] = json!(1.5);
+    value
+}
+
+/// `wired_sample` with its buttons as versions before `buttons` wrote
+/// them: in the lanes' `chaos_button`, `chaos_buttons` and
+/// `start_buttons`.
+fn older_wired_sample() -> Value {
+    let mut value = wired_sample();
+    value.as_object_mut().unwrap().remove("buttons");
+    for lane in 0..2 {
         value["lanes"][lane]["chaos_button"] =
             json!({"device": "main", "input": lane + 3, "active": "low"});
     }
     value["chaos_buttons"] = json!([{"device": "main", "input": 7, "active": "low"}]);
     value["start_buttons"] = json!([{"device": "main", "input": 8, "active": "low"}]);
-    value["start_button_hold_s"] = json!(1.5);
     value
 }
 
@@ -686,9 +763,14 @@ fn written_wiring_matches_the_schema() {
     for lane in 0..2 {
         on_gpio["lanes"][lane]["sensor"]["input"] = json!(lane + 4);
         on_gpio["lanes"][lane]["power"]["output"] = json!(lane + 22);
-        on_gpio["lanes"][lane]["chaos_button"]["input"] = json!(lane + 16);
+        on_gpio["buttons"][lane]["input"] = json!(lane + 16);
     }
-    for sample in [wired_sample(), on_usb_box, on_gpio.clone()] {
+    for sample in [
+        wired_sample(),
+        older_wired_sample(),
+        on_usb_box,
+        on_gpio.clone(),
+    ] {
         let profile = TrackProfile::from_json("x", &sample.to_string()).unwrap();
         track().agree(&serde_json::from_str(&profile.to_json()).unwrap(), true);
     }
@@ -2605,7 +2687,7 @@ fn schema_and_parser_agree_on_devices() {
             json!(true),
         ),
         set(&two, "lanes/0/power/device", json!("relays")),
-        set(&two, "chaos_buttons/0/device", json!("relays")),
+        set(&two, "buttons/2/device", json!("relays")),
         set(&two, "lanes/0/sensor/device", json!("relays")),
         set(
             &two,
@@ -2656,7 +2738,7 @@ fn schema_and_parser_agree_on_devices() {
         // Every pin names a device.
         without(&two, "lanes/0/sensor/device"),
         without(&two, "lanes/0/power/device"),
-        without(&two, "chaos_buttons/0/device"),
+        without(&two, "buttons/2/device"),
         set(&two, "lanes/0/sensor/device", json!("Main")),
         // A real main device needs the sensors, wherever they are.
         set(
@@ -2858,7 +2940,9 @@ fn only_the_parser_checks_devices_against_each_other_and_their_pins() {
         set(&two, "devices/1/name", json!("main")),
         set(&two, "lanes/0/sensor/device", json!("nowhere")),
         set(&two, "lanes/0/sensor/input", json!(65)),
-        set(&two, "chaos_buttons/0/input", json!(1)),
+        set(&two, "buttons/2/input", json!(1)),
+        // A lane the track does not have.
+        set(&two, "buttons/0/lane", json!(3)),
         set(
             &two,
             "devices/1/connection",

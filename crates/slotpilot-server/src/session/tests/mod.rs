@@ -93,8 +93,7 @@ fn track_profile(id: &str, lanes: usize) -> TrackProfile {
                 slotpilot_store::ControllerChoice::default(),
             )
         }],
-        chaos_buttons: Vec::new(),
-        start_buttons: Vec::new(),
+        buttons: Vec::new(),
         start_button_hold: slotpilot_store::DEFAULT_START_BUTTON_HOLD,
         sensor_bounce: Default::default(),
     }

@@ -1,10 +1,11 @@
-//! Pins: inputs, outputs and chaos inputs of the devices, the track power
-//! of relays several lanes share, and the check of a track's wiring.
+//! Pins: inputs and outputs of the devices, the buttons at the track, the
+//! track power of relays several lanes share, and the check of a track's
+//! wiring.
 
 use super::controller::{ControllerChoice, SIMULATOR_LANES};
 use super::devices::{DeviceId, DeviceProfile, OnFailure};
 use super::lanes::{LaneProfile, LaneRefuel, SpeedTrap};
-use super::{ProfileError, invalid};
+use super::{ProfileError, invalid, present};
 use serde::{Deserialize, Serialize};
 
 /// An electrical level on an input or output.
@@ -31,29 +32,47 @@ pub struct InputPin {
     pub active: Level,
 }
 
-/// A chaos input: the device and its input, its active level and whether
-/// it is a button or a switch.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ChaosInput {
+/// A button or switch at the track: its input, whether it is a button or
+/// a switch, what it does and the lane it belongs to, if any.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TrackButton {
     /// The device the input is on.
     pub device: DeviceId,
     /// Counting from 1.
     pub input: u8,
+    /// Pressed, or switched on.
     pub active: Level,
-    /// Missing: a button.
-    #[serde(default, skip_serializing_if = "ChaosKind::is_button")]
-    pub kind: ChaosKind,
+    pub kind: ButtonKind,
+    pub action: ButtonAction,
+    /// The lane it belongs to, counting from 0: a lane's chaos button,
+    /// whose pause names the lane. `None`: of no lane, e.g. a marshal's.
+    /// A start button has none.
+    pub lane: Option<usize>,
 }
 
-impl ChaosInput {
-    /// A button on `input` of `device`.
-    pub fn button(device: DeviceId, input: u8, active: Level) -> ChaosInput {
-        ChaosInput {
+impl TrackButton {
+    /// A chaos button on `input` of `device`, of `lane` (from 0) or of
+    /// none.
+    pub fn chaos(device: DeviceId, input: u8, active: Level, lane: Option<usize>) -> TrackButton {
+        TrackButton {
             device,
             input,
             active,
-            kind: ChaosKind::Button,
+            kind: ButtonKind::Button,
+            action: ButtonAction::Chaos,
+            lane,
+        }
+    }
+
+    /// A start button on `input` of `device`.
+    pub fn start(device: DeviceId, input: u8, active: Level) -> TrackButton {
+        TrackButton {
+            device,
+            input,
+            active,
+            kind: ButtonKind::Button,
+            action: ButtonAction::Start,
+            lane: None,
         }
     }
 
@@ -64,24 +83,137 @@ impl ChaosInput {
             active: self.active,
         }
     }
+
+    pub fn is_chaos(&self) -> bool {
+        self.action == ButtonAction::Chaos
+    }
+
+    pub fn is_start(&self) -> bool {
+        self.action == ButtonAction::Start
+    }
 }
 
-/// How a chaos input stops the race and lets it go on.
+/// Whether a button at the track is pressed or switched.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum ChaosKind {
-    /// Pressing it pauses what runs; race control resumes.
+pub enum ButtonKind {
+    /// Pressed: a chaos button pauses what runs and race control resumes;
+    /// a start button fires once held long enough.
     #[default]
     Button,
-    /// Switching it on pauses what runs; switching it off again resumes,
-    /// once no switch is on any more. Race control cannot start or resume
-    /// while one is on.
+    /// Only for chaos: switching it on pauses what runs; switching it off
+    /// again resumes, once no switch is on any more. Race control cannot
+    /// start or resume while one is on.
     Switch,
 }
 
-impl ChaosKind {
+impl ButtonKind {
     fn is_button(&self) -> bool {
-        *self == ChaosKind::Button
+        *self == ButtonKind::Button
+    }
+}
+
+/// What a button at the track does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ButtonAction {
+    /// Pauses what runs, as race control's Pause, named by its lane if it
+    /// has one.
+    Chaos,
+    /// Held long enough, starts what race control's Start would, or
+    /// resumes a pause.
+    Start,
+}
+
+/// A button as the file has it in `buttons`: its lane counting from 1.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct ButtonFile {
+    device: DeviceId,
+    input: u8,
+    active: Level,
+    /// Missing: a button.
+    #[serde(default, skip_serializing_if = "ButtonKind::is_button")]
+    kind: ButtonKind,
+    action: ButtonAction,
+    /// Counting from 1; missing: of no lane. Never `null`.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    lane: Option<usize>,
+}
+
+impl ButtonFile {
+    pub(super) fn of(button: &TrackButton) -> ButtonFile {
+        ButtonFile {
+            device: button.device,
+            input: button.input,
+            active: button.active,
+            kind: button.kind,
+            action: button.action,
+            lane: button.lane.map(|lane| lane + 1),
+        }
+    }
+
+    /// The button numbered `number` (from 1) of a track with `lanes`
+    /// lanes: a start button is a button of no lane, and a lane is one the
+    /// track has.
+    pub(super) fn button(self, number: usize, lanes: usize) -> Result<TrackButton, ProfileError> {
+        if self.action == ButtonAction::Start {
+            if self.kind == ButtonKind::Switch {
+                return Err(invalid(format!(
+                    "button {number}: a start button is a button, not a switch"
+                )));
+            }
+            if self.lane.is_some() {
+                return Err(invalid(format!(
+                    "button {number}: a start button belongs to no lane"
+                )));
+            }
+        }
+        let lane = match self.lane {
+            None => None,
+            Some(lane) if (1..=lanes).contains(&lane) => Some(lane - 1),
+            Some(lane) => {
+                return Err(invalid(format!(
+                    "button {number}: lane {lane}: the track has lanes 1 to {lanes}"
+                )));
+            }
+        };
+        Ok(TrackButton {
+            device: self.device,
+            input: self.input,
+            active: self.active,
+            kind: self.kind,
+            action: self.action,
+            lane,
+        })
+    }
+}
+
+/// A chaos input as files before `buttons` had it: a lane's
+/// `chaos_button` and the entries of `chaos_buttons`. Still read, and
+/// turned into [`TrackButton`]s; never written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct ChaosInput {
+    device: DeviceId,
+    input: u8,
+    active: Level,
+    /// Missing: a button.
+    #[serde(default, skip_serializing_if = "ButtonKind::is_button")]
+    kind: ButtonKind,
+}
+
+impl ChaosInput {
+    /// The chaos button it is, of `lane` (from 0) or of none.
+    pub(super) fn button(self, lane: Option<usize>) -> TrackButton {
+        TrackButton {
+            kind: self.kind,
+            ..TrackButton::chaos(self.device, self.input, self.active, lane)
+        }
     }
 }
 
@@ -128,8 +260,7 @@ pub struct OutputPin {
 /// the race when they fail switch lane power.
 pub(super) fn check_wiring(
     lanes: &[LaneProfile],
-    chaos_buttons: &[ChaosInput],
-    start_buttons: &[InputPin],
+    buttons: &[TrackButton],
     devices: &[DeviceProfile],
 ) -> Result<(), ProfileError> {
     let main = devices
@@ -204,8 +335,7 @@ pub(super) fn check_wiring(
                 "lane {number}: needs a sensor, as the main device is not the simulator"
             )));
         }
-        let chaos = lane.chaos_button.map(|button| button.pin());
-        for pin in [lane.sensor, chaos].into_iter().flatten() {
+        if let Some(pin) = lane.sensor {
             use_input(pin, &format!("lane {number}"))?;
         }
         let timing = lane
@@ -260,11 +390,8 @@ pub(super) fn check_wiring(
             }
         }
     }
-    for button in chaos_buttons {
-        use_input(button.pin(), "chaos_buttons")?;
-    }
-    for button in start_buttons {
-        use_input(*button, "start_buttons")?;
+    for (index, button) in buttons.iter().enumerate() {
+        use_input(button.pin(), &format!("button {}", index + 1))?;
     }
     for device in devices {
         for light in &device.start_lights {
@@ -306,8 +433,8 @@ mod tests {
     use super::*;
     use crate::profile::TrackProfile;
     use crate::profile::test_support::{
-        add_device, invalid, main, no_sensor_json, track, track_with_lanes, two_devices_json,
-        wired_track_json,
+        add_button, add_device, invalid, main, no_sensor_json, track, track_with_lanes,
+        two_devices_json, wired_track_json,
     };
 
     #[test]
@@ -362,8 +489,11 @@ mod tests {
             })
         );
         assert_eq!(
-            lane.chaos_button,
-            Some(ChaosInput::button(main(), 4, Level::Low))
+            profile.buttons,
+            [
+                TrackButton::chaos(main(), 3, Level::Low, Some(0)),
+                TrackButton::chaos(main(), 4, Level::Low, Some(1))
+            ]
         );
         let written = profile.to_json();
         assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
@@ -372,83 +502,178 @@ mod tests {
     #[test]
     fn chaos_inputs_are_buttons_or_switches() {
         let mut value = wired_track_json();
-        value["lanes"][0]["chaos_button"]["kind"] = json!("switch");
-        value["chaos_buttons"] =
-            json!([{"device": "main", "input": 7, "active": "low", "kind": "button"}]);
+        value["buttons"][0]["kind"] = json!("switch");
+        add_button(
+            &mut value,
+            json!({"device": "main", "input": 7, "active": "low", "kind": "button",
+                   "action": "chaos"}),
+        );
         let profile = track(value.clone()).unwrap();
+        let kinds: Vec<ButtonKind> = profile.buttons.iter().map(|button| button.kind).collect();
         assert_eq!(
-            profile.lanes[0].chaos_button.unwrap().kind,
-            ChaosKind::Switch
+            kinds,
+            [ButtonKind::Switch, ButtonKind::Button, ButtonKind::Button]
         );
-        assert_eq!(
-            profile.lanes[1].chaos_button.unwrap().kind,
-            ChaosKind::Button
-        );
-        assert_eq!(profile.chaos_buttons[0].kind, ChaosKind::Button);
         let written = profile.to_json();
         assert!(written.contains("\"switch\""));
         assert!(!written.contains("\"button\""), "a button is the default");
         assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
-        value["lanes"][0]["chaos_button"]["kind"] = json!("lever");
+        value["buttons"][0]["kind"] = json!("lever");
         assert!(track(value).is_err());
     }
 
     #[test]
     fn reads_chaos_buttons_without_a_lane() {
         let mut value = wired_track_json();
-        for lane in 0..2 {
-            value["lanes"][lane]
-                .as_object_mut()
-                .unwrap()
-                .remove("chaos_button");
-        }
-        assert_eq!(track(value.clone()).unwrap().chaos_buttons, []);
-        value["chaos_buttons"] = json!([{"device": "main", "input": 5, "active": "low"}, {"device": "main", "input": 6, "active": "high"}]);
+        value.as_object_mut().unwrap().remove("buttons");
+        assert_eq!(track(value.clone()).unwrap().buttons, []);
+        value["buttons"] = json!([
+            {"device": "main", "input": 5, "active": "low", "action": "chaos"},
+            {"device": "main", "input": 6, "active": "high", "action": "chaos"},
+        ]);
         let profile = track(value).unwrap();
         assert_eq!(
-            profile.chaos_buttons,
+            profile.buttons,
             [
-                ChaosInput::button(main(), 5, Level::Low),
-                ChaosInput::button(main(), 6, Level::High)
+                TrackButton::chaos(main(), 5, Level::Low, None),
+                TrackButton::chaos(main(), 6, Level::High, None)
             ]
         );
+        assert_eq!(profile.chaos_button(None), Some(&profile.buttons[0]));
+        assert_eq!(profile.chaos_button(Some(0)), None);
         let written = profile.to_json();
+        assert!(!written.contains("lane\""), "{written}");
         assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
 
         // Their inputs are not shared with the lanes' either.
         let mut shared = wired_track_json();
-        shared["chaos_buttons"] = json!([{"device": "main", "input": 1, "active": "low"}]);
+        add_button(
+            &mut shared,
+            json!({"device": "main", "input": 1, "active": "low", "action": "chaos"}),
+        );
         assert!(invalid(track(shared)));
         let mut out_of_range = wired_track_json();
-        out_of_range["chaos_buttons"] = json!([{"device": "main", "input": 65, "active": "low"}]);
+        add_button(
+            &mut out_of_range,
+            json!({"device": "main", "input": 65, "active": "low", "action": "chaos"}),
+        );
         assert!(invalid(track(out_of_range)));
+    }
+
+    #[test]
+    fn a_lanes_chaos_button_names_its_lane() {
+        let profile = track(wired_track_json()).unwrap();
+        assert_eq!(
+            profile.chaos_button(Some(1)),
+            Some(&TrackButton::chaos(main(), 4, Level::Low, Some(1)))
+        );
+        let written: serde_json::Value = serde_json::from_str(&profile.to_json()).unwrap();
+        assert_eq!(written["buttons"][1]["lane"], 2, "counting from 1");
+        // A lane may have more than one, e.g. one at each end of the
+        // driver's stand.
+        let mut two = wired_track_json();
+        add_button(
+            &mut two,
+            json!({"device": "main", "input": 5, "active": "low", "action": "chaos", "lane": 2}),
+        );
+        let profile = track(two).unwrap();
+        assert_eq!(
+            profile
+                .chaos_buttons()
+                .filter(|button| button.lane == Some(1))
+                .count(),
+            2
+        );
+        // Only lanes the track has.
+        for (lane, refused) in [
+            (
+                json!(3),
+                Some("button 1: lane 3: the track has lanes 1 to 2"),
+            ),
+            (
+                json!(0),
+                Some("button 1: lane 0: the track has lanes 1 to 2"),
+            ),
+            (json!(-1), None),
+            (json!(1.5), None),
+            (json!(null), None),
+        ] {
+            let mut value = wired_track_json();
+            value["buttons"][0]["lane"] = lane.clone();
+            match refused {
+                Some(message) => {
+                    assert_eq!(track(value), Err(ProfileError::Invalid(message.into())))
+                }
+                None => assert!(matches!(track(value), Err(ProfileError::Json(_))), "{lane}"),
+            }
+        }
+    }
+
+    #[test]
+    fn every_button_does_one_thing() {
+        let mut value = wired_track_json();
+        value["buttons"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("action");
+        assert!(matches!(track(value), Err(ProfileError::Json(_))));
+        let mut value = wired_track_json();
+        value["buttons"][0]["action"] = json!("pause");
+        assert!(matches!(track(value), Err(ProfileError::Json(_))));
+    }
+
+    #[test]
+    fn a_start_button_is_a_button_of_no_lane() {
+        let start = || json!({"device": "main", "input": 9, "active": "low", "action": "start"});
+        let mut value = wired_track_json();
+        add_button(&mut value, start());
+        assert_eq!(
+            track(value.clone()).unwrap().buttons[2],
+            TrackButton::start(main(), 9, Level::Low)
+        );
+        let mut switch = value.clone();
+        switch["buttons"][2]["kind"] = json!("switch");
+        assert_eq!(
+            track(switch),
+            Err(ProfileError::Invalid(
+                "button 3: a start button is a button, not a switch".into()
+            ))
+        );
+        let mut button = value.clone();
+        button["buttons"][2]["kind"] = json!("button");
+        assert!(track(button).is_ok());
+        let mut lane = value;
+        lane["buttons"][2]["lane"] = json!(1);
+        assert_eq!(
+            track(lane),
+            Err(ProfileError::Invalid(
+                "button 3: a start button belongs to no lane".into()
+            ))
+        );
     }
 
     #[test]
     fn reads_start_buttons_on_any_device_with_inputs() {
         let mut value = two_devices_json();
-        assert_eq!(track(value.clone()).unwrap().start_buttons, []);
-        value["start_buttons"] = json!([
-            {"device": "main", "input": 9, "active": "low"},
-            {"device": "relays", "input": 2, "active": "high"},
-        ]);
+        assert_eq!(track(value.clone()).unwrap().start_buttons().count(), 0);
+        add_button(
+            &mut value,
+            json!({"device": "main", "input": 9, "active": "low", "action": "start"}),
+        );
+        add_button(
+            &mut value,
+            json!({"device": "relays", "input": 2, "active": "high", "action": "start"}),
+        );
         let profile = track(value).unwrap();
         let relays = DeviceId::new("relays").unwrap();
         assert_eq!(
-            profile.start_buttons,
+            profile.start_buttons().copied().collect::<Vec<_>>(),
             [
-                InputPin {
-                    device: main(),
-                    input: 9,
-                    active: Level::Low
-                },
-                InputPin {
-                    device: relays,
-                    input: 2,
-                    active: Level::High
-                },
+                TrackButton::start(main(), 9, Level::Low),
+                TrackButton::start(relays, 2, Level::High),
             ]
         );
+        assert_eq!(profile.chaos_buttons().count(), 2);
         assert!(profile.devices_in_use().contains(&relays));
         let written = profile.to_json();
         assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
@@ -456,16 +681,15 @@ mod tests {
 
     #[test]
     fn a_start_button_takes_an_input_of_its_own() {
+        let start = |input: u8| json!({"device": "main", "input": input, "active": "low", "action": "start"});
         for (input, used) in [
             (1, "a sensor"),
             (3, "a chaos button"),
             (9, "a start button"),
         ] {
             let mut value = wired_track_json();
-            value["start_buttons"] = json!([
-                {"device": "main", "input": 9, "active": "low"},
-                {"device": "main", "input": input, "active": "low"},
-            ]);
+            add_button(&mut value, start(9));
+            add_button(&mut value, start(input));
             assert_eq!(
                 track(value),
                 Err(ProfileError::Invalid(format!(
@@ -475,10 +699,11 @@ mod tests {
             );
         }
         let mut out_of_range = wired_track_json();
-        out_of_range["start_buttons"] = json!([{"device": "main", "input": 65, "active": "low"}]);
+        add_button(&mut out_of_range, start(65));
         assert!(invalid(track(out_of_range)));
         let mut nowhere = wired_track_json();
-        nowhere["start_buttons"] = json!([{"device": "nowhere", "input": 9, "active": "low"}]);
+        add_button(&mut nowhere, start(9));
+        nowhere["buttons"][2]["device"] = json!("nowhere");
         assert!(invalid(track(nowhere)));
         // An LED start light has no inputs.
         let mut on_a_light = wired_track_json();
@@ -490,11 +715,12 @@ mod tests {
                                      "green": [1]}]}),
         );
         assert!(track(on_a_light.clone()).is_ok());
-        on_a_light["start_buttons"] = json!([{"device": "light", "input": 1, "active": "low"}]);
+        add_button(&mut on_a_light, start(1));
+        on_a_light["buttons"][2]["device"] = json!("light");
         assert_eq!(
             track(on_a_light),
             Err(ProfileError::Invalid(
-                "start_buttons: device \"light\" has no inputs".to_owned()
+                "button 3: device \"light\" has no inputs".to_owned()
             ))
         );
     }
@@ -503,7 +729,7 @@ mod tests {
     fn rejects_wiring_that_cannot_work() {
         // An input or output used twice.
         let mut shared_input = wired_track_json();
-        shared_input["lanes"][1]["chaos_button"]["input"] = json!(1);
+        shared_input["buttons"][1]["input"] = json!(1);
         assert!(invalid(track(shared_input)));
         let mut lamp_on_a_relay = wired_track_json();
         lamp_on_a_relay["devices"][0]["start_lights"] =
@@ -588,7 +814,7 @@ mod tests {
         // Without relays it may only warn.
         let mut chaos_only = two_devices_json();
         chaos_only["devices"][1]["on_failure"] = json!("warn");
-        chaos_only["chaos_buttons"] = json!([{"device": "relays", "input": 1, "active": "low"}]);
+        chaos_only["buttons"][0]["device"] = json!("relays");
         assert!(track(chaos_only).is_ok());
         // The main device's failure pauses the race whatever it says.
         let mut main_warns = wired_track_json();
@@ -607,10 +833,6 @@ mod tests {
                 "power",
                 json!({"device": "nowhere", "output": 9, "on": "low"}),
             ),
-            (
-                "chaos_button",
-                json!({"device": "nowhere", "input": 9, "active": "low"}),
-            ),
         ] {
             let mut value = two_devices_json();
             value["lanes"][0][path] = pin;
@@ -623,8 +845,13 @@ mod tests {
             );
         }
         let mut chaos = two_devices_json();
-        chaos["chaos_buttons"] = json!([{"device": "nowhere", "input": 9, "active": "low"}]);
-        assert!(invalid(track(chaos)));
+        chaos["buttons"][1]["device"] = json!("nowhere");
+        assert_eq!(
+            track(chaos),
+            Err(ProfileError::Invalid(
+                "button 2: there is no device \"nowhere\"".into()
+            ))
+        );
         let mut refuel = two_devices_json();
         refuel["lanes"][0]["refuel"] = json!({"kind": "sensor",
             "sensor": {"device": "nowhere", "input": 9, "active": "low"}});
@@ -671,12 +898,15 @@ mod tests {
     fn each_pin_of_a_device_is_used_once() {
         // The same number on two devices is fine.
         let mut value = two_devices_json();
-        value["chaos_buttons"] = json!([{"device": "relays", "input": 1, "active": "low"}]);
+        add_button(
+            &mut value,
+            json!({"device": "relays", "input": 1, "active": "low", "action": "chaos"}),
+        );
         value["devices"][1]["start_lights"] =
             json!([{"kind": "outputs", "green": {"output": 1, "on": "high"}}]);
         assert!(track(value.clone()).is_ok());
         // Twice on one is not.
-        value["chaos_buttons"][0]["device"] = json!("main");
+        value["buttons"][2]["device"] = json!("main");
         assert_eq!(
             track(value),
             Err(ProfileError::Invalid(

@@ -23,8 +23,6 @@ pub struct LaneProfile {
     pub sensor: Option<InputPin>,
     /// The relay that switches the lane's track power, if wired.
     pub power: Option<OutputPin>,
-    /// The driver's chaos button, if wired.
-    pub chaos_button: Option<ChaosInput>,
     /// Where the car refuels.
     pub refuel: LaneRefuel,
     /// The timing points between start/finish and start/finish, in the
@@ -128,6 +126,8 @@ pub(super) struct LaneFile {
     pub(super) sensor: Option<InputPin>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) power: Option<OutputPin>,
+    /// The lane's chaos button as files before `buttons` had it: still
+    /// read into the track's buttons, never written.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) chaos_button: Option<ChaosInput>,
     /// Missing: at start/finish.

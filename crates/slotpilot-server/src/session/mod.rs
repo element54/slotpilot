@@ -29,7 +29,7 @@ use slotpilot_core::{
     StopAndGoDue, Thirst, Timestamp, TireGauge, TireRules, TireType,
 };
 use slotpilot_store::{
-    ChangePlan, ChangeProcedure, ChaosKind, CommandAction, CommandButton, CommandGiver,
+    ButtonKind, ChangePlan, ChangeProcedure, CommandAction, CommandButton, CommandGiver,
     CommandPenalty, CommandRun, DriverChangeSettings, FalseStart, LaneRefuel, LoggedCommand,
     MiniRace, OnFailure, PassStatus, PenaltySource, PitExcess, QualifyingStyle, RaceProfile,
     RaceResult, RefuelPlace, ResultCorrection, ResultCorrectionKind, ResultDevice, ResultDriver,

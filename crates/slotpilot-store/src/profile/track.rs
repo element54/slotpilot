@@ -1,13 +1,15 @@
-//! The track profile: its lanes, devices, chaos buttons and start buttons,
-//! read from and written to its file, and when a lane's sensor counts as
-//! bouncing.
+//! The track profile: its lanes, devices and buttons, read from and
+//! written to its file (the buttons of older files turned into the one
+//! list), and when a lane's sensor counts as bouncing.
 
 use super::devices::{DeviceFile, DeviceId, DeviceProfile, check_devices};
 use super::lanes::{
     LaneFile, LaneProfile, LaneRefuel, RefuelPointFile, SpeedTrap, SpeedTrapFile, TimingPoint,
     TimingPointFile, check_timing,
 };
-use super::wiring::{ChaosInput, InputPin, OutputPin, check_wiring, relay_power, same_relay};
+use super::wiring::{
+    ButtonFile, ChaosInput, InputPin, OutputPin, TrackButton, check_wiring, relay_power, same_relay,
+};
 use super::{ProfileError, color, invalid, positive_seconds, present, read, required_name, write};
 use crate::photos::Photo;
 use crate::roster_file::RosterPhoto;
@@ -31,12 +33,12 @@ pub struct TrackProfile {
     /// [`MAX_DEVICES`](super::MAX_DEVICES); exactly one of them is the main
     /// device.
     pub devices: Vec<DeviceProfile>,
-    /// Chaos buttons that belong to no lane, e.g. a marshal's.
-    pub chaos_buttons: Vec<ChaosInput>,
-    /// Start buttons at the track, e.g. one at race control's desk and one
-    /// at the start line: held for [`Self::start_button_hold`], one starts
-    /// what race control's Start would, or resumes a pause.
-    pub start_buttons: Vec<InputPin>,
+    /// The buttons and switches at the track, in the file's order: chaos
+    /// buttons of a lane or of none (e.g. a marshal's), and start buttons
+    /// (e.g. one at race control's desk and one at the start line), which,
+    /// held for [`Self::start_button_hold`], start what race control's
+    /// Start would, or resume a pause.
+    pub buttons: Vec<TrackButton>,
     /// How long a start button must be held before it fires, from
     /// [`MIN_START_BUTTON_HOLD`] to [`MAX_START_BUTTON_HOLD`].
     pub start_button_hold: Duration,
@@ -115,7 +117,6 @@ impl TrackProfile {
                     },
                     sensor: lane.sensor,
                     power: lane.power,
-                    chaos_button: lane.chaos_button,
                     refuel: lane
                         .refuel
                         .map_or(LaneRefuel::StartFinish, RefuelPointFile::refuel),
@@ -131,8 +132,9 @@ impl TrackProfile {
                 .and_then(|lane| check_timing(number, lane))
             })
             .collect::<Result<Vec<LaneProfile>, ProfileError>>()?;
+        let buttons = buttons(&file)?;
         let devices = check_devices(file.devices)?;
-        check_wiring(&lanes, &file.chaos_buttons, &file.start_buttons, &devices)?;
+        check_wiring(&lanes, &buttons, &devices)?;
         let start_button_hold = match file.start_button_hold_s {
             None => DEFAULT_START_BUTTON_HOLD,
             Some(seconds) => positive_seconds(seconds)
@@ -151,8 +153,7 @@ impl TrackProfile {
             grid: file.grid,
             lanes,
             devices,
-            chaos_buttons: file.chaos_buttons,
-            start_buttons: file.start_buttons,
+            buttons,
             start_button_hold,
             sensor_bounce: file
                 .sensor_bounce
@@ -208,7 +209,7 @@ impl TrackProfile {
                     length_cm: lane.length_cm,
                     sensor: lane.sensor,
                     power: lane.power,
-                    chaos_button: lane.chaos_button,
+                    chaos_button: None,
                     refuel: RefuelPointFile::of(lane.refuel),
                     timing_points: lane
                         .timing_points
@@ -220,8 +221,10 @@ impl TrackProfile {
                     speed_trap: lane.speed_trap.map(SpeedTrapFile::of),
                 })
                 .collect(),
-            chaos_buttons: self.chaos_buttons.clone(),
-            start_buttons: self.start_buttons.clone(),
+            buttons: (!self.buttons.is_empty())
+                .then(|| self.buttons.iter().map(ButtonFile::of).collect()),
+            chaos_buttons: None,
+            start_buttons: None,
             start_button_hold_s: (self.start_button_hold != DEFAULT_START_BUTTON_HOLD)
                 .then_some(self.start_button_hold.as_secs_f64()),
             sensor_bounce: (self.sensor_bounce != BounceRule::default()).then_some(
@@ -296,11 +299,9 @@ impl TrackProfile {
     pub fn devices_in_use(&self) -> Vec<DeviceId> {
         let mut used: Vec<DeviceId> = Vec::new();
         for lane in &self.lanes {
-            let chaos = lane.chaos_button.map(|button| button.pin());
             let timing = lane.timing_points.iter().map(|point| point.sensor);
             let trap = lane.speed_trap.into_iter().flat_map(SpeedTrap::inputs);
-            let inputs = [lane.sensor, chaos]
-                .into_iter()
+            let inputs = std::iter::once(lane.sensor)
                 .chain(lane.refuel.inputs().into_iter().map(|(_, pin)| pin))
                 .chain(timing)
                 .chain(trap.map(|(_, pin)| pin))
@@ -308,13 +309,29 @@ impl TrackProfile {
                 .map(|pin| pin.device);
             used.extend(inputs.chain(lane.power.map(|pin| pin.device)));
         }
-        used.extend(self.chaos_buttons.iter().map(|button| button.device));
-        used.extend(self.start_buttons.iter().map(|button| button.device));
+        used.extend(self.buttons.iter().map(|button| button.device));
         self.devices
             .iter()
             .filter(|device| !device.start_lights.is_empty() || used.contains(&device.id))
             .map(|device| device.id)
             .collect()
+    }
+
+    /// The chaos buttons and switches, of a lane or of none, in the
+    /// profile's order.
+    pub fn chaos_buttons(&self) -> impl Iterator<Item = &TrackButton> {
+        self.buttons.iter().filter(|button| button.is_chaos())
+    }
+
+    /// The start buttons, in the profile's order.
+    pub fn start_buttons(&self) -> impl Iterator<Item = &TrackButton> {
+        self.buttons.iter().filter(|button| button.is_start())
+    }
+
+    /// The first chaos button of `lane` (from 0), or of no lane with
+    /// `None`.
+    pub fn chaos_button(&self, lane: Option<usize>) -> Option<&TrackButton> {
+        self.chaos_buttons().find(|button| button.lane == lane)
     }
 
     /// The settings the race logic needs.
@@ -345,10 +362,29 @@ struct TrackFile {
     grid: Grid,
     devices: Vec<DeviceFile>,
     lanes: Vec<LaneFile>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    chaos_buttons: Vec<ChaosInput>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    start_buttons: Vec<InputPin>,
+    /// Left out without buttons; never `null`.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    buttons: Option<Vec<ButtonFile>>,
+    /// Chaos buttons of no lane as files before `buttons` had them: still
+    /// read into the buttons, never written.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    chaos_buttons: Option<Vec<ChaosInput>>,
+    /// Start buttons as a version before `buttons` had them: still read
+    /// into the buttons, never written.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    start_buttons: Option<Vec<InputPin>>,
     /// Left out with the default hold; never `null`.
     #[serde(
         default,
@@ -366,6 +402,44 @@ struct TrackFile {
         skip_serializing_if = "Option::is_none"
     )]
     logo: Option<RosterPhoto>,
+}
+
+/// The buttons of `file`: its `buttons`, or those of a file from before
+/// them turned into buttons (the lanes' chaos buttons in lane order, then
+/// `chaos_buttons`, then `start_buttons`). A file with both is refused, as
+/// it is unclear which it means.
+fn buttons(file: &TrackFile) -> Result<Vec<TrackButton>, ProfileError> {
+    let lane_chaos = file.lanes.iter().any(|lane| lane.chaos_button.is_some());
+    let older = lane_chaos || file.chaos_buttons.is_some() || file.start_buttons.is_some();
+    if let Some(buttons) = &file.buttons {
+        if older {
+            return Err(invalid(
+                "buttons replaces chaos_buttons, start_buttons and the lanes' chaos_button; \
+                 list every button in buttons",
+            ));
+        }
+        return buttons
+            .iter()
+            .enumerate()
+            .map(|(index, button)| button.button(index + 1, file.lanes.len()))
+            .collect();
+    }
+    let lanes = file
+        .lanes
+        .iter()
+        .enumerate()
+        .filter_map(|(lane, file)| file.chaos_button.map(|input| input.button(Some(lane))));
+    let chaos = file
+        .chaos_buttons
+        .iter()
+        .flatten()
+        .map(|input| input.button(None));
+    let start = file
+        .start_buttons
+        .iter()
+        .flatten()
+        .map(|pin| TrackButton::start(pin.device, pin.input, pin.active));
+    Ok(lanes.chain(chaos).chain(start).collect())
 }
 
 /// When a lane's sensor counts as bouncing: more than `rejections` passes
@@ -413,8 +487,9 @@ mod tests {
     use super::*;
     use crate::profile::ControllerChoice;
     use crate::profile::test_support::{
-        invalid, main, race_json, track, track_json, track_with_lanes,
+        add_button, invalid, main, race_json, track, track_json, track_with_lanes, wired_track_json,
     };
+    use crate::profile::{ButtonKind, Level};
 
     fn logo() -> Photo {
         Photo {
@@ -592,6 +667,132 @@ mod tests {
         }
         assert_eq!(MIN_START_BUTTON_HOLD, Duration::from_millis(500));
         assert_eq!(MAX_START_BUTTON_HOLD, Duration::from_secs(5));
+    }
+
+    /// `wired_track_json` with its buttons as files before `buttons` had
+    /// them: lane 1's chaos switch, lane 2's chaos button, a chaos button
+    /// and a chaos switch of no lane, and two start buttons.
+    fn older_buttons_json() -> Value {
+        let mut value = wired_track_json();
+        value.as_object_mut().unwrap().remove("buttons");
+        value["lanes"][0]["chaos_button"] =
+            json!({"device": "main", "input": 3, "active": "low", "kind": "switch"});
+        value["lanes"][1]["chaos_button"] = json!({"device": "main", "input": 4, "active": "high"});
+        value["chaos_buttons"] = json!([
+            {"device": "main", "input": 5, "active": "low", "kind": "button"},
+            {"device": "main", "input": 6, "active": "low", "kind": "switch"},
+        ]);
+        value["start_buttons"] = json!([
+            {"device": "main", "input": 7, "active": "low"},
+            {"device": "main", "input": 8, "active": "high"},
+        ]);
+        value
+    }
+
+    #[test]
+    fn buttons_of_older_files_become_the_one_list() {
+        let switch = |button: TrackButton| TrackButton {
+            kind: ButtonKind::Switch,
+            ..button
+        };
+        let profile = track(older_buttons_json()).unwrap();
+        assert_eq!(
+            profile.buttons,
+            [
+                switch(TrackButton::chaos(main(), 3, Level::Low, Some(0))),
+                TrackButton::chaos(main(), 4, Level::High, Some(1)),
+                TrackButton::chaos(main(), 5, Level::Low, None),
+                switch(TrackButton::chaos(main(), 6, Level::Low, None)),
+                TrackButton::start(main(), 7, Level::Low),
+                TrackButton::start(main(), 8, Level::High),
+            ]
+        );
+        // Written again, they are in the one list and read the same.
+        let written = profile.to_json();
+        let file: Value = serde_json::from_str(&written).unwrap();
+        assert!(file.get("chaos_buttons").is_none());
+        assert!(file.get("start_buttons").is_none());
+        assert!(
+            file["lanes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|lane| lane.get("chaos_button").is_none())
+        );
+        assert_eq!(
+            file["buttons"],
+            json!([
+                {"device": "main", "input": 3, "active": "low", "kind": "switch",
+                 "action": "chaos", "lane": 1},
+                {"device": "main", "input": 4, "active": "high", "action": "chaos", "lane": 2},
+                {"device": "main", "input": 5, "active": "low", "action": "chaos"},
+                {"device": "main", "input": 6, "active": "low", "kind": "switch",
+                 "action": "chaos"},
+                {"device": "main", "input": 7, "active": "low", "action": "start"},
+                {"device": "main", "input": 8, "active": "high", "action": "start"},
+            ])
+        );
+        assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
+        // Each older field alone, too.
+        for field in ["chaos_buttons", "start_buttons"] {
+            let mut value = track_json();
+            value[field] = older_buttons_json()[field].clone();
+            assert_eq!(track(value).unwrap().buttons.len(), 2, "{field}");
+        }
+        // Still checked as every pin is.
+        let mut twice = older_buttons_json();
+        twice["start_buttons"][0]["input"] = json!(3);
+        assert_eq!(
+            track(twice),
+            Err(ProfileError::Invalid(
+                "input 3 of device \"main\" is used twice".into()
+            ))
+        );
+    }
+
+    #[test]
+    fn a_file_with_buttons_and_older_buttons_is_refused() {
+        let refused = Err(ProfileError::Invalid(
+            "buttons replaces chaos_buttons, start_buttons and the lanes' chaos_button; list \
+             every button in buttons"
+                .into(),
+        ));
+        let older = older_buttons_json();
+        for field in ["chaos_buttons", "start_buttons"] {
+            let mut value = wired_track_json();
+            value[field] = older[field].clone();
+            assert_eq!(track(value.clone()), refused, "{field}");
+            // Also when either list is empty.
+            value[field] = json!([]);
+            assert_eq!(track(value.clone()), refused, "{field}");
+            value["buttons"] = json!([]);
+            assert_eq!(track(value), refused, "{field}");
+        }
+        let mut lane = wired_track_json();
+        lane["lanes"][0]["chaos_button"] = older["lanes"][0]["chaos_button"].clone();
+        assert_eq!(track(lane), refused);
+        // Each alone is fine.
+        let mut empty = track_json();
+        empty["buttons"] = json!([]);
+        assert_eq!(track(empty).unwrap().buttons, []);
+        let mut none = track_json();
+        none["chaos_buttons"] = json!([]);
+        assert_eq!(track(none).unwrap().buttons, []);
+        let mut null = wired_track_json();
+        null["buttons"] = Value::Null;
+        assert!(matches!(track(null), Err(ProfileError::Json(_))));
+    }
+
+    #[test]
+    fn a_track_without_buttons_writes_none() {
+        let profile = track(track_json()).unwrap();
+        assert!(!profile.to_json().contains("button"));
+        let mut start = track_json();
+        add_button(
+            &mut start,
+            json!({"device": "main", "input": 1, "active": "low", "action": "start"}),
+        );
+        assert!(track(start).unwrap().to_json().contains("\"buttons\""));
     }
 
     #[test]

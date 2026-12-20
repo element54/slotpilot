@@ -60,7 +60,7 @@ pub use track::{
     DEFAULT_START_BUTTON_HOLD, Grid, MAX_SENSOR_BOUNCE, MAX_START_BUTTON_HOLD,
     MIN_START_BUTTON_HOLD, TRACK_FORMAT, TRACK_FORMAT_VERSION, TrackProfile,
 };
-pub use wiring::{ChaosInput, ChaosKind, InputPin, Level, OutputPin, relay_power};
+pub use wiring::{ButtonAction, ButtonKind, InputPin, Level, OutputPin, TrackButton, relay_power};
 
 use std::fmt;
 use std::time::Duration;

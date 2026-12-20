@@ -706,10 +706,10 @@ mod tests {
             pin += 1;
             json!(pin)
         };
-        for lane in value["lanes"].as_array_mut().unwrap() {
-            lane["sensor"]["input"] = next();
-            lane["power"]["output"] = next();
-            lane["chaos_button"]["input"] = next();
+        for lane in 0..2 {
+            value["lanes"][lane]["sensor"]["input"] = next();
+            value["lanes"][lane]["power"]["output"] = next();
+            value["buttons"][lane]["input"] = next();
         }
         value
     }
@@ -837,7 +837,7 @@ mod tests {
         output_17["lanes"][0]["power"]["output"] = json!(129);
         assert!(invalid(track(output_17)));
         let mut chaos_17 = wide;
-        chaos_17["chaos_buttons"] = json!([{"device": "main", "input": 17, "active": "low"}]);
+        chaos_17["buttons"][0]["input"] = json!(17);
         assert!(invalid(track(chaos_17)));
     }
 }

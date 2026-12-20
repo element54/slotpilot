@@ -154,7 +154,7 @@ pub use photos::{
 };
 pub use presets::{MAX_PRESET_NAME_CHARS, MAX_PRESET_SETTINGS_BYTES, Preset, PresetInput};
 pub use profile::{
-    ChangePlan, ChangeProcedure, ChangeRule, ChaosInput, ChaosKind, ControllerChoice,
+    ButtonAction, ButtonKind, ChangePlan, ChangeProcedure, ChangeRule, ControllerChoice,
     ControllerKind, Corner, DEFAULT_START_BUTTON_HOLD, DeviceId, DeviceProfile,
     DriverChangeSettings, FalseStart, Grid, GroupSeedingFile, InputPin, LED_BAUDS, LED_BRIGHTNESS,
     LampOutput, LaneProfile, LaneRefuel, LaneRotationFile, LedLight, LedShape, Level, LightType,
@@ -164,7 +164,7 @@ pub use profile::{
     OutputPin, PenaltySettings, PitExcess, PitLimit, PitMinimum, PitStopSettings, PracticeSettings,
     ProfileError, QualifyingSettings, QualifyingStyle, RPI_GPIO_PINS, RaceProfile, RuleBreach,
     SIMULATOR_LANES, SimulatorOptions, SpeedTrap, StartLight, StartLightSettings, StartMode,
-    TRACK_FORMAT_VERSION, TimingPoint, TrackProfile, WLED_BAUDS, relay_power,
+    TRACK_FORMAT_VERSION, TimingPoint, TrackButton, TrackProfile, WLED_BAUDS, relay_power,
 };
 pub use profile_dir::{Problem, ProfileDir, ProfileKind, Profiles, SaveError, is_safe_id};
 pub use record::{Invalid, RecordError};

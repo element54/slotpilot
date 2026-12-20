@@ -83,7 +83,6 @@
       "length_cm": 1250,
       "sensor": { "device": "due", "input": 1, "active": "low" },
       "power": { "device": "relays", "output": 1, "on": "high" },
-      "chaos_button": { "device": "due", "input": 9, "active": "low" },
       "refuel": {
         "kind": "zone",
         "entry": { "device": "due", "input": 3, "active": "low" },
@@ -102,7 +101,6 @@
       "length_cm": 1310,
       "sensor": { "device": "due", "input": 2, "active": "low" },
       "power": { "device": "relays", "output": 2, "on": "high" },
-      "chaos_button": { "device": "due", "input": 10, "active": "low", "kind": "switch" },
       "refuel": { "kind": "sensor", "sensor": { "device": "due", "input": 11, "active": "low" } },
       "timing_points": [{ "sensor": { "device": "due", "input": 7, "active": "low" } }],
       "speed_trap": {
@@ -113,10 +111,19 @@
       }
     }
   ],
-  "chaos_buttons": [{ "device": "relays", "input": 3, "active": "low" }],
-  "start_buttons": [
-    { "device": "due", "input": 14, "active": "low" },
-    { "device": "relays", "input": 4, "active": "low" }
+  "buttons": [
+    { "device": "due", "input": 9, "active": "low", "action": "chaos", "lane": 1 },
+    {
+      "device": "due",
+      "input": 10,
+      "active": "low",
+      "kind": "switch",
+      "action": "chaos",
+      "lane": 2
+    },
+    { "device": "relays", "input": 3, "active": "low", "action": "chaos" },
+    { "device": "due", "input": 14, "active": "low", "action": "start" },
+    { "device": "relays", "input": 4, "active": "low", "action": "start" }
   ],
   "start_button_hold_s": 1.5
 }

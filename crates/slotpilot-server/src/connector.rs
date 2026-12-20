@@ -31,8 +31,8 @@ use slotpilot_cc_wiring::{
     Tap, WiringConfig,
 };
 use slotpilot_store::{
-    ChaosInput, ChaosKind, ControllerChoice, DeviceProfile, InputPin, LaneRefuel, MAX_RED_LIGHTS,
-    SpeedTrap, StartLight, TrackProfile,
+    ButtonKind, ControllerChoice, DeviceProfile, InputPin, LaneRefuel, MAX_RED_LIGHTS, SpeedTrap,
+    StartLight, TrackProfile,
 };
 
 use crate::controller_log::ControllerLog;
@@ -320,35 +320,20 @@ fn wanted_device(track: &TrackProfile, profile: &DeviceProfile) -> Wanted {
         });
     }
     let mut config = WiringConfig::new(lanes);
-    let chaos = |input: &ChaosInput, lane: Option<usize>| {
-        here(input.pin()).map(|pin| ChaosButton {
-            input: pin,
-            lane,
-            switch: input.kind == ChaosKind::Switch,
-        })
-    };
     config.chaos_buttons = track
-        .lanes
-        .iter()
-        .enumerate()
-        .filter_map(|(lane, profile)| {
-            profile
-                .chaos_button
-                .as_ref()
-                .and_then(|button| chaos(button, Some(lane)))
+        .chaos_buttons()
+        .filter_map(|button| {
+            here(button.pin()).map(|pin| ChaosButton {
+                input: pin,
+                lane: button.lane,
+                switch: button.kind == ButtonKind::Switch,
+            })
         })
-        .chain(
-            track
-                .chaos_buttons
-                .iter()
-                .filter_map(|button| chaos(button, None)),
-        )
         .collect();
     // Numbered by their place among this device's, as their events are.
     config.start_buttons = track
-        .start_buttons
-        .iter()
-        .filter_map(|pin| here(*pin))
+        .start_buttons()
+        .filter_map(|button| here(button.pin()))
         .collect();
     config.start_hold = track.start_button_hold;
     config.start_lights = profile
@@ -1778,8 +1763,8 @@ pub(crate) mod tests {
     use slotpilot_cc_legacy::usbbox::fake::{FakeBox, FakeBoxState};
     use slotpilot_cc_wiring::{Input, Level, Output};
     use slotpilot_store::{
-        ChaosInput, DeviceProfile, Grid, InputPin, LampOutput, LaneProfile, MAX_INPUT, MAX_OUTPUT,
-        OutputPin, SimulatorOptions,
+        DeviceProfile, Grid, InputPin, LampOutput, LaneProfile, MAX_INPUT, MAX_OUTPUT, OutputPin,
+        SimulatorOptions, TrackButton,
     };
 
     use super::*;
@@ -2012,16 +1997,11 @@ pub(crate) mod tests {
             }),
             ..LaneProfile::default()
         };
-        let mut second = lane(2, 4);
-        second.chaos_button = Some(ChaosInput {
-            kind: ChaosKind::Switch,
-            ..ChaosInput::button(due(), 5, slotpilot_store::Level::Low)
-        });
         TrackProfile {
             id: "t".into(),
             name: "Track".into(),
             grid: Grid::BeforeLine,
-            lanes: vec![lane(1, 3), second],
+            lanes: vec![lane(1, 3), lane(2, 4)],
             devices: vec![DeviceProfile {
                 main: true,
                 ..DeviceProfile::new(
@@ -2030,8 +2010,13 @@ pub(crate) mod tests {
                     ControllerChoice::LegacyDue { port: port.into() },
                 )
             }],
-            chaos_buttons: vec![ChaosInput::button(due(), 6, slotpilot_store::Level::Low)],
-            start_buttons: Vec::new(),
+            buttons: vec![
+                TrackButton {
+                    kind: ButtonKind::Switch,
+                    ..TrackButton::chaos(due(), 5, slotpilot_store::Level::Low, Some(1))
+                },
+                TrackButton::chaos(due(), 6, slotpilot_store::Level::Low, None),
+            ],
             start_button_hold: slotpilot_store::DEFAULT_START_BUTTON_HOLD,
             sensor_bounce: Default::default(),
         }
@@ -2169,7 +2154,7 @@ pub(crate) mod tests {
     fn every_device_gets_every_lane_with_only_its_own_pins() {
         let mut track = with_relays();
         track.lanes[0].power.as_mut().unwrap().device = relays();
-        track.chaos_buttons[0].device = relays();
+        track.buttons[1].device = relays();
         track.devices[1].start_lights = vec![green_light(1), green_light(2)];
         let wanted = wanted_devices(&track);
         let ids: Vec<_> = wanted.iter().map(|(id, _)| *id).collect();
@@ -2207,12 +2192,11 @@ pub(crate) mod tests {
     #[test]
     fn every_device_gets_its_own_start_buttons_and_the_hold_time() {
         let mut track = with_relays();
-        let pin = |device, input| InputPin {
-            device,
-            input,
-            active: slotpilot_store::Level::Low,
-        };
-        track.start_buttons = vec![pin(relays(), 7), pin(due(), 9), pin(relays(), 8)];
+        let pin = |device, input| TrackButton::start(device, input, slotpilot_store::Level::Low);
+        // Among chaos buttons, which are no start buttons.
+        track
+            .buttons
+            .splice(1..1, [pin(relays(), 7), pin(due(), 9), pin(relays(), 8)]);
         track.start_button_hold = Duration::from_millis(2_500);
         let wanted = wanted_devices(&track);
         let inputs = |config: &WiringConfig| -> Vec<u8> {
@@ -3065,8 +3049,9 @@ pub(crate) mod tests {
             lane.sensor.as_mut().unwrap().device = renamed.devices[0].id;
             lane.power.as_mut().unwrap().device = renamed.devices[0].id;
         });
-        renamed.lanes[1].chaos_button.as_mut().unwrap().device = renamed.devices[0].id;
-        renamed.chaos_buttons[0].device = renamed.devices[0].id;
+        for button in &mut renamed.buttons {
+            button.device = renamed.devices[0].id;
+        }
         links.want(&renamed);
         assert!(same_link(&links.main(), &stand_in));
         let (id, _, unchanged) = main.current().unwrap();
@@ -3349,11 +3334,8 @@ pub(crate) mod tests {
             for pin in lane.power.iter_mut() {
                 pin.output += 20;
             }
-            for button in lane.chaos_button.iter_mut() {
-                button.input += 10;
-            }
         }
-        for button in &mut track.chaos_buttons {
+        for button in &mut track.buttons {
             button.input += 10;
         }
         track

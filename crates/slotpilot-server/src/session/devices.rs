@@ -135,12 +135,9 @@ impl Session {
     /// lane): if the track profile makes it a switch, whether pressing it
     /// switches it on (else off again); `None` for a button.
     pub fn chaos_switch_toggled(&self, lane: Option<usize>) -> Option<bool> {
-        let input = match lane {
-            Some(lane) => self.track.lanes.get(lane)?.chaos_button,
-            None => self.track.chaos_buttons.first().copied(),
-        }?;
+        let input = self.track.chaos_button(lane)?;
         let main = self.track.main_device().id;
-        (input.kind == ChaosKind::Switch).then(|| !self.chaos_switches.contains(&(main, lane)))
+        (input.kind == ButtonKind::Switch).then(|| !self.chaos_switches.contains(&(main, lane)))
     }
 
     /// A chaos switch of `lane` (or of none) on `device` was switched on

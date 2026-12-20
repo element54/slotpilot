@@ -12725,7 +12725,12 @@ export interface components {
      * @description Everything about the track: lanes, minimum lap time per lane, grid position, the devices the track is wired to and how. One profile per file in <data dir>/tracks/; the file name without .json is the profile's id. Times are in seconds, rounded to milliseconds. Every input and output names the device it is on. The service also checks what this schema cannot: device ids and names are unique; every pin names a device of the list and lies within that device's range (a Legacy USB-Box has no input or output above 16, a Legacy Arduino Due no output above 16, an LED light none at all); a matrix of LEDs has at most 1024, and a lamp names only LEDs that are there; no input or output of a device is used twice, except that lanes may share a power relay (switched on at the same level by all of them); and all devices together have at most 16 start lights.
      */
     TrackProfile: {
-      /** @description Chaos buttons that belong to no lane, e.g. for a marshal or race control. They pause the race like the lanes' buttons. */
+      /** @description The buttons and switches at the track, on any device with inputs, each with what it does: chaos buttons of a lane (a driver's) or of none (e.g. a marshal's or race control's), which pause the race, and start buttons (e.g. one at race control's desk and one at the start line). Missing: none. It replaces chaos_buttons, start_buttons and the lanes' chaos_button: a file with it has none of those. */
+      buttons?: components['schemas']['TrackProfileButton'][];
+      /**
+       * @deprecated
+       * @description No longer written: chaos buttons of no lane as versions before buttons wrote them. Still read into buttons (as chaos buttons without a lane), so older files load; written again, the profile has them in buttons. Not together with buttons.
+       */
       chaos_buttons?: components['schemas']['TrackProfileChaosInput'][];
       /** @description The devices the track is wired to, e.g. a controller with the lane sensors and a relay board for the track power. Exactly one is the main device, whose clock times the race; at most one is the simulator. Ids and names must be unique and no two devices may have the same connection: the same serial port, USB box number (or two USB boxes without one), OSRP uid, or TCP host and port (checked by the service). */
       devices: components['schemas']['TrackProfileDevice'][] & (unknown & unknown & unknown);
@@ -12751,11 +12756,35 @@ export interface components {
       };
       /** @description How long a start button must be held before it fires, in seconds. Missing: 1. */
       start_button_hold_s?: number;
-      /** @description Start buttons at the track, e.g. one at race control's desk and one at the start line; any device with inputs. Held for start_button_hold_s, one does what race control's Start does in setup and between heats or qualifying runs, and resumes a pause; a short tap does nothing. Its input is a plain input, also on an OSRP device. */
+      /**
+       * @deprecated
+       * @description No longer written: start buttons as a version before buttons wrote them. Still read into buttons (as start buttons), and written again in buttons. Not together with buttons.
+       */
       start_buttons?: components['schemas']['TrackProfileInput'][];
       /** @constant */
       version: 2;
     } & (unknown & unknown);
+    /** @description A button or switch at the track: its input, kind and what it does. */
+    TrackProfileButton: {
+      /**
+       * @description chaos: pauses the race, as race control's Pause. start: held for start_button_hold_s, does what race control's Start does in setup and between heats or qualifying runs, and resumes a pause; a short tap does nothing; its input is a plain input, also on an OSRP device.
+       * @enum {unknown}
+       */
+      action: 'chaos' | 'start';
+      /** @description The level at which the input counts as active: pressed, or switched on. */
+      active: components['schemas']['TrackProfileLevel'];
+      /** @description The id of the device the input is on; it must be one of the profile's devices (checked by the service). */
+      device: components['schemas']['TrackProfileDeviceId'];
+      /** @description Input number on that device, counting from 1; it must lie within the device's range, and whether the device has it is checked when connecting. Each input of a device is used once. */
+      input: number;
+      /**
+       * @description button or switch; only a chaos button may be a switch. Of chaos: a button pauses what runs when pressed and race control resumes; a switch pauses what runs when switched on and, switched off, resumes as race control would, once no switch is on and a switch made the pause; race control cannot start or resume while one is on. Missing: button.
+       * @enum {unknown}
+       */
+      kind?: 'button' | 'switch';
+      /** @description The lane a chaos button belongs to, counting from 1: the pause names it, and it counts as the lane's own button for penalties. It must be a lane of the track (checked by the service). Missing: of no lane. A start button has none. */
+      lane?: number;
+    };
     TrackProfileChaosInput: {
       /** @description The level at which the input counts as active: pressed, or switched on. */
       active: components['schemas']['TrackProfileLevel'];
@@ -12910,7 +12939,10 @@ export interface components {
       output: number;
     };
     TrackProfileLane: {
-      /** @description The driver's chaos button, which pauses the race. */
+      /**
+       * @deprecated
+       * @description No longer written: the lane's chaos button as versions before buttons wrote it. Still read into buttons (as a chaos button of this lane), so older files load; written again, the profile has it in buttons. Not together with buttons.
+       */
       chaos_button?: components['schemas']['TrackProfileChaosInput'];
       /** @description #rrggbb */
       color: string;

@@ -52,7 +52,8 @@ pub(super) fn invalid(result: Result<impl fmt::Debug, ProfileError>) -> bool {
 }
 
 /// `track_json` wired to the legacy controller: sensors on inputs 1
-/// and 2, power relays on outputs 1 and 2, chaos buttons on 3 and 4.
+/// and 2, power relays on outputs 1 and 2, the chaos buttons of lanes 1
+/// and 2 on inputs 3 and 4 (buttons 1 and 2).
 pub(super) fn wired_track_json() -> Value {
     let mut value = track_json();
     value["devices"][0]["connection"] =
@@ -61,10 +62,21 @@ pub(super) fn wired_track_json() -> Value {
         value["lanes"][lane]["sensor"] =
             json!({"device": "main", "input": lane + 1, "active": "low"});
         value["lanes"][lane]["power"] = json!({"device": "main", "output": lane + 1, "on": "high"});
-        value["lanes"][lane]["chaos_button"] =
-            json!({"device": "main", "input": lane + 3, "active": "low"});
+        add_button(
+            &mut value,
+            json!({"device": "main", "input": lane + 3, "active": "low", "action": "chaos",
+                   "lane": lane + 1}),
+        );
     }
     value
+}
+
+/// Adds `button` after the track's other buttons.
+pub(super) fn add_button(track: &mut Value, button: Value) {
+    match track["buttons"].as_array_mut() {
+        Some(buttons) => buttons.push(button),
+        None => track["buttons"] = json!([button]),
+    }
 }
 
 pub(super) fn lamp(output: u8) -> LampOutput {

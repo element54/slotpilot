@@ -5,6 +5,15 @@
   "type": "object",
   "additionalProperties": false,
   "required": ["format", "version", "name", "grid", "devices", "lanes"],
+  "if": { "required": ["buttons"] },
+  "then": {
+    "description": "buttons replaces the older chaos_buttons, start_buttons and lanes' chaos_button: a file has either.",
+    "properties": {
+      "chaos_buttons": false,
+      "start_buttons": false,
+      "lanes": { "items": { "properties": { "chaos_button": false } } }
+    }
+  },
   "properties": {
     "format": { "const": "slotpilot.track" },
     "version": { "const": 2 },
@@ -68,13 +77,20 @@
       "maxItems": 16,
       "items": { "$ref": "#/$defs/lane" }
     },
+    "buttons": {
+      "description": "The buttons and switches at the track, on any device with inputs, each with what it does: chaos buttons of a lane (a driver's) or of none (e.g. a marshal's or race control's), which pause the race, and start buttons (e.g. one at race control's desk and one at the start line). Missing: none. It replaces chaos_buttons, start_buttons and the lanes' chaos_button: a file with it has none of those.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/button" }
+    },
     "chaos_buttons": {
-      "description": "Chaos buttons that belong to no lane, e.g. for a marshal or race control. They pause the race like the lanes' buttons.",
+      "description": "No longer written: chaos buttons of no lane as versions before buttons wrote them. Still read into buttons (as chaos buttons without a lane), so older files load; written again, the profile has them in buttons. Not together with buttons.",
+      "deprecated": true,
       "type": "array",
       "items": { "$ref": "#/$defs/chaosInput" }
     },
     "start_buttons": {
-      "description": "Start buttons at the track, e.g. one at race control's desk and one at the start line; any device with inputs. Held for start_button_hold_s, one does what race control's Start does in setup and between heats or qualifying runs, and resumes a pause; a short tap does nothing. Its input is a plain input, also on an OSRP device.",
+      "description": "No longer written: start buttons as a version before buttons wrote them. Still read into buttons (as start buttons), and written again in buttons. Not together with buttons.",
+      "deprecated": true,
       "type": "array",
       "items": { "$ref": "#/$defs/input" }
     },
@@ -557,7 +573,8 @@
           "$ref": "#/$defs/output"
         },
         "chaos_button": {
-          "description": "The driver's chaos button, which pauses the race.",
+          "description": "No longer written: the lane's chaos button as versions before buttons wrote it. Still read into buttons (as a chaos button of this lane), so older files load; written again, the profile has it in buttons. Not together with buttons.",
+          "deprecated": true,
           "$ref": "#/$defs/chaosInput"
         },
         "refuel": {
@@ -664,6 +681,51 @@
           "description": "The level at which the input counts as active, e.g. low for a sensor that pulls it to ground while a car is over it.",
           "$ref": "#/$defs/level"
         }
+      }
+    },
+    "button": {
+      "description": "A button or switch at the track: its input, kind and what it does.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["device", "input", "active", "action"],
+      "properties": {
+        "device": {
+          "description": "The id of the device the input is on; it must be one of the profile's devices (checked by the service).",
+          "$ref": "#/$defs/deviceId"
+        },
+        "input": {
+          "description": "Input number on that device, counting from 1; it must lie within the device's range, and whether the device has it is checked when connecting. Each input of a device is used once.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128
+        },
+        "active": {
+          "description": "The level at which the input counts as active: pressed, or switched on.",
+          "$ref": "#/$defs/level"
+        },
+        "kind": {
+          "description": "button or switch; only a chaos button may be a switch. Of chaos: a button pauses what runs when pressed and race control resumes; a switch pauses what runs when switched on and, switched off, resumes as race control would, once no switch is on and a switch made the pause; race control cannot start or resume while one is on. Missing: button.",
+          "enum": ["button", "switch"]
+        },
+        "action": {
+          "description": "chaos: pauses the race, as race control's Pause. start: held for start_button_hold_s, does what race control's Start does in setup and between heats or qualifying runs, and resumes a pause; a short tap does nothing; its input is a plain input, also on an OSRP device.",
+          "enum": ["chaos", "start"]
+        },
+        "lane": {
+          "description": "The lane a chaos button belongs to, counting from 1: the pause names it, and it counts as the lane's own button for penalties. It must be a lane of the track (checked by the service). Missing: of no lane. A start button has none.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        }
+      },
+      "if": {
+        "required": ["action"],
+        "properties": { "action": { "const": "start" } }
+      },
+      "then": {
+        "description": "A start button is a button of no lane.",
+        "properties": { "kind": { "const": "button" } },
+        "not": { "required": ["lane"] }
       }
     },
     "chaosInput": {
