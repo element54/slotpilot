@@ -28,6 +28,16 @@ export interface InstalledRow {
   extension: Extension;
   /** Built into SlotPilot: exported, never deleted, with no size. */
   builtin: boolean;
+  /** A package folder under the id of a theme built in, e.g. one left
+   * from before it was built in: the service leaves it aside, exports the
+   * theme built in for that id and deletes neither. */
+  underBuiltin: boolean;
+}
+
+/** The row's key in the table: a theme built in apart from a package
+ * folder under its id. */
+export function rowKey(row: InstalledRow): string {
+  return row.builtin ? `builtin:${row.extension.id}` : row.extension.id;
 }
 
 /** The rows of the tab: the packages of `GET /api/extensions` in their
@@ -44,6 +54,7 @@ export function installedRows(
       const name = themeName(theme, t);
       return {
         builtin: true,
+        underBuiltin: false,
         extension: {
           id: theme.id,
           name,
@@ -59,14 +70,24 @@ export function installedRows(
         },
       };
     });
-  return [...extensions.map((extension) => ({ extension, builtin: false })), ...builtins];
+  const builtinIds = new Set(builtins.map((row) => row.extension.id));
+  return [
+    ...extensions.map((extension) => ({
+      extension,
+      builtin: false,
+      underBuiltin: builtinIds.has(extension.id),
+    })),
+    ...builtins,
+  ];
 }
 
 /** What a row offers, in the order of its buttons. */
 export type PackageAction = 'details' | 'export' | 'delete';
 
-/** The buttons of a row: a package built in is only exported. */
+/** The buttons of a row: a package built in is only exported, a folder
+ * under its id only shown. */
 export function packageActions(row: InstalledRow): PackageAction[] {
+  if (row.underBuiltin) return ['details'];
   return row.builtin ? ['details', 'export'] : ['details', 'export', 'delete'];
 }
 
@@ -110,6 +131,15 @@ export function packagePlugins<T extends Pick<Plugin, 'package'>>(
  * version does not load it (one of `others`, `otherPackages`), that its
  * plugins wait for approval, or nothing. */
 export type PackageStatus = 'problem' | 'not_loaded' | 'unapproved' | 'ok';
+
+/** What the state column says of a row: for a package folder under the
+ * id of a theme built in, that it is left aside; else `packageStatus`. */
+export function rowStatus(
+  row: InstalledRow,
+  others: readonly Pick<Extension, 'id'>[],
+): PackageStatus | 'under_builtin' {
+  return row.underBuiltin ? 'under_builtin' : packageStatus(row.extension, others);
+}
 
 export function packageStatus(
   extension: Extension,
@@ -233,7 +263,9 @@ function lossOf({ view, theme }: PresetLoss): 'view' | 'theme' | 'both' {
 /** Whether the parts of the row's package are removed one by one in its
  * details: a package made here (with an editor), without a problem. */
 export function mayRemoveParts(row: InstalledRow): boolean {
-  return !row.builtin && row.extension.own && row.extension.problem === undefined;
+  return (
+    !row.builtin && !row.underBuiltin && row.extension.own && row.extension.problem === undefined
+  );
 }
 
 /** The question before the part `part` of `extension` is removed, and

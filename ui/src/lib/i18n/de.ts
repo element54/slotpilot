@@ -480,6 +480,8 @@ const de = {
   'installed.origin.uploaded': 'Hochgeladen',
   'installed.origin.builtin': 'Eingebaut',
   'installed.state': 'Zustand',
+  'installed.under_builtin':
+    'Ein in SlotPilot eingebautes Theme hat diese ID, daher bleibt dieser Ordner unbenutzt. Ihn von Hand aus dem Datenordner entfernen.',
   'installed.unapproved': 'Plugins nicht freigegeben',
   'installed.count.theme': { one: '{count} Theme', other: '{count} Themes' },
   'installed.count.layout': { one: '{count} Layout', other: '{count} Layouts' },

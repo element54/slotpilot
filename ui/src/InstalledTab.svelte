@@ -29,9 +29,10 @@
     mayRemoveParts,
     packageActions,
     packagePlugins,
-    packageStatus,
     partTab,
     removePartQuestion,
+    rowKey,
+    rowStatus,
     type InstalledRow,
     type InUse,
   } from './lib/installed';
@@ -104,8 +105,11 @@
           : 'installed.origin.uploaded',
     );
 
-  function stateText(extension: Extension): string {
-    switch (packageStatus(extension, others)) {
+  function stateText(row: InstalledRow): string {
+    const extension = row.extension;
+    switch (rowStatus(row, others)) {
+      case 'under_builtin':
+        return t('installed.under_builtin');
       case 'problem':
         return extension.problem ? problemText(extension.problem, t) : '';
       case 'not_loaded':
@@ -134,17 +138,17 @@
       text: () => '',
     },
     { id: 'origin', label: t('installed.origin'), sort: originText },
-    { id: 'state', label: t('installed.state'), sort: (row) => stateText(row.extension) || null },
+    { id: 'state', label: t('installed.state'), sort: (row) => stateText(row) || null },
     { id: 'actions', label: '' },
   ]);
 
   // The panel below the list: one package's details.
   let open = $state<string | null>(null);
-  const shown = $derived(rows.find((row) => row.extension.id === open) ?? null);
+  const shown = $derived(rows.find((row) => rowKey(row) === open) ?? null);
   const shownPlugins = $derived(shown === null ? [] : packagePlugins(shown.extension.id, plugins));
 
   function toggle(row: InstalledRow) {
-    open = open === row.extension.id ? null : row.extension.id;
+    open = open === rowKey(row) ? null : rowKey(row);
   }
 
   async function remove(extension: Extension) {
@@ -211,7 +215,7 @@
 <DataTable
   {rows}
   {columns}
-  key={(row) => row.extension.id}
+  key={rowKey}
   {t}
   label={t('installed.list')}
   empty={t('installed.none')}
@@ -237,11 +241,11 @@
     {:else if column.id === 'origin'}
       {originText(row)}
     {:else if column.id === 'state'}
-      {@const status = packageStatus(extension, others)}
+      {@const status = rowStatus(row, others)}
       {#if status === 'unapproved'}
-        <span class="state-badge">{stateText(extension)}</span>
+        <span class="state-badge">{stateText(row)}</span>
       {:else if status !== 'ok'}
-        <span class="warning">{stateText(extension)}</span>
+        <span class="warning">{stateText(row)}</span>
       {/if}
     {:else}
       <div class="row-actions nowrap">
@@ -285,7 +289,9 @@
           .join(' · ')}
       </p>
     {/if}
-    {#if extension.problem}
+    {#if shown.underBuiltin}
+      <p class="warning">{t('installed.under_builtin')}</p>
+    {:else if extension.problem}
       <p class="warning">{problemText(extension.problem, t)}</p>
     {/if}
 
@@ -295,7 +301,7 @@
         {#each extension.parts as part (part.id)}
           <dt>{t(`extensions.kind.${part.kind}`)}</dt>
           <dd>
-            {#if extension.problem}
+            {#if extension.problem || shown.underBuiltin}
               {part.name}
             {:else}
               <a
@@ -317,7 +323,7 @@
       </dl>
     {/if}
 
-    {#if extension.counts.plugins > 0 && !extension.problem}
+    {#if extension.counts.plugins > 0 && !extension.problem && !shown.underBuiltin}
       <h4>{t('installed.plugins')}</h4>
       <dl class="facts">
         {#each approvalItems(shownPlugins, language) as item, index (index)}

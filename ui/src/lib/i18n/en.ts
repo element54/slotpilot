@@ -470,6 +470,8 @@ const en: Record<keyof typeof de, Message> = {
   'installed.origin.uploaded': 'Uploaded',
   'installed.origin.builtin': 'Built in',
   'installed.state': 'State',
+  'installed.under_builtin':
+    'A theme built into SlotPilot has this id, so this folder is left aside. Remove it from the data folder by hand.',
   'installed.unapproved': 'Plugins not approved',
   'installed.count.theme': { one: '{count} theme', other: '{count} themes' },
   'installed.count.layout': { one: '{count} layout', other: '{count} layouts' },

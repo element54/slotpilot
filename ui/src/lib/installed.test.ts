@@ -7,6 +7,8 @@ import {
   installedRows,
   mayRemoveParts,
   packageActions,
+  rowKey,
+  rowStatus,
   packagePlugins,
   packageStatus,
   partTab,
@@ -71,6 +73,26 @@ describe('the rows of the Installed tab', () => {
     const [club, standard] = installedRows([extension('club', [['theme', 'Club']])], builtins, t);
     expect(packageActions(club)).toEqual(['details', 'export', 'delete']);
     expect(packageActions(standard)).toEqual(['details', 'export']);
+  });
+
+  it('keeps a package folder under the id of a theme built in apart from it', () => {
+    // The service leaves such a folder aside: the theme built in is what
+    // it exports, and it deletes neither.
+    const rows = installedRows([extension('slotpilot-neon', [['theme', 'Old neon']])], builtins, t);
+    expect(rows.map(rowKey)).toEqual([
+      'slotpilot-neon',
+      'builtin:standard',
+      'builtin:slotpilot-neon',
+    ]);
+    const [folder, , neon] = rows;
+    expect(folder.underBuiltin).toBe(true);
+    expect(neon.underBuiltin).toBe(false);
+    expect(packageActions(folder)).toEqual(['details']);
+    expect(mayRemoveParts({ ...folder, extension: { ...folder.extension, own: true } })).toBe(
+      false,
+    );
+    expect(rowStatus(folder, [])).toBe('under_builtin');
+    expect(rowStatus(rows[1], [])).toBe('ok');
   });
 });
 
@@ -310,11 +332,15 @@ describe('removing a part of a package made here', () => {
 
   it('is offered for packages made here without a problem only', () => {
     const own = extension('club', [['theme', 'Day']], { own: true });
-    expect(mayRemoveParts({ extension: own, builtin: false })).toBe(true);
-    expect(mayRemoveParts({ extension: { ...own, own: false }, builtin: false })).toBe(false);
+    expect(mayRemoveParts({ extension: own, builtin: false, underBuiltin: false })).toBe(true);
+    expect(
+      mayRemoveParts({ extension: { ...own, own: false }, builtin: false, underBuiltin: false }),
+    ).toBe(false);
     const problem = { code: 'missing_file', detail: 'x' } as Extension['problem'];
-    expect(mayRemoveParts({ extension: { ...own, problem }, builtin: false })).toBe(false);
-    expect(mayRemoveParts({ extension: own, builtin: true })).toBe(false);
+    expect(
+      mayRemoveParts({ extension: { ...own, problem }, builtin: false, underBuiltin: false }),
+    ).toBe(false);
+    expect(mayRemoveParts({ extension: own, builtin: true, underBuiltin: false })).toBe(false);
   });
 
   it('asks about the part, its files and what in use goes with it', () => {

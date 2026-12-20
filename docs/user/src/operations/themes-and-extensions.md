@@ -69,7 +69,7 @@ The **Installed** tab lists every package, also those that do not load, and the 
 - **Contents**: what it holds, such as "2 themes, 1 layout"; **Unknown** when SlotPilot cannot read its parts;
 - **Size** of all its files;
 - **Source**: **Made here** (with an editor of SlotPilot, so its parts can be edited), **Uploaded** (its parts can only be copied) or **Built in**;
-- **State**: for a package that does not load, why (a problem, with the file and value where it is, or parts of a kind this version does not know); for a package with plugins, **Plugins not approved** until you approve them (see [Plugins](plugins.md#approving-a-packages-plugins));
+- **State**: for a package that does not load, why (a problem, with the file and value where it is, or parts of a kind this version does not know); for a package with plugins, **Plugins not approved** until you approve them (see [Plugins](plugins.md#approving-a-packages-plugins)); for a package folder with the id of a theme that comes with SlotPilot, that it is left aside: SlotPilot uses its own theme, and you remove such a folder from the data folder by hand;
 - the buttons: details, export and delete.
 
 **Upload package …** above the list adds a package as a ZIP file (see [Importing and exporting](#importing-and-exporting)). A package with plugins is offered to be approved right after.
