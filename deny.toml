@@ -11,6 +11,8 @@ ignore = []
 # What the crates linked into the programs may be licensed under: all of
 # it can be shipped with SlotPilot under MIT. Of a crate licensed under a
 # choice (`MIT OR Apache-2.0`), any one allowed here is enough.
+# The packages the UI ships have the same list (`licensePolicy` in
+# `ui/vite.config.ts`); change both together.
 allow = [
     "Apache-2.0",
     "Apache-2.0 WITH LLVM-exception",

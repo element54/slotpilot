@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { isLicenseFile, LicenseCollector, packageDir, repositoryUrl } from './licenses.ts';
+import {
+  isLicenseFile,
+  LicenseCollector,
+  licenseAllowed,
+  licenseProblems,
+  packageDir,
+  repositoryUrl,
+} from './licenses.ts';
 
 describe('packageDir', () => {
   it('finds the package of a module in node_modules, also with pnpm', () => {
@@ -72,5 +79,51 @@ describe('LicenseCollector', () => {
       ],
       texts: ['MIT text\n', 'notice'],
     });
+  });
+});
+
+describe('licenseAllowed', () => {
+  const allowed = new Set(['MIT', 'Apache-2.0', 'ISC']);
+
+  it('takes a licence on the list, and one choice of several', () => {
+    expect(licenseAllowed('MIT', allowed)).toBe(true);
+    expect(licenseAllowed('(MIT OR GPL-3.0)', allowed)).toBe(true);
+    expect(licenseAllowed('GPL-3.0 OR Apache-2.0', allowed)).toBe(true);
+    expect(licenseAllowed('MIT AND ISC', allowed)).toBe(true);
+  });
+
+  it('refuses a licence off the list, a part of AND off it, and what it cannot read', () => {
+    expect(licenseAllowed('GPL-3.0', allowed)).toBe(false);
+    expect(licenseAllowed('MIT AND GPL-3.0', allowed)).toBe(false);
+    expect(licenseAllowed('MIT OR (ISC AND GPL-3.0)', allowed)).toBe(false);
+    expect(licenseAllowed('', allowed)).toBe(false);
+  });
+});
+
+describe('licenseProblems', () => {
+  const policy = { allow: ['MIT'], exceptions: { heif: ['LGPL-3.0'] } };
+  const item = (name: string, license: string | null) => ({
+    name,
+    version: '1.0.0',
+    license,
+    repository: null,
+  });
+
+  it('finds nothing wrong with an allowed licence and its file', () => {
+    expect(licenseProblems(item('svelte', 'MIT'), 1, policy)).toEqual([]);
+    expect(licenseProblems(item('heif', 'LGPL-3.0'), 1, policy)).toEqual([]);
+  });
+
+  it('names a licence not allowed, also one allowed only for another package', () => {
+    expect(licenseProblems(item('other', 'LGPL-3.0'), 1, policy)).toEqual([
+      'other@1.0.0: its licence LGPL-3.0 is not allowed',
+    ]);
+  });
+
+  it('names a package without a licence or without a licence file', () => {
+    expect(licenseProblems(item('bare', null), 0, policy)).toEqual([
+      'bare@1.0.0: its package.json states no licence',
+      'bare@1.0.0: it comes without a licence file',
+    ]);
   });
 });

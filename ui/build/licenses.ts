@@ -3,6 +3,10 @@
 // items given (such as the fonts in `public/`), each with its licence and
 // licence texts, for the about page. The format is that of the service's
 // `/api/about/licenses`: identical texts are kept once, in `texts`.
+//
+// It also fails the build when a package of the bundle states no licence,
+// one the policy does not allow, or comes without a licence file, as
+// `cargo deny` does for the crates (`deny.toml`).
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -17,6 +21,45 @@ export interface ExtraItem {
   repository?: string;
   /** Licence files, by the path they are read from. */
   files: string[];
+}
+
+/** Which licences the packages of the bundle may have: the SPDX ids
+ * allowed for every package, and more for single packages by name. */
+export interface LicensePolicy {
+  allow: string[];
+  exceptions?: Record<string, string[]>;
+}
+
+/** Whether the SPDX expression `license` is allowed by `allowed`: with
+ * `OR`, one of the choices is enough; with `AND`, every part must be. An
+ * expression it cannot read is not allowed. */
+export function licenseAllowed(license: string, allowed: ReadonlySet<string>): boolean {
+  const expression = license.trim().replace(/^\((.*)\)$/, '$1');
+  if (/[()]/.test(expression)) return false;
+  return expression
+    .split(/ OR /)
+    .some((choice) => choice.split(/ AND /).every((id) => allowed.has(id.trim())));
+}
+
+/** What is wrong with a package of the bundle under `policy`; empty if
+ * nothing. */
+export function licenseProblems(
+  item: Omit<LicensedPackage, 'files'>,
+  fileCount: number,
+  policy: LicensePolicy,
+): string[] {
+  const problems: string[] = [];
+  const name = `${item.name}${item.version === null ? '' : `@${item.version}`}`;
+  if (item.license === null) {
+    problems.push(`${name}: its package.json states no licence`);
+  } else {
+    const allowed = new Set([...policy.allow, ...(policy.exceptions?.[item.name] ?? [])]);
+    if (!licenseAllowed(item.license, allowed)) {
+      problems.push(`${name}: its licence ${item.license} is not allowed`);
+    }
+  }
+  if (fileCount === 0) problems.push(`${name}: it comes without a licence file`);
+  return problems;
 }
 
 /** The folder of the package from node_modules that a module of the
@@ -106,7 +149,9 @@ function readPackage(dir: string): {
   };
 }
 
-export function licenses(extra: ExtraItem[] = []): Plugin {
+/** The plugin: `extra` for what is shipped besides the packages of the
+ * bundle, `policy` for the licences those packages may have. */
+export function licenses(extra: ExtraItem[], policy: LicensePolicy): Plugin {
   return {
     name: 'slotpilot-licenses',
     apply: 'build',
@@ -120,9 +165,16 @@ export function licenses(extra: ExtraItem[] = []): Plugin {
         }
       }
       const collector = new LicenseCollector();
+      const problems: string[] = [];
       for (const dir of dirs) {
         const { item, files } = readPackage(dir);
+        problems.push(...licenseProblems(item, files.length, policy));
         collector.add(item, files);
+      }
+      if (problems.length > 0) {
+        this.error(
+          `licences of the bundled packages (policy in vite.config.ts):\n${problems.sort().join('\n')}`,
+        );
       }
       for (const item of extra) {
         collector.add(

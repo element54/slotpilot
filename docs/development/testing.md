@@ -246,7 +246,7 @@ Tests are one part. CI also checks formatting, lints, the docs and the dependenc
   - Commits that only reformat in bulk are listed in `.git-blame-ignore-revs`, so `git blame` skips them after `git config blame.ignoreRevsFile .git-blame-ignore-revs`.
 - `cargo clippy --workspace --all-targets --locked -- -D warnings`: lints, tests included. Any warning fails CI.
 - `pnpm check`: the types of the UI.
-- `pnpm build`: the UI builds.
+- `pnpm build`: the UI builds, and the packages it ships have licences that are allowed ([below](#dependencies-licences-of-the-uis-packages)).
 
 ### The docs: mdBook and lychee
 
@@ -282,6 +282,16 @@ A new advisory can fail CI without any change in the repository. Then update the
 
 Install the tool with `cargo install --locked cargo-deny` (CI uses 0.22.3); the advisory check downloads the advisory database. CI adds `--all-features`, so the dependencies behind every feature are checked too.
 
+### Dependencies: licences of the UI's packages
+
+`pnpm build` checks the licences of the npm packages that end up in the bundle, the ones shipped (`ui/build/licenses.ts`, the plugin that writes `licenses.json` for the about page). It fails on a package:
+
+- whose `package.json` states no licence,
+- whose licence `licensePolicy` in `ui/vite.config.ts` does not allow (the same list as `deny.toml`; of a choice, `MIT OR Apache-2.0`, one allowed is enough; a licence for one package only under `exceptions`, as LGPL-3.0 for the HEIC decoder `libheif-js`),
+- or that comes without a licence file.
+
+Packages only the build and the tests use are not checked: they are not shipped.
+
 ### Dependencies: `cargo machete`
 
 ```sh
@@ -308,7 +318,7 @@ No CI job runs on macOS: GitHub often cancels macOS jobs for want of a runner, w
 | Checks (`check`) | `ci.yml` | Linux x86_64 (`ubuntu-24.04`), Linux aarch64 (`ubuntu-24.04-arm`), Windows x86_64 (`windows-2025`) | The UI first, then Rust (steps below). |
 | macOS code, compiled on Linux (`macos`) | `ci.yml` | Linux | `cargo clippy --workspace --exclude slotpilot-server --exclude slotpilot-store --all-targets --locked --target aarch64-apple-darwin -- -D warnings` with the latest stable. The service and the store are left out: SQLite and ring compile C code for the target, which needs Apple's SDK. SlotPilot's own code for macOS is all in the tray. Locally, add the target first: `rustup target add aarch64-apple-darwin`. |
 | Minimum Rust version (`msrv`) | `ci.yml` | Linux | `cargo check --workspace --all-targets --locked` with the `rust-version` read from `Cargo.toml`. |
-| Advisories and licences (`deny`) | `ci.yml` | Linux | cargo-deny 0.22.3 with the latest stable Rust: `cargo deny --all-features check advisories licenses`. |
+| Advisories and licences (`deny`) | `ci.yml` | Linux | cargo-deny 0.22.3 with the latest stable Rust: `cargo deny --all-features check advisories licenses`. The licences of the UI's packages are checked by `pnpm build` in Checks. |
 | Unused dependencies (`unused`) | `ci.yml` | Linux | cargo-machete 0.10.1 with the latest stable Rust: `cargo machete --with-metadata`. |
 | Handbook (`handbook`) | `ci.yml` | Linux | mdBook 0.5.4, `packaging/check-mdbook.sh`, `mdbook build docs/user`, then lychee 0.24.2 on the docs. |
 

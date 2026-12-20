@@ -899,6 +899,8 @@ The handbook's files from mdBook (its theme, highlight.js, elasticlunr, mark.js,
 
 The UI's build writes `licenses.json` next to it in the same format (`ui/build/licenses.ts`, a Vite plugin: every node_modules package in the bundle, plus the fonts named in `vite.config.ts`).
 
+The same plugin checks the packages in the bundle, as `cargo deny` checks the crates ([testing.md](testing.md#dependencies-licences-of-the-uis-packages)): the build fails on one whose `package.json` states no licence, whose licence `licensePolicy` in `vite.config.ts` does not allow, or that comes without a licence file.
+
 Without a build (as with `pnpm dev`) that part shows no list.
 
 ## Extensions page

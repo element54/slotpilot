@@ -1,6 +1,35 @@
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig } from 'vite';
-import { licenses } from './build/licenses.ts';
+import { licenses, type LicensePolicy } from './build/licenses.ts';
+
+// What the packages in the bundle may be licensed under: all of it can be
+// shipped with SlotPilot under MIT, the same list as deny.toml has for the
+// crates. Of a package licensed under a choice (`MIT OR Apache-2.0`), any
+// one allowed here is enough. The build fails on a package with another
+// licence, or without a licence file.
+const licensePolicy: LicensePolicy = {
+  allow: [
+    'Apache-2.0',
+    'Apache-2.0 WITH LLVM-exception',
+    'BSD-2-Clause',
+    'BSD-3-Clause',
+    'BSL-1.0',
+    'CC0-1.0',
+    'CDLA-Permissive-2.0',
+    'ISC',
+    'MIT',
+    'MIT-0',
+    'Unicode-3.0',
+    'Unlicense',
+    'Zlib',
+  ],
+  // Only the packages named, as deny.toml's exceptions.
+  exceptions: {
+    // The HEIC decoder: a chunk of its own, loaded only when a HEIC photo
+    // is chosen.
+    'libheif-js': ['LGPL-3.0'],
+  },
+};
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -8,57 +37,60 @@ export default defineConfig({
     svelte(),
     // `licenses.json` for the about page: the packages in the bundle and
     // the fonts in `public/fonts/` (those of the race views, then those of
-    // the certificates).
-    licenses([
-      {
-        name: 'Inter',
-        license: 'OFL-1.1',
-        repository: 'https://github.com/rsms/inter',
-        files: ['public/fonts/OFL-Inter.txt'],
-      },
-      {
-        name: 'JetBrains Mono',
-        license: 'OFL-1.1',
-        repository: 'https://github.com/JetBrains/JetBrainsMono',
-        files: ['public/fonts/OFL-JetBrainsMono.txt'],
-      },
-      {
-        name: 'Noto Serif Display',
-        license: 'OFL-1.1',
-        repository: 'https://github.com/notofonts/latin-greek-cyrillic',
-        files: ['public/fonts/OFL-NotoSerifDisplay.txt'],
-      },
-      {
-        name: 'Tangerine',
-        license: 'OFL-1.1',
-        repository: 'https://github.com/google/fonts/tree/main/ofl/tangerine',
-        files: ['public/fonts/OFL-Tangerine.txt'],
-      },
-      {
-        name: 'Roboto',
-        license: 'OFL-1.1',
-        repository: 'https://github.com/googlefonts/roboto-classic',
-        files: ['public/fonts/OFL-Roboto.txt'],
-      },
-      {
-        name: 'Roboto Condensed',
-        license: 'OFL-1.1',
-        repository: 'https://github.com/googlefonts/roboto-classic',
-        files: ['public/fonts/OFL-Roboto.txt'],
-      },
-      {
-        name: 'Fraunces',
-        license: 'OFL-1.1',
-        repository: 'https://github.com/undercasetype/Fraunces',
-        files: ['public/fonts/OFL-Fraunces.txt'],
-      },
-      {
-        name: 'Jost',
-        license: 'OFL-1.1',
-        repository: 'https://github.com/indestructible-type/Jost',
-        files: ['public/fonts/OFL-Jost.txt'],
-      },
-    ]),
+    // the certificates), with the policy above.
+    licenses(
+      [
+        {
+          name: 'Inter',
+          license: 'OFL-1.1',
+          repository: 'https://github.com/rsms/inter',
+          files: ['public/fonts/OFL-Inter.txt'],
+        },
+        {
+          name: 'JetBrains Mono',
+          license: 'OFL-1.1',
+          repository: 'https://github.com/JetBrains/JetBrainsMono',
+          files: ['public/fonts/OFL-JetBrainsMono.txt'],
+        },
+        {
+          name: 'Noto Serif Display',
+          license: 'OFL-1.1',
+          repository: 'https://github.com/notofonts/latin-greek-cyrillic',
+          files: ['public/fonts/OFL-NotoSerifDisplay.txt'],
+        },
+        {
+          name: 'Tangerine',
+          license: 'OFL-1.1',
+          repository: 'https://github.com/google/fonts/tree/main/ofl/tangerine',
+          files: ['public/fonts/OFL-Tangerine.txt'],
+        },
+        {
+          name: 'Roboto',
+          license: 'OFL-1.1',
+          repository: 'https://github.com/googlefonts/roboto-classic',
+          files: ['public/fonts/OFL-Roboto.txt'],
+        },
+        {
+          name: 'Roboto Condensed',
+          license: 'OFL-1.1',
+          repository: 'https://github.com/googlefonts/roboto-classic',
+          files: ['public/fonts/OFL-Roboto.txt'],
+        },
+        {
+          name: 'Fraunces',
+          license: 'OFL-1.1',
+          repository: 'https://github.com/undercasetype/Fraunces',
+          files: ['public/fonts/OFL-Fraunces.txt'],
+        },
+        {
+          name: 'Jost',
+          license: 'OFL-1.1',
+          repository: 'https://github.com/indestructible-type/Jost',
+          files: ['public/fonts/OFL-Jost.txt'],
+        },
+      ],
+      licensePolicy,
+    ),
   ],
   build: {
     // The HEIC decoder (libheif with its WebAssembly inlined, about 2 MB)
