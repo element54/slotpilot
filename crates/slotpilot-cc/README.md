@@ -14,8 +14,12 @@ A connector opens the device and returns a `Connection`:
   from start/finish (`RefuelEnter`, `RefuelExit`: a refuel sensor becoming
   active and free again, or the entry and exit of a refuel zone), chaos
   buttons (`Chaos`, once per press), chaos switches (`ChaosSwitch`, on
-  and off, plus every switch that is on when the connection is made) and
-  start buttons (`StartButton`, once per hold, after the hold time), each
+  and off, plus every switch that is on when the connection is made),
+  start buttons (`StartButton`, once per hold, after the hold time), a
+  key of the controller itself pressed at the track (`Key`, e.g. a
+  digital system's start key) and the fuel a controller keeps itself
+  (`FuelMode`, `Fuel` per car, `PitLane` when a car enters or leaves its
+  pit lane; the service does not act on these yet), each
   stamped with the time it happened on the **controller's
   clock** (a `Timestamp`, 1 ms resolution).
   The channel ends when the device is lost; the service then pauses a
@@ -28,7 +32,8 @@ A connector opens the device and returns a `Connection`:
   digital system), `set_lights` (start lights: the lamps lit on each type of
   start light: five-light start lights, a traffic light and a drag tree;
   a controller with start lights of its own instead begins them on
-  `Drive::Countdown` and reports `StartLights`, `LightsOut` and `FalseStart`),
+  `Drive::Countdown` and reports `StartLights`, `LightsOut` and `FalseStart`,
+  the last without a lane if it cannot tell which car moved),
   `info` (firmware, inputs and outputs, and the `Features` the wiring
   gives: track power per lane, halting all cars, start lights, timing
   points, refuel points, chaos;

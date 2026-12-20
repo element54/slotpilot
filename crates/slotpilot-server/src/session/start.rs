@@ -434,8 +434,12 @@ impl Session {
     }
 
     /// The controller's own start lights caught the car of `lane` moving
-    /// early.
-    pub(super) fn controller_false_start(&mut self, lane: usize, at: Timestamp) {
+    /// early. One that does not say which car (a Control Unit) is not
+    /// judged yet.
+    pub(super) fn controller_false_start(&mut self, lane: Option<usize>, at: Timestamp) {
+        let Some(lane) = lane else {
+            return;
+        };
         let at = self.shifted(at);
         if self
             .countdown

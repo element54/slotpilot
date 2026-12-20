@@ -235,7 +235,7 @@ fn a_controller_with_start_lights_of_its_own_judges_false_starts() {
     assert!(setup.session.counting_down());
     assert_eq!(setup.session.take_announcements(), []);
     report(&mut setup, 2_500, |at| TrackEvent::FalseStart {
-        lane: 1,
+        lane: Some(1),
         at,
     });
     assert_eq!(
@@ -249,6 +249,47 @@ fn a_controller_with_start_lights_of_its_own_judges_false_starts() {
     // Lights out of a countdown called off change nothing.
     report(&mut setup, 4_500, |at| TrackEvent::LightsOut { at });
     assert_eq!(setup.session.snapshot().state, RaceStatus::Setup);
+}
+
+#[test]
+fn a_false_start_without_its_car_is_not_judged_yet() {
+    let mut setup = with_own_lights(FalseStart::Abort);
+    setup.command_at(0, Command::Start).unwrap();
+    report(&mut setup, 2_500, |at| TrackEvent::FalseStart {
+        lane: None,
+        at,
+    });
+    assert_eq!(setup.session.take_announcements(), []);
+    assert!(setup.session.counting_down());
+}
+
+#[test]
+fn a_controllers_own_keys_and_fuel_change_nothing_yet() {
+    let mut setup = with_own_lights(FalseStart::Abort);
+    setup.command_at(0, Command::Start).unwrap();
+    report(&mut setup, 1_000, |at| TrackEvent::Key {
+        key: slotpilot_cc::Key::Start,
+        at,
+    });
+    report(&mut setup, 1_100, |at| TrackEvent::FuelMode {
+        mode: slotpilot_cc::FuelMode::Real,
+        pit_lane: true,
+        at,
+    });
+    report(&mut setup, 1_200, |at| TrackEvent::Fuel {
+        lane: 0,
+        level: 3,
+        at,
+    });
+    report(&mut setup, 1_300, |at| TrackEvent::PitLane {
+        lane: 1,
+        in_pit: true,
+        at,
+    });
+    assert_eq!(setup.session.take_announcements(), []);
+    assert!(setup.session.counting_down());
+    report(&mut setup, 4_500, |at| TrackEvent::LightsOut { at });
+    assert_eq!(setup.session.snapshot().state, RaceStatus::Running);
 }
 
 #[test]

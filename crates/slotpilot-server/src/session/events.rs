@@ -38,6 +38,11 @@ impl Session {
             TrackEvent::StartLights { red, at } => return self.controller_lights(red, at),
             TrackEvent::LightsOut { at } => return self.controller_lights_out(at),
             TrackEvent::FalseStart { lane, at } => return self.controller_false_start(lane, at),
+            // A controller's own keys and fuel are not followed yet.
+            TrackEvent::Key { .. }
+            | TrackEvent::FuelMode { .. }
+            | TrackEvent::Fuel { .. }
+            | TrackEvent::PitLane { .. } => return,
             _ => {}
         }
         let event = match event {
@@ -72,7 +77,11 @@ impl Session {
             | TrackEvent::StartButton { .. }
             | TrackEvent::StartLights { .. }
             | TrackEvent::LightsOut { .. }
-            | TrackEvent::FalseStart { .. } => return,
+            | TrackEvent::FalseStart { .. }
+            | TrackEvent::Key { .. }
+            | TrackEvent::FuelMode { .. }
+            | TrackEvent::Fuel { .. }
+            | TrackEvent::PitLane { .. } => return,
         };
         let at = event.at();
         self.advance(at);
@@ -120,7 +129,11 @@ impl Session {
                 | TrackEvent::StartButton { .. }
                 | TrackEvent::StartLights { .. }
                 | TrackEvent::LightsOut { .. }
-                | TrackEvent::FalseStart { .. } => return,
+                | TrackEvent::FalseStart { .. }
+                | TrackEvent::Key { .. }
+                | TrackEvent::FuelMode { .. }
+                | TrackEvent::Fuel { .. }
+                | TrackEvent::PitLane { .. } => return,
             });
         }
         self.apply_event(event, Some(device));
@@ -443,7 +456,11 @@ impl Session {
             | TrackEvent::StartButton { .. }
             | TrackEvent::StartLights { .. }
             | TrackEvent::LightsOut { .. }
-            | TrackEvent::FalseStart { .. } => {}
+            | TrackEvent::FalseStart { .. }
+            | TrackEvent::Key { .. }
+            | TrackEvent::FuelMode { .. }
+            | TrackEvent::Fuel { .. }
+            | TrackEvent::PitLane { .. } => {}
         }
     }
 }

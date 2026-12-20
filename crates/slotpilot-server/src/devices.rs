@@ -311,6 +311,22 @@ fn map_times(event: TrackEvent, map: impl Fn(Timestamp) -> Timestamp) -> TrackEv
             button,
             at: map(at),
         },
+        E::Key { key, at } => E::Key { key, at: map(at) },
+        E::FuelMode { mode, pit_lane, at } => E::FuelMode {
+            mode,
+            pit_lane,
+            at: map(at),
+        },
+        E::Fuel { lane, level, at } => E::Fuel {
+            lane,
+            level,
+            at: map(at),
+        },
+        E::PitLane { lane, in_pit, at } => E::PitLane {
+            lane,
+            in_pit,
+            at: map(at),
+        },
     }
 }
 

@@ -233,7 +233,10 @@ impl Simulator {
     pub fn pass(&self, lane: usize) -> Result<(), SimError> {
         self.send(lane, |lane, at| TrackEvent::Pass { lane, at })?;
         if self.state.lock_or_recover().counting {
-            self.send(lane, |lane, at| TrackEvent::FalseStart { lane, at })?;
+            self.send(lane, |lane, at| TrackEvent::FalseStart {
+                lane: Some(lane),
+                at,
+            })?;
         }
         Ok(())
     }
@@ -442,7 +445,7 @@ mod tests {
         ));
         assert!(matches!(
             next(&connection),
-            TrackEvent::FalseStart { lane: 1, .. }
+            TrackEvent::FalseStart { lane: Some(1), .. }
         ));
         *time.lock().unwrap() = Duration::from_millis(20_000);
         for red in 2..=5 {

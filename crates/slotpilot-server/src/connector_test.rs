@@ -1183,7 +1183,11 @@ impl ConnectorTest {
                         | TrackEvent::LightsOut { .. }
                         | TrackEvent::FalseStart { .. }
                         | TrackEvent::RefuelEnter { .. }
-                        | TrackEvent::RefuelExit { .. },
+                        | TrackEvent::RefuelExit { .. }
+                        | TrackEvent::Key { .. }
+                        | TrackEvent::FuelMode { .. }
+                        | TrackEvent::Fuel { .. }
+                        | TrackEvent::PitLane { .. },
                     ) => {}
                     Err(TryRecvError::Empty) => break,
                     Err(TryRecvError::Disconnected) => {
@@ -1271,7 +1275,11 @@ fn track_item(event: TrackEvent) -> Option<LogItem> {
         | TrackEvent::RefuelExit { .. }
         | TrackEvent::Chaos { lane: None, .. }
         | TrackEvent::ChaosSwitch { .. }
-        | TrackEvent::StartButton { .. } => return None,
+        | TrackEvent::StartButton { .. }
+        | TrackEvent::Key { .. }
+        | TrackEvent::FuelMode { .. }
+        | TrackEvent::Fuel { .. }
+        | TrackEvent::PitLane { .. } => return None,
     })
 }
 

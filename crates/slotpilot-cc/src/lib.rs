@@ -209,8 +209,18 @@
 //! it off. The controller reports [`TrackEvent::StartLights`] as its red
 //! lights come on, [`TrackEvent::LightsOut`] when they go out, which is
 //! the start, on its own clock, and [`TrackEvent::FalseStart`] for a car
-//! that moved too early; the service no longer judges passes during the
-//! countdown itself.
+//! that moved too early (without a lane if it cannot tell which); the
+//! service no longer judges passes during the countdown itself.
+//!
+//! # Keys and fuel of the controller itself
+//!
+//! A digital system's control unit has keys of its own and may keep the
+//! cars' fuel itself. A connector reports a key pressed at the track as
+//! [`TrackEvent::Key`] (not a press it made itself), and the fuel as the
+//! controller keeps it: where its fuel mode switch stands
+//! ([`TrackEvent::FuelMode`]), each car's fuel ([`TrackEvent::Fuel`]) and
+//! whether it is in the pit lane, where it may refuel
+//! ([`TrackEvent::PitLane`]). The service does not act on them yet.
 //!
 //! # What the controller is and can do
 //!
@@ -284,8 +294,9 @@ pub enum TrackEvent {
     /// The controller's own start lights went out: the start.
     LightsOut { at: Timestamp },
     /// The controller's own start lights caught the car of `lane`
-    /// moving before they went out.
-    FalseStart { lane: usize, at: Timestamp },
+    /// moving before they went out; `None` if the controller does not
+    /// say which car it was (a Control Unit).
+    FalseStart { lane: Option<usize>, at: Timestamp },
     /// A chaos switch was switched on (`on`) or off again: the one of
     /// `lane`, or one without a lane (`None`). While one is on, the
     /// service pauses what runs and lets nothing start or resume;
@@ -304,7 +315,64 @@ pub enum TrackEvent {
     /// for as long as the wiring asks (a short tap is none), and only
     /// once it has been released again for the next.
     StartButton { button: usize, at: Timestamp },
+    /// A key of the controller itself was pressed at the track, not a
+    /// wired button: e.g. the start key of a digital system's control
+    /// unit. It acts on the controller as well (a Control Unit's start
+    /// key stops every car, or begins its start lights), so the service
+    /// should follow it. Reported once per press the connector can tell
+    /// from its own commands.
+    Key { key: Key, at: Timestamp },
+    /// The controller's fuel mode switch is at `mode` (a controller that
+    /// keeps the cars' fuel itself, such as a digital system's control
+    /// unit); `pit_lane` tells whether a pit lane that reports fuel and
+    /// refuelling is connected (without one, every fuel level is 0).
+    /// Reported when it changes and once when the connection is made.
+    FuelMode {
+        mode: FuelMode,
+        pit_lane: bool,
+        at: Timestamp,
+    },
+    /// The fuel of the car of `lane`, as the controller keeps it: 0
+    /// (empty) to [`FUEL_FULL`]. Reported when it changes and for every
+    /// lane when the connection is made.
+    Fuel {
+        lane: usize,
+        level: u8,
+        at: Timestamp,
+    },
+    /// The car of `lane` entered (`in_pit`) or left the controller's pit
+    /// lane, where it may refuel. Reported when it changes and for every
+    /// car in the pit lane when the connection is made.
+    PitLane {
+        lane: usize,
+        in_pit: bool,
+        at: Timestamp,
+    },
 }
+
+/// A key of the controller itself ([`TrackEvent::Key`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Key {
+    /// The start key: on a Control Unit it stops every car and lights
+    /// all its red lights, or, while they are lit, begins its start
+    /// lights.
+    Start,
+}
+
+/// Where the fuel mode switch of a controller that keeps the cars' fuel
+/// itself stands ([`TrackEvent::FuelMode`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FuelMode {
+    /// The cars use no fuel.
+    Off,
+    /// The cars use fuel.
+    On,
+    /// The cars use fuel and drive as heavy as their tank is full.
+    Real,
+}
+
+/// The fuel level of a full tank in [`TrackEvent::Fuel`].
+pub const FUEL_FULL: u8 = 15;
 
 impl TrackEvent {
     /// When it happened, on the controller's clock.
@@ -321,12 +389,17 @@ impl TrackEvent {
             | TrackEvent::StartButton { at, .. }
             | TrackEvent::StartLights { at, .. }
             | TrackEvent::LightsOut { at }
-            | TrackEvent::FalseStart { at, .. } => at,
+            | TrackEvent::FalseStart { at, .. }
+            | TrackEvent::Key { at, .. }
+            | TrackEvent::FuelMode { at, .. }
+            | TrackEvent::Fuel { at, .. }
+            | TrackEvent::PitLane { at, .. } => at,
         }
     }
 
     /// The lane it concerns; `None` for a chaos input without a lane, a
-    /// start button and the start lights.
+    /// false start of a car not told, a start button, a key of the
+    /// controller, the start lights and the fuel mode.
     pub fn lane(self) -> Option<usize> {
         match self {
             TrackEvent::Pass { lane, .. }
@@ -335,11 +408,16 @@ impl TrackEvent {
             | TrackEvent::SpeedTrap { lane, .. }
             | TrackEvent::RefuelEnter { lane, .. }
             | TrackEvent::RefuelExit { lane, .. }
-            | TrackEvent::FalseStart { lane, .. } => Some(lane),
-            TrackEvent::Chaos { lane, .. } | TrackEvent::ChaosSwitch { lane, .. } => lane,
+            | TrackEvent::Fuel { lane, .. }
+            | TrackEvent::PitLane { lane, .. } => Some(lane),
+            TrackEvent::Chaos { lane, .. }
+            | TrackEvent::ChaosSwitch { lane, .. }
+            | TrackEvent::FalseStart { lane, .. } => lane,
             TrackEvent::StartLights { .. }
             | TrackEvent::LightsOut { .. }
-            | TrackEvent::StartButton { .. } => None,
+            | TrackEvent::StartButton { .. }
+            | TrackEvent::Key { .. }
+            | TrackEvent::FuelMode { .. } => None,
         }
     }
 }
