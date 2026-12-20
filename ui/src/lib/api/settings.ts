@@ -1,11 +1,12 @@
 // Service settings administrators change: logins, results, printouts,
 // the browser opened after the start and the address for displays.
 
+import { limits } from '../limits';
 import type { Schemas } from './schemas';
 
 /** How long a login may be set to last, in hours: 1 hour to 30 days. */
-export const MIN_SESSION_LIFETIME_H = 1;
-export const MAX_SESSION_LIFETIME_H = 30 * 24;
+export const MIN_SESSION_LIFETIME_H = limits.session_lifetime_hours_min;
+export const MAX_SESSION_LIFETIME_H = limits.session_lifetime_hours_max;
 
 /** Service settings that administrators change: how long a new login
  * lasts, in hours, and whether race control is open to everyone without a
@@ -27,8 +28,8 @@ export type PrintSettings = Schemas['PrintSettings'];
 
 /** The range of the threshold for outliers of the consistency rating, in
  * percent slower than the driver's median lap. */
-export const MIN_OUTLIER_PERCENT = 1;
-export const MAX_OUTLIER_PERCENT = 1000;
+export const MIN_OUTLIER_PERCENT = limits.outlier_percent_min;
+export const MAX_OUTLIER_PERCENT = limits.outlier_percent_max;
 
 /** The address for displays as administrators set it (`fixed`, `null`:
  * worked out), with the one the service works out right now. */

@@ -1,6 +1,7 @@
 // Track profiles: their files and the form that edits them, with lanes,
 // chaos buttons and wiring. Devices and start lights are in `devices.ts`.
 
+import { limits } from '../limits';
 import { trackPins, type PinPurpose } from '../occupancy';
 import { RPI_GPIO_FIRST, RPI_GPIO_LAST, gpioJobs, isGpioPin } from '../rpiGpio';
 import type { PinName } from '../wiring';
@@ -25,7 +26,7 @@ import {
   type Schemas,
 } from './shared';
 
-export const MAX_LANES = 16;
+export const MAX_LANES = limits.lanes;
 /** The most lanes a track whose main device is the simulator can have, as
  * many as it offers. */
 export const SIMULATOR_LANES = 8;
@@ -50,7 +51,7 @@ export type LaneFile = Schemas['TrackProfileLane'];
 type SpeedTrapFile = Schemas['TrackProfileSpeedTrap'];
 
 /** The most timing points a lane may have, as the service allows. */
-export const MAX_TIMING_POINTS = 8;
+export const MAX_TIMING_POINTS = limits.timing_points;
 
 /** Where a lane's car refuels: over the start/finish sensor, over a refuel
  * sensor of its own, in a refuel zone between an entry and an exit sensor,
@@ -133,7 +134,7 @@ export interface TrackForm {
 const BOUNCE_REJECTIONS = 2;
 const BOUNCE_LAPS = 5;
 /** The most rejections and laps of that rule. */
-export const MAX_BOUNCE = 100;
+export const MAX_BOUNCE = limits.sensor_bounce;
 
 /** The pins of a device of the track, as last seen when it was connected
  * (`seen`: when, as shown). */

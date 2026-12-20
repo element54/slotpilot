@@ -5,6 +5,7 @@
 // Both are tested against the examples in schemas/examples/. See
 // docs/development/extensions.md.
 
+import { limits } from '../limits';
 import { bundledFont } from '../bundledFonts';
 import { designValues, extensionApi } from '../designValues';
 
@@ -66,9 +67,9 @@ export const RESERVED_IDS: readonly string[] = [
 /** The start of the ids of the themes and race views built into the
  * program. */
 export const BUILTIN_PREFIX = 'slotpilot-';
-export const MAX_FONT_FILES = 16;
-const MAX_PATH_DEPTH = 4;
-const MAX_PATH_CHARS = 120;
+export const MAX_FONT_FILES = limits.font_files;
+const MAX_PATH_DEPTH = limits.extension_path_depth;
+const MAX_PATH_CHARS = limits.extension_path_chars;
 
 /** The colours a theme may set in `light` and `dark`. */
 export const publicColors: readonly string[] = designValues
@@ -338,7 +339,7 @@ export const PART_LISTS = ['themes', 'layouts', 'certificates', 'plugins'] as co
 export type PartList = (typeof PART_LISTS)[number];
 
 /** The most parts of one kind a package may list. */
-export const MAX_PARTS = 20;
+export const MAX_PARTS = limits.extension_parts;
 
 /** What is wrong with a part of a manifest (its values without its `id`
  * and `name`), each problem with its field under `at`, the part's place

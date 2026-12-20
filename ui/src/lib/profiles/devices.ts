@@ -1,6 +1,7 @@
 // The devices of a track profile and the start lights on them: their files,
 // their forms and what is wrong with them.
 
+import { limits } from '../limits';
 import {
   controllerFile,
   hasPort,
@@ -35,8 +36,8 @@ import type { NumberField, Problem, Schemas } from './shared';
 import type { TrackForm } from './track';
 
 /** The highest input and output numbers a track profile may name. */
-export const MAX_INPUT = 128;
-export const MAX_OUTPUT = 128;
+export const MAX_INPUT = limits.input;
+export const MAX_OUTPUT = limits.output;
 /** The Legacy Arduino Due has no input above 64. */
 const LEGACY_MAX_INPUT = 64;
 /** The legacy controllers have no output above 16. */
@@ -77,8 +78,8 @@ export { RED_LIGHTS };
 
 /** The most devices a track profile may have, and the most start lights
  * all of them together, as the service allows. */
-export const MAX_DEVICES = 16;
-export const MAX_START_LIGHTS = 16;
+export const MAX_DEVICES = limits.devices;
+export const MAX_START_LIGHTS = limits.start_lights;
 
 /** A start light on a device's outputs; each lamp optional, at least one
  * needed. */

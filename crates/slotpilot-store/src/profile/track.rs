@@ -37,7 +37,7 @@ pub struct TrackProfile {
 }
 
 /// The most rejections and laps a track profile's `sensor_bounce` takes.
-const MAX_SENSOR_BOUNCE: u32 = 100;
+pub const MAX_SENSOR_BOUNCE: u32 = 100;
 
 /// Where the cars stand at the start, relative to start/finish.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -2,6 +2,7 @@
 // them: a row per word instead of the service's map by language, since a
 // row may be empty or given twice while it is typed.
 
+import { limits } from './limits';
 import type { SpeechChoice } from './api';
 
 /** A word or phrase of `language` and how to write it for Piper. */
@@ -17,7 +18,7 @@ type Pronunciations = SpeechChoice['pronunciations'];
 
 /** The longest word and pronunciation, as `MAX_WORD_CHARS` in the
  * service's `speech_settings_api.rs`. */
-export const MAX_WORD_CHARS = 60;
+export const MAX_WORD_CHARS = limits.pronunciation_chars;
 
 /** The rows of `pronunciations`, by language and word. */
 export function wordRows(pronunciations: Pronunciations): WordRow[] {

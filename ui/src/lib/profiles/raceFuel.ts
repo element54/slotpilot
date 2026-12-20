@@ -1,6 +1,7 @@
 // The fuel, tires, driving style and rain of a race profile: their files,
 // their fields of the race form and what is wrong with them.
 
+import { limits } from '../limits';
 import {
   minutes,
   positiveSeconds,
@@ -27,7 +28,7 @@ export type StyleReference = NonNullable<DrivingStyleFile['reference']>;
 /** The service's defaults of a driving style section's numbers. */
 export const STYLE_DEFAULTS = { fast_factor: 1.5, slow_factor: 0.7, slow_percent: 20 } as const;
 /** The most a factor of the driving style may be. */
-export const MAX_STYLE_FACTOR = 10;
+export const MAX_STYLE_FACTOR = limits.style_factor;
 /** Rain for races and practice. */
 type RainFile = NonNullable<RaceFile['rain']>;
 

@@ -1,6 +1,7 @@
 // The backup page's tabs, automatic backups on it and race control's
 // notice about them. Mirrors the checks of the service's `AutoBackupSettings::checked`
 // (crates/slotpilot-store/src/auto_backup.rs).
+import { limits } from './limits';
 import type { AutoBackupSettings, BackupFailureKind, BackupNotice } from './api';
 import type { MessageKey } from './i18n';
 
@@ -20,7 +21,7 @@ export const WEEKDAYS = [
 ] as const satisfies readonly AutoBackupSettings['weekday'][];
 
 /** The most automatic backups that may be kept. */
-export const MAX_KEEP = 1000;
+export const MAX_KEEP = limits.auto_backups_kept;
 
 /** The weekday's name in `language`. */
 export function weekdayName(day: AutoBackupSettings['weekday'], language: string): string {

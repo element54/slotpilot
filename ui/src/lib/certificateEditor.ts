@@ -9,6 +9,7 @@
 // that fails) and where a refusal shows. See docs/development/ui.md, "The
 // certificate design editor".
 
+import { limits } from './limits';
 import {
   ApiError,
   apiErrorText,
@@ -74,7 +75,7 @@ import { filesMade, withPaths } from './packageFiles';
 import { resultTitle } from './results';
 
 /** The longest name of a design. */
-export const MAX_NAME = 60;
+export const MAX_NAME = limits.extension_name_chars;
 
 /** A file chosen in the editor and not saved yet. */
 export interface AddedFile {

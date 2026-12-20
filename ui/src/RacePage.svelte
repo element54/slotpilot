@@ -25,6 +25,7 @@
   import type { MessageKey, Params } from './lib/i18n';
   import { knockoutStatus } from './lib/knockout';
   import { laneName } from './lib/lanes';
+  import { limits } from './lib/limits';
   import { Latest } from './lib/latest';
   import { heatPlanPlace } from './lib/meeting';
   import type { Page } from './lib/menu';
@@ -211,7 +212,7 @@
           value={runName.text}
           oninput={(event) => runName.typed(event.currentTarget.value)}
           onchange={() => runName.commit()}
-          maxlength="60"
+          maxlength={limits.run_name_chars}
           placeholder={t('setup.run_name_placeholder')}
         />
       </label>

@@ -5,6 +5,7 @@
 // LEDs are numbered from 1 as seen from the front, row by row from the top
 // left, however they are wired (the service follows the wire).
 
+import { limits } from './limits';
 import type { components } from './api-types';
 import {
   AMBER_LIGHTS,
@@ -25,7 +26,7 @@ type AdalightFile = Extract<Schemas['TrackProfileController'], { kind: 'adalight
  * percent), and the speeds of its serial port (baud), the first the usual:
  * those of the store (Rust, `MAX_LEDS`, `LED_BRIGHTNESS`, `LED_BAUDS`),
  * tested against the track schema. */
-export const MAX_LEDS = 1024;
+export const MAX_LEDS = limits.leds;
 export const LED_BRIGHTNESS = 50;
 export type LedBaud = NonNullable<AdalightFile['baud']>;
 export const LED_BAUDS: readonly LedBaud[] = [

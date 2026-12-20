@@ -29,7 +29,7 @@ const DEFAULT_LIMIT: usize = 100;
 const MAX_LIMIT: usize = 500;
 
 /// The longest time entries are kept, in days, short of forever.
-const MAX_KEEP_DAYS: u32 = 3650;
+pub(crate) const MAX_KEEP_DAYS: u32 = 3650;
 
 #[derive(Clone)]
 pub struct CommandLogState {

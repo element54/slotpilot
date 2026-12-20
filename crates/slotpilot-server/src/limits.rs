@@ -1,0 +1,155 @@
+//! The limits the service puts on what it takes, written to
+//! `schemas/slotpilot.limits.json` for the UI, which reads its limits from
+//! there instead of writing them out a second time (`ui/src/lib/limits.ts`).
+//! The schema files and the OpenAPI specification hold most limits of the
+//! files and the API already; this file holds those they do not state.
+//!
+//! The test `the_limits_file_is_up_to_date` fails when the file is not what
+//! the code says; `UPDATE_LIMITS=1 cargo test -p slotpilot-server
+//! the_limits_file` writes it anew.
+
+use std::collections::BTreeMap;
+
+use serde_json::{Value, json};
+use slotpilot_store::{
+    auto_backup, certificate_file, evening, extensions, form, layout_file, melodies, photo_image,
+    photos, profile, run_names, settings, signups,
+};
+
+use crate::{auth, command_log_api, speech, speech_settings_api};
+
+/// Each limit by the name the UI reads it by; the file has them sorted by
+/// name.
+fn limits() -> Vec<(&'static str, Value)> {
+    let hours = |duration: std::time::Duration| duration.as_secs() / 3600;
+    vec![
+        // Race control.
+        (
+            "lap_adjustment",
+            json!(slotpilot_core::correction::MAX_LAP_ADJUSTMENT),
+        ),
+        (
+            "penalty_laps",
+            json!(slotpilot_core::penalty::MAX_PENALTY_LAPS),
+        ),
+        ("run_name_chars", json!(run_names::MAX_RUN_NAME_CHARS)),
+        ("evening_sections", json!(evening::MAX_EVENING_SECTIONS)),
+        // Track profiles.
+        ("lanes", json!(profile::MAX_LANES)),
+        ("devices", json!(profile::MAX_DEVICES)),
+        ("device_id_chars", json!(profile::DeviceId::MAX_LEN)),
+        ("input", json!(profile::MAX_INPUT)),
+        ("output", json!(profile::MAX_OUTPUT)),
+        ("start_lights", json!(profile::MAX_START_LIGHTS)),
+        ("leds", json!(profile::MAX_LEDS)),
+        ("timing_points", json!(profile::MAX_TIMING_POINTS)),
+        ("sensor_bounce", json!(profile::MAX_SENSOR_BOUNCE)),
+        // Race profiles.
+        ("style_factor", json!(profile::MAX_STYLE_FACTOR)),
+        // Drivers, guests and speech.
+        ("photo_bytes", json!(photos::MAX_PHOTO_BYTES)),
+        ("photo_edge", json!(photo_image::MAX_PHOTO_EDGE)),
+        ("signup_name_chars", json!(signups::MAX_SIGNUP_NAME_CHARS)),
+        (
+            "signup_spoken_chars",
+            json!(signups::MAX_SIGNUP_SPOKEN_CHARS),
+        ),
+        (
+            "pronunciation_chars",
+            json!(speech_settings_api::MAX_WORD_CHARS),
+        ),
+        ("spoken_text_chars", json!(speech::MAX_TEXT_CHARS)),
+        ("melody_bytes", json!(melodies::MAX_MELODY_BYTES)),
+        // Users and settings.
+        ("password_chars_min", json!(auth::MIN_PASSWORD_CHARS)),
+        (
+            "session_lifetime_hours_min",
+            json!(hours(auth::MIN_SESSION_LIFETIME)),
+        ),
+        (
+            "session_lifetime_hours_max",
+            json!(hours(auth::MAX_SESSION_LIFETIME)),
+        ),
+        (
+            "command_log_keep_days",
+            json!(command_log_api::MAX_KEEP_DAYS),
+        ),
+        (
+            "outlier_percent_min",
+            json!(settings::OUTLIER_PERCENTS.start()),
+        ),
+        (
+            "outlier_percent_max",
+            json!(settings::OUTLIER_PERCENTS.end()),
+        ),
+        ("auto_backups_kept", json!(auto_backup::MAX_KEEP)),
+        // Extensions: packages, layouts, certificate designs and plugins.
+        ("extension_name_chars", json!(extensions::MAX_NAME_CHARS)),
+        ("extension_parts", json!(extensions::MAX_PARTS)),
+        ("extension_path_chars", json!(extensions::MAX_PATH_CHARS)),
+        ("extension_path_depth", json!(extensions::MAX_PATH_DEPTH)),
+        ("font_files", json!(slotpilot_store::theme::MAX_FONT_FILES)),
+        ("layout_grid", json!(layout_file::MAX_GRID)),
+        ("layout_blocks", json!(layout_file::MAX_BLOCKS)),
+        ("layout_spacing", json!(layout_file::MAX_SPACING)),
+        ("layout_settings", json!(layout_file::MAX_SETTINGS)),
+        (
+            "layout_setting_text_chars",
+            json!(layout_file::MAX_SETTING_TEXT_CHARS),
+        ),
+        ("certificate_fields", json!(certificate_file::MAX_FIELDS)),
+        ("certificate_fonts", json!(certificate_file::MAX_FONTS)),
+        (
+            "certificate_text_chars",
+            json!(certificate_file::MAX_TEXT_CHARS),
+        ),
+        (
+            "certificate_text_size_min",
+            json!(certificate_file::MIN_TEXT_SIZE.get()),
+        ),
+        (
+            "certificate_text_size_max",
+            json!(certificate_file::MAX_TEXT_SIZE.get()),
+        ),
+        (
+            "certificate_field_edge_min",
+            json!(certificate_file::MIN_FIELD_EDGE.get()),
+        ),
+        ("plugin_text_length", json!(form::MAX_LENGTH)),
+    ]
+}
+
+/// The file's text. A `BTreeMap`, so the order never depends on the
+/// features `serde_json` was built with.
+fn file() -> String {
+    let mut object = BTreeMap::new();
+    object.insert(
+        "$comment",
+        json!(
+            "The service's limits for the UI. Made by the test the_limits_file_is_up_to_date \
+             of slotpilot-server; never edited by hand."
+        ),
+    );
+    for (name, value) in limits() {
+        assert!(object.insert(name, value).is_none(), "{name} twice");
+    }
+    format!("{}\n", serde_json::to_string_pretty(&object).unwrap())
+}
+
+#[test]
+fn the_limits_file_is_up_to_date() {
+    const LIMITS_FILE: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../schemas/slotpilot.limits.json"
+    );
+    let made = file();
+    if std::env::var_os("UPDATE_LIMITS").is_some() {
+        std::fs::write(LIMITS_FILE, &made).unwrap();
+    }
+    let file = std::fs::read_to_string(LIMITS_FILE).unwrap_or_default();
+    assert!(
+        file == made,
+        "schemas/slotpilot.limits.json is not what the code says; write it anew with \
+         `UPDATE_LIMITS=1 cargo test -p slotpilot-server the_limits_file`"
+    );
+}

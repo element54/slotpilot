@@ -5,7 +5,7 @@ How SlotPilot is tested: tests first, what each layer tests and with which helpe
 The tests sit beside the code in every crate under `crates/` and beside the UI's modules in `ui/src/lib/`. The shared helpers are the fakes behind each connector's `fake` feature, `app::tests::app()` and `test_support.rs` in `crates/slotpilot-server/src/`, and the vectors of the `osrp/` submodule. CI runs from `.github/workflows/ci.yml`.
 
 - [Tests first](#tests-first)
-- [The layers](#the-layers): race logic, connectors, OSRP, the simulator, the HTTP API, the store, the UI, the OpenAPI file, timing-safe tests, tests by hand
+- [The layers](#the-layers): race logic, connectors, OSRP, the simulator, the HTTP API, the store, the UI, the OpenAPI file, the limits file, timing-safe tests, tests by hand
 - [Running the tests](#running-the-tests)
 - [The other checks](#the-other-checks): formatting, lints, the docs, the dependencies
 - [What CI runs](#what-ci-runs)
@@ -159,6 +159,17 @@ Two checks keep the API description and the UI's types in step with the code:
   ```
 
 - When the race data views get changed with it (`Snapshot`, `Status`, the events), `ui/scripts/plugin-types.test.ts` fails until `pnpm gen:plugin-types` has made the type file for plugins anew (`ui/public/slotpilot-plugin.d.ts`, [plugins.md](plugins.md#the-type-file)); commit it with the three.
+
+### The limits file
+
+The UI checks a form against the service's limits before it sends it: the most laps of a correction or a penalty, the longest run name, the most devices of a track profile and the like. Where the JSON Schemas in `schemas/` or the OpenAPI specification state a limit, the UI and its tests read it there. The others are in `schemas/slotpilot.limits.json`, which the UI reads through `ui/src/lib/limits.ts`: UI code takes such a number from there instead of writing it out.
+
+- The file is made from the service's constants, listed in `crates/slotpilot-server/src/limits.rs`. Its test `the_limits_file_is_up_to_date` fails when the file is not what the code says.
+- After changing a limit, or adding one the UI needs (list it in `limits.rs`), write the file anew and commit it with the change:
+
+  ```sh
+  UPDATE_LIMITS=1 cargo test -p slotpilot-server the_limits_file
+  ```
 
 ### Timing-safe tests
 

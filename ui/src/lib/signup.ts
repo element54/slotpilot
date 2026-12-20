@@ -2,14 +2,15 @@
 // their sign-ups, checks before sending and sends; the address the QR
 // code of the sign-up carries, and the link to the phone view.
 
+import { limits } from './limits';
 import { ApiError, type GuestSignup, type SignupCar, type SignupInput } from './api';
 import { viewFromPreset, viewUrl } from './views/route';
 import { builtinViewId } from './views/viewIds';
 
 /** The longest names, maker and model the service takes. */
-export const MAX_NAME_CHARS = 40;
+export const MAX_NAME_CHARS = limits.signup_name_chars;
 /** The longest spoken name the service takes. */
-export const MAX_SPOKEN_CHARS = 60;
+export const MAX_SPOKEN_CHARS = limits.signup_spoken_chars;
 
 /** How a guest says what car they drive. */
 export type CarChoice = 'none' | 'saved' | 'new';

@@ -7,6 +7,7 @@
 // and the active track's logo taken as the theme's. See
 // docs/development/ui.md, "The theme editor".
 
+import { limits } from './limits';
 import {
   ApiError,
   apiErrorText,
@@ -89,7 +90,7 @@ export interface FieldPlace {
 }
 
 /** The longest name of a theme. */
-export const MAX_NAME = 60;
+export const MAX_NAME = limits.extension_name_chars;
 
 const valueLabel = (value: DesignValue): Text =>
   textInEveryLanguage(`themes.editor.value.${value.name}` as MessageKey);

@@ -24,6 +24,7 @@
   import { roundLabel, slotOf } from './lib/series';
   import { labelText, type Language, type MessageKey, type Params } from './lib/i18n';
   import { laneNumber } from './lib/lanes';
+  import { limits } from './lib/limits';
   import { can } from './lib/permissions';
   import { pageUrl, type Editor } from './lib/menu';
   import type { Column } from './lib/table';
@@ -621,7 +622,7 @@
             {t('results.run_name')}
             <input
               bind:value={runName}
-              maxlength="60"
+              maxlength={limits.run_name_chars}
               placeholder={resultTitle(result, t)}
               aria-describedby="run-name-hint"
             />

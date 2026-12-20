@@ -4,6 +4,7 @@
 // be online ones), as administrators chose. Announcements play one after
 // the other, never on top of each other.
 
+import { limits } from './limits';
 import { formatNumber } from './format';
 import { changeIn } from './teams';
 import { announcementText } from './announcements';
@@ -36,7 +37,7 @@ export function speaker(
 
 /** The longest text the service speaks, as `MAX_TEXT_CHARS` in the
  * service's `speech.rs`. */
-export const MAX_TEXT_CHARS = 200;
+export const MAX_TEXT_CHARS = limits.spoken_text_chars;
 
 /** A lap time as spoken: seconds with two decimals in the language's
  * notation, e.g. `4,32` in German. */

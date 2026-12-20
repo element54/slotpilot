@@ -10,6 +10,7 @@
 // withdrew the approval, what the new version asks for beyond it). See
 // docs/development/ui.md, "The plugins tab".
 
+import { limits } from './limits';
 import {
   ApiError,
   type Api,
@@ -42,7 +43,7 @@ export const LOG_ENTRIES = 1000;
 
 /** The longest text of a field without a `max_length` of its own, as the
  * service takes it (`form::MAX_LENGTH`). */
-const MAX_TEXT_LENGTH = 10_000;
+const MAX_TEXT_LENGTH = limits.plugin_text_length;
 
 /** Whether a screen `width` CSS pixels wide changes the settings of
  * plugins. */

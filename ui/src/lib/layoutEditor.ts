@@ -11,6 +11,7 @@
 // editor's are (certificateEditor.ts), whose geometry it shares
 // (frameGeometry.ts). See docs/development/ui.md, "The layout editor".
 
+import { limits } from './limits';
 import {
   ApiError,
   apiErrorText,
@@ -80,7 +81,7 @@ import { blockOptions } from './views/options';
 export type { AddedFile };
 
 /** The longest name of a layout. */
-export const MAX_NAME = 60;
+export const MAX_NAME = limits.extension_name_chars;
 
 /** Screens narrower than this, in CSS pixels, only show layouts: their
  * list, a preview, on and off and export, but no editing. */

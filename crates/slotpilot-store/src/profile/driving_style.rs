@@ -47,7 +47,7 @@ fn default_slow_percent() -> f64 {
 }
 
 /// The most a factor of the driving style may be.
-const MAX_STYLE_FACTOR: f64 = 10.0;
+pub const MAX_STYLE_FACTOR: f64 = 10.0;
 
 /// The rules of a `driving_style` section, with `pit_stand` the least
 /// stand of a pit stop; `None` when it applies to neither fuel nor tires.

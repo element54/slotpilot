@@ -1,6 +1,7 @@
 // Logins, users and API tokens, the log of race control's commands and the
 // web addresses that may call with a token.
 
+import { limits } from '../limits';
 import type { Schemas } from './schemas';
 
 export type Role = Schemas['Role'];
@@ -8,7 +9,7 @@ export type Role = Schemas['Role'];
 export const roles: readonly Role[] = ['admin', 'race_control'];
 
 /** The shortest password the service accepts. */
-export const MIN_PASSWORD_CHARS = 8;
+export const MIN_PASSWORD_CHARS = limits.password_chars_min;
 
 export type User = Schemas['User'];
 
@@ -31,4 +32,4 @@ export type CommandLogEntry = Schemas['CommandLogEntry'];
 export type CommandLogPage = Schemas['CommandLogPage'];
 
 /** The longest the log of commands is kept, in days, short of forever. */
-export const MAX_KEEP_DAYS = 3650;
+export const MAX_KEEP_DAYS = limits.command_log_keep_days;

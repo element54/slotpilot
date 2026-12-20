@@ -63,6 +63,8 @@ mod keep_awake;
 mod lap_timing;
 mod latency;
 mod layout_api;
+#[cfg(test)]
+mod limits;
 mod live;
 mod logging;
 mod logs;

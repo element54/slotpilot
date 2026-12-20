@@ -7,6 +7,7 @@
 // schemas/examples/ and the service's table of rules. See
 // docs/development/extensions.md, "Certificate designs".
 
+import { limits } from '../limits';
 import type { CertificateField, CertificateFieldKind, CertificatePage } from '../api';
 import { templateProblem } from '../placeholders';
 import { CERTIFICATE_VALUES, certificateVocabulary } from './vocabulary';
@@ -21,16 +22,16 @@ import {
 } from '../appearance/validate';
 
 /** The most fields of a design. */
-export const MAX_FIELDS = 60;
+export const MAX_FIELDS = limits.certificate_fields;
 /** The most font families of a design's own. */
-export const MAX_FONTS = 8;
+export const MAX_FONTS = limits.certificate_fonts;
 /** The most characters of a free text. */
-export const MAX_TEXT_CHARS = 500;
+export const MAX_TEXT_CHARS = limits.certificate_text_chars;
 /** The smallest and the largest size of a text, in pt. */
-export const MIN_TEXT_SIZE = 4;
-export const MAX_TEXT_SIZE = 400;
+export const MIN_TEXT_SIZE = limits.certificate_text_size_min;
+export const MAX_TEXT_SIZE = limits.certificate_text_size_max;
 /** The smallest width and height of a field, in mm. */
-export const MIN_FIELD_EDGE = 1;
+export const MIN_FIELD_EDGE = limits.certificate_field_edge_min;
 
 /** The size of a page in mm. */
 export interface PageSize {

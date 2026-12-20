@@ -41,6 +41,7 @@ pub use devices::{DeviceId, DeviceProfile, MAX_DEVICES, OnFailure};
 pub use driver_changes::{
     ChangePlan, ChangeProcedure, ChangeRule, DriverChangeSettings, RuleBreach,
 };
+pub use driving_style::MAX_STYLE_FACTOR;
 pub use lanes::{LaneProfile, LaneRefuel, MAX_TIMING_POINTS, SpeedTrap, TimingPoint};
 pub use mini_race::{MiniLength, MiniRace};
 pub use penalties::{NamedPenalty, PenaltySettings};
@@ -55,7 +56,7 @@ pub use start_light::{
     Corner, LED_BRIGHTNESS, LampOutput, LedLight, LedShape, MAX_AMBERS, MAX_LEDS, MAX_RED_LIGHTS,
     MAX_START_LIGHTS, StartLight,
 };
-pub use track::{Grid, TRACK_FORMAT, TRACK_FORMAT_VERSION, TrackProfile};
+pub use track::{Grid, MAX_SENSOR_BOUNCE, TRACK_FORMAT, TRACK_FORMAT_VERSION, TrackProfile};
 pub use wiring::{ChaosInput, ChaosKind, InputPin, Level, OutputPin, relay_power};
 
 use std::fmt;

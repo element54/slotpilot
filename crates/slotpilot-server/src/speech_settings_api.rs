@@ -38,7 +38,7 @@ const MAX_KIND_CHARS: usize = 40;
 /// The most words per language that are pronounced otherwise, and the
 /// longest word and pronunciation.
 const MAX_WORDS: usize = 200;
-const MAX_WORD_CHARS: usize = 60;
+pub(crate) const MAX_WORD_CHARS: usize = 60;
 
 #[derive(Clone)]
 pub struct SpeechSettingsState {

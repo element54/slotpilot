@@ -3,11 +3,12 @@
 // is (MP3, Ogg or WAV, at most 2 MB); the service checks it again by its
 // first bytes. It plays for at most 15 s, fading out at the end.
 
+import { limits } from './limits';
 import type { Announcement, Podium } from './protocol';
 import type { Clip } from './speech';
 
 /** The largest melody the service takes: 2 MiB. */
-export const MAX_MELODY_BYTES = 2 * 1024 * 1024;
+export const MAX_MELODY_BYTES = limits.melody_bytes;
 
 /** How long a melody plays at most, in seconds. */
 export const MELODY_SECONDS = 15;

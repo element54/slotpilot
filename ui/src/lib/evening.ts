@@ -5,6 +5,7 @@
 // `src/EveningsPage.svelte`, race control's panel `src/EveningPanel.svelte`,
 // the race views' screen `src/views/EveningScreen.svelte`.
 
+import { limits } from './limits';
 import type {
   CertificateTexts,
   EveningCell,
@@ -23,7 +24,7 @@ import { formatDate, formatSeconds, localDecimal } from './format';
 export type SnapshotEvening = NonNullable<Snapshot['evening']>;
 
 /** The most sections an evening may have, as the service allows. */
-export const MAX_SECTIONS = 40;
+export const MAX_SECTIONS = limits.evening_sections;
 
 /** What a section is called, e.g. "2. Qualifying · 5 minutes". */
 export function sectionTitle(

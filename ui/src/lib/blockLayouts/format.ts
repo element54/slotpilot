@@ -7,19 +7,20 @@
 // `validate.ts`, drawing in `render.ts`. See docs/development/views.md,
 // "The layout format in the UI".
 
+import { limits } from '../limits';
 import starterFile from '../../../../schemas/examples/extension.v1.layout-starter.json';
 import type { BlockType } from '../views/blockApi';
 
 /** The most columns or rows of a grid. */
-export const MAX_GRID = 24;
+export const MAX_GRID = limits.layout_grid;
 /** The most blocks of a variant. */
-export const MAX_BLOCKS = 40;
+export const MAX_BLOCKS = limits.layout_blocks;
 /** The most padding and gap, in design pixels. */
-export const MAX_SPACING = 200;
+export const MAX_SPACING = limits.layout_spacing;
 /** The most settings of a block. */
-export const MAX_SETTINGS = 32;
+export const MAX_SETTINGS = limits.layout_settings;
 /** The most characters of a setting's text. */
-export const MAX_SETTING_TEXT_CHARS = 500;
+export const MAX_SETTING_TEXT_CHARS = limits.layout_setting_text_chars;
 /** The blocks that may name an image of the package. */
 export const IMAGE_BLOCKS: readonly BlockType[] = ['image', 'logo'];
 

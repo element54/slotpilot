@@ -1,12 +1,13 @@
 // Drivers, teams and cars with their photos and melodies, their import and
 // export, and the guests' sign-up.
 
+import { limits } from '../limits';
 import type { RosterKind } from '../transfer';
 import { ApiError } from './errors';
 import type { Schemas } from './schemas';
 
 /** The largest photo the service takes, in bytes. */
-export const MAX_PHOTO_BYTES = 25 * 1024 * 1024;
+export const MAX_PHOTO_BYTES = limits.photo_bytes;
 
 /** A driver as its form edits it. The service takes `spoken_name` (and
  * the fields of cars and teams below) missing too; the UI always sends

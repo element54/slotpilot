@@ -1,6 +1,7 @@
 // Penalties as race control and the race views show them: what a penalty
 // takes, which kinds a run allows, and what a standings row carries.
 
+import { limits } from './limits';
 import type { ResultKind, ResultPenaltyKind } from './api';
 import type { MessageKey, Params } from './i18n';
 import type { Penalty, PenaltyEntry, SessionKind, Standing } from './protocol';
@@ -49,7 +50,7 @@ export function penaltyKindsFor(kind: SessionKind): PenaltyKind[] {
 }
 
 /** The most laps one penalty takes off, as the service takes. */
-export const MAX_PENALTY_LAPS = 10_000;
+export const MAX_PENALTY_LAPS = limits.penalty_laps;
 
 /** The penalty of `kind` with `value` (seconds or laps, ignored for the
  * others); `null` if it would take nothing, or more laps than

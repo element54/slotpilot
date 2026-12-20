@@ -3,6 +3,7 @@
 // should do when it fails; adding and removing devices; and the devices
 // as a select offers them.
 
+import { limits } from './limits';
 import type { ConnectionKind } from './controllerConnection';
 import { trackPins } from './occupancy';
 import {
@@ -18,7 +19,7 @@ import {
 export { DEVICE_ID, MAX_DEVICES, hasClock, mainDevice } from './profiles';
 
 /** The longest id a device may have. */
-const MAX_ID_LENGTH = 32;
+const MAX_ID_LENGTH = limits.device_id_chars;
 
 /** Letters a slug spells out rather than drops their marks. */
 const SPELLED: Record<string, string> = { ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss' };

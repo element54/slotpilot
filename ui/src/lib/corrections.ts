@@ -1,6 +1,7 @@
 // Corrections of a lane's laps as race control makes and reads them: what
 // a correction does, the one entered, and which may be taken back.
 
+import { limits } from './limits';
 import type { ResultCorrection, ResultKind } from './api';
 import { formatLapTime } from './format';
 import type { MessageKey, Params } from './i18n';
@@ -38,7 +39,7 @@ export function correctionText(correction: Correction, t: T): string {
 }
 
 /** The most laps added or taken off at once, as the service takes. */
-export const MAX_LAP_ADJUSTMENT = 10_000;
+export const MAX_LAP_ADJUSTMENT = limits.lap_adjustment;
 
 /** What is wrong with adding `laps` (taking off, if negative); `null` if
  * nothing to point out. */

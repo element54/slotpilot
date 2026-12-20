@@ -6,10 +6,11 @@
 // SVG drawings are sent as they are: they scale by themselves, and the
 // service makes them safe.
 
+import { limits } from './limits';
 import { MAX_PHOTO_BYTES } from './api';
 
 /** The longest edge of a stored photo, in pixels; the same as the service's. */
-export const MAX_PHOTO_EDGE = 1024;
+export const MAX_PHOTO_EDGE = limits.photo_edge;
 
 /** Photos up to this size are sent as they are; the service scales them if needed. */
 export const SHRINK_ABOVE_BYTES = 2 * 1024 * 1024;
