@@ -19,6 +19,7 @@
   import {
     allChoices,
     downloadText,
+    importError,
     planProfileImport,
     type ClashChoice,
     type ProfileImport,
@@ -353,6 +354,8 @@
   /** Profile files read for an import, some clashing with existing ones. */
   let pending = $state<{ plan: ProfileImport; profile: unknown }[] | null>(null);
   let choices = $state<Record<string, ClashChoice>>({});
+  /** The files of the import that are no profile of this kind, said. */
+  let refusal: string | null = null;
 
   async function chooseImport(files: File[]) {
     lists.error = null;
@@ -374,9 +377,9 @@
       }
       read.push({ plan: planProfileImport(file.name, { name: profile.name }, existing), profile });
     }
-    if (refused.length > 0) {
-      lists.error = t('profiles.import_not_profile', { files: refused.join(', ') });
-    }
+    refusal =
+      refused.length > 0 ? t('profiles.import_not_profile', { files: refused.join(', ') }) : null;
+    lists.error = refusal;
     const clashing = read.filter((entry) => entry.plan.clash !== null);
     if (clashing.length === 0) {
       void runImport(read);
@@ -406,6 +409,7 @@
       }
     });
     lists.notice = t('profiles.imported', { count: imported });
+    lists.error = importError(lists.error, lists.notice, refusal);
   }
 
   function raceSummary(file: RaceFile): string {

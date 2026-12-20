@@ -296,6 +296,7 @@ It has nine tabs (`RACE_TABS`); the rules each sets are described in their secti
   - The id comes from the file name.
   - Without `replace` an existing id gives `profile_exists`.
   - The UI treats the same id or the same name as a clash and replaces under the existing id.
+  - Files that are no profile of the kind are left out and named after the others went in, behind what the import did (`importError` in `lib/transfer.ts`).
 
 ### Track logos
 

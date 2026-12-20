@@ -5,6 +5,7 @@ import {
   DOWNLOAD_KEPT_MS,
   downloadText,
   downloadUrl,
+  importError,
   planProfileImport,
   profileIdFromFileName,
   replaceList,
@@ -59,6 +60,18 @@ describe('profile files', () => {
 
   it('without a usable file name get a fixed id', () => {
     expect(planProfileImport('.json', { name: 'Home' }, existing).id).toBe('imported');
+  });
+
+  it('refused stay said after the others are imported', () => {
+    const refused = 'Not a profile file of this kind: a.txt';
+    expect(importError(null, '1 profile imported.', null)).toBeNull();
+    expect(importError(null, '1 profile imported.', refused)).toBe(
+      '1 profile imported. Not a profile file of this kind: a.txt',
+    );
+    expect(importError('Not allowed.', '0 profiles imported.', refused)).toBe(
+      'Not allowed. Not a profile file of this kind: a.txt',
+    );
+    expect(importError('Not allowed.', '0 profiles imported.', null)).toBe('Not allowed.');
   });
 });
 

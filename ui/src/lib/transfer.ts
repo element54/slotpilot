@@ -48,6 +48,17 @@ export function planProfileImport(
   return { id, name: profile.name, clash: clash?.id ?? null };
 }
 
+/** The error an import of several files shows: the files refused before
+ * (`refused`, `null` for none) stay said after the others went in, behind
+ * what the import did (`done`) or the error it ended with (`error`). */
+export function importError(
+  error: string | null,
+  done: string,
+  refused: string | null,
+): string | null {
+  return refused === null ? error : `${error ?? done} ${refused}`;
+}
+
 /** Drivers or cars: each kind is exported and imported on its own, in a
  * file format of its own (`slotpilot.drivers`, `slotpilot.cars`). */
 export type RosterKind = 'drivers' | 'cars';
