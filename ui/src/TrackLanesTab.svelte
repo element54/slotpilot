@@ -82,7 +82,7 @@
   <!-- The lane a row is about; stays in view when the table scrolls. -->
   <th scope="row">
     <span class="lane-head">
-      <span class="lane-swatch" style:--lane-color={lane.color}></span>
+      <span class="lane-square" style:--lane-color={lane.color}></span>
       {t('profiles.lane', { number: index + 1 })}
     </span>
   </th>
@@ -475,7 +475,12 @@
     gap: 8px;
   }
 
-  .lane-swatch {
+  /* The lane's colour as a small square before its name, with no number:
+     its own class, as the global .lane-swatch is the numbered one of the
+     lane choices. */
+  .lane-square {
+    display: inline-grid;
+    flex: none;
     width: 14px;
     height: 14px;
     border-radius: 4px;
