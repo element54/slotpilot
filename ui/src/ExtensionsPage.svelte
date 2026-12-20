@@ -168,23 +168,33 @@
     return notice === null ? text : `${text} ${t(notice)}`;
   }
 
-  /** Uploads a package; one with plugins is then offered to be approved. */
+  /** Uploads a package; one with plugins is then offered to be approved,
+   * as a step of its own: the package is there even if that fails, which
+   * the error then says too. */
   async function upload(file: File) {
     uploading = true;
-    const answer: { outcome?: UploadOutcome; switched?: SwitchOnOutcome | null } = {};
-    const done = await lists.change(async () => {
-      answer.outcome = await uploadPackage(api, file, () =>
-        confirmDialog(t, t('extensions.confirm_replace', { file: file.name }), {
-          confirm: t('extensions.replace'),
-          detail: t('extensions.replace_detail'),
-          danger: true,
-        }),
-      );
-      answer.switched = await offerApproval(api, answer.outcome, ask);
-    });
-    uploading = false;
-    if (done && answer.outcome !== undefined) {
-      lists.notice = outcomeText(answer.outcome, answer.switched ?? null);
+    try {
+      let outcome: UploadOutcome | null = null;
+      const uploaded = await lists.change(async () => {
+        outcome = await uploadPackage(api, file, () =>
+          confirmDialog(t, t('extensions.confirm_replace', { file: file.name }), {
+            confirm: t('extensions.replace'),
+            detail: t('extensions.replace_detail'),
+            danger: true,
+          }),
+        );
+      });
+      if (!uploaded || outcome === null) return;
+      const done: UploadOutcome = outcome;
+      let switched: SwitchOnOutcome | null = null;
+      const offered = await lists.change(async () => {
+        switched = await offerApproval(api, done, ask);
+      });
+      const text = outcomeText(done, switched);
+      if (offered) lists.notice = text;
+      else lists.error = `${text} ${lists.error ?? ''}`.trim();
+    } finally {
+      uploading = false;
     }
   }
 
