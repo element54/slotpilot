@@ -26,7 +26,7 @@ SlotPilot is one local Rust service on the machine wired to the track; it serves
 - `slotpilot-store` keeps profiles as JSON files, extension packages as folders, and everything else in SQLite.
 - `slotpilot-server` ties them together.
 
-In the server, the session (`session.rs`) holds the race and takes the connection's events and race control's commands. `app.rs` broadcasts the race to every client and journals it, so a run survives a crash of the service.
+In the server, the session (`session/`) holds the race and takes the connection's events and race control's commands. `app.rs` broadcasts the race to every client and journals it, so a run survives a crash of the service.
 
 ## Decided architecture
 
@@ -334,7 +334,7 @@ The interface is documented for third-party connectors in `crates/slotpilot-cc` 
 
 Every client (browsers and other programs alike) sees the race through two WebSocket messages, and the service keeps each client's feed alive and in order.
 
-`session.rs` holds the race and is tested without a network. `app.rs` parses client messages and broadcasts over one `broadcast` channel to every client.
+`session/` holds the race and is tested without a network. Its `mod.rs` has the types; the methods of `Session` are in one submodule per topic (`setup.rs`, `run.rs`, `heats.rs`, `start.rs`, `changes.rs`, `pits.rs`, `power.rs`, `devices.rs`, `events.rs`, `penalties.rs`, `announce.rs`, `commands.rs`, `result.rs`, `recovery.rs`, `snapshot.rs`, with the conversions to DTOs in `dto.rs`), and its tests are in `session/tests/`, also by topic. `app.rs` parses client messages and broadcasts over one `broadcast` channel to every client.
 
 ### Snapshot and status
 

@@ -27,7 +27,7 @@ Race control chooses in setup what runs: practice, qualifying, a race or a mini 
 
 - The race logic is in `slotpilot-core` (`Race`, `Qualifying`, `Meeting`), configured by the race profile, whose sections the store's `profile.rs` reads.
   - The rules for start lights, tires, rain, driving style, consistency, knock-outs, brackets, penalties and lap corrections are in modules of their own.
-- The server's `session.rs` runs it:
+- The server's session (`session/`) runs it:
   - it feeds the track events and race control's commands into the core;
   - it journals what a replay needs;
   - it keeps the event log of the run (`run_log.rs`);
@@ -40,7 +40,7 @@ Finished runs are saved as results, in which penalties and lap corrections can s
 
 ## What runs
 
-Race control chooses what runs (practice, qualifying, race or mini race) in setup with `select_kind`; `session.rs` keeps it as a `Heat`. Race control may name the next run in setup (`name_next_run`, or a name given with `start`); the session keeps the name (`Session::name_next_run`) and hands it over as `ResultChange::Name` once a run begins, keeps it for a restart and empties it with `back_to_setup` (see [Names of runs](results.md#names-of-runs)).
+Race control chooses what runs (practice, qualifying, race or mini race) in setup with `select_kind`; the session keeps it as a `Heat`. Race control may name the next run in setup (`name_next_run`, or a name given with `start`); the session keeps the name (`Session::name_next_run`) and hands it over as `ResultChange::Name` once a run begins, keeps it for a restart and empties it with `back_to_setup` (see [Names of runs](results.md#names-of-runs)).
 
 ### Mini races
 
@@ -112,13 +112,13 @@ Raise `HEAT_PLAN_VERSION` whenever plans change, since crash recovery plans agai
 
 ### Running heats
 
-`session.rs` runs a `Meeting` as `Heat::Meeting`. Between heats the state is `between_runs`.
+The session runs a `Meeting` as `Heat::Meeting` (`session/heats.rs`). Between heats the state is `between_runs`.
 
 While a heat runs, `track.lanes` and `standings` show that heat, so race views need no special case.
 
 Between heats they keep the last heat driven until the start lights count down to the next one. From then on (also if the countdown is called off, or the heat discarded) they show the next heat with nothing driven, and the snapshot's `meeting.shown_heat` names the heat shown.
 
-Two notions in `session.rs`, not to be mixed:
+Two notions in the session, not to be mixed:
 
 - `heat_on_show` is for the browsers (`snapshot`) and for penalties and corrections that name no heat (refused for a heat not started).
 - `latest_heat` (under way, else last driven; `snapshot_at`) is for the log, the race profile's rules, records and `run_result`.
@@ -838,7 +838,7 @@ Start lights count down before a start or a resume, in race control, in the race
 
 - The race profile's `start_lights` (`StartLightSettings` in the store) has a start mode or none for each occasion: `race` (a race, a heat, a mini race), `qualifying` (a qualifying run) and `resume` (after a pause or chaos, not in practice), each an `Option<StartMode>`.
   - `start_mode(command)` gives the one a start or resume waits for, none to execute it at once.
-- `session.rs` holds a `Start` or `Resume` that waits for the lights as a `Countdown` (checked before it begins, so it cannot fail later): the occasion's `mode` and a `Sequence::Own(StartSequence)`, whose random wait comes from the session's `hold` source (a fraction from 0 to 1; tests fix it).
+- The session (`session/start.rs`) holds a `Start` or `Resume` that waits for the lights as a `Countdown` (checked before it begins, so it cannot fail later): the occasion's `mode` and a `Sequence::Own(StartSequence)`, whose random wait comes from the session's `hold` source (a fraction from 0 to 1; tests fix it).
 - It lets them go out in `advance` from `tick` and from track events, and then applies the command stamped with the time they went out (`lights_go_out`, which logs `lights_out`).
 - Per mode:
   - `F1`, `TrafficLight`, `DragSportsman`, `DragPro`: count down as `StartSequence` times them (see the table above).

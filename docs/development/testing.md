@@ -23,7 +23,7 @@ Every feature and every fix comes with the tests that drove it. For a fix, the f
 
 Tests sit next to the code they test:
 
-- In Rust that is a `#[cfg(test)] mod tests` at the end of each file; a few crates also have integration tests in `tests/`.
+- In Rust that is a `#[cfg(test)] mod tests` at the end of each file; a few crates also have integration tests in `tests/`. The server's session is too big for that: its tests are in `crates/slotpilot-server/src/session/tests/`, one file per topic, with the helpers they share in its `mod.rs`.
 - In the UI each module in `ui/src/lib/` has a `<name>.test.ts` beside it.
 
 TDD is skipped only where it does not work well, such as the visual look of the race views. Logic in the UI (state, lane filtering, presets, translations) is still tested, so keep it out of the `.svelte` files and in `.ts` (or `.svelte.ts`) modules.
