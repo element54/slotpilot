@@ -120,4 +120,5 @@ export {
   tidyReminders,
 } from './raceFuel';
 export type { FuelTireRow, StyleReference } from './raceFuel';
+export { PENALTY_KINDS } from './racePenalties';
 export type { ChangeRuleForm, PenaltyFile, PenaltyForm } from './racePenalties';

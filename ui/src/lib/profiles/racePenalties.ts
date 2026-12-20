@@ -42,6 +42,9 @@ export interface PenaltyForm {
   amount: NumberField;
 }
 
+/** The kinds of penalty, in the order the form offers them. */
+export const PENALTY_KINDS = ['time', 'laps', 'stop_and_go', 'disqualified'] as const;
+
 /** How a stop-and-go is served unless the profile says otherwise. */
 export const STOP_AND_GO = { stand_s: 5, within_laps: 3, replacement_s: 20 };
 
