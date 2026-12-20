@@ -2,7 +2,6 @@
 
 import { type PackageTarget, partPath } from './extensions';
 import type { Schemas } from './schemas';
-import { ThemesApi } from './themes';
 
 /** A certificate design of one's own in the list: its page, or its
  * `problem` if it cannot be used. */
@@ -35,75 +34,7 @@ export type CertificateDesignChange = Schemas['CertificateDesignChange'];
 
 /** Where administrators put or delete the file `path` of the
  * certificate design `id` (`<package>/<part>`). */
-function certificateFilePath(id: string, path: string): string {
+export function certificateFilePath(id: string, path: string): string {
   const parts = path.split('/').map(encodeURIComponent).join('/');
   return `/api/certificate-designs/${partPath(id)}/files/${parts}`;
-}
-
-export class CertificateDesignsApi extends ThemesApi {
-  /** The certificate designs of one's own (anyone), sorted by id, those
-   * with a problem too; the designs built into the UI are not listed. */
-  certificateDesigns(): Promise<CertificateDesignSummary[]> {
-    return this.request('GET', '/api/certificate-designs');
-  }
-
-  /** The certificate design of one's own `id` as the UI draws it (anyone);
-   * `unknown_certificate_design` if there is none,
-   * `certificate_design_unusable` if it has a problem. */
-  certificateDesign(id: string): Promise<CertificateDesignDetail> {
-    return this.request('GET', `/api/certificate-designs/${partPath(id)}`);
-  }
-
-  /** Makes a certificate design named `name` (administrators): the
-   * starter layout, or a copy of the design of one's own `copyOf` with its
-   * design and files (`unknown_certificate_design` if there is none,
-   * `certificate_design_unusable` if it has a problem), in the package
-   * `target` says (a new one named as the design without it); its id comes
-   * from the name. */
-  createCertificateDesign(
-    name: string,
-    copyOf?: string | null,
-    target?: PackageTarget,
-  ): Promise<CertificateDesignDetail> {
-    const body: NewCertificateDesign = {
-      name,
-      ...(copyOf ? { copy_of: copyOf } : {}),
-      ...(target ? { package: target } : {}),
-    };
-    return this.request('POST', '/api/certificate-designs', body);
-  }
-
-  /** Replaces the name and the whole design of the certificate design `id`
-   * (administrators); the files it no longer names are removed.
-   * `certificate_design_invalid` with `details.field` (`name`,
-   * `design.fields[3].x`) for a value against the rules. */
-  updateCertificateDesign(
-    id: string,
-    change: CertificateDesignChange,
-  ): Promise<CertificateDesignDetail> {
-    return this.request(
-      'PUT',
-      `/api/certificate-designs/${partPath(id)}`,
-      change satisfies CertificateDesignChange,
-    );
-  }
-
-  /** Puts `file` into the certificate design `id` at `path`
-   * (administrators), e.g. `images/frame.svg` or `fonts/club-0.woff2`: an
-   * image or a font whose content fits the extension. The design names it
-   * with `updateCertificateDesign` after; until then the answer's `files`
-   * do not list it. */
-  putCertificateFile(id: string, path: string, file: Blob): Promise<CertificateDesignDetail> {
-    return this.send('PUT', certificateFilePath(id, path), {
-      headers: { 'Content-Type': file.type || 'application/octet-stream' },
-      body: file,
-    });
-  }
-
-  /** Takes the file at `path` out of the certificate design `id`
-   * (administrators); one the design still names is refused with
-   * `certificate_design_invalid`, `reason` `missing_file`. */
-  deleteCertificateFile(id: string, path: string): Promise<CertificateDesignDetail> {
-    return this.request('DELETE', certificateFilePath(id, path));
-  }
 }

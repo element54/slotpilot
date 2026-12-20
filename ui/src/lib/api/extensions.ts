@@ -1,7 +1,6 @@
 // Extension packages, their parts, and plugins.
 
 import type { Schemas } from './schemas';
-import { SeriesApi } from './series';
 
 /** Whether a part of an extension package is on. */
 export type ExtensionEnabled = Schemas['ExtensionEnabled'];
@@ -77,103 +76,4 @@ export function extensionFileUrl(id: string, path: string, version?: string): st
   const parts = path.split('/').map(encodeURIComponent).join('/');
   const url = `/api/extensions/${encodeURIComponent(id)}/files/${parts}`;
   return version === undefined ? url : `${url}?v=${encodeURIComponent(version)}`;
-}
-
-export class ExtensionsApi extends SeriesApi {
-  /** The extension packages in the data folder (administrators). */
-  extensions(): Promise<ExtensionList> {
-    return this.request('GET', '/api/extensions');
-  }
-
-  /** Uploads the package in the ZIP archive `file` (administrators); a
-   * package with the same id is refused with `extension_exists` unless
-   * `replace`. A package replaced keeps its plugins' approval unless it
-   * asks for more (`approval_withdrawn`). */
-  uploadExtension(file: Blob, replace = false): Promise<UploadedExtension> {
-    const query = replace ? '?replace=true' : '';
-    return this.send('POST', `/api/extensions${query}`, {
-      headers: { 'Content-Type': 'application/zip' },
-      body: file,
-    });
-  }
-
-  /** Deletes the package `id` with all its parts (administrators); a
-   * built-in theme is refused with `builtin_theme`. */
-  deleteExtension(id: string): Promise<void> {
-    return this.request('DELETE', `/api/extensions/${encodeURIComponent(id)}`);
-  }
-
-  /** Removes the part `id` (`<package>/<part>`) of a package made with an
-   * editor (administrators), with the files only it names; the last part
-   * of a package is refused with `extension_last_part` unless
-   * `deletePackage` lets the whole package go. */
-  removeExtensionPart(id: string, deletePackage = false): Promise<RemovedPart> {
-    const [pkg = '', part = ''] = id.split('/');
-    const query = deletePackage ? '?delete_package=true' : '';
-    return this.request(
-      'DELETE',
-      `/api/extensions/${encodeURIComponent(pkg)}/parts/${encodeURIComponent(part)}${query}`,
-    );
-  }
-
-  /** Switches the part `id` (`<package>/<part>`) off or on
-   * (administrators); only a layout or a plugin can be switched
-   * (`extension_not_switchable` otherwise). A plugin runs only while its
-   * package's plugins are approved too (`setExtensionApproval`). */
-  setExtensionEnabled(id: string, enabled: boolean): Promise<ExtensionEnabled> {
-    const body: ExtensionEnabled = { enabled };
-    const [pkg = '', part = ''] = id.split('/');
-    return this.request(
-      'PUT',
-      `/api/extensions/${encodeURIComponent(pkg)}/parts/${encodeURIComponent(part)}/enabled`,
-      body,
-    );
-  }
-
-  /** Approves the plugins of the package `id` or takes that back
-   * (administrators; `extension_not_switchable` for a package without
-   * plugins). Approving lets the code of all its plugins run on the
-   * displays: ask first. */
-  setExtensionApproval(id: string, approved: boolean): Promise<ExtensionApproval> {
-    const body: ExtensionApproval = { approved };
-    return this.request('PUT', `/api/extensions/${encodeURIComponent(id)}/approval`, body);
-  }
-
-  /** The plugins (administrators), sorted by id, those that are off or
-   * have a problem too. */
-  plugins(): Promise<Plugin[]> {
-    return this.request('GET', '/api/plugins');
-  }
-
-  /** The plugin `id` (administrators); `unknown_plugin` if there is
-   * none. */
-  plugin(id: string): Promise<Plugin> {
-    return this.request('GET', `/api/plugins/${partPath(id)}`);
-  }
-
-  /** Replaces the values of the settings of the plugin `id`
-   * (administrators), all at once; one left out has its default.
-   * `plugin_settings_invalid` with `details.field` the key and
-   * `details.reason` a code of `form.problem.<code>` (or `wrong_type`,
-   * `unknown_key`) for a value not taken, `plugin_unusable` for a plugin
-   * with a problem. */
-  setPluginSettings(id: string, values: PluginSettingValues): Promise<Plugin> {
-    return this.request('PUT', `/api/plugins/${partPath(id)}/settings`, values);
-  }
-
-  /** The log of the plugin `id` (administrators), oldest first: only the
-   * entries after the number `after` if given. */
-  pluginLog(id: string, after?: number): Promise<PluginLogEntry[]> {
-    const query = after === undefined ? '' : `?after=${after}`;
-    return this.request<{ entries: PluginLogEntry[] }>(
-      'GET',
-      `/api/plugins/${partPath(id)}/log${query}`,
-    ).then((log) => log.entries);
-  }
-
-  /** Writes what went wrong with the plugin `id` in this browser into its
-   * log; only with an administrator's login. */
-  reportPluginError(id: string, report: PluginLogReport): Promise<void> {
-    return this.request('POST', `/api/plugins/${partPath(id)}/log`, report);
-  }
 }

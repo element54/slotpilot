@@ -365,7 +365,7 @@ Writers rename files and folders while readers may have them open: a changed fil
 
 **The addresses of parts.** A part is addressed by two parts of the path, its package's id and its own: `/api/themes/{package}/{part}`, `/api/layouts/{package}/{part}`, `/api/certificate-designs/{package}/{part}`, `/api/plugins/{package}/{part}`, each with what goes below (`/files/…`, `/settings`, `/log`), and `/api/extensions/{id}/parts/{part}/enabled`. Never an id with an encoded `/`, which proxies treat in different ways. The themes built into the program have one part, their id: `GET /api/themes/{package}` serves the standard and those alone. In bodies and answers a part's id is `<package>/<part>` as a whole. The UI builds the addresses with `partPath(id)` of `ui/src/lib/api/extensions.ts`.
 
-`ui/src/lib/api/extensions.ts` has `extensions()`, `uploadExtension(file, replace)`, `deleteExtension(id)`, `removeExtensionPart(partId, deletePackage)`, `setExtensionEnabled(partId, enabled)`, `setExtensionApproval(id, approved)`, `extensionExportUrl(id)`, `extensionFileUrl(id, path, version?)` and `partPath(id)`, with the types `Extension`, `UploadedExtension` (with `ApprovalWithdrawn`), `ExtensionPart`, `ExtensionEnabled`, `ExtensionApproval`, `PackageTarget` and `RemovedPart`; an `ApiError` keeps the problem's `reason`, `file` and `field` in `details`.
+`Api` (`ui/src/lib/api/client.ts`) has `extensions()`, `uploadExtension(file, replace)`, `deleteExtension(id)`, `removeExtensionPart(partId, deletePackage)`, `setExtensionEnabled(partId, enabled)` and `setExtensionApproval(id, approved)`; `ui/src/lib/api/extensions.ts` has `extensionExportUrl(id)`, `extensionFileUrl(id, path, version?)` and `partPath(id)`, with the types `Extension`, `UploadedExtension` (with `ApprovalWithdrawn`), `ExtensionPart`, `ExtensionEnabled`, `ExtensionApproval`, `PackageTarget` and `RemovedPart`; an `ApiError` keeps the problem's `reason`, `file` and `field` in `details`.
 
 ### Own packages and parts to copy
 
@@ -494,7 +494,7 @@ The reads are in `PUBLIC_READS` (`cors.rs`). A `Theme` (`ThemeDto`) is what the 
 - `logo` and `background` give each colour scheme's image as it is in the manifest, `null` where none is given: that the other one stands in is for the generator (it applies to both images). `fit` is `cover` when not given.
 - Every address is `/api/extensions/<package>/files/<path>?v=<hash>`, the files being the package's, also for a built-in theme.
 
-`ui/src/lib/api/themes.ts` has `appearance()`, `themes()`, `theme(id)` and `setAppearance({display, interface})` with the types `Appearance`, `ChosenThemes`, `Theme`, `ThemeFont` and `ThemeSummary`; `Status` (`protocol.ts`) has `appearance`.
+`Api` has `appearance()`, `themes()`, `theme(id)` and `setAppearance({display, interface})`, `ui/src/lib/api/themes.ts` the types `Appearance`, `ChosenThemes`, `Theme`, `ThemeFont` and `ThemeSummary`; `Status` (`protocol.ts`) has `appearance`.
 
 ### Making and changing themes
 
@@ -529,7 +529,7 @@ Administrators make themes of their own through the service, each in a package o
 - Each change calls `App::themes_changed()`, so the revision of the look changes and every page loads it again; the answer is the theme as `GET /api/themes/{package}/{part}` gives it. A change of the name leaves the package's.
 - Two changes at once run one after the other: none loses what the other wrote, and values are never mixed from two bodies.
 
-The theme editor ([ui.md](ui.md#the-theme-editor)) puts the files first and then the values: a font of its own goes in with `PUT …/files/font-text-0?family=…` and is then described by the values. `ui/src/lib/api/themes.ts` has `createTheme(name, copyOf?, target?)` (`target` a `PackageTarget`), `updateTheme(id, change)` (`id` the theme's `<package>/<part>`), `putThemeFile(id, slot, file, {family?, weight?, style?})` and `deleteThemeFile(id, slot)`, each answering the `Theme`, with the types `NewTheme`, `ThemeChange`, `ThemeFontChange`, `ThemeFontStyle`, `ThemeSlot`, `ThemeFontSlot` and `ThemeFontUpload`.
+The theme editor ([ui.md](ui.md#the-theme-editor)) puts the files first and then the values: a font of its own goes in with `PUT …/files/font-text-0?family=…` and is then described by the values. `Api` has `createTheme(name, copyOf?, target?)` (`target` a `PackageTarget`), `updateTheme(id, change)` (`id` the theme's `<package>/<part>`), `putThemeFile(id, slot, file, {family?, weight?, style?})` and `deleteThemeFile(id, slot)`, each answering the `Theme`, and `ui/src/lib/api/themes.ts` the types `NewTheme`, `ThemeChange`, `ThemeFontChange`, `ThemeFontStyle`, `ThemeSlot`, `ThemeFontSlot` and `ThemeFontUpload`.
 
 ## Layouts
 
@@ -655,7 +655,7 @@ Administrators make layouts, each in a package of their own, and change those ([
   - `App::views_changed()` raises it and sends the status: after each layout made or changed (each answer of the four writing endpoints above), each package uploaded, deleted, switched or approved, and each part removed. `App::restore` raises it too (the packages and the rows of `extension_state` come with the backup).
   - A layout copied into the data folder by hand changes no revision. `GET /api/views` reads the revision before the layouts, so a change while it reads gives a status with a revision that differs from the one it answered, and the display reads again.
 
-`ui/src/lib/api/layouts.ts` has `layouts()`, `layout(id)` and `viewPackages()`, and for administrators `createLayout({name, copy_of?, layout?, package?})`, `updateLayout(id, {name, layout})`, `putLayoutFile(id, path, file)`, `deleteLayoutFile(id, path)` and, in `extensions.ts`, `setExtensionEnabled(id, enabled)` (each `id` a layout's `<package>/<part>`), each layout answer a `LayoutDetail`; the types `LayoutSummary`, `LayoutDetail`, `LayoutVariantName`, `ViewPackages`, `ExtensionEnabled`, `NewLayout` and `LayoutChange` (the last two with the layout typed as the UI's `LayoutFile`, so a layout of the editor goes as it is).
+`Api` has `layouts()`, `layout(id)` and `viewPackages()`, and for administrators `createLayout({name, copy_of?, layout?, package?})`, `updateLayout(id, {name, layout})`, `putLayoutFile(id, path, file)`, `deleteLayoutFile(id, path)` and `setExtensionEnabled(id, enabled)` (each `id` a layout's `<package>/<part>`), each layout answer a `LayoutDetail`; `ui/src/lib/api/layouts.ts` has the types `LayoutSummary`, `LayoutDetail`, `LayoutVariantName`, `ViewPackages`, `ExtensionEnabled`, `NewLayout` and `LayoutChange` (the last two with the layout typed as the UI's `LayoutFile`, so a layout of the editor goes as it is).
 
 The handbook describes the format for clubs in `docs/user/src/reference/layout-format.md`; keep it in step with this section.
 
@@ -832,7 +832,7 @@ Making and changing over the API:
 - **Answers.** Each answers the design as `GET /api/certificate-designs/{package}/{part}` gives it (`detail_dto`), with a new `?v=` for each file whose content changed. A file put but not yet named by the design is not in its `files`; the editor shows it from its own `blob:` address until the design that names it is saved.
 - **Nothing is told** to other pages: no revision changes, unlike a theme's change (`App::themes_changed()`). The print view and the extensions page read the designs when they open; no page shows them live. Uploading or deleting a package through `extension_api.rs` still raises the revision of the look and that of the views, whatever it holds.
 
-`ui/src/lib/api/certificateDesigns.ts` has `certificateDesigns()` and `certificateDesign(id)`, and for administrators `createCertificateDesign(name, copyOf?, target?)`, `updateCertificateDesign(id, {name, design})`, `putCertificateFile(id, path, file)` and `deleteCertificateFile(id, path)`, each answering the detail, with the types `CertificateDesignSummary`, `CertificateDesignDetail`, `CertificateLayout`, `CertificateField`, `CertificateFieldKind`, `CertificatePage`, `CertificateFont`, `CertificateTextStyle`, `NewCertificateDesign` and `CertificateDesignChange`.
+`Api` has `certificateDesigns()` and `certificateDesign(id)`, and for administrators `createCertificateDesign(name, copyOf?, target?)`, `updateCertificateDesign(id, {name, design})`, `putCertificateFile(id, path, file)` and `deleteCertificateFile(id, path)`, each answering the detail, and `ui/src/lib/api/certificateDesigns.ts` the types `CertificateDesignSummary`, `CertificateDesignDetail`, `CertificateLayout`, `CertificateField`, `CertificateFieldKind`, `CertificatePage`, `CertificateFont`, `CertificateTextStyle`, `NewCertificateDesign` and `CertificateDesignChange`.
 
 ### Drawing a certificate design
 

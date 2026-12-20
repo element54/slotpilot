@@ -202,7 +202,7 @@ The UI's types of the HTTP API are generated from the specification, never writt
   - Prettier formats the result.
   - It is checked in and never edited.
 - `ui/src/lib/api/` exports the names the rest of the UI uses as aliases of the generated components and checks request bodies with `satisfies Schemas['…']`.
-  - A module per area of the API (`users.ts`, `roster.ts`, `results.ts`, `controllers.ts`, …) holds its aliases and a class of its requests, which extends the previous area's: from `ApiBase` in `request.ts`, which sends a request and reads its answer or refusal, to `Api` in `client.ts`. `index.ts` exports what the rest of the UI uses. The tests follow the modules, with the fake fetch they share in `testApi.ts`.
+  - `Api` in `client.ts` is the client: one class with a method per request and the private `#request` and `#send`, which send a request through the fetch it was made with (`#fetch`) and read its answer or refusal. A module per area of the API (`users.ts`, `roster.ts`, `results.ts`, `controllers.ts`, …) holds the area's aliases, constants and helpers. `index.ts` exports what the rest of the UI uses. The tests are a file per area, with the fake fetch they share in `testApi.ts`.
   - The aliases: `type Schemas = components['schemas']` (`schemas.ts`), then `export type Driver = Schemas['Driver']`; parts by indexed access, `Required<…>` for an input whose optional fields the UI always sends.
   - `profiles/` (the profile files) and `wiring.ts` (the controller's levels, features and pins) do the same.
   - So does `about.ts`, which imports `./api-types.ts` with its extension because the build scripts read it with Node's module resolution.

@@ -1,6 +1,5 @@
 // The statistics of drivers, cars and saved teams.
 
-import { ResultsApi } from './results';
 import type { Schemas } from './schemas';
 
 /** The key figures of every driver, car and saved team, from
@@ -33,7 +32,7 @@ export interface StatisticsRange {
 
 /** `range` and `more` as the query of an address, with its `?`; empty for
  * nothing. */
-function rangeQuery(range: StatisticsRange, more: Record<string, string> = {}): string {
+export function rangeQuery(range: StatisticsRange, more: Record<string, string> = {}): string {
   const query = new URLSearchParams(more);
   if (range.from !== undefined) query.set('from', range.from);
   if (range.to !== undefined) query.set('to', range.to);
@@ -41,33 +40,4 @@ function rangeQuery(range: StatisticsRange, more: Record<string, string> = {}): 
   if (range.series !== undefined) query.set('series', String(range.series));
   const text = query.toString();
   return text === '' ? '' : `?${text}`;
-}
-
-export class StatisticsApi extends ResultsApi {
-  /** The key figures of every driver, car and saved team in `range`;
-   * needs no login. */
-  statistics(range: StatisticsRange): Promise<StatisticsOverview> {
-    return this.request('GET', `/api/statistics${rangeQuery(range)}`);
-  }
-
-  /** A driver's statistics in `range`; needs no login. */
-  driverStatistics(id: number, range: StatisticsRange): Promise<DriverStatistics> {
-    return this.request('GET', `/api/statistics/drivers/${id}${rangeQuery(range)}`);
-  }
-
-  /** A car's statistics in `range`; needs no login. */
-  carStatistics(id: number, range: StatisticsRange): Promise<CarStatistics> {
-    return this.request('GET', `/api/statistics/cars/${id}${rangeQuery(range)}`);
-  }
-
-  /** A saved team's statistics in `range`; needs no login. */
-  teamStatistics(id: number, range: StatisticsRange): Promise<TeamStatistics> {
-    return this.request('GET', `/api/statistics/teams/${id}${rangeQuery(range)}`);
-  }
-
-  /** The duel record of two drivers in `range`; needs no login. */
-  duel(first: number, second: number, range: StatisticsRange): Promise<Duel> {
-    const ids = { first: String(first), second: String(second) };
-    return this.request('GET', `/api/statistics/duel${rangeQuery(range, ids)}`);
-  }
 }

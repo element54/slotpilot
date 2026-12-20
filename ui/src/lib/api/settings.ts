@@ -2,7 +2,6 @@
 // the browser opened after the start and the address for displays.
 
 import type { Schemas } from './schemas';
-import { SpeechApi } from './speech';
 
 /** How long a login may be set to last, in hours: 1 hour to 30 days. */
 export const MIN_SESSION_LIFETIME_H = 1;
@@ -44,70 +43,3 @@ export type DisplayAddressSettings = Schemas['DisplayAddressSettings'];
 /** The address for displays to keep; `null`: worked out by the service.
  * The UI always sends it. */
 export type DisplayAddressInput = Required<Schemas['DisplayAddressInput']>;
-
-export class SettingsApi extends SpeechApi {
-  /** The service settings (administrators only). */
-  settings(): Promise<Settings> {
-    return this.request('GET', '/api/settings');
-  }
-
-  /** Changes the service settings (administrators only). */
-  setSettings(settings: Settings): Promise<Settings> {
-    return this.request('PUT', '/api/settings', settings);
-  }
-
-  /** How saved results are worked out (administrators only). */
-  resultSettings(): Promise<ResultSettings> {
-    return this.request('GET', '/api/settings/results');
-  }
-
-  /** Changes how saved results are worked out (administrators only). */
-  setResultSettings(settings: ResultSettings): Promise<ResultSettings> {
-    return this.request(
-      'PUT',
-      '/api/settings/results',
-      settings satisfies Schemas['ResultSettings'],
-    );
-  }
-
-  /** Where the logo for printouts and that of the chosen track profile
-   * are served (anyone). */
-  printSettings(): Promise<PrintSettings> {
-    return this.request('GET', '/api/settings/print');
-  }
-
-  /** Replaces the logo for printouts with the image `file`, sent as it is
-   * (administrators only). */
-  putPrintLogo(file: Blob): Promise<PrintSettings> {
-    return this.send('PUT', '/api/print-logo', {
-      headers: { 'Content-Type': file.type || 'application/octet-stream' },
-      body: file,
-    });
-  }
-
-  /** Deletes the logo for printouts; none is no error (administrators
-   * only). */
-  deletePrintLogo(): Promise<PrintSettings> {
-    return this.request('DELETE', '/api/print-logo');
-  }
-
-  /** What opens in a browser after the service starts (administrators
-   * only). */
-  browserSettings(): Promise<BrowserSettings> {
-    return this.request('GET', '/api/settings/browser');
-  }
-
-  setBrowserSettings(settings: BrowserSettings): Promise<BrowserSettings> {
-    return this.request('PUT', '/api/settings/browser', settings);
-  }
-
-  /** The address for displays, fixed or worked out (administrators
-   * only). */
-  displayAddressSettings(): Promise<DisplayAddressSettings> {
-    return this.request('GET', '/api/settings/display-address');
-  }
-
-  setDisplayAddressSettings(input: DisplayAddressInput): Promise<DisplayAddressSettings> {
-    return this.request('PUT', '/api/settings/display-address', input);
-  }
-}
