@@ -4833,7 +4833,7 @@ export interface components {
       repository: string;
       /**
        * @description The version of the service (SemVer).
-       * @example 0.1.0
+       * @example 0.2.0
        */
       version: string;
     };

@@ -3441,14 +3441,14 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
 name = "slotpilot-cc"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "slotpilot-core",
 ]
 
 [[package]]
 name = "slotpilot-cc-adalight"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serialport",
  "slotpilot-cc",
@@ -3459,7 +3459,7 @@ dependencies = [
 
 [[package]]
 name = "slotpilot-cc-carrera-cu"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "btleplug",
  "dbus",
@@ -3475,7 +3475,7 @@ dependencies = [
 
 [[package]]
 name = "slotpilot-cc-legacy"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nusb",
  "serialport",
@@ -3487,7 +3487,7 @@ dependencies = [
 
 [[package]]
 name = "slotpilot-cc-osrp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "btleplug",
@@ -3508,7 +3508,7 @@ dependencies = [
 
 [[package]]
 name = "slotpilot-cc-rpigpio"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "gpiocdev",
  "gpiocdev-uapi",
@@ -3521,7 +3521,7 @@ dependencies = [
 
 [[package]]
 name = "slotpilot-cc-sim"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "slotpilot-cc",
  "slotpilot-core",
@@ -3529,7 +3529,7 @@ dependencies = [
 
 [[package]]
 name = "slotpilot-cc-wiring"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serialport",
  "slotpilot-cc",
@@ -3540,7 +3540,7 @@ dependencies = [
 
 [[package]]
 name = "slotpilot-control"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dirs",
  "if-addrs",
@@ -3551,11 +3551,11 @@ dependencies = [
 
 [[package]]
 name = "slotpilot-core"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "slotpilot-server"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "argon2",
  "axum",
@@ -3603,7 +3603,7 @@ dependencies = [
 
 [[package]]
 name = "slotpilot-store"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "image",
@@ -3623,7 +3623,7 @@ dependencies = [
 
 [[package]]
 name = "slotpilot-tray"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dirs",
  "getrandom 0.4.3",

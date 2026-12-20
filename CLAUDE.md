@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project state
 
-SlotPilot is an open-source race management system for slot-car tracks: one local Rust service (with a Svelte UI it serves itself) for Windows, macOS, Linux and Raspberry Pi, aiming to cover the analog feature set of an existing commercial race software. Version 0.1.0 is released (tag `v0.1.0`, 2026-12-17). What it does is described in the handbook: its introduction, `docs/user/src/introduction.md`, is the short overview with pictures and links, and the details are on the topic pages it links to; the README's highlights pick from both.
+SlotPilot is an open-source race management system for slot-car tracks: one local Rust service (with a Svelte UI it serves itself) for Windows, macOS, Linux and Raspberry Pi, aiming to cover the analog feature set of an existing commercial race software. Version 0.2.0 is released (tag `v0.2.0`, 2026-12-20), after 0.1.0 (tag `v0.1.0`, 2026-12-17). What it does is described in the handbook: its introduction, `docs/user/src/introduction.md`, is the short overview with pictures and links, and the details are on the topic pages it links to; the README's highlights pick from both.
 
 Tried on a real track so far:
 

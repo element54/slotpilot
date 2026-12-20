@@ -18,7 +18,7 @@ The pieces live in the root `Cargo.toml` (the version), `cliff.toml` and `CHANGE
 - [Between releases](#between-releases)
 - [Raising the pinned tools](#raising-the-pinned-tools)
 
-The first release, 0.1.0, came out on 2026-12-17 (tag `v0.1.0`). The workspace version stays 0.1.0 until the next release is chosen; builds in between are development versions ([Pre-releases and development versions](#pre-releases-and-development-versions)). The section of 0.1.0 in the changelog is a short summary instead of the list of commits ([The first release](#the-first-release)).
+The first release, 0.1.0, came out on 2026-12-17 (tag `v0.1.0`), the second, 0.2.0, on 2026-12-20 (tag `v0.2.0`). The workspace version stays 0.2.0 until the next release is chosen; builds in between are development versions ([Pre-releases and development versions](#pre-releases-and-development-versions)). The section of 0.1.0 in the changelog is a short summary instead of the list of commits ([The first release](#the-first-release)); that of 0.2.0 has a summary above its list ([Summaries of later versions](#summaries-of-later-versions)).
 
 ## Version numbers
 
@@ -130,7 +130,7 @@ The first release, 0.1.0, is the exception: its section is a summary of what Slo
 The handbook links in the issue forms (`.github/ISSUE_TEMPLATE/`) and the README's links to handbook pages point to `latest/`, the handbook of the newest release:
 
 - Links to the site's root, as in the README, lead to `latest/` by themselves.
-- The README's links to the pages Theme format, Layout format, Plugin format and Writing plugins point to `dev/`, as 0.1.0 has no such pages. Switch them to `latest/` with the next release.
+- A link to a page that is new since the last release points to `dev/` until the release that brings the page, and is switched to `latest/` with it (0.2.0 did so for Theme format, Layout format, Plugin format and Writing plugins).
 - The README's other links into the docs are absolute GitHub URLs too, because the README ships in the packages, where relative links lead nowhere.
 
 ### Summaries of later versions
