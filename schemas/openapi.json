@@ -19182,6 +19182,19 @@
               }
             ]
           },
+          "start_button_hold_s": {
+            "description": "How long a start button must be held before it fires, in seconds. Missing: 1.",
+            "maximum": 5,
+            "minimum": 0.5,
+            "type": "number"
+          },
+          "start_buttons": {
+            "description": "Start buttons at the track, e.g. one at race control's desk and one at the start line; any device with inputs. Held for start_button_hold_s, one does what race control's Start does in setup and between heats or qualifying runs, and resumes a pause; a short tap does nothing. Its input is a plain input, also on an OSRP device.",
+            "items": {
+              "$ref": "#/components/schemas/TrackProfileInput"
+            },
+            "type": "array"
+          },
           "version": {
             "const": 2
           }

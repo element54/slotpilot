@@ -2024,6 +2024,8 @@ pub(crate) mod tests {
                 )
             }],
             chaos_buttons: vec![ChaosInput::button(due(), 6, slotpilot_store::Level::Low)],
+            start_buttons: Vec::new(),
+            start_button_hold: slotpilot_store::DEFAULT_START_BUTTON_HOLD,
             sensor_bounce: Default::default(),
         }
     }

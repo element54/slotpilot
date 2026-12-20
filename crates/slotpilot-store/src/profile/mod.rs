@@ -56,7 +56,10 @@ pub use start_light::{
     Corner, LED_BRIGHTNESS, LampOutput, LedLight, LedShape, MAX_AMBERS, MAX_LEDS, MAX_RED_LIGHTS,
     MAX_START_LIGHTS, StartLight,
 };
-pub use track::{Grid, MAX_SENSOR_BOUNCE, TRACK_FORMAT, TRACK_FORMAT_VERSION, TrackProfile};
+pub use track::{
+    DEFAULT_START_BUTTON_HOLD, Grid, MAX_SENSOR_BOUNCE, MAX_START_BUTTON_HOLD,
+    MIN_START_BUTTON_HOLD, TRACK_FORMAT, TRACK_FORMAT_VERSION, TrackProfile,
+};
 pub use wiring::{ChaosInput, ChaosKind, InputPin, Level, OutputPin, relay_power};
 
 use std::fmt;

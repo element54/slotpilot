@@ -64,8 +64,8 @@ use slotpilot_store::plugin_file::{
 use slotpilot_store::{
     EXTENSION_API, ExtensionKind, ExtensionManifest, ExtensionReason, LED_BAUDS, LED_BRIGHTNESS,
     MAX_AMBERS, MAX_DEVICES, MAX_INPUT, MAX_LANES, MAX_LEDS, MAX_OUTPUT, MAX_RED_LIGHTS,
-    MAX_START_LIGHTS, MAX_TIMING_POINTS, OSRP_TCP_PORT, ProfileDir, RaceProfile, SIMULATOR_LANES,
-    TrackProfile, WLED_BAUDS, theme,
+    MAX_START_BUTTON_HOLD, MAX_START_LIGHTS, MAX_TIMING_POINTS, MIN_START_BUTTON_HOLD,
+    OSRP_TCP_PORT, ProfileDir, RaceProfile, SIMULATOR_LANES, TrackProfile, WLED_BAUDS, theme,
 };
 
 const TRACK_SCHEMA: &str = include_str!("../../../schemas/slotpilot.track.v2.schema.json");
@@ -337,6 +337,16 @@ fn schema_and_parser_agree_on_track_profiles() {
             json!([{"device": "main", "input": 5, "active": "low"}]),
         ),
         set(&wired, "chaos_buttons", json!([])),
+        set(
+            &wired,
+            "start_buttons",
+            json!([{"device": "main", "input": 9, "active": "low"},
+                   {"device": "main", "input": 10, "active": "high"}]),
+        ),
+        set(&wired, "start_buttons", json!([])),
+        set(&wired, "start_button_hold_s", json!(0.5)),
+        set(&wired, "start_button_hold_s", json!(2.5)),
+        set(&wired, "start_button_hold_s", json!(5)),
         set(&wired, "lanes/0/chaos_button/kind", json!("switch")),
         set(&wired, "chaos_buttons/0/kind", json!("button")),
         set(
@@ -619,6 +629,30 @@ fn schema_and_parser_agree_on_track_profiles() {
             json!([{"device": "main", "input": 5}]),
         ),
         set(&wired, "lanes/0/chaos_button/kind", json!("lever")),
+        set(
+            &wired,
+            "start_buttons",
+            json!({"device": "main", "input": 9, "active": "low"}),
+        ),
+        set(
+            &wired,
+            "start_buttons",
+            json!([{"device": "main", "input": 0, "active": "low"}]),
+        ),
+        set(
+            &wired,
+            "start_buttons",
+            json!([{"device": "main", "input": 9}]),
+        ),
+        set(
+            &wired,
+            "start_buttons",
+            json!([{"device": "main", "input": 9, "active": "low", "kind": "button"}]),
+        ),
+        set(&wired, "start_button_hold_s", json!(0.4)),
+        set(&wired, "start_button_hold_s", json!(5.5)),
+        set(&wired, "start_button_hold_s", json!("1")),
+        set(&wired, "start_button_hold_s", Value::Null),
     ] {
         kind.agree(&invalid, false);
     }
@@ -637,6 +671,8 @@ fn wired_sample() -> Value {
             json!({"device": "main", "input": lane + 3, "active": "low"});
     }
     value["chaos_buttons"] = json!([{"device": "main", "input": 7, "active": "low"}]);
+    value["start_buttons"] = json!([{"device": "main", "input": 8, "active": "low"}]);
+    value["start_button_hold_s"] = json!(1.5);
     value
 }
 
@@ -2939,6 +2975,20 @@ fn lane_maxima(schema: &Value, maxima: &mut Vec<u64>) {
         Value::Array(items) => items.iter().for_each(|value| lane_maxima(value, maxima)),
         _ => {}
     }
+}
+
+#[test]
+fn the_track_schema_states_the_parsers_start_button_hold() {
+    let schema: Value = serde_json::from_str(TRACK_SCHEMA).unwrap();
+    let hold = &schema["properties"]["start_button_hold_s"];
+    assert_eq!(
+        hold["minimum"].as_f64(),
+        Some(MIN_START_BUTTON_HOLD.as_secs_f64())
+    );
+    assert_eq!(
+        hold["maximum"].as_f64(),
+        Some(MAX_START_BUTTON_HOLD.as_secs_f64())
+    );
 }
 
 #[test]

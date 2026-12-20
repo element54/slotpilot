@@ -1,17 +1,19 @@
-//! The track profile: its lanes, devices and chaos buttons, read from and
-//! written to its file, and when a lane's sensor counts as bouncing.
+//! The track profile: its lanes, devices, chaos buttons and start buttons,
+//! read from and written to its file, and when a lane's sensor counts as
+//! bouncing.
 
 use super::devices::{DeviceFile, DeviceId, DeviceProfile, check_devices};
 use super::lanes::{
     LaneFile, LaneProfile, LaneRefuel, RefuelPointFile, SpeedTrap, SpeedTrapFile, TimingPoint,
     TimingPointFile, check_timing,
 };
-use super::wiring::{ChaosInput, OutputPin, check_wiring, relay_power, same_relay};
+use super::wiring::{ChaosInput, InputPin, OutputPin, check_wiring, relay_power, same_relay};
 use super::{ProfileError, color, invalid, positive_seconds, present, read, required_name, write};
 use crate::photos::Photo;
 use crate::roster_file::RosterPhoto;
 use serde::{Deserialize, Serialize};
 use slotpilot_core::{BounceRule, FirstPass, LaneSettings, MAX_LANES, TrackSettings};
+use std::time::Duration;
 
 pub const TRACK_FORMAT: &str = "slotpilot.track";
 /// The format version of track profiles: 2 since tracks have a list of
@@ -31,10 +33,25 @@ pub struct TrackProfile {
     pub devices: Vec<DeviceProfile>,
     /// Chaos buttons that belong to no lane, e.g. a marshal's.
     pub chaos_buttons: Vec<ChaosInput>,
+    /// Start buttons at the track, e.g. one at race control's desk and one
+    /// at the start line: held for [`Self::start_button_hold`], one starts
+    /// what race control's Start would, or resumes a pause.
+    pub start_buttons: Vec<InputPin>,
+    /// How long a start button must be held before it fires, from
+    /// [`MIN_START_BUTTON_HOLD`] to [`MAX_START_BUTTON_HOLD`].
+    pub start_button_hold: Duration,
     /// When a lane's start/finish sensor counts as bouncing, for race
     /// control's notice.
     pub sensor_bounce: BounceRule,
 }
+
+/// How long a start button is held before it fires, unless the track
+/// profile says otherwise.
+pub const DEFAULT_START_BUTTON_HOLD: Duration = Duration::from_secs(1);
+/// The shortest hold a track profile may set for its start buttons.
+pub const MIN_START_BUTTON_HOLD: Duration = Duration::from_millis(500);
+/// The longest hold a track profile may set for its start buttons.
+pub const MAX_START_BUTTON_HOLD: Duration = Duration::from_secs(5);
 
 /// The most rejections and laps a track profile's `sensor_bounce` takes.
 pub const MAX_SENSOR_BOUNCE: u32 = 100;
@@ -115,7 +132,19 @@ impl TrackProfile {
             })
             .collect::<Result<Vec<LaneProfile>, ProfileError>>()?;
         let devices = check_devices(file.devices)?;
-        check_wiring(&lanes, &file.chaos_buttons, &devices)?;
+        check_wiring(&lanes, &file.chaos_buttons, &file.start_buttons, &devices)?;
+        let start_button_hold = match file.start_button_hold_s {
+            None => DEFAULT_START_BUTTON_HOLD,
+            Some(seconds) => positive_seconds(seconds)
+                .filter(|hold| (MIN_START_BUTTON_HOLD..=MAX_START_BUTTON_HOLD).contains(hold))
+                .ok_or_else(|| {
+                    invalid(format!(
+                        "start_button_hold_s must be from {} to {}",
+                        MIN_START_BUTTON_HOLD.as_secs_f64(),
+                        MAX_START_BUTTON_HOLD.as_secs_f64()
+                    ))
+                })?,
+        };
         Ok(TrackProfile {
             id: id.to_owned(),
             name,
@@ -123,6 +152,8 @@ impl TrackProfile {
             lanes,
             devices,
             chaos_buttons: file.chaos_buttons,
+            start_buttons: file.start_buttons,
+            start_button_hold,
             sensor_bounce: file
                 .sensor_bounce
                 .map(SensorBounceFile::rule)
@@ -190,6 +221,9 @@ impl TrackProfile {
                 })
                 .collect(),
             chaos_buttons: self.chaos_buttons.clone(),
+            start_buttons: self.start_buttons.clone(),
+            start_button_hold_s: (self.start_button_hold != DEFAULT_START_BUTTON_HOLD)
+                .then_some(self.start_button_hold.as_secs_f64()),
             sensor_bounce: (self.sensor_bounce != BounceRule::default()).then_some(
                 SensorBounceFile {
                     rejections: self.sensor_bounce.rejections,
@@ -275,6 +309,7 @@ impl TrackProfile {
             used.extend(inputs.chain(lane.power.map(|pin| pin.device)));
         }
         used.extend(self.chaos_buttons.iter().map(|button| button.device));
+        used.extend(self.start_buttons.iter().map(|button| button.device));
         self.devices
             .iter()
             .filter(|device| !device.start_lights.is_empty() || used.contains(&device.id))
@@ -312,6 +347,15 @@ struct TrackFile {
     lanes: Vec<LaneFile>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     chaos_buttons: Vec<ChaosInput>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    start_buttons: Vec<InputPin>,
+    /// Left out with the default hold; never `null`.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    start_button_hold_s: Option<f64>,
     /// Left out with the default rule.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     sensor_bounce: Option<SensorBounceFile>,
@@ -371,7 +415,6 @@ mod tests {
     use crate::profile::test_support::{
         invalid, main, race_json, track, track_json, track_with_lanes,
     };
-    use std::time::Duration;
 
     fn logo() -> Photo {
         Photo {
@@ -518,6 +561,37 @@ mod tests {
             )))
         );
         assert!(invalid(track(track_with_lanes(0, osrp))));
+    }
+
+    #[test]
+    fn a_start_button_fires_after_a_second_unless_the_profile_says_otherwise() {
+        let profile = track(track_json()).unwrap();
+        assert_eq!(profile.start_button_hold, Duration::from_secs(1));
+        assert_eq!(profile.start_button_hold, DEFAULT_START_BUTTON_HOLD);
+        assert!(!profile.to_json().contains("start_button"));
+        for (seconds, millis) in [(0.5, 500), (2.25, 2_250), (5.0, 5_000)] {
+            let mut value = track_json();
+            value["start_button_hold_s"] = json!(seconds);
+            let profile = track(value).unwrap();
+            assert_eq!(profile.start_button_hold, Duration::from_millis(millis));
+            let written = profile.to_json();
+            assert!(written.contains("start_button_hold_s"));
+            assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
+        }
+        for wrong in [
+            json!(0.4),
+            json!(5.1),
+            json!(0),
+            json!(-1),
+            json!("1"),
+            json!(null),
+        ] {
+            let mut value = track_json();
+            value["start_button_hold_s"] = wrong.clone();
+            assert!(track(value).is_err(), "{wrong}");
+        }
+        assert_eq!(MIN_START_BUTTON_HOLD, Duration::from_millis(500));
+        assert_eq!(MAX_START_BUTTON_HOLD, Duration::from_secs(5));
     }
 
     #[test]

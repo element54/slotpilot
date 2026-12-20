@@ -63,6 +63,18 @@ fn limits() -> Vec<(&'static str, Value)> {
             "device_name_bytes",
             json!(slotpilot_cc_osrp::device::MAX_NAME_BYTES),
         ),
+        (
+            "start_button_hold_s_min",
+            json!(profile::MIN_START_BUTTON_HOLD.as_secs_f64()),
+        ),
+        (
+            "start_button_hold_s_max",
+            json!(profile::MAX_START_BUTTON_HOLD.as_secs_f64()),
+        ),
+        (
+            "start_button_hold_s_default",
+            json!(profile::DEFAULT_START_BUTTON_HOLD.as_secs_f64()),
+        ),
         // Race profiles.
         ("style_factor", json!(profile::MAX_STYLE_FACTOR)),
         // Drivers, guests and speech.

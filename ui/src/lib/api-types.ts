@@ -12710,6 +12710,10 @@ export interface components {
         /** @description How many passes rejected as too soon within the laps are still fine; one more makes the notice. Default: 2. */
         rejections?: number;
       };
+      /** @description How long a start button must be held before it fires, in seconds. Missing: 1. */
+      start_button_hold_s?: number;
+      /** @description Start buttons at the track, e.g. one at race control's desk and one at the start line; any device with inputs. Held for start_button_hold_s, one does what race control's Start does in setup and between heats or qualifying runs, and resumes a pause; a short tap does nothing. Its input is a plain input, also on an OSRP device. */
+      start_buttons?: components['schemas']['TrackProfileInput'][];
       /** @constant */
       version: 2;
     } & (unknown & unknown);

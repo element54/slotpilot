@@ -155,10 +155,11 @@ pub use photos::{
 pub use presets::{MAX_PRESET_NAME_CHARS, MAX_PRESET_SETTINGS_BYTES, Preset, PresetInput};
 pub use profile::{
     ChangePlan, ChangeProcedure, ChangeRule, ChaosInput, ChaosKind, ControllerChoice,
-    ControllerKind, Corner, DeviceId, DeviceProfile, DriverChangeSettings, FalseStart, Grid,
-    GroupSeedingFile, InputPin, LED_BAUDS, LED_BRIGHTNESS, LampOutput, LaneProfile, LaneRefuel,
-    LaneRotationFile, LedLight, LedShape, Level, LightType, MAX_AMBERS, MAX_DEVICES, MAX_INPUT,
-    MAX_LANES, MAX_LEDS, MAX_OUTPUT, MAX_RED_LIGHTS, MAX_START_LIGHTS, MAX_TIMING_POINTS,
+    ControllerKind, Corner, DEFAULT_START_BUTTON_HOLD, DeviceId, DeviceProfile,
+    DriverChangeSettings, FalseStart, Grid, GroupSeedingFile, InputPin, LED_BAUDS, LED_BRIGHTNESS,
+    LampOutput, LaneProfile, LaneRefuel, LaneRotationFile, LedLight, LedShape, Level, LightType,
+    MAX_AMBERS, MAX_DEVICES, MAX_INPUT, MAX_LANES, MAX_LEDS, MAX_OUTPUT, MAX_RED_LIGHTS,
+    MAX_START_BUTTON_HOLD, MAX_START_LIGHTS, MAX_TIMING_POINTS, MIN_START_BUTTON_HOLD,
     MeetingFormatFile, MiniLength, MiniRace, NamedPenalty, OSRP_TCP_PORT, OnFailure, OsrpTarget,
     OutputPin, PenaltySettings, PitExcess, PitLimit, PitMinimum, PitStopSettings, PracticeSettings,
     ProfileError, QualifyingSettings, QualifyingStyle, RPI_GPIO_PINS, RaceProfile, RuleBreach,

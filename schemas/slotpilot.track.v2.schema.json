@@ -73,6 +73,17 @@
       "type": "array",
       "items": { "$ref": "#/$defs/chaosInput" }
     },
+    "start_buttons": {
+      "description": "Start buttons at the track, e.g. one at race control's desk and one at the start line; any device with inputs. Held for start_button_hold_s, one does what race control's Start does in setup and between heats or qualifying runs, and resumes a pause; a short tap does nothing. Its input is a plain input, also on an OSRP device.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/input" }
+    },
+    "start_button_hold_s": {
+      "description": "How long a start button must be held before it fires, in seconds. Missing: 1.",
+      "type": "number",
+      "minimum": 0.5,
+      "maximum": 5
+    },
     "sensor_bounce": {
       "description": "Optional: when a lane's start/finish sensor counts as bouncing, for race control's notice: more than rejections passes rejected as too soon (sooner than the lane's min_lap_s after the last counted one) within laps laps of the lane. The notice comes once; as many laps without such a pass end it. Missing or null: more than 2 within 5 laps.",
       "oneOf": [

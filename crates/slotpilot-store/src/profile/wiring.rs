@@ -129,6 +129,7 @@ pub struct OutputPin {
 pub(super) fn check_wiring(
     lanes: &[LaneProfile],
     chaos_buttons: &[ChaosInput],
+    start_buttons: &[InputPin],
     devices: &[DeviceProfile],
 ) -> Result<(), ProfileError> {
     let main = devices
@@ -261,6 +262,9 @@ pub(super) fn check_wiring(
     }
     for button in chaos_buttons {
         use_input(button.pin(), "chaos_buttons")?;
+    }
+    for button in start_buttons {
+        use_input(*button, "start_buttons")?;
     }
     for device in devices {
         for light in &device.start_lights {
@@ -418,6 +422,81 @@ mod tests {
         let mut out_of_range = wired_track_json();
         out_of_range["chaos_buttons"] = json!([{"device": "main", "input": 65, "active": "low"}]);
         assert!(invalid(track(out_of_range)));
+    }
+
+    #[test]
+    fn reads_start_buttons_on_any_device_with_inputs() {
+        let mut value = two_devices_json();
+        assert_eq!(track(value.clone()).unwrap().start_buttons, []);
+        value["start_buttons"] = json!([
+            {"device": "main", "input": 9, "active": "low"},
+            {"device": "relays", "input": 2, "active": "high"},
+        ]);
+        let profile = track(value).unwrap();
+        let relays = DeviceId::new("relays").unwrap();
+        assert_eq!(
+            profile.start_buttons,
+            [
+                InputPin {
+                    device: main(),
+                    input: 9,
+                    active: Level::Low
+                },
+                InputPin {
+                    device: relays,
+                    input: 2,
+                    active: Level::High
+                },
+            ]
+        );
+        assert!(profile.devices_in_use().contains(&relays));
+        let written = profile.to_json();
+        assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
+    }
+
+    #[test]
+    fn a_start_button_takes_an_input_of_its_own() {
+        for (input, used) in [
+            (1, "a sensor"),
+            (3, "a chaos button"),
+            (9, "a start button"),
+        ] {
+            let mut value = wired_track_json();
+            value["start_buttons"] = json!([
+                {"device": "main", "input": 9, "active": "low"},
+                {"device": "main", "input": input, "active": "low"},
+            ]);
+            assert_eq!(
+                track(value),
+                Err(ProfileError::Invalid(format!(
+                    "input {input} of device \"main\" is used twice"
+                ))),
+                "{used}"
+            );
+        }
+        let mut out_of_range = wired_track_json();
+        out_of_range["start_buttons"] = json!([{"device": "main", "input": 65, "active": "low"}]);
+        assert!(invalid(track(out_of_range)));
+        let mut nowhere = wired_track_json();
+        nowhere["start_buttons"] = json!([{"device": "nowhere", "input": 9, "active": "low"}]);
+        assert!(invalid(track(nowhere)));
+        // An LED start light has no inputs.
+        let mut on_a_light = wired_track_json();
+        add_device(
+            &mut on_a_light,
+            json!({"id": "light", "name": "Light", "on_failure": "warn",
+                   "connection": {"kind": "adalight", "port": "/dev/ttyUSB1"},
+                   "start_lights": [{"kind": "leds", "shape": {"kind": "strip", "leds": 5},
+                                     "green": [1]}]}),
+        );
+        assert!(track(on_a_light.clone()).is_ok());
+        on_a_light["start_buttons"] = json!([{"device": "light", "input": 1, "active": "low"}]);
+        assert_eq!(
+            track(on_a_light),
+            Err(ProfileError::Invalid(
+                "start_buttons: device \"light\" has no inputs".to_owned()
+            ))
+        );
     }
 
     #[test]
