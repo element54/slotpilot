@@ -63,6 +63,7 @@ The **Devices** tab lists the devices the track is wired to, from 1 to 16.
 
 - One of them is the **Main device**, whose clock times the race.
 - For every other device you choose what happens **On failure** during a run: **Pause the run** or **Only warn**.
+- A Carrera Digital Control Unit can only be the main device; it times the lanes itself, and other devices carry only buttons and start lights. See [Carrera Digital Control Unit](../operations/hardware/carrera-control-unit.md).
 
 What you can do on the tab:
 
@@ -166,6 +167,8 @@ The **Buttons** tab lists every button and switch at the track in one table: cha
 4. For chaos, choose its **Kind** and its **Lane** (see below). A start button is always a button of no lane, so the editor offers neither.
 
 **Remove** takes one out. Removing a lane on the **Lanes** tab removes its chaos buttons too.
+
+With a Carrera Digital Control Unit as the main device, the table begins with its **Control Unit start key**, whose action you choose and which cannot be removed: see [Carrera Digital Control Unit](../operations/hardware/carrera-control-unit.md#the-start-key).
 
 The **Occupancy** on the Devices tab names each input by its row, e.g. "Button 3: chaos, lane 2" or "Button 4: start".
 

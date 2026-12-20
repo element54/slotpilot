@@ -92,8 +92,20 @@ A device's `connection` says how the service connects to it, by its `kind`:
 | `osrp_ble` | `uid` | The device over Bluetooth LE, found among those nearby (`ControllerChoice::OsrpBle`). It is paired in the operating system beforehand. |
 | `legacy_usb_box` | `box_number` (optional) | Only several boxes need a `box_number`: without one the service takes the only box plugged in, and with several it fails with `several_boxes`. A Legacy USB-Box has no input or output above 16. |
 | `rpi_gpio` | none | The pins of the Raspberry Pi the service runs on: GPIO (BCM) 2 to 27, `RPI_GPIO_PINS`. A pin is either an input or an output, checked by the parser. |
-| `carrera_cu_serial` | `port` | A Carrera Digital 124/132 Control Unit on its serial cable. It has no pins: its lanes are its cars 1 to 6 (`CARRERA_CU_LANES`), which need no sensors (`ControllerChoice::wires_lanes` is false), and it can only be the main device. See [Carrera Digital Control Unit](controllers.md#carrera-digital-control-unit). |
-| `carrera_cu_ble` | `address` (optional) | The same over Bluetooth LE (Carrera AppConnect): at its Bluetooth `address` (on macOS the system's id), else the first one found. The UI does not offer either kind yet, but keeps one a profile has. |
+| `carrera_cu_serial` | `port` | A Carrera Digital 124/132 Control Unit on its serial cable. It has no pins and can only be the main device; see [A Control Unit as the main device](#a-control-unit-as-the-main-device) and [Carrera Digital Control Unit](controllers.md#carrera-digital-control-unit). |
+| `carrera_cu_ble` | `address` (optional) | The same over Bluetooth LE (Carrera AppConnect): at its Bluetooth `address` (on macOS the system's id), else the first one found. |
+
+#### A Control Unit as the main device
+
+A Control Unit times its lanes itself (`check_control_unit` in `wiring.rs`, the schema's last `allOf` entry agreeing):
+
+- its lanes are its cars 1 to `CARRERA_CU_LANES` (6), which need no sensors (`ControllerChoice::wires_lanes` is false);
+- no lane has a sensor or a relay on any device, a refuel point apart from start/finish (`sensor`, `zone`) or a speed trap with sensors, since its times cannot be mixed with another device's and it switches no single lane;
+- a lane has at most `CARRERA_CU_TIMING_POINTS` (2) timing points, without inputs: its check lanes (sensor groups 2 and 3) end sectors 1 and 2;
+- other devices of the track carry buttons and start lights only;
+- its start key is an entry of `buttons` (see [Buttons](#buttons)).
+
+`TrackProfile::on_control_unit` tells it. The limits file gives `carrera_cu_lanes` and `carrera_cu_timing_points` to the UI.
 
 Every uid, also from the network, links and the connector test, goes through `normalize_uid` in core's `device_id.rs`: 2–16 hex digits in pairs, kept in upper case.
 
@@ -174,6 +186,8 @@ Besides the lanes, `buttons` lists every button and switch at the track, any num
 - `kind`: `button` (left out, the default) or `switch` (`ButtonKind`); only chaos may be a switch.
 - `lane`: the lane of a chaos button, counting from 1 (`TrackButton::lane` counts from 0); left out for one of no lane, e.g. a marshal's. A chaos button of a lane names it in its pause and counts as that lane's own for the chaos penalty; a lane may have several. A start button has none.
 
+A key of a device itself, the start key of a Carrera Control Unit, is an entry with `key` instead of `input` and `active`: `{"device": "cu", "key": "start", "action": "chaos"}`. It is a button of no lane, at most one per key and device, and only on a Control Unit (`ControllerKey`, `KeyButton`, kept apart in `TrackProfile::keys` and written first in `buttons`). Its `action` is `chaos` or `start` (`TrackProfile::key_action`, `chaos` without an entry, `KeyButton::DEFAULT_ACTION`); what each does is in [racing.md](racing.md#carrera-digital-control-unit). Older versions refuse such an entry, as they refuse every field they do not know.
+
 The parser refuses a start switch, a start button with a lane and a lane the track does not have. The wiring check gives each button an input of its own like every other input. `TrackProfile::chaos_buttons`, `start_buttons` and `chaos_button(lane)` pick from the list; the connectors get its chaos and start buttons apart ([Controller connection](controllers.md#controller-connection)).
 
 `start_button_hold_s` is how long a start button is held before it fires, one value for all (0.5 to 5 s, `MIN_START_BUTTON_HOLD`/`MAX_START_BUTTON_HOLD` in `track.rs`, which the limits file gives the UI; left out at the default, 1 s).
@@ -250,7 +264,7 @@ It has up to five tabs (`trackTabs`):
 | general | always | name, grid, bouncing sensors, logo |
 | devices | always | the devices |
 | lanes | always | the lanes |
-| buttons ("Buttons", "Taster") | only when a device has pins to wire (`hasWiredDevice`: any but the simulator and an LED start light) | the buttons at the track, chaos and start, and the hold time of start buttons |
+| buttons ("Buttons", "Taster") | only when a device has pins to wire (`hasWiredDevice`: any but the simulator, an LED start light and a Control Unit) or the main device is a Control Unit (`onControlUnit`) | the buttons at the track, chaos and start, a Control Unit's start key, and the hold time of start buttons |
 | start lights | only with such a device or an LED start light | the start lights |
 
 A tab the track no longer has, e.g. after the last such device is removed, falls back to general.
@@ -277,9 +291,12 @@ The lanes tab has one row per lane: tables for the settings, the wiring and, onc
 
 The lanes tab has no buttons: they are all in the buttons tab.
 
+With a Control Unit as the main device (`onControlUnit`) the lanes tab hides the wiring and says why, adds lanes up to `CARRERA_CU_LANES` (`maxLanes`) and timing points up to `CARRERA_CU_TIMING_POINTS` (`maxTimingPoints`), and offers only the refuel points and speed traps without inputs (`refuelKinds`, `speedTrapKinds`); `trackFileFrom` writes such a track's lanes without pins (what the form keeps of them is for switching back, and `trackPins` leaves it out of the checks and the occupancy) and its timing points as `{}`. The devices tab offers the Control Unit's kinds only to the main device and only once (`kindsFor`, `addableKinds`), the cable with the warning that only TTL levels may be connected, Bluetooth LE with its address and the search (`CarreraCuBleFields.svelte`); a Control Unit not the main device is a problem (`profiles.devices.problem.carrera_cu_main`). The form keeps a Bluetooth address (`ConnectionForm::address`) and a Control Unit's port.
+
 The buttons tab is one table of the form's `buttons` (`ButtonForm`: a pin, `action`, `switch` and `lane`, counting from 1 or `null`), each row "Button n" with its pin, level, action, kind and lane (`addButton`, `removeButton`), then the hold time (`startHoldS`, checked against the limits file's `start_button_hold_s_min`/`_max` and left out of the file at `_default`).
 
 - A start button's kind and lane are not offered; what the form keeps of them is for switching back to chaos, and `buttonFile` writes a start button as a button of no lane.
+- With a Control Unit as the main device, the table begins with its start key (`TrackForm::startKey`, chaos or start, not removable), written first in `buttons` (`buttonsFile`); `fileButtons` gives only the entries wired to inputs (`WiredButtonFile`).
 - `trackFormFrom` reads the buttons through `fileButtons`, which turns the older fields of a file from before the one list into buttons as the parser does; the track test page (`ui/src/lib/wiring.ts`) reads them the same way.
 - `removeLane` takes the removed lane's chaos buttons with it and moves those of the lanes after it down by one.
 - The occupancy names each button by its row (`button` purpose with `action` and `lane`: "Button 3: chaos, lane 2", "Button 4: start"). Start buttons do not make a device pause the run when it fails (`proposedOnFailure`); chaos buttons do.
@@ -314,6 +331,8 @@ It has nine tabs (`RACE_TABS`); the rules each sets are described in their secti
 | `lights` | **Start lights** | start mode per occasion, false starts, track power during the countdown, grace time after a pause | [Start modes in race profiles](#start-modes-in-race-profiles), [Start lights](racing.md#start-lights) |
 | `penalties` | **Penalties** | the penalty catalogue and automatic penalties | [Penalties](racing.md#penalties) |
 | `changes` | **Driver changes** | the change plan, procedure and rules of team lanes | [Change plan](drivers-cars-teams.md#change-plan), [Change rules](drivers-cars-teams.md#change-rules) |
+
+While the chosen track's main device is a Carrera Control Unit (`onControlUnit(devices)` in `ui/src/lib/controller.ts`, from the status the editor gets), the editor hides what has no effect there and says why: the start lights tab's settings (`profiles.carrera_cu.lights_note`: its own lights count down at every start and resume, a false start counts down again), the pursuit start and lane off at the finish (`profiles.carrera_cu.power_note`, which also names the power cut of those knocked out). The form keeps them, for other tracks.
 
 ### Schemas
 

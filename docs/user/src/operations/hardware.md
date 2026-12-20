@@ -21,6 +21,8 @@ A track profile lists the devices your track is wired to. Each device has a kind
 | **OSRP (Bluetooth LE)** | An OSRP device over Bluetooth LE. | [OSRP devices](hardware/osrp.md) |
 | **Raspberry Pi GPIO** | The pins of the Raspberry Pi SlotPilot runs on, without a controller in between. | [Raspberry Pi GPIO](hardware/raspberry-pi-gpio.md) |
 | **LED start light (Adalight, WLED)** | An LED strip or matrix that shows the start lights. | [Adalight start lights](hardware/adalight.md) |
+| **Carrera Digital Control Unit (cable)** | The Control Unit of a Carrera Digital 124/132 track, on a USB to serial adapter with TTL levels at its PC unit socket. | [Carrera Digital Control Unit](hardware/carrera-control-unit.md) |
+| **Carrera Digital Control Unit (Bluetooth LE)** | The same through Carrera AppConnect. | [Carrera Digital Control Unit](hardware/carrera-control-unit.md) |
 
 A track profile can have several devices, for example a controller with the lap sensors and a relay board for the track power. See [Several devices per track profile](hardware/several-devices.md).
 
@@ -35,6 +37,7 @@ Lap times come from the device's own timestamps, to the millisecond, never from 
 | **OSRP** | Against the specification's test vectors and fake devices. The earlier OSRP was tested on a real board (the OSC firmware on a Waveshare ESP32-S3-ETH-8DI-8RO, on Linux, over USB, Wi-Fi and Bluetooth LE), the current, simplified one not yet. |
 | **Raspberry Pi GPIO** | With fake pins, not yet on a real Raspberry Pi. |
 | **LED start light** | Not yet on real hardware. |
+| **Carrera Digital Control Unit** | Against the published protocol and a simulated Control Unit, not yet on a real one. |
 
 ## Choosing a device in a track profile
 

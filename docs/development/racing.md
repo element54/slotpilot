@@ -15,6 +15,7 @@ What runs and how a run goes: race formats, sector times, pit stops, tires and r
 - [Pursuit races](#pursuit-races)
 - [Event log of a run](#event-log-of-a-run), with [sensor bounce](#sensor-bounce).
 - [Start lights](#start-lights)
+- [Carrera Digital Control Unit](#carrera-digital-control-unit): its start lights, start key, fuel, pit lane and mask.
 - [Reaction times](#reaction-times)
 - [Track power and chaos buttons](#track-power-and-chaos-buttons), with [start buttons](#start-buttons)
 - [Lane off at the finish](#lane-off-at-the-finish)
@@ -221,7 +222,7 @@ Every stop at a lane's pit long enough to count is a pit stop, in every run; the
 
 The server's `pit_stops.rs` (`PitStops`, reset per run, keyed like sector times) counts every stand at a lane's pit that begins while the run runs and lasts the race profile's `pit_stops.min_stand_s`.
 
-- The pit is its refuel sensor or zone, else start/finish (`Session::pits_apart`).
+- The pit is its refuel sensor or zone, else start/finish (`Session::pits_apart`); on a Carrera Control Unit with its pit lane adapter, its pit lane (see [Fuel on a Control Unit](#fuel-on-a-control-unit)).
 - `pit_stops.min_stand_s` defaults to 1 s, so driving through never counts.
 - A pause ends a stand.
 
@@ -867,7 +868,7 @@ A controller with start lights of its own (feature `own_start_lights`, e.g. a di
 - the session's `Countdown` holds a `Sequence` (`Own` timed by `StartSequence`, or `Controller`), the controller's for every mode with a countdown; `RaceControl` still starts at once;
 - the snapshot shows its reds as five-light start lights (`mode` `f1`, during a pause too), whatever the occasion's mode; a Le Mans start still announces `to_start_positions` and cuts the track power;
 - `set_drive(Countdown)` begins the controller's lights;
-- its `TrackEvent::StartLights`, `LightsOut` (the start, on the controller clock) and `FalseStart` drive the countdown; a `FalseStart` without its lane (a Carrera Control Unit does not tell the car) is not judged yet;
+- its `TrackEvent::StartLights`, `LightsOut` (the start, on the controller clock) and `FalseStart` drive the countdown; a `FalseStart` without its lane (a Carrera Control Unit does not tell the car) calls the countdown off and begins it again at once (`count_down_again`: logged `false_start` without a lane, `countdown_aborted` and `countdown`, announced `false_start_restart`), without a penalty, while the controller begins its lights again;
 - passes are then not judged as false starts by the service.
 
 ### In the browser
@@ -936,6 +937,45 @@ They become the connector's `StartLightOutputs` (`light_type`, `red`, `yellow`, 
 `App::switch_lights` sends it when it changes, after every publish and every 10 ms from a task in `main.rs`, so the start shows at once (the USB box shows output changes with a short delay).
 
 The simulator keeps the last `lights()` for tests.
+
+## Carrera Digital Control Unit
+
+On a track whose main device is a Carrera Control Unit (`TrackProfile::on_control_unit`, `Session::on_control_unit`) the session follows what the Control Unit does to the cars itself; the connector is in [controllers.md](controllers.md#carrera-digital-control-unit).
+
+### Start lights, pauses and false starts
+
+- `start_mode` gives the five-light start for every start but practice's (races, heats, mini races, qualifying runs) and for every resume, practice's too, whatever the race profile says: they count down on the Control Unit's lights (`Sequence::Controller`, also before it is connected), shown as five-light start lights also without a race profile's start lights (`lights_shown`). Lights out is the Control Unit's 7, or 0 if 7 was missed. So start modes, resuming at once and the Le Mans start (`to_start_positions`, the power off) have no effect; the track power stays on during the countdown, as the Control Unit holds the cars.
+- A pause is `Drive::Halted`, which presses its start key: every car stops (all reds). A resume counts down on it.
+- A false start, which it cannot tie to a car, counts down again without a penalty (see [Controllers with start lights of their own](#controllers-with-start-lights-of-their-own)); the connection presses the key back to all reds and on to the countdown, as `Drive::Countdown` is still wanted.
+
+### The start key
+
+The start key halts every car (0 to 1), begins the countdown (1 to 2) or goes back to all reds during one, before the service hears of it (`TrackEvent::Key`). `App::start_key` (`app/events.rs`) follows it as the track profile's entry says (`key_action`, chaos without one):
+
+| State | `chaos` | `start` |
+|---|---|---|
+| a countdown or a run under way | `TrackEvent::Chaos` of no lane through the session (journaled as chaos, `chaos_called`), which calls a countdown off | race control's `Pause`, given by the key (`given_by_button`, the device's name and no input in the log of commands) |
+| paused | race control's `Resume` with its checks (`press_start`, as a start button's): the Control Unit counts down and the resume waits for its lights; refused, the cars stay halted, as the connection presses the key again while `Halted` is wanted | the same |
+| setup, between heats or qualifying runs | nothing: the Control Unit halts and releases the cars by itself | race control's `Start` with a start button's checks, or `start_refused` |
+| over | nothing | `start_refused` (`run_over`) |
+
+### No power per lane
+
+A Control Unit switches no single lane (no `lane_power`), so lanes off at the finish, those knocked out and the unused lane of a bracket keep driving (`has_lane_relay`), and a pursuit race starts everyone together (`pursuit_next` false, no `start_gaps`).
+
+### Fuel on a Control Unit
+
+`session/control_unit.rs` keeps what the Control Unit reports (`ControlUnitFuel`: the switch with the pit lane adapter from `TrackEvent::FuelMode`, each car's level from `Fuel`, who is in the pit lane from `PitLane`), in setup too.
+
+- When a run begins (`execute` in setup, before `begin_entry`) it takes `ControlUnitRun { fuel, pit_lane }` from them (`control_unit_next`: `fuel` with the switch on ON or REAL, `pit_lane` with the adapter; off and none until the Control Unit said), journaled in `Begin` as `control_unit` (left out on other tracks) and restored by a replay. `control_unit_now` is the run's while one is under way, else the next run's.
+- `fuel`: the run's rules have no fuel (`race_rules`, practice's, `plan_meeting`), the snapshot's `fuel` is true, its `fuel_reminders` empty, and each standing's `fuel` comes from the Control Unit's level (`control_unit_tank`, `with_control_unit_fuel`, not in qualifying): 0 to 15 as 0 to 100 % rounded up, `low` at the race profile's low level (else the default), `refuelling` while in the pit lane, `laps_left` from how far the level fell over the laps driven since it was last full or refilled (a level a lap until it fell). No `fuel_low` or `fuel_empty` announcements: the Control Unit's own displays tell.
+- `pit_lane`: every lane that refuels does so in the pit lane (`refuel_place` is `sensor`, the core's lanes `RefuelPoint::Apart` through `track_settings`), so a `PitLane` event during a run is a `RefuelEnter` or `RefuelExit`, journaled as such: [pit stops](#pit-stops) are counted there, and tires are changed and stop-and-go penalties served there.
+- Without `fuel` the race profile's fuel runs as on any track; without `pit_lane` cars refuel at start/finish or nowhere, as the profile says, which a Control Unit's passes (a pass and a leave at once) never allow, so the race profile's fuel is best left off without the adapter.
+- A switch or adapter changed during a run changes nothing of it; `control_unit_switched` (the run's choice against what the Control Unit says now) is the status's `control_unit.changed`, which race control shows as a warning (`controlUnitNotices` in `ui/src/lib/controlUnit.ts`), with which fuel applies.
+
+### Timer reset and mask
+
+`Session::starts_begun` counts the starts begun (a countdown to a start, or a start at once), so the app resets the Control Unit's timer before the start key is pressed for each; `Session::lanes_in_run` gives the lanes of the run under way (a race's not left out, a heat's or qualifying run's driven, practice's with a driver or all), `None` in setup, between runs and after the end, for the Control Unit's mask (see [controllers.md](controllers.md#what-the-service-does-with-it)). The reset also fills the Control Unit's tanks unless its lights are on: a run's tanks are full when it began after the cars drove.
 
 ## Reaction times
 

@@ -42,6 +42,7 @@
     - [The OSRP devices page](operations/hardware/osrp-devices-page.md)
   - [Raspberry Pi GPIO](operations/hardware/raspberry-pi-gpio.md)
   - [Adalight start lights](operations/hardware/adalight.md)
+  - [Carrera Digital Control Unit](operations/hardware/carrera-control-unit.md)
   - [Several devices per track profile](operations/hardware/several-devices.md)
 - [Service and tray](operations/service-and-tray.md)
 - [Network and display address](operations/network.md)

@@ -220,7 +220,8 @@
 //! controller keeps it: where its fuel mode switch stands
 //! ([`TrackEvent::FuelMode`]), each car's fuel ([`TrackEvent::Fuel`]) and
 //! whether it is in the pit lane, where it may refuel
-//! ([`TrackEvent::PitLane`]). The service does not act on them yet.
+//! ([`TrackEvent::PitLane`]). The service follows the start key and may
+//! take the fuel and the pit lane for a run.
 //!
 //! # What the controller is and can do
 //!

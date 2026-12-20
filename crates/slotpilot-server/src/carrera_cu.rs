@@ -1,9 +1,9 @@
 //! The Carrera Digital Control Unit as a device of the track: opening it
 //! on its serial cable or over Bluetooth LE through `slotpilot-cc-carrera-cu`.
 //!
-//! Only opening is wired up so far: the service takes its passes, sectors
-//! and start lights like any main device's, but does not yet follow its
-//! start key, fuel and pit lane (see `docs/development/controllers.md`).
+//! The service follows the rest elsewhere: the start key in the app's
+//! events, its fuel and pit lane in the session, its timer and mask where
+//! the app switches the devices (see `docs/development/controllers.md`).
 
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;

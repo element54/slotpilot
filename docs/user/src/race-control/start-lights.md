@@ -4,6 +4,8 @@ This page explains when the start lights count down, in which start mode, how th
 
 ![The start lights over a race view: five columns of red lights, three of them lit.](../images/race-control/start-lights.png)
 
+On a Carrera Digital Control Unit its own start lights count down at every start and resume, whatever the race profile says, and a false start counts down again: see [Carrera Digital Control Unit](../operations/hardware/carrera-control-unit.md#start-lights).
+
 Start lights count down before a start, in the start mode the race profile chooses. With the **Five-light start**:
 
 1. Five red lights come on, one per second.

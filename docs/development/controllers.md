@@ -8,7 +8,7 @@ Sections:
 - [Controller connection](#controller-connection): links, OSRP over the network and Bluetooth LE, the session's devices, clock matching, lost devices, device status, when a run may start
 - [What a controller can do](#what-a-controller-can-do): controller info, pin names, pins remembered, pin fields in the editor
 - [LED start light](#led-start-light)
-- [Carrera Digital Control Unit](#carrera-digital-control-unit): transports, polling, clock, start lights and key, fuel, what the service does with it, the fake, what is not tried
+- [Carrera Digital Control Unit](#carrera-digital-control-unit): transports, polling, clock, start lights and key, fuel, what the service does with it (profile, status, start key, timer reset and mask, search, connector test), the fake, what is not tried
 - [Testing the wiring](#testing-the-wiring): track test, connector test and the fields they share
 - [OSRP devices page](#osrp-devices-page): list, device page, API, settings, restart, name, firmware, devices found
 
@@ -188,7 +188,7 @@ Simulated passes, chaos buttons and start buttons are refused (`not_simulated`) 
 
 ### Tests
 
-Tests use the fake legacy controller from `slotpilot-cc-legacy` (`due::fake`, feature `fake`; the USB box has `usbbox::fake`; `connector::tests::fake_legacy_due_opener` and `fake_legacy_usb_box_opener`; `fake_osrp_opener` and `fake_led_opener` hand out the fakes of `slotpilot-cc-osrp` and `slotpilot-cc-adalight`; `connects_a_control_unit_on_its_cable` opens the fake Control Unit of `slotpilot-cc-carrera-cu`).
+Tests use the fake legacy controller from `slotpilot-cc-legacy` (`due::fake`, feature `fake`; the USB box has `usbbox::fake`; `connector::tests::fake_legacy_due_opener` and `fake_legacy_usb_box_opener`; `fake_osrp_opener` and `fake_led_opener` hand out the fakes of `slotpilot-cc-osrp` and `slotpilot-cc-adalight`; `connects_a_control_unit_on_its_cable` opens the fake Control Unit of `slotpilot-cc-carrera-cu`, and `app/tests/control_unit.rs` runs races on it end to end through the service: its countdown, false starts, pauses, the start key, fuel, pit stops, masks, the timer reset and sectors).
 
 ## What a controller can do
 
@@ -323,7 +323,7 @@ The status's start lights (`lights.rs`): 0 the cars drive, 1 the start key was p
 
 `set_drive` tells the `Starter` what the service wants; it presses the start key (`T2`) until the status shows it:
 
-- `Countdown`: twice from 0 (to 1, then to the countdown), once from 1, once after a false start; nothing more once a countdown ran.
+- `Countdown`: twice from 0 (to 1, then to the countdown), once from 1; nothing more once a countdown ran. A countdown under way when it is wanted (2 to 6, one begun at the track) needs no press; lights just gone out (7) do not count, so a countdown wanted then is a new one. A false start (8, 9) ends the countdown: one still wanted is pressed again, back to 1 and on to a new countdown.
 - `Halted` (a pause): once while the cars drive; once during a countdown, which is taken to go back to 1.
 - `Free`: cars this connection halted are released with a countdown, the only way back to 0 known for sure; cars halted by the key at the track stay halted.
 
@@ -335,14 +335,18 @@ The status gives the fuel mode switch (OFF, ON, REAL; the host cannot set it), w
 
 ### What the service does with it
 
-So far the service opens it and takes its passes, sectors and start lights as any main device's, and its commands go through `set_drive`. Not yet:
+The track profile, the session and the app follow the Control Unit; [racing.md](racing.md#carrera-digital-control-unit) has how a run goes on it.
 
-- the track profile editor and the connector test (the UI names both kinds but does not offer them, and keeps one a profile has; the editor drops a Bluetooth address on saving);
-- the start key as a button of the track profile's list (`Key` is ignored by the session);
-- a false start without its car (ignored, so the countdown waits);
-- following the fuel mode switch with the race profile's fuel, the fuel levels and the pit lane (ignored);
-- resetting the Control Unit's timer at a start (`CuController::reset_timer`), the mask of cars not in the run, the position tower (`program`);
-- the device's status in race control (no address shown for Bluetooth LE).
+- **Track profile** ([profiles.md](profiles.md#connections)): always the main device, at most `CARRERA_CU_LANES` lanes without pins, up to `CARRERA_CU_TIMING_POINTS` timing points without inputs (the check lanes, sensor groups 2 and 3), its start key among the buttons (`KeyButton`), other devices with buttons and start lights only (`check_control_unit` in the store's `wiring.rs`).
+- **Opening**: `hardware_opener` opens the cable through `Tap` (raw bytes in the controller log) and Bluetooth LE through `CuBluetooth`. `Opened::from(Cu)` (`carrera_cu.rs`) keeps the `CuController` (`Opened::cu`), and over Bluetooth LE the address reached (`Opened::address`, from the device id `carrera-cu-ble:<address>`). The `Link` holds the controller weakly as it holds an OSRP device's (`Link::control_unit`, `set_cu`).
+- **Status**: `LinkStatus::control_unit` and `DeviceDto::control_unit` (schema `ControlUnit`) give its firmware, start lights (0 to 9), fuel mode switch (`FuelModeDto`) and pit lane adapter from the latest status (`CuController::state`), `null` before the first; race control shows it with the device's dot, the track test as a line of its own (`controlUnitText` in `ui/src/lib/controlUnit.ts`).
+- **Start lights and the start key**: every start but practice's and every resume counts down on its lights; `TrackEvent::Key` is taken by the app (`App::start_key` in `app/events.rs`) as the track profile's entry says (`TrackProfile::key_action`, chaos without one). See [racing.md](racing.md#carrera-digital-control-unit).
+- **Timer reset and mask** (`App::switch_control_unit` in `app/devices.rs`, called from `publish` before the drive is switched): a reset (`CuController::reset_timer`) when `Session::starts_begun` grew, so it goes out before the start key is pressed for that start; the mask (`set_mask`) of the cars not in `Session::lanes_in_run` and of cars 1 to 6 that are no lanes of the track, 0 in setup, between runs and after the end; sent when it changes and again after every attach (`mask_switched`). The connection itself sends it again after each light change.
+- **Fuel and pit lane**: `FuelMode`, `Fuel` and `PitLane` go to the session (`session/control_unit.rs`), see [racing.md](racing.md#fuel-on-a-control-unit).
+- **Search**: `GET`/`POST /api/diagnostics/carrera-cu-ble` (administrators, never during a run; `CuBluetooth::start_search`, `search`, schema `CarreraCuSearch`) list the Control Units nearby by `address` (else the system's id) and advertised name, for the track profile editor's address field (`ui/src/CarreraCuBleFields.svelte`).
+- **Connector test**: see [Connector test](#connector-test).
+
+Not yet: the position tower and lap counter display (`program`).
 
 ### The fake
 
@@ -352,6 +356,9 @@ So far the service opens it and takes its passes, sectors and start lights as an
 
 Only a real Control Unit can settle:
 
+- whether the start key pressed by the service and at the track behaves as the service follows it (0 to 1 to the countdown, a countdown called off back to 1), and what the cars do after a false start and its new countdown;
+- whether the pit lane flag of the adapter also comes with the fuel switch on OFF, and how long a car's flag stays after it drove off;
+- whether a mask set during the countdown or right after lights out is taken before the first passes;
 - whether its timer runs on through a race interruption and what a reset does to fuel;
 - the start lights' timing, whether the cars are released at 7 or at 0 (lights out is reported at 7), what follows a false start, and whether a press during the countdown calls it off;
 - whether it checks the host's checksums and answers in standby;
@@ -386,6 +393,7 @@ The connector test (`connector_test.rs`, also under `/api/diagnostics`, in setup
 - a legacy controller, the Arduino Due on a port or the USB box (the only one, or by its number; settings typed in freely; `hardware_test_opener`);
 - an OSRP device on a port, on the network or over Bluetooth LE;
 - the Raspberry Pi's own GPIO pins;
+- a Carrera Control Unit on its cable (raw bytes through `Tap`) or over Bluetooth LE (`Hardware::ControlUnit`): it has no pins, so the test logs what it reports instead (`controller_item`: `pass`, `sector`, `key`, `start_lights`, `lights_out`, `false_start`, `fuel_mode`, `fuel`, `pit_lane`; a leave comes with each pass and is left out) and refuses outputs (`unsupported`);
 - or a simulator of its own.
 
 `POST` takes `connection` as a track profile's device names it, with an optional `device` (the profile's device id, only echoed in the test's status). It is read as the store's `ControllerChoice` and so checked the same way, the simulator's options played; `lanes` with the simulator only.

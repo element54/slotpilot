@@ -6,6 +6,8 @@ This page explains fuel, refuelling, pit stops, tire wear and rain: what you set
 - [Tires](#tires), [rain](#rain) and [consumption by driving style](#consumption-by-driving-style)
 - [Driver changes at a pit stop](#driver-changes-at-a-pit-stop) and [in the results](#in-the-results)
 
+On a Carrera Digital Control Unit, its fuel switch decides whether the Control Unit or the race profile keeps the fuel, and its pit lane is where cars stop: see [Carrera Digital Control Unit](../operations/hardware/carrera-control-unit.md#fuel).
+
 Which runs can have what:
 
 - **Races and practice**: fuel, tires and rain. Pit stop limits are for races only.
