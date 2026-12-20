@@ -31,7 +31,7 @@ Not tried yet: the simplified OSRP on a real device and a longer race on it; the
 ## Layout
 
 - `Cargo.toml` is the workspace root; the crates are in `crates/<crate-name>/`. Shared settings (version, edition 2024, license, minimum Rust 1.100, lints) live in the root `[workspace.package]` and `[workspace.lints]`.
-- **Dependencies:** add one only once code uses it, because Cargo warns about unused ones. Declare it once in the root `[workspace.dependencies]` (internal crates as `slotpilot-core = { path = "crates/slotpilot-core" }`) and reference it from the crate with `slotpilot-core.workspace = true`. CI builds with `--locked`, so commit `Cargo.lock` with every change to a `Cargo.toml`.
+- **Dependencies:** add one only once code uses it; nothing in Cargo warns about unused ones, so CI checks for them with cargo-machete (`cargo machete --with-metadata`; a build-dependency only `build.rs` uses goes into `[package.metadata.cargo-machete] ignored`). Declare it once in the root `[workspace.dependencies]` (internal crates as `slotpilot-core = { path = "crates/slotpilot-core" }`) and reference it from the crate with `slotpilot-core.workspace = true`. CI builds with `--locked`, so commit `Cargo.lock` with every change to a `Cargo.toml`.
 - `ui/` is the Svelte + Vite + TypeScript app, managed with pnpm, tested with Vitest and formatted by Prettier (`ui/.prettierrc.json`). **Run `pnpm format` before committing UI changes**; list bulk formatting commits in `.git-blame-ignore-revs`.
 - **API types come from the OpenAPI specification, never written by hand** (`docs/development/users-and-api.md`, "Types in the UI"). After changing what the HTTP API or the WebSocket takes or gives (or the version): the Rust change, `UPDATE_OPENAPI=1 cargo test -p slotpilot-server the_specification_file` (writes `schemas/openapi.json`), then `pnpm gen:api` in `ui/` (writes `ui/src/lib/api-types.ts`, never edited), and commit all three.
   - When that changes the race data views get (`Snapshot`, `Status`, the events), `pnpm gen:plugin-types` makes the type file for plugins anew (`ui/public/slotpilot-plugin.d.ts`, never edited; a test fails until then); it goes into the same commit.
@@ -60,6 +60,7 @@ cargo test -p slotpilot-core <test_name>    # tests whose name contains <test_na
 cargo clippy --workspace --all-targets --locked -- -D warnings   # as CI; must stay free of warnings
 cargo fmt                                   # format; `cargo fmt --all --check` to verify
 cargo deny check advisories licenses        # advisories and licences (deny.toml)
+cargo machete --with-metadata               # dependencies no code uses (cargo-machete 0.10.1, as CI)
 cargo run -p slotpilot-server
 cargo run -p slotpilot-tray                 # the tray, with target/debug/slotpilot-server (build that first)
 ```

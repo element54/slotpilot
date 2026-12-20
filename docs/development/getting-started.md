@@ -27,6 +27,7 @@ The versions below are the ones the repository pins or CI uses. Newer versions o
 | mdBook | 0.5.4 | the workflows, `packaging/check-mdbook.sh` | the handbook |
 | lychee | 0.24.2 | `ci.yml` and `pages.yml` | the link check of the docs |
 | cargo-deny | 0.22.3 | `ci.yml` | the check of advisories and licences |
+| cargo-machete | 0.10.1 | `ci.yml` | the check for unused dependencies |
 | Git | any | | the clone and its submodule |
 
 ### Rust

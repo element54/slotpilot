@@ -312,6 +312,7 @@ Dependabot raises only the actions. The tools are pinned to exact versions so th
 | mdBook | `tool: mdbook@<version>` of `taiki-e/install-action` in `ci.yml`, `packages.yml` and `pages.yml` | See [mdBook](#mdbook) below. |
 | lychee | `lycheeVersion` of `lycheeverse/lychee-action` in `ci.yml` and `pages.yml` | Keep both the same. |
 | cargo-deny | `tool: cargo-deny@<version>` of `taiki-e/install-action` in `ci.yml` | The release archive, checked by the SHA-256 in the action's manifest; the version must be in the manifest at the action's pinned commit. Mention the new version where the docs name it. |
+| cargo-machete | `tool: cargo-machete@<version>` of `taiki-e/install-action` in `ci.yml` | As cargo-deny: the version must be in the action's manifest at its pinned commit. Mention the new version where the docs name it. |
 | Runner images | `runs-on` and the matrices' `os` in `ci.yml`, `packages.yml`, `pages.yml` and `release.yml` | See [Runner images](#runner-images) below. |
 | Container images | the digests in `packages.yml` (Debian, Ubuntu, Arch Linux) | See [Container images](#container-images) below. |
 | Inno Setup, AppImage runtime | `packaging/windows/build.sh`, `packaging/appimage/build.sh` | A version and SHA-256 each, downloaded by `packaging/fetch.sh`. The AppImage runtime's licence file is renewed with it. |

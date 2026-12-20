@@ -271,6 +271,19 @@ A new advisory can fail CI without any change in the repository. Then update the
 
 Install the tool with `cargo install --locked cargo-deny` (CI uses 0.22.3); the advisory check downloads the advisory database. CI adds `--all-features`, so the dependencies behind every feature are checked too.
 
+### Dependencies: `cargo machete`
+
+```sh
+cargo machete --with-metadata
+```
+
+It fails on a dependency in a crate's `Cargo.toml` that no code of the crate names; neither Cargo nor clippy warns about those. Remove the line (and commit `Cargo.lock`).
+
+- `--with-metadata` reads the crates with `cargo metadata`: so dev- and build-dependencies count too, and a crate whose library has another name than its package (`md-5` is `md5`) is found.
+- It does not read `build.rs`. A build-dependency only `build.rs` uses goes into the crate's `[package.metadata.cargo-machete] ignored`, as in `slotpilot-tray`.
+
+Install the tool with `cargo install --locked cargo-machete@0.10.1` (the version CI uses).
+
 ## What CI runs
 
 `.github/workflows/ci.yml` (CI) checks every push to any branch and every pull request; it also runs by hand and when the release workflow calls it. A newer push to the same branch or pull request cancels a run still going. The README's badge shows it.
@@ -285,6 +298,7 @@ No CI job runs on macOS: GitHub often cancels macOS jobs for want of a runner, w
 | macOS code, compiled on Linux (`macos`) | `ci.yml` | Linux | `cargo clippy --workspace --exclude slotpilot-server --exclude slotpilot-store --all-targets --locked --target aarch64-apple-darwin -- -D warnings` with the latest stable. The service and the store are left out: SQLite and ring compile C code for the target, which needs Apple's SDK. SlotPilot's own code for macOS is all in the tray. Locally, add the target first: `rustup target add aarch64-apple-darwin`. |
 | Minimum Rust version (`msrv`) | `ci.yml` | Linux | `cargo check --workspace --all-targets --locked` with the `rust-version` read from `Cargo.toml`. |
 | Advisories and licences (`deny`) | `ci.yml` | Linux | cargo-deny 0.22.3 with the latest stable Rust: `cargo deny --all-features check advisories licenses`. |
+| Unused dependencies (`unused`) | `ci.yml` | Linux | cargo-machete 0.10.1 with the latest stable Rust: `cargo machete --with-metadata`. |
 | Handbook (`handbook`) | `ci.yml` | Linux | mdBook 0.5.4, `packaging/check-mdbook.sh`, `mdbook build docs/user`, then lychee 0.24.2 on the docs. |
 
 The runners are named by their image version, never `-latest`, so a new image comes with a change to the workflows ([releasing.md](releasing.md#raising-the-pinned-tools)).

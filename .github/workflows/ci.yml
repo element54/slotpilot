@@ -2,7 +2,8 @@
 # lints and tests of the Rust workspace, and type checks, tests and the
 # build of the browser UI (checks.yml); the code for macOS compiled and
 # linted on Linux; and the minimum Rust version, the advisories and licences
-# of the dependencies, and that the user handbook builds and its links work.
+# of the dependencies, that no crate lists a dependency it does not use, and
+# that the user handbook builds and its links work.
 # The release workflow (release.yml) runs it too, before it publishes
 # anything.
 #
@@ -77,6 +78,31 @@ jobs:
       # With every feature of every crate, as cargo-deny-action did before.
       - name: Check advisories and licences
         run: cargo deny --all-features check advisories licenses
+
+  # Dependencies in a Cargo.toml that no code of the crate uses: neither
+  # Cargo nor clippy warns about them.
+  unused:
+    name: Unused dependencies
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # --with-metadata reads the crates with cargo metadata, which needs a
+      # Rust as new as the workspace's minimum.
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+      # The release archive, checked by the SHA-256 in the action's
+      # manifest, never built from source.
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        with:
+          tool: cargo-machete@0.10.1
+          fallback: none
+      # With cargo metadata, so dev- and build-dependencies count too and a
+      # crate whose library has another name (md-5 is md5) is found. It
+      # does not read build.rs: a crate lists the build-dependencies only
+      # its build.rs uses under [package.metadata.cargo-machete] ignored.
+      - name: Check for unused dependencies
+        run: cargo machete --with-metadata
 
   # The user handbook (docs/user) with the mdBook the packages build it
   # with, so a broken outline or book.toml fails before a release does.

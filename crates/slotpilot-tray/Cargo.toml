@@ -43,3 +43,8 @@ image = { workspace = true, features = ["ico"] }
 
 [target.'cfg(windows)'.build-dependencies]
 winresource.workspace = true
+
+# cargo-machete reads only the crate's targets, not build.rs, which uses
+# these two.
+[package.metadata.cargo-machete]
+ignored = ["image", "winresource"]
