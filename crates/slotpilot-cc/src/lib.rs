@@ -53,7 +53,11 @@
 //!   so a race goes on across a reconnect. A device whose own timer can
 //!   be reset (by a command or a button) or wraps around is the
 //!   connector's to smooth over, e.g. by adding an offset from then on.
-//! - Events arrive in the order they happened, per connection.
+//! - Events arrive in the order of their sequence, per connection. Their
+//!   times may lie slightly before the event before: a device that stamps
+//!   an input with its first edge and debounces some inputs longer than
+//!   others (a chaos switch longer than a lane sensor) reports a press
+//!   after a pass that came a little later.
 //!
 //! If the device reports its own time with each event but cannot be asked
 //! for the time, `now` can be estimated as the last device time plus the

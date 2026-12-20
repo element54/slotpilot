@@ -141,7 +141,7 @@ Lines carry a CRC (`line`): lines from the device must carry an upper-case check
   - those up to the `last` of its first `HELLO` (buffered before it started, e.g. while the service was away with its configuration still in force; a crash recovery pauses the run at its last known time, so such passes could not count anyway);
   - those up to the `last` of the `HELLO` before it configures the device.
 - After a break it reaches the device again within `Timing::resume_within` and greets it without `BYE`. The device keeps its configuration and outputs, and the events of the break are passed on, so the race sees no break.
-- A new `boot` or events lost end the connection as lost. When managing, a new `boot` only starts the device time seen anew, so `now()` follows the device's new clock.
+- A new `boot` ends the connection as lost. Events the device lost (`LOST`) do not: they are reported as `EventsLost`, and the host reads the levels again with `IO`. When managing, a new `boot` only starts the device time seen anew, so `now()` follows the device's new clock.
 - `close` says `BYE` (outputs off) only while this host's configuration is in force (when managing, also while none is), never over another's, and waits for the answer.
 - `found_cfg` is the configuration the device had when first greeted, if not this host's.
 
