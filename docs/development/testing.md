@@ -307,7 +307,7 @@ Install the tool with `cargo install --locked cargo-machete@0.10.1` (the version
 
 ## What CI runs
 
-`.github/workflows/ci.yml` (CI) checks every push to any branch and every pull request; it also runs by hand and when the release workflow calls it. A newer push to the same branch or pull request cancels a run still going. The README's badge shows it.
+`.github/workflows/ci.yml` (CI) checks every push to any branch and every pull request from a fork; it also runs by hand and when the release workflow calls it. A pull request from a branch of this repository is checked by the push of that branch: its own run skips every job, so nothing runs twice. A newer push to the same branch or pull request cancels a run still going. The README's badge shows it.
 
 The steps of the checks are written once, in `.github/workflows/checks.yml`, a reusable workflow that `ci.yml` calls with the runner to use.
 

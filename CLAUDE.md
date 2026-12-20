@@ -46,7 +46,7 @@ Not tried yet: the simplified OSRP on a real device and a longer race on it; the
   - `CONTRIBUTING.md` is the guide for contributors.
   - `CHANGELOG.md` is made from the commits by git-cliff (`cliff.toml`), never edited by hand. The section of 0.1.0 is a summary written in `cliff.toml`'s template, not a list of commits; it describes that release and stays as it is (`docs/development/releasing.md`, "The changelog").
   - `docs/API.md` is the API for other programs; the handbook's `reference/api.md` includes it (`{{#include ../../../API.md:body}}`), so its links must be absolute URLs.
-- **Workflows** (`.github/workflows/`): `ci.yml` (with `checks.yml`) checks every push and pull request, `packages.yml` builds and tries the packages, `release.yml` publishes a tag `v*`, `pages.yml` puts the docs on GitHub Pages; details in `docs/development/testing.md` ("What CI runs") and `releasing.md`.
+- **Workflows** (`.github/workflows/`): `ci.yml` (with `checks.yml`) checks every push and pull requests from forks, `packages.yml` builds and tries the packages, `release.yml` publishes a tag `v*`, `pages.yml` puts the docs on GitHub Pages; details in `docs/development/testing.md` ("What CI runs") and `releasing.md`.
 - **Pinning:** every action is pinned by its full commit SHA with the exact version as a comment (`uses: owner/action@<sha> # v1.2.3`); add a new one the same way, never by a tag or branch. Tools come in exact versions too (no `-latest` runners) and are raised by hand, every place at once: the list is in `docs/development/releasing.md`, "Raising the pinned tools".
 
 ## Commands
