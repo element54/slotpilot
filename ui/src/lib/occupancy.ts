@@ -7,17 +7,24 @@
 import type { MessageKey, Params } from './i18n';
 import { lampOf, lampSlots } from './lamps';
 import { gpioLabel } from './rpiGpio';
-import type { DeviceForm, LaneForm, PinForm, SeenDevicePins, TrackForm } from './profiles';
+import type {
+  ButtonAction,
+  DeviceForm,
+  LaneForm,
+  PinForm,
+  SeenDevicePins,
+  TrackForm,
+} from './profiles';
 
-/** What a pin is for. Lanes, chaos buttons without a lane, start buttons, start lights
- * and their red and amber lamps count from 1; the one red of a traffic
- * light or a drag tree has no number (`null`). */
+/** What a pin is for. Lanes, buttons (by their place in the one list),
+ * start lights and their red and amber lamps count from 1; the one red of
+ * a traffic light or a drag tree has no number (`null`), nor a button of
+ * no lane its lane. */
 export type PinPurpose =
   | {
       kind:
         | 'sensor'
         | 'power'
-        | 'chaos'
         | 'refuel_sensor'
         | 'refuel_entry'
         | 'refuel_exit'
@@ -26,8 +33,7 @@ export type PinPurpose =
       lane: number;
     }
   | { kind: 'timing_point'; lane: number; point: number }
-  | { kind: 'chaos_button'; button: number }
-  | { kind: 'start_button'; button: number }
+  | { kind: 'button'; button: number; action: ButtonAction; lane: number | null }
   | { kind: 'light_red'; light: number; lamp: number | null }
   | { kind: 'light_amber'; light: number; lamp: number }
   | { kind: 'light_green' | 'light_yellow'; light: number };
@@ -58,21 +64,18 @@ function refuelPins(lane: LaneForm): [PinForm, PinPurpose['kind']][] {
 }
 
 /** Every pin field the form uses, wired or not, in the order of the form:
- * the lanes (sensor, chaos, refuel inputs of the chosen kind, timing
- * points, speed trap sensors if the trap has them, power), the chaos
- * buttons without a lane, the start buttons, then the start lights device by device (the
- * lamps of each light's type in their order, `lampSlots`), each lamp on
- * its light's device. */
-export function trackPins(
-  form: Pick<TrackForm, 'lanes' | 'chaosButtons' | 'startButtons' | 'devices'>,
-): TrackPin[] {
+ * the lanes (sensor, refuel inputs of the chosen kind, timing points,
+ * speed trap sensors if the trap has them, power), the buttons, then the
+ * start lights device by device (the lamps of each light's type in their
+ * order, `lampSlots`), each lamp on its light's device. A start button
+ * has no lane, whatever the form keeps for switching back to chaos. */
+export function trackPins(form: Pick<TrackForm, 'lanes' | 'buttons' | 'devices'>): TrackPin[] {
   const pins: TrackPin[] = [];
   const input = (pin: PinForm, purpose: PinPurpose) =>
     pins.push({ device: pin.device, use: 'input', number: pin.number, purpose });
   form.lanes.forEach((lane, index) => {
     const number = index + 1;
     input(lane.sensor, { kind: 'sensor', lane: number });
-    input(lane.chaos, { kind: 'chaos', lane: number });
     for (const [pin, kind] of refuelPins(lane)) {
       input(pin, { kind, lane: number } as PinPurpose);
     }
@@ -90,11 +93,13 @@ export function trackPins(
       purpose: { kind: 'power', lane: number },
     });
   });
-  form.chaosButtons.forEach((pin, index) =>
-    input(pin, { kind: 'chaos_button', button: index + 1 }),
-  );
-  form.startButtons.forEach((pin, index) =>
-    input(pin, { kind: 'start_button', button: index + 1 }),
+  form.buttons.forEach((button, index) =>
+    input(button, {
+      kind: 'button',
+      button: index + 1,
+      action: button.action,
+      lane: button.action === 'chaos' ? button.lane : null,
+    }),
   );
   let light = 0;
   for (const device of form.devices) {
@@ -213,9 +218,15 @@ export function purposeText(purpose: PinPurpose): { key: MessageKey; params: Par
         key: 'profiles.occupancy.timing_point',
         params: { lane: purpose.lane, point: purpose.point },
       };
-    case 'chaos_button':
-    case 'start_button':
-      return { key: `profiles.occupancy.${purpose.kind}`, params: { button: purpose.button } };
+    case 'button':
+      return purpose.action === 'start'
+        ? { key: 'profiles.occupancy.button_start', params: { button: purpose.button } }
+        : purpose.lane === null
+          ? { key: 'profiles.occupancy.button_chaos', params: { button: purpose.button } }
+          : {
+              key: 'profiles.occupancy.button_chaos_lane',
+              params: { button: purpose.button, lane: purpose.lane },
+            };
     case 'light_red':
       return purpose.lamp === null
         ? { key: 'profiles.occupancy.light_red_only', params: { light: purpose.light } }

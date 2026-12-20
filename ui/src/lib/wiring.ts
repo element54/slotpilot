@@ -4,14 +4,16 @@
 // devices are unknown (`null`) there.
 
 import type { components } from './api-types';
-import type {
-  DeviceForm,
-  InputFile,
-  LampFile,
-  LaneFile,
-  Level,
-  TrackFile,
-  TrackForm,
+import {
+  fileButtons,
+  type ButtonFile,
+  type DeviceForm,
+  type InputFile,
+  type LampFile,
+  type LaneFile,
+  type Level,
+  type TrackFile,
+  type TrackForm,
 } from './profiles';
 import { validBoxNumber } from './controllerConnection';
 import type { MessageKey, Params } from './i18n';
@@ -240,12 +242,13 @@ export function laneStates(
   track: TrackFile,
   levels: LevelsByDevice,
 ): { sensor: boolean | null; chaos: boolean | null; power: boolean | null }[] {
-  return track.lanes.map((lane) => {
+  return track.lanes.map((lane, index) => {
     const power = lane.power;
     const level = power ? levels[power.device]?.outputs[power.output - 1] : undefined;
+    const chaos = laneChaosButtons(track, index).map((button) => inputActive(button, levels));
     return {
       sensor: inputActive(lane.sensor, levels),
-      chaos: inputActive(lane.chaos_button, levels),
+      chaos: chaos.includes(true) ? true : chaos.length > 0 && !chaos.includes(null) ? false : null,
       power: level === undefined || !power ? null : isActive(level, power.on),
     };
   });
@@ -268,14 +271,27 @@ export function refuelStates(
   );
 }
 
-/** Each start button (`button` counting from 1) with its input and
- * whether it is pressed, read from the levels of its device; `null` where
- * its device does not report it. */
+/** The chaos buttons and switches of lane `lane` (counting from 0), in
+ * the profile's order. */
+export function laneChaosButtons(track: TrackFile, lane: number): ButtonFile[] {
+  return fileButtons(track).filter(
+    (button) => button.action === 'chaos' && button.lane === lane + 1,
+  );
+}
+
+/** The start buttons, in the profile's order. */
+function startButtons(track: TrackFile): ButtonFile[] {
+  return fileButtons(track).filter((button) => button.action === 'start');
+}
+
+/** Each start button (`button` counting the start buttons from 1) with
+ * its input and whether it is pressed, read from the levels of its
+ * device; `null` where its device does not report it. */
 export function startButtonStates(
   track: TrackFile,
   levels: LevelsByDevice,
 ): { button: number; device: string; input: number; pressed: boolean | null }[] {
-  return (track.start_buttons ?? []).map((pin, index) => ({
+  return startButtons(track).map((pin, index) => ({
     button: index + 1,
     device: pin.device,
     input: pin.input,
@@ -300,7 +316,6 @@ export function ioLabels(
   };
   track.lanes.forEach((lane, index) => {
     input(lane.sensor, { kind: 'sensor', lane: index });
-    input(lane.chaos_button, { kind: 'chaos', lane: index });
     if (lane.power?.device === device) {
       add(outputs, lane.power.output, { kind: 'power', lane: index });
     }
@@ -312,8 +327,12 @@ export function ioLabels(
       );
     }
   });
-  for (const button of track.chaos_buttons ?? []) input(button, { kind: 'chaos', lane: null });
-  (track.start_buttons ?? []).forEach((button, index) =>
+  for (const button of fileButtons(track)) {
+    if (button.action === 'chaos') {
+      input(button, { kind: 'chaos', lane: button.lane === undefined ? null : button.lane - 1 });
+    }
+  }
+  startButtons(track).forEach((button, index) =>
     input(button, { kind: 'start', button: index + 1, lane: null }),
   );
   for (const { kind, light, lamp, pin } of lamps(track, device)) {

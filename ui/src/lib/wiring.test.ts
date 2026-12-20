@@ -6,6 +6,7 @@ import {
   ioLabels,
   isActive,
   lampUseText,
+  laneChaosButtons,
   laneStates,
   lightStates,
   pinCells,
@@ -40,18 +41,35 @@ const track: TrackFile = {
       min_lap_s: 1.5,
       sensor: { device: 'due', input: 1, active: 'low' },
       power: { device: 'due', output: 3, on: 'high' },
-      chaos_button: { device: 'due', input: 5, active: 'low' },
     },
     { color: '#ef4444', min_lap_s: 1.5, sensor: { device: 'due', input: 2, active: 'high' } },
   ],
-  chaos_buttons: [{ device: 'due', input: 7, active: 'low' }],
-  start_buttons: [{ device: 'due', input: 8, active: 'low' }],
+  buttons: [
+    { device: 'due', input: 5, active: 'low', action: 'chaos', lane: 1 },
+    { device: 'due', input: 7, active: 'low', action: 'chaos' },
+    { device: 'due', input: 8, active: 'low', action: 'start' },
+  ],
 };
 
 /** `track` with a second start button on another device. */
 const twoStartButtons: TrackFile = {
   ...track,
-  start_buttons: [...(track.start_buttons ?? []), { device: 'relays', input: 2, active: 'high' }],
+  buttons: [
+    ...(track.buttons ?? []),
+    { device: 'relays', input: 2, active: 'high', action: 'start' },
+  ],
+};
+
+/** `track` as files before `buttons` had its buttons. */
+const olderTrack: TrackFile = {
+  ...track,
+  lanes: [
+    { ...track.lanes[0], chaos_button: { device: 'due', input: 5, active: 'low' } },
+    track.lanes[1],
+  ],
+  buttons: undefined,
+  chaos_buttons: [{ device: 'due', input: 7, active: 'low' }],
+  start_buttons: [{ device: 'due', input: 8, active: 'low' }],
 };
 
 /** All inputs high (open), but those listed low. */
@@ -74,6 +92,22 @@ describe('laneStates', () => {
       { sensor: true, chaos: true, power: true },
       { sensor: true, chaos: null, power: null },
     ]);
+    expect(laneStates(olderTrack, { due: io })).toEqual(laneStates(track, { due: io }));
+  });
+
+  it('tells a lane with several chaos buttons pressed while any is', () => {
+    const two: TrackFile = {
+      ...track,
+      buttons: [
+        ...(track.buttons ?? []),
+        { device: 'due', input: 6, active: 'low', action: 'chaos', lane: 1 },
+      ],
+    };
+    const levels = (low: number[]) => ({ due: { inputs: inputs(8, low), outputs: [] } });
+    expect(laneStates(two, levels([6]))[0].chaos).toBe(true);
+    expect(laneStates(two, levels([]))[0].chaos).toBe(false);
+    expect(laneChaosButtons(two, 0).map((button) => button.input)).toEqual([5, 6]);
+    expect(laneChaosButtons(two, 1)).toEqual([]);
   });
 
   it('knows nothing of pins the controller does not have', () => {
@@ -136,6 +170,7 @@ describe('ioLabels', () => {
     ]);
     expect(labels.inputs.has(3)).toBe(false);
     expect(labels.outputs.get(3)).toEqual([{ kind: 'power', lane: 0 }]);
+    expect(ioLabels(olderTrack, 'due')).toEqual(labels);
   });
 });
 
@@ -561,6 +596,9 @@ describe('startButtonStates', () => {
       { button: 1, device: 'due', input: 8, pressed: true },
       { button: 2, device: 'relays', input: 2, pressed: null },
     ]);
-    expect(startButtonStates({ ...track, start_buttons: undefined }, levels)).toEqual([]);
+    expect(startButtonStates({ ...track, buttons: undefined }, levels)).toEqual([]);
+    expect(startButtonStates(olderTrack, levels)).toEqual([
+      { button: 1, device: 'due', input: 8, pressed: true },
+    ]);
   });
 });

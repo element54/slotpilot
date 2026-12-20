@@ -6,16 +6,14 @@ import { MAX_INPUT, MAX_OUTPUT, newDeviceForm, RED_LIGHTS, type DeviceFile } fro
 import { newRaceForm, raceFileFrom, raceFormFrom } from './race';
 import { blocking } from './shared';
 import {
-  addChaosButton,
-  addStartButton,
+  addButton,
   addLane,
   addTimingPoint,
   laneRows,
   MAX_BOUNCE,
   MAX_LANES,
   newTrackForm,
-  removeChaosButton,
-  removeStartButton,
+  removeButton,
   START_HOLD_DEFAULT_S,
   START_HOLD_MAX_S,
   START_HOLD_MIN_S,
@@ -28,7 +26,15 @@ import {
   trackTabs,
   type TrackFile,
 } from './track';
-import { simulator, trackFile, raceFile, due, wiredFile } from './testFiles';
+import {
+  chaosButton,
+  simulator,
+  trackFile,
+  raceFile,
+  due,
+  olderWiredFile,
+  wiredFile,
+} from './testFiles';
 
 describe('track profiles', () => {
   it('survive the form unchanged', () => {
@@ -236,7 +242,7 @@ describe('track wiring', () => {
   it('reports text in pin fields that names no pin once, not as out of range', () => {
     const form = trackFormFrom(wiredFile);
     form.lanes[0].sensor.number = NaN;
-    form.chaosButtons[0].number = NaN;
+    form.buttons[1].number = NaN;
     expect(trackProblems(form)).toEqual([{ key: 'profiles.problem.pin_name' }]);
     form.devices[0].kind = 'simulator';
     expect(trackProblems(form)).toEqual([{ key: 'profiles.problem.pin_name' }]);
@@ -261,7 +267,7 @@ describe('track wiring', () => {
     // Pins of another device do not count for this one.
     expect(trackProblems(form, { other: { pins, seen: '' } })).toEqual([]);
     // A pin used twice warns once; one out of range is an error, not a warning.
-    form.chaosButtons[1].number = 7;
+    form.buttons[2].number = 7;
     form.lanes[1].sensor.number = 40;
     const problems = trackProblems(form, seen);
     expect(blocking(problems)).toEqual([
@@ -298,15 +304,18 @@ describe('track wiring', () => {
     expect(trackProblems(form)).toEqual([]);
     device.boxNumber = 0;
     form.lanes[1].sensor.number = null;
-    form.lanes[0].chaos.number = 17;
+    form.lanes[0].sensor.number = 17;
     form.lanes[0].power.number = 16;
-    form.chaosButtons[0].number = 20;
+    form.buttons[1].number = 20;
     const params = { device: 'Due' };
     expect(trackProblems(form)).toEqual([
       { key: 'profiles.devices.problem.box_number', params },
       { key: 'profiles.problem.sensor', params: { number: 2 } },
       { key: 'profiles.devices.problem.lane_input', params: { number: 1, device: 'Due', max: 16 } },
-      { key: 'profiles.devices.problem.chaos_input', params: { device: 'Due', max: 16 } },
+      {
+        key: 'profiles.devices.problem.button_input',
+        params: { number: 2, device: 'Due', max: 16 },
+      },
     ]);
     device.boxNumber = 256;
     expect(trackProblems(form)[0]).toEqual({ key: 'profiles.devices.problem.box_number', params });
@@ -354,6 +363,8 @@ describe('track wiring', () => {
   it('takes the highest pin and the number of red lights the track schema states', () => {
     expect(trackSchema.$defs.input.properties.input.maximum).toBe(MAX_INPUT);
     expect(trackSchema.$defs.chaosInput.properties.input.maximum).toBe(MAX_INPUT);
+    expect(trackSchema.$defs.button.properties.input.maximum).toBe(MAX_INPUT);
+    expect(trackSchema.$defs.button.properties.lane.maximum).toBe(MAX_LANES);
     expect(trackSchema.$defs.output.properties.output.maximum).toBe(MAX_OUTPUT);
     expect(trackSchema.$defs.lampOutput.properties.output.maximum).toBe(MAX_OUTPUT);
     expect(trackSchema.$defs.startLightOutputs.properties.red.maxItems).toBe(RED_LIGHTS);
@@ -415,58 +426,110 @@ describe('track wiring', () => {
     ]);
   });
 
-  it('keeps whether a chaos input is a button or a switch', () => {
-    const form = trackFormFrom(wiredFile);
-    expect(form.lanes[0].chaos.switch).toBe(false);
-    expect(form.chaosButtons.map((button) => button.switch)).toEqual([false, true]);
-    form.lanes[0].chaos.switch = true;
-    expect(trackFileFrom(form).lanes[0].chaos_button).toEqual({
-      device: 'due',
-      input: 3,
-      active: 'low',
-      kind: 'switch',
-    });
-  });
-
-  it('adds and removes chaos buttons without a lane, leaving empty ones out', () => {
-    let form = trackFormFrom(trackFile);
-    expect(form.chaosButtons).toEqual([]);
-    form = addChaosButton(form);
-    form = addChaosButton(form);
-    form.chaosButtons[0].number = 5;
-    expect(trackFileFrom(form).chaos_buttons).toEqual([{ device: 'sim', input: 5, active: 'low' }]);
-    form = removeChaosButton(form, 0);
-    form = removeChaosButton(form, 0);
-    expect(trackFileFrom(form).chaos_buttons).toBeUndefined();
-  });
-
-  it('adds and removes start buttons, leaving empty ones out', () => {
-    let form = trackFormFrom(wiredFile);
-    expect(form.startButtons).toEqual([]);
-    form = addStartButton(form);
-    form = addStartButton(form);
-    form.startButtons[1].number = 14;
-    expect(trackFileFrom(form).start_buttons).toEqual([
-      { device: 'due', input: 14, active: 'low' },
+  it('reads the buttons of older files into the one list and writes it', () => {
+    const form = trackFormFrom(olderWiredFile);
+    expect(form.buttons.map((b) => [b.number, b.action, b.lane, b.switch])).toEqual([
+      [3, 'chaos', 1, false],
+      [7, 'chaos', null, false],
+      [8, 'chaos', null, true],
     ]);
+    const written = trackFileFrom(form);
+    expect(written).toEqual(wiredFile);
+    expect(written.lanes[0]).not.toHaveProperty('chaos_button');
+    expect(written).not.toHaveProperty('chaos_buttons');
+    // Start buttons of before, too, after the chaos buttons.
+    const starts = trackFormFrom({
+      ...olderWiredFile,
+      start_buttons: [{ device: 'due', input: 14, active: 'low' }],
+    });
+    expect(trackFileFrom(starts).buttons?.[3]).toEqual({
+      device: 'due',
+      input: 14,
+      active: 'low',
+      action: 'start',
+    });
+    expect(trackFileFrom(starts)).not.toHaveProperty('start_buttons');
+  });
+
+  it('keeps whether a chaos input is a button or a switch, and its lane', () => {
+    const form = trackFormFrom(wiredFile);
+    expect(form.buttons.map((button) => button.switch)).toEqual([false, false, true]);
+    form.buttons[0].switch = true;
+    form.buttons[1].lane = 2;
+    expect(trackFileFrom(form).buttons?.slice(0, 2)).toEqual([
+      { device: 'due', input: 3, active: 'low', kind: 'switch', action: 'chaos', lane: 1 },
+      { device: 'due', input: 7, active: 'low', action: 'chaos', lane: 2 },
+    ]);
+  });
+
+  it('adds and removes buttons, leaving those not wired out', () => {
+    let form = trackFormFrom(trackFile);
+    expect(form.buttons).toEqual([]);
+    form = addButton(form);
+    form = addButton(form);
+    expect(form.buttons[0]).toEqual({ ...chaosButton('sim', 0, null), number: null });
+    form.buttons[0].number = 5;
+    expect(trackFileFrom(form).buttons).toEqual([
+      { device: 'sim', input: 5, active: 'low', action: 'chaos' },
+    ]);
+    form = removeButton(form, 0);
+    form = removeButton(form, 0);
+    expect(form.buttons).toEqual([]);
+    expect(trackFileFrom(form)).not.toHaveProperty('buttons');
+  });
+
+  it('writes a start button as a button of no lane', () => {
+    let form = addButton(trackFormFrom(wiredFile));
+    const start = form.buttons[3];
+    start.number = 14;
+    // Kept from when it was a chaos switch of lane 2, for switching back.
+    start.switch = true;
+    start.lane = 2;
+    start.action = 'start';
+    expect(trackFileFrom(form).buttons?.[3]).toEqual({
+      device: 'due',
+      input: 14,
+      active: 'low',
+      action: 'start',
+    });
     expect(trackProblems(form)).toEqual([]);
-    form = removeStartButton(form, 1);
-    expect(trackFileFrom(form).start_buttons).toBeUndefined();
-    expect(form.startButtons).toHaveLength(1);
+    start.action = 'chaos';
+    expect(trackFileFrom(form).buttons?.[3]).toMatchObject({ kind: 'switch', lane: 2 });
+    form = removeButton(form, 3);
+    expect(form.buttons).toHaveLength(3);
   });
 
   it('gives a start button an input of its own and keeps it in its device', () => {
-    const form = addStartButton(trackFormFrom(wiredFile));
-    form.startButtons[0].number = 7;
+    const form = addButton(trackFormFrom(wiredFile));
+    form.buttons[3].action = 'start';
+    form.buttons[3].number = 7;
     expect(trackProblems(form)).toContainEqual({
       key: 'profiles.occupancy.problem.input_twice',
       params: { device: 'Due', input: 7 },
     });
-    form.startButtons[0].number = MAX_INPUT + 1;
-    const problem = trackProblems(form).find(
-      (p) => p.key === 'profiles.devices.problem.start_input',
-    );
-    expect(problem?.params?.device).toBe('Due');
+    form.buttons[3].number = MAX_INPUT + 1;
+    expect(trackProblems(form)).toContainEqual({
+      key: 'profiles.devices.problem.button_input',
+      params: { number: 4, device: 'Due', max: 64 },
+    });
+  });
+
+  it('takes a removed lane’s chaos buttons with it and keeps the others’ lanes', () => {
+    let form = addLane(trackFormFrom(wiredFile));
+    form.buttons.push(chaosButton('due', 9, 2), chaosButton('due', 10, 3));
+    form = removeLane(form, 1);
+    expect(form.buttons.map((b) => [b.number, b.lane])).toEqual([
+      [3, 1],
+      [7, null],
+      [8, null],
+      [10, 2],
+    ]);
+    form = removeLane(form, 0);
+    expect(form.buttons.map((b) => [b.number, b.lane])).toEqual([
+      [7, null],
+      [8, null],
+      [10, 1],
+    ]);
   });
 
   it('keeps the hold of the start buttons within the limits, leaving out the default', () => {
@@ -484,15 +547,18 @@ describe('track wiring', () => {
     }
   });
 
-  it('checks the inputs of chaos buttons without a lane too', () => {
+  it('checks the inputs of chaos buttons too', () => {
     const form = trackFormFrom(wiredFile);
-    form.chaosButtons[0].number = 2;
+    form.buttons[1].number = 2;
     expect(trackProblems(form)).toEqual([
       { key: 'profiles.occupancy.problem.input_twice', params: { device: 'Due', input: 2 } },
     ]);
-    form.chaosButtons[0].number = 99;
+    form.buttons[1].number = 99;
     expect(trackProblems(form)).toEqual([
-      { key: 'profiles.devices.problem.chaos_input', params: { device: 'Due', max: 64 } },
+      {
+        key: 'profiles.devices.problem.button_input',
+        params: { number: 2, device: 'Due', max: 64 },
+      },
     ]);
   });
 
@@ -500,7 +566,7 @@ describe('track wiring', () => {
     const form = trackFormFrom(wiredFile);
     form.lanes[0].sensor.number = 0;
     form.lanes[0].power.number = 17;
-    form.lanes[1].chaos.number = 3;
+    form.buttons[1].number = 3;
     expect(trackProblems(form)).toEqual([
       { key: 'profiles.devices.problem.lane_input', params: { number: 1, device: 'Due', max: 64 } },
       {

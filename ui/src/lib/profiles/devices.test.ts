@@ -17,7 +17,7 @@ import {
 } from './devices';
 import { blocking } from './shared';
 import {
-  addChaosButton,
+  addButton,
   addLane,
   addTimingPoint,
   newTrackForm,
@@ -28,7 +28,7 @@ import {
   type TrackFile,
   type TrackForm,
 } from './track';
-import { due, wiredFile } from './testFiles';
+import { chaosButton, due, wiredButtons, wiredFile } from './testFiles';
 
 describe('track devices', () => {
   const relays: DeviceFile = {
@@ -40,13 +40,10 @@ describe('track devices', () => {
     ...wiredFile,
     devices: [due, relays],
     lanes: [
-      {
-        ...wiredFile.lanes[0],
-        power: { device: 'relays', output: 1, on: 'high' },
-        chaos_button: { device: 'relays', input: 3, active: 'low' },
-      },
+      { ...wiredFile.lanes[0], power: { device: 'relays', output: 1, on: 'high' } },
       { ...wiredFile.lanes[1], power: { device: 'relays', output: 2, on: 'high' } },
     ],
+    buttons: [{ ...wiredButtons[0], device: 'relays' }, ...wiredButtons.slice(1)],
   };
 
   it('survive the form unchanged, writing main and on_failure only where set', () => {
@@ -65,13 +62,8 @@ describe('track devices', () => {
   it('put pins not wired on the main device, else the first', () => {
     const form = trackFormFrom({ ...twoDevices, devices: [relays, due] });
     expect(defaultDevice(form)).toBe('due');
-    expect(form.lanes[1].chaos).toEqual({
-      device: 'due',
-      number: null,
-      level: 'low',
-      switch: false,
-    });
-    expect(addChaosButton(form).chaosButtons[2].device).toBe('due');
+    expect(form.lanes[1].sensor.device).toBe('due');
+    expect(addButton(form).buttons[3]).toEqual({ ...chaosButton('due', 0, null), number: null });
     expect(addTimingPoint(form, 0).lanes[0].timingPoints[0].device).toBe('due');
     expect(addLane(form).lanes[2].sensor.device).toBe('due');
     form.devices[1].main = false;
@@ -241,18 +233,15 @@ describe('devices connected side by side', () => {
       ...wiredFile,
       devices: [due, relays],
       lanes: [
-        {
-          ...wiredFile.lanes[0],
-          power: { device: 'relays', output: 1, on: 'high' },
-          chaos_button: { device: 'relays', input: 3, active: 'low' },
-        },
+        { ...wiredFile.lanes[0], power: { device: 'relays', output: 1, on: 'high' } },
         { ...wiredFile.lanes[1], power: { device: 'relays', output: 2, on: 'high' } },
       ],
+      buttons: [{ ...wiredButtons[0], device: 'relays' }, ...wiredButtons.slice(1)],
     });
 
   it('need a device switching lane power to pause the run when it fails', () => {
     const form = twoDevices();
-    form.lanes[0].chaos.number = null;
+    form.buttons[0].number = null;
     expect(trackProblems(form)).toEqual([]);
     form.devices[1].onFailure = 'warn';
     expect(trackProblems(form)).toEqual([
@@ -297,8 +286,7 @@ describe('devices connected side by side', () => {
   it("take the Raspberry Pi's own pins once, GPIO 2 to 27, each for one thing", () => {
     const form = twoDevices();
     form.devices[1].kind = 'rpi_gpio';
-    form.lanes[0].chaos.number = null;
-    form.chaosButtons = [];
+    form.buttons = [];
     const power = form.lanes[0].power;
     const relays = (number: number) => ({ device: 'relays', number, level: 'high' as const });
     form.lanes[0].power = relays(17);
@@ -328,11 +316,11 @@ describe('devices connected side by side', () => {
     ]);
     form.lanes[0].power = relays(17);
     form.lanes[1].power = relays(18);
-    form.chaosButtons = [{ device: 'relays', number: 17, level: 'low', switch: false }];
+    form.buttons = [chaosButton('relays', 17, null)];
     expect(blocking(trackProblems(form))).toEqual([
       { key: 'profiles.occupancy.problem.both_ways', params: { device: 'Relays', pin: 17 } },
     ]);
-    form.chaosButtons = [];
+    form.buttons = [];
     form.lanes[0].power = power;
     form.devices[0].kind = 'rpi_gpio';
     expect(trackProblems(form)).toContainEqual({
@@ -450,17 +438,24 @@ describe('devices connected side by side', () => {
     const form = twoDevices();
     form.devices[1].kind = 'legacy_usb_box';
     form.lanes[1].power.number = 12;
-    form.lanes[1].chaos = { device: 'relays', number: 12, level: 'low', switch: false };
+    form.buttons = [chaosButton('relays', 12, 2)];
     expect(trackProblems(form)).toEqual([]);
-    form.lanes[1].chaos.number = null;
-    form.chaosButtons = [{ device: 'relays', number: 12, level: 'low', switch: false }];
+    form.buttons = [chaosButton('relays', 12, null)];
     expect(trackProblems(form)).toEqual([]);
+    // Not a start button.
+    form.buttons[0].action = 'start';
+    expect(trackProblems(form).map((problem) => problem.key)).toContain(
+      'profiles.devices.warning.usb_box_input_12',
+    );
   });
 
   it('allow lane power, start lights and chaos inputs on any device', () => {
     let form = twoDevices();
-    form.lanes[1].chaos = { device: 'relays', number: 5, level: 'low', switch: false };
-    form.chaosButtons = [{ device: 'relays', number: 4, level: 'low', switch: true }];
+    form.buttons = [
+      form.buttons[0],
+      chaosButton('relays', 5, 2),
+      { ...chaosButton('relays', 4, null), switch: true },
+    ];
     form = addStartLight(addStartLight(form, 'relays'), 'relays');
     form.devices[1].startLights[0].green.number = 10;
     form.devices[1].startLights[1].green.number = 11;
@@ -470,9 +465,11 @@ describe('devices connected side by side', () => {
   it('warn of chaos inputs on a device that only warns when it fails', () => {
     const form = twoDevices();
     form.lanes.forEach((lane) => (lane.power.device = 'due'));
-    form.lanes[0].chaos.number = null;
     form.devices[1].onFailure = 'warn';
-    form.chaosButtons = [{ device: 'relays', number: 4, level: 'low', switch: false }];
+    form.buttons = [
+      chaosButton('relays', 4, null),
+      { ...chaosButton('relays', 5, null), action: 'start' },
+    ];
     const problems = trackProblems(form);
     expect(problems).toEqual([
       {
@@ -488,8 +485,8 @@ describe('devices connected side by side', () => {
     const form = twoDevices();
     // Both lanes' chaos buttons are on the Due, their power on the relay
     // board.
-    form.lanes[0].chaos.device = 'due';
-    form.lanes[1].chaos = { device: 'due', number: 4, level: 'low', switch: false };
+    form.buttons[0].device = 'due';
+    form.buttons.push(chaosButton('due', 4, 2));
     const problems = trackProblems(form);
     expect(problems).toEqual([
       {
@@ -498,7 +495,7 @@ describe('devices connected side by side', () => {
         warning: true,
       },
     ]);
-    form.lanes[1].chaos.device = 'relays';
+    form.buttons[3].device = 'relays';
     form.lanes[0].power.number = null;
     expect(trackProblems(form)).toEqual([]);
   });

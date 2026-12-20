@@ -37,6 +37,7 @@
     lightStates,
     refuelStates,
     relaySharers,
+    laneChaosButtons,
     startButtonStates,
     timingStates,
     type LevelsByDevice,
@@ -423,6 +424,7 @@
     <section class="lanes">
       {#each track.lanes as lane, index (index)}
         {@const state = states?.[index] ?? null}
+        {@const chaos = laneChaosButtons(track, index)}
         <div class="panel lane" style:--lane-color={lane.color}>
           <h3>{laneName(index)}</h3>
           <dl class="facts flow">
@@ -441,12 +443,12 @@
             </dd>
             <dt>{t('wiring.chaos')}</dt>
             <dd>
-              {#if lane.chaos_button}
-                <span class="pin">
-                  {t('wiring.input', {
-                    number: pinOf(lane.chaos_button.device, lane.chaos_button.input),
-                  })}
-                </span>
+              {#if chaos.length > 0}
+                {#each chaos as button (`${button.device}:${button.input}`)}
+                  <span class="pin">
+                    {t('wiring.input', { number: pinOf(button.device, button.input) })}
+                  </span>
+                {/each}
                 <span class="state-badge" class:paused={state?.chaos}>
                   {yesNo(state?.chaos ?? null, 'wiring.pressed', 'wiring.released')}
                 </span>

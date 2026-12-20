@@ -5,8 +5,14 @@ import {
   newDeviceForm,
   newTrackForm,
   trackProblems,
+  type ButtonForm,
   type TrackForm,
 } from './profiles';
+
+/** A chaos button on `number` of `device`, of `lane` or of none. */
+function chaos(device: string, number: number, lane: number | null): ButtonForm {
+  return { device, number, level: 'low', switch: false, action: 'chaos', lane };
+}
 
 /** The simulator and a relay board, the lanes' sensors on the simulator
  * and their power on the board, plus a start light on the board. */
@@ -18,7 +24,7 @@ function wired(): TrackForm {
   form.lanes[0].power = { device: 'relays', number: 1, level: 'high' };
   form.lanes[1].power = { device: 'relays', number: 2, level: 'high' };
   form.lanes[1].timingPoints = [{ device: 'simulator', number: 5, level: 'low' }];
-  form.chaosButtons = [{ device: 'relays', number: 3, level: 'low', switch: false }];
+  form.buttons = [chaos('relays', 3, null)];
   form = addStartLight(form, 'relays');
   form.devices[1].startLights[0].red[1].number = 4;
   form.devices[1].startLights[0].green.number = 5;
@@ -28,7 +34,12 @@ function wired(): TrackForm {
 describe('trackPins', () => {
   it('lists every pin field in use with its device and purpose', () => {
     const form = wired();
-    form.startButtons = [{ device: 'relays', number: 6, level: 'low' }];
+    form.buttons.push(
+      { ...chaos('relays', 6, null), action: 'start' },
+      chaos('relays', 7, 2),
+      // A start button has no lane, whatever the form keeps.
+      { ...chaos('relays', 8, 1), action: 'start', switch: true },
+    );
     const pins = trackPins(form).filter((pin) => pin.number !== null);
     expect(pins).toEqual([
       { device: 'simulator', use: 'input', number: 1, purpose: { kind: 'sensor', lane: 1 } },
@@ -41,8 +52,30 @@ describe('trackPins', () => {
         purpose: { kind: 'timing_point', lane: 2, point: 1 },
       },
       { device: 'relays', use: 'output', number: 2, purpose: { kind: 'power', lane: 2 } },
-      { device: 'relays', use: 'input', number: 3, purpose: { kind: 'chaos_button', button: 1 } },
-      { device: 'relays', use: 'input', number: 6, purpose: { kind: 'start_button', button: 1 } },
+      {
+        device: 'relays',
+        use: 'input',
+        number: 3,
+        purpose: { kind: 'button', button: 1, action: 'chaos', lane: null },
+      },
+      {
+        device: 'relays',
+        use: 'input',
+        number: 6,
+        purpose: { kind: 'button', button: 2, action: 'start', lane: null },
+      },
+      {
+        device: 'relays',
+        use: 'input',
+        number: 7,
+        purpose: { kind: 'button', button: 3, action: 'chaos', lane: 2 },
+      },
+      {
+        device: 'relays',
+        use: 'input',
+        number: 8,
+        purpose: { kind: 'button', button: 4, action: 'start', lane: null },
+      },
       {
         device: 'relays',
         use: 'output',
@@ -80,7 +113,7 @@ describe('occupancy', () => {
       ['input', 5],
     ]);
     expect(relays.pins.map((pin) => [pin.use, pin.number, pin.purposes[0].kind])).toEqual([
-      ['input', 3, 'chaos_button'],
+      ['input', 3, 'button'],
       ['output', 1, 'power'],
       ['output', 2, 'power'],
       ['output', 4, 'light_red'],
@@ -92,13 +125,13 @@ describe('occupancy', () => {
   it('flags a pin used twice on the same device, not the same number on another', () => {
     const form = wired();
     // Input 5 on the simulator is a timing point; output 5 on the relay board stays apart.
-    form.chaosButtons[0] = { device: 'simulator', number: 5, level: 'low', switch: false };
+    form.buttons[0] = chaos('simulator', 5, 1);
     const [simulator, relays] = occupancy(form);
     const five = simulator.pins.find((pin) => pin.number === 5);
     expect(five?.twice).toBe(true);
     expect(five?.purposes).toEqual([
       { kind: 'timing_point', lane: 2, point: 1 },
-      { kind: 'chaos_button', button: 1 },
+      { kind: 'button', button: 1, action: 'chaos', lane: 1 },
     ]);
     expect(simulator.twice).toBe(true);
     expect(relays.twice).toBe(false);
@@ -113,7 +146,7 @@ describe('occupancy', () => {
     // Red 2 is not a drag tree's: its output 4 is free.
     const relays = occupancy(form)[1];
     expect(relays.pins.map((pin) => [pin.number, pin.purposes.map((p) => p.kind)])).toEqual([
-      [3, ['chaos_button']],
+      [3, ['button']],
       [1, ['power']],
       [2, ['power', 'light_amber']],
       [5, ['light_green']],
@@ -212,12 +245,16 @@ describe('purposeText', () => {
       key: 'profiles.occupancy.timing_point',
       params: { lane: 1, point: 3 },
     });
-    expect(purposeText({ kind: 'chaos_button', button: 2 })).toEqual({
-      key: 'profiles.occupancy.chaos_button',
+    expect(purposeText({ kind: 'button', button: 2, action: 'chaos', lane: null })).toEqual({
+      key: 'profiles.occupancy.button_chaos',
       params: { button: 2 },
     });
-    expect(purposeText({ kind: 'start_button', button: 3 })).toEqual({
-      key: 'profiles.occupancy.start_button',
+    expect(purposeText({ kind: 'button', button: 1, action: 'chaos', lane: 3 })).toEqual({
+      key: 'profiles.occupancy.button_chaos_lane',
+      params: { button: 1, lane: 3 },
+    });
+    expect(purposeText({ kind: 'button', button: 3, action: 'start', lane: null })).toEqual({
+      key: 'profiles.occupancy.button_start',
       params: { button: 3 },
     });
     expect(purposeText({ kind: 'light_red', light: 1, lamp: 4 })).toEqual({

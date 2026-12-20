@@ -41,10 +41,11 @@ export type {
   TrackLight,
 } from './devices';
 export {
-  addChaosButton,
-  addStartButton,
+  addButton,
   addLane,
   addTimingPoint,
+  BUTTON_ACTIONS,
+  fileButtons,
   hasWiredDevice,
   laneRows,
   MAX_BOUNCE,
@@ -52,8 +53,7 @@ export {
   MAX_TIMING_POINTS,
   newTrackForm,
   REFUEL_KINDS,
-  removeChaosButton,
-  removeStartButton,
+  removeButton,
   START_HOLD_MAX_S,
   START_HOLD_MIN_S,
   removeLane,
@@ -66,7 +66,9 @@ export {
   trackTabs,
 } from './track';
 export type {
-  ChaosForm,
+  ButtonAction,
+  ButtonFile,
+  ButtonForm,
   Grid,
   InputFile,
   LaneFile,

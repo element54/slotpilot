@@ -65,18 +65,15 @@ export function proposedOnFailure(form: TrackForm, device: string): OnFailure {
   if (form.devices.some((d) => d.id === device && d.kind === 'adalight')) return 'warn';
   const purposes = trackPins(form)
     .filter((pin) => pin.device === device && pin.number !== null)
-    .map((pin) => pin.purpose.kind);
+    .map((pin) => pin.purpose);
   if (purposes.length === 0) return 'pause';
-  const vital = [
-    'sensor',
-    'power',
-    'chaos',
-    'chaos_button',
-    'refuel_sensor',
-    'refuel_entry',
-    'refuel_exit',
-  ];
-  return purposes.some((kind) => vital.includes(kind)) ? 'pause' : 'warn';
+  const vital = ['sensor', 'power', 'refuel_sensor', 'refuel_entry', 'refuel_exit'];
+  return purposes.some(
+    (purpose) =>
+      vital.includes(purpose.kind) || (purpose.kind === 'button' && purpose.action === 'chaos'),
+  )
+    ? 'pause'
+    : 'warn';
 }
 
 /** Adds a device of `kind` named `name` with an id made from the name;

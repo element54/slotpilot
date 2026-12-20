@@ -1,7 +1,7 @@
 <script lang="ts">
   // The track profile editor: its tabs (general, devices, lanes, buttons:
-  // chaos buttons without a lane and start buttons, start lights) and the problems of the form. The page loads
-  // and saves the profile.
+  // chaos and start buttons in one list, start lights) and the problems of
+  // the form. The page loads and saves the profile.
 
   import ImageUpload from './ImageUpload.svelte';
   import { shownImage, type ImageChange } from './lib/imageChange';
@@ -16,12 +16,11 @@
   import { deviceTestUrl } from './lib/connectorTest';
   import type { Language, MessageKey, Params } from './lib/i18n';
   import {
-    addChaosButton,
-    addStartButton,
+    addButton,
+    BUTTON_ACTIONS,
     MAX_BOUNCE,
     blocking,
-    removeChaosButton,
-    removeStartButton,
+    removeButton,
     START_HOLD_MAX_S,
     START_HOLD_MIN_S,
     connectionFile,
@@ -257,15 +256,22 @@
       {:else if trackTab === 'lanes'}
         <TrackLanesTab {t} bind:track {seen} {pinHeading} {devicePin} />
       {:else if trackTab === 'buttons'}
-        <h3 class="subhead">{t('profiles.chaos_buttons_title')}</h3>
-        {#if track.chaosButtons.length > 0}
+        <p class="hint">{t('profiles.buttons_hint')}</p>
+        {#if track.buttons.length > 0}
           <div class="table-frame whole-fields">
             <table class="pin-table">
               <thead>
                 <tr>
-                  <th scope="col">{t('profiles.chaos_button_heading')}</th>
+                  <th scope="col">{t('profiles.button_heading')}</th>
                   <th scope="col">{pinHeading}</th>
                   <th scope="col">{t('profiles.level.active')}</th>
+                  <th scope="col">
+                    {t('profiles.button_action')}<HelpTip
+                      {t}
+                      topic={t('profiles.button_action')}
+                      text={t('profiles.button_action_hint')}
+                    />
+                  </th>
                   <th scope="col">
                     {t('profiles.chaos_kind')}<HelpTip
                       {t}
@@ -273,82 +279,66 @@
                       text={t('profiles.chaos_kind_hint')}
                     />
                   </th>
+                  <th scope="col">{t('profiles.button_lane')}</th>
                   <th scope="col">
-                    <span class="visually-hidden">{t('profiles.remove_chaos_button')}</span>
+                    <span class="visually-hidden">{t('profiles.remove_button')}</span>
                   </th>
                 </tr>
               </thead>
               <tbody>
-                {#each track.chaosButtons as button, index (index)}
-                  {@const label = t('profiles.chaos_button', { number: index + 1 })}
+                {#each track.buttons as button, index (index)}
+                  {@const label = t('profiles.button', { number: index + 1 })}
                   <tr>
                     <th scope="row">{label}</th>
                     {@render pinCells(button, label, 'profiles.level.active')}
                     <td>
                       <select
-                        value={button.switch ? 'switch' : 'button'}
-                        onchange={(e) => (button.switch = e.currentTarget.value === 'switch')}
-                        aria-label={`${label}: ${t('profiles.chaos_kind')}`}
+                        bind:value={button.action}
+                        aria-label={`${label}: ${t('profiles.button_action')}`}
                       >
-                        <option value="button">{t('profiles.chaos_kind.button')}</option>
-                        <option value="switch">{t('profiles.chaos_kind.switch')}</option>
+                        {#each BUTTON_ACTIONS as action (action)}
+                          <option value={action}>{t(`profiles.button_action.${action}`)}</option>
+                        {/each}
                       </select>
                     </td>
+                    {#if button.action === 'chaos'}
+                      <td>
+                        <select
+                          value={button.switch ? 'switch' : 'button'}
+                          onchange={(e) => (button.switch = e.currentTarget.value === 'switch')}
+                          aria-label={`${label}: ${t('profiles.chaos_kind')}`}
+                        >
+                          <option value="button">{t('profiles.chaos_kind.button')}</option>
+                          <option value="switch">{t('profiles.chaos_kind.switch')}</option>
+                        </select>
+                      </td>
+                      <td>
+                        <select
+                          value={button.lane ?? 0}
+                          onchange={(e) => {
+                            const lane = Number(e.currentTarget.value);
+                            button.lane = lane === 0 ? null : lane;
+                          }}
+                          aria-label={`${label}: ${t('profiles.button_lane')}`}
+                        >
+                          <option value={0}>{t('profiles.button_lane.none')}</option>
+                          {#each track.lanes as _, lane (lane)}
+                            <option value={lane + 1}>
+                              {t('profiles.lane', { number: lane + 1 })}
+                            </option>
+                          {/each}
+                        </select>
+                      </td>
+                    {:else}
+                      <!-- A start button is a button of no lane. -->
+                      <td class="muted">{t('profiles.chaos_kind.button')}</td>
+                      <td class="muted">–</td>
+                    {/if}
                     <td>
                       <div class="row-actions">
                         <DeleteButton
-                          label={t('profiles.remove_chaos_button')}
-                          onclick={() => (track = removeChaosButton(track, index))}
-                        />
-                      </div>
-                    </td>
-                  </tr>
-                {/each}
-              </tbody>
-            </table>
-          </div>
-        {/if}
-        <div class="with-help">
-          <button type="button" onclick={() => (track = addChaosButton(track))}>
-            <Plus />{t('profiles.add_chaos_button')}
-          </button>
-          <HelpTip
-            {t}
-            topic={t('profiles.add_chaos_button')}
-            text={t('profiles.chaos_buttons_hint')}
-          />
-        </div>
-        <h3 class="subhead">
-          {t('profiles.start_buttons_title')}<HelpTip
-            {t}
-            topic={t('profiles.start_buttons_title')}
-            text={t('profiles.start_buttons_hint')}
-          />
-        </h3>
-        {#if track.startButtons.length > 0}
-          <div class="table-frame whole-fields">
-            <table class="pin-table">
-              <thead>
-                <tr>
-                  <th scope="col">{t('profiles.start_button_heading')}</th>
-                  <th scope="col">{pinHeading}</th>
-                  <th scope="col">{t('profiles.level.active')}</th>
-                  <th scope="col">
-                    <span class="visually-hidden">{t('profiles.remove_start_button')}</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {#each track.startButtons as button, index (index)}
-                  {@const label = t('profiles.start_button', { number: index + 1 })}
-                  <tr>
-                    <th scope="row">{label}</th>
-                    {@render pinCells(button, label, 'profiles.level.active')}
-                    <td>
-                      <div class="row-actions">
-                        <DeleteButton
-                          label={t('profiles.remove_start_button')}
-                          onclick={() => (track = removeStartButton(track, index))}
+                          label={`${label}: ${t('profiles.remove_button')}`}
+                          onclick={() => (track = removeButton(track, index))}
                         />
                       </div>
                     </td>
@@ -359,8 +349,8 @@
           </div>
         {/if}
         <div>
-          <button type="button" onclick={() => (track = addStartButton(track))}>
-            <Plus />{t('profiles.add_start_button')}
+          <button type="button" onclick={() => (track = addButton(track))}>
+            <Plus />{t('profiles.add_button')}
           </button>
         </div>
         <label>

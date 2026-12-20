@@ -274,14 +274,6 @@
           <th scope="col">{t('column.lane')}</th>
           {@render pinHead(t('profiles.sensor'), 'profiles.level.active')}
           {@render pinHead(t('profiles.power'), 'profiles.level.on')}
-          {@render pinHead(t('profiles.chaos'), 'profiles.level.active')}
-          <th scope="col">
-            {t('profiles.chaos_kind')}<HelpTip
-              {t}
-              topic={t('profiles.chaos_kind')}
-              text={t('profiles.chaos_kind_hint')}
-            />
-          </th>
         </tr>
       </thead>
       <tbody>
@@ -292,17 +284,6 @@
             {@render lanePin(lane.sensor, index, t('profiles.sensor'))}
             <td class="pin">
               {@render pinCell(lane.power, `${label}, ${t('profiles.power')}`, 'profiles.level.on')}
-            </td>
-            {@render lanePin(lane.chaos, index, t('profiles.chaos'))}
-            <td class="chaos-kind">
-              <select
-                value={lane.chaos.switch ? 'switch' : 'button'}
-                onchange={(e) => (lane.chaos.switch = e.currentTarget.value === 'switch')}
-                aria-label={`${label}, ${t('profiles.chaos')}: ${t('profiles.chaos_kind')}`}
-              >
-                <option value="button">{t('profiles.chaos_kind.button')}</option>
-                <option value="switch">{t('profiles.chaos_kind.switch')}</option>
-              </select>
             </td>
           </tr>
         {/each}
@@ -452,10 +433,6 @@
 
   .lane-table td.pin {
     min-width: 14em;
-  }
-
-  .lane-table td.chaos-kind {
-    min-width: 8em;
   }
 
   /* How a lane refuels and measures its top speed: as wide as the choice

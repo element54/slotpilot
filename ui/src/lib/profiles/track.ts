@@ -1,5 +1,6 @@
 // Track profiles: their files and the form that edits them, with lanes,
-// chaos and start buttons and wiring. Devices and start lights are in `devices.ts`.
+// the buttons at the track and wiring. Devices and start lights are in
+// `devices.ts`.
 
 import { limitParams, limits } from '../limits';
 import { trackPins, type PinPurpose } from '../occupancy';
@@ -36,9 +37,20 @@ export type Grid = TrackFile['grid'];
 /** A controller input and the level at which it counts as active. */
 export type InputFile = Schemas['TrackProfileInput'];
 
-/** A chaos input: a button pressed to pause, or a switch that pauses
- * while it is on and resumes when switched off (`kind` missing: a
- * button). */
+/** A button or switch at the track: its input, whether it is a button
+ * or a switch (`kind` missing: a button; only chaos may be a switch), what
+ * it does (`action`) and, for chaos, the lane it belongs to (counting
+ * from 1; missing: of no lane). */
+export type ButtonFile = Schemas['TrackProfileButton'];
+
+/** What a button at the track does: pause (`chaos`) or start. */
+export type ButtonAction = ButtonFile['action'];
+
+/** The actions of buttons, in the order the form offers them. */
+export const BUTTON_ACTIONS: readonly ButtonAction[] = ['chaos', 'start'];
+
+/** A chaos input as files before `buttons` had it (a lane's
+ * `chaos_button`, `chaos_buttons`); still read. */
 type ChaosInputFile = Schemas['TrackProfileChaosInput'];
 
 /** A controller output and the level that switches its load on. */
@@ -71,10 +83,15 @@ export interface PinForm extends LampForm {
   device: string;
 }
 
-/** A chaos input as the form edits it: a pin, and whether it is a switch
- * rather than a button. */
-export interface ChaosForm extends PinForm {
+/** A button at the track as the form edits it: a pin, whether it is a
+ * switch rather than a button, what it does and its lane (counting from
+ * 1; `null`: of no lane). A start button is a button of no lane: its
+ * `switch` and `lane` are kept for switching back to chaos but not
+ * written. */
+export interface ButtonForm extends PinForm {
   switch: boolean;
+  action: ButtonAction;
+  lane: number | null;
 }
 
 export interface LaneForm {
@@ -86,7 +103,6 @@ export interface LaneForm {
   lengthCm: NumberField;
   sensor: PinForm;
   power: PinForm;
-  chaos: ChaosForm;
   refuel: RefuelKind;
   /** The inputs of each kind of refuel point; those of kinds not chosen
    * are kept for switching back. */
@@ -121,10 +137,9 @@ export interface TrackForm {
   lanes: LaneForm[];
   /** The devices the track is wired to, in the file's order. */
   devices: DeviceForm[];
-  /** Chaos buttons without a lane; empty ones are left out. */
-  chaosButtons: ChaosForm[];
-  /** Start buttons at the track; empty ones are left out. */
-  startButtons: PinForm[];
+  /** The buttons at the track, chaos and start, in the file's order;
+   * those not wired are left out. */
+  buttons: ButtonForm[];
   /** How long a start button is held before it fires, in seconds. */
   startHoldS: NumberField;
   /** When a lane's sensor counts as bouncing: more than
@@ -184,17 +199,57 @@ const DEFAULT_MIN_LAP_S = 1.5;
  * input low. */
 const unwired = (device: string): PinForm => ({ device, number: null, level: 'low' });
 
-const noChaos = (device: string): ChaosForm => ({ ...unwired(device), switch: false });
-
-const chaosForm = (device: string, input?: ChaosInputFile): ChaosForm => ({
-  ...inputForm(device, input),
-  switch: input?.kind === 'switch',
+/** A chaos button of no lane, not yet wired. */
+const newButton = (device: string): ButtonForm => ({
+  ...unwired(device),
+  switch: false,
+  action: 'chaos',
+  lane: null,
 });
 
-const chaosFile = (form: ChaosForm): ChaosInputFile | undefined => {
+const buttonForm = (button: ButtonFile): ButtonForm => ({
+  device: button.device,
+  number: button.input,
+  level: button.active,
+  switch: button.kind === 'switch',
+  action: button.action,
+  lane: button.lane ?? null,
+});
+
+/** A button's entry in the file; none while it is not wired. A start
+ * button is written as a button of no lane. */
+function buttonFile(form: ButtonForm): ButtonFile | undefined {
   const input = inputFile(form);
-  return input && form.switch ? { ...input, kind: 'switch' } : input;
-};
+  if (!input) return undefined;
+  const chaos = form.action === 'chaos';
+  return {
+    ...input,
+    ...(chaos && form.switch ? { kind: 'switch' as const } : {}),
+    action: form.action,
+    ...(chaos && form.lane !== null ? { lane: form.lane } : {}),
+  };
+}
+
+/** The buttons of a track profile file as the service reads them: its
+ * `buttons`, or, in a file from before them, the lanes' chaos buttons in
+ * lane order, then `chaos_buttons` and `start_buttons`. */
+export function fileButtons(
+  file: Pick<TrackFile, 'lanes' | 'buttons' | 'chaos_buttons' | 'start_buttons'>,
+): ButtonFile[] {
+  if (file.buttons) return file.buttons;
+  const chaos = (input: ChaosInputFile, lane?: number): ButtonFile => ({
+    ...input,
+    action: 'chaos',
+    ...(lane === undefined ? {} : { lane }),
+  });
+  return [
+    ...file.lanes.flatMap((lane, index) =>
+      lane.chaos_button ? [chaos(lane.chaos_button, index + 1)] : [],
+    ),
+    ...(file.chaos_buttons ?? []).map((input) => chaos(input)),
+    ...(file.start_buttons ?? []).map((pin): ButtonFile => ({ ...pin, action: 'start' })),
+  ];
+}
 
 /** A pin read from the file; one not wired is on `device`. */
 const inputForm = (device: string, pin?: InputFile): PinForm =>
@@ -218,7 +273,6 @@ function newLane(index: number, device: string): LaneForm {
     lengthCm: null,
     sensor: unwired(device),
     power: unwired(device),
-    chaos: noChaos(device),
     refuel: 'start_finish',
     refuelSensor: unwired(device),
     refuelEntry: unwired(device),
@@ -241,8 +295,7 @@ export function newTrackForm(): TrackForm {
     grid: 'past_line',
     lanes: [newLane(0, simulator.id), newLane(1, simulator.id)],
     devices: [simulator],
-    chaosButtons: [],
-    startButtons: [],
+    buttons: [],
     startHoldS: START_HOLD_DEFAULT_S,
     bounceRejections: BOUNCE_REJECTIONS,
     bounceLaps: BOUNCE_LAPS,
@@ -262,7 +315,6 @@ export function trackFormFrom(file: TrackFile): TrackForm {
       lengthCm: lane.length_cm ?? null,
       sensor: inputForm(device, lane.sensor),
       power: outputForm(device, lane.power),
-      chaos: chaosForm(device, lane.chaos_button),
       refuel: lane.refuel?.kind ?? 'start_finish',
       refuelSensor: inputForm(
         device,
@@ -273,8 +325,7 @@ export function trackFormFrom(file: TrackFile): TrackForm {
       ...timingForm(device, lane),
     })),
     devices,
-    chaosButtons: (file.chaos_buttons ?? []).map((button) => chaosForm(device, button)),
-    startButtons: (file.start_buttons ?? []).map((button) => inputForm(device, button)),
+    buttons: fileButtons(file).map(buttonForm),
     startHoldS: file.start_button_hold_s ?? START_HOLD_DEFAULT_S,
     bounceRejections: file.sensor_bounce?.rejections ?? BOUNCE_REJECTIONS,
     bounceLaps: file.sensor_bounce?.laps ?? BOUNCE_LAPS,
@@ -328,7 +379,6 @@ export function trackFileFrom(form: TrackForm): TrackFile {
       const name = lane.name.trim();
       const sensor = inputFile(lane.sensor);
       const power = outputFile(lane.power);
-      const chaos = chaosFile(lane.chaos);
       return {
         ...(name ? { name } : {}),
         color: lane.color.toLowerCase(),
@@ -336,13 +386,11 @@ export function trackFileFrom(form: TrackForm): TrackFile {
         ...(lane.lengthCm === null ? {} : { length_cm: lane.lengthCm }),
         ...(sensor ? { sensor } : {}),
         ...(power ? { power } : {}),
-        ...(chaos ? { chaos_button: chaos } : {}),
         ...refuelFile(lane),
         ...timingFile(lane, simulator),
       };
     }),
-    ...chaosButtonsFile(form.chaosButtons),
-    ...startButtonsFile(form),
+    ...buttonsFile(form),
     ...(form.bounceRejections === BOUNCE_REJECTIONS && form.bounceLaps === BOUNCE_LAPS
       ? {}
       : {
@@ -452,40 +500,25 @@ function refuelPins(lane: LaneForm): PinForm[] {
   }
 }
 
-function chaosButtonsFile(buttons: ChaosForm[]): Pick<TrackFile, 'chaos_buttons'> {
-  const wired = buttons.map(chaosFile).filter((pin) => pin !== undefined);
-  return wired.length > 0 ? { chaos_buttons: wired } : {};
-}
-
-/** The start buttons wired and the hold time; neither while they are
- * none and the default. */
-function startButtonsFile(
-  form: TrackForm,
-): Pick<TrackFile, 'start_buttons' | 'start_button_hold_s'> {
-  const wired = form.startButtons.map(inputFile).filter((pin) => pin !== undefined);
+/** The buttons wired and the hold time of start buttons; neither while
+ * they are none and the default. */
+function buttonsFile(form: TrackForm): Pick<TrackFile, 'buttons' | 'start_button_hold_s'> {
+  const wired = form.buttons.map(buttonFile).filter((button) => button !== undefined);
   const hold = roundSeconds(form.startHoldS ?? START_HOLD_DEFAULT_S);
   return {
-    ...(wired.length > 0 ? { start_buttons: wired } : {}),
+    ...(wired.length > 0 ? { buttons: wired } : {}),
     ...(hold === START_HOLD_DEFAULT_S ? {} : { start_button_hold_s: hold }),
   };
 }
 
-/** Adds a start button, not yet wired. */
-export function addStartButton(form: TrackForm): TrackForm {
-  return { ...form, startButtons: [...form.startButtons, unwired(defaultDevice(form))] };
+/** Adds a button after the others: a chaos button of no lane, not yet
+ * wired. */
+export function addButton(form: TrackForm): TrackForm {
+  return { ...form, buttons: [...form.buttons, newButton(defaultDevice(form))] };
 }
 
-export function removeStartButton(form: TrackForm, index: number): TrackForm {
-  return { ...form, startButtons: form.startButtons.filter((_, i) => i !== index) };
-}
-
-/** Adds a chaos button without a lane, not yet wired. */
-export function addChaosButton(form: TrackForm): TrackForm {
-  return { ...form, chaosButtons: [...form.chaosButtons, noChaos(defaultDevice(form))] };
-}
-
-export function removeChaosButton(form: TrackForm, index: number): TrackForm {
-  return { ...form, chaosButtons: form.chaosButtons.filter((_, i) => i !== index) };
+export function removeButton(form: TrackForm, index: number): TrackForm {
+  return { ...form, buttons: form.buttons.filter((_, i) => i !== index) };
 }
 
 /** Adds a lane after the last, in a colour no lane has yet; at most
@@ -504,10 +537,22 @@ export function addLane(form: TrackForm): TrackForm {
   return { ...form, lanes: [...form.lanes, lane] };
 }
 
-/** Removes the lane at `index`; at least one stays. */
+/** Removes the lane at `index`; at least one stays. Its chaos buttons go
+ * with it, and those of the lanes after it keep their lane. */
 export function removeLane(form: TrackForm, index: number): TrackForm {
   if (form.lanes.length <= 1) return form;
-  return { ...form, lanes: form.lanes.filter((_, i) => i !== index) };
+  const number = index + 1;
+  return {
+    ...form,
+    lanes: form.lanes.filter((_, i) => i !== index),
+    buttons: form.buttons
+      .filter((button) => button.action !== 'chaos' || button.lane !== number)
+      .map((button) =>
+        button.lane !== null && button.lane > number
+          ? { ...button, lane: button.lane - 1 }
+          : button,
+      ),
+  };
 }
 
 /** What is wrong with a track form; with the pins last seen of its
@@ -578,7 +623,7 @@ function roleProblems(form: TrackForm): Problem[] {
   const cutting = new Set<string>();
   for (const pin of trackPins(form)) {
     if (pin.number === null || Number.isNaN(pin.number) || !devices.has(pin.device)) continue;
-    const forChaos = pin.purpose.kind === 'chaos' || pin.purpose.kind === 'chaos_button';
+    const forChaos = pin.purpose.kind === 'button' && pin.purpose.action === 'chaos';
     if (pin.use === 'input' && pin.number === USB_BOX_CHAOS_INPUT && !forChaos) {
       cutting.add(pin.device);
     }
@@ -592,13 +637,17 @@ function roleProblems(form: TrackForm): Problem[] {
   }
   const lanes = form.lanes
     .map((lane, index) => ({ lane, number: index + 1 }))
-    .filter(
-      ({ lane }) =>
-        lane.chaos.number !== null &&
-        lane.power.number !== null &&
-        lane.chaos.device !== lane.power.device &&
-        devices.has(lane.chaos.device) &&
-        devices.has(lane.power.device),
+    .filter(({ lane, number }) =>
+      form.buttons.some(
+        (button) =>
+          button.action === 'chaos' &&
+          button.lane === number &&
+          button.number !== null &&
+          lane.power.number !== null &&
+          button.device !== lane.power.device &&
+          devices.has(button.device) &&
+          devices.has(lane.power.device),
+      ),
     )
     .map(({ number }) => number);
   const wired = (pin: PinForm) =>
@@ -845,10 +894,11 @@ function rangeProblem(purpose: PinPurpose, device: string, max: number): Problem
         key: 'profiles.lights.problem.output',
         params: { number: purpose.light, device, max },
       };
-    case 'chaos_button':
-      return { key: 'profiles.devices.problem.chaos_input', params: { device, max } };
-    case 'start_button':
-      return { key: 'profiles.devices.problem.start_input', params: { device, max } };
+    case 'button':
+      return {
+        key: 'profiles.devices.problem.button_input',
+        params: { number: purpose.button, device, max },
+      };
     case 'power':
       return {
         key: 'profiles.devices.problem.lane_output',
@@ -862,9 +912,9 @@ function rangeProblem(purpose: PinPurpose, device: string, max: number): Problem
   }
 }
 
-/** The tabs of the track profile form; the buttons (chaos buttons without
- * a lane, start buttons) and start lights only where a device has inputs
- * and outputs to wire, start lights also with an LED light. */
+/** The tabs of the track profile form; the buttons (chaos and start) and
+ * start lights only where a device has inputs and outputs to wire, start
+ * lights also with an LED light. */
 export type TrackTab = 'general' | 'devices' | 'lanes' | 'buttons' | 'lights';
 
 export function trackTabs(form: Pick<TrackForm, 'devices'>): TrackTab[] {
