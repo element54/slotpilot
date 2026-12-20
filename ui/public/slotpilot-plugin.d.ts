@@ -1418,6 +1418,11 @@ export type PodiumRanking = 'race' | 'qualifying' | 'consistency';
 
 /** @description The table of a series after the run on the winner screen, best first. */
 export type PodiumSeries = {
+  /**
+   * @description Whom it ranks, and so whose ids the rows' `id` are: drivers' or
+   *     saved teams'.
+   */
+  kind: SeriesKind;
   name: string;
   round_name: string;
   /**
@@ -1619,6 +1624,12 @@ export type SeriesChoice = {
    */
   series: number;
 };
+
+/**
+ * @description Who a series ranks.
+ * @enum {string}
+ */
+export type SeriesKind = 'drivers' | 'teams';
 
 /**
  * @description What runs: practice, qualifying, a race, or a mini race (a race set

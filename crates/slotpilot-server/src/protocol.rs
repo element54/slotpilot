@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use slotpilot_core::{LightType, RaceSpread, StartMode};
 use slotpilot_store::{
     ControllerKind, DeviceId, DriverName, MeetingFormatFile, MiniRace, OnFailure, PenaltySource,
-    ResultPenaltyStatus, SpeechOutput,
+    ResultPenaltyStatus, SeriesKind, SpeechOutput,
 };
 use utoipa::ToSchema;
 
@@ -724,6 +724,9 @@ pub struct PodiumSeriesDto {
     /// The series' id.
     pub series: i64,
     pub name: String,
+    /// Whom it ranks, and so whose ids the rows' `id` are: drivers' or
+    /// saved teams'.
+    pub kind: SeriesKind,
     /// The round the run counts for, counting from 1, and its name (may
     /// be empty).
     pub round_number: usize,

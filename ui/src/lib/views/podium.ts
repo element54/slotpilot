@@ -5,6 +5,7 @@
 import { formatLapTime } from '../format';
 import type { Translate } from '../i18n';
 import { laneNumber } from '../lanes';
+import type { SeriesKind } from '../api';
 import type { Lane, Podium, PodiumEntry, RecordBeaten } from '../protocol';
 
 /** The most drivers the podium shows; with more, the list. */
@@ -124,15 +125,18 @@ export function initials(name: string): string {
     .join('');
 }
 
-/** The ids of the drivers and saved teams on the lanes a display chose,
- * to find them in a series' table; none for a display of every lane. */
-export function ownCompetitors(chosen: readonly number[] | null, lanes: readonly Lane[]): number[] {
+/** The ids of the competitors on the lanes a display chose, to find them
+ * in a series' table: in a series of `kind` `drivers` the drivers', in one
+ * of `teams` the saved teams' (the two count their ids apart, so a team
+ * may have a driver's id); none for a display of every lane. */
+export function ownCompetitors(
+  chosen: readonly number[] | null,
+  lanes: readonly Lane[],
+  kind: SeriesKind,
+): number[] {
   if (chosen === null) return [];
   return chosen.flatMap((lane) => {
-    const entry = lanes[lane];
-    const ids: number[] = [];
-    if (entry?.driver?.id !== undefined) ids.push(entry.driver.id);
-    if (entry?.team?.id !== undefined && entry.team.id !== null) ids.push(entry.team.id);
-    return ids;
+    const id = kind === 'teams' ? lanes[lane]?.team?.id : lanes[lane]?.driver?.id;
+    return id === undefined || id === null ? [] : [id];
   });
 }

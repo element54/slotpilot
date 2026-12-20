@@ -3872,6 +3872,7 @@ pub(crate) mod tests {
         assert_eq!(last["state"], "over");
         let table = &last["podium"]["series"];
         assert_eq!(table["name"], "Cup");
+        assert_eq!(table["kind"], "drivers");
         assert_eq!(table["round_number"], 1);
         assert_eq!(table["rows"][0]["name"], "Anna");
         assert_eq!(table["rows"][0]["points"], 25);

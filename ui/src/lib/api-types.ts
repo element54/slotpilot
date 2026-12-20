@@ -9320,6 +9320,11 @@ export interface components {
     PodiumRanking: 'race' | 'qualifying' | 'consistency';
     /** @description The table of a series after the run on the winner screen, best first. */
     PodiumSeries: {
+      /**
+       * @description Whom it ranks, and so whose ids the rows' `id` are: drivers' or
+       *     saved teams'.
+       */
+      kind: components['schemas']['SeriesKind'];
       name: string;
       round_name: string;
       /**

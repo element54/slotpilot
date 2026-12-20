@@ -2,8 +2,8 @@
 // (`Snapshot.series_choice`), read from the service without a login
 // (`GET /api/series/{id}`, as the series page reads it): the place, the
 // competitor and the points, the best first, at most `SERIES_ROWS` lines,
-// the drivers of the lanes the display chose among them as on the winner
-// screen (`winnerRows`). It reads the table again whenever the series, its
+// the drivers of the lanes the display chose (in a series of teams their
+// saved teams) among them as on the winner screen (`winnerRows`). It reads the table again whenever the series, its
 // round or the race's state changes, so a result just saved shows.
 
 import type { SeriesDetail } from '../api';
@@ -51,7 +51,7 @@ export function seriesLines(
   trackLanes: readonly Lane[],
 ): SeriesLine[] {
   const chosen = lanes.length >= trackLanes.length ? null : lanes;
-  const own = ownCompetitors(chosen, trackLanes);
+  const own = ownCompetitors(chosen, trackLanes, detail.series.kind);
   const rows = detail.table.rows.map((row) => ({
     id: row.competitor.id,
     place: row.place,

@@ -6,11 +6,12 @@ import { lane } from './testing';
 
 const t = (key: MessageKey, params?: Params) => translate('en', key, params);
 
-const detail = (count: number) =>
+const detail = (count: number, kind: 'drivers' | 'teams' = 'drivers') =>
   ({
     series: {
       id: 4,
       name: 'Club cup',
+      kind,
       rounds: [
         { id: 10, name: '', date: null },
         { id: 11, name: 'Summer', date: null },
@@ -58,6 +59,19 @@ describe('the block series', () => {
     expect(lines[SERIES_ROWS - 1]).toMatchObject({ id: 25, place: 25, own: true });
     // All lanes shown: nobody stands out.
     expect(seriesLines(detail(30), [0, 1], lanes).some((line) => line.own)).toBe(false);
+  });
+
+  it('keeps the saved team of the lane in a series of teams, not a team with the id of its driver', () => {
+    // Driver 2 drives for team 25: team 2 is somebody else's.
+    const lanes = [
+      lane('#e11d48', { driver: { id: 2 } as never, team: { id: 25 } as never }),
+      lane(),
+    ];
+    const lines = seriesLines(detail(30, 'teams'), [0], lanes);
+    expect(lines.filter((line) => line.own).map((line) => line.id)).toEqual([25]);
+    // In a series of drivers the driver, not team 25.
+    const drivers = seriesLines(detail(30), [0], lanes);
+    expect(drivers.filter((line) => line.own).map((line) => line.id)).toEqual([2]);
   });
 
   it('names the series and the round the race counts for', () => {

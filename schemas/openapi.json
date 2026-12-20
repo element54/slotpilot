@@ -10647,6 +10647,10 @@
       "PodiumSeries": {
         "description": "The table of a series after the run on the winner screen, best first.",
         "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/SeriesKind",
+            "description": "Whom it ranks, and so whose ids the rows' `id` are: drivers' or\nsaved teams'."
+          },
           "name": {
             "type": "string"
           },
@@ -10673,6 +10677,7 @@
         "required": [
           "series",
           "name",
+          "kind",
           "round_number",
           "round_name",
           "rows"

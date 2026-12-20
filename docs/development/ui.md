@@ -233,8 +233,8 @@ It is set only while a race, mini race, qualifying or race in heats is `over`, n
 
 `series` (`PodiumSeriesDto`) is left out unless the run's race result is assigned to a series.
 
-- It is the series' table after the run, each row with its points and those `gained` in that round (`series_api::podium_series`, cached by run and `results_stamp` in `App::podium_series`).
-- It is shown on the winner screen as a tile of at most 5 rows, the display's own drivers kept (`winnerRows` in `ui/src/lib/series.ts`, `ownCompetitors`).
+- It is the series' table after the run, each row with its points and those `gained` in that round, and the series' `kind`, which says whether the rows' ids are drivers' or saved teams' (`series_api::podium_series`, cached by run and `results_stamp` in `App::podium_series`).
+- It is shown on the winner screen as a tile of at most 5 rows, the display's own drivers kept, or in a series of teams their saved teams (`winnerRows` in `ui/src/lib/series.ts`, `ownCompetitors`, which takes only the ids of the series' kind, since drivers and teams count their ids apart).
 
 ### Track record
 

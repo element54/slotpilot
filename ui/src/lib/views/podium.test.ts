@@ -183,13 +183,20 @@ describe('initials', () => {
 });
 
 describe('ownCompetitors', () => {
-  it('names the drivers and saved teams of the chosen lanes', () => {
-    const lanes = [
-      { driver: driver(7, 'Jonas'), team: { id: 3, name: 'Blue' } },
-      { driver: driver(8, 'Mia'), team: null },
-    ] as unknown as Lane[];
-    expect(ownCompetitors(null, lanes)).toEqual([]);
-    expect(ownCompetitors([0], lanes)).toEqual([7, 3]);
-    expect(ownCompetitors([1], lanes)).toEqual([8]);
+  const lanes = [
+    { driver: driver(7, 'Jonas'), team: { id: 3, name: 'Blue' } },
+    { driver: driver(8, 'Mia'), team: null },
+  ] as unknown as Lane[];
+
+  it('names the drivers of the chosen lanes in a series of drivers', () => {
+    expect(ownCompetitors(null, lanes, 'drivers')).toEqual([]);
+    expect(ownCompetitors([0], lanes, 'drivers')).toEqual([7]);
+    expect(ownCompetitors([0, 1], lanes, 'drivers')).toEqual([7, 8]);
+  });
+
+  it('names the saved teams of the chosen lanes in a series of teams', () => {
+    expect(ownCompetitors(null, lanes, 'teams')).toEqual([]);
+    expect(ownCompetitors([0], lanes, 'teams')).toEqual([3]);
+    expect(ownCompetitors([1], lanes, 'teams')).toEqual([]);
   });
 });

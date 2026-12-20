@@ -1356,6 +1356,7 @@ pub(crate) fn podium_series(db: &Database, run: &str) -> Option<PodiumSeriesDto>
     Some(PodiumSeriesDto {
         series: series.id,
         name: series.name.clone(),
+        kind: series.kind,
         round_number: index + 1,
         round_name: assignment.round_name,
         rows: table

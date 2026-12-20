@@ -81,10 +81,12 @@
 
   /** The series the race counts for, with its table after it. */
   const series = $derived(podium.series ?? null);
+  /** The competitors of the display's lanes among its rows. */
+  const ownSeries = $derived(
+    series === null ? [] : ownCompetitors(lanes, snapshot.track.lanes, series.kind),
+  );
   const seriesRows = $derived(
-    series === null
-      ? []
-      : winnerRows(series.rows, SERIES_ROWS, ownCompetitors(lanes, snapshot.track.lanes)),
+    series === null ? [] : winnerRows(series.rows, SERIES_ROWS, ownSeries),
   );
   const seriesTitle = $derived(
     series === null
@@ -94,7 +96,7 @@
           round: series.round_name || t('series.round_number', { number: series.round_number }),
         }),
   );
-  const ownRow = (id: number) => ownCompetitors(lanes, snapshot.track.lanes).includes(id);
+  const ownRow = (id: number) => ownSeries.includes(id);
 
   const recordText = $derived(
     record === null
