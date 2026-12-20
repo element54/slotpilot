@@ -44,7 +44,7 @@ The server's `auth.rs` hashes passwords (Argon2id), makes session tokens (stored
   - counts an IPv6 client by its /64 network and an IPv4 address in IPv6 form as that address;
   - keeps at most `MAX_CLIENTS` (4096), forgetting the one longest quiet first.
 
-`api.rs` is the JSON HTTP API under `/api/`, used by `ui/src/lib/api.ts`:
+`api.rs` is the JSON HTTP API under `/api/`, used by the client `Api` in `ui/src/lib/api/`:
 
 - `me`, `setup`, `login`, `logout`, `me/password`, `users`;
 - `settings` for administrators (how long a new login lasts, 1 hour to 30 days, set on the login settings page `/login-settings`, `ui/src/LoginSettingsPage.svelte`).
@@ -201,8 +201,9 @@ The UI's types of the HTTP API are generated from the specification, never writt
 - `pnpm gen:api` in `ui/` turns it into `ui/src/lib/api-types.ts` with `openapi-typescript` (a dev dependency) and `--default-non-nullable false`, so a field with a default stays optional.
   - Prettier formats the result.
   - It is checked in and never edited.
-- `ui/src/lib/api.ts` exports the names the rest of the UI uses as aliases of the generated components and checks request bodies with `satisfies Schemas['…']`.
-  - The aliases: `type Schemas = components['schemas']`, then `export type Driver = Schemas['Driver']`; parts by indexed access, `Required<…>` for an input whose optional fields the UI always sends.
+- `ui/src/lib/api/` exports the names the rest of the UI uses as aliases of the generated components and checks request bodies with `satisfies Schemas['…']`.
+  - A module per area of the API (`users.ts`, `roster.ts`, `results.ts`, `controllers.ts`, …) holds its aliases and a class of its requests, which extends the previous area's: from `ApiBase` in `request.ts`, which sends a request and reads its answer or refusal, to `Api` in `client.ts`. `index.ts` exports what the rest of the UI uses. The tests follow the modules, with the fake fetch they share in `testApi.ts`.
+  - The aliases: `type Schemas = components['schemas']` (`schemas.ts`), then `export type Driver = Schemas['Driver']`; parts by indexed access, `Required<…>` for an input whose optional fields the UI always sends.
   - `profiles/` (the profile files) and `wiring.ts` (the controller's levels, features and pins) do the same.
   - So does `about.ts`, which imports `./api-types.ts` with its extension because the build scripts read it with Node's module resolution.
 - The WebSocket's messages are components of the same specification (see [WebSocket messages](#websocket-messages)), so `pnpm gen:api` makes their types too.
@@ -263,7 +264,7 @@ Every error answer of the API is a problem after RFC 9457 (`Problem` in `api.rs`
 The codes:
 
 - They are defined once with their HTTP status, title and meaning in the `error_codes!` list in `api.rs` (`ErrorCode`, e.g. `UnknownDriver = (NOT_FOUND, "Unknown driver")` under its doc comment; the component `ErrorCode` lists each with status and meaning). A code has exactly one status.
-  - `ui/src/lib/api.ts` takes the list from the generated types and keeps every code in a record the compiler checks, with a text per code in the i18n catalogues. `problemCode` reads the code from `type`: a `type` of another address, an unknown code or a body that is no problem reads as `internal`.
+  - `ui/src/lib/api/errors.ts` takes the list from the generated types and keeps every code in a record the compiler checks, with a text per code in the i18n catalogues. `problemCode` reads the code from `type`: a `type` of another address, an unknown code or a body that is no problem reads as `internal`.
 - A new code also gets its heading `### <code>` with status and meaning on `docs/user/src/reference/errors.md`; `the_handbook_explains_every_code` fails while one of the API or the WebSocket has none (or the page has one too many).
 - Name every code an answer may carry in backticks in its description.
   - `finish` (`error_bodies`) gives every answer of status 400 and up the problem as `application/problem+json`, its `type` narrowed to the codes named.

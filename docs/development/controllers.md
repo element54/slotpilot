@@ -446,7 +446,7 @@ Administrators list OSRP devices and, outside a run, change their settings, name
 2. then the devices found (a serial port not opened yet marked as not known to be an OSRP device, `unopened`, with its USB device);
 3. then those entered by hand (`ControllerConnectionFields` limited to the OSRP kinds, `deviceLink`) that this browser keeps (`osrp-devices` in `localStorage`, removable).
 
-A device found or entered that is one of the profile's is not listed twice. The list connects to no device. The list page (`sortFoundDevices`; `withDevice` in `api.ts`) shows them in its `DataTable`.
+A device found or entered that is one of the profile's is not listed twice. The list connects to no device. The list page (`sortFoundDevices`; `withDevice` in `api/controllers.ts`) shows them in its `DataTable`.
 
 ### Device page and access
 

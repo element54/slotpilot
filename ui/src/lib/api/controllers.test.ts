@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest';
+import { withDevice } from './controllers';
+import { fakeApi, json } from './testApi';
+
+describe('Api', () => {
+  it('asks for the pins a device named when last seen', async () => {
+    const known = { device_id: 'F00D', pins: [], seen_at_s: 1 };
+    const { api, calls } = fakeApi(() => json(200, known));
+    expect(await api.knownPins({ track: 'club 1' })).toEqual(known);
+    await api.knownPins({ device: 'F00D' });
+    expect(calls.map((call) => call.url)).toEqual([
+      '/api/diagnostics/pins?track=club+1',
+      '/api/diagnostics/pins?device=F00D',
+    ]);
+  });
+});
+
+describe('withDevice', () => {
+  it('names a found device by its link, the track profile device by nothing', () => {
+    expect(withDevice('/api/controller', null)).toBe('/api/controller');
+    expect(withDevice('/api/controller/key', 'serial:/dev/ttyACM0')).toBe(
+      '/api/controller/key?device=serial%3A%2Fdev%2FttyACM0',
+    );
+  });
+
+  it('adds further query parameters', () => {
+    expect(withDevice('/api/controller', null, { brief: 'true' })).toBe(
+      '/api/controller?brief=true',
+    );
+    expect(withDevice('/api/controller', 'tcp:7C1F', { brief: 'true' })).toBe(
+      '/api/controller?device=tcp%3A7C1F&brief=true',
+    );
+  });
+});
