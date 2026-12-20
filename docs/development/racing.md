@@ -551,7 +551,7 @@ The rules around it:
 
 A knocked-out lane's passes are refused (`RaceRejection::KnockedOut`, pass status `knocked_out`).
 
-The session cuts its power at once while the race runs or is paused (`cut_knocked_out`, in `power_cut`). This needs a relay of its own, as for [a lane off at the finish](#lane-off-at-the-finish).
+The session cuts its power at once while the race runs or is paused (`cut_knocked_out`, in `power_cut`). This needs a relay, as for [a lane off at the finish](#lane-off-at-the-finish).
 
 ### Announcements and snapshot
 
@@ -630,7 +630,7 @@ Fuel and tires go only from a duel's first run to its second (`carried_from`), s
 - `Meeting::bracket` gives the `BracketView`, `MeetingStanding::place` the shared place.
 - Heat results of a bracket have no `standings_after`.
 - The snapshot's `meeting.bracket` (`BracketDto`: duels with sides, heats (indices) and winner, `unused_lane`, `unused_lane_off`) and the standings' `place`.
-- The session cuts the unused lane while the bracket is under way, between duels too (`cut_unused`, only with a relay of its own).
+- The session cuts the unused lane while the bracket is under way, between duels too (`cut_unused`, only with a relay; `unused_lane_off` only for one no other lane shares).
 
 ### Results
 
@@ -1071,7 +1071,8 @@ It is worked out, not kept:
 
 Limits:
 
-- Only lanes with a relay of their own (`Features::lane_power` and the lane's `power`, or the simulator).
+- Only lanes with a relay (`Features::lane_power` and the lane's `power`, or the simulator).
+- `Session::power_cut` turns each lane's wish into the relays' state by the rule for relays several lanes share (`TrackProfile::relay_power`): such a relay stays on while any of its lanes should have power, so a lane is in `power_cut` only once every lane of its relay is off. The same goes for knock-outs, the unused lane of a bracket and the lanes still waiting for their green in a pursuit race. A track profile refuses an output used twice, so no stored profile has such a relay yet.
 - `track_power` and the event log's `power_on`/`power_off` stay about the whole track.
 - A finished driver never becomes unfinished (corrections and penalties leave them finished).
 

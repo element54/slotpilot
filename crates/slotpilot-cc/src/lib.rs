@@ -343,7 +343,8 @@ pub trait Controller: Send + Sync {
     /// `power` has one entry per lane of the chosen track; it is sent
     /// whenever it changes and once for each new connection. Lanes without
     /// a relay, and controllers without relays, ignore it, which is what
-    /// the default does.
+    /// the default does. Lanes that share a relay get the same from the
+    /// service, which decides how such a relay is switched.
     fn set_power(&self, power: &[bool]) {
         let _ = power;
     }

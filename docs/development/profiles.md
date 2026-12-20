@@ -67,7 +67,7 @@ Every device is connected. `connector::wanted_devices` gives each device a `Wiri
 - its chaos inputs;
 - all its start lights.
 
-`WiringConfig::validate` checks it (`ConfigError::OutputTwice`: a lamp on an output another lamp or a relay uses; lanes may share a relay).
+`WiringConfig::validate` checks it (`ConfigError::OutputTwice`: a lamp on an output another lamp or a relay uses; lanes may share a relay there, though the track profile's parser refuses any output used twice; the service switches a shared relay by one rule, see [The session's devices](controllers.md#the-sessions-devices)).
 
 A wiring the device cannot use is `Wanted::Unusable` (`ControllerError::Wiring`) rather than run without a relay or button.
 

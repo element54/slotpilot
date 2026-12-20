@@ -163,7 +163,7 @@ pub use profile::{
     OutputPin, PenaltySettings, PitExcess, PitLimit, PitMinimum, PitStopSettings, PracticeSettings,
     ProfileError, QualifyingSettings, QualifyingStyle, RPI_GPIO_PINS, RaceProfile, RuleBreach,
     SIMULATOR_LANES, SimulatorOptions, SpeedTrap, StartLight, StartLightSettings, StartMode,
-    TRACK_FORMAT_VERSION, TimingPoint, TrackProfile, WLED_BAUDS,
+    TRACK_FORMAT_VERSION, TimingPoint, TrackProfile, WLED_BAUDS, relay_power,
 };
 pub use profile_dir::{Problem, ProfileDir, ProfileKind, Profiles, SaveError, is_safe_id};
 pub use record::{Invalid, RecordError};

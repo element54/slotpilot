@@ -1001,6 +1001,30 @@ impl ChaosKind {
     }
 }
 
+/// The track power each lane gets, with `relays` the relay of each lane
+/// (`None` without) and `wanted` whether each lane should have power (by
+/// lane; missing entries mean off). The one rule for relays that several
+/// lanes share: such a relay is on while any of its lanes should have
+/// power, and off only once none should. A lane without a relay gets what
+/// it wants. Lanes of the same relay so always get the same, and a
+/// connector just switches each relay as its lanes say.
+pub fn relay_power(relays: &[Option<OutputPin>], wanted: &[bool]) -> Vec<bool> {
+    let wants = |lane: usize| wanted.get(lane).copied().unwrap_or(false);
+    (0..wanted.len())
+        .map(|lane| match relays.get(lane).copied().flatten() {
+            Some(relay) => relays.iter().enumerate().any(|(other, pin)| {
+                pin.is_some_and(|pin| same_relay(&pin, &relay)) && wants(other)
+            }),
+            None => wants(lane),
+        })
+        .collect()
+}
+
+/// Whether `a` and `b` are the same output of the same device.
+fn same_relay(a: &OutputPin, b: &OutputPin) -> bool {
+    a.device == b.device && a.output == b.output
+}
+
 /// An output of a device and the level that switches its load on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1563,6 +1587,34 @@ impl TrackProfile {
             .iter_mut()
             .find(|device| device.main)
             .expect("a track profile has a main device")
+    }
+
+    /// The relay of each lane, in lane order; `None` for a lane without.
+    pub fn relays(&self) -> Vec<Option<OutputPin>> {
+        self.lanes.iter().map(|lane| lane.power).collect()
+    }
+
+    /// The track power each lane gets when `wanted` says which lanes should
+    /// have it (see [`relay_power`]).
+    pub fn relay_power(&self, wanted: &[bool]) -> Vec<bool> {
+        relay_power(&self.relays(), wanted)
+    }
+
+    /// The lanes whose power the relay of `lane` switches, `lane` among
+    /// them, in lane order; only `lane` without a relay.
+    pub fn relay_lanes(&self, lane: usize) -> Vec<usize> {
+        let relays = self.relays();
+        let Some(Some(relay)) = relays.get(lane) else {
+            return vec![lane];
+        };
+        (0..relays.len())
+            .filter(|&other| relays[other].is_some_and(|pin| same_relay(&pin, relay)))
+            .collect()
+    }
+
+    /// Whether the relay of `lane` switches other lanes too.
+    pub fn shares_relay(&self, lane: usize) -> bool {
+        self.relay_lanes(lane).len() > 1
     }
 
     /// The device with the id `id`, if the profile has it.
@@ -4350,6 +4402,31 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
+
+    #[test]
+    fn a_shared_relay_is_on_while_any_of_its_lanes_should_have_power() {
+        let pin = |device: &str, output: u8| {
+            Some(OutputPin {
+                device: DeviceId::new(device).unwrap(),
+                output,
+                on: Level::High,
+            })
+        };
+        // Lanes 0 and 2 share output 1 of the main device; lane 1 has
+        // output 1 of another device, lane 3 no relay.
+        let relays = [pin("main", 1), pin("relays", 1), pin("main", 1), None];
+        assert_eq!(
+            relay_power(&relays, &[false, false, true, false]),
+            [true, false, true, false]
+        );
+        assert_eq!(
+            relay_power(&relays, &[true, true, false, true]),
+            [true, true, true, true]
+        );
+        assert_eq!(relay_power(&relays, &[false; 4]), [false; 4]);
+        // Missing entries mean off.
+        assert_eq!(relay_power(&relays, &[false, true]), [false, true]);
+    }
 
     fn track_json() -> Value {
         json!({

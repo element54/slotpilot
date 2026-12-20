@@ -2382,8 +2382,8 @@ impl Session {
     /// Whether track lane `lane` is without power at `now` because its
     /// driver has finished, as the race profile wants. Also while paused,
     /// so a countdown to resume leaves the lane off; once the run is over,
-    /// no lane is. Only for a lane with a relay of its own (the simulator
-    /// has one for each).
+    /// no lane is. Only for a lane with a relay (the simulator has one for
+    /// each); one shared stays on while another of its lanes drives.
     fn cut_at_finish(&self, lane: usize, state: RaceStatus, now: Timestamp) -> bool {
         let Some(delay) = self.profile().lane_off_at_finish else {
             return false;
@@ -2401,7 +2401,8 @@ impl Session {
     /// Whether track lane `lane` is without power because its driver was
     /// knocked out of a knock-out race: at once, while the run runs or is
     /// paused; once it is over, no lane is. Only for a lane with a relay
-    /// of its own (the simulator has one for each).
+    /// (the simulator has one for each); one shared stays on while another
+    /// of its lanes drives.
     fn cut_knocked_out(&self, lane: usize, state: RaceStatus) -> bool {
         if !matches!(state, RaceStatus::Running | RaceStatus::Paused) {
             return false;
@@ -2423,7 +2424,8 @@ impl Session {
 
     /// Whether track lane `lane` is without power because a tournament
     /// bracket under way does not use it: from its start to its end, also
-    /// between duels. Only for a lane with a relay of its own.
+    /// between duels. Only for a lane with a relay; one shared stays on
+    /// while another of its lanes drives.
     fn cut_unused(&self, lane: usize) -> bool {
         let under_way = matches!(
             &self.heat,
@@ -2432,7 +2434,25 @@ impl Session {
         under_way && self.unused_lane() == Some(lane) && self.has_lane_relay(lane)
     }
 
-    /// Whether track lane `lane` can be switched off on its own.
+    /// The track lanes without power at `now` while the track has power:
+    /// each lane whose relay none of its lanes wants on, so a relay that
+    /// lanes share stays on while one of them drives (`relay_power`).
+    fn power_cut(&self, state: RaceStatus, now: Timestamp) -> Vec<usize> {
+        let wanted: Vec<bool> = (0..self.track.lanes.len())
+            .map(|lane| {
+                !(self.cut_for_change(lane, state, now)
+                    || self.green_in(lane, now).is_some()
+                    || self.cut_at_finish(lane, state, now)
+                    || self.cut_knocked_out(lane, state)
+                    || self.cut_unused(lane))
+            })
+            .collect();
+        let power = self.track.relay_power(&wanted);
+        (0..power.len()).filter(|&lane| !power[lane]).collect()
+    }
+
+    /// Whether track lane `lane` can be switched off: it has a relay, one
+    /// that other lanes may share (the simulator has one for each).
     fn has_lane_relay(&self, lane: usize) -> bool {
         let simulated = !self.track.main_device().connection.is_hardware();
         self.devices.features().lane_power && (simulated || self.track.lanes[lane].power.is_some())
@@ -5381,15 +5401,7 @@ impl Session {
             },
             meeting: self.meeting_dto(heat),
             start_lights: self.start_lights_dto(state, now),
-            power_cut: (0..self.track.lanes.len())
-                .filter(|&lane| {
-                    self.cut_for_change(lane, state, now)
-                        || self.green_in(lane, now).is_some()
-                        || self.cut_at_finish(lane, state, now)
-                        || self.cut_knocked_out(lane, state)
-                        || self.cut_unused(lane)
-                })
-                .collect(),
+            power_cut: self.power_cut(state, now),
             pursuit_without_qualifying: self.pursuit_without_qualifying(),
             pursuit_preview: self.pursuit_preview(),
             track_power: self.recovery.is_none()
@@ -5880,9 +5892,9 @@ impl Session {
                     })
                     .collect(),
                 unused_lane: self.unused_lane(),
-                unused_lane_off: self
-                    .unused_lane()
-                    .is_some_and(|lane| self.has_lane_relay(lane)),
+                unused_lane_off: self.unused_lane().is_some_and(|lane| {
+                    self.has_lane_relay(lane) && !self.track.shares_relay(lane)
+                }),
             });
         Some(MeetingDto {
             bracket,
@@ -9421,6 +9433,33 @@ mod tests {
         assert!(!power(&setup));
         setup.command_at(11_000, Command::BackToSetup).unwrap();
         assert!(cut(&setup).is_empty() && power(&setup));
+    }
+
+    /// `track_profile("a", lanes)` with lanes 0 and 1 on one relay.
+    fn sharing_a_relay(lanes: usize) -> TrackProfile {
+        let mut track = track_profile("a", lanes);
+        let relay = Some(slotpilot_store::OutputPin {
+            device: track.main_device().id,
+            output: 1,
+            on: slotpilot_store::Level::High,
+        });
+        (track.lanes[0].power, track.lanes[1].power) = (relay, relay);
+        track
+    }
+
+    #[test]
+    fn a_relay_lanes_share_stays_on_while_one_of_them_drives() {
+        let mut profile = race_profile("r", RaceMode::Laps(1));
+        profile.lane_off_at_finish = Some(Duration::ZERO);
+        let mut setup = Setup::with(vec![sharing_a_relay(4)], vec![profile]);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(1, 4_000);
+        assert!(cut(&setup).is_empty(), "lane 0 still drives");
+        setup.pass(2, 4_500);
+        assert_eq!(cut(&setup), [2]);
+        setup.pass(0, 5_000);
+        assert_eq!(cut(&setup), [0, 1, 2]);
+        assert!(power(&setup), "lane 3 drives on");
     }
 
     #[test]
@@ -17265,6 +17304,20 @@ mod tests {
         tick_at(&mut setup, 13_000);
         assert_eq!(lane_gos(&mut setup), []);
         assert_eq!(logged(&setup, ResultEventKind::LaneGreen), [(Some(2), 2.0)]);
+    }
+
+    #[test]
+    fn a_relay_shared_with_a_lane_that_has_its_green_is_on() {
+        let profile = pursuit(10).session.races[0].clone();
+        let mut setup = Setup::with(vec![sharing_a_relay(2)], vec![profile]);
+        setup.session.set_lane_entries(vec![driver(0), driver(1)]);
+        qualify(&mut setup, &[4_000, 4_200]);
+        setup.command_at(10_000, Command::Start).unwrap();
+        assert_eq!(greens_in(&setup), [None, Some(2_000)]);
+        assert!(setup.session.snapshot().power_cut.is_empty());
+        // A pass before its green is still no lap.
+        setup.pass(1, 11_000);
+        assert_eq!(setup.laps(), [(0, 0), (1, 0)]);
     }
 
     #[test]

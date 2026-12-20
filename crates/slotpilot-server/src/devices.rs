@@ -15,7 +15,9 @@ use std::time::{Duration, Instant};
 use slotpilot_cc::{Controller, Drive, Features, Lights, TrackEvent};
 use slotpilot_core::Timestamp;
 pub use slotpilot_store::DeviceId;
-use slotpilot_store::{DeviceProfile, LaneRefuel, SpeedTrap, StartLight, TrackProfile};
+use slotpilot_store::{
+    DeviceProfile, LaneRefuel, OutputPin, SpeedTrap, StartLight, TrackProfile, relay_power,
+};
 
 use crate::clock_sync::{Added, ClockSync, SyncState};
 use crate::connector::{Attach, Device, LinkStatus};
@@ -399,6 +401,8 @@ pub struct DeviceGroup {
     /// The devices of the track profile chosen, with their connections,
     /// to match them with the next one's.
     devices: Vec<(DeviceId, Option<Device>)>,
+    /// The relay of each lane of the track profile chosen.
+    relays: Vec<Option<OutputPin>>,
 }
 
 /// An event of the track and the device that reported it.
@@ -418,6 +422,7 @@ impl DeviceGroup {
             members: vec![Member::new(id, controller, true)],
             main: id,
             devices: vec![(id, None)],
+            relays: Vec::new(),
         }
     }
 
@@ -461,10 +466,14 @@ impl DeviceGroup {
         self.member(id).map(|member| &member.controller)
     }
 
-    /// Switches the track power on every device.
+    /// Switches the track power on every device: `power` says which lanes
+    /// should have it, and a relay several lanes share is on while any of
+    /// them should ([`relay_power`]), so every connector is told the same
+    /// for each lane of a relay.
     pub fn set_power(&self, power: &[bool]) {
+        let power = relay_power(&self.relays, power);
         for member in &self.members {
-            member.controller.set_power(power);
+            member.controller.set_power(&power);
         }
     }
 
@@ -516,6 +525,7 @@ impl DeviceGroup {
             .iter()
             .map(|device| (device.id, connection_of(device)))
             .collect();
+        self.relays = track.relays();
         matching.kept
     }
 
@@ -734,6 +744,32 @@ mod tests {
         let told = ["power [true, false]", "drive Halted", "red 0b111"];
         assert_eq!(main.told(), told);
         assert_eq!(lights.told(), told);
+    }
+
+    #[test]
+    fn a_relay_lanes_share_is_on_while_any_of_them_should_have_power() {
+        let (main, relays) = (Fake::at(0), Fake::at(0));
+        let mut group = DeviceGroup::single(stand_in(), main.clone());
+        let mut track = track_with(vec![usb_box("relays", 2)]);
+        let lane = track.lanes[0].clone();
+        track.lanes = vec![lane; 3];
+        let relay = |output| {
+            Some(OutputPin {
+                device: id("relays"),
+                output,
+                on: slotpilot_store::Level::High,
+            })
+        };
+        // Lanes 0 and 1 share relay 1, lane 2 has relay 2.
+        (track.lanes[0].power, track.lanes[1].power) = (relay(1), relay(1));
+        track.lanes[2].power = relay(2);
+        group.set_track(&track);
+        group.attach(id("relays"), relays.clone());
+        group.set_power(&[false, true, false]);
+        group.set_power(&[false, false, true]);
+        let told = ["power [true, true, false]", "power [false, false, true]"];
+        assert_eq!(main.told(), told);
+        assert_eq!(relays.told(), told);
     }
 
     #[test]
