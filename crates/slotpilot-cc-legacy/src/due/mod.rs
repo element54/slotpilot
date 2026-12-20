@@ -553,7 +553,8 @@ mod tests {
         let state = lock(&state);
         assert_eq!(&state.commands[..6], b"I0acMt");
         assert_eq!(state.chaos_logic, Some(0));
-        assert_eq!(state.outputs.first(), Some(&0b1100));
+        // No lane power until the service asks for it.
+        assert_eq!(state.outputs.first(), Some(&0));
     }
 
     #[test]
@@ -800,6 +801,16 @@ mod tests {
     }
 
     #[test]
+    fn no_relay_is_on_before_the_service_asks_for_power() {
+        let (board, state) = fake();
+        let legacy = start(board, config(), timing()).unwrap();
+        wait_for(&state, |s| s.outputs.len() >= 3);
+        assert!(lock(&state).outputs.iter().all(|mask| mask & 0b1100 == 0));
+        legacy.connection.controller.set_power(&[true, true]);
+        wait_for(&state, |s| s.outputs.last() == Some(&0b1100));
+    }
+
+    #[test]
     fn switches_lane_power_as_every_controller_does() {
         let (board, state) = fake();
         let legacy = start(board, config(), timing()).unwrap();
@@ -975,7 +986,9 @@ mod tests {
     fn switches_lane_power() {
         let (board, state) = fake();
         let legacy = start(board, config(), timing()).unwrap();
-        assert_eq!(legacy.controller.power(0), Some(true));
+        assert_eq!(legacy.controller.power(0), Some(false));
+        legacy.controller.set_all_power(true);
+        wait_for(&state, |s| s.outputs.last() == Some(&0b1100));
         assert_eq!(legacy.controller.set_power(0, false), Ok(()));
         assert_eq!(legacy.controller.power(0), Some(false));
         wait_for(&state, |s| s.outputs.last() == Some(&0b1000));
@@ -988,6 +1001,8 @@ mod tests {
         let (board, state) = fake();
         lock(&state).inputs = IDLE & !0b1;
         let legacy = start(board, config(), timing()).unwrap();
+        legacy.connection.controller.set_power(&[true, true]);
+        wait_for(&state, |s| s.outputs.last() == Some(&0b1100));
         let io = legacy.connection.controller.io().unwrap();
         assert_eq!(io.inputs.len(), 32);
         assert_eq!(io.inputs[..3], [false, true, true]);
@@ -1037,9 +1052,11 @@ mod tests {
     #[test]
     fn refreshes_the_outputs_regularly() {
         let (board, state) = fake();
-        let _legacy = start(board, config(), timing()).unwrap();
-        wait_for(&state, |s| s.outputs.len() >= 3);
-        assert!(lock(&state).outputs.iter().all(|mask| *mask == 0b1100));
+        let legacy = start(board, config(), timing()).unwrap();
+        legacy.connection.controller.set_power(&[true, true]);
+        wait_for(&state, |s| {
+            s.outputs.iter().filter(|&&mask| mask == 0b1100).count() >= 3
+        });
     }
 
     #[test]

@@ -96,7 +96,7 @@ The `Link` also keeps the connected OSRP device's `OsrpController` for the OSRP 
 
 ### The session's devices
 
-Each new controller is attached as the device it was opened for (`Session::attach_device` into the session's `DeviceGroup`, `devices.rs`) and gets the track power again. The `DeviceGroup` in short:
+Each new controller is attached as the device it was opened for (`Session::attach_device` into the session's `DeviceGroup`, `devices.rs`) and gets the track power again. Until then every connector keeps its relays off (the legacy connectors' `Shared::new` too), so a connection made during a pause without power switches nothing on. The `DeviceGroup` in short:
 
 - the track's devices by their profile ids;
 - the main one's clock is the race clock (`DeviceGroup::now`);

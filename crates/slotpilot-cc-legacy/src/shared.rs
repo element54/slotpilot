@@ -48,13 +48,14 @@ pub(crate) struct Shared {
 }
 
 impl Shared {
-    /// State for `lanes` lanes, all with power on.
+    /// State for `lanes` lanes, all without power until the service asks
+    /// for it, so a connection made during a pause switches no relay on.
     pub(crate) fn new(lanes: usize, now: Timestamp, inputs: u64) -> Shared {
         let shared = Shared {
             now_nanos: AtomicU64::new(0),
             inputs: AtomicU64::new(inputs),
             outputs: AtomicU64::new(0),
-            power: Mutex::new(vec![true; lanes]),
+            power: Mutex::new(vec![false; lanes]),
             lights: Mutex::new(Lights::default()),
             direct_outputs: Mutex::new(None),
             closing: AtomicBool::new(false),

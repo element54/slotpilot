@@ -653,8 +653,8 @@ mod tests {
         assert_eq!(state.commands()[..6], [0x00, b'B', b'E', b'?', b'C', b'>']);
         assert_eq!(state.requests[3], [b'?', 0]);
         assert_eq!(state.requests[4], [b'C', 0]);
-        // All lane power on: outputs 3 and 4.
-        assert_eq!(state.requests[5], [b'>', 0b1100]);
+        // No lane power until the service asks for it.
+        assert_eq!(state.requests[5], [b'>', 0]);
     }
 
     #[test]
@@ -1002,6 +1002,16 @@ mod tests {
     }
 
     #[test]
+    fn no_relay_is_on_before_the_service_asks_for_power() {
+        let (fake, state) = FakeBox::new();
+        let usb_box = start(fake, config(), timing()).unwrap();
+        wait_for(&state, |s| s.outputs.len() >= 3);
+        assert!(lock(&state).outputs.iter().all(|mask| mask & 0b1100 == 0));
+        usb_box.connection.controller.set_power(&[true, true]);
+        wait_for(&state, |s| s.outputs.last() == Some(&0b1100));
+    }
+
+    #[test]
     fn switches_lane_power_with_the_next_poll() {
         let (fake, state) = FakeBox::new();
         let usb_box = start(fake, config(), timing()).unwrap();
@@ -1043,6 +1053,7 @@ mod tests {
         usb_box.controller.set_outputs(Some(0x81));
         wait_for(&state, |s| s.outputs.last() == Some(&0x81));
         assert_eq!(usb_box.controller.outputs(), 0x81);
+        usb_box.controller.set_all_power(true);
         usb_box.controller.set_outputs(None);
         wait_for(&state, |s| s.outputs.last() == Some(&0b1100));
     }
@@ -1052,6 +1063,8 @@ mod tests {
         let (fake, state) = FakeBox::new();
         lock(&state).inputs = IDLE & !0b1;
         let usb_box = start(fake, config(), timing()).unwrap();
+        usb_box.connection.controller.set_power(&[true, true]);
+        wait_for(&state, |s| s.outputs.last() == Some(&0b1100));
         let io = usb_box.connection.controller.io().unwrap();
         assert_eq!(io.inputs.len(), 8);
         assert_eq!(io.inputs[..3], [false, true, true]);
