@@ -1,0 +1,601 @@
+//! The race as the browsers see it: the snapshot, the status, the
+//! podium and the race in heats.
+
+use super::*;
+
+impl Session {
+    /// The race as the browsers see it, at the controller's current time.
+    pub fn snapshot(&self) -> Snapshot {
+        self.snapshot_of(self.heat_on_show(), self.now())
+    }
+
+    /// The race at `now` on the race clock as the log, the race profile's
+    /// rules and the records go by it: unlike for the browsers, between
+    /// heats always with the last heat driven.
+    pub(super) fn snapshot_at(&self, now: Timestamp) -> Snapshot {
+        self.snapshot_of(self.heat_logged(), now)
+    }
+
+    /// The race at `now` on the race clock, a race in heats with the lanes
+    /// and standings of heat `heat`.
+    fn snapshot_of(&self, heat: Option<usize>, now: Timestamp) -> Snapshot {
+        let state = self.heat.as_ref().map_or(RaceStatus::Setup, Heat::status);
+        let features = self.devices.features();
+        let (elapsed_ms, standings) = match &self.heat {
+            None => (0, (0..self.track.lanes.len()).map(empty_standing).collect()),
+            Some(Heat::Practice { practice, .. }) => (
+                saturating_millis(practice.elapsed(now)),
+                practice
+                    .standings()
+                    .iter()
+                    .map(|s| {
+                        let standing = StandingDto {
+                            lane: s.lane,
+                            laps: s.laps,
+                            last_lap_ms: s.last_lap.map(saturating_millis),
+                            best_lap_ms: s.best_lap.map(saturating_millis),
+                            finished: s.finished,
+                            ..empty_standing(s.lane)
+                        };
+                        let laps = practice.laps(s.lane);
+                        let standing = with_laps(standing, &laps);
+                        let standing = with_ghost(
+                            standing,
+                            &self.timing,
+                            (None, s.lane),
+                            &laps,
+                            Some(s.lane),
+                            (now, state == RaceStatus::Running),
+                        );
+                        let standing = with_tires(standing, practice.tires(s.lane, now));
+                        with_fuel(standing, practice.fuel(s.lane, now))
+                    })
+                    .collect(),
+            ),
+            Some(Heat::Qualifying { qualifying, .. }) => (
+                saturating_millis(qualifying.run_elapsed(now)),
+                qualifying
+                    .standings()
+                    .iter()
+                    .map(|s| {
+                        let lane = s.participant.0 as usize;
+                        let standing = StandingDto {
+                            laps: s.laps,
+                            last_lap_ms: s.last_lap.map(saturating_millis),
+                            best_lap_ms: s.best_lap.map(saturating_millis),
+                            finished: s.finished,
+                            laps_deducted: s.struck_laps,
+                            disqualified: s.disqualified,
+                            ..empty_standing(lane)
+                        };
+                        let standing = with_laps(standing, &qualifying.lap_times(s.participant));
+                        let raw: Vec<Duration> = qualifying
+                            .raw_laps(s.participant)
+                            .iter()
+                            .map(|lap| lap.time)
+                            .collect();
+                        let on = (0..self.track.lanes.len())
+                            .find(|&on| qualifying.participant_on(on) == Some(s.participant));
+                        let running = (now, state == RaceStatus::Running);
+                        with_ghost(standing, &self.timing, (None, lane), &raw, on, running)
+                    })
+                    .collect(),
+            ),
+            Some(Heat::Race { race, .. }) => (
+                saturating_millis(race.elapsed(now)),
+                race.standings()
+                    .iter()
+                    .map(|s| {
+                        let standing = with_laps(standing_dto(s), &race.laps(s.lane));
+                        let standing = with_stand(standing, race.stop_and_go_stand(s.lane, now));
+                        let standing = with_tires(standing, race.tires(s.lane, now));
+                        with_fuel(standing, race.fuel(s.lane, now))
+                    })
+                    .collect(),
+            ),
+            Some(Heat::Meeting { meeting, .. }) => (
+                saturating_millis(meeting.heat_elapsed(now)),
+                shown_standings(meeting, heat, now),
+            ),
+        };
+        let standings = self.with_pit_stops(standings, heat, state);
+        let standings = self.with_next_changes(standings, state, elapsed_ms);
+        let standings = self.with_reactions(standings, heat);
+        let profile = self.profile();
+        let lane_entries = self.shown_lane_entries(heat);
+        let knockout = self.knockout_dto(now);
+        Snapshot {
+            knockout,
+            kind: self.kind,
+            state,
+            track: TrackDto {
+                id: self.track.id.clone(),
+                name: self.track.name.clone(),
+                logo: self.track_logos.get(&self.track.id).cloned(),
+                lanes: self
+                    .track
+                    .lanes
+                    .iter()
+                    .enumerate()
+                    .map(|(index, lane)| {
+                        let entry = lane_entries.get(index).cloned().unwrap_or_default();
+                        let scale = profile
+                            .scale
+                            .or(entry.car.as_ref().and_then(|car| car.scale));
+                        LaneDto {
+                            name: lane.name.clone(),
+                            color: lane.color.clone(),
+                            driver: entry.driver,
+                            car: entry.car,
+                            team: entry.team,
+                            drivers: entry.drivers,
+                            refuel: match self.refuel_place(index) {
+                                Some(RefuelPlace::StartFinish) => RefuelDto::StartFinish,
+                                Some(RefuelPlace::Sensor) => RefuelDto::Sensor,
+                                Some(RefuelPlace::Zone) => RefuelDto::Zone,
+                                None => RefuelDto::None,
+                            },
+                            length_cm: lane.length_cm,
+                            scale,
+                            green_in_ms: self
+                                .green_in(index, now)
+                                .map(|left| u32::try_from(left.as_millis()).unwrap_or(u32::MAX)),
+                        }
+                    })
+                    .collect(),
+                power_relays: features.lane_power || features.halts,
+                chaos_buttons: features.chaos,
+            },
+            race_profile: profile_ref(&self.race_profile.id, &self.race_profile.name),
+            mode: mode(profile.rules.mode),
+            fuel: profile.rules.fuel.is_some(),
+            fuel_reminders: profile
+                .rules
+                .fuel
+                .as_ref()
+                .map_or_else(Vec::new, |fuel| fuel.reminders.clone()),
+            tires: self.tire_rules_dto(),
+            weather: self.weather_dto(now),
+            elapsed_ms,
+            standings,
+            practice: PracticeDto {
+                ranking: match profile.practice.ranking {
+                    PracticeRanking::BestLap => RankingDto::BestLap,
+                    PracticeRanking::Laps => RankingDto::Laps,
+                },
+                time_limit_ms: match profile.practice.end {
+                    PracticeEnd::Open => None,
+                    PracticeEnd::TimeLimit(limit) => Some(saturating_millis(limit)),
+                },
+            },
+            qualifying: QualifyingDto {
+                length: match profile.qualifying.length {
+                    QualifyingLength::Laps(laps) => Mode::Laps { laps },
+                    QualifyingLength::Time(duration) => Mode::Time {
+                        duration_ms: saturating_millis(duration),
+                    },
+                },
+                lane: match profile.qualifying.style {
+                    QualifyingStyle::Simultaneous => None,
+                    QualifyingStyle::OneAtATime { lane } => Some(lane),
+                },
+                run: match &self.heat {
+                    Some(Heat::Qualifying { qualifying, .. }) => qualifying
+                        .run_participants()
+                        .iter()
+                        .map(|p| p.0 as usize)
+                        .collect(),
+                    _ => Vec::new(),
+                },
+            },
+            meeting: self.meeting_dto(heat),
+            start_lights: self.start_lights_dto(state, now),
+            power_cut: self.power_cut(state, now),
+            pursuit_without_qualifying: self.pursuit_without_qualifying(),
+            pursuit_preview: self.pursuit_preview(),
+            track_power: self.recovery.is_none()
+                && self.chaos_switches.is_empty()
+                && if let Some(countdown) = &self.countdown {
+                    // The drivers of a Le Mans start get ready without.
+                    countdown.mode != StartMode::LeMans
+                        && self
+                            .profile()
+                            .start_lights
+                            .is_some_and(|lights| lights.power)
+                } else {
+                    matches!(
+                        state,
+                        RaceStatus::Setup | RaceStatus::BetweenRuns | RaceStatus::Running
+                    )
+                },
+            chaos_switches: {
+                let mut on: Vec<_> = self.chaos_switches.iter().map(|&(_, lane)| lane).collect();
+                on.sort();
+                on.dedup();
+                on
+            },
+            sensor_bounce: self.bouncing_lanes(state),
+            penalties: self.penalty_entries(),
+            corrections: self
+                .correction_views()
+                .into_iter()
+                .map(|view| CorrectionEntryDto {
+                    id: view.record.id.0,
+                    heat: view.heat,
+                    lane: view.row,
+                    correction: correction_dto(view.record.correction),
+                    revoked: view.record.revoked,
+                })
+                .collect(),
+            podium: self.podium(),
+            heat_podium: self.heat_podium(heat),
+            series_choice: self.series_choice,
+            next_run_name: self.next_run_name.clone(),
+            evening: None,
+        }
+    }
+
+    /// What changes rarely, with the track's devices (each connection as
+    /// its link in `links` says it stands) and the speech settings the
+    /// service keeps.
+    pub fn status(&self, links: &[(DeviceId, LinkStatus)], speech: SpeechDto) -> Status {
+        let profile = self.profile();
+        Status {
+            backup: None,
+            signups: Default::default(),
+            appearance: Default::default(),
+            views_revision: 0,
+            presets_revision: 0,
+            speech,
+            devices: crate::devices::device_list(&self.track, links, &self.devices),
+            recovery: self.recovery.as_ref().map(|r| r.info.clone()),
+            mini: self.mini,
+            penalty_rules: PenaltyRulesDto {
+                catalog: profile
+                    .penalties
+                    .catalog
+                    .iter()
+                    .map(|named| NamedPenaltyDto {
+                        name: named.name.clone(),
+                        penalty: penalty_dto(named.penalty),
+                    })
+                    .collect(),
+                stop_and_go: StopAndGoRulesDto {
+                    stand_ms: saturating_millis(profile.rules.stop_and_go.stand),
+                    within_laps: profile.rules.stop_and_go.within_laps,
+                    replacement_ms: saturating_millis(profile.rules.stop_and_go.replacement),
+                },
+            },
+            profiles: ProfileLists {
+                tracks: self
+                    .tracks
+                    .iter()
+                    .map(|p| profile_ref(&p.id, &p.name))
+                    .collect(),
+                races: self
+                    .races
+                    .iter()
+                    .map(|p| profile_ref(&p.id, &p.name))
+                    .collect(),
+            },
+        }
+    }
+
+    /// The final classification for the winner screen, once a run that
+    /// has one is over: a race or mini race, a qualifying, or a race in
+    /// heats as a whole.
+    fn podium(&self) -> Option<PodiumDto> {
+        let (run, heat) = (self.run.as_ref()?, self.heat.as_ref()?);
+        if heat.status() != RaceStatus::Over {
+            return None;
+        }
+        let mut drivers: Vec<DriverRef> = run
+            .lanes
+            .iter()
+            .filter_map(|entry| entry.driver.clone())
+            .collect();
+        let mut cars: Vec<CarRef> = run
+            .lanes
+            .iter()
+            .filter_map(|entry| entry.car.clone())
+            .collect();
+        let mut record = run.record.clone();
+        let (ranking, result) = match heat {
+            Heat::Practice { .. } => return None,
+            Heat::Qualifying { qualifying, .. } => (
+                PodiumRanking::Qualifying,
+                results::qualifying_result(
+                    &run.info,
+                    qualifying,
+                    &run.lanes,
+                    run.length?,
+                    self.measurements(),
+                ),
+            ),
+            Heat::Race { race, .. } => (
+                PodiumRanking::Race,
+                results::race_result(&run.info, race, &run.lanes, self.measurements()),
+            ),
+            Heat::Meeting {
+                meeting, entrants, ..
+            } => {
+                drivers.extend(entrants.iter().map(|entrant| entrant.driver.clone()));
+                cars.extend(entrants.iter().filter_map(|entrant| entrant.car.clone()));
+                // Drivers changed lanes from heat to heat.
+                if let Some(record) = &mut record {
+                    record.lane = None;
+                }
+                (
+                    PodiumRanking::Race,
+                    results::meeting_result(&run.info, meeting, entrants),
+                )
+            }
+        };
+        let teams: Vec<TeamRef> = run
+            .lanes
+            .iter()
+            .filter_map(|entry| entry.team.clone())
+            .chain(self.entrant_teams())
+            .collect();
+        let known = podium::Known {
+            drivers: &drivers,
+            cars: &cars,
+            teams: &teams,
+        };
+        Some(podium::podium(ranking, &result, known, record))
+    }
+
+    /// The teams among the entrants of a race in heats, if one is set up.
+    fn entrant_teams(&self) -> impl Iterator<Item = TeamRef> + '_ {
+        let entrants = match &self.heat {
+            Some(Heat::Meeting { entrants, .. }) => entrants.as_slice(),
+            _ => &[],
+        };
+        entrants.iter().filter_map(|entrant| entrant.team.clone())
+    }
+
+    /// The classification of heat `shown`, just driven, for the finish
+    /// screen between the heats of a race in heats; `None` once the next
+    /// heat was called up, and after the last, when [`Self::podium`] has
+    /// the overall result.
+    fn heat_podium(&self, shown: Option<usize>) -> Option<PodiumDto> {
+        let (run, shown) = (self.run.as_ref()?, shown?);
+        let Some(Heat::Meeting {
+            meeting, entrants, ..
+        }) = &self.heat
+        else {
+            return None;
+        };
+        if meeting.state() != MeetingState::BetweenHeats || !meeting.heat_driven(shown) {
+            return None;
+        }
+        let measured = results::Measurements {
+            crews: self.crews_of(Some(shown)),
+            ..self.measurements()
+        };
+        let info = run.heat_info(shown);
+        let result = results::heat_result(&info, meeting, shown, entrants, measured);
+        let drivers: Vec<DriverRef> = entrants.iter().map(|e| e.driver.clone()).collect();
+        let cars: Vec<CarRef> = entrants.iter().filter_map(|e| e.car.clone()).collect();
+        let teams: Vec<TeamRef> = self.entrant_teams().collect();
+        let known = podium::Known {
+            drivers: &drivers,
+            cars: &cars,
+            teams: &teams,
+        };
+        let mut podium = podium::podium(PodiumRanking::Race, &result, known, None);
+        // The run's record only if it was driven in this heat.
+        podium.track_record = run.record.clone().filter(|record| {
+            podium
+                .entries
+                .iter()
+                .any(|entry| entry.lane == record.lane && entry.best_lap_ms == Some(record.time_ms))
+        });
+        Some(podium)
+    }
+
+    /// The penalties of the run for the browsers.
+    fn penalty_entries(&self) -> Vec<PenaltyEntryDto> {
+        self.penalty_views()
+            .into_iter()
+            .map(|view| {
+                let meta = self.penalty_meta.get(&(view.heat, view.record.id.0));
+                PenaltyEntryDto {
+                    id: view.record.id.0,
+                    heat: view.heat,
+                    lane: view.row,
+                    penalty: penalty_dto(view.record.penalty),
+                    status: result_penalty_status(view.record.status),
+                    lap: view.record.lap,
+                    name: meta.and_then(|meta| meta.name.clone()),
+                    source: meta.map_or(PenaltySource::RaceControl, |meta| meta.source),
+                }
+            })
+            .collect()
+    }
+
+    /// Who the track lanes show: the drivers of heat `heat` in a race in
+    /// heats (in setup, of the first heat), else the lane assignments.
+    pub(super) fn shown_lane_entries(&self, heat: Option<usize>) -> Vec<LaneEntry> {
+        match &self.heat {
+            Some(Heat::Meeting {
+                meeting, entrants, ..
+            }) => {
+                let entries = heat_lane_entries(meeting, entrants, heat);
+                // The changes are of this heat, and it was not thrown away
+                // since: driven again, it begins with the starters.
+                let begun = heat.is_some_and(|heat| meeting.heat_race_of(heat).is_some());
+                if begun && heat == self.crews_heat {
+                    self.crews.applied(&entries)
+                } else {
+                    entries
+                }
+            }
+            None if self.kind == SessionKind::Race && self.profile().meeting.is_some() => {
+                let entrants = self.start_order();
+                self.plan_meeting(entrants.len())
+                    .map(|meeting| heat_lane_entries(&meeting, &entrants, latest_heat(&meeting)))
+                    .unwrap_or_default()
+            }
+            _ if self.run.is_some() => self
+                .run
+                .as_ref()
+                .map(|run| self.crews.applied(&run.lanes))
+                .unwrap_or_default(),
+            _ => self.lane_entries.clone(),
+        }
+    }
+
+    /// The race in heats for the browsers, if the race profile drives one,
+    /// with heat `shown_heat` on the track lanes.
+    fn meeting_dto(&self, shown_heat: Option<usize>) -> Option<MeetingDto> {
+        let format = self.profile().meeting?;
+        let preview;
+        let (meeting, entrants, running) = match &self.heat {
+            Some(Heat::Meeting {
+                meeting, entrants, ..
+            }) => (Some(&**meeting), entrants.clone(), true),
+            _ => {
+                let entrants = self.start_order();
+                preview = self.plan_meeting(entrants.len()).ok();
+                (preview.as_ref(), entrants, false)
+            }
+        };
+        let driver = |participant: ParticipantId| {
+            entrants
+                .get(participant.0 as usize)
+                .map_or(0, |entrant| entrant.driver.id)
+        };
+        let standing = |s: &MeetingStanding| MeetingStandingDto {
+            driver: driver(s.participant),
+            laps: s.laps,
+            time_ms: saturating_millis(s.time),
+            best_lap_ms: s.best_lap.map(saturating_millis),
+            finalist: s.finalist,
+            heats: s.heats,
+            consistency: s
+                .spread
+                .map(|spread| ConsistencyDto::new(spread, s.penalty, None)),
+            place: s.place.map(|place| PlaceDto {
+                from: place.from,
+                to: place.to,
+            }),
+        };
+        let heats = meeting.map_or_else(Vec::new, |meeting| {
+            // The next heat, between heats whose drivers keep their fuel.
+            let fuel = meeting.rules().race.fuel.as_ref();
+            let carries = meeting
+                .current_heat()
+                .filter(|_| running && meeting.state() == MeetingState::BetweenHeats)
+                .filter(|_| fuel.is_some_and(|fuel| fuel.carry_between_heats));
+            let tires = meeting.rules().race.tires.as_ref();
+            let carries_tires = meeting
+                .current_heat()
+                .filter(|_| running && meeting.state() == MeetingState::BetweenHeats)
+                .filter(|_| tires.is_some_and(|tires| tires.carry_between_heats));
+            meeting
+                .heats()
+                .iter()
+                .enumerate()
+                .map(|(index, heat)| HeatDto {
+                    round: round_dto(heat.round),
+                    seats: heat
+                        .seats
+                        .iter()
+                        .map(|seat| SeatDto {
+                            lane: seat.lane,
+                            driver: driver(seat.participant),
+                            fuel: carries
+                                .filter(|next| *next == index)
+                                .and_then(|next| meeting.fuel_at_start(next, seat.lane))
+                                .map(fuel_dto),
+                            tires: carries_tires
+                                .filter(|next| *next == index)
+                                .and_then(|next| meeting.tires_at_start(next, seat.lane))
+                                .map(tires_dto),
+                        })
+                        .collect(),
+                    driven: meeting.heat_driven(index),
+                })
+                .collect()
+        });
+        let (current_heat, standings, rounds) = match meeting.filter(|_| running) {
+            Some(meeting) => {
+                let mut rounds = vec![RoundStandingsDto {
+                    round: RoundDto::Heats,
+                    standings: meeting
+                        .round_standings(Round::Heats)
+                        .iter()
+                        .map(standing)
+                        .collect(),
+                }];
+                if meeting
+                    .heats()
+                    .iter()
+                    .any(|heat| heat.round == Round::Final)
+                {
+                    rounds.push(RoundStandingsDto {
+                        round: RoundDto::Final,
+                        standings: meeting
+                            .round_standings(Round::Final)
+                            .iter()
+                            .map(standing)
+                            .collect(),
+                    });
+                }
+                (
+                    meeting.current_heat(),
+                    meeting.standings().iter().map(standing).collect(),
+                    rounds,
+                )
+            }
+            None => (None, Vec::new(), Vec::new()),
+        };
+        let bracket = meeting
+            .and_then(Meeting::bracket)
+            .map(|bracket| BracketDto {
+                rounds: bracket.rounds,
+                duels: bracket
+                    .duels
+                    .iter()
+                    .map(|duel| DuelDto {
+                        round: duel.round,
+                        third_place: duel.third_place,
+                        sides: duel
+                            .sides
+                            .iter()
+                            .map(|side| match side {
+                                DuelSide::Entrant(e) => DuelSideDto::Entrant {
+                                    driver: driver(e.participant),
+                                    seed: e.seed + 1,
+                                    laps: e.laps,
+                                    time_ms: saturating_millis(e.time),
+                                    disqualified: e.disqualified,
+                                },
+                                DuelSide::Bye => DuelSideDto::Bye,
+                                DuelSide::Open => DuelSideDto::Open,
+                            })
+                            .collect(),
+                        heats: duel.runs.map_or_else(Vec::new, Vec::from),
+                        winner: duel.winner,
+                    })
+                    .collect(),
+                unused_lane: self.unused_lane(),
+                unused_lane_off: self.unused_lane().is_some_and(|lane| {
+                    self.has_lane_relay(lane) && !self.track.shares_relay(lane)
+                }),
+            });
+        Some(MeetingDto {
+            bracket,
+            format: format.into(),
+            order: self.order,
+            qualifying_result: self.qualifying_result.is_some(),
+            entrants,
+            heats,
+            current_heat,
+            shown_heat,
+            standings,
+            rounds,
+        })
+    }
+}

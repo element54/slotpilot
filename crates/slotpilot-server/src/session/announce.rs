@@ -1,0 +1,175 @@
+//! Announcing race events, and logging what happens for the event
+//! log of the run.
+
+use super::*;
+
+impl Session {
+    /// Queues an announcement that the log keeps elsewhere.
+    pub(super) fn say_now(&mut self, event: AnnouncementDto) {
+        self.announcements.push(event);
+    }
+
+    /// Queues race events for the browsers. `seats` maps the lanes of a
+    /// heat's race to track lanes; empty for a race on the whole track.
+    pub(super) fn announce(&mut self, events: Vec<Announcement>, seats: &[Seat], at: Timestamp) {
+        let lane = |index: usize| seats.get(index).map_or(index, |seat| seat.lane);
+        for event in events {
+            let Some(dto) = announcement_dto(event, &lane) else {
+                continue;
+            };
+            // The log keeps when the tank ran empty; the passes after it
+            // say themselves that they were on an empty tank.
+            if matches!(event, Announcement::FuelEmpty { again: true, .. }) {
+                self.announcements.push(dto);
+            } else {
+                // The weather and tire changes may be noticed a little
+                // after they happened, and are logged when they did.
+                self.say(dto, event.at().unwrap_or(at));
+            }
+        }
+    }
+
+    /// Queues a race event for the browsers that happened at `at` on the
+    /// race clock, and keeps it for the analysis.
+    pub(super) fn say(&mut self, event: AnnouncementDto, at: Timestamp) {
+        self.say_by(event, at, None);
+    }
+
+    /// Announces `event` at `at`, caused by device `device` if any, which
+    /// the log names: a chaos input or a lost connection.
+    pub(super) fn say_by(
+        &mut self,
+        event: AnnouncementDto,
+        at: Timestamp,
+        device: Option<DeviceId>,
+    ) {
+        if RunLog::wants(&event) {
+            // A chaos button or a lost connection may also call off the
+            // countdown to a start.
+            let moment = match event {
+                AnnouncementDto::ChaosCalled { .. } | AnnouncementDto::ConnectionLost => {
+                    Some(self.log_moment(at))
+                }
+                _ => self.run.is_some().then(|| self.moment(at)),
+            };
+            if let Some(moment) = moment {
+                let device = device.and_then(|id| self.result_device(id));
+                self.log.announced(&event, device, &moment);
+            }
+        }
+        self.announcements.push(event);
+    }
+
+    /// Where the run stands at `at` for the log: before the start of what
+    /// comes next while nothing runs, or between qualifying runs or heats.
+    pub(super) fn log_moment(&self, at: Timestamp) -> Moment {
+        if self.run.is_none() || self.snapshot_at(at).state == RaceStatus::BetweenRuns {
+            Moment {
+                by: self.giver(),
+                ..Moment::pending(at)
+            }
+        } else {
+            self.moment(at)
+        }
+    }
+
+    /// Logs `kind` at `at`, on `lane` or the whole race. `journaled` if a
+    /// replay of the journal cannot rebuild it, e.g. what the start lights
+    /// do. Whatever is logged while no run is under way is journaled once
+    /// the next run begins, as a replay begins with it.
+    pub(super) fn log_event(
+        &mut self,
+        kind: ResultEventKind,
+        lane: Option<usize>,
+        at: Timestamp,
+        journaled: bool,
+    ) {
+        self.log_device_event(kind, lane, None, at, journaled);
+    }
+
+    /// Logs `kind` as [`Self::log_event`] does, about device `device` of
+    /// the track profile if any.
+    pub(super) fn log_device_event(
+        &mut self,
+        kind: ResultEventKind,
+        lane: Option<usize>,
+        device: Option<DeviceId>,
+        at: Timestamp,
+        journaled: bool,
+    ) {
+        let moment = self.log_moment(at);
+        let named = device.and_then(|id| self.result_device(id));
+        self.log.note_device(kind, lane, named, &moment);
+        if self.run.is_none() || journaled {
+            self.journal_or_hold(JournalEntry::Logged {
+                kind,
+                lane,
+                device,
+                at_ms: at.as_millis(),
+                by: self.giver().filter(|_| kind.is_command()),
+            });
+        }
+    }
+
+    /// Forgets what was logged for the next start, e.g. a run thrown away
+    /// before, since race control changed the choices.
+    pub(super) fn forget_pending(&mut self) {
+        self.log.drop_pending();
+        self.pending_journal.clear();
+        self.pending_penalties.clear();
+    }
+
+    /// Where the run stands at `at`, for the analysis.
+    pub(super) fn moment(&self, at: Timestamp) -> Moment {
+        let snapshot = self.snapshot_at(at);
+        let lanes = snapshot.track.lanes.len();
+        let mut laps = vec![0; lanes];
+        let mut fuel = vec![None; lanes];
+        let mut penalties = vec![0; lanes];
+        for standing in &snapshot.standings {
+            if standing.lane < lanes {
+                laps[standing.lane] = standing.laps;
+                fuel[standing.lane] = standing.fuel.map(|f| f.percent);
+                penalties[standing.lane] = standing.penalty_ms;
+            }
+        }
+        let heat = self.heat_logged();
+        Moment {
+            at,
+            elapsed_ms: self.run_clock_ms(heat, at),
+            heat,
+            laps,
+            fuel,
+            penalties,
+            pending: false,
+            by: self.giver(),
+        }
+    }
+
+    /// [`Self::moment`], on the race clock of heat `heat` if given, which
+    /// may have been driven before.
+    pub(super) fn moment_in(&self, heat: Option<usize>, at: Timestamp) -> Moment {
+        Moment {
+            elapsed_ms: self.run_clock_ms(heat, at),
+            ..self.moment(at)
+        }
+    }
+
+    /// The race clock at `at` of what is logged: of heat `heat` (the latest
+    /// one if not given) in a race in heats, of the qualifying run, or of
+    /// the run. Unlike the clock the browsers see, which is zero between
+    /// heats and qualifying runs, it stays where the last one ended, so
+    /// that the pass that ends it is logged at its time.
+    pub(super) fn run_clock_ms(&self, heat: Option<usize>, at: Timestamp) -> u64 {
+        saturating_millis(match &self.heat {
+            None => Duration::ZERO,
+            Some(Heat::Practice { practice, .. }) => practice.elapsed(at),
+            Some(Heat::Qualifying { qualifying, .. }) => qualifying.last_run_elapsed(at),
+            Some(Heat::Race { race, .. }) => race.elapsed(at),
+            Some(Heat::Meeting { meeting, .. }) => heat
+                .or_else(|| latest_heat(meeting))
+                .and_then(|heat| meeting.heat_race_of(heat))
+                .map_or(Duration::ZERO, |race| race.elapsed(at)),
+        })
+    }
+}

@@ -1,0 +1,410 @@
+//! The run as a result: what to save or delete, the result so far,
+//! and track records.
+
+use super::*;
+
+impl Session {
+    /// The chosen track profile, if the service should look up its track
+    /// record: it changed, or results changed since the last look.
+    pub fn wants_track_record(&self) -> Option<&str> {
+        match &self.track_record {
+            Some((track, _)) if *track == self.track.id => None,
+            _ => Some(&self.track.id),
+        }
+    }
+
+    /// The fastest lap saved on the track profile `track`, in ms; a lap of
+    /// the run under way that beats it is announced as a track record.
+    pub fn set_track_record(&mut self, track: &str, record_ms: Option<u64>) {
+        self.track_record = Some((track.to_owned(), record_ms));
+    }
+
+    /// The track record of the chosen track profile as last set, in ms.
+    pub fn track_record_ms(&self) -> Option<u64> {
+        match &self.track_record {
+            Some((track, record)) if *track == self.track.id => *record,
+            _ => None,
+        }
+    }
+
+    /// Announces a track record if the fastest lap of the run under way
+    /// beats the one saved. Not without a lap saved before, so the first
+    /// lap on a new track is no record. A replay holds the laps against
+    /// the record from before the run, as its journal has it, so a run
+    /// continued after a crash keeps the record it beat and does not
+    /// announce it again.
+    pub(super) fn check_track_record(&mut self, at: Timestamp) {
+        let Some((track, Some(record))) = &self.track_record else {
+            return;
+        };
+        let unknown = self.replay.as_ref().is_some_and(|r| !r.track_record);
+        if *track != self.track.id || unknown {
+            return;
+        }
+        let record = *record;
+        let best = self
+            .snapshot_at(at)
+            .standings
+            .iter()
+            .filter_map(|standing| standing.best_lap_ms.map(|time| (time, standing.lane)))
+            .min();
+        if let Some((time_ms, lane)) = best.filter(|(time, _)| *time < record) {
+            self.track_record = Some((self.track.id.clone(), Some(time_ms)));
+            let driver = self
+                .shown_lane_entries(self.heat_logged())
+                .get(lane)
+                .and_then(|entry| entry.driver.clone());
+            if let Some(run) = &mut self.run {
+                let previous_ms = run.record.as_ref().map_or(record, |r| r.previous_ms);
+                run.record = Some(RecordBeatenDto {
+                    lane: Some(lane),
+                    driver,
+                    time_ms,
+                    previous_ms,
+                });
+            }
+            self.say(AnnouncementDto::TrackRecord { lane, time_ms }, at);
+        }
+    }
+
+    /// The results to save or delete since the last call, oldest first.
+    /// Every run, and every heat of a race in heats, is saved once, when
+    /// it is over.
+    pub fn take_result_changes(&mut self) -> Vec<ResultChange> {
+        self.collect_results();
+        if !self.result_changes.is_empty() {
+            self.track_record = None;
+        }
+        std::mem::take(&mut self.result_changes)
+    }
+
+    pub(super) fn collect_results(&mut self) {
+        let penalties = self.result_penalties_by_heat();
+        let corrections = self.result_corrections_by_heat();
+        let (Some(run), Some(heat)) = (&mut self.run, &self.heat) else {
+            return;
+        };
+        let log = &self.log;
+        let past_crews = &self.past_crews;
+        let timing = results::Measurements {
+            timing: &self.timing,
+            pits: &self.pits,
+            crews: &self.crews,
+            reactions: &self.reactions,
+            start_gaps: &self.start_gaps,
+        };
+        let mut save = |mut result: RaceResult, heat: Option<usize>| {
+            result.events = log.events(heat);
+            result.penalties = result_penalties(&result, &penalties, heat, &run.lanes);
+            result.corrections = result_corrections(&result, &corrections, heat, &run.lanes);
+            self.result_changes.push(ResultChange::Save {
+                run: run.id.clone(),
+                result: Box::new(result),
+            });
+        };
+        match heat {
+            Heat::Practice { practice, .. } if practice.is_over() && !run.saved => {
+                save(
+                    results::practice_result(&run.info, practice, &run.lanes, run.length, timing),
+                    None,
+                );
+                run.saved = true;
+            }
+            Heat::Qualifying { qualifying, .. } if qualifying.is_over() && !run.saved => {
+                if let Some(length) = run.length {
+                    save(
+                        results::qualifying_result(
+                            &run.info, qualifying, &run.lanes, length, timing,
+                        ),
+                        None,
+                    );
+                }
+                run.saved = true;
+            }
+            Heat::Race { race, .. } if race.is_over() && !run.saved => {
+                save(
+                    results::race_result(&run.info, race, &run.lanes, timing),
+                    None,
+                );
+                run.saved = true;
+            }
+            Heat::Meeting {
+                meeting, entrants, ..
+            } => {
+                for index in 0..meeting.heats().len() {
+                    if !meeting.heat_driven(index) || run.heats_saved.contains(&index) {
+                        continue;
+                    }
+                    let info = run.heat_info(index);
+                    let measured = results::Measurements {
+                        crews: past_crews.get(&index).unwrap_or(timing.crews),
+                        ..timing
+                    };
+                    save(
+                        results::heat_result(&info, meeting, index, entrants, measured),
+                        Some(index),
+                    );
+                    run.heats_saved.push(index);
+                }
+                if meeting.is_over() && !run.saved {
+                    let mut result = results::meeting_result(&run.info, meeting, entrants);
+                    // Its heats have the race events.
+                    result.events = Vec::new();
+                    self.result_changes.push(ResultChange::Save {
+                        run: run.id.clone(),
+                        result: Box::new(result),
+                    });
+                    run.saved = true;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The run under way, or just over, as a result so far with its race
+    /// events, and its id; for a race in heats the heat under way or driven
+    /// last. `None` in setup.
+    /// The id of the run under way or just over, whose results may still
+    /// change here.
+    pub fn run_id(&self) -> Option<String> {
+        self.run.as_ref().map(|run| run.id.clone())
+    }
+
+    pub fn run_result(&self) -> Option<(String, RaceResult)> {
+        let (run, heat) = (self.run.as_ref()?, self.heat.as_ref()?);
+        let (mut result, heat) = match heat {
+            Heat::Practice { practice, .. } => (
+                results::practice_result(
+                    &run.info,
+                    practice,
+                    &run.lanes,
+                    run.length,
+                    self.measurements(),
+                ),
+                None,
+            ),
+            Heat::Qualifying { qualifying, .. } => (
+                results::qualifying_result(
+                    &run.info,
+                    qualifying,
+                    &run.lanes,
+                    run.length?,
+                    self.measurements(),
+                ),
+                None,
+            ),
+            Heat::Race { race, .. } => (
+                results::race_result(&run.info, race, &run.lanes, self.measurements()),
+                None,
+            ),
+            Heat::Meeting {
+                meeting, entrants, ..
+            } => {
+                let index = latest_heat(meeting)?;
+                let info = run.heat_info(index);
+                let result = if meeting.heat_driven(index) {
+                    let measured = results::Measurements {
+                        crews: self.crews_of(Some(index)),
+                        ..self.measurements()
+                    };
+                    results::heat_result(&info, meeting, index, entrants, measured)
+                } else {
+                    results::running_heat_result(&info, meeting, entrants, self.measurements())?
+                };
+                (result, Some(index))
+            }
+        };
+        result.events = self.log.events(heat);
+        result.penalties =
+            result_penalties(&result, &self.result_penalties_by_heat(), heat, &run.lanes);
+        result.corrections = result_corrections(
+            &result,
+            &self.result_corrections_by_heat(),
+            heat,
+            &run.lanes,
+        );
+        Some((run.id.clone(), result))
+    }
+
+    /// The penalties of the run as results keep them, but for whom they
+    /// are: by heat (in a race in heats), with the standings row and
+    /// track lane.
+    pub(super) fn result_penalties_by_heat(&self) -> Vec<(PenaltyView, ResultPenalty)> {
+        let replacement_ms = saturating_millis(self.profile().rules.stop_and_go.replacement);
+        self.penalty_views()
+            .into_iter()
+            .map(|view| {
+                let meta = self.penalty_meta.get(&(view.heat, view.record.id.0));
+                let penalty = ResultPenalty {
+                    id: view.record.id.0,
+                    lane: Some(view.lane + 1),
+                    driver: None,
+                    penalty: match view.record.penalty {
+                        Penalty::Time(time) => ResultPenaltyKind::Time {
+                            time_ms: saturating_millis(time),
+                        },
+                        Penalty::Laps(laps) => ResultPenaltyKind::Laps { laps },
+                        Penalty::StopAndGo => ResultPenaltyKind::StopAndGo { replacement_ms },
+                        Penalty::Disqualified => ResultPenaltyKind::Disqualified {},
+                    },
+                    status: result_penalty_status(view.record.status),
+                    lap: view.record.lap,
+                    at_s: meta.map(|meta| meta.at_ms as f64 / 1_000.0),
+                    name: meta.and_then(|meta| meta.name.clone()),
+                    source: meta.map_or(PenaltySource::RaceControl, |meta| meta.source),
+                };
+                (view, penalty)
+            })
+            .collect()
+    }
+
+    /// The corrections of the run as results keep them, but for whom they
+    /// are: by heat (in a race in heats), with the standings row and
+    /// track lane.
+    fn result_corrections_by_heat(&self) -> Vec<(CorrectionView, ResultCorrection)> {
+        self.correction_views()
+            .into_iter()
+            .map(|view| {
+                let at_ms = self.correction_at.get(&(view.heat, view.record.id.0));
+                let correction = ResultCorrection {
+                    id: view.record.id.0,
+                    lane: Some(view.lane + 1),
+                    driver: None,
+                    correction: result_correction_kind(view.record.correction),
+                    revoked: view.record.revoked,
+                    at_s: at_ms.map(|&ms| results::seconds(Duration::from_millis(ms))),
+                };
+                (view, correction)
+            })
+            .collect()
+    }
+
+    /// Asks to delete what was saved of the run under way, unless it is
+    /// over; `always` also when it is over (race control discards it).
+    pub(super) fn forget_run(&mut self, always: bool) {
+        let over = self.is_over();
+        if let Some(run) = self.run.take()
+            && (always || !over)
+        {
+            self.result_changes
+                .push(ResultChange::Forget { run: run.id });
+        }
+    }
+
+    /// The service could not save the result of `run`, of heat `heat` (in
+    /// a race in heats, counting from 0) or of the whole run: if the run is
+    /// still here, it is handed over again at the next look.
+    pub fn result_not_saved(&mut self, run: &str, heat: Option<usize>) {
+        if self.run.as_ref().is_some_and(|record| record.id == run) {
+            self.save_again(heat);
+        }
+    }
+
+    /// A penalty changed what was saved of the run, of heat `heat` in a
+    /// race in heats: it is saved again, replacing the earlier result.
+    pub(super) fn save_again(&mut self, heat: Option<usize>) {
+        let Some(run) = &mut self.run else {
+            return;
+        };
+        if let Some(heat) = heat {
+            run.heats_saved.retain(|&saved| saved != heat);
+        }
+        run.saved = false;
+    }
+
+    /// What the run measured besides lap times, for its results.
+    pub(super) fn measurements(&self) -> results::Measurements<'_> {
+        results::Measurements {
+            timing: &self.timing,
+            pits: &self.pits,
+            crews: &self.crews,
+            reactions: &self.reactions,
+            start_gaps: &self.start_gaps,
+        }
+    }
+}
+
+/// The penalties of heat `heat` (`None`: the whole run) for `result`,
+/// each named by the entry it is for. In qualifying, the standings row is
+/// the participant, named by the lane whose driver they are (`lanes`).
+fn result_penalties(
+    result: &RaceResult,
+    penalties: &[(PenaltyView, ResultPenalty)],
+    heat: Option<usize>,
+    lanes: &[LaneEntry],
+) -> Vec<ResultPenalty> {
+    penalties
+        .iter()
+        .filter(|(view, _)| view.heat == heat)
+        .map(|(view, penalty)| ResultPenalty {
+            driver: result_driver(result, view.row, penalty.lane, lanes),
+            ..penalty.clone()
+        })
+        .collect()
+}
+
+/// The corrections of `result` (heat `heat` of a race in heats) with the
+/// driver each is for.
+fn result_corrections(
+    result: &RaceResult,
+    corrections: &[(CorrectionView, ResultCorrection)],
+    heat: Option<usize>,
+    lanes: &[LaneEntry],
+) -> Vec<ResultCorrection> {
+    corrections
+        .iter()
+        .filter(|(view, _)| view.heat == heat)
+        .map(|(view, correction)| ResultCorrection {
+            driver: result_driver(result, view.row, correction.lane, lanes),
+            ..correction.clone()
+        })
+        .collect()
+}
+
+/// The driver of standings row `row` on `lane` (counting from 1) in
+/// `result`; in qualifying the row is the participant, by `lanes`.
+fn result_driver(
+    result: &RaceResult,
+    row: usize,
+    lane: Option<usize>,
+    lanes: &[LaneEntry],
+) -> Option<ResultDriver> {
+    if result.kind == ResultKind::Qualifying {
+        lanes
+            .get(row)
+            .and_then(|entry| entry.driver.as_ref())
+            .map(|driver| ResultDriver {
+                id: driver.id,
+                name: driver.name.clone(),
+                short_name: driver.short_name.clone(),
+            })
+    } else {
+        result
+            .entries
+            .iter()
+            .find(|entry| entry.lane == lane)
+            .and_then(|entry| entry.driver.clone())
+    }
+}
+
+/// The results a replay of the journal saved, as results to save where
+/// missing: the last of each run, kind and heat (a penalty or correction
+/// saves one again), in the order they came. Deletions were done before.
+pub(super) fn rebuilt_results(changes: Vec<ResultChange>) -> Vec<ResultChange> {
+    let mut rebuilt: Vec<(String, Box<RaceResult>)> = Vec::new();
+    for change in changes {
+        let (ResultChange::Save { run, result } | ResultChange::SaveIfMissing { run, result }) =
+            change
+        else {
+            continue;
+        };
+        rebuilt.retain(|(earlier, saved)| {
+            !(*earlier == run && saved.kind == result.kind && saved.heat == result.heat)
+        });
+        rebuilt.push((run, result));
+    }
+    rebuilt
+        .into_iter()
+        .map(|(run, result)| ResultChange::SaveIfMissing { run, result })
+        .collect()
+}
