@@ -34,8 +34,9 @@ mod track;
 mod wiring;
 
 pub use controller::{
-    CARRERA_CU_LANES, ControllerChoice, ControllerKind, LED_BAUDS, MAX_INPUT, MAX_OUTPUT,
-    OSRP_TCP_PORT, OsrpTarget, RPI_GPIO_PINS, SIMULATOR_LANES, SimulatorOptions, WLED_BAUDS,
+    CARRERA_CU_LANES, CARRERA_CU_TIMING_POINTS, ControllerChoice, ControllerKind, LED_BAUDS,
+    MAX_INPUT, MAX_OUTPUT, OSRP_TCP_PORT, OsrpTarget, RPI_GPIO_PINS, SIMULATOR_LANES,
+    SimulatorOptions, WLED_BAUDS,
 };
 pub use devices::{DeviceId, DeviceProfile, MAX_DEVICES, OnFailure};
 pub use driver_changes::{
@@ -60,7 +61,10 @@ pub use track::{
     DEFAULT_START_BUTTON_HOLD, Grid, MAX_SENSOR_BOUNCE, MAX_START_BUTTON_HOLD,
     MIN_START_BUTTON_HOLD, TRACK_FORMAT, TRACK_FORMAT_VERSION, TrackProfile,
 };
-pub use wiring::{ButtonAction, ButtonKind, InputPin, Level, OutputPin, TrackButton, relay_power};
+pub use wiring::{
+    ButtonAction, ButtonKind, ControllerKey, InputPin, KeyButton, Level, OutputPin, TrackButton,
+    relay_power,
+};
 
 use std::fmt;
 use std::time::Duration;

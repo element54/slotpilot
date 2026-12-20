@@ -6,12 +6,14 @@
   import HelpTip from './HelpTip.svelte';
   import { pinHint } from './lib/wiring';
   import type { MessageKey, Params } from './lib/i18n';
+  import { limitParams } from './lib/limits';
   import {
-    MAX_LANES,
-    REFUEL_KINDS,
-    MAX_TIMING_POINTS,
-    SPEED_TRAP_KINDS,
     addTimingPoint,
+    maxLanes,
+    maxTimingPoints,
+    onControlUnit,
+    refuelKinds,
+    speedTrapKinds,
     laneRows,
     removeTimingPoint,
     addLane,
@@ -40,6 +42,10 @@
   }
 
   let { t, track = $bindable(), seen, pinHeading, devicePin }: Props = $props();
+
+  /** A Control Unit as the main device times the lanes itself: no pins,
+   * at most its six cars and two timing points of its check lanes. */
+  const controlUnit = $derived(onControlUnit(track));
 
   /** A number input's value; `null` while empty or not a number. */
   function numberOf(input: HTMLInputElement): number | null {
@@ -173,7 +179,7 @@
             </td>
             <td class="choice">
               <select bind:value={lane.refuel} aria-label={`${label}: ${t('profiles.refuel')}`}>
-                {#each REFUEL_KINDS as kind (kind)}
+                {#each refuelKinds(track) as kind (kind)}
                   <option value={kind}>{t(`profiles.refuel.${kind}`)}</option>
                 {/each}
               </select>
@@ -191,14 +197,14 @@
                 <IconButton
                   icon={Plus}
                   label={t('profiles.add_timing_point')}
-                  disabled={lane.timingPoints.length >= MAX_TIMING_POINTS}
+                  disabled={lane.timingPoints.length >= maxTimingPoints(track)}
                   onclick={() => (track = addTimingPoint(track, index))}
                 />
               </span>
             </td>
             <td class="choice">
               <select bind:value={lane.trap} aria-label={`${label}: ${t('profiles.speed_trap')}`}>
-                {#each SPEED_TRAP_KINDS as kind (kind)}
+                {#each speedTrapKinds(track) as kind (kind)}
                   <option value={kind}>{t(`profiles.speed_trap.${kind}`)}</option>
                 {/each}
               </select>
@@ -368,13 +374,15 @@
   <div>
     <button
       type="button"
-      disabled={track.lanes.length >= MAX_LANES}
+      disabled={track.lanes.length >= maxLanes(track)}
       onclick={() => (track = addLane(track))}
     >
       <Plus />{t('profiles.add_lane')}
     </button>
   </div>
-  {#if hasWiredDevice(track)}
+  {#if controlUnit}
+    <p class="hint">{t('profiles.carrera_cu.lanes_hint', limitParams)}</p>
+  {:else if hasWiredDevice(track)}
     <h3 class="subhead">{t('profiles.wiring')}</h3>
     {@render laneWiring()}
     {#if rows.refuelSensor || rows.refuelZone || rows.timingPoints > 0 || rows.trapSensors}

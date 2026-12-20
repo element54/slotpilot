@@ -3,7 +3,7 @@
 // connection reads in a row, adding a device with its failure behaviour
 // proposed, and the device whose settings show below the table.
 
-import { hasPort, offeredKinds, type ConnectionKind } from './controllerConnection';
+import { hasPort, isCarreraCu, offeredKinds, type ConnectionKind } from './controllerConnection';
 import { addDevice, hasClock, proposedOnFailure } from './devices';
 import type { MessageKey, Params } from './i18n';
 import { limitParams } from './limits';
@@ -33,14 +33,18 @@ function taken(
   device: string | null,
   kind: ConnectionKind,
 ): boolean {
+  if (isCarreraCu(kind)) {
+    return form.devices.some((d) => d.id !== device && isCarreraCu(d.kind));
+  }
   return SINGLE.has(kind) && form.devices.some((d) => d.id !== device && d.kind === kind);
 }
 
 /** The kinds the device with the id `device` may be switched to, in the
  * usual order: no simulator if another device is one (a track has at most
  * one), the Raspberry Pi's own pins likewise and only if the service runs
- * on one (`onPi`), and only kinds with a clock for the main device. Its
- * own kind is always offered. */
+ * on one (`onPi`), and only kinds with a clock for the main device; a
+ * Control Unit only for the main device and if no other device is one.
+ * Its own kind is always offered. */
 export function kindsFor(
   form: Pick<TrackForm, 'devices'>,
   device: string,
@@ -48,7 +52,9 @@ export function kindsFor(
 ): ConnectionKind[] {
   const own = form.devices.find((d) => d.id === device);
   return offeredKinds(onPi, own?.kind ?? null).filter(
-    (kind) => kind === own?.kind || (!taken(form, device, kind) && (!own?.main || hasClock(kind))),
+    (kind) =>
+      kind === own?.kind ||
+      (!taken(form, device, kind) && (own?.main === true ? hasClock(kind) : !isCarreraCu(kind))),
   );
 }
 
@@ -61,9 +67,10 @@ export function losesStartLights(device: DeviceForm, kind: ConnectionKind): bool
 
 /** The kinds a device may be added as: no simulator if the track has one,
  * the Raspberry Pi's own pins likewise and only if the service runs on one
- * (`onPi`). */
+ * (`onPi`); no Control Unit, which is only ever the main device (the main
+ * device's kind is switched to one). */
 export function addableKinds(form: Pick<TrackForm, 'devices'>, onPi: boolean): ConnectionKind[] {
-  return offeredKinds(onPi, null).filter((kind) => !taken(form, null, kind));
+  return offeredKinds(onPi, null).filter((kind) => !taken(form, null, kind) && !isCarreraCu(kind));
 }
 
 /** Whether another device may be added (at most `MAX_DEVICES`). */
@@ -125,6 +132,10 @@ export function connectionSummary(
         : { key: 'profiles.devices.box', params: { number: device.boxNumber } };
     case 'osrp_ble':
       return orNull(device.uid.trim().toUpperCase());
+    case 'carrera_cu_ble':
+      return device.address.trim() === ''
+        ? { key: 'profiles.carrera_cu.address_auto' }
+        : { text: device.address.trim() };
     case 'osrp_tcp': {
       if (device.tcpBy === 'uid') return orNull(device.uid.trim().toUpperCase());
       const host = device.host.trim();

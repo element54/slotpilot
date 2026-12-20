@@ -263,6 +263,7 @@
       bind:tcpPort={track.devices[shownIndex].tcpPort}
       bind:uid={track.devices[shownIndex].uid}
       bind:boxNumber={track.devices[shownIndex].boxNumber}
+      bind:address={track.devices[shownIndex].address}
       kinds={kindsFor(track, shown.id, onPi === true)}
       {askKind}
       label={t('profiles.devices.kind')}

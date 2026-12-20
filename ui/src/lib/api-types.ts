@@ -785,6 +785,36 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/diagnostics/carrera-cu-ble': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The search for Carrera Control Units over Bluetooth LE
+     * @description What the last search found (`POST` starts one) and whether one runs.
+     *
+     *     Role: administrator.
+     */
+    get: operations['getCarreraCuSearch'];
+    put?: never;
+    /**
+     * Search for Carrera Control Units over Bluetooth LE
+     * @description Scans for a few seconds for Carrera AppConnect at a Control Unit, by its
+     *     name or service, without connecting to any; `GET` tells how it goes.
+     *     Not while a run is under way.
+     *
+     *     Role: administrator.
+     */
+    post: operations['searchCarreraCus'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/diagnostics/connector': {
     parameters: {
       query?: never;
@@ -5461,6 +5491,31 @@ export interface components {
       drivers: components['schemas']['StatisticsDriverUse'][];
       figures: components['schemas']['StatisticsFigures'];
       laps: components['schemas']['StatisticsLapPoint'][];
+    };
+    /**
+     * @description A Control Unit (Carrera AppConnect) nearby, as the search found it
+     *     without connecting to it.
+     */
+    CarreraCuFound: {
+      /**
+       * @description What a track profile names it by: its Bluetooth address, else (on
+       *     macOS) the system's id of it.
+       */
+      address: string;
+      /** @description Its advertised name, e.g. `Control_Unit`; `null` for none. */
+      name: string | null;
+    };
+    /**
+     * @description The search for Control Units over Bluetooth LE, for the track profile
+     *     editor.
+     */
+    CarreraCuSearch: {
+      /** @description What the last search found, empty before the first. */
+      devices: components['schemas']['CarreraCuFound'][];
+      /** @description Why the last search failed, e.g. no Bluetooth adapter. */
+      error: string | null;
+      /** @description A search runs; the Control Units are those of the one before. */
+      searching: boolean;
     };
     /**
      * SlotPilot cars, format version 1
@@ -12767,7 +12822,7 @@ export interface components {
       /** @constant */
       version: 2;
     } & (unknown & unknown & unknown & unknown);
-    /** @description A button or switch at the track: its input, kind and what it does. */
+    /** @description A button or switch at the track: its input, kind and what it does; or a key of a device itself (key instead of input and active): the start key of a Carrera Digital Control Unit, which stops every car and, pressed again, begins its start lights. */
     TrackProfileButton: {
       /**
        * @description chaos: pauses the race, as race control's Pause. start: held for start_button_hold_s, does what race control's Start does in setup and between heats or qualifying runs, and resumes a pause; a short tap does nothing; its input is a plain input, also on an OSRP device.
@@ -12775,11 +12830,16 @@ export interface components {
        */
       action: 'chaos' | 'start';
       /** @description The level at which the input counts as active: pressed, or switched on. */
-      active: components['schemas']['TrackProfileLevel'];
+      active?: components['schemas']['TrackProfileLevel'];
       /** @description The id of the device the input is on; it must be one of the profile's devices (checked by the service). */
       device: components['schemas']['TrackProfileDeviceId'];
       /** @description Input number on that device, counting from 1; it must lie within the device's range, and whether the device has it is checked when connecting. Each input of a device is used once. */
-      input: number;
+      input?: number;
+      /**
+       * @description A key of the device itself instead of an input: start, the start key of a Carrera Digital Control Unit. With action chaos it pauses what runs (the Control Unit stops every car); with start it starts in setup and between heats or qualifying runs. Either way, pressed during a pause it resumes, as the Control Unit then counts down and lets the cars go, and during a run it pauses, as the Control Unit stops every car.
+       * @enum {unknown}
+       */
+      key?: 'start';
       /**
        * @description button or switch; only a chaos button may be a switch. Of chaos: a button pauses what runs when pressed and race control resumes; a switch pauses what runs when switched on and, switched off, resumes as race control would, once no switch is on and a switch made the pause; race control cannot start or resume while one is on. Missing: button.
        * @enum {unknown}
@@ -12787,7 +12847,13 @@ export interface components {
       kind?: 'button' | 'switch';
       /** @description The lane a chaos button belongs to, counting from 1: the pause names it, and it counts as the lane's own button for penalties. It must be a lane of the track (checked by the service). Missing: of no lane. A start button has none. */
       lane?: number;
-    };
+    } & (
+      | unknown
+      | ({
+          /** @constant */
+          kind?: 'button';
+        } & (unknown & unknown & unknown))
+    );
     TrackProfileChaosInput: {
       /** @description The level at which the input counts as active: pressed, or switched on. */
       active: components['schemas']['TrackProfileLevel'];
@@ -15887,6 +15953,110 @@ export interface operations {
     };
   };
   searchBleDevices: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Searching */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description A run is under way (`not_in_setup`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_in_setup';
+          };
+        };
+      };
+    };
+  };
+  getCarreraCuSearch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The search */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CarreraCuSearch'];
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+    };
+  };
+  searchCarreraCus: {
     parameters: {
       query?: never;
       header?: never;

@@ -1,6 +1,8 @@
 {
   "$comment": "The service's limits for the UI. Made by the test the_limits_file_is_up_to_date of slotpilot-server; never edited by hand.",
   "auto_backups_kept": 1000,
+  "carrera_cu_lanes": 6,
+  "carrera_cu_timing_points": 2,
   "certificate_field_edge_min": 1.0,
   "certificate_fields": 60,
   "certificate_fonts": 8,

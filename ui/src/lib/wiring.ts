@@ -6,7 +6,7 @@
 import type { components } from './api-types';
 import {
   fileButtons,
-  type ButtonFile,
+  type WiredButtonFile,
   type DeviceForm,
   type InputFile,
   type LampFile,
@@ -273,14 +273,14 @@ export function refuelStates(
 
 /** The chaos buttons and switches of lane `lane` (counting from 0), in
  * the profile's order. */
-export function laneChaosButtons(track: TrackFile, lane: number): ButtonFile[] {
+export function laneChaosButtons(track: TrackFile, lane: number): WiredButtonFile[] {
   return fileButtons(track).filter(
     (button) => button.action === 'chaos' && button.lane === lane + 1,
   );
 }
 
 /** The start buttons, in the profile's order. */
-function startButtons(track: TrackFile): ButtonFile[] {
+function startButtons(track: TrackFile): WiredButtonFile[] {
   return fileButtons(track).filter((button) => button.action === 'start');
 }
 

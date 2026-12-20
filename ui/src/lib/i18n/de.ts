@@ -1299,6 +1299,12 @@ const de = {
   'profiles.problem.name': 'Der Name darf nicht leer sein.',
   'profiles.problem.lane_count': 'Eine Bahn hat 1 bis {max} Spuren.',
   'profiles.problem.simulator_lanes': 'Der Simulator hat höchstens {max} Spuren.',
+  'profiles.problem.carrera_cu_lanes':
+    'Eine Carrera Control Unit hat höchstens {carrera_cu_lanes} Spuren, ihre Autos 1 bis {carrera_cu_lanes}.',
+  'profiles.problem.carrera_cu_timing_points':
+    'Spur {number}: Eine Control Unit meldet höchstens {carrera_cu_timing_points} Messpunkte (ihre Check Lanes).',
+  'profiles.problem.carrera_cu_sensors':
+    'Spur {number}: Neben einer Control Unit gibt es keine eigenen Sensoren: Tanken an Start/Ziel oder gar nicht, Geschwindigkeit nur über einen Sektor.',
   'profiles.problem.color': 'Spur {number}: Die Farbe muss #rrggbb sein.',
   'profiles.problem.sensor': 'Spur {number}: Die Zentrale braucht einen Sensor-Eingang.',
   'profiles.problem.refuel_inputs':
@@ -1322,6 +1328,17 @@ const de = {
   'profiles.host_hint': 'z. B. 192.168.1.20 oder osrp-7c1f0a93d2e4.local',
   'profiles.tcp_port': 'TCP-Port',
   'profiles.uid': 'uid',
+  'profiles.carrera_cu.address': 'Bluetooth-Adresse',
+  'profiles.carrera_cu.address_auto': 'Die erste gefundene',
+  'profiles.carrera_cu.address_hint':
+    'Die Adresse von Carrera AppConnect an der Control Unit (unter macOS die Kennung des Systems). Leer lassen nimmt die erste gefundene Control Unit; „Suchen“ listet die in der Nähe.',
+  'profiles.carrera_cu.ttl_warning':
+    'Nur mit einem USB-Seriell-Adapter mit TTL-Pegel (5 V) an die PC-Unit-Buchse der Control Unit anschließen. Ein RS-232-Adapter oder ein verdreht gesteckter Stecker zerstört die Control Unit.',
+  'profiles.carrera_cu.lanes_hint':
+    'Die Control Unit erfasst die Spuren selbst: höchstens {carrera_cu_lanes} (ihre Autos 1 bis {carrera_cu_lanes}), ohne Sensoren oder Relais. Messpunkte (höchstens {carrera_cu_timing_points}) sind ihre Check Lanes oder eine dafür umgestellte Pit Lane. Weitere Geräte tragen nur Knöpfe und Startampeln.',
+  'profiles.carrera_cu.start_key': 'Starttaste der Control Unit',
+  'profiles.carrera_cu.start_key_hint':
+    'Die Starttaste der Control Unit hält alle Autos an und startet beim nächsten Druck ihre Startampel. Als Chaos unterbricht sie, was läuft; als Start startet sie das Rennen und den nächsten Lauf. In beiden Fällen setzt ein Druck in der Pause mit dem Countdown der Control Unit fort.',
   'profiles.uid_hint':
     'Die feste Kennung des Geräts; es wird gefunden, wo immer es im Netzwerk ist.',
   'osrp.found': 'Gefundene Geräte',
@@ -1524,6 +1541,9 @@ const de = {
   'profiles.devices.problem.tcp_port': '{device}: Der TCP-Port muss zwischen 1 und 65535 liegen.',
   'profiles.devices.problem.uid':
     '{device}: Die uid besteht aus 2 bis 16 Hex-Ziffern, einer geraden Anzahl.',
+  'profiles.devices.problem.address': '{device}: Die Bluetooth-Adresse enthält Leerzeichen.',
+  'profiles.devices.problem.carrera_cu_main':
+    '{device}: Eine Control Unit kann nur das Hauptgerät sein.',
   'profiles.devices.problem.wled_baud':
     '{device}: WLED lässt sich nicht auf diese Geschwindigkeit umstellen.',
   'profiles.devices.problem.no_pins':

@@ -6,6 +6,7 @@ import {
   controllerFile,
   deviceLink,
   hasPort,
+  isCarreraCu,
   offeredKinds,
   osrpKinds,
   validBoxNumber,
@@ -19,6 +20,7 @@ const form = (fields: Partial<ConnectionForm>): ConnectionForm => ({
   host: '',
   tcpPort: null,
   uid: '',
+  address: '',
   ...fields,
 });
 
@@ -53,18 +55,24 @@ describe('controllerConnection', () => {
     expect(offeredKinds(false, 'rpi_gpio')).toEqual(connectionKinds);
   });
 
-  it('offers no Control Unit yet, but keeps one chosen', () => {
-    expect(connectionKinds).not.toContain('carrera_cu_serial');
-    expect(connectionKinds).not.toContain('carrera_cu_ble');
-    expect(offeredKinds(true, 'carrera_cu_ble')).toEqual([...connectionKinds, 'carrera_cu_ble']);
+  it('offers the Control Unit on its cable and over Bluetooth LE', () => {
+    expect(connectionKinds).toContain('carrera_cu_serial');
+    expect(connectionKinds).toContain('carrera_cu_ble');
+    expect(isCarreraCu('carrera_cu_ble')).toBe(true);
+    expect(isCarreraCu('osrp_ble')).toBe(false);
     expect(controllerFile(form({ kind: 'carrera_cu_serial', port: ' COM4 ' }))).toEqual({
       kind: 'carrera_cu_serial',
       port: 'COM4',
     });
     expect(controllerFile(form({ kind: 'carrera_cu_ble' }))).toEqual({ kind: 'carrera_cu_ble' });
+    // The address is kept, else the first one found is taken.
+    expect(
+      controllerFile(form({ kind: 'carrera_cu_ble', address: ' C0:FF:EE:00:00:01 ' })),
+    ).toEqual({ kind: 'carrera_cu_ble', address: 'C0:FF:EE:00:00:01' });
     expect(hasPort('carrera_cu_serial')).toBe(true);
     expect(connectionValid(form({ kind: 'carrera_cu_serial' }))).toBe(false);
     expect(connectionValid(form({ kind: 'carrera_cu_ble' }))).toBe(true);
+    expect(connectionValid(form({ kind: 'carrera_cu_ble', address: 'C0 FF' }))).toBe(false);
   });
 
   it('knows which kinds are found by their port', () => {

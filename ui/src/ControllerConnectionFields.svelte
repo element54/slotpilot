@@ -16,6 +16,7 @@
     hasPort,
   } from './lib/controllerConnection';
   import type { MessageKey, Params } from './lib/i18n';
+  import CarreraCuBleFields from './CarreraCuBleFields.svelte';
   import OsrpBleFields from './OsrpBleFields.svelte';
   import OsrpTcpFields from './OsrpTcpFields.svelte';
   import SerialPortInput from './SerialPortInput.svelte';
@@ -31,6 +32,8 @@
     uid: string;
     /** `null`: the only box plugged in. */
     boxNumber: number | null;
+    /** A Control Unit's Bluetooth address; empty: the first one found. */
+    address?: string;
     /** The kinds offered, in this order; with one, no choice is shown. */
     kinds?: readonly ConnectionKind[];
     /** Asked before the kind chosen is taken; false keeps the kind it
@@ -58,6 +61,7 @@
     tcpPort = $bindable(),
     uid = $bindable(),
     boxNumber = $bindable(),
+    address = $bindable(''),
     kinds = connectionKinds,
     askKind,
     label,
@@ -93,6 +97,8 @@
   <OsrpTcpFields {api} {t} bind:tcpBy bind:host bind:tcpPort bind:uid {disabled} />
 {:else if kind === 'osrp_ble'}
   <OsrpBleFields {api} {t} bind:uid {disabled} {onloginchange} />
+{:else if kind === 'carrera_cu_ble'}
+  <CarreraCuBleFields {api} {t} bind:address {disabled} {onloginchange} />
 {:else if hasPort(kind)}
   <SerialPortInput
     {api}
@@ -102,6 +108,9 @@
     placeholder={t('profiles.port_hint')}
     {disabled}
   />
+  {#if kind === 'carrera_cu_serial'}
+    <p class="warning">{t('profiles.carrera_cu.ttl_warning')}</p>
+  {/if}
 {:else if kind === 'legacy_usb_box'}
   <div class="labelled narrow">
     <span class="with-help">

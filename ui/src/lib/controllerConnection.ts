@@ -16,9 +16,7 @@ import {
 export type ConnectionKind = ControllerKind;
 
 /** Every kind, in the order they are offered, and whether it is offered
- * (a kind the API adds and this misses fails the type check). The Control
- * Unit's are not offered yet: the service opens them, but the editor and
- * the race do not take them in full. */
+ * (a kind the API adds and this misses fails the type check). */
 const KINDS = {
   simulator: true,
   legacy_arduino_due: true,
@@ -28,8 +26,8 @@ const KINDS = {
   osrp_ble: true,
   rpi_gpio: true,
   adalight: true,
-  carrera_cu_serial: false,
-  carrera_cu_ble: false,
+  carrera_cu_serial: true,
+  carrera_cu_ble: true,
 } satisfies Record<ConnectionKind, boolean>;
 
 /** The kinds offered, in their order. */
@@ -51,8 +49,16 @@ export function offeredKinds(onPi: boolean, chosen: ConnectionKind | null): Conn
 }
 
 /** The kinds the connector test can test: all but the LED light, whose
- * lamps the track test lights. */
-export const testKinds = connectionKinds.filter((kind) => kind !== 'adalight');
+ * lamps the track test lights, and the Control Unit for now. */
+export const testKinds = connectionKinds.filter(
+  (kind) => kind !== 'adalight' && !isCarreraCu(kind),
+);
+
+/** Whether the kind is a Carrera Digital Control Unit, on its cable or over
+ * Bluetooth LE: always the main device, without pins. */
+export function isCarreraCu(kind: ConnectionKind): boolean {
+  return kind === 'carrera_cu_serial' || kind === 'carrera_cu_ble';
+}
 
 /** The kinds that speak OSRP, in the order they are offered. */
 export const osrpKinds = connectionKinds.filter(isOsrp);
@@ -66,6 +72,9 @@ export interface ConnectionForm extends TcpTargetForm {
   port: string;
   /** `null`: the only box plugged in. */
   boxNumber: number | null;
+  /** A Control Unit's Bluetooth address (on macOS the system's id of it);
+   * empty: the first one found. */
+  address: string;
 }
 
 /** Whether the controller is found by its serial port. */
@@ -83,13 +92,20 @@ export function validBoxNumber(box: number | null): boolean {
   return box === null || (Number.isInteger(box) && box >= 1 && box <= MAX_BOX_NUMBER);
 }
 
+/** Whether a Control Unit's Bluetooth address may be the one typed: empty
+ * (the first one found) or without spaces inside. */
+export function validCuAddress(address: string): boolean {
+  return !/\s/.test(address.trim());
+}
+
 /** Whether the fields of the chosen kind name a controller. */
 export function connectionValid(form: ConnectionForm): boolean {
   switch (form.kind) {
     case 'simulator':
     case 'rpi_gpio':
-    case 'carrera_cu_ble':
       return true;
+    case 'carrera_cu_ble':
+      return validCuAddress(form.address);
     case 'legacy_usb_box':
       return validBoxNumber(form.boxNumber);
     case 'osrp_tcp':
@@ -122,8 +138,10 @@ export function controllerFile(form: ConnectionForm): TrackController {
       return { kind: 'adalight', port: form.port.trim() };
     case 'carrera_cu_serial':
       return { kind: 'carrera_cu_serial', port: form.port.trim() };
-    case 'carrera_cu_ble':
-      return { kind: 'carrera_cu_ble' };
+    case 'carrera_cu_ble': {
+      const address = form.address.trim();
+      return { kind: 'carrera_cu_ble', ...(address === '' ? {} : { address }) };
+    }
     case 'legacy_usb_box':
       return {
         kind: 'legacy_usb_box',

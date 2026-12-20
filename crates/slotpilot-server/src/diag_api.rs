@@ -20,6 +20,7 @@ use utoipa_axum::routes;
 use crate::api::{ApiError, ApiResult, ErrorCode, credential, same_origin_only};
 use crate::app::{App, Diagnostics, KnownPinsDto, LampTestError, PowerTestError};
 use crate::auth::Auth;
+use crate::carrera_cu::CuSearchDto;
 use crate::connector::{Attach, OsrpBluetooth, OsrpNetwork};
 use crate::connector_test::{ConnectorTest, PinChoice, SimAction, TestError, TestSpec, TestStatus};
 use crate::openapi::{NeedsLogin, TrackControllerFormat};
@@ -33,6 +34,7 @@ pub struct DiagState {
     pub test: ConnectorTest,
     pub osrp: OsrpNetwork,
     pub bluetooth: OsrpBluetooth,
+    pub cu_bluetooth: crate::carrera_cu::CuBluetooth,
 }
 
 pub fn router(state: DiagState) -> OpenApiRouter {
@@ -51,6 +53,7 @@ pub(crate) fn routes() -> OpenApiRouter<DiagState> {
         .routes(routes!(host))
         .routes(routes!(osrp_devices))
         .routes(routes!(ble_search, ble_search_start))
+        .routes(routes!(cu_search, cu_search_start))
         .routes(routes!(known_pins))
         .routes(routes!(switch_latency, clear_latency))
         .routes(routes!(test_status, test_start, test_stop))
@@ -554,6 +557,61 @@ async fn ble_search_start(
     .await
 }
 
+/// The search for Carrera Control Units over Bluetooth LE
+///
+/// What the last search found (`POST` starts one) and whether one runs.
+///
+/// Role: administrator.
+#[utoipa::path(
+    get,
+    path = "/api/diagnostics/carrera-cu-ble",
+    tag = "diagnostics",
+    operation_id = "getCarreraCuSearch",
+    extensions(("x-stability" = json!("experimental"))),
+    responses((status = OK, description = "The search", body = CuSearchDto), NeedsLogin)
+)]
+async fn cu_search(
+    State(state): State<DiagState>,
+    headers: HeaderMap,
+) -> ApiResult<Json<CuSearchDto>> {
+    admin(&state, &headers, |state| {
+        Ok(Json(state.cu_bluetooth.search()))
+    })
+    .await
+}
+
+/// Search for Carrera Control Units over Bluetooth LE
+///
+/// Scans for a few seconds for Carrera AppConnect at a Control Unit, by its
+/// name or service, without connecting to any; `GET` tells how it goes.
+/// Not while a run is under way.
+///
+/// Role: administrator.
+#[utoipa::path(
+    post,
+    path = "/api/diagnostics/carrera-cu-ble",
+    tag = "diagnostics",
+    operation_id = "searchCarreraCus",
+    extensions(("x-stability" = json!("experimental"))),
+    responses(
+        (status = NO_CONTENT, description = "Searching"),
+        (status = CONFLICT, description = "A run is under way (`not_in_setup`)"),
+        NeedsLogin,
+    )
+)]
+async fn cu_search_start(
+    State(state): State<DiagState>,
+    headers: HeaderMap,
+) -> ApiResult<StatusCode> {
+    admin(&state, &headers, |state| {
+        if !state.app.in_setup() || !state.cu_bluetooth.start_search() {
+            return Err(ApiError::Code(ErrorCode::NotInSetup));
+        }
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await
+}
+
 /// Sorts ports as people look for them: USB ports first, where a board
 /// is plugged in, and numbers in their order (`ttyS2` before `ttyS10`).
 /// `ports` in the order to offer them (see [`sort_ports`]), each followed by
@@ -947,6 +1005,16 @@ mod tests {
                 bluetooth: crate::osrp_ble::tests::fake(&std::sync::Arc::new(
                     slotpilot_cc_osrp::fake::FakeAir::default(),
                 )),
+                cu_bluetooth: crate::carrera_cu::tests::fake(&{
+                    let radio =
+                        std::sync::Arc::new(slotpilot_cc_carrera_cu::fake::FakeRadio::default());
+                    radio.add(
+                        "cu-1",
+                        Some("C0:FF:EE:00:00:01"),
+                        slotpilot_cc_carrera_cu::fake::FakeCu::default(),
+                    );
+                    radio
+                }),
             })
             .split_for_parts()
             .0,
@@ -1413,6 +1481,46 @@ mod tests {
         assert_matches(json!({"$ref": "#/components/schemas/BleSearch"}), &search);
         assert_eq!(search["devices"], json!([]));
 
+        // Never while a run is under way.
+        f.app
+            .command(
+                crate::protocol::ClientMessage::Start { name: None },
+                Some(Role::Admin),
+            )
+            .unwrap();
+        let (status, json) = f.send(admin, Method::POST, path, None).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(test_support::code_of(&json), "not_in_setup");
+    }
+
+    #[tokio::test]
+    async fn administrators_search_for_control_units_over_bluetooth() {
+        use crate::openapi::assert_matches;
+        let f = fixture();
+        let admin = Some(f.admin.as_str());
+        let path = "/api/diagnostics/carrera-cu-ble";
+        let (status, _) = f
+            .send(Some(&f.race_control), Method::POST, path, None)
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        let (status, _) = f.send(admin, Method::POST, path, None).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        let search = loop {
+            let (status, json) = f.send(admin, Method::GET, path, None).await;
+            assert_eq!(status, StatusCode::OK);
+            if json["searching"] == false {
+                break json;
+            }
+            assert!(std::time::Instant::now() < deadline, "still searching");
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        };
+        assert_matches(
+            json!({"$ref": "#/components/schemas/CarreraCuSearch"}),
+            &search,
+        );
+        assert_eq!(search["devices"][0]["address"], "C0:FF:EE:00:00:01");
+        assert_eq!(search["error"], Value::Null);
         // Never while a run is under way.
         f.app
             .command(

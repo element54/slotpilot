@@ -24,6 +24,8 @@
     START_HOLD_MAX_S,
     START_HOLD_MIN_S,
     connectionFile,
+    mainDevice,
+    onControlUnit,
     type DeviceForm,
     type TrackTab,
     type PinForm,
@@ -134,6 +136,12 @@
 
   function problemText(problem: Problem): string {
     return t(problem.key, problem.params);
+  }
+
+  /** The main device's name, else its id. */
+  function mainDeviceName(form: TrackForm): string {
+    const main = mainDevice(form);
+    return main ? main.name.trim() || main.id : '';
   }
 </script>
 
@@ -257,7 +265,10 @@
         <TrackLanesTab {t} bind:track {seen} {pinHeading} {devicePin} />
       {:else if trackTab === 'buttons'}
         <p class="hint">{t('profiles.buttons_hint')}</p>
-        {#if track.buttons.length > 0}
+        {#if onControlUnit(track)}
+          <p class="hint">{t('profiles.carrera_cu.start_key_hint')}</p>
+        {/if}
+        {#if track.buttons.length > 0 || onControlUnit(track)}
           <div class="table-frame whole-fields">
             <table class="pin-table">
               <thead>
@@ -286,6 +297,27 @@
                 </tr>
               </thead>
               <tbody>
+                {#if onControlUnit(track)}
+                  {@const label = t('profiles.carrera_cu.start_key')}
+                  <tr>
+                    <th scope="row">{label}</th>
+                    <td>{mainDeviceName(track)}</td>
+                    <td class="muted">–</td>
+                    <td>
+                      <select
+                        bind:value={track.startKey}
+                        aria-label={`${label}: ${t('profiles.button_action')}`}
+                      >
+                        {#each BUTTON_ACTIONS as action (action)}
+                          <option value={action}>{t(`profiles.button_action.${action}`)}</option>
+                        {/each}
+                      </select>
+                    </td>
+                    <td class="muted">{t('profiles.chaos_kind.button')}</td>
+                    <td class="muted">–</td>
+                    <td></td>
+                  </tr>
+                {/if}
                 {#each track.buttons as button, index (index)}
                   {@const label = t('profiles.button', { number: index + 1 })}
                   <tr>

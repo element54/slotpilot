@@ -2166,6 +2166,7 @@ pub(crate) mod tests {
                 },
                 TrackButton::chaos(due(), 6, slotpilot_store::Level::Low, None),
             ],
+            keys: Vec::new(),
             start_button_hold: slotpilot_store::DEFAULT_START_BUTTON_HOLD,
             sensor_bounce: Default::default(),
         }

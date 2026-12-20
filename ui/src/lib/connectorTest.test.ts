@@ -34,6 +34,7 @@ describe('testSpec', () => {
     host: '',
     tcpPort: null,
     uid: '',
+    address: '',
   };
 
   it('sends the controller as a track profile names it', () => {

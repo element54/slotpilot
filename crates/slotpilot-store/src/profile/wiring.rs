@@ -2,7 +2,9 @@
 //! track power of relays several lanes share, and the check of a track's
 //! wiring.
 
-use super::controller::{CARRERA_CU_LANES, ControllerChoice, SIMULATOR_LANES};
+use super::controller::{
+    CARRERA_CU_LANES, CARRERA_CU_TIMING_POINTS, ControllerChoice, SIMULATOR_LANES,
+};
 use super::devices::{DeviceId, DeviceProfile, OnFailure};
 use super::lanes::{LaneProfile, LaneRefuel, SpeedTrap};
 use super::{ProfileError, invalid, present};
@@ -125,13 +127,53 @@ pub enum ButtonAction {
     Start,
 }
 
-/// A button as the file has it in `buttons`: its lane counting from 1.
+/// A key of a device itself, not wired to an input: the start key of a
+/// Carrera Digital Control Unit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ControllerKey {
+    /// The Control Unit's start key: it stops every car at once (all reds
+    /// on), and pressed again begins the Control Unit's start lights.
+    Start,
+}
+
+/// A key of a device itself in the track profile's `buttons`, with what
+/// it does: a Control Unit's start key with `chaos` or `start`. Without an
+/// entry the start key does what [`KeyButton::DEFAULT_ACTION`] says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KeyButton {
+    /// The device whose key it is: a Control Unit.
+    pub device: DeviceId,
+    pub key: ControllerKey,
+    pub action: ButtonAction,
+}
+
+impl KeyButton {
+    /// What a Control Unit's start key does without an entry.
+    pub const DEFAULT_ACTION: ButtonAction = ButtonAction::Chaos;
+}
+
+/// An entry of `buttons`: a wired button or a key of a device itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum ButtonEntry {
+    Input(TrackButton),
+    Key(KeyButton),
+}
+
+/// A button as the file has it in `buttons`: its lane counting from 1; a
+/// key of a device itself with `key` instead of `input` and `active`.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct ButtonFile {
     device: DeviceId,
-    input: u8,
-    active: Level,
+    /// Missing only for a key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    input: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    active: Option<Level>,
+    /// A key of the device itself instead of an input.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    key: Option<ControllerKey>,
     /// Missing: a button.
     #[serde(default, skip_serializing_if = "ButtonKind::is_button")]
     kind: ButtonKind,
@@ -149,18 +191,61 @@ impl ButtonFile {
     pub(super) fn of(button: &TrackButton) -> ButtonFile {
         ButtonFile {
             device: button.device,
-            input: button.input,
-            active: button.active,
+            input: Some(button.input),
+            active: Some(button.active),
+            key: None,
             kind: button.kind,
             action: button.action,
             lane: button.lane.map(|lane| lane + 1),
         }
     }
 
+    pub(super) fn of_key(key: &KeyButton) -> ButtonFile {
+        ButtonFile {
+            device: key.device,
+            input: None,
+            active: None,
+            key: Some(key.key),
+            kind: ButtonKind::Button,
+            action: key.action,
+            lane: None,
+        }
+    }
+
     /// The button numbered `number` (from 1) of a track with `lanes`
     /// lanes: a start button is a button of no lane, and a lane is one the
-    /// track has.
-    pub(super) fn button(self, number: usize, lanes: usize) -> Result<TrackButton, ProfileError> {
+    /// track has; a key is a button of no lane without an input.
+    pub(super) fn entry(self, number: usize, lanes: usize) -> Result<ButtonEntry, ProfileError> {
+        let (input, active) = match (self.key, self.input, self.active) {
+            (Some(key), None, None) => {
+                if self.kind == ButtonKind::Switch {
+                    return Err(invalid(format!(
+                        "button {number}: a key is a button, not a switch"
+                    )));
+                }
+                if self.lane.is_some() {
+                    return Err(invalid(format!(
+                        "button {number}: a key belongs to no lane"
+                    )));
+                }
+                return Ok(ButtonEntry::Key(KeyButton {
+                    device: self.device,
+                    key,
+                    action: self.action,
+                }));
+            }
+            (Some(_), _, _) => {
+                return Err(invalid(format!(
+                    "button {number}: a key has no input and no active level"
+                )));
+            }
+            (None, Some(input), Some(active)) => (input, active),
+            (None, _, _) => {
+                return Err(invalid(format!(
+                    "button {number}: needs an input and its active level, or a key"
+                )));
+            }
+        };
         if self.action == ButtonAction::Start {
             if self.kind == ButtonKind::Switch {
                 return Err(invalid(format!(
@@ -182,14 +267,14 @@ impl ButtonFile {
                 )));
             }
         };
-        Ok(TrackButton {
+        Ok(ButtonEntry::Input(TrackButton {
             device: self.device,
-            input: self.input,
-            active: self.active,
+            input,
+            active,
             kind: self.kind,
             action: self.action,
             lane,
-        })
+        }))
     }
 }
 
@@ -254,13 +339,17 @@ pub struct OutputPin {
 
 /// Checks that every input and output is on a device of the track, in that
 /// device's range and used once (only lanes may share a power relay, one
-/// switched on at the same level for all of them), and that a main device other than the
-/// simulator and a Control Unit (whose lanes are its cars, at most six) has a sensor on every lane and the inputs of every refuel
-/// point, timing point and speed trap, and that only devices that pause
-/// the race when they fail switch lane power.
+/// switched on at the same level for all of them), and that a main device
+/// other than the simulator and a Control Unit has a sensor on every lane
+/// and the inputs of every refuel point, timing point and speed trap, and
+/// that only devices that pause the race when they fail switch lane power.
+/// A Control Unit as the main device times its lanes itself (its cars, at
+/// most six, see [`check_control_unit`]); keys are a Control Unit's own,
+/// each listed once.
 pub(super) fn check_wiring(
     lanes: &[LaneProfile],
     buttons: &[TrackButton],
+    keys: &[KeyButton],
     devices: &[DeviceProfile],
 ) -> Result<(), ProfileError> {
     let main = devices
@@ -268,12 +357,31 @@ pub(super) fn check_wiring(
         .find(|device| device.main)
         .expect("checked before");
     let real = main.connection.wires_lanes();
-    if main.connection.is_carrera_cu() && lanes.len() > CARRERA_CU_LANES {
-        return Err(invalid(format!(
-            "a Control Unit has at most {CARRERA_CU_LANES} lanes, its cars 1 to \
-             {CARRERA_CU_LANES}, not {}",
-            lanes.len()
-        )));
+    if main.connection.is_carrera_cu() {
+        check_control_unit(lanes)?;
+    }
+    for (index, key) in keys.iter().enumerate() {
+        let Some(device) = devices.iter().find(|device| device.id == key.device) else {
+            return Err(invalid(format!(
+                "key of device \"{}\": there is no such device",
+                key.device
+            )));
+        };
+        if !device.connection.is_carrera_cu() {
+            return Err(invalid(format!(
+                "device \"{}\" has no keys of its own; only a Control Unit has",
+                key.device
+            )));
+        }
+        if keys[..index]
+            .iter()
+            .any(|other| other.device == key.device && other.key == key.key)
+        {
+            return Err(invalid(format!(
+                "the start key of device \"{}\" is listed twice",
+                key.device
+            )));
+        }
     }
     if !main.connection.is_hardware() && lanes.len() > SIMULATOR_LANES {
         return Err(invalid(format!(
@@ -433,6 +541,62 @@ pub(super) fn check_wiring(
     Ok(())
 }
 
+/// The lanes of a track whose main device is a Control Unit, which times
+/// them itself: its cars 1 to [`CARRERA_CU_LANES`], each with up to
+/// [`CARRERA_CU_TIMING_POINTS`] timing points of its check lanes (the
+/// sector times it reports), and no sensor, relay or other input on any
+/// device, as it switches no lane's power and its timing cannot be mixed
+/// with another device's. Other devices of such a track have buttons and
+/// start lights only.
+fn check_control_unit(lanes: &[LaneProfile]) -> Result<(), ProfileError> {
+    if lanes.len() > CARRERA_CU_LANES {
+        return Err(invalid(format!(
+            "a Control Unit has at most {CARRERA_CU_LANES} lanes, its cars 1 to \
+             {CARRERA_CU_LANES}, not {}",
+            lanes.len()
+        )));
+    }
+    for (index, lane) in lanes.iter().enumerate() {
+        let number = index + 1;
+        let refused = |what: &str| {
+            Err(invalid(format!(
+                "lane {number}: {what}: a Control Unit times its lanes itself and switches \
+                 no lane's power, so its track has no sensors or relays on other devices"
+            )))
+        };
+        if lane.sensor.is_some() {
+            return refused("sensor");
+        }
+        if lane.power.is_some() {
+            return refused("power");
+        }
+        if matches!(
+            lane.refuel,
+            LaneRefuel::Sensor { .. } | LaneRefuel::Zone { .. }
+        ) {
+            return refused("refuel point apart from start/finish");
+        }
+        if matches!(lane.speed_trap, Some(SpeedTrap::Sensors { .. })) {
+            return refused("speed trap with sensors");
+        }
+        if lane
+            .timing_points
+            .iter()
+            .any(|point| point.sensor.is_some())
+        {
+            return refused("timing point sensor");
+        }
+        if lane.timing_points.len() > CARRERA_CU_TIMING_POINTS {
+            return Err(invalid(format!(
+                "lane {number}: a Control Unit reports at most {CARRERA_CU_TIMING_POINTS} \
+                 timing points (its check lanes), not {}",
+                lane.timing_points.len()
+            )));
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -443,6 +607,119 @@ mod tests {
         add_button, add_device, invalid, main, no_sensor_json, track, track_with_lanes,
         two_devices_json, wired_track_json,
     };
+
+    /// A track of two lanes on a Control Unit on its cable (`cu`), with a
+    /// Legacy Arduino Due beside it (`due`).
+    fn control_unit_track() -> serde_json::Value {
+        let mut value = crate::profile::test_support::track_json();
+        value["devices"] = json!([
+            {"id": "cu", "name": "CU", "main": true,
+             "connection": {"kind": "carrera_cu_serial", "port": "COM3"}},
+            {"id": "due", "name": "Due",
+             "connection": {"kind": "legacy_arduino_due", "port": "COM4"}},
+        ]);
+        value
+    }
+
+    #[test]
+    fn a_control_units_start_key_is_listed_among_the_buttons() {
+        let cu = DeviceId::new("cu").unwrap();
+        // Without an entry it is a chaos key.
+        let plain = track(control_unit_track()).unwrap();
+        assert!(plain.keys.is_empty());
+        assert_eq!(
+            plain.key_action(cu, ControllerKey::Start),
+            ButtonAction::Chaos
+        );
+        assert!(plain.on_control_unit());
+        let mut value = control_unit_track();
+        add_button(
+            &mut value,
+            json!({"device": "due", "input": 3, "active": "low", "action": "chaos"}),
+        );
+        add_button(
+            &mut value,
+            json!({"device": "cu", "key": "start", "action": "start"}),
+        );
+        let profile = track(value).unwrap();
+        assert_eq!(
+            profile.keys,
+            [KeyButton {
+                device: cu,
+                key: ControllerKey::Start,
+                action: ButtonAction::Start
+            }]
+        );
+        assert_eq!(profile.buttons.len(), 1);
+        assert_eq!(
+            profile.key_action(cu, ControllerKey::Start),
+            ButtonAction::Start
+        );
+        assert!(profile.devices_in_use().contains(&cu));
+        // Written first among the buttons, and read back the same.
+        let written: serde_json::Value = serde_json::from_str(&profile.to_json()).unwrap();
+        assert_eq!(
+            written["buttons"][0],
+            json!({"device": "cu", "key": "start", "action": "start"})
+        );
+        assert_eq!(
+            TrackProfile::from_json("home", &profile.to_json()),
+            Ok(profile)
+        );
+        for wrong in [
+            // Only a Control Unit has keys.
+            json!({"device": "due", "key": "start", "action": "chaos"}),
+            json!({"device": "cu", "key": "start", "input": 1, "active": "low", "action": "chaos"}),
+            json!({"device": "cu", "key": "start", "action": "chaos", "kind": "switch"}),
+            json!({"device": "cu", "key": "start", "action": "chaos", "lane": 1}),
+            json!({"device": "cu", "action": "chaos"}),
+            json!({"device": "due", "input": 1, "action": "chaos"}),
+        ] {
+            let mut value = control_unit_track();
+            add_button(&mut value, wrong.clone());
+            assert!(invalid(track(value)), "{wrong}");
+        }
+        let mut twice = control_unit_track();
+        for action in ["chaos", "start"] {
+            add_button(
+                &mut twice,
+                json!({"device": "cu", "key": "start", "action": action}),
+            );
+        }
+        assert!(invalid(track(twice)));
+    }
+
+    #[test]
+    fn a_control_unit_times_its_lanes_and_other_devices_have_buttons_and_lights() {
+        let mut fine = control_unit_track();
+        fine["lanes"][0]["timing_points"] = json!([{}, {}]);
+        fine["lanes"][0]["speed_trap"] = json!({"kind": "sector", "sector": 2, "length_cm": 120});
+        fine["lanes"][1]["refuel"] = json!({"kind": "none"});
+        add_button(
+            &mut fine,
+            json!({"device": "due", "input": 3, "active": "low", "action": "start"}),
+        );
+        fine["devices"][1]["start_lights"] =
+            json!([{"kind": "outputs", "red": [{"output": 1, "on": "high"}]}]);
+        let profile = track(fine.clone()).unwrap();
+        assert_eq!(profile.lanes[0].timing_points.len(), 2);
+        let due = json!({"device": "due", "input": 1, "active": "low"});
+        let wrong = [
+            ("sensor", due.clone()),
+            ("power", json!({"device": "due", "output": 2, "on": "high"})),
+            ("refuel", json!({"kind": "sensor", "sensor": due.clone()})),
+            ("refuel", json!({"kind": "sensor"})),
+            ("refuel", json!({"kind": "zone"})),
+            ("speed_trap", json!({"kind": "sensors", "distance_cm": 20})),
+            ("timing_points", json!([{"sensor": due}])),
+            ("timing_points", json!([{}, {}, {}])),
+        ];
+        for (field, value) in wrong {
+            let mut track_value = fine.clone();
+            track_value["lanes"][1][field] = value.clone();
+            assert!(invalid(track(track_value)), "{field}: {value}");
+        }
+    }
 
     #[test]
     fn a_shared_relay_is_on_while_any_of_its_lanes_should_have_power() {

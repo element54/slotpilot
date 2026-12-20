@@ -51,6 +51,20 @@ describe('kindsFor', () => {
   });
 });
 
+describe('a Control Unit', () => {
+  it('is offered only to the main device, and only one', () => {
+    const form = twoDevices();
+    expect(kindsFor(form, 'simulator', true)).toContain('carrera_cu_serial');
+    expect(kindsFor(form, 'relays', true)).not.toContain('carrera_cu_ble');
+    expect(addableKinds(form, true)).not.toContain('carrera_cu_serial');
+    form.devices[0].kind = 'carrera_cu_ble';
+    expect(kindsFor(form, 'simulator', true)).toContain('carrera_cu_serial');
+    expect(connectionSummary(form.devices[0])).toEqual({ key: 'profiles.carrera_cu.address_auto' });
+    form.devices[0].address = 'C0:FF:EE:00:00:01';
+    expect(connectionSummary(form.devices[0])).toEqual({ text: 'C0:FF:EE:00:00:01' });
+  });
+});
+
 describe('losesStartLights', () => {
   it('says when a device with start lights at its outputs becomes an LED light', () => {
     const form = addStartLight(twoDevices(), 'relays');

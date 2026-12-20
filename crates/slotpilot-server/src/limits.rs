@@ -49,6 +49,11 @@ fn limits() -> Vec<(&'static str, Value)> {
         // Track profiles.
         ("lanes", json!(profile::MAX_LANES)),
         ("simulator_lanes", json!(profile::SIMULATOR_LANES)),
+        ("carrera_cu_lanes", json!(profile::CARRERA_CU_LANES)),
+        (
+            "carrera_cu_timing_points",
+            json!(profile::CARRERA_CU_TIMING_POINTS),
+        ),
         ("rpi_gpio_first", json!(profile::RPI_GPIO_PINS.start())),
         ("rpi_gpio_last", json!(profile::RPI_GPIO_PINS.end())),
         ("devices", json!(profile::MAX_DEVICES)),

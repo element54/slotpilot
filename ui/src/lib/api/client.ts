@@ -13,6 +13,7 @@ import {
 } from './certificateDesigns';
 import {
   type BleSearch,
+  type CarreraCuSearch,
   type ConnectorTestSpec,
   type ConnectorTestStatus,
   type ControllerPage,
@@ -1496,6 +1497,17 @@ export class Api {
    * refused while a run is under way. */
   startBleSearch(): Promise<void> {
     return this.#request('POST', '/api/diagnostics/ble');
+  }
+
+  /** The last search for Carrera Control Units over Bluetooth LE. */
+  carreraCuSearch(): Promise<CarreraCuSearch> {
+    return this.#request('GET', '/api/diagnostics/carrera-cu-ble');
+  }
+
+  /** Starts a search for Carrera Control Units over Bluetooth LE (a few
+   * seconds); refused while a run is under way. */
+  startCarreraCuSearch(): Promise<void> {
+    return this.#request('POST', '/api/diagnostics/carrera-cu-ble');
   }
 
   /** The pins a device named when it was last connected, by its uid or

@@ -249,6 +249,7 @@ export { withDevice } from './controllers';
 export type {
   BleDevice,
   BleSearch,
+  CarreraCuSearch,
   ConnectorLogEntry,
   ConnectorTestSpec,
   ConnectorTestStatus,

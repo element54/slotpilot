@@ -4,6 +4,7 @@
 // used more than once. A power relay that only lanes share is not: they
 // may share one.
 
+import { isCarreraCu } from './controllerConnection';
 import type { MessageKey, Params } from './i18n';
 import { lampOf, lampSlots } from './lamps';
 import { gpioLabel } from './rpiGpio';
@@ -73,7 +74,11 @@ export function trackPins(form: Pick<TrackForm, 'lanes' | 'buttons' | 'devices'>
   const pins: TrackPin[] = [];
   const input = (pin: PinForm, purpose: PinPurpose) =>
     pins.push({ device: pin.device, use: 'input', number: pin.number, purpose });
+  // A Control Unit as the main device times the lanes itself: they have
+  // no pins, whatever the form still keeps for switching back.
+  const controlUnit = form.devices.some((device) => device.main && isCarreraCu(device.kind));
   form.lanes.forEach((lane, index) => {
+    if (controlUnit) return;
     const number = index + 1;
     input(lane.sensor, { kind: 'sensor', lane: number });
     for (const [pin, kind] of refuelPins(lane)) {

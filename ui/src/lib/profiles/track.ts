@@ -2,6 +2,7 @@
 // the buttons at the track and wiring. Devices and start lights are in
 // `devices.ts`.
 
+import { isCarreraCu } from '../controllerConnection';
 import { limitParams, limits } from '../limits';
 import { trackPins, type PinPurpose } from '../occupancy';
 import { RPI_GPIO_FIRST, RPI_GPIO_LAST, gpioJobs, isGpioPin } from '../rpiGpio';
@@ -31,6 +32,11 @@ export const MAX_LANES = limits.lanes;
 /** The most lanes a track whose main device is the simulator can have, as
  * many as it offers. */
 export const SIMULATOR_LANES = limits.simulator_lanes;
+
+/** The most lanes and timing points a Carrera Control Unit as the main
+ * device has: its cars 1 to 6, and its check lanes. */
+export const CARRERA_CU_LANES = limits.carrera_cu_lanes;
+export const CARRERA_CU_TIMING_POINTS = limits.carrera_cu_timing_points;
 
 export type Grid = TrackFile['grid'];
 
@@ -140,6 +146,9 @@ export interface TrackForm {
   /** The buttons at the track, chaos and start, in the file's order;
    * those not wired are left out. */
   buttons: ButtonForm[];
+  /** What the start key of a Control Unit as the main device does:
+   * chaos (the default) or start; written as the first of the buttons. */
+  startKey: ButtonAction;
   /** How long a start button is held before it fires, in seconds. */
   startHoldS: NumberField;
   /** When a lane's sensor counts as bouncing: more than
@@ -207,7 +216,7 @@ const newButton = (device: string): ButtonForm => ({
   lane: null,
 });
 
-const buttonForm = (button: ButtonFile): ButtonForm => ({
+const buttonForm = (button: WiredButtonFile): ButtonForm => ({
   device: button.device,
   number: button.input,
   level: button.active,
@@ -230,14 +239,24 @@ function buttonFile(form: ButtonForm): ButtonFile | undefined {
   };
 }
 
-/** The buttons of a track profile file as the service reads them: its
- * `buttons`, or, in a file from before them, the lanes' chaos buttons in
- * lane order, then `chaos_buttons` and `start_buttons`. */
+/** An entry of `buttons` wired to an input, not a key of a device itself
+ * (a Control Unit's start key). */
+export type WiredButtonFile = ButtonFile & { input: number; active: Level };
+
+/** The buttons wired to inputs of a track profile file as the service
+ * reads them: its `buttons` but the keys of devices themselves, or, in a
+ * file from before them, the lanes' chaos buttons in lane order, then
+ * `chaos_buttons` and `start_buttons`. */
 export function fileButtons(
   file: Pick<TrackFile, 'lanes' | 'buttons' | 'chaos_buttons' | 'start_buttons'>,
-): ButtonFile[] {
-  if (file.buttons) return file.buttons;
-  const chaos = (input: ChaosInputFile, lane?: number): ButtonFile => ({
+): WiredButtonFile[] {
+  if (file.buttons) {
+    return file.buttons.filter(
+      (button): button is WiredButtonFile =>
+        button.key === undefined && button.input !== undefined && button.active !== undefined,
+    );
+  }
+  const chaos = (input: ChaosInputFile, lane?: number): WiredButtonFile => ({
     ...input,
     action: 'chaos',
     ...(lane === undefined ? {} : { lane }),
@@ -247,7 +266,7 @@ export function fileButtons(
       lane.chaos_button ? [chaos(lane.chaos_button, index + 1)] : [],
     ),
     ...(file.chaos_buttons ?? []).map((input) => chaos(input)),
-    ...(file.start_buttons ?? []).map((pin): ButtonFile => ({ ...pin, action: 'start' })),
+    ...(file.start_buttons ?? []).map((pin): WiredButtonFile => ({ ...pin, action: 'start' })),
   ];
 }
 
@@ -258,11 +277,48 @@ const inputForm = (device: string, pin?: InputFile): PinForm =>
 const outputForm = (device: string, pin?: OutputFile): PinForm =>
   pin ? { device: pin.device, number: pin.output, level: pin.on } : unwired(device);
 
-/** Whether the main device is real hardware (not the simulator), which
- * needs every lane's sensor and the inputs of what the lanes use. */
+/** Whether the main device is real hardware with pins (not the
+ * simulator, not a Control Unit), which needs every lane's sensor and the
+ * inputs of what the lanes use. */
 function realMain(form: TrackForm): boolean {
   const main = mainDevice(form);
-  return main !== undefined && main.kind !== 'simulator';
+  return main !== undefined && main.kind !== 'simulator' && !isCarreraCu(main.kind);
+}
+
+/** Whether the main device is a Carrera Control Unit, which times the
+ * lanes itself (at most six, without pins, up to two timing points of its
+ * check lanes), runs its own start lights and has its start key among the
+ * buttons. */
+export function onControlUnit(form: Pick<TrackForm, 'devices'>): boolean {
+  const main = mainDevice(form);
+  return main !== undefined && isCarreraCu(main.kind);
+}
+
+/** The most lanes the form adds with the track's main device: a Control
+ * Unit's cars; any other main device's limit is told as a problem. */
+export function maxLanes(form: Pick<TrackForm, 'devices'>): number {
+  return onControlUnit(form) ? CARRERA_CU_LANES : MAX_LANES;
+}
+
+/** The most timing points a lane may have with the track's main device. */
+export function maxTimingPoints(form: Pick<TrackForm, 'devices'>): number {
+  return onControlUnit(form) ? CARRERA_CU_TIMING_POINTS : MAX_TIMING_POINTS;
+}
+
+/** Where a lane may refuel with the track's main device: not at a sensor
+ * or zone of its own beside a Control Unit. */
+export function refuelKinds(form: Pick<TrackForm, 'devices'>): readonly RefuelKind[] {
+  return onControlUnit(form)
+    ? REFUEL_KINDS.filter((kind) => kind === 'start_finish' || kind === 'none')
+    : REFUEL_KINDS;
+}
+
+/** How a lane's top speed may be measured with the track's main device:
+ * not with sensors of its own beside a Control Unit. */
+export function speedTrapKinds(form: Pick<TrackForm, 'devices'>): readonly SpeedTrapKind[] {
+  return onControlUnit(form)
+    ? SPEED_TRAP_KINDS.filter((kind) => kind !== 'sensors')
+    : SPEED_TRAP_KINDS;
 }
 
 function newLane(index: number, device: string): LaneForm {
@@ -296,6 +352,7 @@ export function newTrackForm(): TrackForm {
     lanes: [newLane(0, simulator.id), newLane(1, simulator.id)],
     devices: [simulator],
     buttons: [],
+    startKey: 'chaos',
     startHoldS: START_HOLD_DEFAULT_S,
     bounceRejections: BOUNCE_REJECTIONS,
     bounceLaps: BOUNCE_LAPS,
@@ -326,6 +383,7 @@ export function trackFormFrom(file: TrackFile): TrackForm {
     })),
     devices,
     buttons: fileButtons(file).map(buttonForm),
+    startKey: (file.buttons ?? []).find((button) => button.key === 'start')?.action ?? 'chaos',
     startHoldS: file.start_button_hold_s ?? START_HOLD_DEFAULT_S,
     bounceRejections: file.sensor_bounce?.rejections ?? BOUNCE_REJECTIONS,
     bounceLaps: file.sensor_bounce?.laps ?? BOUNCE_LAPS,
@@ -368,7 +426,10 @@ const outputFile = (pin: PinForm): OutputFile | undefined =>
 
 /** The file for a form without problems. */
 export function trackFileFrom(form: TrackForm): TrackFile {
-  const simulator = mainDevice(form)?.kind === 'simulator';
+  // A simulator and a Control Unit keep timing points without inputs; a
+  // Control Unit's lanes have no pins at all.
+  const controlUnit = onControlUnit(form);
+  const simulator = mainDevice(form)?.kind === 'simulator' || controlUnit;
   return {
     format: 'slotpilot.track',
     version: 2,
@@ -377,8 +438,8 @@ export function trackFileFrom(form: TrackForm): TrackFile {
     devices: form.devices.map(deviceFile),
     lanes: form.lanes.map((lane) => {
       const name = lane.name.trim();
-      const sensor = inputFile(lane.sensor);
-      const power = outputFile(lane.power);
+      const sensor = controlUnit ? undefined : inputFile(lane.sensor);
+      const power = controlUnit ? undefined : outputFile(lane.power);
       return {
         ...(name ? { name } : {}),
         color: lane.color.toLowerCase(),
@@ -387,7 +448,7 @@ export function trackFileFrom(form: TrackForm): TrackFile {
         ...(sensor ? { sensor } : {}),
         ...(power ? { power } : {}),
         ...refuelFile(lane),
-        ...timingFile(lane, simulator),
+        ...timingFile(controlUnit ? withoutTimingPins(lane) : lane, simulator),
       };
     }),
     ...buttonsFile(form),
@@ -455,6 +516,12 @@ function timingFile(
   };
 }
 
+/** A lane with its timing points not wired, as a Control Unit's check
+ * lanes have them. */
+function withoutTimingPins(lane: LaneForm): LaneForm {
+  return { ...lane, timingPoints: lane.timingPoints.map((pin) => ({ ...pin, number: null })) };
+}
+
 /** The inputs of a lane's timing points and of its speed trap of sensors. */
 function timingPins(lane: LaneForm): PinForm[] {
   return [
@@ -469,7 +536,7 @@ export function addTimingPoint(form: TrackForm, index: number): TrackForm {
   return {
     ...form,
     lanes: form.lanes.map((lane, i) =>
-      i !== index || lane.timingPoints.length >= MAX_TIMING_POINTS
+      i !== index || lane.timingPoints.length >= maxTimingPoints(form)
         ? lane
         : { ...lane, timingPoints: [...lane.timingPoints, unwired(defaultDevice(form))] },
     ),
@@ -501,9 +568,15 @@ function refuelPins(lane: LaneForm): PinForm[] {
 }
 
 /** The buttons wired and the hold time of start buttons; neither while
- * they are none and the default. */
+ * they are none and the default. A Control Unit as the main device has its
+ * start key first. */
 function buttonsFile(form: TrackForm): Pick<TrackFile, 'buttons' | 'start_button_hold_s'> {
-  const wired = form.buttons.map(buttonFile).filter((button) => button !== undefined);
+  const main = mainDevice(form);
+  const key: ButtonFile[] =
+    main && isCarreraCu(main.kind)
+      ? [{ device: main.id, key: 'start', action: form.startKey }]
+      : [];
+  const wired = [...key, ...form.buttons.map(buttonFile).filter((button) => button !== undefined)];
   const hold = roundSeconds(form.startHoldS ?? START_HOLD_DEFAULT_S);
   return {
     ...(wired.length > 0 ? { buttons: wired } : {}),
@@ -524,7 +597,7 @@ export function removeButton(form: TrackForm, index: number): TrackForm {
 /** Adds a lane after the last, in a colour no lane has yet; at most
  * `MAX_LANES`. */
 export function addLane(form: TrackForm): TrackForm {
-  if (form.lanes.length >= MAX_LANES) return form;
+  if (form.lanes.length >= maxLanes(form)) return form;
   const used = new Set(form.lanes.map((lane) => lane.color.toLowerCase()));
   const color = laneColors.find((c) => !used.has(c)) ?? laneColors[0];
   const last = form.lanes[form.lanes.length - 1];
@@ -571,6 +644,19 @@ export function trackProblems(form: TrackForm, seen: SeenDevicePins = {}): Probl
     problems.push({ key: 'profiles.problem.lane_count', params: { max: MAX_LANES } });
   } else if (mainDevice(form)?.kind === 'simulator' && form.lanes.length > SIMULATOR_LANES) {
     problems.push({ key: 'profiles.problem.simulator_lanes', params: { max: SIMULATOR_LANES } });
+  } else if (onControlUnit(form) && form.lanes.length > CARRERA_CU_LANES) {
+    problems.push({ key: 'profiles.problem.carrera_cu_lanes', params: limitParams });
+  }
+  if (onControlUnit(form)) {
+    form.lanes.forEach((lane, index) => {
+      const params = { ...limitParams, number: index + 1 };
+      if (lane.timingPoints.length > CARRERA_CU_TIMING_POINTS) {
+        problems.push({ key: 'profiles.problem.carrera_cu_timing_points', params });
+      }
+      if (!refuelKinds(form).includes(lane.refuel) || lane.trap === 'sensors') {
+        problems.push({ key: 'profiles.problem.carrera_cu_sensors', params });
+      }
+    });
   }
   form.lanes.forEach((lane, index) => {
     const number = index + 1;
@@ -913,8 +999,9 @@ function rangeProblem(purpose: PinPurpose, device: string, max: number): Problem
 }
 
 /** The tabs of the track profile form; the buttons (chaos and start) and
- * start lights only where a device has inputs and outputs to wire, start
- * lights also with an LED light. */
+ * start lights only where a device has inputs and outputs to wire, the
+ * buttons also for a Control Unit's start key, start lights also with an
+ * LED light. */
 export type TrackTab = 'general' | 'devices' | 'lanes' | 'buttons' | 'lights';
 
 export function trackTabs(form: Pick<TrackForm, 'devices'>): TrackTab[] {
@@ -923,7 +1010,7 @@ export function trackTabs(form: Pick<TrackForm, 'devices'>): TrackTab[] {
     'general',
     'devices',
     'lanes',
-    ...(wired ? (['buttons'] as const) : []),
+    ...(wired || onControlUnit(form) ? (['buttons'] as const) : []),
     ...(wired || form.devices.some((device) => device.kind === 'adalight')
       ? (['lights'] as const)
       : []),
@@ -932,9 +1019,12 @@ export function trackTabs(form: Pick<TrackForm, 'devices'>): TrackTab[] {
 
 /** Whether a device of the track has pins to wire: any but the
  * simulator, which plays its sensors, buttons and lamps itself, and an LED
- * light, which has none. */
+ * light and a Control Unit, which have none. */
 export function hasWiredDevice(form: Pick<TrackForm, 'devices'>): boolean {
-  return form.devices.some((device) => device.kind !== 'simulator' && device.kind !== 'adalight');
+  return form.devices.some(
+    (device) =>
+      device.kind !== 'simulator' && device.kind !== 'adalight' && !isCarreraCu(device.kind),
+  );
 }
 
 /** Which of the rows that only some lanes need the lane table shows:

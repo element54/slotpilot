@@ -2784,6 +2784,24 @@ fn schema_and_parser_agree_on_control_units() {
         ble(json!({"kind": "carrera_cu_ble", "address": "C0:FF:EE:00:00:01"})),
         ble(json!({"kind": "carrera_cu_ble", "address": null})),
         ble(json!({"kind": "carrera_cu_ble", "address": " "})),
+        set(&base, "lanes/0/timing_points", json!([{}, {}])),
+        set(&base, "lanes/0/refuel", json!({"kind": "none"})),
+        set(&base, "lanes/0/refuel", json!({"kind": "start_finish"})),
+        set(
+            &set(&base, "lanes/0/timing_points", json!([{}])),
+            "lanes/0/speed_trap",
+            json!({"kind": "sector", "sector": 1, "length_cm": 80}),
+        ),
+        set(
+            &base,
+            "buttons",
+            json!([{"device": "main", "key": "start", "action": "start"}]),
+        ),
+        set(
+            &base,
+            "buttons",
+            json!([{"device": "main", "key": "start", "action": "chaos", "kind": "button"}]),
+        ),
     ] {
         kind.agree(&valid, true);
     }
@@ -2800,6 +2818,40 @@ fn schema_and_parser_agree_on_control_units() {
         ble(json!({"kind": "carrera_cu_ble", "address": "C0 FF"})),
         ble(json!({"kind": "carrera_cu_ble", "uid": "AB"})),
         beside,
+        set(&base, "lanes/0/timing_points", json!([{}, {}, {}])),
+        set(&base, "lanes/0/refuel", json!({"kind": "sensor"})),
+        set(&base, "lanes/0/refuel", json!({"kind": "zone"})),
+        set(
+            &base,
+            "lanes/0/speed_trap",
+            json!({"kind": "sensors", "distance_cm": 20}),
+        ),
+        set(
+            &base,
+            "buttons",
+            json!([{"device": "main", "key": "start", "action": "chaos", "lane": 1}]),
+        ),
+        set(
+            &base,
+            "buttons",
+            json!([{"device": "main", "key": "start", "action": "chaos", "kind": "switch"}]),
+        ),
+        set(
+            &base,
+            "buttons",
+            json!([{"device": "main", "key": "start", "input": 1, "active": "low",
+                    "action": "chaos"}]),
+        ),
+        set(
+            &base,
+            "buttons",
+            json!([{"device": "main", "action": "chaos"}]),
+        ),
+        set(
+            &base,
+            "buttons",
+            json!([{"device": "main", "key": "stop", "action": "chaos"}]),
+        ),
     ] {
         kind.agree(&invalid, false);
     }

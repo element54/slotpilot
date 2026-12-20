@@ -540,6 +540,7 @@ async fn run(
     let link_app = app.clone();
     let link_network = osrp_network.clone();
     let link_bluetooth = osrp_bluetooth.clone();
+    let link_cu_bluetooth = cu_bluetooth.clone();
     // The threads, to wait for at the shutdown.
     let controller_threads: Arc<Mutex<Vec<std::thread::JoinHandle<()>>>> = Arc::default();
     let threads = controller_threads.clone();
@@ -556,7 +557,7 @@ async fn run(
             log,
             link_network.clone(),
             link_bluetooth.clone(),
-            cu_bluetooth.clone(),
+            link_cu_bluetooth.clone(),
         );
         let spawned = std::thread::Builder::new()
             .name(format!("controller-{id}"))
@@ -825,6 +826,7 @@ async fn run(
             }),
             osrp: osrp_network.clone(),
             bluetooth: osrp_bluetooth,
+            cu_bluetooth: cu_bluetooth.clone(),
         }))
         .merge(service_api::router(service_api::ServiceState {
             auth: auth.clone(),

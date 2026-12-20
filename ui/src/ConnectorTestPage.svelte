@@ -77,12 +77,14 @@
   let port = $state(given?.port ?? '');
   /** `null`: the only box plugged in. */
   let boxNumber = $state<number | null>(given?.boxNumber ?? null);
+  /** A Control Unit over Bluetooth LE; empty: the first one found. */
+  let address = $state(given?.address ?? '');
   let simLanes = $state(handed === null ? 2 : Math.min(handed.lanes, SIMULATOR_LANES));
   let raw = $state(false);
 
   /** Whether the fields still name the device handed over. */
   const ofDevice = $derived(
-    namesDevice({ kind, port, tcpBy, host, tcpPort, uid, boxNumber }, handed),
+    namesDevice({ kind, port, tcpBy, host, tcpPort, uid, boxNumber, address }, handed),
   );
 
   /** Whether the service runs on a Raspberry Pi, whose own pins may then be
@@ -115,7 +117,7 @@
   const settingsValid = $derived(
     kind === 'simulator'
       ? simLanes >= 1 && simLanes <= SIMULATOR_LANES
-      : connectionValid({ kind, port, tcpBy, host, tcpPort, uid, boxNumber }),
+      : connectionValid({ kind, port, tcpBy, host, tcpPort, uid, boxNumber, address }),
   );
   /** The names of the pins, kept after the test ends for the log. */
   let pins = $state<PinName[]>([]);
@@ -173,7 +175,9 @@
     // device was handed over to be tested.
     if (status?.kind && handed === null) {
       kind = status.kind;
-      if (status.port !== null && status.kind !== 'osrp_tcp' && status.kind !== 'osrp_ble') {
+      if (status.port !== null && status.kind === 'carrera_cu_ble') {
+        address = status.port;
+      } else if (status.port !== null && status.kind !== 'osrp_tcp' && status.kind !== 'osrp_ble') {
         port = status.port;
       }
       if (status.box_number !== null) boxNumber = status.box_number;
@@ -195,7 +199,7 @@
 
   function connect() {
     const spec = testSpec(
-      { kind, port, tcpBy, host, tcpPort, uid, boxNumber },
+      { kind, port, tcpBy, host, tcpPort, uid, boxNumber, address },
       simLanes,
       raw,
       handed,
@@ -276,6 +280,7 @@
         bind:tcpPort
         bind:uid
         bind:boxNumber
+        bind:address
         {kinds}
         label={t('connector_test.kind')}
         disabled={running}

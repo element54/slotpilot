@@ -1276,6 +1276,12 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.problem.name': 'The name must not be empty.',
   'profiles.problem.lane_count': 'A track has 1 to {max} lanes.',
   'profiles.problem.simulator_lanes': 'The simulator has at most {max} lanes.',
+  'profiles.problem.carrera_cu_lanes':
+    'A Carrera Control Unit has at most {carrera_cu_lanes} lanes, its cars 1 to {carrera_cu_lanes}.',
+  'profiles.problem.carrera_cu_timing_points':
+    'Lane {number}: a Control Unit reports at most {carrera_cu_timing_points} timing points (its check lanes).',
+  'profiles.problem.carrera_cu_sensors':
+    'Lane {number}: beside a Control Unit there are no sensors of its own: refuel at start/finish or not at all, and measure the speed over a sector only.',
   'profiles.problem.color': 'Lane {number}: the colour must be #rrggbb.',
   'profiles.problem.sensor': 'Lane {number}: the controller needs a sensor input.',
   'profiles.problem.refuel_inputs':
@@ -1299,6 +1305,17 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.host_hint': 'e.g. 192.168.1.20 or osrp-7c1f0a93d2e4.local',
   'profiles.tcp_port': 'TCP port',
   'profiles.uid': 'uid',
+  'profiles.carrera_cu.address': 'Bluetooth address',
+  'profiles.carrera_cu.address_auto': 'The first one found',
+  'profiles.carrera_cu.address_hint':
+    'The address of Carrera AppConnect at the Control Unit (on macOS the system’s id of it). Left empty, the first Control Unit found is taken; Search lists those nearby.',
+  'profiles.carrera_cu.ttl_warning':
+    'Connect only a USB to serial adapter with TTL levels (5 V) to the Control Unit’s PC unit socket. An RS-232 adapter, or a plug turned the wrong way, destroys the Control Unit.',
+  'profiles.carrera_cu.lanes_hint':
+    'The Control Unit times the lanes itself: at most {carrera_cu_lanes} (its cars 1 to {carrera_cu_lanes}), without sensors or relays. Timing points (at most {carrera_cu_timing_points}) are its check lanes, or a pit lane set up for them. Other devices carry buttons and start lights only.',
+  'profiles.carrera_cu.start_key': 'Control Unit start key',
+  'profiles.carrera_cu.start_key_hint':
+    'The Control Unit’s start key stops every car and, pressed again, begins its start lights. As chaos it pauses what runs; as start it starts in setup and between runs. Either way, pressed during a pause it resumes with the Control Unit’s countdown.',
   'profiles.uid_hint': 'The device’s fixed id; it is found wherever it is on the network.',
   'osrp.found': 'Devices found',
   'osrp.searching': 'Looking for devices on the network …',
@@ -1501,6 +1518,9 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.devices.problem.tcp_port': '{device}: the TCP port must be between 1 and 65535.',
   'profiles.devices.problem.uid':
     '{device}: the uid is 2 to 16 hex digits, an even number of them.',
+  'profiles.devices.problem.address': '{device}: the Bluetooth address has spaces in it.',
+  'profiles.devices.problem.carrera_cu_main':
+    '{device}: a Control Unit can only be the main device.',
   'profiles.devices.problem.wled_baud': '{device}: WLED cannot be switched to this speed.',
   'profiles.devices.problem.no_pins':
     '{device} is an LED start light and has no inputs or outputs, but a pin names it.',

@@ -723,11 +723,31 @@
       }
     },
     "button": {
-      "description": "A button or switch at the track: its input, kind and what it does.",
+      "description": "A button or switch at the track: its input, kind and what it does; or a key of a device itself (key instead of input and active): the start key of a Carrera Digital Control Unit, which stops every car and, pressed again, begins its start lights.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["device", "input", "active", "action"],
+      "required": ["device", "action"],
+      "oneOf": [
+        {
+          "required": ["input", "active"],
+          "not": { "required": ["key"] }
+        },
+        {
+          "description": "A key is a button of no lane, without an input; at most one entry per key of a device, and only on a Control Unit (checked by the service). Without an entry a Control Unit's start key is chaos.",
+          "required": ["key"],
+          "properties": { "kind": { "const": "button" } },
+          "allOf": [
+            { "not": { "required": ["input"] } },
+            { "not": { "required": ["active"] } },
+            { "not": { "required": ["lane"] } }
+          ]
+        }
+      ],
       "properties": {
+        "key": {
+          "description": "A key of the device itself instead of an input: start, the start key of a Carrera Digital Control Unit. With action chaos it pauses what runs (the Control Unit stops every car); with start it starts in setup and between heats or qualifying runs. Either way, pressed during a pause it resumes, as the Control Unit then counts down and lets the cars go, and during a run it pauses, as the Control Unit stops every car.",
+          "enum": ["start"]
+        },
         "device": {
           "description": "The id of the device the input is on; it must be one of the profile's devices (checked by the service).",
           "$ref": "#/$defs/deviceId"
@@ -929,7 +949,7 @@
       }
     },
     {
-      "description": "A Control Unit as the main device has at most six lanes, its cars 1 to 6.",
+      "description": "A Control Unit as the main device has at most six lanes, its cars 1 to 6. It times them itself and switches no lane's power: no lane has a sensor, a relay, a refuel point apart from start/finish or a speed trap with sensors, and a lane has at most two timing points, without sensors (the check lanes the Control Unit reports). Other devices have buttons and start lights only.",
       "if": {
         "properties": {
           "devices": {
@@ -949,7 +969,29 @@
         }
       },
       "then": {
-        "properties": { "lanes": { "maxItems": 6 } }
+        "properties": {
+          "lanes": {
+            "maxItems": 6,
+            "items": {
+              "allOf": [
+                { "not": { "required": ["sensor"] } },
+                { "not": { "required": ["power"] } }
+              ],
+              "properties": {
+                "refuel": {
+                  "properties": { "kind": { "enum": ["start_finish", "none"] } }
+                },
+                "timing_points": {
+                  "maxItems": 2,
+                  "items": { "not": { "required": ["sensor"] } }
+                },
+                "speed_trap": {
+                  "properties": { "kind": { "const": "sector" } }
+                }
+              }
+            }
+          }
+        }
       }
     }
   ]

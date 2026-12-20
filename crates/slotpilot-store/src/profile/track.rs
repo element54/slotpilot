@@ -8,7 +8,8 @@ use super::lanes::{
     TimingPointFile, check_timing,
 };
 use super::wiring::{
-    ButtonFile, ChaosInput, InputPin, OutputPin, TrackButton, check_wiring, relay_power, same_relay,
+    ButtonAction, ButtonEntry, ButtonFile, ChaosInput, ControllerKey, InputPin, KeyButton,
+    OutputPin, TrackButton, check_wiring, relay_power, same_relay,
 };
 use super::{ProfileError, color, invalid, positive_seconds, present, read, required_name, write};
 use crate::photos::Photo;
@@ -39,6 +40,10 @@ pub struct TrackProfile {
     /// held for [`Self::start_button_hold`], start what race control's
     /// Start would, or resume a pause.
     pub buttons: Vec<TrackButton>,
+    /// The keys of devices themselves listed among the buttons, with what
+    /// each does: a Control Unit's start key ([`Self::key_action`]).
+    /// Written first in the file's `buttons`.
+    pub keys: Vec<KeyButton>,
     /// How long a start button must be held before it fires, from
     /// [`MIN_START_BUTTON_HOLD`] to [`MAX_START_BUTTON_HOLD`].
     pub start_button_hold: Duration,
@@ -132,9 +137,9 @@ impl TrackProfile {
                 .and_then(|lane| check_timing(number, lane))
             })
             .collect::<Result<Vec<LaneProfile>, ProfileError>>()?;
-        let buttons = buttons(&file)?;
+        let (buttons, keys) = buttons(&file)?;
         let devices = check_devices(file.devices)?;
-        check_wiring(&lanes, &buttons, &devices)?;
+        check_wiring(&lanes, &buttons, &keys, &devices)?;
         let start_button_hold = match file.start_button_hold_s {
             None => DEFAULT_START_BUTTON_HOLD,
             Some(seconds) => positive_seconds(seconds)
@@ -154,6 +159,7 @@ impl TrackProfile {
             lanes,
             devices,
             buttons,
+            keys,
             start_button_hold,
             sensor_bounce: file
                 .sensor_bounce
@@ -221,8 +227,11 @@ impl TrackProfile {
                     speed_trap: lane.speed_trap.map(SpeedTrapFile::of),
                 })
                 .collect(),
-            buttons: (!self.buttons.is_empty())
-                .then(|| self.buttons.iter().map(ButtonFile::of).collect()),
+            buttons: (!self.buttons.is_empty() || !self.keys.is_empty()).then(|| {
+                let keys = self.keys.iter().map(ButtonFile::of_key);
+                keys.chain(self.buttons.iter().map(ButtonFile::of))
+                    .collect()
+            }),
             chaos_buttons: None,
             start_buttons: None,
             start_button_hold_s: (self.start_button_hold != DEFAULT_START_BUTTON_HOLD)
@@ -310,6 +319,7 @@ impl TrackProfile {
             used.extend(inputs.chain(lane.power.map(|pin| pin.device)));
         }
         used.extend(self.buttons.iter().map(|button| button.device));
+        used.extend(self.keys.iter().map(|key| key.device));
         self.devices
             .iter()
             .filter(|device| !device.start_lights.is_empty() || used.contains(&device.id))
@@ -326,6 +336,22 @@ impl TrackProfile {
     /// The start buttons, in the profile's order.
     pub fn start_buttons(&self) -> impl Iterator<Item = &TrackButton> {
         self.buttons.iter().filter(|button| button.is_start())
+    }
+
+    /// What the key `key` of device `device` does: as its entry among the
+    /// buttons says, else [`KeyButton::DEFAULT_ACTION`].
+    pub fn key_action(&self, device: DeviceId, key: ControllerKey) -> ButtonAction {
+        self.keys
+            .iter()
+            .find(|entry| entry.device == device && entry.key == key)
+            .map_or(KeyButton::DEFAULT_ACTION, |entry| entry.action)
+    }
+
+    /// Whether the main device is a Carrera Digital Control Unit, which
+    /// times the lanes, runs the start lights and may keep the fuel
+    /// itself, and switches no lane's power.
+    pub fn on_control_unit(&self) -> bool {
+        self.main_device().connection.is_carrera_cu()
     }
 
     /// The first chaos button of `lane` (from 0), or of no lane with
@@ -407,8 +433,8 @@ struct TrackFile {
 /// The buttons of `file`: its `buttons`, or those of a file from before
 /// them turned into buttons (the lanes' chaos buttons in lane order, then
 /// `chaos_buttons`, then `start_buttons`). A file with both is refused, as
-/// it is unclear which it means.
-fn buttons(file: &TrackFile) -> Result<Vec<TrackButton>, ProfileError> {
+/// it is unclear which it means. Keys of devices themselves come apart.
+fn buttons(file: &TrackFile) -> Result<(Vec<TrackButton>, Vec<KeyButton>), ProfileError> {
     let lane_chaos = file.lanes.iter().any(|lane| lane.chaos_button.is_some());
     let older = lane_chaos || file.chaos_buttons.is_some() || file.start_buttons.is_some();
     if let Some(buttons) = &file.buttons {
@@ -418,11 +444,15 @@ fn buttons(file: &TrackFile) -> Result<Vec<TrackButton>, ProfileError> {
                  list every button in buttons",
             ));
         }
-        return buttons
-            .iter()
-            .enumerate()
-            .map(|(index, button)| button.button(index + 1, file.lanes.len()))
-            .collect();
+        let mut wired = Vec::new();
+        let mut keys = Vec::new();
+        for (index, button) in buttons.iter().enumerate() {
+            match button.entry(index + 1, file.lanes.len())? {
+                ButtonEntry::Input(button) => wired.push(button),
+                ButtonEntry::Key(key) => keys.push(key),
+            }
+        }
+        return Ok((wired, keys));
     }
     let lanes = file
         .lanes
@@ -439,7 +469,7 @@ fn buttons(file: &TrackFile) -> Result<Vec<TrackButton>, ProfileError> {
         .iter()
         .flatten()
         .map(|pin| TrackButton::start(pin.device, pin.input, pin.active));
-    Ok(lanes.chain(chaos).chain(start).collect())
+    Ok((lanes.chain(chaos).chain(start).collect(), Vec::new()))
 }
 
 /// When a lane's sensor counts as bouncing: more than `rejections` passes

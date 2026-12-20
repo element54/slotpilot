@@ -40,6 +40,11 @@ pub const RPI_GPIO_PINS: std::ops::RangeInclusive<u8> = 2..=27;
 /// (the server tests that they agree).
 pub const CARRERA_CU_LANES: usize = 6;
 
+/// How many timing points a lane on a Carrera Digital Control Unit may
+/// have: the check lanes it reports as sensor groups 2 and 3, which end
+/// sectors 1 and 2.
+pub const CARRERA_CU_TIMING_POINTS: usize = 2;
+
 /// The speeds an LED light's serial port may have, in baud, the first one
 /// the usual.
 pub const LED_BAUDS: [u32; 10] = [

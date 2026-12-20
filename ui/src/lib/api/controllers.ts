@@ -13,6 +13,9 @@ export type Transport = Schemas['Transport'];
 /** An OSRP device found on the network. */
 export type OsrpDevice = Schemas['OsrpDevice'];
 export type BleSearch = Schemas['BleSearch'];
+
+/** The search for Carrera Control Units over Bluetooth LE. */
+export type CarreraCuSearch = Schemas['CarreraCuSearch'];
 export type BleDevice = Schemas['BleDevice'];
 /** A serial port of the service machine, with what its USB descriptors
  * say. */

@@ -1,8 +1,11 @@
 // The lists of the combo boxes that name an OSRP device (OsrpTcpFields,
-// OsrpBleFields): the devices found on the network or nearby, as entries
-// to pick, narrowed to what was typed.
+// OsrpBleFields) or a Carrera Control Unit (CarreraCuBleFields): the
+// devices found on the network or nearby, as entries to pick, narrowed to
+// what was typed.
 
-import type { BleDevice, OsrpDevice } from './api';
+import type { BleDevice, CarreraCuSearch, OsrpDevice } from './api';
+
+type CarreraCuFound = CarreraCuSearch['devices'][number];
 import type { ComboOption } from './combo';
 import { OSRP_TCP_PORT, deviceAddress } from './osrp';
 
@@ -86,6 +89,19 @@ export function bleUidOptions(
             },
           ],
     ),
+    query,
+  );
+}
+
+/** The Carrera Control Units found nearby over Bluetooth LE, to pick by
+ * their address: the address, the advertised name below. */
+export function cuAddressOptions(devices: CarreraCuFound[], query: string): ComboOption[] {
+  return narrow(
+    devices.map((device) => ({
+      value: device.address,
+      text: device.address,
+      ...(device.name === null ? {} : { detail: device.name }),
+    })),
     query,
   );
 }

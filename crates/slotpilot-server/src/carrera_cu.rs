@@ -8,6 +8,7 @@
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
+use serde::Serialize;
 use slotpilot_cc_carrera_cu::ble::{Bluetooth, Central, ScanAllowed, btle};
 use slotpilot_cc_carrera_cu::{self as cu, Cu, OpenError};
 use slotpilot_core::LockExt;
@@ -31,6 +32,34 @@ struct Inner {
     bluetooth: OnceLock<Arc<Bluetooth>>,
     scan_allowed: Mutex<Option<ScanAllowed>>,
     scan: Duration,
+    search: Mutex<CuSearchDto>,
+}
+
+/// The search for Control Units over Bluetooth LE, for the track profile
+/// editor.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+#[schema(as = CarreraCuSearch)]
+pub struct CuSearchDto {
+    /// A search runs; the Control Units are those of the one before.
+    pub searching: bool,
+    /// What the last search found, empty before the first.
+    pub devices: Vec<CuFoundDto>,
+    /// Why the last search failed, e.g. no Bluetooth adapter.
+    #[schema(required = true)]
+    pub error: Option<String>,
+}
+
+/// A Control Unit (Carrera AppConnect) nearby, as the search found it
+/// without connecting to it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+#[schema(as = CarreraCuFound)]
+pub struct CuFoundDto {
+    /// Its advertised name, e.g. `Control_Unit`; `null` for none.
+    #[schema(required = true)]
+    pub name: Option<String>,
+    /// What a track profile names it by: its Bluetooth address, else (on
+    /// macOS) the system's id of it.
+    pub address: String,
 }
 
 impl Default for CuBluetooth {
@@ -49,6 +78,7 @@ impl CuBluetooth {
                 bluetooth: OnceLock::new(),
                 scan_allowed: Mutex::new(None),
                 scan,
+                search: Mutex::new(CuSearchDto::default()),
             }),
         }
     }
@@ -73,6 +103,60 @@ impl CuBluetooth {
                 Arc::new(bluetooth)
             })
             .clone()
+    }
+
+    /// Starts a search for Control Units nearby, unless one runs; refused
+    /// (with `false`) while a scan is not allowed.
+    pub fn start_search(&self) -> bool {
+        let allowed = self
+            .inner
+            .scan_allowed
+            .lock_or_recover()
+            .clone()
+            .is_none_or(|allowed| allowed());
+        if !allowed {
+            return false;
+        }
+        {
+            let mut search = self.inner.search.lock_or_recover();
+            if search.searching {
+                return true;
+            }
+            search.searching = true;
+        }
+        let this = self.clone();
+        let started = std::thread::Builder::new()
+            .name("carrera-cu-search".into())
+            .spawn(move || {
+                let found = this.bluetooth().nearby();
+                let mut search = this.inner.search.lock_or_recover();
+                search.searching = false;
+                match found {
+                    Ok(nearby) => {
+                        search.devices = nearby
+                            .into_iter()
+                            .map(|found| CuFoundDto {
+                                address: found.address_or_id().to_owned(),
+                                name: found.name,
+                            })
+                            .collect();
+                        search.error = None;
+                    }
+                    Err(e) => {
+                        tracing::warn!("cannot search for Control Units: {e}");
+                        search.error = Some(e.to_string());
+                    }
+                }
+            });
+        if started.is_err() {
+            self.inner.search.lock_or_recover().searching = false;
+        }
+        true
+    }
+
+    /// The last search and whether one runs.
+    pub fn search(&self) -> CuSearchDto {
+        self.inner.search.lock_or_recover().clone()
     }
 
     /// Connects to the Control Unit at `address`, else the first one found.
@@ -114,5 +198,17 @@ impl From<Cu> for Opened {
             osrp: None,
             leds: None,
         }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use slotpilot_cc_carrera_cu::fake::FakeRadio;
+
+    /// Control Units over the fake `radio`, scanning briefly.
+    pub fn fake(radio: &Arc<FakeRadio>) -> CuBluetooth {
+        let radio = radio.clone();
+        CuBluetooth::with(Box::new(move || radio.clone()), Duration::from_millis(10))
     }
 }

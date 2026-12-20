@@ -9,10 +9,16 @@ import {
   addButton,
   addLane,
   addTimingPoint,
+  CARRERA_CU_LANES,
   laneRows,
   MAX_BOUNCE,
   MAX_LANES,
+  maxLanes,
+  maxTimingPoints,
   newTrackForm,
+  onControlUnit,
+  refuelKinds,
+  speedTrapKinds,
   removeButton,
   START_HOLD_DEFAULT_S,
   START_HOLD_MAX_S,
@@ -830,6 +836,75 @@ describe('laneRows', () => {
       trapSensors: true,
       trapSector: true,
       timingPoints: 2,
+    });
+  });
+});
+
+describe('a Carrera Control Unit as the main device', () => {
+  /** The wired track with its main device switched to a Control Unit on
+   * `connection`, keeping its pins in the form. */
+  const controlUnit = (connection: DeviceFile['connection']) => {
+    const form = trackFormFrom(wiredFile);
+    const main = form.devices[0];
+    Object.assign(main, trackFormFrom(on(connection)).devices[0], { id: main.id, main: true });
+    return form;
+  };
+
+  it('reads and writes the Control Unit on its cable and over Bluetooth LE', () => {
+    const serial = trackFormFrom(on({ kind: 'carrera_cu_serial', port: 'COM3' }));
+    expect([serial.devices[0].kind, serial.devices[0].port]).toEqual(['carrera_cu_serial', 'COM3']);
+    expect(trackFileFrom(serial).devices[0].connection).toEqual({
+      kind: 'carrera_cu_serial',
+      port: 'COM3',
+    });
+    // The editor once dropped the Bluetooth address on saving.
+    const at = { kind: 'carrera_cu_ble', address: 'C0:FF:EE:00:00:01' } as const;
+    const ble = trackFormFrom(on(at));
+    expect(ble.devices[0].address).toBe('C0:FF:EE:00:00:01');
+    expect(trackFileFrom(ble).devices[0].connection).toEqual(at);
+    const first = trackFormFrom(on({ kind: 'carrera_cu_ble' }));
+    expect(trackFileFrom(first).devices[0].connection).toEqual({ kind: 'carrera_cu_ble' });
+  });
+
+  it('times the lanes itself: no pins written, the start key first among the buttons', () => {
+    const form = controlUnit({ kind: 'carrera_cu_serial', port: 'COM3' });
+    form.buttons = [];
+    expect(onControlUnit(form)).toBe(true);
+    expect(trackProblems(form)).toEqual([]);
+    const file = trackFileFrom(form);
+    expect(file.lanes.every((lane) => !lane.sensor && !lane.power)).toBe(true);
+    expect(file.buttons).toEqual([{ device: form.devices[0].id, key: 'start', action: 'chaos' }]);
+    form.startKey = 'start';
+    const read = trackFormFrom(trackFileFrom(form));
+    expect(read.startKey).toBe('start');
+    expect(read.buttons).toEqual([]);
+    expect(trackTabs(form)).toContain('buttons');
+  });
+
+  it('has at most six lanes and two timing points without inputs', () => {
+    let form = controlUnit({ kind: 'carrera_cu_ble' });
+    form.buttons = [];
+    expect(maxLanes(form)).toBe(CARRERA_CU_LANES);
+    expect(maxTimingPoints(form)).toBe(2);
+    for (let i = 0; i < 10; i++) form = addLane(form);
+    expect(form.lanes).toHaveLength(CARRERA_CU_LANES);
+    for (let i = 0; i < 4; i++) form = addTimingPoint(form, 0);
+    expect(form.lanes[0].timingPoints).toHaveLength(2);
+    expect(trackFileFrom(form).lanes[0].timing_points).toEqual([{}, {}]);
+    expect(refuelKinds(form)).toEqual(['start_finish', 'none']);
+    expect(speedTrapKinds(form)).toEqual(['none', 'sector']);
+    form.lanes[1].refuel = 'zone';
+    expect(trackProblems(form)).toContainEqual(
+      expect.objectContaining({ key: 'profiles.problem.carrera_cu_sensors' }),
+    );
+  });
+
+  it('is only ever the main device', () => {
+    const form = trackFormFrom(wiredFile);
+    form.devices.push({ ...newDeviceForm('cu', 'CU', 'carrera_cu_serial'), port: 'COM9' });
+    expect(trackProblems(form)).toContainEqual({
+      key: 'profiles.devices.problem.carrera_cu_main',
+      params: { device: 'CU' },
     });
   });
 });

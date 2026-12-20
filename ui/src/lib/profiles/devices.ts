@@ -5,7 +5,9 @@ import { limitParams, limits } from '../limits';
 import {
   controllerFile,
   hasPort,
+  isCarreraCu,
   validBoxNumber,
+  validCuAddress,
   type ConnectionForm,
   type ConnectionKind,
 } from '../controllerConnection';
@@ -46,7 +48,7 @@ const USB_BOX_MAX_PIN = 16;
 export { MAX_BOX_NUMBER, hasPort } from '../controllerConnection';
 
 /** The highest input and output numbers the controller may have; 0 for an
- * LED light, which has no pins. */
+ * LED light and a Control Unit, which have no pins. */
 export function pinLimits(controller: ControllerFile['kind']): { input: number; output: number } {
   switch (controller) {
     case 'legacy_usb_box':
@@ -56,6 +58,8 @@ export function pinLimits(controller: ControllerFile['kind']): { input: number; 
     case 'rpi_gpio':
       return { input: RPI_GPIO_LAST, output: RPI_GPIO_LAST };
     case 'adalight':
+    case 'carrera_cu_serial':
+    case 'carrera_cu_ble':
       return { input: 0, output: 0 };
     default:
       return { input: MAX_INPUT, output: MAX_OUTPUT };
@@ -184,9 +188,15 @@ export function withLightType(light: StartLightForm, type: LightType): StartLigh
 }
 
 /** The id of the device that pins not wired yet are on: the main
- * device, else the first; `''` without devices. */
+ * device, else the first; beside a Control Unit as the main device, which
+ * has no pins, the first other device with pins; `''` without devices. */
 export function defaultDevice(form: Pick<TrackForm, 'devices'>): string {
-  return (form.devices.find((device) => device.main) ?? form.devices[0])?.id ?? '';
+  const main = form.devices.find((device) => device.main);
+  if (main && isCarreraCu(main.kind)) {
+    const wired = form.devices.find((device) => pinLimits(device.kind).input > 0);
+    if (wired) return wired.id;
+  }
+  return (main ?? form.devices[0])?.id ?? '';
 }
 
 /** The device marked as the main device (the first, should several be). */
@@ -209,6 +219,7 @@ export function newDeviceForm(id: string, name: string, kind: ConnectionKind): D
     host: '',
     tcpPort: null,
     uid: '',
+    address: '',
     simHalts: false,
     simOwnLights: false,
     baud: LED_BAUDS[0],
@@ -231,12 +242,8 @@ export function deviceForm(file: DeviceFile): DeviceForm {
     ...newDeviceForm(file.id, file.name, connection.kind),
     main: file.main === true,
     onFailure: file.on_failure ?? 'pause',
-    port:
-      connection.kind === 'legacy_arduino_due' ||
-      connection.kind === 'osrp_serial' ||
-      connection.kind === 'adalight'
-        ? connection.port
-        : '',
+    port: 'port' in connection && hasPort(connection.kind) ? String(connection.port) : '',
+    address: connection.kind === 'carrera_cu_ble' ? (connection.address ?? '') : '',
     boxNumber: connection.kind === 'legacy_usb_box' ? (connection.box_number ?? null) : null,
     ...tcpForm(connection),
     simHalts: connection.kind === 'simulator' && connection.halts === true,
@@ -452,6 +459,14 @@ export function deviceProblems(form: TrackForm): Problem[] {
   if (devices.filter((device) => device.kind === 'simulator').length > 1) {
     problems.push({ key: 'profiles.devices.problem.simulators' });
   }
+  for (const device of devices) {
+    if (isCarreraCu(device.kind) && !device.main) {
+      problems.push({
+        key: 'profiles.devices.problem.carrera_cu_main',
+        params: { device: device.name.trim() || device.id },
+      });
+    }
+  }
   for (const device of devices) problems.push(...connectionProblems(device));
   problems.push(...sharedConnections(devices));
   return problems;
@@ -470,6 +485,8 @@ function connectionTarget(device: DeviceForm): string | null {
       return 'gpio';
     case 'legacy_usb_box':
       return `box:${device.boxNumber ?? 'any'}`;
+    case 'carrera_cu_ble':
+      return `cu-ble:${device.address.trim().toLowerCase() || 'any'}`;
     case 'osrp_ble':
       return uidTarget(device.uid);
     case 'osrp_tcp': {
@@ -528,6 +545,9 @@ function connectionProblems(device: DeviceForm): Problem[] {
   }
   if (device.kind === 'osrp_ble' && !validUid(device.uid)) {
     problems.push({ key: 'profiles.devices.problem.uid', params });
+  }
+  if (device.kind === 'carrera_cu_ble' && !validCuAddress(device.address)) {
+    problems.push({ key: 'profiles.devices.problem.address', params });
   }
   if (device.kind === 'legacy_usb_box' && !validBoxNumber(device.boxNumber)) {
     problems.push({ key: 'profiles.devices.problem.box_number', params });

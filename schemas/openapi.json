@@ -1949,6 +1949,56 @@
         ],
         "type": "object"
       },
+      "CarreraCuFound": {
+        "description": "A Control Unit (Carrera AppConnect) nearby, as the search found it\nwithout connecting to it.",
+        "properties": {
+          "address": {
+            "description": "What a track profile names it by: its Bluetooth address, else (on\nmacOS) the system's id of it.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Its advertised name, e.g. `Control_Unit`; `null` for none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "address"
+        ],
+        "type": "object"
+      },
+      "CarreraCuSearch": {
+        "description": "The search for Control Units over Bluetooth LE, for the track profile\neditor.",
+        "properties": {
+          "devices": {
+            "description": "What the last search found, empty before the first.",
+            "items": {
+              "$ref": "#/components/schemas/CarreraCuFound"
+            },
+            "type": "array"
+          },
+          "error": {
+            "description": "Why the last search failed, e.g. no Bluetooth adapter.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "searching": {
+            "description": "A search runs; the Control Units are those of the one before.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "searching",
+          "devices",
+          "error"
+        ],
+        "type": "object"
+      },
       "CarsFile": {
         "additionalProperties": false,
         "description": "Cars with their images, to move them to another SlotPilot. Ids are not part of the file. On import, cars are matched by name, ignoring case and outer spaces. Texts are trimmed on import; empty optional texts count as not given.",
@@ -19177,7 +19227,7 @@
             }
           },
           {
-            "description": "A Control Unit as the main device has at most six lanes, its cars 1 to 6.",
+            "description": "A Control Unit as the main device has at most six lanes, its cars 1 to 6. It times them itself and switches no lane's power: no lane has a sensor, a relay, a refuel point apart from start/finish or a speed trap with sensors, and a lane has at most two timing points, without sensors (the check lanes the Control Unit reports). Other devices have buttons and start lights only.",
             "if": {
               "properties": {
                 "devices": {
@@ -19211,6 +19261,53 @@
             "then": {
               "properties": {
                 "lanes": {
+                  "items": {
+                    "allOf": [
+                      {
+                        "not": {
+                          "required": [
+                            "sensor"
+                          ]
+                        }
+                      },
+                      {
+                        "not": {
+                          "required": [
+                            "power"
+                          ]
+                        }
+                      }
+                    ],
+                    "properties": {
+                      "refuel": {
+                        "properties": {
+                          "kind": {
+                            "enum": [
+                              "start_finish",
+                              "none"
+                            ]
+                          }
+                        }
+                      },
+                      "speed_trap": {
+                        "properties": {
+                          "kind": {
+                            "const": "sector"
+                          }
+                        }
+                      },
+                      "timing_points": {
+                        "items": {
+                          "not": {
+                            "required": [
+                              "sensor"
+                            ]
+                          }
+                        },
+                        "maxItems": 2
+                      }
+                    }
+                  },
                   "maxItems": 6
                 }
               }
@@ -19418,7 +19515,7 @@
       },
       "TrackProfileButton": {
         "additionalProperties": false,
-        "description": "A button or switch at the track: its input, kind and what it does.",
+        "description": "A button or switch at the track: its input, kind and what it does; or a key of a device itself (key instead of input and active): the start key of a Carrera Digital Control Unit, which stops every car and, pressed again, begins its start lights.",
         "if": {
           "properties": {
             "action": {
@@ -19429,6 +19526,53 @@
             "action"
           ]
         },
+        "oneOf": [
+          {
+            "not": {
+              "required": [
+                "key"
+              ]
+            },
+            "required": [
+              "input",
+              "active"
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "not": {
+                  "required": [
+                    "input"
+                  ]
+                }
+              },
+              {
+                "not": {
+                  "required": [
+                    "active"
+                  ]
+                }
+              },
+              {
+                "not": {
+                  "required": [
+                    "lane"
+                  ]
+                }
+              }
+            ],
+            "description": "A key is a button of no lane, without an input; at most one entry per key of a device, and only on a Control Unit (checked by the service). Without an entry a Control Unit's start key is chaos.",
+            "properties": {
+              "kind": {
+                "const": "button"
+              }
+            },
+            "required": [
+              "key"
+            ]
+          }
+        ],
         "properties": {
           "action": {
             "description": "chaos: pauses the race, as race control's Pause. start: held for start_button_hold_s, does what race control's Start does in setup and between heats or qualifying runs, and resumes a pause; a short tap does nothing; its input is a plain input, also on an OSRP device.",
@@ -19451,6 +19595,12 @@
             "minimum": 1,
             "type": "integer"
           },
+          "key": {
+            "description": "A key of the device itself instead of an input: start, the start key of a Carrera Digital Control Unit. With action chaos it pauses what runs (the Control Unit stops every car); with start it starts in setup and between heats or qualifying runs. Either way, pressed during a pause it resumes, as the Control Unit then counts down and lets the cars go, and during a run it pauses, as the Control Unit stops every car.",
+            "enum": [
+              "start"
+            ]
+          },
           "kind": {
             "description": "button or switch; only a chaos button may be a switch. Of chaos: a button pauses what runs when pressed and race control resumes; a switch pauses what runs when switched on and, switched off, resumes as race control would, once no switch is on and a switch made the pause; race control cannot start or resume while one is on. Missing: button.",
             "enum": [
@@ -19467,8 +19617,6 @@
         },
         "required": [
           "device",
-          "input",
-          "active",
           "action"
         ],
         "then": {
@@ -25628,6 +25776,184 @@
           }
         ],
         "summary": "Search for OSRP devices over Bluetooth LE",
+        "tags": [
+          "diagnostics"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/diagnostics/carrera-cu-ble": {
+      "get": {
+        "description": "What the last search found (`POST` starts one) and whether one runs.\n\nRole: administrator.",
+        "operationId": "getCarreraCuSearch",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CarreraCuSearch"
+                }
+              }
+            },
+            "description": "The search"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "The search for Carrera Control Units over Bluetooth LE",
+        "tags": [
+          "diagnostics"
+        ],
+        "x-stability": "experimental"
+      },
+      "post": {
+        "description": "Scans for a few seconds for Carrera AppConnect at a Control Unit, by its\nname or service, without connecting to any; `GET` tells how it goes.\nNot while a run is under way.\n\nRole: administrator.",
+        "operationId": "searchCarreraCus",
+        "responses": {
+          "204": {
+            "description": "Searching"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#not_in_setup"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "A run is under way (`not_in_setup`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Search for Carrera Control Units over Bluetooth LE",
         "tags": [
           "diagnostics"
         ],
