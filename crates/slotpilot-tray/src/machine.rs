@@ -299,7 +299,14 @@ impl Machine {
                     },
                     kill_at: Some(now + KILL_AFTER),
                 };
-                Vec::new()
+                // Its own time limit, which makes the outputs safe before
+                // the kill, begins only once told so: the same again
+                // changes nothing else, as its first request counts.
+                vec![Effect::Send(if restart {
+                    Command::Restart
+                } else {
+                    Command::Stop
+                })]
             }
             (Event::Failed { reason, message }, _) => {
                 self.failure = Some((reason, message));
@@ -608,7 +615,9 @@ mod tests {
     #[test]
     fn a_service_that_says_it_stops_and_hangs_is_killed() {
         let mut f = Fixture::running();
-        f.give(stopping(false));
+        // Told to stop too, so that its own time limit begins, which makes
+        // the outputs safe before the tray kills it.
+        assert_eq!(f.give(stopping(false)), [Effect::Send(Command::Stop)]);
         assert_eq!(f.machine.wake_at(), Some(f.now + KILL_AFTER));
         assert_eq!(f.after(19), []);
         assert_eq!(f.after(1), [Effect::Kill]);
@@ -626,7 +635,7 @@ mod tests {
     #[test]
     fn a_restart_from_the_service_page_that_hangs_comes_up_again() {
         let mut f = Fixture::running();
-        f.give(stopping(true));
+        assert_eq!(f.give(stopping(true)), [Effect::Send(Command::Restart)]);
         assert_eq!(f.machine.wake_at(), Some(f.now + KILL_AFTER));
         assert_eq!(f.after(20), [Effect::Kill]);
         assert_eq!(f.give(Input::Exited(None)), [Effect::Spawn]);

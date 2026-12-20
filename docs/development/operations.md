@@ -344,7 +344,9 @@ Never write anything else starting with that prefix to standard output, and prin
 
 The end of the service's standard input means the tray is gone, so the service stops gracefully (the server's `control.rs`, at most 15 s, then outputs made safe and exit 1).
 
-The tray kills it after 20 s, also a service that said it stops on its own (as from the service page) and then hangs.
+The service's own time limit begins only once it reads `stop` or `restart` or its standard input ends. So when the service says it stops or restarts on its own (as from the service page), the tray tells it the same (`stop` or `restart`; its first request counts, so nothing else changes) and its time limit begins too.
+
+The tray kills it after 20 s, also a service that said it stops on its own and then hangs: by then its time limit has made the outputs safe, unless the service is so stuck that even that did not run.
 
 How the tray treats the end of the service:
 

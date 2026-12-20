@@ -136,6 +136,18 @@ mod tests {
     }
 
     #[test]
+    fn a_command_after_a_shutdown_asked_for_elsewhere_ends_the_reading() {
+        let shutdown = Shutdown::default();
+        assert!(shutdown.request(Action::Restart));
+        // Told by the tray after the service page asked: the first counts,
+        // and the time limit begins as the reading ends.
+        obey("stop\nlog server on\n".as_bytes(), &shutdown, |_, _| {
+            panic!("read on")
+        });
+        assert_eq!(shutdown.asked(), Some(Action::Restart));
+    }
+
+    #[test]
     fn the_end_of_the_input_is_a_stop() {
         assert_eq!(asked(""), Some(Action::Stop));
         assert_eq!(asked("jump\n"), Some(Action::Stop));
