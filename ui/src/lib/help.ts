@@ -100,7 +100,7 @@ export const tabHandbookPages: { [P in keyof PlaceTabs]: Record<PlaceTabs[P], st
     general: 'race-control/track-profiles.html#general',
     devices: 'race-control/track-profiles.html#devices',
     lanes: 'race-control/track-profiles.html#lanes',
-    chaos: 'race-control/track-profiles.html#chaos',
+    buttons: 'race-control/track-profiles.html#buttons',
     lights: 'race-control/track-profiles.html#start-lights',
   },
   statistics: {

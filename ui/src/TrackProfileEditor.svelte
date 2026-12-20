@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The track profile editor: its tabs (general, devices, lanes, chaos
-  // buttons, start lights) and the problems of the form. The page loads
+  // The track profile editor: its tabs (general, devices, lanes, buttons:
+  // chaos buttons without a lane and start buttons, start lights) and the problems of the form. The page loads
   // and saves the profile.
 
   import ImageUpload from './ImageUpload.svelte';
@@ -17,9 +17,13 @@
   import type { Language, MessageKey, Params } from './lib/i18n';
   import {
     addChaosButton,
+    addStartButton,
     MAX_BOUNCE,
     blocking,
     removeChaosButton,
+    removeStartButton,
+    START_HOLD_MAX_S,
+    START_HOLD_MIN_S,
     connectionFile,
     type DeviceForm,
     type TrackTab,
@@ -34,6 +38,7 @@
   import type { EditorForm } from './lib/editorForm.svelte';
   import Plus from '@lucide/svelte/icons/plus';
   import type { DeviceStatuses } from './lib/devicesPanel';
+  import { limitParams } from './lib/limits';
   import TrackLanesTab from './TrackLanesTab.svelte';
 
   interface Props {
@@ -251,7 +256,8 @@
         </section>
       {:else if trackTab === 'lanes'}
         <TrackLanesTab {t} bind:track {seen} {pinHeading} {devicePin} />
-      {:else if trackTab === 'chaos'}
+      {:else if trackTab === 'buttons'}
+        <h3 class="subhead">{t('profiles.chaos_buttons_title')}</h3>
         {#if track.chaosButtons.length > 0}
           <div class="table-frame whole-fields">
             <table class="pin-table">
@@ -312,6 +318,67 @@
             text={t('profiles.chaos_buttons_hint')}
           />
         </div>
+        <h3 class="subhead">
+          {t('profiles.start_buttons_title')}<HelpTip
+            {t}
+            topic={t('profiles.start_buttons_title')}
+            text={t('profiles.start_buttons_hint')}
+          />
+        </h3>
+        {#if track.startButtons.length > 0}
+          <div class="table-frame whole-fields">
+            <table class="pin-table">
+              <thead>
+                <tr>
+                  <th scope="col">{t('profiles.start_button_heading')}</th>
+                  <th scope="col">{pinHeading}</th>
+                  <th scope="col">{t('profiles.level.active')}</th>
+                  <th scope="col">
+                    <span class="visually-hidden">{t('profiles.remove_start_button')}</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {#each track.startButtons as button, index (index)}
+                  {@const label = t('profiles.start_button', { number: index + 1 })}
+                  <tr>
+                    <th scope="row">{label}</th>
+                    {@render pinCells(button, label, 'profiles.level.active')}
+                    <td>
+                      <div class="row-actions">
+                        <DeleteButton
+                          label={t('profiles.remove_start_button')}
+                          onclick={() => (track = removeStartButton(track, index))}
+                        />
+                      </div>
+                    </td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+        {/if}
+        <div>
+          <button type="button" onclick={() => (track = addStartButton(track))}>
+            <Plus />{t('profiles.add_start_button')}
+          </button>
+        </div>
+        <label>
+          <span>
+            {t('profiles.start_hold')}<HelpTip
+              {t}
+              text={t('profiles.start_hold_hint', limitParams)}
+            />
+          </span>
+          <input
+            type="number"
+            min={START_HOLD_MIN_S}
+            max={START_HOLD_MAX_S}
+            step="0.1"
+            value={track.startHoldS ?? ''}
+            oninput={(e) => (track.startHoldS = numberOf(e.currentTarget))}
+          />
+        </label>
       {:else}
         <StartLightsList
           {t}

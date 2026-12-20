@@ -290,6 +290,8 @@
           <dd>{t('shortcuts.simulate_chaos_general')}</dd>
           <dt><kbd>{t('key.sector_keys')}</kbd></dt>
           <dd>{t('shortcuts.simulate_sector', { lanes: laneCount })}</dd>
+          <dt><kbd>S</kbd></dt>
+          <dd>{t('shortcuts.simulate_start_button')}</dd>
           {#if snapshot?.track.lanes.some((lane) => lane.refuel === 'sensor' || lane.refuel === 'zone')}
             <dt><kbd>{t('key.alt')}</kbd>+<kbd>1</kbd>–<kbd>{laneCount}</kbd></dt>
             <dd>{t('shortcuts.simulate_refuel')}</dd>

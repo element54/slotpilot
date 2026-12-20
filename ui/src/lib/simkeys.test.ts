@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chaosKey, sectorKey, SimKeys, type SimKey } from './simkeys';
+import { chaosKey, sectorKey, SimKeys, startButtonKey, type SimKey } from './simkeys';
 import type { Refuel } from './protocol';
 
 describe('SimKeys', () => {
@@ -47,6 +47,29 @@ describe('sectorKey', () => {
     expect(sectorKey('KeyR', 3)).toBeNull();
     expect(sectorKey('KeyZ', 8)).toBeNull();
     expect(sectorKey('Digit1', 8)).toBeNull();
+  });
+});
+
+describe('startButtonKey', () => {
+  it('presses the start button of the simulator with S, by its position', () => {
+    expect(startButtonKey('KeyS')).toEqual({ type: 'sim_start_button', button: 0 });
+    expect(startButtonKey('KeyA')).toBeNull();
+    const keys = new SimKeys();
+    const key = (change: Partial<SimKey>): SimKey => ({
+      key: 's',
+      code: 'KeyS',
+      altKey: false,
+      shiftKey: false,
+      repeat: false,
+      ...change,
+    });
+    expect(keys.keyDown(key({}), ['start_finish'], true)?.message).toEqual({
+      type: 'sim_start_button',
+      button: 0,
+    });
+    // Once per press, and not without the right to simulate.
+    expect(keys.keyDown(key({ repeat: true }), ['start_finish'], true)?.message).toBeNull();
+    expect(keys.keyDown(key({}), ['start_finish'], false)).toBeNull();
   });
 });
 
@@ -167,7 +190,7 @@ describe('keys on race control’s page', () => {
 
   it('leaves other keys to the shortcuts', () => {
     const keys = new SimKeys();
-    expect(keys.keyDown(key({ key: 's', code: 'KeyS' }), points, true)).toBeNull();
+    expect(keys.keyDown(key({ key: 'd', code: 'KeyD' }), points, true)).toBeNull();
     expect(keys.keyDown(key({ key: '5', code: 'Digit5' }), points, true)).toBeNull();
     expect(keys.keyDown(key({ key: 'y', code: 'KeyY' }), points, true)).toBeNull();
     expect(keys.keyUp(key({ key: 's', code: 'KeyS' }), 4)).toBeNull();

@@ -7,6 +7,7 @@ import { newRaceForm, raceFileFrom, raceFormFrom } from './race';
 import { blocking } from './shared';
 import {
   addChaosButton,
+  addStartButton,
   addLane,
   addTimingPoint,
   laneRows,
@@ -14,6 +15,10 @@ import {
   MAX_LANES,
   newTrackForm,
   removeChaosButton,
+  removeStartButton,
+  START_HOLD_DEFAULT_S,
+  START_HOLD_MAX_S,
+  START_HOLD_MIN_S,
   removeLane,
   removeTimingPoint,
   SIMULATOR_LANES,
@@ -435,6 +440,50 @@ describe('track wiring', () => {
     expect(trackFileFrom(form).chaos_buttons).toBeUndefined();
   });
 
+  it('adds and removes start buttons, leaving empty ones out', () => {
+    let form = trackFormFrom(wiredFile);
+    expect(form.startButtons).toEqual([]);
+    form = addStartButton(form);
+    form = addStartButton(form);
+    form.startButtons[1].number = 14;
+    expect(trackFileFrom(form).start_buttons).toEqual([
+      { device: 'due', input: 14, active: 'low' },
+    ]);
+    expect(trackProblems(form)).toEqual([]);
+    form = removeStartButton(form, 1);
+    expect(trackFileFrom(form).start_buttons).toBeUndefined();
+    expect(form.startButtons).toHaveLength(1);
+  });
+
+  it('gives a start button an input of its own and keeps it in its device', () => {
+    const form = addStartButton(trackFormFrom(wiredFile));
+    form.startButtons[0].number = 7;
+    expect(trackProblems(form)).toContainEqual({
+      key: 'profiles.occupancy.problem.input_twice',
+      params: { device: 'Due', input: 7 },
+    });
+    form.startButtons[0].number = MAX_INPUT + 1;
+    const problem = trackProblems(form).find(
+      (p) => p.key === 'profiles.devices.problem.start_input',
+    );
+    expect(problem?.params?.device).toBe('Due');
+  });
+
+  it('keeps the hold of the start buttons within the limits, leaving out the default', () => {
+    expect(START_HOLD_DEFAULT_S).toBe(1);
+    const form = trackFormFrom(wiredFile);
+    expect(form.startHoldS).toBe(START_HOLD_DEFAULT_S);
+    expect(trackFileFrom(form).start_button_hold_s).toBeUndefined();
+    form.startHoldS = 2.5;
+    expect(trackFileFrom(form).start_button_hold_s).toBe(2.5);
+    expect(trackFormFrom(trackFileFrom(form)).startHoldS).toBe(2.5);
+    expect(trackProblems(form)).toEqual([]);
+    for (const wrong of [null, START_HOLD_MIN_S - 0.1, START_HOLD_MAX_S + 0.1]) {
+      form.startHoldS = wrong;
+      expect(trackProblems(form).map((p) => p.key)).toContain('profiles.problem.start_hold');
+    }
+  });
+
   it('checks the inputs of chaos buttons without a lane too', () => {
     const form = trackFormFrom(wiredFile);
     form.chaosButtons[0].number = 2;
@@ -685,7 +734,7 @@ describe('trackTabs', () => {
       'general',
       'devices',
       'lanes',
-      'chaos',
+      'buttons',
       'lights',
     ]);
   });

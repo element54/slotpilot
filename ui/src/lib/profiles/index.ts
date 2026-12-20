@@ -42,6 +42,7 @@ export type {
 } from './devices';
 export {
   addChaosButton,
+  addStartButton,
   addLane,
   addTimingPoint,
   hasWiredDevice,
@@ -52,6 +53,9 @@ export {
   newTrackForm,
   REFUEL_KINDS,
   removeChaosButton,
+  removeStartButton,
+  START_HOLD_MAX_S,
+  START_HOLD_MIN_S,
   removeLane,
   removeTimingPoint,
   SIMULATOR_LANES,

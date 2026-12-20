@@ -186,13 +186,13 @@ describe('handbook links', () => {
 
   it("links the track profile editor to the open tab's section", () => {
     const place = 'track_profiles';
-    const tabs = ['general', 'devices', 'lanes', 'chaos', 'lights'] as const;
+    const tabs = ['general', 'devices', 'lanes', 'buttons', 'lights'] as const;
     expect(Object.keys(tabHandbookPages[place]).sort()).toEqual([...tabs].sort());
     expect(tabs.map((tab) => handbookUrl(place, { place, tab }))).toEqual([
       '/docs/race-control/track-profiles.html#general',
       '/docs/race-control/track-profiles.html#devices',
       '/docs/race-control/track-profiles.html#lanes',
-      '/docs/race-control/track-profiles.html#chaos',
+      '/docs/race-control/track-profiles.html#buttons',
       '/docs/race-control/track-profiles.html#start-lights',
     ]);
   });

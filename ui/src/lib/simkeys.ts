@@ -6,6 +6,7 @@
 // the chaos button of that lane, Shift with 0 one that belongs to no lane.
 // The letter keys of the top row from Q (Q W E R T Z U I on a German
 // keyboard, by their position) pass the lane's next timing point in turn.
+// S (by its position) holds the simulator's start button long enough.
 
 import type { ClientMessage, Refuel } from './protocol';
 
@@ -76,7 +77,8 @@ export class SimKeys {
    * the login may simulate (`simulate`). `null` when the key is not the
    * simulator's, so a shortcut may take it. Keys with Alt and the digits
    * of the lanes are always the simulator's; Shift with a digit and the
-   * letters of the timing points only while it may simulate. */
+   * letters of the timing points and of the start button only while it may
+   * simulate. */
   keyDown(key: SimKey, refuel: readonly Refuel[], simulate: boolean): SimKeyAction | null {
     const lanes = refuel.length;
     if (key.altKey) {
@@ -89,6 +91,8 @@ export class SimKeys {
     if (chaos) return chaos;
     const sector = simulate && !key.shiftKey ? once(sectorKey(key.code, lanes)) : null;
     if (sector) return sector;
+    const start = simulate && !key.shiftKey ? once(startButtonKey(key.code)) : null;
+    if (start) return start;
     if (laneOf(key.key, lanes) === null) return null;
     return { message: simulate ? this.down(key.key, lanes) : null, prevent: false };
   }
@@ -141,4 +145,10 @@ export function chaosKey(code: string, shift: boolean, lanes: number): ClientMes
   if (digit === '0') return { type: 'sim_chaos' };
   const lane = laneOf(digit, lanes);
   return lane === null ? null : { type: 'sim_chaos', lane };
+}
+
+/** The message for a key going down without modifiers: S, by its
+ * position, presses the simulator's first start button long enough. */
+export function startButtonKey(code: string): ClientMessage | null {
+  return code === 'KeyS' ? { type: 'sim_start_button', button: 0 } : null;
 }

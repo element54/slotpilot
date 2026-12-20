@@ -5,7 +5,7 @@ OSC (Open Slot Central) is an open firmware for off-the-shelf boards that turns 
 In SlotPilot:
 
 - **Connecting**: over USB, the network or Bluetooth LE, see [OSRP devices](../operations/hardware/osrp.md).
-- **Wiring**: its sensors, chaos inputs and outputs are wired in the track profile, see [Wiring](../race-control/track-profiles.md#wiring) and [Chaos](../race-control/track-profiles.md#chaos).
+- **Wiring**: its sensors, chaos inputs and outputs are wired in the track profile, see [Wiring](../race-control/track-profiles.md#wiring) and [Buttons](../race-control/track-profiles.md#buttons).
 - **Name, settings and firmware update**: on [the OSRP devices page](../operations/hardware/osrp-devices-page.md).
 
 Which boards it runs on, how to flash it and its pins are in the [OSC handbook](https://element54.github.io/firmware-osc/dev/); its source is at [github.com/element54/firmware-osc](https://github.com/element54/firmware-osc).

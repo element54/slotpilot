@@ -27,7 +27,9 @@ function wired(): TrackForm {
 
 describe('trackPins', () => {
   it('lists every pin field in use with its device and purpose', () => {
-    const pins = trackPins(wired()).filter((pin) => pin.number !== null);
+    const form = wired();
+    form.startButtons = [{ device: 'relays', number: 6, level: 'low' }];
+    const pins = trackPins(form).filter((pin) => pin.number !== null);
     expect(pins).toEqual([
       { device: 'simulator', use: 'input', number: 1, purpose: { kind: 'sensor', lane: 1 } },
       { device: 'relays', use: 'output', number: 1, purpose: { kind: 'power', lane: 1 } },
@@ -40,6 +42,7 @@ describe('trackPins', () => {
       },
       { device: 'relays', use: 'output', number: 2, purpose: { kind: 'power', lane: 2 } },
       { device: 'relays', use: 'input', number: 3, purpose: { kind: 'chaos_button', button: 1 } },
+      { device: 'relays', use: 'input', number: 6, purpose: { kind: 'start_button', button: 1 } },
       {
         device: 'relays',
         use: 'output',
@@ -212,6 +215,10 @@ describe('purposeText', () => {
     expect(purposeText({ kind: 'chaos_button', button: 2 })).toEqual({
       key: 'profiles.occupancy.chaos_button',
       params: { button: 2 },
+    });
+    expect(purposeText({ kind: 'start_button', button: 3 })).toEqual({
+      key: 'profiles.occupancy.start_button',
+      params: { button: 3 },
     });
     expect(purposeText({ kind: 'light_red', light: 1, lamp: 4 })).toEqual({
       key: 'profiles.occupancy.light_red',

@@ -37,6 +37,7 @@
     lightStates,
     refuelStates,
     relaySharers,
+    startButtonStates,
     timingStates,
     type LevelsByDevice,
     type LightKind,
@@ -138,6 +139,8 @@
   const refuelling = $derived(track ? refuelStates(track, levels) : null);
   /** The inputs of each lane's timing points and speed trap. */
   const timing = $derived(track ? timingStates(track, levels) : null);
+  /** The start buttons, each with whether it is pressed, if known. */
+  const startButtons = $derived(track ? startButtonStates(track, levels) : []);
   /** Whether a relay on `device` can be switched now: in setup (the
    * service says), with its own device connected. */
   const switchable = (device: string) =>
@@ -196,6 +199,7 @@
 
   function useText(use: PinUse): string {
     if ('light' in use) return lampName(use);
+    if (use.kind === 'start') return t('wiring.use.start', { button: use.button });
     const lane = use.lane === null ? t('wiring.no_lane') : laneName(use.lane);
     if (use.kind === 'timing_point')
       return t('wiring.use.timing_point', { lane, point: use.point });
@@ -507,6 +511,24 @@
     </section>
     {#if track.lanes.some((lane) => lane.power && !switchable(lane.power.device))}
       <p class="hint">{t('wiring.switch_hint')}</p>
+    {/if}
+    {#if startButtons.length > 0}
+      <section class="panel">
+        <h3>{t('wiring.start_buttons')}</h3>
+        <dl class="facts flow">
+          {#each startButtons as button (button.button)}
+            <dt>{t('wiring.use.start', { button: button.button })}</dt>
+            <dd>
+              <span class="pin">
+                {t('wiring.input', { number: pinOf(button.device, button.input) })}
+              </span>
+              <span class="state-badge" class:paused={button.pressed}>
+                {yesNo(button.pressed, 'wiring.pressed', 'wiring.released')}
+              </span>
+            </dd>
+          {/each}
+        </dl>
+      </section>
     {/if}
     {#if lights.length > 0}
       <section class="panel">

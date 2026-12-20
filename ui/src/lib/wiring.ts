@@ -53,13 +53,14 @@ export function featureList(features: ControllerFeatures): Feature[] {
 
 /** What a pin is for: a lane's sensor, chaos button, relay, refuel
  * sensor or refuel zone entry or exit (`lane` counting from 0), a chaos
- * button of no lane, or a lamp of a start light (`light`: which start
+ * button of no lane, a start button (`button` counting from 1), or a lamp of a start light (`light`: which start
  * light over all devices, `lamp`: which red or amber, both counting from
  * 1; `null` for the one red of a traffic light or a drag tree). */
 export type PinUse =
   | { kind: 'sensor' | 'power' | RefuelInput | TrapInput; lane: number }
   | { kind: 'timing_point'; lane: number; point: number }
   | { kind: 'chaos'; lane: number | null }
+  | { kind: 'start'; button: number; lane: null }
   | { kind: LightKind; light: number; lamp: number | null; lane: null };
 
 /** A lamp of the start lights on the controller. */
@@ -267,6 +268,21 @@ export function refuelStates(
   );
 }
 
+/** Each start button (`button` counting from 1) with its input and
+ * whether it is pressed, read from the levels of its device; `null` where
+ * its device does not report it. */
+export function startButtonStates(
+  track: TrackFile,
+  levels: LevelsByDevice,
+): { button: number; device: string; input: number; pressed: boolean | null }[] {
+  return (track.start_buttons ?? []).map((pin, index) => ({
+    button: index + 1,
+    device: pin.device,
+    input: pin.input,
+    pressed: inputActive(pin, levels),
+  }));
+}
+
 /** What each input and output of `device` is for, by number. */
 export function ioLabels(
   track: TrackFile,
@@ -297,6 +313,9 @@ export function ioLabels(
     }
   });
   for (const button of track.chaos_buttons ?? []) input(button, { kind: 'chaos', lane: null });
+  (track.start_buttons ?? []).forEach((button, index) =>
+    input(button, { kind: 'start', button: index + 1, lane: null }),
+  );
   for (const { kind, light, lamp, pin } of lamps(track, device)) {
     add(outputs, pin.output, { kind, light, lamp, lane: null });
   }

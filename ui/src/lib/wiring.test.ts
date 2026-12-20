@@ -15,6 +15,7 @@ import {
   pinLabel,
   pinText,
   refuelStates,
+  startButtonStates,
   relaySharers,
   timingStates,
   type PinName,
@@ -44,6 +45,13 @@ const track: TrackFile = {
     { color: '#ef4444', min_lap_s: 1.5, sensor: { device: 'due', input: 2, active: 'high' } },
   ],
   chaos_buttons: [{ device: 'due', input: 7, active: 'low' }],
+  start_buttons: [{ device: 'due', input: 8, active: 'low' }],
+};
+
+/** `track` with a second start button on another device. */
+const twoStartButtons: TrackFile = {
+  ...track,
+  start_buttons: [...(track.start_buttons ?? []), { device: 'relays', input: 2, active: 'high' }],
 };
 
 /** All inputs high (open), but those listed low. */
@@ -122,6 +130,10 @@ describe('ioLabels', () => {
     expect(labels.inputs.get(1)).toEqual([{ kind: 'sensor', lane: 0 }]);
     expect(labels.inputs.get(5)).toEqual([{ kind: 'chaos', lane: 0 }]);
     expect(labels.inputs.get(7)).toEqual([{ kind: 'chaos', lane: null }]);
+    expect(labels.inputs.get(8)).toEqual([{ kind: 'start', button: 1, lane: null }]);
+    expect(ioLabels(twoStartButtons, 'relays').inputs.get(2)).toEqual([
+      { kind: 'start', button: 2, lane: null },
+    ]);
     expect(labels.inputs.has(3)).toBe(false);
     expect(labels.outputs.get(3)).toEqual([{ kind: 'power', lane: 0 }]);
   });
@@ -539,5 +551,16 @@ describe('pins in the track profile editor', () => {
     expect(pinHint(legacy, 1, 'output')).toBeNull();
     expect(pinHint(legacy, 2, 'output')).toEqual({ missing: true });
     expect(pinHint(legacy, 3, 'input')).toEqual({ missing: true });
+  });
+});
+
+describe('startButtonStates', () => {
+  it('tells each start button pressed by its level, unknown without its device', () => {
+    const levels = { due: { inputs: inputs(8, [8]), outputs: [] } };
+    expect(startButtonStates(twoStartButtons, levels)).toEqual([
+      { button: 1, device: 'due', input: 8, pressed: true },
+      { button: 2, device: 'relays', input: 2, pressed: null },
+    ]);
+    expect(startButtonStates({ ...track, start_buttons: undefined }, levels)).toEqual([]);
   });
 });

@@ -6,7 +6,7 @@ A run is one practice session, qualifying, race or mini race, from the start unt
 
 - [The race page](#the-race-page) and [Setting up a run](#setting-up-a-run): choose what runs and who drives.
 - The kinds of run: [Practice](#practice), [Qualifying](#qualifying), [Races](#races) and [Mini races](#mini-races).
-- [Race control's buttons](#race-controls-buttons) and [Keyboard shortcuts](#keyboard-shortcuts).
+- [Race control's buttons](#race-controls-buttons), [Keyboard shortcuts](#keyboard-shortcuts) and [Starting by a button at the track](#starting-by-a-button-at-the-track).
 - [Pauses and chaos](#pauses-and-chaos), [Track power](#track-power), [Sensor bounce](#sensor-bounce) and [After a crash](#after-a-crash).
 
 The start lights and the race formats have pages of their own: see [Start lights and false starts](start-lights.md) and [Race formats](race-formats.md).
@@ -162,6 +162,22 @@ With the simulator, the list also shows the keys that stand in for the track's s
 ### Running the race from a race view
 
 Logged in as race control, you can also run the race from a race view, e.g. from the big screen: see [Running the race from a display](race-views.md#running-the-race-from-a-display).
+
+### Starting by a button at the track
+
+Start buttons wired to the track's devices (see [Start buttons](track-profiles.md#start-buttons)) start the race from the track, e.g. from race control's desk or the start line. Hold one until it fires: 1 s unless the track profile sets another time. A short tap does nothing, and a button fires once per press.
+
+| When | What a press does |
+|---|---|
+| In setup | Starts the run as you set it up, as **Start** does: with the start lights of the race profile and the name of the next run. |
+| Between heats, or between the runs of a qualifying one at a time | Starts the next heat or run, as **Next heat** or **Next run** does. |
+| While the run is paused | Resumes, as **Resume** does. |
+| While the run runs, or the start lights count down | Nothing. |
+| Once the run is over | Nothing: a button never restarts. Click **Set up next** or **Restart**. |
+
+A button needs no login: whoever can reach it may start, as with a chaos button. It is held back by what holds back **Start** and **Resume**: a device that is missing or still matching its clock, a firmware update, a race in heats without drivers, a chaos switch that is on, and a run waiting to be continued after a crash (see [After a crash](#after-a-crash)).
+
+When a press can start nothing, the race views sound a warning and say why (the event **Start button: nothing starts** in the group **Technical**, chosen per display as the other events, see [Sound on a display](race-views.md#sound-on-a-display); a link or preset that chose its events itself plays it once it is ticked there), race control sees the reason as a notice, and the log of commands keeps "Start by button refused" with the reason and the button. A start or resume by a button is logged as such, with the button's device and input; it names no user.
 
 ## Pauses and chaos
 

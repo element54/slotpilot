@@ -1,7 +1,7 @@
 // Track profiles: their files and the form that edits them, with lanes,
-// chaos buttons and wiring. Devices and start lights are in `devices.ts`.
+// chaos and start buttons and wiring. Devices and start lights are in `devices.ts`.
 
-import { limits } from '../limits';
+import { limitParams, limits } from '../limits';
 import { trackPins, type PinPurpose } from '../occupancy';
 import { RPI_GPIO_FIRST, RPI_GPIO_LAST, gpioJobs, isGpioPin } from '../rpiGpio';
 import type { PinName } from '../wiring';
@@ -123,6 +123,10 @@ export interface TrackForm {
   devices: DeviceForm[];
   /** Chaos buttons without a lane; empty ones are left out. */
   chaosButtons: ChaosForm[];
+  /** Start buttons at the track; empty ones are left out. */
+  startButtons: PinForm[];
+  /** How long a start button is held before it fires, in seconds. */
+  startHoldS: NumberField;
   /** When a lane's sensor counts as bouncing: more than
    * `bounceRejections` passes rejected as too soon within `bounceLaps`
    * laps. */
@@ -135,6 +139,13 @@ const BOUNCE_REJECTIONS = 2;
 const BOUNCE_LAPS = 5;
 /** The most rejections and laps of that rule. */
 export const MAX_BOUNCE = limits.sensor_bounce;
+
+/** How long a start button is held before it fires unless the profile
+ * says otherwise, and the shortest and longest hold it may set, in
+ * seconds. */
+export const START_HOLD_DEFAULT_S = limits.start_button_hold_s_default;
+export const START_HOLD_MIN_S = limits.start_button_hold_s_min;
+export const START_HOLD_MAX_S = limits.start_button_hold_s_max;
 
 /** The pins of a device of the track, as last seen when it was connected
  * (`seen`: when, as shown). */
@@ -231,6 +242,8 @@ export function newTrackForm(): TrackForm {
     lanes: [newLane(0, simulator.id), newLane(1, simulator.id)],
     devices: [simulator],
     chaosButtons: [],
+    startButtons: [],
+    startHoldS: START_HOLD_DEFAULT_S,
     bounceRejections: BOUNCE_REJECTIONS,
     bounceLaps: BOUNCE_LAPS,
   };
@@ -261,6 +274,8 @@ export function trackFormFrom(file: TrackFile): TrackForm {
     })),
     devices,
     chaosButtons: (file.chaos_buttons ?? []).map((button) => chaosForm(device, button)),
+    startButtons: (file.start_buttons ?? []).map((button) => inputForm(device, button)),
+    startHoldS: file.start_button_hold_s ?? START_HOLD_DEFAULT_S,
     bounceRejections: file.sensor_bounce?.rejections ?? BOUNCE_REJECTIONS,
     bounceLaps: file.sensor_bounce?.laps ?? BOUNCE_LAPS,
   };
@@ -327,6 +342,7 @@ export function trackFileFrom(form: TrackForm): TrackFile {
       };
     }),
     ...chaosButtonsFile(form.chaosButtons),
+    ...startButtonsFile(form),
     ...(form.bounceRejections === BOUNCE_REJECTIONS && form.bounceLaps === BOUNCE_LAPS
       ? {}
       : {
@@ -441,6 +457,28 @@ function chaosButtonsFile(buttons: ChaosForm[]): Pick<TrackFile, 'chaos_buttons'
   return wired.length > 0 ? { chaos_buttons: wired } : {};
 }
 
+/** The start buttons wired and the hold time; neither while they are
+ * none and the default. */
+function startButtonsFile(
+  form: TrackForm,
+): Pick<TrackFile, 'start_buttons' | 'start_button_hold_s'> {
+  const wired = form.startButtons.map(inputFile).filter((pin) => pin !== undefined);
+  const hold = roundSeconds(form.startHoldS ?? START_HOLD_DEFAULT_S);
+  return {
+    ...(wired.length > 0 ? { start_buttons: wired } : {}),
+    ...(hold === START_HOLD_DEFAULT_S ? {} : { start_button_hold_s: hold }),
+  };
+}
+
+/** Adds a start button, not yet wired. */
+export function addStartButton(form: TrackForm): TrackForm {
+  return { ...form, startButtons: [...form.startButtons, unwired(defaultDevice(form))] };
+}
+
+export function removeStartButton(form: TrackForm, index: number): TrackForm {
+  return { ...form, startButtons: form.startButtons.filter((_, i) => i !== index) };
+}
+
 /** Adds a chaos button without a lane, not yet wired. */
 export function addChaosButton(form: TrackForm): TrackForm {
   return { ...form, chaosButtons: [...form.chaosButtons, noChaos(defaultDevice(form))] };
@@ -506,6 +544,10 @@ export function trackProblems(form: TrackForm, seen: SeenDevicePins = {}): Probl
   }
   if (!wholeIn(form.bounceLaps, 1, MAX_BOUNCE)) {
     problems.push({ key: 'profiles.problem.bounce_laps', params: { max: MAX_BOUNCE } });
+  }
+  const hold = form.startHoldS;
+  if (hold === null || !(hold >= START_HOLD_MIN_S && hold <= START_HOLD_MAX_S)) {
+    problems.push({ key: 'profiles.problem.start_hold', params: limitParams });
   }
   problems.push(...deviceProblems(form));
   problems.push(...lightProblems(form));
@@ -805,6 +847,8 @@ function rangeProblem(purpose: PinPurpose, device: string, max: number): Problem
       };
     case 'chaos_button':
       return { key: 'profiles.devices.problem.chaos_input', params: { device, max } };
+    case 'start_button':
+      return { key: 'profiles.devices.problem.start_input', params: { device, max } };
     case 'power':
       return {
         key: 'profiles.devices.problem.lane_output',
@@ -818,10 +862,10 @@ function rangeProblem(purpose: PinPurpose, device: string, max: number): Problem
   }
 }
 
-/** The tabs of the track profile form; chaos buttons without a lane and
- * start lights only where a device has inputs and outputs to wire, start
- * lights also with an LED light. */
-export type TrackTab = 'general' | 'devices' | 'lanes' | 'chaos' | 'lights';
+/** The tabs of the track profile form; the buttons (chaos buttons without
+ * a lane, start buttons) and start lights only where a device has inputs
+ * and outputs to wire, start lights also with an LED light. */
+export type TrackTab = 'general' | 'devices' | 'lanes' | 'buttons' | 'lights';
 
 export function trackTabs(form: Pick<TrackForm, 'devices'>): TrackTab[] {
   const wired = hasWiredDevice(form);
@@ -829,7 +873,7 @@ export function trackTabs(form: Pick<TrackForm, 'devices'>): TrackTab[] {
     'general',
     'devices',
     'lanes',
-    ...(wired ? (['chaos'] as const) : []),
+    ...(wired ? (['buttons'] as const) : []),
     ...(wired || form.devices.some((device) => device.kind === 'adalight')
       ? (['lights'] as const)
       : []),

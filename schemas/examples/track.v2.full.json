@@ -113,5 +113,10 @@
       }
     }
   ],
-  "chaos_buttons": [{ "device": "relays", "input": 3, "active": "low" }]
+  "chaos_buttons": [{ "device": "relays", "input": 3, "active": "low" }],
+  "start_buttons": [
+    { "device": "due", "input": 14, "active": "low" },
+    { "device": "relays", "input": 4, "active": "low" }
+  ],
+  "start_button_hold_s": 1.5
 }
