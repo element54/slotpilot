@@ -1,5 +1,5 @@
 // The rules of an extension package's manifest and of the theme in it, as
-// the service checks them (crates/slotpilot-store/src/extensions.rs and
+// the service checks them (crates/slotpilot-store/src/extensions/ and
 // theme.rs): the service is the boundary, this mirror gives an editor its
 // answer at once and gives the CSS generator its rules for each value.
 // Both are tested against the examples in schemas/examples/. See

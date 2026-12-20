@@ -349,10 +349,10 @@ describe('the rules of the values', () => {
 // The handbook's page on the format lists every colour a theme may set,
 // with the standard's values; this keeps it true to the list.
 describe('the reserved ids', () => {
-  // The service's rules (crates/slotpilot-store/src/extensions.rs), which
+  // The service's rules (crates/slotpilot-store/src/extensions/mod.rs), which
   // these mirror, read as text.
   const store = new URL('../../../../crates/slotpilot-store/src/', import.meta.url);
-  const rust = readFileSync(new URL('extensions.rs', store), 'utf8');
+  const rust = readFileSync(new URL('extensions/mod.rs', store), 'utf8');
   const strings = (list: string) => [...list.matchAll(/"([^"]*)"/g)].map((match) => match[1]);
 
   it('are those of the service', () => {

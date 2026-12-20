@@ -127,11 +127,11 @@ The functions that asked by name before keep their names and read the directory:
 
 ### Ids and packages
 
-Every id and every alias is reserved for packages: no package in the data folder may take one (`RESERVED_IDS` and `BUILTIN_PREFIX` in `crates/slotpilot-store/src/extensions.rs`, mirrored in `ui/src/lib/appearance/validate.ts`). A view of a package has an id with a `/` (`<package>/<part>`, below), so it never meets an id or alias built in. The tests:
+Every id and every alias is reserved for packages: no package in the data folder may take one (`RESERVED_IDS` and `BUILTIN_PREFIX` in `crates/slotpilot-store/src/extensions/mod.rs`, mirrored in `ui/src/lib/appearance/validate.ts`). A view of a package has an id with a `/` (`<package>/<part>`, below), so it never meets an id or alias built in. The tests:
 
 - The ids share their prefix with the themes built in (`builtin/extensions/slotpilot-*`); a test holds that no theme built in has the id of a view.
 - The tests of the directory hold it to the mirror: each id starts with `BUILTIN_PREFIX` and passes `isValidId` and `isReservedId`; each alias is in `RESERVED_IDS`, none is an id, none comes twice.
-- `validate.test.ts` holds the mirror to the service by reading `extensions.rs` as text.
+- `validate.test.ts` holds the mirror to the service by reading `extensions/mod.rs` as text.
 
 ### Entries of packages
 

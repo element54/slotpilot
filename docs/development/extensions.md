@@ -17,7 +17,7 @@ Where it lives:
 - `ui/src/app.css`: the base values themselves, the stylesheet every page loads;
 - `ui/src/lib/designValues.ts` and `ui/src/lib/bundledFonts.ts`: both lists for the UI, typed, with a check of each file; their tests hold the lists, `app.css`, the font stylesheets and the font files in step;
 - `schemas/slotpilot.extension.v1.schema.json`: the manifest of an extension package, with valid and invalid examples in `schemas/examples/extension.v1.*.json`;
-- `crates/slotpilot-store/src/extensions.rs`: the packages in the data folder (checking, listing, import, export, delete, serving their files), the list of themes, the list of layouts and the list of certificate designs;
+- `crates/slotpilot-store/src/extensions/mod.rs`: the packages in the data folder (checking, listing, import, export, delete, serving their files), the list of themes, the list of layouts and the list of certificate designs;
 - beside it, the formats and their rules: `theme.rs` (what a theme sets), `layout_file.rs`, `certificate_file.rs`, `plugin_file.rs` ([plugins.md](plugins.md)) and `form.rs` (forms a package describes);
 - the editors' code: `extensions/edit.rs` (themes, and the helpers the others share), `extensions/edit_layout.rs` (layouts) and `extensions/edit_certificate.rs` (certificate designs);
 - `crates/slotpilot-store/src/extension_state.rs`: what is kept of the packages in the database: whether each layout and plugin is on, whether a package's plugins are approved, whether an editor made it;
