@@ -14,7 +14,12 @@
   } from './lib/api';
   import { confirmDialog } from './lib/confirm';
   import { Latest } from './lib/latest';
-  import { showsFirmware, updatesHere, versionFromFileName } from './lib/controllerPage';
+  import {
+    showsFirmware,
+    takesUpdate,
+    updatesHere,
+    versionFromFileName,
+  } from './lib/controllerPage';
   import type { MessageKey, Params } from './lib/i18n';
   import { poll } from './lib/poll';
   import FolderOpen from '@lucide/svelte/icons/folder-open';
@@ -167,6 +172,9 @@
       {#if device.trial}
         <p class="hint">{t('api_error.firmware_on_trial')}</p>
       {/if}
+      {#if device.foreign_cfg}
+        <p class="hint">{t('api_error.foreign_configuration')}</p>
+      {/if}
       <div>
         <FilePicker
           label={t('controller_page.firmware.choose')}
@@ -228,15 +236,7 @@
           <button
             type="button"
             class="primary"
-            disabled={busy ||
-              running ||
-              !mayChange ||
-              !serial ||
-              device.trial ||
-              !check.fits ||
-              check.image.old_osrp ||
-              check.image.update_image === false ||
-              (check.board_matches === false && check.image.board !== null)}
+            disabled={busy || running || !mayChange || !takesUpdate(device, check)}
             onclick={startUpdate}
           >
             <Upload />{t('controller_page.firmware.update')}

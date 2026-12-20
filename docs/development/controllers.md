@@ -578,9 +578,10 @@ It is closed before an update of it, which opens a connection of its own.
 
 ### Firmware tab
 
-The firmware tab (`ui/src/ControllerFirmware.svelte`, `showsFirmware`, `updatesHere`, `versionFromFileName`):
+The firmware tab (`ui/src/ControllerFirmware.svelte`, `showsFirmware`, `updatesHere`, `takesUpdate`, `versionFromFileName`):
 
 - shows only for a device that can be updated and says to connect it over USB while it is reached otherwise;
+- offers the update only where the service takes it (`takesUpdate`): not while the last update's firmware is on trial or another program's configuration is in force, each said in a hint, nor for an image the check finds wrong;
 - shows the check of the image chosen last only (`Latest`), as the answer for one chosen before may come after it;
 - stays mounted while another tab is shown, so an update is followed until the device kept the new firmware;
 - asks first when the page is left meanwhile (back, the side menu, the browser's buttons, or closing the tab), through the editor frame's `guard`.

@@ -3,7 +3,7 @@
 // and changed in a form. The service checks the same on its side
 // (controller_api.rs).
 
-import type { ControllerDevice, ControllerSetting, FoundDevice } from './api';
+import type { ControllerDevice, ControllerSetting, FirmwareCheck, FoundDevice } from './api';
 
 /** Settings under one heading; `group` `null` for those without one. */
 interface SettingGroup {
@@ -150,6 +150,23 @@ export function showsFirmware(device: ControllerDevice): boolean {
  * its serial link only. */
 export function updatesHere(device: ControllerDevice): boolean {
   return device.update_max !== null && device.transport === 'serial';
+}
+
+/** Whether the service takes the image checked as `check` as an update of
+ * `device` (controller_api.rs): over a serial link, not while the last
+ * update's firmware is on trial or another program's configuration is in
+ * force, and an image that fits, speaks this OSRP, is made for the update
+ * and does not name another board (another chip is only warned of). */
+export function takesUpdate(device: ControllerDevice, check: FirmwareCheck): boolean {
+  return (
+    updatesHere(device) &&
+    !device.trial &&
+    !device.foreign_cfg &&
+    check.fits &&
+    !check.image.old_osrp &&
+    check.image.update_image !== false &&
+    !(check.board_matches === false && check.image.board !== null)
+  );
 }
 
 /** A version in a file's name, e.g. `osc-esp32s3-0.3.1.bin` → `0.3.1`. */

@@ -9,6 +9,7 @@ import {
   sortFoundDevices,
   refreshForm,
   showsFirmware,
+  takesUpdate,
   updatesHere,
   versionFromFileName,
   stillCleared,
@@ -187,6 +188,35 @@ describe('firmware', () => {
     expect(updatesHere({ ...device, update_max: 4096, transport: 'tcp' })).toBe(false);
     expect(updatesHere({ ...device, update_max: 4096, transport: 'ble' })).toBe(false);
     expect(updatesHere(device)).toBe(false);
+  });
+
+  it('takes an update only where the service would', () => {
+    const here = {
+      ...device,
+      update_max: 4096,
+      trial: false,
+      foreign_cfg: false,
+    } as Parameters<typeof takesUpdate>[0];
+    const check = {
+      fits: true,
+      board_matches: true,
+      image: { old_osrp: false, update_image: true, board: 'waveshare-s3-eth' },
+    } as unknown as Parameters<typeof takesUpdate>[1];
+    expect(takesUpdate(here, check)).toBe(true);
+    expect(takesUpdate({ ...here, transport: 'tcp' }, check)).toBe(false);
+    expect(takesUpdate({ ...here, trial: true }, check)).toBe(false);
+    // Another program's configuration is left as it is: no update.
+    expect(takesUpdate({ ...here, foreign_cfg: true }, check)).toBe(false);
+    expect(takesUpdate(here, { ...check, fits: false })).toBe(false);
+    expect(takesUpdate(here, { ...check, image: { ...check.image, old_osrp: true } })).toBe(false);
+    expect(takesUpdate(here, { ...check, image: { ...check.image, update_image: false } })).toBe(
+      false,
+    );
+    // Another board by the image mark is refused, another chip only warned of.
+    expect(takesUpdate(here, { ...check, board_matches: false })).toBe(false);
+    expect(
+      takesUpdate(here, { ...check, board_matches: false, image: { ...check.image, board: null } }),
+    ).toBe(true);
   });
 
   it('reads a version from a file name', () => {
