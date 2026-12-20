@@ -133,7 +133,15 @@ The handbook links in the issue forms (`.github/ISSUE_TEMPLATE/`) and the README
 - The README's links to the pages Theme format, Layout format, Plugin format and Writing plugins point to `dev/`, as 0.1.0 has no such pages. Switch them to `latest/` with the next release.
 - The README's other links into the docs are absolute GitHub URLs too, because the README ships in the packages, where relative links lead nowhere.
 
-Every later version lists its commits.
+### Summaries of later versions
+
+Every later version lists its commits. A version may also get a short summary above them, as 0.2.0 has:
+
+- It is written in the template of `cliff.toml`, in the branch `{% if version == "v0.2.0" %}` below the comment "Summaries"; another version gets a branch `{% elif version == "vX.Y.Z" %}` beside it.
+- Its commits then come under the heading **All changes**, with their sections (Added, Changed …) one level lower.
+- The branch names the tag, so the summary shows with `git-cliff --tag v0.2.0` or once the tag exists, never under **Unreleased**.
+- Write it before tagging, from the commits since the last release and the handbook, for the people who use SlotPilot: short points grouped by area, and what breaks under "Upgrading from …", in the words of the handbook's [updates page](../user/src/operations/updates.md).
+- Once released, leave it as it is, like the summary of 0.1.0.
 
 ### Tags and the coming version
 

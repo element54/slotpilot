@@ -4,8 +4,9 @@
 #   git-cliff -o CHANGELOG.md
 #
 # The first release has no list of commits but the summary in the body below; every later
-# version lists its commits. The release workflow publishes a version's section as the notes
-# of its GitHub release (packaging/release-notes.sh).
+# version lists its commits, and a version may get a summary above them (the "Summaries" in
+# the body). The release workflow publishes a version's section as the notes of its GitHub
+# release (packaging/release-notes.sh).
 
 [changelog]
 header = """
@@ -76,8 +77,78 @@ handbook built in.
 
 The [handbook](https://element54.github.io/slotpilot/) describes it all.
 {% else -%}
+{#- Summaries: a version named here gets its summary above the list of its commits, which then
+    comes under "All changes". For another one, add a branch `elif version == "vX.Y.Z"` before the else. -#}
+{% set has_summary = true -%}
+{% if version == "v0.2.0" %}
+Themes, race views of your own and plugins, in extension packages; start modes with reaction \
+times, pursuit starts and start buttons; and a first connector for the Carrera Digital Control \
+Unit. A summary by area, then every change since 0.1.0.
+
+### Racing
+
+- Start modes for each occasion: five-light start, traffic light, drag tree Sportsman and Pro, \
+start by race control and Le Mans start, on the screens and on lamps at the track.
+- Every driver's reaction time at the start, in the race views, the result and the statistics.
+- Pursuit and handicap starts from the best laps of the qualifying.
+- Start buttons at the track, and lanes that share a track power relay.
+- A name for each run, given before the start or later on its result.
+
+### Themes, race views of your own and plugins
+
+- Extension packages hold themes, layouts, certificate designs and plugins; the new Extensions \
+page installs, makes, exports and deletes them, and backups keep them.
+- Themes (Neon, Scanner, Masters of the Circuit, or your own with the club's colours, fonts and \
+logo): one for the race views and one for the other pages.
+- Race views of your own, made of blocks in an editor with the live race view as its preview; \
+the designs that come with SlotPilot are made of blocks too.
+- Certificate designs of your own, laid out in an editor.
+- Plugins: race views and blocks written in JavaScript, run only once an administrator \
+approves their package.
+
+### Results and printouts
+
+- Printouts always print light, with a logo for printouts at the top; the race views show one \
+logo.
+- A result links to the race evening that counts it; the statistics name the run of a best lap.
+
+### Hardware
+
+- The Carrera Digital Control Unit of a 124 or 132 track, by cable or Bluetooth LE: races \
+follow its start lights, start key, fuel and pit lane. It is built against the published \
+protocol and a simulated Control Unit and **not yet tried on a real Control Unit**.
+
+### Operations
+
+- A backup of everything before a new version changes the database.
+- A side menu grouped by task, presets shown in the menu if marked so, and the start page and \
+any presets opened in a browser after the service starts.
+- The pages load scripts and connections only from SlotPilot itself; the service checks the \
+login before it reads an upload and limits guest sign-ups and WebSocket messages; over 90 fixes.
+
+### Upgrading from 0.1.0
+
+Install 0.2.0 as you installed 0.1.0; the database, profiles and settings carry over. The \
+[updates page](https://element54.github.io/slotpilot/latest/operations/updates.html) of the \
+handbook has the details and the way back. What breaks:
+
+- Track profiles list every button in one list, `buttons`, when 0.2.0 saves, exports or serves \
+them over the API; 0.1.0 cannot read such a profile. 0.2.0 reads the profiles of 0.1.0 and \
+writes the new form when they are saved.
+- The HTTP API answers errors as problem details (`application/problem+json`, the code at the \
+end of `type`) instead of `{"error": code}`. Programs that read `error` need updating.
+- Extension packages in the manifest format of the development builds before this release (one \
+kind, one part) are refused; a package now lists its parts by kind.
+- Links and QR codes made by 0.1.0 with `theme=light` or `theme=dark` lose their colour \
+scheme; make them again on Set up a display.
+{% else -%}
+{% set has_summary = false -%}
+{% endif -%}
+{% if has_summary %}
+### All changes
+{% endif -%}
 {% for group, commits in commits | group_by(attribute="group") %}
-### {{ group | striptags | trim }}
+{% if has_summary %}#{% endif %}### {{ group | striptags | trim }}
 {% for commit in commits %}
 - {% if commit.scope %}**{{ commit.scope | replace(from=",", to=", ") }}:** {% endif %}\
 {% if commit.breaking %}**BREAKING:** {% endif %}\
