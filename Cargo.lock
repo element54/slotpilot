@@ -3460,6 +3460,13 @@ dependencies = [
 [[package]]
 name = "slotpilot-cc-carrera-cu"
 version = "0.1.0"
+dependencies = [
+ "serialport",
+ "slotpilot-cc",
+ "slotpilot-cc-wiring",
+ "slotpilot-core",
+ "tracing",
+]
 
 [[package]]
 name = "slotpilot-cc-legacy"
