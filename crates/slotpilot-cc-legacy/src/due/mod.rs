@@ -220,6 +220,7 @@ fn set_up<P: Read + Write>(
     let mut tracker =
         Tracker::new(&config, ControllerClock::new(config.tick)).settle_chaos(CHAOS_SETTLE);
     let (state, last_event) = current_state(&mut link)?;
+    let polled_at = state.polled_at;
     let switched_on = tracker.sample(&state.sample());
 
     let shared = Arc::new(Shared::new(
@@ -242,6 +243,7 @@ fn set_up<P: Read + Write>(
         shared,
         last_outputs: None,
         last_event,
+        polled_at,
     };
     worker.send_outputs()?;
     Ok((worker, controller, switched_on))
@@ -334,6 +336,8 @@ struct Worker<P> {
     last_outputs: Option<(u16, Instant)>,
     /// The number of the last event fetched, 0 before the first.
     last_event: u8,
+    /// The controller time of the last record fetched.
+    polled_at: u32,
 }
 
 impl<P: Read + Write> Worker<P> {
@@ -399,6 +403,14 @@ impl<P: Read + Write> Worker<P> {
         let mut record = self.link.next_event()?;
         let received = Instant::now();
         let in_step = self.link.in_step();
+        // The controller's clock never goes back, also not in an answer
+        // to an earlier request: one that does restarted without the port
+        // noticing, and is back in its first state, its events numbered
+        // anew. Opened again, it is set up again.
+        if (record.polled_at.wrapping_sub(self.polled_at) as i32) < 0 {
+            return Err(io::Error::other("the controller restarted"));
+        }
+        self.polled_at = record.polled_at;
         let skipped = record.skipped_since(self.last_event);
         if record.is_event() {
             self.last_event = record.sequence;
@@ -1109,6 +1121,32 @@ mod tests {
             legacy.controller.ended(),
             Some(Ended::NoAnswer { missed: 3 })
         );
+    }
+
+    #[test]
+    fn ends_the_connection_when_the_board_restarts_unseen() {
+        let (board, state) = fake();
+        lock(&state).now = 5_000_000;
+        let legacy = start(board, config(), timing()).unwrap();
+        wait_for(&state, |s| s.polls.len() > 3);
+        {
+            // A restart without a new USB connection: its clock starts
+            // anew, and so do its events' numbers.
+            let mut state = lock(&state);
+            state.now = 10;
+            state.event(IDLE & !0b01);
+        }
+        assert_eq!(
+            legacy.connection.events.recv_timeout(WAIT),
+            Err(mpsc::RecvTimeoutError::Disconnected)
+        );
+        assert_eq!(
+            legacy.controller.ended(),
+            Some(Ended::Failed("the controller restarted".into()))
+        );
+        let lost = std::iter::from_fn(|| legacy.inputs.try_recv().ok())
+            .any(|event| matches!(event, InputEvent::EventsLost { .. }));
+        assert!(!lost);
     }
 
     #[test]

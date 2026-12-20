@@ -252,7 +252,7 @@ The console log uses `tracing`, set up in the server's `logging.rs`:
 
 - what it found on connecting;
 - events the controller lost (on the Due also events whose answer came too late to be used, after the port had been quiet for as long as an answer may take);
-- why a connection ended (also kept as `ended()` on both controllers; the service shows it as the detail of a lost connection in race control and in the connector test's log);
+- why a connection ended (also kept as `ended()` on both controllers; the service shows it as the detail of a lost connection in race control and in the connector test's log), on the Due also when its clock went back, a restart of the board that the port did not notice, after which the service opens and sets it up again;
 - and at trace level the input changes and the outputs set.
 
 ### Controller log
