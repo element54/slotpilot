@@ -34,7 +34,7 @@ Its menu has these entries:
 | **Restart** | Restarts the service. When it is down, the entry is **Start the service**. |
 | **Quit** | Ends the service and the tray. |
 
-While a run is under way or the start lights count down, **Restart** and **Quit** ask first: the run is interrupted and offered for recovery after the next start.
+While a run is under way or the start lights count down, **Restart** and **Quit** ask first: the run is interrupted and offered for recovery after the next start. On Linux without `kdialog` or `zenity`, the question comes as a notification with buttons; left unanswered for 2 minutes, it counts as no.
 
 What else the tray does:
 

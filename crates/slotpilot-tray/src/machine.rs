@@ -604,10 +604,7 @@ mod tests {
     fn a_wish_while_another_question_is_open_is_declined() {
         let mut f = Fixture::running();
         f.give(busy(true));
-        assert_eq!(
-            f.ask(Request::Restart),
-            [Effect::Confirm(Request::Restart)]
-        );
+        assert_eq!(f.ask(Request::Restart), [Effect::Confirm(Request::Restart)]);
         // Not asked: whoever wished it hears so at once.
         assert_eq!(f.ask(Request::Quit), [Effect::Declined(Request::Quit)]);
         let no = Input::Answered {

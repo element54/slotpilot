@@ -5,8 +5,8 @@
 
 use std::collections::HashMap;
 use std::process::{Command, Stdio};
-use std::sync::mpsc::{Receiver, Sender, channel};
-use std::time::Duration;
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::time::{Duration, Instant};
 
 use ksni::blocking::{Handle, TrayMethods};
 use zbus::blocking::{Connection, Proxy};
@@ -215,6 +215,19 @@ fn notify(proxy: &Proxy, title: &str, text: &str, actions: &[&str]) -> zbus::Res
     )
 }
 
+/// How long a question in a notification waits for its answer. Then it
+/// counts as "no", also one the notification service lost without a word
+/// (it restarted, or the shell dropped the notification), so that the tray
+/// can ask again.
+const ANSWER_WAIT: Duration = Duration::from_secs(120);
+
+/// What the notification service says about a notification, by its number.
+#[derive(Debug)]
+enum Said {
+    Action(u32, String),
+    Closed(u32),
+}
+
 /// Asks with a notification with buttons.
 fn ask_in_notification(question: &Question) -> zbus::Result<bool> {
     let proxy = notifications()?;
@@ -224,27 +237,54 @@ fn ask_in_notification(question: &Question) -> zbus::Result<bool> {
     }
     // Listens first, so that no answer is missed.
     let signals = proxy.receive_all_signals()?;
+    let (said, heard) = channel();
+    // Ends with the next signal after the answer, at the latest the one
+    // that the notification closed.
+    std::thread::spawn(move || {
+        for signal in signals {
+            let header = signal.header();
+            let body = signal.body();
+            let news = match header.member().map(|member| member.as_str()) {
+                Some("ActionInvoked") => body
+                    .deserialize::<(u32, String)>()
+                    .map(|(of, action)| Said::Action(of, action)),
+                Some("NotificationClosed") => body
+                    .deserialize::<(u32, u32)>()
+                    .map(|(of, _reason)| Said::Closed(of)),
+                _ => continue,
+            };
+            let Ok(news) = news else { continue };
+            if said.send(news).is_err() {
+                break;
+            }
+        }
+    });
     let actions = ["yes", &question.yes, "no", &question.no];
     let id = notify(&proxy, &question.title, &question.text, &actions)?;
-    for signal in signals {
-        let header = signal.header();
-        match header.member().map(|member| member.as_str()) {
-            Some("ActionInvoked") => {
-                let (of, action): (u32, String) = signal.body().deserialize()?;
-                if of == id {
-                    return Ok(action == "yes");
-                }
-            }
-            Some("NotificationClosed") => {
-                let (of, _reason): (u32, u32) = signal.body().deserialize()?;
-                if of == id {
-                    return Ok(false);
-                }
-            }
-            _ => {}
+    match answer_of(&heard, id, ANSWER_WAIT) {
+        Some(yes) => Ok(yes),
+        None => {
+            tracing::info!("“{}” was not answered in time: no", question.title);
+            let _: zbus::Result<()> = proxy.call("CloseNotification", &(id,));
+            Ok(false)
         }
     }
-    Ok(false)
+}
+
+/// The answer to the notification `id` among what is `heard`; `None` if
+/// none came within `wait`.
+fn answer_of(heard: &Receiver<Said>, id: u32, wait: Duration) -> Option<bool> {
+    let until = Instant::now() + wait;
+    loop {
+        let left = until.saturating_duration_since(Instant::now());
+        match heard.recv_timeout(left) {
+            Ok(Said::Action(of, action)) if of == id => return Some(action == "yes"),
+            Ok(Said::Closed(of)) if of == id => return Some(false),
+            Ok(_) => {}
+            Err(RecvTimeoutError::Timeout) => return None,
+            Err(RecvTimeoutError::Disconnected) => return Some(false),
+        }
+    }
 }
 
 pub struct LinuxDesktop {
@@ -415,6 +455,31 @@ mod tests {
                 assert!(args.contains(text), "{args}");
             }
         }
+    }
+
+    #[test]
+    fn a_question_in_a_notification_takes_its_own_answer() {
+        let wait = Duration::from_secs(5);
+        let (said, heard) = channel();
+        said.send(Said::Action(6, "yes".into())).unwrap();
+        said.send(Said::Closed(6)).unwrap();
+        said.send(Said::Action(7, "yes".into())).unwrap();
+        assert_eq!(answer_of(&heard, 7, wait), Some(true));
+        said.send(Said::Action(7, "no".into())).unwrap();
+        assert_eq!(answer_of(&heard, 7, wait), Some(false));
+        // Closed without an answer.
+        said.send(Said::Closed(7)).unwrap();
+        assert_eq!(answer_of(&heard, 7, wait), Some(false));
+    }
+
+    #[test]
+    fn a_question_in_a_notification_left_unanswered_ends() {
+        let (said, heard) = channel();
+        said.send(Said::Closed(6)).unwrap();
+        assert_eq!(answer_of(&heard, 7, Duration::from_millis(20)), None);
+        // Nothing more to hear: no answer will come.
+        drop(said);
+        assert_eq!(answer_of(&heard, 7, Duration::from_secs(5)), Some(false));
     }
 
     #[test]
