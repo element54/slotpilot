@@ -356,6 +356,7 @@ The session logs them at their own moment (`Announcement::at`) as:
 - `ui/src/TireBar.svelte`, drawn as `FuelBar.svelte` (the same variables, with a sun or rain cloud for the type; logic in `ui/src/lib/tires.ts`):
   - in the TV, tower (in the tank column), phone, cockpit and columns cards (`DriverCards.svelte`, also a weather card);
   - in race control's standings and the heat plan, and on a heat's finish screen beside the next drivers;
+  - everywhere with the run's rules (`Snapshot.tires` as `rules`), so the same tires look the same: low from the highest reminder level on, empty once worn (`tireState`);
   - never in sport, chronograph or vintage.
 - `ui/src/WeatherBanner.svelte` (a `.state-badge`) on top (TV, tower, phone, sport, chronograph). The vintage design says it on a board of its own beside its badge.
 - Rain falling over the TV, cockpit, columns, sport, chronograph and vintage designs while it rains (see [Rain overlay](#rain-overlay)).

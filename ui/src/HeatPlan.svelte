@@ -1,22 +1,27 @@
 <script lang="ts">
   // A race in heats for race control: the heat plan with the heat under
-  // way or next, whose drivers show the fuel and tires they start with.
+  // way or next, whose drivers show the fuel and tires they start with,
+  // the tires coloured by the run's rules as in the race views.
   import FuelBar from './FuelBar.svelte';
   import TireBar from './TireBar.svelte';
   import type { MessageKey, Params } from './lib/i18n';
   import { laneName } from './lib/lanes';
   import { entrantName, entrantOf, heatStatus, heatTitle } from './lib/meeting';
-  import type { Lane, Meeting, RaceStatus } from './lib/protocol';
+  import type { Lane, Meeting, RaceStatus, TireRules } from './lib/protocol';
 
   let {
     meeting,
     state,
     lanes,
+    tires,
     t,
   }: {
     meeting: Meeting;
     state: RaceStatus;
     lanes: Lane[];
+    /** The run's tire rules (`Snapshot.tires`): the bar turns low from the
+     * highest reminder on. */
+    tires: TireRules | null | undefined;
     t: (key: MessageKey, params?: Params) => string;
   } = $props();
 
@@ -51,7 +56,7 @@
               <span class="lane">{laneName(lanes, seat.lane, t)}</span>
               {name(seat.driver)}
               {#if seat.fuel}<FuelBar fuel={seat.fuel} {t} label />{/if}
-              {#if seat.tires}<TireBar tires={seat.tires} rules={null} {t} label />{/if}
+              {#if seat.tires}<TireBar tires={seat.tires} rules={tires} {t} label />{/if}
             </li>
           {/each}
         </ul>

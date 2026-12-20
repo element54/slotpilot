@@ -1376,7 +1376,13 @@
     <BracketPanel meeting={current.meeting} state={current.state} {t} />
   {/if}
   {#if current.meeting && heats}
-    <HeatPlan meeting={current.meeting} state={current.state} lanes={current.track.lanes} {t} />
+    <HeatPlan
+      meeting={current.meeting}
+      state={current.state}
+      lanes={current.track.lanes}
+      tires={current.tires}
+      {t}
+    />
   {/if}
 {/snippet}
 
