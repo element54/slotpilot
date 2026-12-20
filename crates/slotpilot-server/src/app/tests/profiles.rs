@@ -1,0 +1,94 @@
+//! Tests of choosing, reloading and changing the profile files.
+
+use super::*;
+
+#[test]
+fn profiles_are_chosen_by_message_and_published() {
+    let (app, _events, _folder) = app();
+    let mut updates = app.subscribe();
+    assert_eq!(
+        app.handle(r#"{"type":"select_race","id":"time-5min"}"#, STAFF),
+        Ok(())
+    );
+    assert_eq!(snapshot(&app)["race_profile"]["id"], "time-5min");
+    assert!(updates.try_recv().is_ok());
+    assert_eq!(
+        app.handle(r#"{"type":"select_track","id":"nope"}"#, STAFF),
+        Err(ErrorCode::UnknownProfile)
+    );
+}
+
+#[test]
+fn reloading_reads_the_profile_files_again() {
+    let (app, _events, folder) = app();
+    let mut extra = slotpilot_store::RaceProfile::from_json(
+        "x",
+        &fs::read_to_string(folder.path().join("races/laps-10.json")).unwrap(),
+    )
+    .unwrap();
+    extra.name = "3 laps".into();
+    extra.rules.mode = slotpilot_core::RaceMode::Laps(3);
+    fs::write(folder.path().join("races/laps-3.json"), extra.to_json()).unwrap();
+    fs::write(folder.path().join("races/broken.json"), "{").unwrap();
+
+    assert_eq!(app.handle(r#"{"type":"reload_profiles"}"#, STAFF), Ok(()));
+    let races = status(&app)["profiles"]["races"].clone();
+    assert!(
+        races
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["id"] == "laps-3")
+    );
+}
+
+#[test]
+fn changed_profiles_reach_the_browsers_at_once_in_setup() {
+    let (app, _events, _folder) = app();
+    let mut updates = app.subscribe();
+    let chosen = rename_race(&app, "laps-10", "Ten laps");
+    assert_eq!(
+        chosen,
+        Chosen {
+            track: "standard".into(),
+            race: "laps-10".into()
+        }
+    );
+    assert!(updates.try_recv().is_ok());
+    assert!(race_names(&app).contains(&"Ten laps".to_owned()));
+    assert_eq!(snapshot(&app)["race_profile"]["name"], "Ten laps");
+}
+
+#[test]
+fn profiles_changed_during_a_race_apply_back_in_setup() {
+    let (app, _events, _folder) = app();
+    app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+    rename_race(&app, "laps-10", "Ten laps");
+    assert_eq!(snapshot(&app)["race_profile"]["name"], "10 laps");
+    assert!(!race_names(&app).contains(&"Ten laps".to_owned()));
+    app.handle(r#"{"type":"pause"}"#, STAFF).unwrap();
+    assert!(!race_names(&app).contains(&"Ten laps".to_owned()));
+
+    app.handle(r#"{"type":"discard"}"#, STAFF).unwrap();
+    assert!(race_names(&app).contains(&"Ten laps".to_owned()));
+    assert_eq!(snapshot(&app)["race_profile"]["name"], "Ten laps");
+}
+
+#[test]
+fn failed_profile_changes_change_nothing() {
+    let (app, _events, _folder) = app();
+    let mut updates = app.subscribe();
+    let result: Result<(), &str> = app.change_profiles(|_, _| Err("refused"));
+    assert_eq!(result, Err("refused"));
+    assert!(updates.try_recv().is_err());
+}
+
+#[test]
+fn reloading_during_a_race_is_refused() {
+    let (app, _events, _folder) = app();
+    app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+    assert_eq!(
+        app.handle(r#"{"type":"reload_profiles"}"#, STAFF),
+        Err(ErrorCode::NotAllowed)
+    );
+}
