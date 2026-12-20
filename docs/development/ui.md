@@ -922,7 +922,7 @@ The themes tab (`ui/src/ThemesTab.svelte`, its own logic in `ui/src/lib/themesTa
 
 - **Theme per area** is one line at the top, a select per area (no form, no save button): the standard, the built-in themes and those of packages without a problem (`themeChoices`).
   - It shows what applies (`choiceOf`), so a chosen theme that is gone or broken shows as the standard with a warning below it (`unappliedAreas`: `chosen` differs from the theme that applies).
-  - A theme picked is saved at once through the page's `change` (`PUT /api/settings/appearance` with `choiceWith(appearance, area, id)`: the other area keeps what applies, the standard sent as `null`, `chosenOf`); a refusal puts the select back.
+  - A theme picked is saved at once through the page's `change` (`PUT /api/settings/appearance` with `choiceWith(appearance, area, id)`: the other area keeps what applies, the standard sent as `null`, `chosenOf`); a refusal puts the select back. Until the answer came (`using`), the selects and the preview's use buttons are off, since the next choice is made from the look that answer brings.
 - **The list** is a `DataTable` per group (`themeGroups`):
   - **Built in** (the standard first);
   - **Own themes** (packages made with the editor, `own`; shown also when empty, with **New theme** at its head);

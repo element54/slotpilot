@@ -96,15 +96,24 @@
     return theme === undefined ? id : themeName(theme, t);
   }
 
+  /** Whether a choice is being saved: the next one waits for its answer,
+   * as it is made from the look that answer brings. */
+  let using = $state(false);
+
   /** Gives `area` the theme `id` at once; true if it worked. */
   async function use(area: Area, id: string): Promise<boolean> {
-    if (appearance === null) return false;
+    if (appearance === null || using) return false;
     const look = appearance;
-    const done = await change(async () => {
-      onappearance(await api.setAppearance(choiceWith(look, area, id)));
-    });
-    if (done) notify(t(`themes.now_used.${area}`, { name: nameOf(id) }));
-    return done;
+    using = true;
+    try {
+      const done = await change(async () => {
+        onappearance(await api.setAppearance(choiceWith(look, area, id)));
+      });
+      if (done) notify(t(`themes.now_used.${area}`, { name: nameOf(id) }));
+      return done;
+    } finally {
+      using = false;
+    }
   }
 
   /** A theme picked in the choice at the top; put back if refused. */
@@ -208,7 +217,7 @@
         <span>{t(`themes.area.${each}`)}</span>
         <select
           value={applied[each]}
-          disabled={appearance === null}
+          disabled={appearance === null || using}
           onchange={(event) => void picked(each, event.currentTarget)}
         >
           {#each choices as choice (choice.id)}
@@ -346,7 +355,9 @@
           {#each actions as action (action)}
             {#if action === 'use_display' || action === 'use_interface'}
               {@const to = action === 'use_display' ? 'display' : 'interface'}
-              <button onclick={() => void use(to, shown.id)}>{t(`themes.use.${to}`)}</button>
+              <button disabled={using} onclick={() => void use(to, shown.id)}>
+                {t(`themes.use.${to}`)}
+              </button>
             {:else if action === 'edit'}
               <button onclick={() => onopen({ kind: 'edit', id: shown.id })}>
                 <Pencil />{t('themes.edit')}
