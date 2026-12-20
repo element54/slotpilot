@@ -155,6 +155,8 @@ Some things only a user who logged in may do, never a program with a token:
 - create or revoke tokens;
 - change the [allowed web addresses](network.md#other-programs-and-web-pages).
 
+This keeps a program with a token of **race control** to race control. A token of an **administrator** is as powerful as an administrator, though: it may create users and set passwords, and so log in as a user and then do the above too. Give a program the administrator role only if you trust it as you trust an administrator, and race control wherever that is enough.
+
 Commands given with a token show in the race control log with the token's name.
 
 ### Revoking and expiry

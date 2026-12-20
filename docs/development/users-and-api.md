@@ -97,6 +97,7 @@ The login settings (`/api/settings`, `open_race_control`, kept as the `open_race
 ### What only a person may do
 
 - What only a person may do answers `login_only` (403) to a token: changing one's own password and managing tokens (so a token cannot make others).
+- That holds a token of race control to its role; **an administrator's token is as powerful as an administrator**. It may create users and set their passwords and roles (`require_admin`, not a login), and restore a backup, and so get a login of its own, with which it may do everything `login_only` keeps from it. Give one only to a program you trust as you trust an administrator.
 - `logout` ends only a cookie's session.
 - `GET /api/me` answers `{state: token, token: {id, name, role}}` for a token.
 
@@ -343,7 +344,7 @@ The WebSocket's messages are components too (`ServerMessage`, `Snapshot`, `Statu
 - `GET`/`PUT /api/settings/cors` (`{origins}`):
   - kept as the `cors_origins` setting (the store's `settings.rs`), at most 32 (`MAX_ORIGINS` in `cors.rs`);
   - each normalised by `normalize_origin` to what browsers send in `Origin`, else `invalid_origin`;
-  - by a user's login only, `login_only` for a token, so a token cannot widen where it is used.
+  - by a user's login only, `login_only` for a token, so a token of race control cannot widen where it is used (an administrator's can, by way of a login of its own, see [What only a person may do](#what-only-a-person-may-do)).
 - The list is on the API tokens page (`ui/src/CorsOrigins.svelte`), each change saved at once.
 - A request from such an origin gets that exact origin back (`AllowOrigin::exact`).
   - Preflight allows every method and header (the headers asked for named back, `AllowHeaders::mirror_request`, since browsers never take `*` to cover `Authorization`).
