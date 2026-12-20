@@ -159,6 +159,19 @@ pub struct Evening {
     pub series: Option<EveningSeries>,
 }
 
+/// The race evening a saved result belongs to: the one whose sections
+/// count its run.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "openapi", schema(as = ResultEvening))]
+pub struct RunEvening {
+    /// The evening's id.
+    pub id: i64,
+    pub name: String,
+    /// The section that counts the run, counting from 0.
+    pub section: usize,
+}
+
 /// What the database keeps of an evening in its `state` column.
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct State {
@@ -482,6 +495,11 @@ impl Evening {
             .collect()
     }
 
+    /// The section whose result run `run` is, if any (see [`Self::runs`]).
+    pub fn section_of_run(&self, run: &str) -> Option<usize> {
+        self.runs().iter().position(|counted| *counted == Some(run))
+    }
+
     fn state_json(&self) -> String {
         serde_json::to_string(&State {
             sections: self.sections.clone(),
@@ -712,6 +730,19 @@ impl Database {
             return Err(EveningError::UnknownEvening);
         }
         Ok(())
+    }
+
+    /// The evening whose sections count run `run` now, if any: not one it
+    /// is under way for, not one a repeat replaced, not of an evening
+    /// deleted.
+    pub fn evening_of_run(&self, run: &str) -> Result<Option<RunEvening>, DbError> {
+        Ok(self.evenings()?.into_iter().find_map(|evening| {
+            evening.section_of_run(run).map(|section| RunEvening {
+                id: evening.id,
+                name: evening.name,
+                section,
+            })
+        }))
     }
 
     /// The result of the whole of run `run` (not one of its heats), if
@@ -1246,6 +1277,45 @@ mod tests {
         drop(db);
         let db = Database::open(&path).unwrap();
         assert_eq!(db.open_evening().unwrap(), Some(first));
+    }
+
+    #[test]
+    fn a_run_belongs_to_the_evening_that_counts_it() {
+        let db = Database::open_in_memory().unwrap();
+        let mut evening = evening();
+        db.create_evening(&mut evening).unwrap();
+        drive(&mut evening, "p");
+        drive(&mut evening, "q");
+        // Under way: not counted yet.
+        assert!(evening.run_began("r1", Some(SectionKind::Race)));
+        db.save_evening(&evening).unwrap();
+        let of = |run: &str| db.evening_of_run(run).unwrap();
+        assert_eq!(
+            of("q"),
+            Some(RunEvening {
+                id: evening.id,
+                name: "Club night".to_owned(),
+                section: 1,
+            })
+        );
+        assert_eq!(of("r1"), None);
+        assert_eq!(of("elsewhere"), None);
+        // Repeated: the old run counts until the new one is saved.
+        evening.run_saved("r1");
+        evening.repeat(1).unwrap();
+        db.save_evening(&evening).unwrap();
+        assert_eq!(of("q").map(|found| found.section), Some(1));
+        drive(&mut evening, "q2");
+        db.save_evening(&evening).unwrap();
+        assert_eq!(of("q"), None);
+        assert_eq!(of("q2").map(|found| found.section), Some(1));
+        assert_eq!(of("r1").map(|found| found.section), Some(2));
+        // Of a finished evening still; of a deleted one no more.
+        evening.finish("2026-12-17T01:00:00Z".to_owned()).unwrap();
+        db.save_evening(&evening).unwrap();
+        assert_eq!(of("p").map(|found| found.id), Some(evening.id));
+        db.delete_evening(EveningId(evening.id)).unwrap();
+        assert_eq!(of("p"), None);
     }
 
     #[test]

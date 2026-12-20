@@ -26,8 +26,8 @@ use slotpilot_store::{
     Assignment, CertificateTexts, CommandGiver, Database, EntryConsistency, Extensions, GhostLaps,
     Invalid, OUTLIER_PERCENTS, PenaltyTarget, RaceResult, RecordError, ResultCorrectionError,
     ResultCorrectionKind, ResultDriver, ResultHeat, ResultId, ResultKind, ResultLength,
-    ResultPenaltyError, ResultPenaltyKind, ResultProfile, Role, SavedResult, TrackRecords,
-    ghost_laps, run_name_slug, titled_csv, track_records,
+    ResultPenaltyError, ResultPenaltyKind, ResultProfile, Role, RunEvening, SavedResult,
+    TrackRecords, ghost_laps, run_name_slug, titled_csv, track_records,
 };
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
@@ -181,12 +181,17 @@ struct Detail {
     imported: bool,
     /// The rounds of series it is assigned to.
     series: Vec<Assignment>,
+    /// The race evening whose section counts its run (for a race in
+    /// heats also of its heats), if any.
+    #[schema(required = true)]
+    evening: Option<RunEvening>,
 }
 
 /// `saved` as answered, with the consistency rating of its entries.
 fn detail(db: &Database, saved: SavedResult) -> Result<Detail, ApiError> {
     let consistency = rate(db, &saved)?;
     let series = db.assignments(saved.id).map_err(internal)?;
+    let evening = db.evening_of_run(&saved.run).map_err(internal)?;
     Ok(Detail {
         id: saved.id.0,
         run: saved.run,
@@ -196,6 +201,7 @@ fn detail(db: &Database, saved: SavedResult) -> Result<Detail, ApiError> {
         consistency,
         imported: saved.imported,
         series,
+        evening,
     })
 }
 
@@ -1863,6 +1869,57 @@ mod tests {
         crate::openapi::assert_matches(json!({"$ref": "#/components/schemas/ReplayFrame"}), &frame);
         let records = f.call(Method::GET, "/api/records", false).await.json();
         assert_eq!(records[0]["fastest"]["name"], "Club race");
+    }
+
+    #[tokio::test]
+    async fn results_of_a_run_an_evening_counts_link_to_the_evening() {
+        use slotpilot_store::{Evening, EveningSection, SectionKind, SectionStatus};
+        let f = fixture();
+        let heat = f.save("race");
+        let overall = f.save("race");
+        let other = f.save("elsewhere");
+        let evening = {
+            let db = f.db.lock().unwrap();
+            let mut evening = Evening::new(
+                "Club night",
+                "2026-12-16T18:00:00Z".to_owned(),
+                vec![EveningSection {
+                    kind: SectionKind::Race,
+                    race_profile: "laps".to_owned(),
+                    profile_name: "Laps".to_owned(),
+                    status: SectionStatus::Pending,
+                    run: None,
+                }],
+            );
+            db.create_evening(&mut evening).unwrap();
+            assert!(evening.run_began("race", Some(SectionKind::Race)));
+            evening.run_saved("race");
+            db.save_evening(&evening).unwrap();
+            evening.id
+        };
+        for id in [heat, overall] {
+            let detail = f
+                .call(Method::GET, &format!("/api/results/{id}"), false)
+                .await
+                .json();
+            assert_eq!(
+                detail["evening"],
+                json!({"id": evening, "name": "Club night", "section": 0})
+            );
+            crate::openapi::assert_matches(
+                json!({"$ref": "#/components/schemas/SavedResult"}),
+                &detail,
+            );
+        }
+        let detail = f
+            .call(Method::GET, &format!("/api/results/{other}"), false)
+            .await
+            .json();
+        assert_eq!(detail["evening"], Value::Null);
+        crate::openapi::assert_matches(
+            json!({"$ref": "#/components/schemas/SavedResult"}),
+            &detail,
+        );
     }
 
     #[tokio::test]

@@ -10763,6 +10763,20 @@ export interface components {
       name: string;
       short_name: string;
     };
+    /**
+     * @description The race evening a saved result belongs to: the one whose sections
+     *     count its run.
+     */
+    ResultEvening: {
+      /**
+       * Format: int64
+       * @description The evening's id.
+       */
+      id: number;
+      name: string;
+      /** @description The section that counts the run, counting from 0. */
+      section: number;
+    };
     /** @description Which heat of a race in heats a result is. */
     ResultHeat: {
       /** @description Counting from 1, in driving order over all rounds. */
@@ -10924,6 +10938,7 @@ export interface components {
        *     overall result of a race in heats from the laps of its heats).
        */
       consistency: components['schemas']['EntryConsistency'][];
+      evening: components['schemas']['ResultEvening'] | null;
       /**
        * Format: int64
        * @description The result's id.

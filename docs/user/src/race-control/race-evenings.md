@@ -94,6 +94,8 @@ Open **Public** → **Competitions** → **Race evenings** and click an evening 
 
 The rows go by place, then best lap, then name. The **Plan** shows the sections with their status.
 
+The other way round, a result that counts for a section names the evening at its top, **Part of race evening**, with a link back to the overview (see [A result](results-and-analysis.md#a-result)).
+
 **Print / PDF**, **JSON**, **CSV** and **Certificates** print and export the overview:
 
 - The overview prints light on white paper, also from the dark colour scheme, with the [logo for printouts](results-and-analysis.md#logo-for-printouts) at the top right; a theme does not print. The logo shows only on paper.

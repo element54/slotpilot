@@ -41,6 +41,8 @@ Click a run anywhere in its row to open its result (the keyboard and the middle 
 
 ### A result
 
+A result of a [race evening](race-evenings.md) shows **Part of race evening** with the evening's name above its buttons; the name opens the evening's overview. That is the result that counts for a section of the evening: for a race in heats its overall result and its heats. A result that a repeated section replaced, and the results of a deleted evening, show no evening.
+
 The heading names the run: the name race control gave it, if any, and the kind of run, e.g. "Club race December · Heat 3", else the kind of run alone, e.g. "Race in heats: heat 3".
 
 Race control renames the run under the facts: change **Name of the race** and click **Save**. Empty it and save to take the name away; the results are then titled by the kind of run again. The name is the run's, so all its results change: the heats of a race in heats and its overall result. On the [certificates](records-statistics-certificates.md#texts) it is the **Event** until texts are kept with the result.

@@ -124,7 +124,7 @@ pub use drivers::{Driver, DriverId, DriverInput, DriverName};
 pub use evening::{
     Evening, EveningError, EveningId, EveningRun, EveningSection, EveningSeries, EveningTemplate,
     EveningTemplateId, EveningTemplateInput, MAX_EVENING_NAME_CHARS, MAX_EVENING_SECTIONS,
-    SectionKind, SectionStatus, TemplateSection,
+    RunEvening, SectionKind, SectionStatus, TemplateSection,
 };
 pub use evening_overview::{
     EVENING_FORMAT, EVENING_VERSION, EveningFile, EveningOverview, OverviewCell,

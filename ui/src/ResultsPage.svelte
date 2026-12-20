@@ -76,6 +76,7 @@
   import X from '@lucide/svelte/icons/x';
   import Tv from '@lucide/svelte/icons/tv';
   import MonitorPlay from '@lucide/svelte/icons/monitor-play';
+  import MoonStar from '@lucide/svelte/icons/moon-star';
   import type { ClientMessage } from './lib/protocol';
   import { replayEntries, type ViewId } from './lib/views/directory';
   import { replayViewUrl } from './lib/views/route';
@@ -454,6 +455,14 @@
       const entry = result.entries.find((e) => e.driver?.id === driver);
       return (entry && entryName(entry)) ?? '–';
     })}
+    {#if open.evening}
+      <p class="of-evening no-print">
+        <MoonStar />{t('results.of_evening')}
+        <a class="title" href={pageUrl('evenings', { kind: 'view', id: String(open.evening.id) })}>
+          {open.evening.name}
+        </a>
+      </p>
+    {/if}
     <div class="actions no-print">
       <button onclick={onclose}><ArrowLeft />{t('results.back')}</button>
       <button onclick={() => window.print()}><Printer />{t('results.print')}</button>
@@ -1038,6 +1047,14 @@
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
+  }
+
+  .of-evening {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    margin: 0;
   }
 
   .actions {

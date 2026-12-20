@@ -218,6 +218,8 @@ curl -o my-theme.zip -H "Authorization: Bearer $SLOTPILOT_TOKEN" \
 - **Exports:** the file name gets it after the id, made of lowercase letters, digits and hyphens (`slotpilot-result-12-club-race-december.csv`); each CSV begins with a title row of the name alone (only for a run with a name); the JSON file has it as `name`, which the import into a series takes (a file without it reads as before).
 - **Deleting** a run, or the last result of a run that is not under way, deletes its name.
 
+**A result's race evening.** `GET /api/results/{id}` gives `evening`, the race evening whose section counts the result's run, as `{"id": 3, "name": "Club night", "section": 2}` (the section counted from 0), or `null`. Every result of that run has it, the heats of a race in heats as well as its overall result; a run that a repeated section replaced, or of a deleted evening, has none. `GET /api/evenings/{id}` gives that evening.
+
 **Trying requests out.** The Swagger UI at `/api/docs` of your running service (e.g. http://localhost:8080/api/docs) sends the requests you try to that service, with your browser's login or a token entered under Authorize; the copy on GitHub Pages ([development version](https://element54.github.io/slotpilot/dev/api/); each release has its own beside its handbook) only shows the reference.
 
 Read the run under way and the saved results, without a login (`no_run` with 404 while nothing runs):

@@ -3041,6 +3041,7 @@ const en: Record<keyof typeof de, Message> = {
   'results.laps': '{laps} laps',
   'results.penalty_after': 'after the run',
   'results.penalty_replacement': 'Stop and go afterwards: time instead',
+  'results.of_evening': 'Part of race evening',
   'results.back': 'Back to the list',
   'results.print': 'Print / PDF',
   'results.export_json': 'JSON',

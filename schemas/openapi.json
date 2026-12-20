@@ -14443,6 +14443,30 @@
         ],
         "type": "object"
       },
+      "ResultEvening": {
+        "description": "The race evening a saved result belongs to: the one whose sections\ncount its run.",
+        "properties": {
+          "id": {
+            "description": "The evening's id.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "section": {
+            "description": "The section that counts the run, counting from 0.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "section"
+        ],
+        "type": "object"
+      },
       "ResultHeat": {
         "description": "Which heat of a race in heats a result is.",
         "properties": {
@@ -14880,6 +14904,17 @@
             },
             "type": "array"
           },
+          "evening": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ResultEvening",
+                "description": "The race evening whose section counts its run (for a race in\nheats also of its heats), if any."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "description": "The result's id.",
             "format": "int64",
@@ -14920,7 +14955,8 @@
           "certificate",
           "consistency",
           "imported",
-          "series"
+          "series",
+          "evening"
         ],
         "type": "object"
       },

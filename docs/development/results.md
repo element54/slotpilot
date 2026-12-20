@@ -156,6 +156,7 @@ Printouts of a result, a race evening or a series and the guests' sign-up poster
 
 - **The list.** A `DataTable` of `api.results()` with the columns when, run (`resultTitle` with the run's name), track, race profile, winner and entries, the results of a run kept together (`groupRuns`). A click on a row opens the result (`rowOpen` of `DataTable.svelte`); each row has buttons for its certificates and, for race control, delete (`delete_results`).
 - **The buttons of a result.** **Back to the list**, **Print / PDF**, **Certificates**, the exports **JSON**, **CSV** and **Sectors as CSV** (with timing only), **Analysis** and **Event log** (not for the overall result of a race in heats), the replay ([Replays in the UI](#replays-in-the-ui)) and **Delete** (`delete_results`).
+- **The evening.** Above the buttons, for a result an evening counts, **Part of race evening** with a link to the evening's overview (`SavedResult.evening`, see [Race evenings](#race-evenings)); not printed.
 - **The sheet**, which is what prints:
   - `PrintHeader` with the logo ([Printouts](#printouts)), the title and the facts: when, track, race profile with length and knock-out, and the series rounds the result is assigned to (unassigned there with `manage_series`);
   - for race control, the field **Name of the race** (`name_runs`, [Names of runs](#names-of-runs)) and assigning the result to an open series (`manage_series`, `slotOf`, [Assigning results](#assigning-results)); neither prints;
@@ -559,6 +560,8 @@ Once the final race is decided (its result saved, or the evening finished early)
   - `POST …/{id}/skip` and `…/repeat` (`{section}`), `…/finish`;
   - `DELETE …/{id}` (the results stay).
 
+`GET /api/results/{id}` says which evening counts the result (`evening`, `RunEvening`, schema `ResultEvening`: id, name, section; `null` for none): `Database::evening_of_run` looks for the evening whose `runs()` hold the result's run (`Evening::section_of_run`), so every result of that run gets it, the heats of a race in heats as well as its overall result. A run under way, a run a repeat replaced and a run of a deleted evening belong to none. The evening is looked up when the result is read, never kept with it, so the evening's state stays the one source.
+
 ### Evenings page
 
 - `ui/src/EveningsPage.svelte` (`/evenings`, public section; `/evenings/new`, `/evenings/<template>/edit`, `/evenings/<id>/view|certificates`).
@@ -567,4 +570,5 @@ Once the final race is decided (its result saved, or the evening finished early)
   - `resultScreen` gives `evening`, governed by the display's `winner` setting;
   - the slide show stays away while an evening is open, also on a display without it.
 - The next section on the winner screen.
+- The result page names the evening that counts the result above its buttons and links to its overview (`SavedResult.evening`, `results.of_evening`; not printed).
 - Logic in `ui/src/lib/evening.ts`; certificates with the stats `pole` and `fastest`; `manage_evenings` in `permissions.ts`.

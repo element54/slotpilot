@@ -3083,6 +3083,7 @@ const de = {
   'results.laps': '{laps} Runden',
   'results.penalty_after': 'nach dem Lauf',
   'results.penalty_replacement': 'Stop and Go nachträglich: Ersatzzeit',
+  'results.of_evening': 'Teil des Rennabends',
   'results.back': 'Zur Liste',
   'results.print': 'Drucken / PDF',
   'results.export_json': 'JSON',
