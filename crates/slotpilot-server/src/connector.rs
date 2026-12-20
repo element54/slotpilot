@@ -16,6 +16,7 @@ use std::time::Duration;
 
 use slotpilot_cc::{Connection, Controller, TrackEvent};
 use slotpilot_cc_adalight as adalight;
+use slotpilot_cc_carrera_cu as carrera_cu;
 use slotpilot_cc_legacy::{due, usbbox};
 use slotpilot_cc_osrp as osrp;
 use slotpilot_cc_rpigpio as rpigpio;
@@ -23,6 +24,7 @@ use slotpilot_core::LockExt;
 use slotpilot_core::start_lights::DRAG_AMBERS;
 use slotpilot_store::{ControllerKind, OsrpTarget};
 
+pub use crate::carrera_cu::CuBluetooth;
 pub use crate::osrp_ble::OsrpBluetooth;
 pub use crate::osrp_net::OsrpNetwork;
 use slotpilot_cc_sim::{SimOptions, Simulator};
@@ -62,6 +64,11 @@ pub enum Device {
     RpiGpio,
     /// An LED start light on this serial port.
     Adalight(String),
+    /// A Carrera Digital Control Unit on its cable at this serial port.
+    CarreraCu(String),
+    /// A Carrera Digital Control Unit over Bluetooth LE at this address,
+    /// else the first one found.
+    CarreraCuBle(Option<String>),
 }
 
 impl Device {
@@ -75,16 +82,23 @@ impl Device {
             Device::OsrpBle(_) => ControllerKind::OsrpBle,
             Device::RpiGpio => ControllerKind::RpiGpio,
             Device::Adalight(_) => ControllerKind::Adalight,
+            Device::CarreraCu(_) => ControllerKind::CarreraCuSerial,
+            Device::CarreraCuBle(_) => ControllerKind::CarreraCuBle,
         }
     }
 
     /// The serial port, for a device on one.
     pub fn port(&self) -> Option<&str> {
         match self {
-            Device::LegacyDue(port) | Device::Osrp(port) | Device::Adalight(port) => Some(port),
-            Device::LegacyUsbBox(_) | Device::OsrpTcp(_) | Device::OsrpBle(_) | Device::RpiGpio => {
-                None
-            }
+            Device::LegacyDue(port)
+            | Device::Osrp(port)
+            | Device::Adalight(port)
+            | Device::CarreraCu(port) => Some(port),
+            Device::LegacyUsbBox(_)
+            | Device::OsrpTcp(_)
+            | Device::OsrpBle(_)
+            | Device::RpiGpio
+            | Device::CarreraCuBle(_) => None,
         }
     }
 
@@ -220,6 +234,8 @@ impl Attach {
             ControllerChoice::OsrpBle { uid } => Device::OsrpBle(uid.clone()),
             ControllerChoice::RpiGpio => Device::RpiGpio,
             ControllerChoice::Adalight { port, .. } => Device::Adalight(port.clone()),
+            ControllerChoice::CarreraCuSerial { port } => Device::CarreraCu(port.clone()),
+            ControllerChoice::CarreraCuBle { address } => Device::CarreraCuBle(address.clone()),
         };
         Attach::Device(device)
     }
@@ -264,7 +280,7 @@ fn wanted_device(track: &TrackProfile, profile: &DeviceProfile) -> Wanted {
     }
     // On real hardware every timing input must be wired, on whichever
     // device; a simulated track needs none.
-    let real = track.main_device().connection.is_hardware();
+    let real = track.main_device().connection.wires_lanes();
     let here = |pin: InputPin| (pin.device == id).then(|| pins::input(pin));
     let mut lanes = Vec::with_capacity(track.lanes.len());
     for (number, lane) in (1..).zip(&track.lanes) {
@@ -462,7 +478,7 @@ pub struct Failure {
 /// Why a serial port could not be opened: `Access` when the system refused
 /// it to the service (on Linux the user not in the port's group), else
 /// `Port`.
-fn port_failure(error: &serialport::Error) -> ControllerError {
+pub(crate) fn port_failure(error: &serialport::Error) -> ControllerError {
     match error.kind() {
         serialport::ErrorKind::Io(std::io::ErrorKind::PermissionDenied) => ControllerError::Access,
         _ => ControllerError::Port,
@@ -791,7 +807,13 @@ impl Link {
                 .any(|own| own.eq_ignore_ascii_case(&address))
         });
         let same_pins = (own, device) == (&Device::RpiGpio, &Device::RpiGpio);
-        same_port || same_box || same_uid || same_address || same_pins
+        // One Control Unit over Bluetooth LE may be the one found first.
+        let same_cu = matches!(
+            (own, device),
+            (Device::CarreraCuBle(a), Device::CarreraCuBle(b))
+                if a.is_none() || b.is_none() || a.as_deref().zip(b.as_deref()).is_some_and(|(a, b)| a.eq_ignore_ascii_case(b))
+        );
+        same_port || same_box || same_uid || same_address || same_pins || same_cu
     }
 
     /// The device the chosen track profile names, if it names one.
@@ -1369,6 +1391,7 @@ pub fn hardware_opener(
     log: ControllerLog,
     network: OsrpNetwork,
     bluetooth: OsrpBluetooth,
+    cu_bluetooth: CuBluetooth,
 ) -> Opener {
     Box::new(move |device, config| {
         log.note(&format!("opening {device:?}"));
@@ -1428,12 +1451,42 @@ pub fn hardware_opener(
             Device::RpiGpio => rpigpio::open(config)
                 .map(|gpio| logged_rpi_gpio(gpio, &log))
                 .map_err(Failure::from),
+            Device::CarreraCu(path) => carrera_cu::serial::open_port(path)
+                .and_then(|port| {
+                    carrera_cu::serial::start_at(
+                        path,
+                        Tap::new(port, log.sink()),
+                        carrera_cu::Timing::default(),
+                    )
+                })
+                .map_err(Failure::from)
+                .map(|cu| logged_carrera_cu(cu, &log)),
+            Device::CarreraCuBle(address) => cu_bluetooth
+                .open(address.as_deref())
+                .map(|cu| logged_carrera_cu(cu, &log)),
         };
         if let Err(failure) = &opened {
             let detail = failure.detail.as_deref().unwrap_or("");
             log.note(&format!("cannot connect: {:?} {detail}", failure.error));
         }
         opened
+    })
+}
+
+/// A Control Unit whose events go to `log`.
+fn logged_carrera_cu(cu: carrera_cu::Cu, log: &ControllerLog) -> Opened {
+    let info = cu.connection.controller.info();
+    log.connected(&format!(
+        "Control Unit, firmware {}",
+        info.firmware.as_deref().unwrap_or("unknown")
+    ));
+    let connection = Connection {
+        events: log.relay(cu.connection.events),
+        controller: log.controller(cu.connection.controller),
+    };
+    Opened::from(carrera_cu::Cu {
+        connection,
+        controller: cu.controller,
     })
 }
 
@@ -1907,6 +1960,7 @@ pub(crate) mod tests {
             ControllerLog::default(),
             OsrpNetwork::default(),
             no_bluetooth(),
+            CuBluetooth::default(),
         );
         let wanted = wanted_devices(&led_track());
         let (_, config) = hardware(&wanted[1].1);
@@ -1931,6 +1985,101 @@ pub(crate) mod tests {
             slotpilot_store::SIMULATOR_LANES,
             slotpilot_cc_sim::SIMULATOR_LANES
         );
+    }
+
+    #[test]
+    fn track_profiles_on_a_control_unit_have_its_lanes() {
+        // The store cannot depend on the connector, so it keeps its own.
+        assert_eq!(
+            slotpilot_store::CARRERA_CU_LANES,
+            usize::from(carrera_cu::LANES)
+        );
+    }
+
+    /// A track of two lanes on a Control Unit connected as `connection`.
+    fn control_unit_track(connection: &str) -> TrackProfile {
+        let json = format!(
+            r##"{{
+                "format": "slotpilot.track", "version": 2, "name": "Control Unit",
+                "grid": "past_line",
+                "devices": [{{"id": "cu", "name": "Control Unit", "main": true,
+                              "connection": {connection}}}],
+                "lanes": [{{"color": "#3b82f6", "min_lap_s": 1}},
+                          {{"color": "#ef4444", "min_lap_s": 1}}]
+            }}"##
+        );
+        TrackProfile::from_json("cu", &json).unwrap()
+    }
+
+    #[test]
+    fn a_control_unit_is_wanted_with_its_lanes_and_no_pins() {
+        let track = control_unit_track(r#"{"kind": "carrera_cu_serial", "port": "COM9"}"#);
+        let serial = wanted(&track);
+        let (device, config) = hardware(&serial);
+        assert_eq!(device, &Device::CarreraCu("COM9".into()));
+        assert_eq!(device.kind(), ControllerKind::CarreraCuSerial);
+        assert_eq!(device.port(), Some("COM9"));
+        assert_eq!(config.lanes.len(), 2);
+        assert!(config.lanes.iter().all(|lane| lane.sensor.is_none()));
+        let track =
+            control_unit_track(r#"{"kind": "carrera_cu_ble", "address": "C0:FF:EE:00:00:01"}"#);
+        let ble = wanted(&track);
+        let (device, _) = hardware(&ble);
+        assert_eq!(
+            device,
+            &Device::CarreraCuBle(Some("C0:FF:EE:00:00:01".into()))
+        );
+        assert_eq!(device.kind(), ControllerKind::CarreraCuBle);
+    }
+
+    #[test]
+    fn connects_a_control_unit_on_its_cable() {
+        let fake = carrera_cu::fake::FakeCu::default();
+        let opened = fake.clone();
+        let opener: Opener = Box::new(move |device, _config| {
+            let Device::CarreraCu(port) = device else {
+                panic!("{device:?}");
+            };
+            carrera_cu::serial::start_at(port, opened.serial(), carrera_cu::Timing::default())
+                .map(Opened::from)
+                .map_err(Failure::from)
+        });
+        let harness = Harness::with(opener, mpsc::channel().1);
+        harness.until(|report| matches!(report, Report::Changed));
+        let track = control_unit_track(r#"{"kind": "carrera_cu_serial", "port": "COM9"}"#);
+        harness.link.want(track.main_device().id, wanted(&track));
+        harness.wait_for(Link::connected);
+        assert_eq!(harness.link.status().kind, ControllerKind::CarreraCuSerial);
+        fake.pass(2);
+        assert!(matches!(
+            harness.until(|report| matches!(report, Report::Event(TrackEvent::Pass { .. }))),
+            Report::Event(TrackEvent::Pass { lane: 1, .. })
+        ));
+    }
+
+    #[test]
+    fn says_why_a_control_unit_cannot_be_opened() {
+        let mut open = hardware_opener(
+            ControllerLog::default(),
+            OsrpNetwork::default(),
+            no_bluetooth(),
+            CuBluetooth::default(),
+        );
+        let missing = Device::CarreraCu("/dev/no-such-control-unit".into());
+        let failure = open(&missing, WiringConfig::new(vec![])).err().unwrap();
+        assert_eq!(failure.error, ControllerError::Port);
+        let quiet = carrera_cu::fake::FakeCu::default();
+        quiet.state().standby = true;
+        let timing = carrera_cu::Timing {
+            answer: Duration::from_millis(20),
+            ..carrera_cu::Timing::default()
+        };
+        let failure = Failure::from(
+            carrera_cu::serial::start_at("COM9", quiet.serial(), timing)
+                .err()
+                .unwrap(),
+        );
+        assert_eq!(failure.error, ControllerError::NoAnswer);
     }
 
     /// What the connection thread reported, in order.
@@ -2637,7 +2786,12 @@ pub(crate) mod tests {
         let fake = ble.lock().unwrap().device.clone();
         let bluetooth = crate::osrp_ble::tests::fake(&air);
         let harness = Harness::with(
-            hardware_opener(ControllerLog::default(), OsrpNetwork::default(), bluetooth),
+            hardware_opener(
+                ControllerLog::default(),
+                OsrpNetwork::default(),
+                bluetooth,
+                CuBluetooth::default(),
+            ),
             mpsc::channel().1,
         );
         harness.until(|report| matches!(report, Report::Changed));
@@ -2675,7 +2829,12 @@ pub(crate) mod tests {
         air.add("dev-1", None, 23).lock().unwrap().bonded = false;
         let bluetooth = crate::osrp_ble::tests::fake(&air);
         let harness = Harness::with(
-            hardware_opener(ControllerLog::default(), OsrpNetwork::default(), bluetooth),
+            hardware_opener(
+                ControllerLog::default(),
+                OsrpNetwork::default(),
+                bluetooth,
+                CuBluetooth::default(),
+            ),
             mpsc::channel().1,
         );
         let mut track = legacy_due_track("");
@@ -2693,6 +2852,7 @@ pub(crate) mod tests {
                 ControllerLog::default(),
                 OsrpNetwork::default(),
                 crate::osrp_ble::tests::fake(&empty),
+                CuBluetooth::default(),
             ),
             mpsc::channel().1,
         );
@@ -2712,6 +2872,7 @@ pub(crate) mod tests {
                 ControllerLog::default(),
                 OsrpNetwork::default(),
                 no_bluetooth(),
+                CuBluetooth::default(),
             ),
             mpsc::channel().1,
         );
@@ -2779,6 +2940,7 @@ pub(crate) mod tests {
                 ControllerLog::default(),
                 OsrpNetwork::default(),
                 no_bluetooth(),
+                CuBluetooth::default(),
             ),
             mpsc::channel().1,
         );

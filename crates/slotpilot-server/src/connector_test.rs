@@ -89,9 +89,17 @@ impl TestSpec {
                 ..
             } => (Some(format!("uid {uid}")), None),
             TestSpec::Hardware {
-                device: Device::LegacyDue(port) | Device::Osrp(port) | Device::Adalight(port),
+                device:
+                    Device::LegacyDue(port)
+                    | Device::Osrp(port)
+                    | Device::Adalight(port)
+                    | Device::CarreraCu(port),
                 ..
             } => (Some(port.clone()), None),
+            TestSpec::Hardware {
+                device: Device::CarreraCuBle(address),
+                ..
+            } => (address.clone(), None),
             TestSpec::Hardware {
                 device: Device::LegacyUsbBox(number),
                 ..
@@ -627,8 +635,8 @@ pub fn hardware_test_opener(network: OsrpNetwork, bluetooth: OsrpBluetooth) -> T
         Device::RpiGpio => slotpilot_cc_rpigpio::open(config)
             .map(Opened::from)
             .map_err(Failure::from),
-        // `start` refuses it.
-        Device::Adalight(_) => Err(Failure {
+        // `start` refuses them.
+        Device::Adalight(_) | Device::CarreraCu(_) | Device::CarreraCuBle(_) => Err(Failure {
             error: crate::protocol::ControllerError::Wiring,
             detail: None,
         }),
@@ -758,9 +766,10 @@ impl ConnectorTest {
         raw: bool,
         device: Option<DeviceId>,
     ) -> Result<(), TestError> {
-        // Its test is the lamps on the track test page.
+        // An LED light's test is the lamps on the track test page; a
+        // Control Unit has no pins to test.
         if let TestSpec::Hardware {
-            device: Device::Adalight(_),
+            device: Device::Adalight(_) | Device::CarreraCu(_) | Device::CarreraCuBle(_),
             ..
         } = &spec
         {
@@ -770,7 +779,10 @@ impl ConnectorTest {
             TestSpec::Simulator { lanes, .. } => (1..=MAX_SIM_LANES).contains(lanes),
             TestSpec::Hardware { device, .. } => match device {
                 Device::LegacyDue(port) | Device::Osrp(port) => !port.trim().is_empty(),
-                Device::OsrpTcp(_) | Device::Adalight(_) => true,
+                Device::OsrpTcp(_)
+                | Device::Adalight(_)
+                | Device::CarreraCu(_)
+                | Device::CarreraCuBle(_) => true,
                 Device::OsrpBle(uid) => !uid.trim().is_empty(),
                 Device::LegacyUsbBox(number) => *number != Some(0),
                 Device::RpiGpio => true,
@@ -1443,7 +1455,9 @@ pub(crate) mod tests {
                         .map(Opened::from)
                         .map_err(Failure::from);
                 }
-                Device::Adalight(_) => unreachable!("an LED light has no test"),
+                Device::Adalight(_) | Device::CarreraCu(_) | Device::CarreraCuBle(_) => {
+                    unreachable!("an LED light and a Control Unit have no test")
+                }
                 Device::Osrp(_) | Device::OsrpTcp(_) | Device::OsrpBle(_) => {
                     let (fake, state) = slotpilot_cc_osrp::fake::FakeDevice::new();
                     // Two relays, which can only be outputs, beside pins

@@ -264,6 +264,15 @@ pub(super) fn check_devices(files: Vec<DeviceFile>) -> Result<Vec<DeviceProfile>
             mains.len()
         )));
     };
+    if let Some(cu) = devices
+        .iter()
+        .find(|device| device.connection.is_carrera_cu() && !device.main)
+    {
+        return Err(invalid(format!(
+            "device \"{}\" is a Control Unit, which can only be the main device",
+            cu.id
+        )));
+    }
     if !main.connection.has_clock() {
         return Err(invalid(format!(
             "device \"{}\" has no clock and cannot be the main device",
@@ -309,7 +318,10 @@ fn same_connection(a: &ControllerChoice, b: &ControllerChoice) -> bool {
     use ControllerChoice::*;
     fn port(choice: &ControllerChoice) -> Option<&str> {
         match choice {
-            LegacyDue { port } | OsrpSerial { port, .. } | Adalight { port, .. } => Some(port),
+            LegacyDue { port }
+            | OsrpSerial { port, .. }
+            | Adalight { port, .. }
+            | CarreraCuSerial { port } => Some(port),
             _ => None,
         }
     }

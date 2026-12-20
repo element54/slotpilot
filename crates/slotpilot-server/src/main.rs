@@ -35,6 +35,7 @@ mod auto_backup;
 mod backup_api;
 mod browser;
 mod bytes;
+mod carrera_cu;
 mod certificate_api;
 mod cli;
 mod clock_sync;
@@ -526,6 +527,13 @@ async fn run(
         std::sync::Arc::new(move || app.in_setup())
     });
 
+    // Control Units over Bluetooth LE, likewise.
+    let cu_bluetooth = connector::CuBluetooth::default();
+    cu_bluetooth.set_scan_allowed({
+        let app = app.clone();
+        std::sync::Arc::new(move || app.in_setup())
+    });
+
     // Each device the chosen track names is opened, and its blocking event
     // channel read, on a thread of its own.
     let simulator = Arc::new(connector::SimulatorConnection::from(connection));
@@ -544,7 +552,12 @@ async fn run(
             link.clone(),
         );
         let log = controller_log.for_device(link.name());
-        let open = connector::hardware_opener(log, link_network.clone(), link_bluetooth.clone());
+        let open = connector::hardware_opener(
+            log,
+            link_network.clone(),
+            link_bluetooth.clone(),
+            cu_bluetooth.clone(),
+        );
         let spawned = std::thread::Builder::new()
             .name(format!("controller-{id}"))
             .spawn(move || connector::run(&link, &app, &sim, &simulator, open, connector::RETRY));

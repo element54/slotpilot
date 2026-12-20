@@ -34,6 +34,12 @@ const LEGACY_USB_BOX_MAX_PINS: u8 = 16;
 /// cannot depend on (the server tests that they agree).
 pub const RPI_GPIO_PINS: std::ops::RangeInclusive<u8> = 2..=27;
 
+/// How many lanes a Carrera Digital Control Unit reports: its cars 1 to 6
+/// (7 is the ghost car, 8 the pace car). The same as
+/// `slotpilot_cc_carrera_cu::LANES`, which this crate cannot depend on
+/// (the server tests that they agree).
+pub const CARRERA_CU_LANES: usize = 6;
+
 /// The speeds an LED light's serial port may have, in baud, the first one
 /// the usual.
 pub const LED_BAUDS: [u32; 10] = [
@@ -83,6 +89,13 @@ pub enum ControllerChoice {
         /// must then be one of [`WLED_BAUDS`].
         switch_wled: bool,
     },
+    /// A Carrera Digital 124/132 Control Unit on its serial cable at the
+    /// port `port`. Its lanes are its cars 1 to 6, without pins.
+    CarreraCuSerial { port: String },
+    /// A Carrera Digital 124/132 Control Unit over Bluetooth LE (Carrera
+    /// AppConnect), at its Bluetooth `address` (or the system's id of it),
+    /// else the first one found.
+    CarreraCuBle { address: Option<String> },
 }
 
 /// What kind of controller it is, named as a track profile's device names
@@ -108,6 +121,10 @@ pub enum ControllerKind {
     /// An LED start light that speaks the Adalight protocol on a serial
     /// port.
     Adalight,
+    /// A Carrera Digital Control Unit on its serial cable.
+    CarreraCuSerial,
+    /// A Carrera Digital Control Unit over Bluetooth LE.
+    CarreraCuBle,
 }
 
 /// The port an OSRP device listens on unless configured otherwise
@@ -297,6 +314,27 @@ impl TryFrom<ControllerFile> for ControllerChoice {
                     switch_wled,
                 }
             }
+            ControllerFile::CarreraCuSerial { port } => {
+                let port = port.trim();
+                if port.is_empty() {
+                    return Err("a Control Unit on its cable needs a port".into());
+                }
+                ControllerChoice::CarreraCuSerial {
+                    port: port.to_owned(),
+                }
+            }
+            ControllerFile::CarreraCuBle { address } => {
+                let address = address
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|address| !address.is_empty());
+                if address.is_some_and(|address| address.contains(char::is_whitespace)) {
+                    return Err("a Bluetooth address has no spaces".into());
+                }
+                ControllerChoice::CarreraCuBle {
+                    address: address.map(str::to_owned),
+                }
+            }
         })
     }
 }
@@ -313,7 +351,25 @@ impl ControllerChoice {
             ControllerChoice::OsrpBle { .. } => ControllerKind::OsrpBle,
             ControllerChoice::RpiGpio => ControllerKind::RpiGpio,
             ControllerChoice::Adalight { .. } => ControllerKind::Adalight,
+            ControllerChoice::CarreraCuSerial { .. } => ControllerKind::CarreraCuSerial,
+            ControllerChoice::CarreraCuBle { .. } => ControllerKind::CarreraCuBle,
         }
+    }
+
+    /// Whether it is a Carrera Digital Control Unit, whose lanes are its
+    /// cars: they need no pins, and there are at most
+    /// [`CARRERA_CU_LANES`]. It is always the main device.
+    pub fn is_carrera_cu(&self) -> bool {
+        matches!(
+            self,
+            ControllerChoice::CarreraCuSerial { .. } | ControllerChoice::CarreraCuBle { .. }
+        )
+    }
+
+    /// Whether, as the main device, it needs every lane's timing inputs
+    /// wired: real hardware other than a Control Unit.
+    pub fn wires_lanes(&self) -> bool {
+        self.is_hardware() && !self.is_carrera_cu()
     }
 
     /// Whether it is real hardware, which needs every lane wired.
@@ -333,6 +389,8 @@ impl ControllerChoice {
                 | ControllerChoice::OsrpTcp { .. }
                 | ControllerChoice::OsrpBle { .. }
                 | ControllerChoice::RpiGpio
+                | ControllerChoice::CarreraCuSerial { .. }
+                | ControllerChoice::CarreraCuBle { .. }
         )
     }
 
@@ -342,10 +400,13 @@ impl ControllerChoice {
         matches!(self, ControllerChoice::Adalight { .. })
     }
 
-    /// The input numbers the controller may have; none for an LED light.
+    /// The input numbers the controller may have; none for an LED light
+    /// and a Control Unit.
     pub(super) fn inputs(&self) -> std::ops::RangeInclusive<u8> {
         match self {
-            ControllerChoice::Adalight { .. } => std::ops::RangeInclusive::new(1, 0),
+            ControllerChoice::Adalight { .. }
+            | ControllerChoice::CarreraCuSerial { .. }
+            | ControllerChoice::CarreraCuBle { .. } => std::ops::RangeInclusive::new(1, 0),
             ControllerChoice::LegacyUsbBox { .. } => 1..=LEGACY_USB_BOX_MAX_PINS,
             ControllerChoice::LegacyDue { .. } => 1..=LEGACY_DUE_MAX_INPUT,
             ControllerChoice::RpiGpio => RPI_GPIO_PINS,
@@ -353,10 +414,13 @@ impl ControllerChoice {
         }
     }
 
-    /// The output numbers the controller may have; none for an LED light.
+    /// The output numbers the controller may have; none for an LED light
+    /// and a Control Unit.
     pub(super) fn outputs(&self) -> std::ops::RangeInclusive<u8> {
         match self {
-            ControllerChoice::Adalight { .. } => std::ops::RangeInclusive::new(1, 0),
+            ControllerChoice::Adalight { .. }
+            | ControllerChoice::CarreraCuSerial { .. }
+            | ControllerChoice::CarreraCuBle { .. } => std::ops::RangeInclusive::new(1, 0),
             ControllerChoice::LegacyUsbBox { .. } => 1..=LEGACY_USB_BOX_MAX_PINS,
             ControllerChoice::LegacyDue { .. } => 1..=LEGACY_DUE_MAX_OUTPUT,
             ControllerChoice::RpiGpio => RPI_GPIO_PINS,
@@ -415,6 +479,14 @@ pub(super) enum ControllerFile {
         #[serde(default, skip_serializing_if = "is_false")]
         switch_wled: bool,
     },
+    CarreraCuSerial {
+        port: String,
+    },
+    CarreraCuBle {
+        /// Missing: the first Control Unit found.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        address: Option<String>,
+    },
 }
 
 impl ControllerFile {
@@ -464,6 +536,12 @@ impl ControllerFile {
                 port: port.clone(),
                 baud: (*baud != LED_BAUDS[0]).then_some(*baud),
                 switch_wled: *switch_wled,
+            },
+            ControllerChoice::CarreraCuSerial { port } => {
+                ControllerFile::CarreraCuSerial { port: port.clone() }
+            }
+            ControllerChoice::CarreraCuBle { address } => ControllerFile::CarreraCuBle {
+                address: address.clone(),
             },
         }
     }
@@ -520,6 +598,86 @@ mod tests {
             let kind = track(file).unwrap().main_device().connection.kind();
             assert_eq!(serde_json::to_value(kind).unwrap(), controller["kind"]);
         }
+    }
+
+    /// `track_json` on a Control Unit connected as `connection`: lanes
+    /// without pins.
+    fn control_unit_json(connection: Value) -> Value {
+        let mut value = track_json();
+        value["devices"][0]["connection"] = connection;
+        value
+    }
+
+    #[test]
+    fn a_control_unit_is_reached_on_its_cable_or_over_bluetooth() {
+        let serial = track(control_unit_json(
+            json!({"kind": "carrera_cu_serial", "port": " /dev/ttyUSB0 "}),
+        ))
+        .unwrap();
+        assert_eq!(
+            serial.main_device().connection,
+            ControllerChoice::CarreraCuSerial {
+                port: "/dev/ttyUSB0".into()
+            }
+        );
+        let ble = track(control_unit_json(json!({"kind": "carrera_cu_ble"}))).unwrap();
+        assert_eq!(
+            ble.main_device().connection,
+            ControllerChoice::CarreraCuBle { address: None }
+        );
+        let at = track(control_unit_json(
+            json!({"kind": "carrera_cu_ble", "address": "C0:FF:EE:00:00:01"}),
+        ))
+        .unwrap();
+        for profile in [serial, ble, at] {
+            let connection = &profile.main_device().connection;
+            assert!(connection.is_hardware() && connection.has_clock());
+            assert!(connection.is_carrera_cu() && !connection.wires_lanes());
+            let written = profile.to_json();
+            assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
+        }
+        for kind in ["carrera_cu_serial", "carrera_cu_ble"] {
+            let mut connection = json!({"kind": kind});
+            if kind == "carrera_cu_serial" {
+                connection["port"] = json!("COM3");
+            }
+            let profile = track(control_unit_json(connection)).unwrap();
+            let kind_written = serde_json::to_value(profile.main_device().connection.kind());
+            assert_eq!(kind_written.unwrap(), json!(kind));
+        }
+        assert!(invalid(track(control_unit_json(
+            json!({"kind": "carrera_cu_serial", "port": " "})
+        ))));
+        assert!(invalid(track(control_unit_json(
+            json!({"kind": "carrera_cu_ble", "address": "C0 FF"})
+        ))));
+    }
+
+    #[test]
+    fn a_control_unit_has_six_lanes_without_pins_and_is_the_main_device() {
+        let connection = json!({"kind": "carrera_cu_serial", "port": "COM3"});
+        let mut six = control_unit_json(connection.clone());
+        six["lanes"] = (0..6)
+            .map(|_| json!({"color": "#3b82f6", "min_lap_s": 1}))
+            .collect();
+        assert!(track(six.clone()).is_ok());
+        let mut seven = six.clone();
+        seven["lanes"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"color": "#3b82f6", "min_lap_s": 1}));
+        assert!(invalid(track(seven)));
+        // No pins on it.
+        let mut wired = six.clone();
+        wired["lanes"][0]["sensor"] = json!({"device": "main", "input": 1, "active": "low"});
+        assert!(invalid(track(wired)));
+        // Never beside another main device.
+        let mut beside = wired_track_json();
+        beside["devices"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"id": "cu", "name": "CU", "connection": connection}));
+        assert!(invalid(track(beside)));
     }
 
     #[test]

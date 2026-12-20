@@ -53,6 +53,20 @@ describe('controllerConnection', () => {
     expect(offeredKinds(false, 'rpi_gpio')).toEqual(connectionKinds);
   });
 
+  it('offers no Control Unit yet, but keeps one chosen', () => {
+    expect(connectionKinds).not.toContain('carrera_cu_serial');
+    expect(connectionKinds).not.toContain('carrera_cu_ble');
+    expect(offeredKinds(true, 'carrera_cu_ble')).toEqual([...connectionKinds, 'carrera_cu_ble']);
+    expect(controllerFile(form({ kind: 'carrera_cu_serial', port: ' COM4 ' }))).toEqual({
+      kind: 'carrera_cu_serial',
+      port: 'COM4',
+    });
+    expect(controllerFile(form({ kind: 'carrera_cu_ble' }))).toEqual({ kind: 'carrera_cu_ble' });
+    expect(hasPort('carrera_cu_serial')).toBe(true);
+    expect(connectionValid(form({ kind: 'carrera_cu_serial' }))).toBe(false);
+    expect(connectionValid(form({ kind: 'carrera_cu_ble' }))).toBe(true);
+  });
+
   it('knows which kinds are found by their port', () => {
     expect(hasPort('legacy_arduino_due')).toBe(true);
     expect(hasPort('osrp_serial')).toBe(true);

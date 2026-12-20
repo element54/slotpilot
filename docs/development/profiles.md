@@ -92,6 +92,8 @@ A device's `connection` says how the service connects to it, by its `kind`:
 | `osrp_ble` | `uid` | The device over Bluetooth LE, found among those nearby (`ControllerChoice::OsrpBle`). It is paired in the operating system beforehand. |
 | `legacy_usb_box` | `box_number` (optional) | Only several boxes need a `box_number`: without one the service takes the only box plugged in, and with several it fails with `several_boxes`. A Legacy USB-Box has no input or output above 16. |
 | `rpi_gpio` | none | The pins of the Raspberry Pi the service runs on: GPIO (BCM) 2 to 27, `RPI_GPIO_PINS`. A pin is either an input or an output, checked by the parser. |
+| `carrera_cu_serial` | `port` | A Carrera Digital 124/132 Control Unit on its serial cable. It has no pins: its lanes are its cars 1 to 6 (`CARRERA_CU_LANES`), which need no sensors (`ControllerChoice::wires_lanes` is false), and it can only be the main device. See [Carrera Digital Control Unit](controllers.md#carrera-digital-control-unit). |
+| `carrera_cu_ble` | `address` (optional) | The same over Bluetooth LE (Carrera AppConnect): at its Bluetooth `address` (on macOS the system's id), else the first one found. The UI does not offer either kind yet, but keeps one a profile has. |
 
 Every uid, also from the network, links and the connector test, goes through `normalize_uid` in core's `device_id.rs`: 2–16 hex digits in pairs, kept in upper case.
 

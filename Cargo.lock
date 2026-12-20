@@ -3576,6 +3576,7 @@ dependencies = [
  "sha2",
  "slotpilot-cc",
  "slotpilot-cc-adalight",
+ "slotpilot-cc-carrera-cu",
  "slotpilot-cc-legacy",
  "slotpilot-cc-osrp",
  "slotpilot-cc-rpigpio",

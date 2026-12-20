@@ -15,9 +15,11 @@ import {
 /** The kinds of controller a connection can be entered for. */
 export type ConnectionKind = ControllerKind;
 
-/** Every kind, in the order they are offered (a kind the API adds and this
- * misses fails the type check). */
-export const connectionKinds = Object.keys({
+/** Every kind, in the order they are offered, and whether it is offered
+ * (a kind the API adds and this misses fails the type check). The Control
+ * Unit's are not offered yet: the service opens them, but the editor and
+ * the race do not take them in full. */
+const KINDS = {
   simulator: true,
   legacy_arduino_due: true,
   legacy_usb_box: true,
@@ -26,13 +28,26 @@ export const connectionKinds = Object.keys({
   osrp_ble: true,
   rpi_gpio: true,
   adalight: true,
-} satisfies Record<ConnectionKind, true>) as readonly ConnectionKind[];
+  carrera_cu_serial: false,
+  carrera_cu_ble: false,
+} satisfies Record<ConnectionKind, boolean>;
+
+/** The kinds offered, in their order. */
+export const connectionKinds: readonly ConnectionKind[] = (
+  Object.keys(KINDS) as ConnectionKind[]
+).filter((kind) => KINDS[kind]);
 
 /** The kinds offered where a device is chosen, in their order: the
  * Raspberry Pi's own pins only if the service runs on one (`onPi`), or if
- * they are `chosen` already, e.g. in a track profile made elsewhere. */
+ * they are `chosen` already, e.g. in a track profile made elsewhere; a kind
+ * not offered yet only if it is `chosen`. */
 export function offeredKinds(onPi: boolean, chosen: ConnectionKind | null): ConnectionKind[] {
-  return connectionKinds.filter((kind) => kind !== 'rpi_gpio' || onPi || chosen === 'rpi_gpio');
+  const offered = connectionKinds.filter(
+    (kind) => kind !== 'rpi_gpio' || onPi || chosen === 'rpi_gpio',
+  );
+  return chosen !== null && !offered.includes(chosen) && !KINDS[chosen]
+    ? [...offered, chosen]
+    : offered;
 }
 
 /** The kinds the connector test can test: all but the LED light, whose
@@ -55,7 +70,12 @@ export interface ConnectionForm extends TcpTargetForm {
 
 /** Whether the controller is found by its serial port. */
 export function hasPort(kind: ConnectionKind): boolean {
-  return kind === 'legacy_arduino_due' || kind === 'osrp_serial' || kind === 'adalight';
+  return (
+    kind === 'legacy_arduino_due' ||
+    kind === 'osrp_serial' ||
+    kind === 'adalight' ||
+    kind === 'carrera_cu_serial'
+  );
 }
 
 /** Whether a box number is one a USB box can have (`null`: any box). */
@@ -68,6 +88,7 @@ export function connectionValid(form: ConnectionForm): boolean {
   switch (form.kind) {
     case 'simulator':
     case 'rpi_gpio':
+    case 'carrera_cu_ble':
       return true;
     case 'legacy_usb_box':
       return validBoxNumber(form.boxNumber);
@@ -99,6 +120,10 @@ export function controllerFile(form: ConnectionForm): TrackController {
       return { kind: 'osrp_ble', uid: form.uid.trim().toUpperCase() };
     case 'adalight':
       return { kind: 'adalight', port: form.port.trim() };
+    case 'carrera_cu_serial':
+      return { kind: 'carrera_cu_serial', port: form.port.trim() };
+    case 'carrera_cu_ble':
+      return { kind: 'carrera_cu_ble' };
     case 'legacy_usb_box':
       return {
         kind: 'legacy_usb_box',

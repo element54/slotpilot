@@ -4783,7 +4783,9 @@
           "osrp_tcp",
           "osrp_ble",
           "rpi_gpio",
-          "adalight"
+          "adalight",
+          "carrera_cu_serial",
+          "carrera_cu_ble"
         ],
         "type": "string"
       },
@@ -19016,7 +19018,7 @@
         "additionalProperties": false,
         "allOf": [
           {
-            "description": "A main device other than the simulator needs a sensor on every lane, and the inputs of every refuel sensor and zone, timing point and speed trap.",
+            "description": "A main device other than the simulator and a Control Unit needs a sensor on every lane, and the inputs of every refuel sensor and zone, timing point and speed trap.",
             "if": {
               "properties": {
                 "devices": {
@@ -19173,6 +19175,46 @@
                 "start_buttons": false
               }
             }
+          },
+          {
+            "description": "A Control Unit as the main device has at most six lanes, its cars 1 to 6.",
+            "if": {
+              "properties": {
+                "devices": {
+                  "contains": {
+                    "properties": {
+                      "connection": {
+                        "properties": {
+                          "kind": {
+                            "enum": [
+                              "carrera_cu_serial",
+                              "carrera_cu_ble"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "kind"
+                        ]
+                      },
+                      "main": {
+                        "const": true
+                      }
+                    },
+                    "required": [
+                      "main",
+                      "connection"
+                    ]
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "lanes": {
+                  "maxItems": 6
+                }
+              }
+            }
           }
         ],
         "description": "Everything about the track: lanes, minimum lap time per lane, grid position, the devices the track is wired to and how. One profile per file in <data dir>/tracks/; the file name without .json is the profile's id. Times are in seconds, rounded to milliseconds. Every input and output names the device it is on. The service also checks what this schema cannot: device ids and names are unique; every pin names a device of the list and lies within that device's range (a Legacy USB-Box has no input or output above 16, a Legacy Arduino Due no output above 16, an LED light none at all); a matrix of LEDs has at most 1024, and a lamp names only LEDs that are there; no input or output of a device is used twice, except that lanes may share a power relay (switched on at the same level by all of them); and all devices together have at most 16 start lights.",
@@ -19246,6 +19288,41 @@
                 "description": "At most one device on the Raspberry Pi's own pins.",
                 "maxContains": 1,
                 "minContains": 0
+              },
+              {
+                "description": "A Control Unit is only ever the main device.",
+                "items": {
+                  "if": {
+                    "properties": {
+                      "connection": {
+                        "properties": {
+                          "kind": {
+                            "enum": [
+                              "carrera_cu_serial",
+                              "carrera_cu_ble"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "kind"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "connection"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "main": {
+                        "const": true
+                      }
+                    },
+                    "required": [
+                      "main"
+                    ]
+                  }
+                }
               }
             ],
             "description": "The devices the track is wired to, e.g. a controller with the lane sensors and a relay board for the track power. Exactly one is the main device, whose clock times the race; at most one is the simulator. Ids and names must be unique and no two devices may have the same connection: the same serial port, USB box number (or two USB boxes without one), OSRP uid, or TCP host and port (checked by the service).",
@@ -19672,6 +19749,46 @@
                 }
               }
             },
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "A Carrera Digital 124/132 Control Unit on its serial cable (a USB to TTL adapter at its PC unit socket). Its lanes are its cars 1 to 6, at most six, without pins: it has no inputs and no outputs. It can only be the main device.",
+            "properties": {
+              "kind": {
+                "const": "carrera_cu_serial"
+              },
+              "port": {
+                "description": "The serial port, e.g. /dev/ttyUSB0 or COM3. Must not be blank.",
+                "pattern": "\\S",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "port"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "A Carrera Digital 124/132 Control Unit over Bluetooth LE, through Carrera AppConnect. Its lanes are its cars 1 to 6, at most six, without pins: it has no inputs and no outputs. It can only be the main device.",
+            "properties": {
+              "address": {
+                "description": "Its Bluetooth address (or, on macOS, the system's id of it), without spaces. Missing, null or blank: the first Control Unit found.",
+                "pattern": "^\\s*\\S*\\s*$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "kind": {
+                "const": "carrera_cu_ble"
+              }
+            },
+            "required": [
+              "kind"
+            ],
             "type": "object"
           }
         ]

@@ -58,6 +58,26 @@
           },
           "minContains": 0,
           "maxContains": 1
+        },
+        {
+          "description": "A Control Unit is only ever the main device.",
+          "items": {
+            "if": {
+              "required": ["connection"],
+              "properties": {
+                "connection": {
+                  "required": ["kind"],
+                  "properties": {
+                    "kind": { "enum": ["carrera_cu_serial", "carrera_cu_ble"] }
+                  }
+                }
+              }
+            },
+            "then": {
+              "required": ["main"],
+              "properties": { "main": { "const": true } }
+            }
+          }
         }
       ]
     },
@@ -522,6 +542,34 @@
               }
             }
           }
+        },
+        {
+          "description": "A Carrera Digital 124/132 Control Unit on its serial cable (a USB to TTL adapter at its PC unit socket). Its lanes are its cars 1 to 6, at most six, without pins: it has no inputs and no outputs. It can only be the main device.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "port"],
+          "properties": {
+            "kind": { "const": "carrera_cu_serial" },
+            "port": {
+              "description": "The serial port, e.g. /dev/ttyUSB0 or COM3. Must not be blank.",
+              "type": "string",
+              "pattern": "\\S"
+            }
+          }
+        },
+        {
+          "description": "A Carrera Digital 124/132 Control Unit over Bluetooth LE, through Carrera AppConnect. Its lanes are its cars 1 to 6, at most six, without pins: it has no inputs and no outputs. It can only be the main device.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": { "const": "carrera_cu_ble" },
+            "address": {
+              "description": "Its Bluetooth address (or, on macOS, the system's id of it), without spaces. Missing, null or blank: the first Control Unit found.",
+              "type": ["string", "null"],
+              "pattern": "^\\s*\\S*\\s*$"
+            }
+          }
         }
       ]
     },
@@ -786,7 +834,7 @@
   },
   "allOf": [
     {
-      "description": "A main device other than the simulator needs a sensor on every lane, and the inputs of every refuel sensor and zone, timing point and speed trap.",
+      "description": "A main device other than the simulator and a Control Unit needs a sensor on every lane, and the inputs of every refuel sensor and zone, timing point and speed trap.",
       "if": {
         "properties": {
           "devices": {
@@ -878,6 +926,30 @@
           "start_buttons": false,
           "lanes": { "items": { "properties": { "chaos_button": false } } }
         }
+      }
+    },
+    {
+      "description": "A Control Unit as the main device has at most six lanes, its cars 1 to 6.",
+      "if": {
+        "properties": {
+          "devices": {
+            "contains": {
+              "required": ["main", "connection"],
+              "properties": {
+                "main": { "const": true },
+                "connection": {
+                  "required": ["kind"],
+                  "properties": {
+                    "kind": { "enum": ["carrera_cu_serial", "carrera_cu_ble"] }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": { "lanes": { "maxItems": 6 } }
       }
     }
   ]

@@ -2,7 +2,7 @@
 //! track power of relays several lanes share, and the check of a track's
 //! wiring.
 
-use super::controller::{ControllerChoice, SIMULATOR_LANES};
+use super::controller::{CARRERA_CU_LANES, ControllerChoice, SIMULATOR_LANES};
 use super::devices::{DeviceId, DeviceProfile, OnFailure};
 use super::lanes::{LaneProfile, LaneRefuel, SpeedTrap};
 use super::{ProfileError, invalid, present};
@@ -255,7 +255,7 @@ pub struct OutputPin {
 /// Checks that every input and output is on a device of the track, in that
 /// device's range and used once (only lanes may share a power relay, one
 /// switched on at the same level for all of them), and that a main device other than the
-/// simulator has a sensor on every lane and the inputs of every refuel
+/// simulator and a Control Unit (whose lanes are its cars, at most six) has a sensor on every lane and the inputs of every refuel
 /// point, timing point and speed trap, and that only devices that pause
 /// the race when they fail switch lane power.
 pub(super) fn check_wiring(
@@ -267,8 +267,15 @@ pub(super) fn check_wiring(
         .iter()
         .find(|device| device.main)
         .expect("checked before");
-    let real = main.connection.is_hardware();
-    if !real && lanes.len() > SIMULATOR_LANES {
+    let real = main.connection.wires_lanes();
+    if main.connection.is_carrera_cu() && lanes.len() > CARRERA_CU_LANES {
+        return Err(invalid(format!(
+            "a Control Unit has at most {CARRERA_CU_LANES} lanes, its cars 1 to \
+             {CARRERA_CU_LANES}, not {}",
+            lanes.len()
+        )));
+    }
+    if !main.connection.is_hardware() && lanes.len() > SIMULATOR_LANES {
         return Err(invalid(format!(
             "the simulator has at most {SIMULATOR_LANES} lanes, not {}",
             lanes.len()

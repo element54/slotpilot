@@ -403,6 +403,8 @@ const CLOCKS = {
   osrp_ble: true,
   rpi_gpio: true,
   adalight: false,
+  carrera_cu_serial: true,
+  carrera_cu_ble: true,
 } satisfies Record<ConnectionKind, boolean>;
 
 /** What a device id must look like, as the track schema states. */

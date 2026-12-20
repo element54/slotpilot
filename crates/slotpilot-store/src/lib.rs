@@ -154,8 +154,8 @@ pub use photos::{
 };
 pub use presets::{MAX_PRESET_NAME_CHARS, MAX_PRESET_SETTINGS_BYTES, Preset, PresetInput};
 pub use profile::{
-    ButtonAction, ButtonKind, ChangePlan, ChangeProcedure, ChangeRule, ControllerChoice,
-    ControllerKind, Corner, DEFAULT_START_BUTTON_HOLD, DeviceId, DeviceProfile,
+    ButtonAction, ButtonKind, CARRERA_CU_LANES, ChangePlan, ChangeProcedure, ChangeRule,
+    ControllerChoice, ControllerKind, Corner, DEFAULT_START_BUTTON_HOLD, DeviceId, DeviceProfile,
     DriverChangeSettings, FalseStart, Grid, GroupSeedingFile, InputPin, LED_BAUDS, LED_BRIGHTNESS,
     LampOutput, LaneProfile, LaneRefuel, LaneRotationFile, LedLight, LedShape, Level, LightType,
     MAX_AMBERS, MAX_DEVICES, MAX_INPUT, MAX_LANES, MAX_LEDS, MAX_OUTPUT, MAX_RED_LIGHTS,

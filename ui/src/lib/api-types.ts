@@ -6603,7 +6603,9 @@ export interface components {
       | 'osrp_tcp'
       | 'osrp_ble'
       | 'rpi_gpio'
-      | 'adalight';
+      | 'adalight'
+      | 'carrera_cu_serial'
+      | 'carrera_cu_ble';
     /** @description The name to give the OSRP device. */
     ControllerName: {
       /**
@@ -12733,7 +12735,8 @@ export interface components {
        */
       chaos_buttons?: components['schemas']['TrackProfileChaosInput'][];
       /** @description The devices the track is wired to, e.g. a controller with the lane sensors and a relay board for the track power. Exactly one is the main device, whose clock times the race; at most one is the simulator. Ids and names must be unique and no two devices may have the same connection: the same serial port, USB box number (or two USB boxes without one), OSRP uid, or TCP host and port (checked by the service). */
-      devices: components['schemas']['TrackProfileDevice'][] & (unknown & unknown & unknown);
+      devices: components['schemas']['TrackProfileDevice'][] &
+        (unknown & unknown & unknown & unknown);
       /** @constant */
       format: 'slotpilot.track';
       /**
@@ -12763,7 +12766,7 @@ export interface components {
       start_buttons?: components['schemas']['TrackProfileInput'][];
       /** @constant */
       version: 2;
-    } & (unknown & unknown & unknown);
+    } & (unknown & unknown & unknown & unknown);
     /** @description A button or switch at the track: its input, kind and what it does. */
     TrackProfileButton: {
       /**
@@ -12883,6 +12886,18 @@ export interface components {
            * @default false
            */
           switch_wled?: boolean;
+        }
+      | {
+          /** @constant */
+          kind: 'carrera_cu_serial';
+          /** @description The serial port, e.g. /dev/ttyUSB0 or COM3. Must not be blank. */
+          port: string;
+        }
+      | {
+          /** @description Its Bluetooth address (or, on macOS, the system's id of it), without spaces. Missing, null or blank: the first Control Unit found. */
+          address?: string | null;
+          /** @constant */
+          kind: 'carrera_cu_ble';
         };
     /** @description A device the track is wired to: how the service connects to it, and the start lights on its outputs. */
     TrackProfileDevice: {

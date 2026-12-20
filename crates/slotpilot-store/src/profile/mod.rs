@@ -34,8 +34,8 @@ mod track;
 mod wiring;
 
 pub use controller::{
-    ControllerChoice, ControllerKind, LED_BAUDS, MAX_INPUT, MAX_OUTPUT, OSRP_TCP_PORT, OsrpTarget,
-    RPI_GPIO_PINS, SIMULATOR_LANES, SimulatorOptions, WLED_BAUDS,
+    CARRERA_CU_LANES, ControllerChoice, ControllerKind, LED_BAUDS, MAX_INPUT, MAX_OUTPUT,
+    OSRP_TCP_PORT, OsrpTarget, RPI_GPIO_PINS, SIMULATOR_LANES, SimulatorOptions, WLED_BAUDS,
 };
 pub use devices::{DeviceId, DeviceProfile, MAX_DEVICES, OnFailure};
 pub use driver_changes::{

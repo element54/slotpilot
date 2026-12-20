@@ -62,10 +62,11 @@ use slotpilot_store::plugin_file::{
     self, FEATURES, MAX_FEATURE_CHARS, MAX_NOTE_CHARS, MAX_TITLE_CHARS, PluginFile, Role,
 };
 use slotpilot_store::{
-    EXTENSION_API, ExtensionKind, ExtensionManifest, ExtensionReason, LED_BAUDS, LED_BRIGHTNESS,
-    MAX_AMBERS, MAX_DEVICES, MAX_INPUT, MAX_LANES, MAX_LEDS, MAX_OUTPUT, MAX_RED_LIGHTS,
-    MAX_START_BUTTON_HOLD, MAX_START_LIGHTS, MAX_TIMING_POINTS, MIN_START_BUTTON_HOLD,
-    OSRP_TCP_PORT, ProfileDir, RaceProfile, SIMULATOR_LANES, TrackProfile, WLED_BAUDS, theme,
+    CARRERA_CU_LANES, EXTENSION_API, ExtensionKind, ExtensionManifest, ExtensionReason, LED_BAUDS,
+    LED_BRIGHTNESS, MAX_AMBERS, MAX_DEVICES, MAX_INPUT, MAX_LANES, MAX_LEDS, MAX_OUTPUT,
+    MAX_RED_LIGHTS, MAX_START_BUTTON_HOLD, MAX_START_LIGHTS, MAX_TIMING_POINTS,
+    MIN_START_BUTTON_HOLD, OSRP_TCP_PORT, ProfileDir, RaceProfile, SIMULATOR_LANES, TrackProfile,
+    WLED_BAUDS, theme,
 };
 
 const TRACK_SCHEMA: &str = include_str!("../../../schemas/slotpilot.track.v2.schema.json");
@@ -2767,6 +2768,44 @@ fn schema_and_parser_agree_on_devices() {
 }
 
 #[test]
+fn schema_and_parser_agree_on_control_units() {
+    let kind = track();
+    let base = set(
+        &track_sample(),
+        "devices/0/connection",
+        json!({"kind": "carrera_cu_serial", "port": "/dev/ttyUSB0"}),
+    );
+    let lanes = |count: usize| json!(vec![json!({"color": "#000000", "min_lap_s": 1}); count]);
+    let ble = |connection: Value| set(&base, "devices/0/connection", connection);
+    for valid in [
+        base.clone(),
+        set(&base, "lanes", lanes(6)),
+        ble(json!({"kind": "carrera_cu_ble"})),
+        ble(json!({"kind": "carrera_cu_ble", "address": "C0:FF:EE:00:00:01"})),
+        ble(json!({"kind": "carrera_cu_ble", "address": null})),
+        ble(json!({"kind": "carrera_cu_ble", "address": " "})),
+    ] {
+        kind.agree(&valid, true);
+    }
+    let mut beside = wired_sample();
+    beside["devices"].as_array_mut().unwrap().push(json!({
+        "id": "cu", "name": "CU",
+        "connection": {"kind": "carrera_cu_ble"},
+    }));
+    for invalid in [
+        set(&base, "lanes", lanes(7)),
+        ble(json!({"kind": "carrera_cu_serial"})),
+        ble(json!({"kind": "carrera_cu_serial", "port": " "})),
+        ble(json!({"kind": "carrera_cu_serial", "port": "COM3", "baud": 19200})),
+        ble(json!({"kind": "carrera_cu_ble", "address": "C0 FF"})),
+        ble(json!({"kind": "carrera_cu_ble", "uid": "AB"})),
+        beside,
+    ] {
+        kind.agree(&invalid, false);
+    }
+}
+
+#[test]
 fn schema_and_parser_agree_on_led_lights() {
     let kind = track();
     let mut base = wired_sample();
@@ -3028,6 +3067,21 @@ fn the_schemas_state_the_parsers_most_lanes() {
     );
     let simulator = &track["allOf"][1]["then"]["properties"]["lanes"]["maxItems"];
     assert_eq!(simulator.as_u64(), Some(SIMULATOR_LANES as u64));
+    let control_unit = track["allOf"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|rule| {
+            rule["description"]
+                .as_str()
+                .unwrap()
+                .starts_with("A Control Unit")
+        })
+        .unwrap();
+    assert_eq!(
+        control_unit["then"]["properties"]["lanes"]["maxItems"].as_u64(),
+        Some(CARRERA_CU_LANES as u64)
+    );
     let race: Value = serde_json::from_str(RACE_SCHEMA).unwrap();
     for pointer in [
         "/properties/qualifying/then/properties/lane/maximum",

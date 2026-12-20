@@ -718,7 +718,9 @@ export type ControllerKind =
   | 'osrp_tcp'
   | 'osrp_ble'
   | 'rpi_gpio'
-  | 'adalight';
+  | 'adalight'
+  | 'carrera_cu_serial'
+  | 'carrera_cu_ble';
 
 /**
  * @description A correction of a lane's laps; laps count from 1 as the corrected laps
