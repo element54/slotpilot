@@ -6557,6 +6557,46 @@ export interface components {
       /** @description The last lap against the normal amount. */
       thirst: components['schemas']['Thirst'];
     };
+    /** @description What a connected Carrera Control Unit reports of itself. */
+    ControlUnit: {
+      /** @description Its firmware version as it gives it, e.g. `5337` (3.37). */
+      firmware: string;
+      /** @description Where its fuel mode switch stands. */
+      fuel_mode: components['schemas']['FuelMode'];
+      /**
+       * Format: int32
+       * @description Its start lights, 0 to 9: 0 the cars drive, 1 every car stopped
+       *     with all reds on (also a pause), 2 to 6 the countdown with 1 to 5
+       *     reds, 7 lights out, 8 and 9 a false start.
+       */
+      lights: number;
+      /**
+       * @description Whether a pit lane adapter is connected, which reports the cars'
+       *     fuel and their stops in the pit lane.
+       */
+      pit_lane: boolean;
+    };
+    /**
+     * @description How a run on a Carrera Control Unit keeps its fuel: taken from the
+     *     Control Unit's fuel mode switch and pit lane adapter when it begins.
+     */
+    ControlUnitRun: {
+      /**
+       * @description The switch or the adapter changed during the run under way, which
+       *     keeps how it began until it ends.
+       */
+      changed: boolean;
+      /**
+       * @description Where the fuel comes from: `control_unit` (its switch on ON or
+       *     REAL; the race profile's fuel is off) or `race_profile` (on OFF).
+       */
+      fuel: components['schemas']['FuelSource'];
+      /**
+       * @description Whether the cars stop in the Control Unit's pit lane (its adapter
+       *     connected), which counts their pit stops and is where they refuel.
+       */
+      pit_lane: boolean;
+    };
     /** @description A capability of the device. */
     ControllerCapability: {
       /** @description Its `key=value` fields, e.g. `max=1048576`. */
@@ -6854,6 +6894,7 @@ export interface components {
       box_number: number | null;
       /** @description How its clock is matched to the main device's. */
       clock: components['schemas']['DeviceClock'];
+      control_unit: components['schemas']['ControlUnit'] | null;
       /** @description The system's own words about the failure, for finding the cause. */
       detail: string | null;
       error: components['schemas']['ControllerError'] | null;
@@ -8042,6 +8083,16 @@ export interface components {
       /** @description Fuel is flowing in right now. */
       refuelling: boolean;
     };
+    /**
+     * @description Where a Carrera Control Unit's fuel mode switch stands.
+     * @enum {string}
+     */
+    FuelMode: 'off' | 'on' | 'real';
+    /**
+     * @description Where the fuel of a run comes from.
+     * @enum {string}
+     */
+    FuelSource: 'control_unit' | 'race_profile';
     Gap:
       | {
           /** @enum {string} */
@@ -12322,6 +12373,7 @@ export interface components {
        */
       appearance: components['schemas']['AppearanceNotice'];
       backup: components['schemas']['BackupNotice'] | null;
+      control_unit: components['schemas']['ControlUnitRun'] | null;
       /**
        * @description The devices of the chosen track profile, in its order, and how the
        *     connection to each stands.

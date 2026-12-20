@@ -16,6 +16,10 @@ use slotpilot_core::LockExt;
 use crate::connector::{Failure, Opened, port_failure};
 use crate::protocol::ControllerError;
 
+/// How a Control Unit over Bluetooth LE is told apart, before its address
+/// (`slotpilot_cc_carrera_cu::ble::device_id`).
+const BLE_ID: &str = "carrera-cu-ble:";
+
 /// How long a scan for Control Units listens.
 const SCAN: Duration = Duration::from_secs(5);
 
@@ -186,13 +190,21 @@ impl From<OpenError> for Failure {
 }
 
 impl From<Cu> for Opened {
+    /// Over Bluetooth LE with the address it was reached at.
     fn from(cu: Cu) -> Opened {
         let controller = cu.controller;
         let closed = controller.clone();
+        let address = cu
+            .connection
+            .controller
+            .info()
+            .device_id
+            .and_then(|id| id.strip_prefix(BLE_ID).map(str::to_owned));
         Opened {
             connection: cu.connection,
             box_number: None,
-            address: None,
+            address,
+            cu: Some(controller.clone()),
             ended: Box::new(move || controller.ended().map(|ended| ended.to_string())),
             close: Box::new(move || closed.close()),
             osrp: None,

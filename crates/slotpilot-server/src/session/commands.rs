@@ -340,6 +340,7 @@ impl Session {
         if self.in_setup() {
             // Worked out once, then journaled: a replay takes them from there.
             self.start_gaps = self.pursuit_gaps();
+            self.control_unit_run = self.control_unit_next();
         }
         let begin = self.in_setup().then(|| self.begin_entry());
         if begin.is_some() {

@@ -39,6 +39,19 @@ use crate::session::Command;
 ///   finishes the others; before, it was placed by its laps.
 pub const RULES_VERSION: u32 = 6;
 
+/// How a run on a Carrera Control Unit keeps its fuel, fixed when it
+/// begins, so that a switch changed during the run changes nothing of it
+/// and a replay of its journal does the same.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ControlUnitRun {
+    /// The fuel comes from the Control Unit (its switch on ON or REAL), and
+    /// the race profile's fuel is off for the run; else the race profile's.
+    pub fuel: bool,
+    /// The Control Unit's pit lane adapter is connected: the cars stop and
+    /// refuel in its pit lane, which counts their pit stops.
+    pub pit_lane: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum JournalEntry {
@@ -77,6 +90,12 @@ pub enum JournalEntry {
         /// journals written before pursuit races.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         start_gaps_ms: Vec<u64>,
+        /// On a Carrera Control Unit, where the run's fuel comes from and
+        /// where its cars stop, as the Control Unit's switch and pit lane
+        /// adapter stood when the run began; `None` on any other track and
+        /// in journals written before.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        control_unit: Option<ControlUnitRun>,
     },
     /// A run got this id, for its results, at `utc`; a restart begins a
     /// new run.

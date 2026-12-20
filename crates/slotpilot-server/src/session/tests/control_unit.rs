@@ -129,3 +129,70 @@ fn a_pursuit_race_starts_everyone_together_on_a_control_unit() {
     assert!(setup.session.pursuit_gaps().is_empty());
     assert!(!setup.session.pursuit_without_qualifying());
 }
+
+#[test]
+fn a_run_keeps_the_control_units_fuel_as_it_began_also_when_recovered() {
+    let mut before = on_control_unit(race_profile("r", RaceMode::Laps(10)));
+    report(&mut before, 0, |at| TrackEvent::FuelMode {
+        mode: slotpilot_cc::FuelMode::On,
+        pit_lane: true,
+        at,
+    });
+    report(&mut before, 0, |at| TrackEvent::Fuel {
+        lane: 0,
+        level: 15,
+        at,
+    });
+    let run = before.session.status_now().control_unit.unwrap();
+    assert_eq!(run.fuel, FuelSourceDto::ControlUnit);
+    before.command_at(0, Command::Start).unwrap();
+    count_down(&mut before, 0);
+    report(&mut before, 7_000, |at| TrackEvent::Fuel {
+        lane: 0,
+        level: 9,
+        at,
+    });
+    // A stop in the pit lane counts; the race profile's fuel is off.
+    report(&mut before, 8_000, |at| TrackEvent::PitLane {
+        lane: 0,
+        in_pit: true,
+        at,
+    });
+    report(&mut before, 10_000, |at| TrackEvent::PitLane {
+        lane: 0,
+        in_pit: false,
+        at,
+    });
+    let snapshot = before.session.snapshot();
+    assert_eq!(snapshot.standings[0].pit_stops, 1);
+    assert_eq!(snapshot.standings[0].fuel.as_ref().unwrap().percent, 60);
+    assert_eq!(
+        snapshot.track.lanes[0].refuel,
+        crate::protocol::RefuelDto::Sensor
+    );
+    // The switch turned off during the run changes nothing of it.
+    report(&mut before, 11_000, |at| TrackEvent::FuelMode {
+        mode: slotpilot_cc::FuelMode::Off,
+        pit_lane: true,
+        at,
+    });
+    let run = before.session.status_now().control_unit.unwrap();
+    assert_eq!((run.fuel, run.changed), (FuelSourceDto::ControlUnit, true));
+    let mut journal = Vec::new();
+    journal_of(&mut before, &mut journal);
+
+    // After a crash the Control Unit's switch stands at OFF: the run
+    // recovered keeps the fuel it began with, and its stops.
+    let mut after = on_control_unit(race_profile("r", RaceMode::Laps(10)));
+    report(&mut after, 0, |at| TrackEvent::FuelMode {
+        mode: slotpilot_cc::FuelMode::Off,
+        pit_lane: false,
+        at,
+    });
+    after.session.offer_recovery(journal, Some(11_000));
+    after.session.recover().unwrap();
+    let run = after.session.status_now().control_unit.unwrap();
+    assert_eq!(run.fuel, FuelSourceDto::ControlUnit);
+    assert!(run.pit_lane && run.changed);
+    assert_eq!(after.session.snapshot().standings[0].pit_stops, 1);
+}

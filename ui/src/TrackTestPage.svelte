@@ -8,6 +8,8 @@
   // share switches all of them, and says so), and the lamps of
   // LED start lights, lit one at a time. The levels of
   // every connected device show. Administrators only.
+  import { controlUnitText } from './lib/controlUnit';
+  import { isCarreraCu } from './lib/controllerConnection';
   import {
     type Api,
     type DeviceDiagnostics,
@@ -338,6 +340,10 @@
           <dt>{t('wiring.firmware')}</dt>
           <dd>{entry.info.firmware}</dd>
         {/if}
+        {#if device.control_unit}
+          <dt>{t('control_unit.state')}</dt>
+          <dd>{controlUnitText(device.control_unit, t)}</dd>
+        {/if}
         <dt>{t('wiring.features')}</dt>
         <dd>
           {featureList(entry.info.features)
@@ -352,7 +358,7 @@
         </dd>
       {/if}
     </dl>
-    {#if !entry.io && device.kind !== 'adalight'}
+    {#if !entry.io && device.kind !== 'adalight' && !isCarreraCu(device.kind)}
       <p class="muted">
         {t(device.kind === 'simulator' ? 'wiring.no_io_simulator' : 'wiring.no_io')}
       </p>

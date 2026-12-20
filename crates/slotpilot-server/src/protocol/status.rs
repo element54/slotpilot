@@ -48,6 +48,38 @@ pub struct Status {
     /// start of the service, so compare it for being different, not
     /// larger.
     pub presets_revision: u64,
+    /// On a track whose main device is a Carrera Control Unit, how the run
+    /// under way keeps its fuel (else how the next would); `null` on any
+    /// other track.
+    #[schema(required = true)]
+    pub control_unit: Option<ControlUnitRunDto>,
+}
+
+/// How a run on a Carrera Control Unit keeps its fuel: taken from the
+/// Control Unit's fuel mode switch and pit lane adapter when it begins.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = ControlUnitRun)]
+pub struct ControlUnitRunDto {
+    /// Where the fuel comes from: `control_unit` (its switch on ON or
+    /// REAL; the race profile's fuel is off) or `race_profile` (on OFF).
+    pub fuel: FuelSourceDto,
+    /// Whether the cars stop in the Control Unit's pit lane (its adapter
+    /// connected), which counts their pit stops and is where they refuel.
+    pub pit_lane: bool,
+    /// The switch or the adapter changed during the run under way, which
+    /// keeps how it began until it ends.
+    pub changed: bool,
+}
+
+/// Where the fuel of a run comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = FuelSource)]
+pub enum FuelSourceDto {
+    /// The Control Unit keeps the cars' fuel.
+    ControlUnit,
+    /// The race profile's fuel, simulated by the service.
+    RaceProfile,
 }
 
 /// The theme chosen per area, as the status tells every page.

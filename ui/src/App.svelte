@@ -55,6 +55,7 @@
   import Trash from '@lucide/svelte/icons/trash';
   import { isCountingDown } from './lib/startLights';
   import { darkLightsNotice, nextStartMode, nextStartOccasion } from './lib/startModes';
+  import { controlUnitNotices, controlUnitText } from './lib/controlUnit';
   import type { RaceFile } from './lib/profiles';
   import { Connection, serviceUrl } from './lib/connection.svelte';
   import { appearance } from './lib/appearance/state.svelte';
@@ -687,6 +688,9 @@
       {#if darkNotice}
         <p class="notice" role="status">{darkNotice}</p>
       {/if}
+      {#each controlUnitNotices(status?.control_unit, t) as fuelNotice (fuelNotice.text)}
+        <p class="notice" class:failed={fuelNotice.warning} role="status">{fuelNotice.text}</p>
+      {/each}
       {#if snapshot.pursuit_without_qualifying}
         <p class="notice" role="status">{t('race.pursuit_without_qualifying')}</p>
       {/if}
@@ -708,7 +712,10 @@
             {#if notice.detail}<small class="detail">{notice.detail}</small>{/if}
           </p>
         {:else if openedDevice === device.id}
-          <p class="notice device-details" role="status">{deviceLabel(device, t)}</p>
+          <p class="notice device-details" role="status">
+            {deviceLabel(device, t)}{#if device.control_unit}
+              · {controlUnitText(device.control_unit, t)}{/if}
+          </p>
         {/if}
       {/each}
       {#if status?.signups.pending && can(role, 'manage_signups') && page !== 'signups'}

@@ -619,6 +619,9 @@ struct Inner {
     /// The LED start light connected now, to test its lamps; held and
     /// cleared like `osrp`.
     leds: Option<Weak<adalight::AdalightController>>,
+    /// The Control Unit connected now, for its state; held and cleared
+    /// like `osrp`.
+    cu: Option<Weak<carrera_cu::CuController>>,
 }
 
 /// How the connection to the wanted device stands, with where it is: as
@@ -637,6 +640,8 @@ pub struct LinkStatus {
     pub detail: Option<String>,
     /// What an OSRP device held when connected, if not its configuration.
     pub found_config: Option<crate::protocol::FoundConfig>,
+    /// A Carrera Control Unit's state, while connected.
+    pub control_unit: Option<crate::protocol::ControlUnitDto>,
 }
 
 /// What controller is wanted and how the connection to it stands; shared
@@ -662,6 +667,7 @@ impl Default for Link {
                     found: Found::default(),
                     osrp: None,
                     leds: None,
+                    cu: None,
                     generation: 0,
                     state: State::Connected,
                     stopped: false,
@@ -687,6 +693,7 @@ impl Link {
                     found: Found::default(),
                     osrp: None,
                     leds: None,
+                    cu: None,
                     generation: 0,
                     state: State::Connecting,
                     stopped: false,
@@ -740,6 +747,7 @@ impl Link {
         inner.generation += 1;
         inner.osrp = None;
         inner.leds = None;
+        inner.cu = None;
         if !inner.suspended {
             inner.state = State::Connecting;
         }
@@ -757,6 +765,7 @@ impl Link {
         inner.generation += 1;
         inner.osrp = None;
         inner.leds = None;
+        inner.cu = None;
         inner.state = if suspended {
             State::Suspended
         } else {
@@ -874,6 +883,12 @@ impl Link {
             error: failure.as_ref().map(|failure| failure.error),
             detail: failure.and_then(|failure| failure.detail),
             found_config: found.found_config,
+            control_unit: inner
+                .cu
+                .as_ref()
+                .and_then(Weak::upgrade)
+                .filter(|_| inner.state == State::Connected && !inner.suspended)
+                .and_then(|cu| control_unit_dto(&cu.state())),
         }
     }
 
@@ -901,9 +916,18 @@ impl Link {
             if state != State::Connected {
                 inner.osrp = None;
                 inner.leds = None;
+                inner.cu = None;
             }
             inner.state = state;
             inner.found = found;
+        }
+    }
+
+    /// Keeps the Control Unit connected for `generation`.
+    fn set_cu(&self, generation: u64, cu: Option<Arc<carrera_cu::CuController>>) {
+        let mut inner = self.lock();
+        if inner.generation == generation {
+            inner.cu = cu.as_ref().map(Arc::downgrade);
         }
     }
 
@@ -1202,6 +1226,27 @@ pub struct Opened {
     pub osrp: Option<Arc<osrp::OsrpController>>,
     /// An LED start light, to test its lamps.
     pub leds: Option<Arc<adalight::AdalightController>>,
+    /// A Carrera Control Unit, for its state and what only it can do.
+    pub cu: Option<Arc<carrera_cu::CuController>>,
+}
+
+/// What a Control Unit's latest status says, for race control; `None`
+/// before its first.
+fn control_unit_dto(state: &carrera_cu::CuState) -> Option<crate::protocol::ControlUnitDto> {
+    use crate::protocol::FuelModeDto;
+    let status = state.status?;
+    Some(crate::protocol::ControlUnitDto {
+        firmware: state.version.0.clone(),
+        lights: status.start,
+        fuel_mode: if status.real() {
+            FuelModeDto::Real
+        } else if status.fuel_on() {
+            FuelModeDto::On
+        } else {
+            FuelModeDto::Off
+        },
+        pit_lane: status.pit_lane(),
+    })
 }
 
 impl From<adalight::Adalight> for Opened {
@@ -1213,6 +1258,7 @@ impl From<adalight::Adalight> for Opened {
             box_number: None,
             address: None,
             leds: Some(controller.clone()),
+            cu: None,
             ended: Box::new(move || controller.ended().map(|ended| ended.to_string())),
             close: Box::new(move || closed.close()),
             osrp: None,
@@ -1232,6 +1278,7 @@ impl From<due::LegacyDue> for Opened {
             close: Box::new(move || closed.close()),
             osrp: None,
             leds: None,
+            cu: None,
         }
     }
 }
@@ -1249,6 +1296,7 @@ impl From<usbbox::LegacyUsbBox> for Opened {
             close: Box::new(move || closed.close()),
             osrp: None,
             leds: None,
+            cu: None,
         }
     }
 }
@@ -1263,6 +1311,7 @@ impl From<osrp::Osrp> for Opened {
             address: None,
             osrp: Some(controller.clone()),
             leds: None,
+            cu: None,
             ended: Box::new(move || controller.ended().map(|ended| ended.to_string())),
             close: Box::new(move || closed.close()),
         }
@@ -1279,6 +1328,7 @@ impl From<rpigpio::RpiGpio> for Opened {
             address: None,
             osrp: None,
             leds: None,
+            cu: None,
             ended: Box::new(move || controller.ended().map(|ended| ended.to_string())),
             close: Box::new(move || closed.close()),
         }
@@ -1689,6 +1739,7 @@ pub fn run(
                     close,
                     osrp,
                     leds,
+                    cu,
                 }) if link.is_current(generation) => {
                     match (box_number, &address) {
                         (Some(number), _) => {
@@ -1711,6 +1762,7 @@ pub fn run(
                     link.set_state_found(generation, State::Connected, found);
                     link.set_osrp(generation, osrp);
                     link.set_leds(generation, leds);
+                    link.set_cu(generation, cu);
                     target.changed();
                     let how = read(
                         &mut id,

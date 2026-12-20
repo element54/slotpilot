@@ -5,9 +5,13 @@ use super::*;
 
 impl Session {
     /// The rules of a race (or mini race) under the chosen profile.
+    /// Off for a run whose fuel is a Control Unit's.
     fn race_rules(&self) -> RaceRules {
         let mut rules = self.profile().rules.clone();
         (rules.tires, rules.rain) = self.simulation(rules.tires, rules.rain);
+        if self.fuel_from_control_unit() {
+            rules.fuel = None;
+        }
         rules
     }
 
@@ -209,11 +213,14 @@ impl Session {
         now: Timestamp,
         restart: bool,
     ) -> Result<Heat, SessionError> {
-        let track = self.track.settings();
+        let track = self.track_settings();
         Ok(match kind {
             SessionKind::Practice => {
                 let mut rules = self.profile().practice_rules();
                 (rules.tires, rules.rain) = self.simulation(rules.tires, rules.rain);
+                if self.fuel_from_control_unit() {
+                    rules.fuel = None;
+                }
                 let practice = Practice::start(track, rules, now);
                 let (announcer, events) = if restart {
                     PracticeAnnouncer::restart(&practice)

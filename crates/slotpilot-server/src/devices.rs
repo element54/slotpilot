@@ -104,6 +104,7 @@ pub fn device_list(
                     error: link.error,
                     detail: link.detail.clone(),
                     found_config: link.found_config,
+                    control_unit: link.control_unit.clone(),
                     ..listed
                 },
                 None => listed,
@@ -143,6 +144,7 @@ fn unlinked(device: &DeviceProfile) -> DeviceDto {
         accuracy_ms: None,
         found_config: None,
         start_lights: device.start_lights.iter().map(start_light).collect(),
+        control_unit: None,
     }
 }
 
@@ -966,6 +968,7 @@ mod tests {
             error: Some(crate::protocol::ControllerError::Port),
             detail: Some("no such file".into()),
             found_config: None,
+            control_unit: None,
         }
     }
 
@@ -982,6 +985,7 @@ mod tests {
                 "detail": "no such file", "port": "/dev/ttyACM0", "box_number": null,
                 "address": null, "uid": null, "clock": "main", "timing_inputs": true,
                 "accuracy_ms": null, "found_config": null, "start_lights": [],
+                "control_unit": null,
             }])
         );
     }
@@ -1011,6 +1015,7 @@ mod tests {
             error: None,
             detail: None,
             found_config: None,
+            control_unit: None,
         };
         let mut group = DeviceGroup::single(main_id(), Fake::at(0));
         group.set_track(&track);

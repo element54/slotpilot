@@ -60,6 +60,7 @@ impl Session {
             error: None,
             detail: None,
             found_config: None,
+            control_unit: None,
         };
         let speech = SpeechDto {
             output: slotpilot_store::SpeechOutput::Auto,

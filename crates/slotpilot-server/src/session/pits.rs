@@ -197,8 +197,14 @@ impl Session {
 
     /// Where the car on track lane `lane` refuels; `None` for a lane that
     /// does not.
+    /// With a Control Unit's pit lane, every lane that refuels does so
+    /// there, as at a refuel sensor.
     pub(super) fn refuel_place(&self, lane: usize) -> Option<RefuelPlace> {
-        match self.track.lanes.get(lane)?.refuel {
+        let refuel = self.track.lanes.get(lane)?.refuel;
+        if self.stops_in_pit_lane() && refuel != LaneRefuel::Nowhere {
+            return Some(RefuelPlace::Sensor);
+        }
+        match refuel {
             LaneRefuel::StartFinish => Some(RefuelPlace::StartFinish),
             LaneRefuel::Sensor { .. } => Some(RefuelPlace::Sensor),
             LaneRefuel::Zone { .. } => Some(RefuelPlace::Zone),

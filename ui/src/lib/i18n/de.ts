@@ -192,6 +192,27 @@ const de = {
   'kind.noun.race': 'Rennen',
   'kind.noun.mini': 'Mini-Rennen',
   'view.say.heat_discarded': 'Lauf verworfen (Rennen in Läufen)',
+  'control_unit.lights.drive': 'Autos fahren',
+  'control_unit.lights.halted': 'Alle Autos angehalten',
+  'control_unit.lights.counting': 'Countdown: {red} rot',
+  'control_unit.lights.out': 'Ampel aus',
+  'control_unit.lights.false_start': 'Fehlstart',
+  'control_unit.firmware': 'Firmware {firmware}',
+  'control_unit.fuel_mode.off': 'Tankschalter OFF',
+  'control_unit.fuel_mode.on': 'Tankschalter ON',
+  'control_unit.fuel_mode.real': 'Tankschalter REAL',
+  'control_unit.pit_lane': 'Pit-Lane-Adapter',
+  'control_unit.no_pit_lane': 'Kein Pit-Lane-Adapter',
+  'control_unit.fuel.control_unit_pit':
+    'Tank: von der Control Unit (ihr Schalter steht auf an). Boxenstopps zählen in ihrer Pit Lane.',
+  'control_unit.fuel.control_unit': 'Tank: von der Control Unit (ihr Schalter steht auf an).',
+  'control_unit.fuel.race_profile':
+    'Tank: aus dem Rennprofil, da der Tankschalter der Control Unit auf OFF steht.',
+  'control_unit.fuel.no_adapter':
+    'Ohne Pit-Lane-Adapter meldet die Control Unit keinen Tankstand, daher wird keiner gezeigt.',
+  'control_unit.fuel.changed':
+    'Der Tankschalter oder der Pit-Lane-Adapter der Control Unit hat sich während des Laufs geändert. Der Lauf behält bis zu seinem Ende den Tank, mit dem er begann.',
+  'control_unit.state': 'Control Unit',
   'connection.lost': 'Keine Verbindung zum Dienst – verbinde neu …',
   'hint.simulator': 'Simulator: Tasten 1–{lanes} für Durchfahrten, ? für alle Tastaturkürzel',
   'help.label': 'Hilfe',

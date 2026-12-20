@@ -60,6 +60,51 @@ pub struct DeviceDto {
     /// shows only the start modes of its type, and green for race control
     /// and a Le Mans start, and only with the lamps they need wired.
     pub start_lights: Vec<DeviceStartLightDto>,
+    /// A Carrera Control Unit's state while it is connected: its firmware,
+    /// start lights, fuel mode switch and pit lane adapter; `null` for any
+    /// other device and before its first status.
+    #[schema(required = true)]
+    pub control_unit: Option<ControlUnitDto>,
+}
+
+/// What a connected Carrera Control Unit reports of itself.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+#[schema(as = ControlUnit)]
+pub struct ControlUnitDto {
+    /// Its firmware version as it gives it, e.g. `5337` (3.37).
+    pub firmware: String,
+    /// Its start lights, 0 to 9: 0 the cars drive, 1 every car stopped
+    /// with all reds on (also a pause), 2 to 6 the countdown with 1 to 5
+    /// reds, 7 lights out, 8 and 9 a false start.
+    pub lights: u8,
+    /// Where its fuel mode switch stands.
+    pub fuel_mode: FuelModeDto,
+    /// Whether a pit lane adapter is connected, which reports the cars'
+    /// fuel and their stops in the pit lane.
+    pub pit_lane: bool,
+}
+
+/// Where a Carrera Control Unit's fuel mode switch stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = FuelMode)]
+pub enum FuelModeDto {
+    /// The cars use no fuel.
+    Off,
+    /// The cars use fuel.
+    On,
+    /// The cars use fuel and drive as heavy as their tank is full.
+    Real,
+}
+
+impl From<slotpilot_cc::FuelMode> for FuelModeDto {
+    fn from(mode: slotpilot_cc::FuelMode) -> FuelModeDto {
+        match mode {
+            slotpilot_cc::FuelMode::Off => FuelModeDto::Off,
+            slotpilot_cc::FuelMode::On => FuelModeDto::On,
+            slotpilot_cc::FuelMode::Real => FuelModeDto::Real,
+        }
+    }
 }
 
 /// A configuration an OSRP device held that was not the one the track

@@ -25,6 +25,7 @@ fn writes_the_status() {
                 accuracy_ms: None,
                 found_config: None,
                 start_lights: Vec::new(),
+                control_unit: None,
             },
             DeviceDto {
                 id: DeviceId::new("relays").unwrap(),
@@ -53,6 +54,7 @@ fn writes_the_status() {
                         lamps: vec![LampDto::Amber1, LampDto::Amber2, LampDto::Amber3],
                     },
                 ],
+                control_unit: None,
             },
         ],
         speech: SpeechDto {
@@ -103,6 +105,7 @@ fn writes_the_status() {
         },
         views_revision: 1_766_000_000_007,
         presets_revision: 1_766_000_000_009,
+        control_unit: None,
     };
     let value = serde_json::to_value(ServerMessage::Status(Box::new(status))).unwrap();
     assert_message(&value);
@@ -129,7 +132,8 @@ fn writes_the_status() {
                     "timing_inputs": true,
                     "accuracy_ms": null,
                     "found_config": null,
-                    "start_lights": []
+                    "start_lights": [],
+                    "control_unit": null
                 },
                 {
                     "id": "relays",
@@ -151,7 +155,8 @@ fn writes_the_status() {
                     "start_lights": [
                         {"type": "traffic_light", "lamps": ["red_1", "green", "yellow"]},
                         {"type": "drag_tree", "lamps": ["amber_1", "amber_2", "amber_3"]}
-                    ]
+                    ],
+                    "control_unit": null
                 }
             ],
             "speech": {
@@ -177,6 +182,7 @@ fn writes_the_status() {
                            "revision": 1_766_000_000_000u64},
             "views_revision": 1_766_000_000_007u64,
             "presets_revision": 1_766_000_000_009u64,
+            "control_unit": null,
         })
     );
 }

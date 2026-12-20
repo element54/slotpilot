@@ -687,6 +687,48 @@ export type Consumption = {
   thirst: Thirst;
 };
 
+/** @description What a connected Carrera Control Unit reports of itself. */
+export type ControlUnit = {
+  /** @description Its firmware version as it gives it, e.g. `5337` (3.37). */
+  firmware: string;
+  /** @description Where its fuel mode switch stands. */
+  fuel_mode: FuelMode;
+  /**
+   * Format: int32
+   * @description Its start lights, 0 to 9: 0 the cars drive, 1 every car stopped
+   *     with all reds on (also a pause), 2 to 6 the countdown with 1 to 5
+   *     reds, 7 lights out, 8 and 9 a false start.
+   */
+  lights: number;
+  /**
+   * @description Whether a pit lane adapter is connected, which reports the cars'
+   *     fuel and their stops in the pit lane.
+   */
+  pit_lane: boolean;
+};
+
+/**
+ * @description How a run on a Carrera Control Unit keeps its fuel: taken from the
+ *     Control Unit's fuel mode switch and pit lane adapter when it begins.
+ */
+export type ControlUnitRun = {
+  /**
+   * @description The switch or the adapter changed during the run under way, which
+   *     keeps how it began until it ends.
+   */
+  changed: boolean;
+  /**
+   * @description Where the fuel comes from: `control_unit` (its switch on ON or
+   *     REAL; the race profile's fuel is off) or `race_profile` (on OFF).
+   */
+  fuel: FuelSource;
+  /**
+   * @description Whether the cars stop in the Control Unit's pit lane (its adapter
+   *     connected), which counts their pit stops and is where they refuel.
+   */
+  pit_lane: boolean;
+};
+
 /** @enum {string} */
 export type ControllerError =
   | 'port'
@@ -803,6 +845,7 @@ export type DeviceDto = {
   box_number: number | null;
   /** @description How its clock is matched to the main device's. */
   clock: DeviceClock;
+  control_unit: ControlUnit | null;
   /** @description The system's own words about the failure, for finding the cause. */
   detail: string | null;
   error: ControllerError | null;
@@ -939,6 +982,18 @@ export type Fuel = {
   /** @description Fuel is flowing in right now. */
   refuelling: boolean;
 };
+
+/**
+ * @description Where a Carrera Control Unit's fuel mode switch stands.
+ * @enum {string}
+ */
+export type FuelMode = 'off' | 'on' | 'real';
+
+/**
+ * @description Where the fuel of a run comes from.
+ * @enum {string}
+ */
+export type FuelSource = 'control_unit' | 'race_profile';
 
 export type Gap =
   | {
@@ -2046,6 +2101,7 @@ export type Status = {
    */
   appearance: AppearanceNotice;
   backup: BackupNotice | null;
+  control_unit: ControlUnitRun | null;
   /**
    * @description The devices of the chosen track profile, in its order, and how the
    *     connection to each stands.

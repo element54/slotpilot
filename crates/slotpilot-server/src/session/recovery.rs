@@ -56,6 +56,7 @@ impl Session {
                 .iter()
                 .map(|&gap| saturating_millis(gap))
                 .collect(),
+            control_unit: self.control_unit_run,
         }
     }
 
@@ -76,6 +77,7 @@ impl Session {
             rules_version,
             track_record_ms,
             start_gaps_ms,
+            control_unit,
         } = entry
         else {
             return Err(SessionError::NotAllowed);
@@ -119,6 +121,7 @@ impl Session {
             .iter()
             .map(|&gap| Duration::from_millis(gap))
             .collect();
+        self.control_unit_run = *control_unit;
         if let Some(record) = track_record_ms
             && let Some(replay) = &mut self.replay
         {

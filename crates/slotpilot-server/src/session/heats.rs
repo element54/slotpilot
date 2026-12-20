@@ -273,10 +273,13 @@ impl Session {
             .meeting_rules()
             .ok_or(SessionError::NotAllowed)?;
         (rules.race.tires, rules.race.rain) = self.simulation(rules.race.tires, rules.race.rain);
+        if self.fuel_from_control_unit() {
+            rules.race.fuel = None;
+        }
         let lanes = (0..self.track.lanes.len()).collect();
         let participants = (0..count).map(|i| ParticipantId(i as u32)).collect();
         let mut meeting =
-            Meeting::new(self.track.settings(), rules, lanes, participants).map_err(refused)?;
+            Meeting::new(self.track_settings(), rules, lanes, participants).map_err(refused)?;
         if self.rules_version < 4 {
             // Begun when laps all set by hand won a tie.
             meeting.rank_untimed_heats_first();

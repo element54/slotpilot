@@ -101,6 +101,7 @@ impl Session {
         let standings = self.with_pit_stops(standings, heat, state);
         let standings = self.with_next_changes(standings, state, elapsed_ms);
         let standings = self.with_reactions(standings, heat);
+        let standings = self.with_control_unit_fuel(standings);
         let profile = self.profile();
         let lane_entries = self.shown_lane_entries(heat);
         let knockout = self.knockout_dto(now);
@@ -148,11 +149,12 @@ impl Session {
             },
             race_profile: profile_ref(&self.race_profile.id, &self.race_profile.name),
             mode: mode(profile.rules.mode),
-            fuel: profile.rules.fuel.is_some(),
+            fuel: profile.rules.fuel.is_some() || self.fuel_from_control_unit(),
             fuel_reminders: profile
                 .rules
                 .fuel
                 .as_ref()
+                .filter(|_| !self.fuel_from_control_unit())
                 .map_or_else(Vec::new, |fuel| fuel.reminders.clone()),
             tires: self.tire_rules_dto(),
             weather: self.weather_dto(now),
@@ -248,6 +250,15 @@ impl Session {
             appearance: Default::default(),
             views_revision: 0,
             presets_revision: 0,
+            control_unit: self.control_unit_now().map(|run| ControlUnitRunDto {
+                fuel: if run.fuel {
+                    FuelSourceDto::ControlUnit
+                } else {
+                    FuelSourceDto::RaceProfile
+                },
+                pit_lane: run.pit_lane,
+                changed: self.control_unit_switched(),
+            }),
             speech,
             devices: crate::devices::device_list(&self.track, links, &self.devices),
             recovery: self.recovery.as_ref().map(|r| r.info.clone()),

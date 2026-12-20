@@ -31,6 +31,7 @@ const legacy: DeviceStatus = {
   accuracy_ms: null,
   found_config: null,
   start_lights: [],
+  control_unit: null,
 };
 
 describe('mainDevice', () => {

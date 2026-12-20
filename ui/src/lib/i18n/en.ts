@@ -193,6 +193,27 @@ const en: Record<keyof typeof de, Message> = {
   'kind.noun.race': 'race',
   'kind.noun.mini': 'mini race',
   'view.say.heat_discarded': 'Heat discarded (races in heats)',
+  'control_unit.lights.drive': 'Cars drive',
+  'control_unit.lights.halted': 'All cars stopped',
+  'control_unit.lights.counting': 'Counting down: {red} red',
+  'control_unit.lights.out': 'Lights out',
+  'control_unit.lights.false_start': 'False start',
+  'control_unit.firmware': 'Firmware {firmware}',
+  'control_unit.fuel_mode.off': 'Fuel switch OFF',
+  'control_unit.fuel_mode.on': 'Fuel switch ON',
+  'control_unit.fuel_mode.real': 'Fuel switch REAL',
+  'control_unit.pit_lane': 'Pit lane adapter',
+  'control_unit.no_pit_lane': 'No pit lane adapter',
+  'control_unit.fuel.control_unit_pit':
+    'Fuel: the Control Unit’s (its switch is on). Pit stops count in its pit lane.',
+  'control_unit.fuel.control_unit': 'Fuel: the Control Unit’s (its switch is on).',
+  'control_unit.fuel.race_profile':
+    'Fuel: the race profile’s, as the Control Unit’s fuel switch is OFF.',
+  'control_unit.fuel.no_adapter':
+    'Without a pit lane adapter the Control Unit reports no fuel, so none is shown.',
+  'control_unit.fuel.changed':
+    'The Control Unit’s fuel switch or pit lane adapter changed during the run. The run keeps the fuel it began with until it ends.',
+  'control_unit.state': 'Control Unit',
   'connection.lost': 'No connection to the service – reconnecting …',
   'hint.simulator': 'Simulator: keys 1–{lanes} for passes, ? for all keyboard shortcuts',
   'help.label': 'Help',

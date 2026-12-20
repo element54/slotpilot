@@ -261,3 +261,89 @@ fn the_start_key_during_a_countdown_calls_it_off() {
     wait_for_snapshot(app, |s| s["state"] == "running");
     running.stop();
 }
+
+/// Sets the fake Control Unit's fuel switch (`mode` bits: 1 on, 2 real, 4
+/// pit lane adapter) and waits until race control sees it.
+fn switch_fuel(running: &Running, mode: u8) {
+    running.fake.set_mode(mode);
+    wait_for_status(&running.app, |s| {
+        let cu = &s["devices"][0]["control_unit"];
+        cu["pit_lane"] == (mode & 4 != 0) && (cu["fuel_mode"] == "off") == (mode & 3 == 0)
+    });
+    // The switch counts once it stood for a moment.
+    std::thread::sleep(Duration::from_millis(400));
+}
+
+#[test]
+fn race_control_sees_the_control_units_state() {
+    let running = on_control_unit(json!([]));
+    switch_fuel(&running, 2 | 4);
+    let status = status(&running.app);
+    assert_eq!(
+        status["devices"][0]["control_unit"],
+        json!({"firmware": "5337", "lights": 0, "fuel_mode": "real", "pit_lane": true})
+    );
+    assert_eq!(
+        status["control_unit"],
+        json!({"fuel": "control_unit", "pit_lane": true, "changed": false})
+    );
+    running.stop();
+}
+
+#[test]
+fn with_the_fuel_switch_off_the_race_profile_has_the_fuel() {
+    let running = on_control_unit(json!([]));
+    let app = &running.app;
+    switch_fuel(&running, 4);
+    assert_eq!(status(app)["control_unit"]["fuel"], "race_profile");
+    app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+    wait_for_snapshot(app, |s| s["state"] == "running");
+    wait_for_lights(&running.fake, 0);
+    for _ in 0..3 {
+        running.fake.pass(1);
+        std::thread::sleep(Duration::from_millis(80));
+    }
+    let snapshot = wait_for_snapshot(app, |s| s["standings"][0]["laps"] == 2);
+    // The race profile's 2.5 % a lap.
+    assert_eq!(snapshot["standings"][0]["fuel"]["percent"], 95);
+    assert_eq!(snapshot["fuel"], true);
+    running.stop();
+}
+
+#[test]
+fn with_the_fuel_switch_on_the_control_unit_has_the_fuel_and_counts_pit_stops() {
+    let running = on_control_unit(json!([]));
+    let app = &running.app;
+    switch_fuel(&running, 1 | 4);
+    app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+    wait_for_snapshot(app, |s| s["state"] == "running");
+    wait_for_lights(&running.fake, 0);
+    for _ in 0..3 {
+        running.fake.pass(1);
+        std::thread::sleep(Duration::from_millis(80));
+    }
+    // A step of 15 a lap, as the Control Unit counts it.
+    let snapshot = wait_for_snapshot(app, |s| s["standings"][0]["fuel"]["percent"] == 80);
+    assert_eq!(snapshot["fuel"], true);
+    assert_eq!(snapshot["fuel_reminders"], json!([]));
+    let fuel = &snapshot["standings"][0]["fuel"];
+    assert_eq!(fuel["empty"], false);
+    // 3 used over the 2 laps counted (the fake takes fuel at the first
+    // pass too): 12 last 8 more.
+    assert_eq!(fuel["laps_left"], 8);
+    // Its pit lane is the refuel point: a stop long enough counts.
+    assert_eq!(snapshot["track"]["lanes"][0]["refuel"], "sensor");
+    running.fake.enter_pit(1);
+    wait_for_snapshot(app, |s| s["standings"][0]["fuel"]["refuelling"] == true);
+    running.fake.refuel(1, 15);
+    std::thread::sleep(Duration::from_millis(1_100));
+    running.fake.leave_pit(1);
+    let snapshot = wait_for_snapshot(app, |s| s["standings"][0]["pit_stops"] == 1);
+    assert_eq!(snapshot["standings"][0]["fuel"]["percent"], 100);
+    // The switch changed during the run: the run keeps the Control
+    // Unit's fuel, and race control is told.
+    switch_fuel(&running, 4);
+    let status = wait_for_status(app, |s| s["control_unit"]["changed"] == true);
+    assert_eq!(status["control_unit"]["fuel"], "control_unit");
+    running.stop();
+}

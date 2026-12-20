@@ -268,7 +268,7 @@ fn a_false_start_without_its_car_counts_down_again() {
 }
 
 #[test]
-fn a_controllers_own_keys_and_fuel_change_nothing_yet() {
+fn off_a_control_unit_a_controllers_own_keys_and_fuel_change_nothing() {
     let mut setup = with_own_lights(FalseStart::Abort);
     setup.command_at(0, Command::Start).unwrap();
     report(&mut setup, 1_000, |at| TrackEvent::Key {

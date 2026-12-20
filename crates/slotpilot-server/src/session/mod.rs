@@ -40,22 +40,22 @@ use slotpilot_store::{
 
 use crate::protocol::{
     AnnouncementDto, BracketDto, CarRef, ChangeRuleDto, ConsistencyDto, ConsumptionDto,
-    CorrectionDto, CorrectionEntryDto, DriverRef, DuelDto, DuelSideDto, EntrantDto, EntrantInput,
-    FuelDto, GapDto, HeatDto, KnockedOutDto, KnockoutDto, LaneDto, LaneEntry, LapClockDto,
-    MeetingDto, MeetingStandingDto, Mode, NamedPenaltyDto, NextChangeDto, PenaltyDto,
-    PenaltyEntryDto, PenaltyRulesDto, PlaceDto, PodiumDto, PodiumRanking, PracticeDto,
-    ProfileLists, ProfileRef, PursuitGapDto, QualifyingDto, RECENT_LAPS, RaceStatus, RankingDto,
-    RecordBeatenDto, RecoveryDto, RefuelDto, RoundDto, RoundStandingsDto, SeatDto, SeriesChoice,
-    SessionKind, Snapshot, SpeechDto, StandingDto, StartLightsDto, StartOrder, Status,
-    StopAndGoDto, StopAndGoRulesDto, TeamRef, ThirstDto, TireRulesDto, TiresDto, TrackDto,
-    WeatherComingDto, WeatherDto,
+    ControlUnitRunDto, CorrectionDto, CorrectionEntryDto, DriverRef, DuelDto, DuelSideDto,
+    EntrantDto, EntrantInput, FuelDto, FuelSourceDto, GapDto, HeatDto, KnockedOutDto, KnockoutDto,
+    LaneDto, LaneEntry, LapClockDto, MeetingDto, MeetingStandingDto, Mode, NamedPenaltyDto,
+    NextChangeDto, PenaltyDto, PenaltyEntryDto, PenaltyRulesDto, PlaceDto, PodiumDto,
+    PodiumRanking, PracticeDto, ProfileLists, ProfileRef, PursuitGapDto, QualifyingDto,
+    RECENT_LAPS, RaceStatus, RankingDto, RecordBeatenDto, RecoveryDto, RefuelDto, RoundDto,
+    RoundStandingsDto, SeatDto, SeriesChoice, SessionKind, Snapshot, SpeechDto, StandingDto,
+    StartLightsDto, StartOrder, Status, StopAndGoDto, StopAndGoRulesDto, TeamRef, ThirstDto,
+    TireRulesDto, TiresDto, TrackDto, WeatherComingDto, WeatherDto,
 };
 use serde::{Deserialize, Serialize};
 
 use crate::bytes::{hex, random_bytes};
 use crate::command_log::{self, Acting, Concern};
 use crate::crews::{self, Crews, DriverChange, Notice};
-use crate::journal::{JournalChange, JournalEntry, RULES_VERSION};
+use crate::journal::{ControlUnitRun, JournalChange, JournalEntry, RULES_VERSION};
 use crate::lap_timing::{self, LapTiming, Measured};
 use crate::pit_stops::PitStops;
 use crate::podium;
@@ -68,6 +68,7 @@ mod announce;
 mod changes;
 mod commands;
 pub use commands::ButtonPress;
+mod control_unit;
 mod devices;
 mod dto;
 mod events;
@@ -387,10 +388,31 @@ pub struct Session {
     /// made: the service resumes, if race control could
     /// ([`Session::take_resume_due`]).
     resume_due: bool,
+    /// What the track's Control Unit reported of its fuel and pit lane,
+    /// whatever runs; empty on any other track.
+    control_unit: ControlUnitFuel,
+    /// On a Control Unit, how the run under way keeps its fuel, chosen when
+    /// it began ([`Session::control_unit_next`]) and journaled; `None` in
+    /// setup and on any other track.
+    control_unit_run: Option<ControlUnitRun>,
     /// The fastest lap ever saved on a track profile, by its id, in ms
     /// (`None`: no lap yet), as the service last looked it up; `None`
     /// until it looks again, e.g. after a result was saved.
     track_record: Option<(String, Option<u64>)>,
+}
+
+/// What a Carrera Control Unit reported of the cars' fuel: its fuel mode
+/// switch with whether a pit lane adapter is connected, each car's fuel
+/// (0 to [`slotpilot_cc::FUEL_FULL`]) and which cars are in its pit lane,
+/// by track lane.
+#[derive(Debug, Clone, Default)]
+struct ControlUnitFuel {
+    mode: Option<(slotpilot_cc::FuelMode, bool)>,
+    levels: Vec<Option<u8>>,
+    in_pit: Vec<bool>,
+    /// Per track lane, the level and the laps driven when the tank was last
+    /// seen full or refilled, for the laps the fuel lasts.
+    since: Vec<Option<(u8, usize)>>,
 }
 
 /// A penalty of the run: the heat of a race in heats it belongs to, and
@@ -678,6 +700,8 @@ impl Session {
             paused_at: None,
             switch_paused: false,
             resume_due: false,
+            control_unit: ControlUnitFuel::default(),
+            control_unit_run: None,
             track_record: None,
         })
     }

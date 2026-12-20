@@ -32,19 +32,33 @@ impl Session {
             self.chaos_switch(device, lane, on);
             return;
         }
-        match event {
-            // The app starts by button, through race control's commands.
-            TrackEvent::StartButton { .. } => return,
+        let event = match event {
+            // The app starts by button, through race control's commands,
+            // and follows a controller's keys likewise.
+            TrackEvent::StartButton { .. } | TrackEvent::Key { .. } => return,
             TrackEvent::StartLights { red, at } => return self.controller_lights(red, at),
             TrackEvent::LightsOut { at } => return self.controller_lights_out(at),
             TrackEvent::FalseStart { lane, at } => return self.controller_false_start(lane, at),
-            // A controller's own keys and fuel are not followed yet.
-            TrackEvent::Key { .. }
-            | TrackEvent::FuelMode { .. }
-            | TrackEvent::Fuel { .. }
-            | TrackEvent::PitLane { .. } => return,
-            _ => {}
-        }
+            TrackEvent::FuelMode { mode, pit_lane, .. } => {
+                return self.control_unit_mode(mode, pit_lane);
+            }
+            TrackEvent::Fuel { lane, level, .. } => return self.control_unit_fuel(lane, level),
+            // The Control Unit's pit lane is the run's refuel point, if
+            // the run stops there: entering and leaving it as a refuel
+            // sensor's.
+            TrackEvent::PitLane { lane, in_pit, at } => {
+                self.control_unit_pit(lane, in_pit);
+                if self.run.is_none() || !self.stops_in_pit_lane() {
+                    return;
+                }
+                if in_pit {
+                    TrackEvent::RefuelEnter { lane, at }
+                } else {
+                    TrackEvent::RefuelExit { lane, at }
+                }
+            }
+            event => event,
+        };
         let event = match event {
             TrackEvent::Pass { lane, at } => TrackEvent::Pass {
                 lane,

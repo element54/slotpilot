@@ -101,7 +101,8 @@ fn a_track_on_the_legacy_due_needs_it_connected() {
             "timing_inputs": true,
             "accuracy_ms": null,
             "found_config": null,
-            "start_lights": []
+            "start_lights": [],
+            "control_unit": null
         }])
     );
     assert_eq!(

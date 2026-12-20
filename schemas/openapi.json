@@ -4621,6 +4621,59 @@
         ],
         "type": "object"
       },
+      "ControlUnit": {
+        "description": "What a connected Carrera Control Unit reports of itself.",
+        "properties": {
+          "firmware": {
+            "description": "Its firmware version as it gives it, e.g. `5337` (3.37).",
+            "type": "string"
+          },
+          "fuel_mode": {
+            "$ref": "#/components/schemas/FuelMode",
+            "description": "Where its fuel mode switch stands."
+          },
+          "lights": {
+            "description": "Its start lights, 0 to 9: 0 the cars drive, 1 every car stopped\nwith all reds on (also a pause), 2 to 6 the countdown with 1 to 5\nreds, 7 lights out, 8 and 9 a false start.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pit_lane": {
+            "description": "Whether a pit lane adapter is connected, which reports the cars'\nfuel and their stops in the pit lane.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "firmware",
+          "lights",
+          "fuel_mode",
+          "pit_lane"
+        ],
+        "type": "object"
+      },
+      "ControlUnitRun": {
+        "description": "How a run on a Carrera Control Unit keeps its fuel: taken from the\nControl Unit's fuel mode switch and pit lane adapter when it begins.",
+        "properties": {
+          "changed": {
+            "description": "The switch or the adapter changed during the run under way, which\nkeeps how it began until it ends.",
+            "type": "boolean"
+          },
+          "fuel": {
+            "$ref": "#/components/schemas/FuelSource",
+            "description": "Where the fuel comes from: `control_unit` (its switch on ON or\nREAL; the race profile's fuel is off) or `race_profile` (on OFF)."
+          },
+          "pit_lane": {
+            "description": "Whether the cars stop in the Control Unit's pit lane (its adapter\nconnected), which counts their pit stops and is where they refuel.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "fuel",
+          "pit_lane",
+          "changed"
+        ],
+        "type": "object"
+      },
       "ControllerCapability": {
         "description": "A capability of the device.",
         "properties": {
@@ -5302,6 +5355,17 @@
             "$ref": "#/components/schemas/DeviceClock",
             "description": "How its clock is matched to the main device's."
           },
+          "control_unit": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ControlUnit",
+                "description": "A Carrera Control Unit's state while it is connected: its firmware,\nstart lights, fuel mode switch and pit lane adapter; `null` for any\nother device and before its first status."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "detail": {
             "description": "The system's own words about the failure, for finding the cause.",
             "type": [
@@ -5396,7 +5460,8 @@
           "timing_inputs",
           "accuracy_ms",
           "found_config",
-          "start_lights"
+          "start_lights",
+          "control_unit"
         ],
         "type": "object"
       },
@@ -7509,6 +7574,23 @@
           "low_level"
         ],
         "type": "object"
+      },
+      "FuelMode": {
+        "description": "Where a Carrera Control Unit's fuel mode switch stands.",
+        "enum": [
+          "off",
+          "on",
+          "real"
+        ],
+        "type": "string"
+      },
+      "FuelSource": {
+        "description": "Where the fuel of a run comes from.",
+        "enum": [
+          "control_unit",
+          "race_profile"
+        ],
+        "type": "string"
       },
       "Gap": {
         "oneOf": [
@@ -18015,6 +18097,17 @@
               }
             ]
           },
+          "control_unit": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ControlUnitRun",
+                "description": "On a track whose main device is a Carrera Control Unit, how the run\nunder way keeps its fuel (else how the next would); `null` on any\nother track."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "devices": {
             "description": "The devices of the chosen track profile, in its order, and how the\nconnection to each stands.",
             "items": {
@@ -18077,7 +18170,8 @@
           "signups",
           "appearance",
           "views_revision",
-          "presets_revision"
+          "presets_revision",
+          "control_unit"
         ],
         "type": "object"
       },
