@@ -448,7 +448,7 @@ While a run is under way the session journals it (`journal.rs`):
 - a `Begin` entry with the profiles as JSON, lanes, entrants and start order, and in a pursuit race the start gap of each lane in ms (`start_gaps_ms`, worked out from the qualifying when the run began; empty otherwise and in older journals, which then start everyone together);
 - then every accepted command and every pass, leave, sector, speed trap and refuel point entry and exit with its device and its time on the race clock, and run ids.
 
-`app.rs` writes the entries through `slotpilot-store/src/journal.rs`, and the race clock at most once a second. Both are taken from the session in `App::publish` together and written in one transaction (`Database::write_journal`, all or nothing; the journal mode and `synchronous` stay SQLite's defaults). Leaving the run clears the journal.
+`app.rs` writes the entries through `slotpilot-store/src/journal.rs`, and the race clock at most once a second. Both are taken from the session in `App::publish` together and written in one transaction (`Database::write_journal`, all or nothing; the journal mode and `synchronous` stay SQLite's defaults). Leaving the run clears the journal. A write that fails (e.g. a full disk) loses nothing: `JournalBacklog` (`journal.rs`) holds its changes, logs once, and writes them first at the next publish, so the journal keeps every entry in order (what came before a clear is dropped, since the clear makes it moot).
 
 ### Publishing in order
 

@@ -9,7 +9,7 @@
 //! as JSON.
 
 use serde::{Deserialize, Serialize};
-use slotpilot_store::{CommandGiver, PenaltySource, ResultEventKind};
+use slotpilot_store::{CommandGiver, JournalWrite, PenaltySource, ResultEventKind};
 
 use crate::devices::DeviceId;
 use crate::protocol::{CorrectionDto, EntrantDto, LaneEntry, PenaltyDto, SessionKind, StartOrder};
@@ -236,10 +236,140 @@ pub enum JournalChange {
     Clear,
 }
 
+/// The journal changes not written yet: those of a write that failed, e.g.
+/// on a full disk, are written first the next time, so the journal keeps
+/// every entry in order instead of a gap that a replay would not notice.
+#[derive(Debug, Default)]
+pub struct JournalBacklog {
+    changes: Vec<JournalChange>,
+}
+
+impl JournalBacklog {
+    /// Writes the changes held, then `changes` and the race clock
+    /// (`clock_ms`) with `write`, in one go; if that fails, holds them all
+    /// for the next time. A clear makes what came before it moot.
+    pub fn write<E>(
+        &mut self,
+        changes: Vec<JournalChange>,
+        clock_ms: Option<u64>,
+        write: impl FnOnce(&[JournalWrite<'_>]) -> Result<(), E>,
+    ) -> Result<(), E> {
+        self.changes.extend(changes);
+        if let Some(clear) = self
+            .changes
+            .iter()
+            .rposition(|change| *change == JournalChange::Clear)
+        {
+            self.changes.drain(..clear);
+        }
+        let entries: Vec<Option<String>> = self
+            .changes
+            .iter()
+            .map(|change| match change {
+                JournalChange::Append(entry) => {
+                    Some(serde_json::to_string(entry).expect("entries serialize"))
+                }
+                JournalChange::Clear => None,
+            })
+            .collect();
+        let writes: Vec<JournalWrite<'_>> = entries
+            .iter()
+            .map(|entry| match entry {
+                Some(entry) => JournalWrite::Append(entry),
+                None => JournalWrite::Clear,
+            })
+            .chain(clock_ms.map(JournalWrite::Clock))
+            .collect();
+        if writes.is_empty() {
+            return Ok(());
+        }
+        write(&writes)?;
+        self.changes.clear();
+        Ok(())
+    }
+
+    /// How many changes are held, not written yet.
+    pub fn held(&self) -> usize {
+        self.changes.len()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::protocol::DriverRef;
+
+    fn pass(at_ms: u64) -> JournalChange {
+        JournalChange::Append(Box::new(JournalEntry::Pass {
+            lane: 0,
+            at_ms,
+            device: None,
+        }))
+    }
+
+    /// What `writes` would leave in the journal, as text.
+    fn written(writes: &[JournalWrite<'_>]) -> Vec<String> {
+        writes
+            .iter()
+            .map(|write| match write {
+                JournalWrite::Append(entry) => entry.to_string(),
+                JournalWrite::Clear => "clear".into(),
+                JournalWrite::Clock(at_ms) => format!("clock {at_ms}"),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn changes_not_written_are_written_first_the_next_time() {
+        let mut backlog = JournalBacklog::default();
+        let mut tried = Vec::new();
+        let failed = backlog.write(vec![pass(1_000)], Some(1_000), |writes| {
+            tried = written(writes);
+            Err("disk full")
+        });
+        assert_eq!(failed, Err("disk full"));
+        assert_eq!(tried.len(), 2);
+        assert_eq!(backlog.held(), 1);
+        let mut done = Vec::new();
+        backlog
+            .write(vec![pass(2_000)], None, |writes| {
+                done = written(writes);
+                Ok::<_, &str>(())
+            })
+            .unwrap();
+        assert_eq!(done.len(), 2);
+        assert!(done[0].contains(r#""at_ms":1000"#) && done[1].contains(r#""at_ms":2000"#));
+        assert_eq!(backlog.held(), 0);
+        // Nothing held, nothing to write.
+        let mut called = false;
+        backlog
+            .write(Vec::new(), None, |_| {
+                called = true;
+                Ok::<_, &str>(())
+            })
+            .unwrap();
+        assert!(!called);
+    }
+
+    #[test]
+    fn a_clear_makes_the_changes_held_before_it_moot() {
+        let mut backlog = JournalBacklog::default();
+        let _ = backlog.write(vec![pass(1_000)], None, |_| Err(()));
+        let mut done = Vec::new();
+        backlog
+            .write(
+                vec![pass(2_000), JournalChange::Clear, pass(0)],
+                None,
+                |writes| {
+                    done = written(writes);
+                    Ok::<_, ()>(())
+                },
+            )
+            .unwrap();
+        assert_eq!(done.len(), 2);
+        assert_eq!(done[0], "clear");
+        assert!(done[1].contains(r#""at_ms":0"#));
+    }
 
     #[test]
     fn entries_are_written_as_tagged_json() {

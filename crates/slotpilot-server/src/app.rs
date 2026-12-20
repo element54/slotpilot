@@ -17,15 +17,15 @@ use slotpilot_core::LockExt;
 use slotpilot_store::{
     Appearance, AtomicFile, BACKUPS_FOLDER, BackupError, BackupNotice, CarId, CommandAction,
     CommandGiver, Content, Database, DatabaseCopy, DevicePin, DriverId, Extensions, Invalid,
-    JournalWrite, LaneAssignment, LoggedCommand, OnFailure, ProfileDir, Profiles, RecordError,
-    ResultKind, Role, SpeechSettings, StagedRestore, TeamId, checked_run_name, db, utc_timestamp,
+    LaneAssignment, LoggedCommand, OnFailure, ProfileDir, Profiles, RecordError, ResultKind, Role,
+    SpeechSettings, StagedRestore, TeamId, checked_run_name, db, utc_timestamp,
 };
 use tokio::sync::broadcast::{self, error::RecvError};
 
 use crate::auth::Caller;
 use crate::command_log;
 use crate::connector::{Link, LinkStatus, Links, Target};
-use crate::journal::{JournalChange, JournalEntry};
+use crate::journal::{JournalBacklog, JournalChange, JournalEntry};
 use crate::latency::{self, DisplayLatency, Latency, Measurement};
 use serde::Serialize;
 
@@ -65,6 +65,9 @@ pub struct App {
     firmware_updating: Arc<AtomicBool>,
     /// When the race clock was last written to the journal.
     clock_written: Arc<Mutex<Option<Instant>>>,
+    /// The journal changes a failed write left, written first the next
+    /// time.
+    journal_backlog: Arc<Mutex<JournalBacklog>>,
     /// The setup choices last written to the database.
     choices_written: Arc<Mutex<Option<SetupChoices>>>,
     /// The track power last switched, per lane.
@@ -446,6 +449,7 @@ impl App {
             profiles_changed: Arc::default(),
             firmware_updating: Arc::default(),
             clock_written: Arc::default(),
+            journal_backlog: Arc::default(),
             choices_written: Arc::default(),
             power_switched: Arc::default(),
             drive_switched: Arc::default(),
@@ -726,7 +730,9 @@ impl App {
     /// and, at most once a second, the race clock (`clock_ms`), so a run
     /// continues from there after a crash; all in one transaction. The
     /// clock is taken with the changes and written after them, so the
-    /// clock of a run left never outlives the journal's clearing.
+    /// clock of a run left never outlives the journal's clearing. Changes
+    /// that cannot be written are kept and written first at the next
+    /// publish ([`JournalBacklog`]).
     fn store_journal(&self, changes: Vec<JournalChange>, clock_ms: Option<u64>) {
         let clock_ms = clock_ms.filter(|_| {
             let mut written = self.clock_written.lock_or_recover();
@@ -736,25 +742,33 @@ impl App {
             }
             due
         });
-        let entries: Vec<Option<String>> = changes
-            .iter()
-            .map(|change| match change {
-                JournalChange::Append(entry) => {
-                    Some(serde_json::to_string(entry).expect("entries serialize"))
+        let mut backlog = self.journal_backlog.lock_or_recover();
+        let held = backlog.held();
+        let outcome = backlog.write(changes, clock_ms, |writes| {
+            self.roster.db().write_journal(writes)
+        });
+        match outcome {
+            Ok(()) if held > 0 => {
+                tracing::info!("the journal is written again, with the {held} changes held");
+            }
+            Ok(()) => {}
+            Err(error) => {
+                if clock_ms.is_some() {
+                    // Tried again with the changes.
+                    *self.clock_written.lock_or_recover() = None;
                 }
-                JournalChange::Clear => None,
-            })
-            .collect();
-        let writes: Vec<JournalWrite<'_>> = entries
-            .iter()
-            .map(|entry| match entry {
-                Some(entry) => JournalWrite::Append(entry),
-                None => JournalWrite::Clear,
-            })
-            .chain(clock_ms.map(JournalWrite::Clock))
-            .collect();
-        if let Err(error) = self.roster.db().write_journal(&writes) {
-            tracing::error!("cannot write the journal: {error}");
+                let now_held = backlog.held();
+                // Once as it begins to fail, not at every publish.
+                if held == 0 {
+                    tracing::error!(
+                        "cannot write the journal, {now_held} changes held to write again: {error}"
+                    );
+                } else {
+                    tracing::debug!(
+                        "still cannot write the journal, {now_held} changes held: {error}"
+                    );
+                }
+            }
         }
     }
 
