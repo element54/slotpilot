@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ResultSummary } from './api';
+import type { ResultSummary, StatisticsBestLap } from './api';
 import { translate } from './i18n';
 import {
   groupRuns,
@@ -49,6 +49,24 @@ describe('results', () => {
     ).toBe('Race in heats: final (heat 4)');
     expect(resultTitle(summary(1, 'a', { kind: 'meeting' }), t)).toBe('Race in heats: overall');
     expect(resultTitle(summary(1, 'a', { mini: true }), t)).toBe('Mini race');
+  });
+
+  it("titles a best lap of the statistics by its run's name, as the list does", () => {
+    const lap: StatisticsBestLap = {
+      track: { id: 'home', name: 'Home' },
+      time_s: 4.1,
+      result: 3,
+      kind: 'heat',
+      heat: { number: 3, round: 'heats' },
+      name: 'Club race',
+      started_at: '2026-12-06T14:00:00Z',
+      lane: 1,
+      driver: null,
+      car: null,
+    };
+    expect(resultTitle(lap, t, lap.name)).toBe('Club race · Heat 3');
+    const unnamed: StatisticsBestLap = { ...lap, name: null };
+    expect(resultTitle(unnamed, t, unnamed.name)).toBe('Race in heats: heat 3');
   });
 
   it('puts the name of the run first, with the heat short', () => {

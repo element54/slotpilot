@@ -17385,10 +17385,37 @@
               }
             ]
           },
+          "heat": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ResultHeat",
+                "description": "Which heat it is, for a heat of a race in heats."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ResultKind",
+            "description": "That result's kind; with `heat`, `mini` and `name` it titles the\nresult as the results list does."
+          },
           "lane": {
             "minimum": 0,
             "type": [
               "integer",
+              "null"
+            ]
+          },
+          "mini": {
+            "default": false,
+            "description": "A mini race, set up without a race profile.",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "The name race control gave the run, if any.",
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -17413,6 +17440,9 @@
           "track",
           "time_s",
           "result",
+          "kind",
+          "heat",
+          "name",
           "started_at",
           "lane",
           "driver",

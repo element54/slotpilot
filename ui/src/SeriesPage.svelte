@@ -930,16 +930,6 @@
     margin-left: auto;
   }
 
-  .title {
-    color: var(--accent);
-    font-weight: 600;
-    text-decoration: none;
-  }
-
-  .title:hover {
-    text-decoration: underline;
-  }
-
   .sheet > dl {
     margin-block: 1em;
   }

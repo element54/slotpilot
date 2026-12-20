@@ -66,14 +66,14 @@ Race control may name a run; all results of the run (`results.run`) share the na
 
 - **Storage:** a table of its own, `run_names (run TEXT PRIMARY KEY, name TEXT NOT NULL)`, not the result document (`RaceResult` refuses unknown fields, and a name changes without touching the results).
 - **Rules:** `slotpilot-store/src/run_names.rs`: `checked_run_name` (trimmed, empty is none, at most `MAX_RUN_NAME_CHARS` = 60 characters, as a preset's name); `Database::run_name`, `set_run_name` (none deletes; it changes the results stamp), `run_has_results`.
-- **Reads:** every read of saved results joins the table, so `SavedResult::name` reaches whatever is worked out from them: the records' laps (`RecordLap::name`), the slide show's latest races (`RecentResult::name`), the results of a series, the sections of an evening's overview (filled in by `Database::evening_overview`) and the runs of the log of commands (`CommandRun::name`, filled in when the log is read, never kept with the command).
+- **Reads:** every read of saved results joins the table, so `SavedResult::name` reaches whatever is worked out from them: the records' laps (`RecordLap::name`), the statistics' best laps (`RunFacts::name`, `BestLap::name`), the slide show's latest races (`RecentResult::name`), the results of a series, the sections of an evening's overview (filled in by `Database::evening_overview`) and the runs of the log of commands (`CommandRun::name`, filled in when the log is read, never kept with the command).
 - **Deleting:** `delete_run` deletes the name; `delete_result` deletes it with the run's last result, except that `DELETE /api/results/{id}` keeps it for the run under way.
 
 The name travels as follows:
 
 - **Naming at the start:** the WebSocket's `start` takes an optional `name`. `App::dispatch` checks it and hands it to `Session::name_next_run` before the start (put back if the start is refused); `Session::new_run` takes it and hands it over as `ResultChange::Name`, which `App::store_results` writes, so a run that waits for the start lights is named once they go out, and a start that begins no new run (the next heat) leaves it unused. A replay of the journal names nothing: the name was written when the run began.
 - **Naming later:** `PUT /api/runs/{run}/name` (`result_api.rs`, race control) for a run with a saved result or the run under way.
-- **Where it shows:** `name` in `ResultSummary`, `SavedResult`, `LiveRun` (`GET /api/run`), `ReplayFrame` and the WebSocket's `replay` (`Replay::name`), the series' results and the import preview.
+- **Where it shows:** `name` in `ResultSummary`, `SavedResult`, `LiveRun` (`GET /api/run`), `ReplayFrame` and the WebSocket's `replay` (`Replay::name`), the statistics' best laps (`StatisticsBestLap`), the series' results and the import preview.
 - **In the UI:**
   - race control's setup on the race page has the field (`runName` in `App.svelte`), which `RaceCommands` (`startName`) and the **Enter** shortcut hand to `giveCommand`; `commandMessage` in `lib/raceControl.ts` puts the trimmed name into the start only, and `nameAfter` keeps it for a restart and empties it with `back_to_setup`; the buttons over a race view send no name;
   - race control's bar reads `GET /api/run` whenever the state of the run changes, to show the name of the run under way;
@@ -342,7 +342,7 @@ The server's `statistics_api.rs` (tag `statistics`, experimental, public, in `PU
 - `GET /api/statistics`: every driver, car and saved team with their `Figures` (the best lap only with a track chosen), and every track with results.
 - `/api/statistics/drivers|cars|teams/{id}`:
   - figures;
-  - best lap per track;
+  - best lap per track (`BestLap`, with its result's id, `kind`, `heat`, `mini` and run `name`, to title it);
   - the best lap of each run and lane as `LapPoint`s;
   - a driver's `SpreadPoint`s of runs driven alone;
   - cars and teams used, or the drivers of a car or team.
@@ -367,6 +367,7 @@ The server keeps the facts (`StatisticsState`) until the store's `results_stamp`
     - track (an imported result's track marked as another installation's, `trackName`);
     - series.
 - A page per driver, car and team as the page's editor (`/statistics/<id>/driver|car|team`, `statisticsUrl`; links open in the page on a plain click, `opensHere`) in `StatisticsDetail.svelte`.
+- The best laps per track name their run as the results list does: `resultTitle(lap, t, lap.name)` from the best lap's `kind`, `heat`, `mini` and `name` (taken into `RunFacts` with the result), linked to the analysis, with the date after it.
 - `StatisticsCompare.svelte`, the tiles of `StatisticsFigures.svelte` (the reaction times as two more tiles, formatted as times, only when there are any: `reactionTiles`).
 - The development of the best lap in `BestLapDevelopment.svelte`:
   - track and lane picked there;

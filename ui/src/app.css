@@ -500,6 +500,18 @@ button.danger {
   font-size: 0.9em;
 }
 
+/* The title of a result, a series or an evening as a link to it, in a
+   list, a table or the facts of a page. */
+a.title {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+a.title:hover {
+  text-decoration: underline;
+}
+
 /* A lane's colour as a small dot before its name or number in a table
    cell (the event log, race control's start gaps); set --lane-color. */
 .lane-dot {

@@ -93,7 +93,7 @@ Click a row (or the name in it) to open its page:
   - they come from races, mini races, heats and qualifying started through a start mode, never from the overall result of a race in heats;
   - a team's reaction counts for the driver who started; a car and a saved team count the reactions of their starts;
   - a disqualified driver's reaction does not count, nor do results saved before reaction times were kept.
-- **Best lap per track**, with its lane, car (or driver) and the run.
+- **Best lap per track**, with its lane, car (or driver) and the run: titled as in the results list, with the name race control gave the run (e.g. "Club race December · Heat 3"), else by the kind of run, and when it was driven. The title opens the run's [analysis](results-and-analysis.md#lap-time-analysis).
 - **Development of the best lap**: choose a track and a lane; the chart shows the best lap of each race day and the best so far.
 - **Consistency** (drivers only): the spread of the lap times per race day, the mean of the runs the driver drove alone and that were rated, with the number of rated runs. Smaller is more even (see [Consistency rating](results-and-analysis.md)).
 - **Cars driven** and **Teams** of a driver, **Driven by** for a car, **Drivers of the team** for a team.

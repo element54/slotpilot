@@ -12027,7 +12027,20 @@ export interface components {
     StatisticsBestLap: {
       car: components['schemas']['ResultCar'] | null;
       driver: components['schemas']['ResultDriver'] | null;
+      heat: components['schemas']['ResultHeat'] | null;
+      /**
+       * @description That result's kind; with `heat`, `mini` and `name` it titles the
+       *     result as the results list does.
+       */
+      kind: components['schemas']['ResultKind'];
       lane: number | null;
+      /**
+       * @description A mini race, set up without a race profile.
+       * @default false
+       */
+      mini?: boolean;
+      /** @description The name race control gave the run, if any. */
+      name: string | null;
       /**
        * Format: int64
        * @description The id of the saved result it was driven in.

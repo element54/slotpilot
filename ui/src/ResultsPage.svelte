@@ -1033,16 +1033,6 @@
 </section>
 
 <style>
-  .title {
-    color: var(--accent);
-    font-weight: 600;
-    text-decoration: none;
-  }
-
-  .title:hover {
-    text-decoration: underline;
-  }
-
   .results {
     display: flex;
     flex-direction: column;

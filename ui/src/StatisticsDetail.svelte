@@ -18,6 +18,7 @@
     type TeamStatistics,
   } from './lib/api';
   import { formatSeconds, formatSpread, formatWhen } from './lib/format';
+  import { resultTitle } from './lib/results';
   import type { MessageKey, Params } from './lib/i18n';
   import type { Editor } from './lib/menu';
   import {
@@ -146,7 +147,10 @@
                 <td class="num">{lap.lane ?? ''}</td>
                 <td>{(kind === 'driver' ? lap.car?.name : lap.driver?.name) ?? ''}</td>
                 <td>
-                  <a href={analysisUrl(lap.result)}>{formatWhen(lap.started_at, language)}</a>
+                  <a class="title" href={analysisUrl(lap.result)}>
+                    {resultTitle(lap, t, lap.name)}
+                  </a>
+                  <span class="muted">{formatWhen(lap.started_at, language)}</span>
                 </td>
               </tr>
             {/each}

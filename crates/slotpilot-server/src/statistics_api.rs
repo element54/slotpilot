@@ -702,6 +702,8 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(body["driver"]["name"], "Anna");
         assert_eq!(body["best_laps"][0]["time_s"], 4.0);
+        assert_eq!(body["best_laps"][0]["kind"], "race");
+        assert_eq!(body["best_laps"][0]["name"], Value::Null);
         assert_eq!(body["laps"][0]["lane"], 1);
         assert_eq!(body["consistency"][0]["spread_s"], 0.04899);
         assert_eq!(body["cars"][0]["car"]["name"], "GT3");
@@ -709,6 +711,14 @@ mod tests {
         let (_, body) = f.get("/api/statistics/cars/3").await;
         assert_eq!(body["figures"]["races"], 1);
         assert_eq!(body["drivers"][0]["driver"]["name"], "Anna");
+
+        // Named later: the best lap names the run as the results do.
+        f.db.lock()
+            .unwrap()
+            .set_run_name("run", Some("Club race"))
+            .unwrap();
+        let (_, body) = f.get("/api/statistics/cars/3").await;
+        assert_eq!(body["best_laps"][0]["name"], "Club race");
 
         // Of the roster without results: nothing yet.
         let cleo =

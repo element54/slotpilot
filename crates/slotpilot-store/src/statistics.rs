@@ -29,7 +29,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 
-use crate::results::{ResultCar, ResultDriver, ResultKind, ResultProfile, SavedResult};
+use crate::results::{ResultCar, ResultDriver, ResultHeat, ResultKind, ResultProfile, SavedResult};
 
 /// What of the saved results the statistics look at: the runs on a track
 /// profile, started within a period, of a series.
@@ -127,6 +127,10 @@ pub struct RunFacts {
     pub imported: bool,
     pub kind: ResultKind,
     pub mini: bool,
+    /// Which heat it is, for a heat of a race in heats.
+    pub heat: Option<ResultHeat>,
+    /// The name race control gave the run, if any.
+    pub name: Option<String>,
     /// When the run began, in UTC.
     pub started_at: String,
     pub track: ResultProfile,
@@ -338,6 +342,8 @@ fn facts_of(saved: &SavedResult, outlier_percent: u32) -> RunFacts {
         imported: saved.imported,
         kind: result.kind,
         mini: result.mini,
+        heat: result.heat,
+        name: saved.name.clone(),
         started_at: result.started_at.clone(),
         track: result.track.clone(),
         race,
@@ -437,6 +443,19 @@ pub struct BestLap {
     pub time_s: f64,
     /// The id of the saved result it was driven in.
     pub result: i64,
+    /// That result's kind; with `heat`, `mini` and `name` it titles the
+    /// result as the results list does.
+    pub kind: ResultKind,
+    /// Which heat it is, for a heat of a race in heats.
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub heat: Option<ResultHeat>,
+    /// A mini race, set up without a race profile.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "openapi", schema(default = false))]
+    pub mini: bool,
+    /// The name race control gave the run, if any.
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub name: Option<String>,
     /// When that run began, in UTC.
     pub started_at: String,
     #[cfg_attr(feature = "openapi", schema(required = true))]
@@ -653,6 +672,10 @@ fn best_lap(run: &RunFacts, entry: &EntryFacts, drove: &Drove) -> Option<BestLap
         track: lap_track(run),
         time_s: drove.best_s?,
         result: run.result,
+        kind: run.kind,
+        heat: run.heat,
+        mini: run.mini,
+        name: run.name.clone(),
         started_at: run.started_at.clone(),
         lane: entry.lane,
         driver: drove.driver.clone(),
@@ -1485,6 +1508,49 @@ mod tests {
                 ("club", 3, Some(2), 4.9)
             ]
         );
+    }
+
+    #[test]
+    fn a_best_lap_names_its_run_as_the_results_do() {
+        use crate::results::{ResultHeat, ResultRound};
+        let mut heat = race(
+            ResultKind::Heat,
+            DAY_1,
+            vec![entry(1, Some(anna()), &[4.2, 4.1])],
+        );
+        heat.heat = Some(ResultHeat {
+            number: 3,
+            round: ResultRound::Heats,
+        });
+        let mut results = saved(vec![
+            heat,
+            race(
+                ResultKind::Practice,
+                DAY_2,
+                vec![entry(2, Some(anna()), &[4.5])],
+            ),
+        ]);
+        results[0].name = Some("Club race".to_owned());
+        let runs = run_facts(&results, 50);
+        let lap = &driver_statistics(&runs[..1], &all(), 1, None)
+            .unwrap()
+            .best_laps[0];
+        assert_eq!(lap.name.as_deref(), Some("Club race"));
+        assert_eq!(lap.kind, ResultKind::Heat);
+        assert_eq!(
+            lap.heat,
+            Some(ResultHeat {
+                number: 3,
+                round: ResultRound::Heats,
+            })
+        );
+        assert!(!lap.mini);
+        let lap = &driver_statistics(&runs[1..], &all(), 1, None)
+            .unwrap()
+            .best_laps[0];
+        assert_eq!(lap.name, None);
+        assert_eq!(lap.kind, ResultKind::Practice);
+        assert_eq!(lap.heat, None);
     }
 
     #[test]

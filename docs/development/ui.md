@@ -652,6 +652,7 @@ Forms and pages share global building blocks in `app.css`; components add only w
 - `.subhead` for an h3 in a panel;
 - `button.small` for quick switches beside other content (a group's all on and all off);
 - `.section-head` for race control's small headings;
+- `a.title` for the title of a result, a series or an evening as a link to it (the results list, a series' calendar, an evening's sections, the statistics' best laps);
 - `.lane-dot` for a lane's colour (`--lane-color`) before its name or number in a table cell, as in the event log and race control's start gaps;
 - the race views' `.view-head` and `.view-message`.
 
