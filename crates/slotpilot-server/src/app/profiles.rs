@@ -1,0 +1,92 @@
+//! The profile files: choosing and changing them, and the logos of the
+//! track profiles.
+
+use super::*;
+
+/// The ids of the chosen track and race profile.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Chosen {
+    pub track: String,
+    pub race: String,
+}
+
+impl App {
+    /// The profile files, for reading.
+    pub fn profile_dir(&self) -> &ProfileDir {
+        &self.profile_dir
+    }
+
+    /// Changes profile files with `work`, which is told which profiles are
+    /// chosen; nothing else can choose or change profiles meanwhile. If it
+    /// worked, the session gets the profiles as the files now have them:
+    /// at once in setup, else at the next return to setup, since profiles
+    /// never change during a race.
+    pub fn change_profiles<T, E>(
+        &self,
+        work: impl FnOnce(&ProfileDir, &Chosen) -> Result<T, E>,
+    ) -> Result<T, E> {
+        let mut session = self.session();
+        let (track, race) = session.chosen_profiles();
+        let chosen = Chosen {
+            track: track.to_owned(),
+            race: race.to_owned(),
+        };
+        let result = work(&self.profile_dir, &chosen)?;
+        self.profiles_changed.store(true, Ordering::SeqCst);
+        self.apply_changed_profiles(&mut session);
+        // A logo may have changed during a run too.
+        self.read_track_logos(&mut session);
+        drop(session);
+        self.publish();
+        Ok(result)
+    }
+
+    /// Reads the profile files into the session if they changed and the
+    /// session is in setup.
+    pub(super) fn apply_changed_profiles(&self, session: &mut Session) {
+        if session.in_setup() && self.profiles_changed.swap(false, Ordering::SeqCst) {
+            let profiles = self.profile_dir.load();
+            report_problems(&profiles);
+            if let Err(error) = session.set_profiles(profiles.tracks, profiles.races) {
+                tracing::error!("cannot use the changed profiles: {error:?}");
+            }
+            self.read_track_logos(session);
+        }
+    }
+
+    /// Tells the session where the logos of its track profiles are served.
+    /// They are files beside the profiles, so this is done whenever those
+    /// may have changed, not for each snapshot.
+    pub(super) fn read_track_logos(&self, session: &mut Session) {
+        let logos = session.track_ids().into_iter().filter_map(|id| {
+            let address = track_logo_url(&self.profile_dir, &id)?;
+            Some((id, address))
+        });
+        session.set_track_logos(logos.collect());
+    }
+
+    /// Shows changed logos of track profiles, also during a run: they
+    /// decide nothing.
+    pub fn track_logos_changed(&self) {
+        self.read_track_logos(&mut self.session());
+        self.publish();
+    }
+
+    /// Where the logo of the chosen track profile is served, with its
+    /// version, as the snapshot's `track.logo` gives it; `None` without
+    /// one.
+    pub fn chosen_track_logo(&self) -> Option<String> {
+        let track = self.session().chosen_profiles().0.to_owned();
+        track_logo_url(&self.profile_dir, &track)
+    }
+}
+
+pub fn report_problems(profiles: &Profiles) {
+    for problem in &profiles.problems {
+        tracing::warn!(
+            "skipping profile {}: {}",
+            problem.path.display(),
+            problem.message
+        );
+    }
+}
