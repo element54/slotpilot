@@ -199,7 +199,7 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 ### invalid_profile
 
-**400 Bad Request.** The profile breaks a rule of its file format.
+**400 Bad Request.** The profile breaks a rule of its file format; `detail` names the rule.
 
 ### invalid_result_file
 

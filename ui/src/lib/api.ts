@@ -842,12 +842,21 @@ export class ApiError extends Error {
   /** With `too_many_attempts`: seconds until the next try. */
   readonly retryAfterS: number | undefined;
   readonly details: ProblemDetails;
+  /** The service's English sentence on the case (the problem's `detail`),
+   * for logs; the UI shows its own text per code. */
+  readonly detail: string | undefined;
 
-  constructor(code: ApiErrorCode | 'network', retryAfterS?: number, details: ProblemDetails = {}) {
+  constructor(
+    code: ApiErrorCode | 'network',
+    retryAfterS?: number,
+    details: ProblemDetails = {},
+    detail?: string,
+  ) {
     super(code);
     this.code = code;
     this.retryAfterS = retryAfterS;
     this.details = details;
+    this.detail = detail;
   }
 }
 
@@ -2279,6 +2288,7 @@ export class Api {
       reason?: unknown;
       file?: unknown;
       field?: unknown;
+      detail?: unknown;
     } | null;
     const retry = refusal?.retry_after_s;
     const details: ProblemDetails = {};
@@ -2286,10 +2296,12 @@ export class Api {
       const value = refusal?.[key];
       if (typeof value === 'string') details[key] = value;
     }
+    const detail = refusal?.detail;
     throw new ApiError(
       problemCode(refusal),
       typeof retry === 'number' ? retry : undefined,
       details,
+      typeof detail === 'string' ? detail : undefined,
     );
   }
 }
@@ -2300,6 +2312,10 @@ export function apiErrorText(
   t: (key: MessageKey, params?: Params) => string,
 ): string {
   const code = error instanceof ApiError ? error.code : 'internal';
+  // A refused profile has rules the form does not check, such as those of
+  // a file imported: the service names the one it breaks.
+  const rule = error instanceof ApiError ? error.detail : undefined;
+  if (code === 'invalid_profile' && rule) return t('profiles.invalid_because', { rule });
   return t(`api_error.${code}`, {
     seconds: error instanceof ApiError ? (error.retryAfterS ?? 1) : 1,
     min: MIN_PASSWORD_CHARS,

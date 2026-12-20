@@ -960,6 +960,19 @@ describe('apiErrorText', () => {
     );
     expect(apiErrorText(new Error('boom'), t)).toBe('Something went wrong in the service.');
   });
+
+  it('says which rule a refused profile breaks, as the service has it', async () => {
+    const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
+      translate('en', key, params);
+    const { api } = fakeApi(() =>
+      refusal(400, 'invalid_profile', { detail: 'laps must be at least 1' }),
+    );
+    const error = await api.updateRace('club', {} as never).catch((e: unknown) => e);
+    expect(apiErrorText(error, t)).toBe(
+      'The profile is invalid. The service says: laps must be at least 1',
+    );
+    expect(apiErrorText(new ApiError('invalid_profile'), t)).toBe('The profile is invalid.');
+  });
 });
 
 describe('voicesFor', () => {

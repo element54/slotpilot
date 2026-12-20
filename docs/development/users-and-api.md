@@ -256,7 +256,7 @@ Every error answer of the API is a problem after RFC 9457 (`Problem` in `api.rs`
 ```
 
 - `type` is `ERRORS_URL#<code>` (`ErrorCode::type_url`): the code's heading on the handbook's page `reference/errors.md`, under `latest/` so that it stays the same from version to version. There is no field with the bare code and no `instance`.
-- `title` is the code's fixed English title, `status` its HTTP status, `detail` an English sentence on the case, or else the code's meaning. Both texts are for logs and other programs; the UI shows its own texts per code.
+- `title` is the code's fixed English title, `status` its HTTP status, `detail` an English sentence on the case, or else the code's meaning. Both texts are for logs and other programs; the UI shows its own texts per code, only after that of `invalid_profile` the rule the service names in `detail` (`ApiError.detail`, `apiErrorText`).
 - Optional fields: `retry_after_s` (with `too_many_attempts`, together with the `Retry-After` header), `file` (the file the problem is in), `reason` (a word for programs, where a code has several reasons) and `field` (the field whose value is not taken).
 - The WebSocket keeps its own error message, `{"type": "error", "code": …}` (`WsErrorCode`), since `type` there is the kind of every message. Its codes are on the same handbook page, in a section of their own.
 

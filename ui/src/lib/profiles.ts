@@ -1666,6 +1666,10 @@ function rangeProblem(purpose: PinPurpose, device: string, max: number): Problem
 const LANE_OFF_DELAY_S = 2;
 export const LANE_OFF_DELAY_MAX_S = 60;
 
+/** A new race's length: 10 laps, or 5 minutes. */
+const RACE_LAPS = 10;
+const RACE_MIN = 5;
+
 /** A knock-out race's defaults: one out every 5 laps of the leader, or
  * every 2 minutes, warned a lap or 30 seconds before. */
 const KNOCKOUT_LAPS = 5;
@@ -1757,12 +1761,22 @@ function knockoutForm(file: KnockoutFile | null | undefined, form: RaceForm): Pa
   };
 }
 
+/** Whether `value` is a warning in laps the service takes. */
+function warnLapsValid(value: NumberField): value is number {
+  return value !== null && Number.isInteger(value) && value >= 0;
+}
+
+/** The knock-out of the file. Only the warning of the kind of section
+ * chosen is shown and checked: the other, if the service would not take
+ * it, is written as its default. */
 function knockoutFile(form: RaceForm): KnockoutFile | null {
   if (!knocksOut(form)) return null;
+  const warnLaps = form.knockoutWarnLaps;
+  const warnS = form.knockoutWarnS;
   return {
     every: length(form.knockoutEvery, form.knockoutLaps, form.knockoutMin),
-    warn_laps: form.knockoutWarnLaps ?? 0,
-    warn_s: roundSeconds(form.knockoutWarnS ?? 0),
+    warn_laps: warnLapsValid(warnLaps) ? warnLaps : KNOCKOUT_WARN_LAPS,
+    warn_s: warnS !== null && zeroOrMoreSeconds(warnS) ? roundSeconds(warnS) : KNOCKOUT_WARN_S,
   };
 }
 
@@ -1777,11 +1791,7 @@ function knockoutProblems(form: RaceForm): Problem[] {
           : 'profiles.problem.knockout_time',
     });
   }
-  const warnLaps = form.knockoutWarnLaps;
-  if (
-    form.knockoutEvery === 'laps' &&
-    !(warnLaps !== null && Number.isInteger(warnLaps) && warnLaps >= 0)
-  ) {
+  if (form.knockoutEvery === 'laps' && !warnLapsValid(form.knockoutWarnLaps)) {
     problems.push({ key: 'profiles.problem.knockout_warning' });
   }
   if (form.knockoutEvery === 'time' && !zeroOrMoreSeconds(form.knockoutWarnS)) {
@@ -1798,8 +1808,8 @@ export function newRaceForm(): RaceForm {
     name: '',
     scale: null,
     mode: 'laps',
-    laps: 10,
-    durationMin: 5,
+    laps: RACE_LAPS,
+    durationMin: RACE_MIN,
     finish: 'each_driver',
     ranking: 'distance',
     knockout: false,
@@ -2691,6 +2701,16 @@ function length(mode: 'laps' | 'time', laps: NumberField, durationMin: NumberFie
     : { kind: 'time', duration_s: seconds(durationMin ?? 0) };
 }
 
+/** The race's length. A knock-out race has none of its own and hides the
+ * field, yet the file needs one the service takes: one left empty is
+ * written as a new race's. */
+function raceLength(form: RaceForm): LengthFile {
+  if (knockoutRace(form) && lengthProblem(form.mode, form.laps, form.durationMin)) {
+    return length(form.mode, RACE_LAPS, RACE_MIN);
+  }
+  return length(form.mode, form.laps, form.durationMin);
+}
+
 /** The file for a form without problems, with practice and qualifying
  * written out in full. */
 export function raceFileFrom(form: RaceForm): RaceFile {
@@ -2710,7 +2730,7 @@ export function raceFileFrom(form: RaceForm): RaceFile {
     format: 'slotpilot.race',
     version: 1,
     name: form.name.trim(),
-    mode: length(form.mode, form.laps, form.durationMin),
+    mode: raceLength(form),
     finish: form.finish,
     // A knock-out race places by going out and a bracket by its duels, so
     // both by distance in their file.

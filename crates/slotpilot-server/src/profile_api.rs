@@ -162,12 +162,13 @@ impl Kind for TrackProfile {
         Some(track_logo_url(dir, id))
     }
     fn imported_logo(file: &Value) -> Result<Option<Photo>, ApiError> {
-        let invalid = |_| ApiError::Code(ErrorCode::InvalidProfile);
         TrackProfile::exported_logo(&file.to_string())
-            .map_err(invalid)?
+            .map_err(|error| invalid_profile(&error))?
             .map(|bytes| {
-                let (image_type, prepared) =
-                    prepare(&bytes).map_err(|_| ApiError::Code(ErrorCode::InvalidProfile))?;
+                let (image_type, prepared) = prepare(&bytes).map_err(|_| {
+                    ApiError::Code(ErrorCode::InvalidProfile)
+                        .with_detail("logo: not an image of its type")
+                })?;
                 if prepared.len() > MAX_PHOTO_BYTES {
                     return Err(photo_error(PhotoError::TooLarge));
                 }
@@ -277,15 +278,20 @@ fn internal(error: impl std::fmt::Display) -> ApiError {
     ApiError::Code(ErrorCode::Internal)
 }
 
+/// A profile refused, with the rule it breaks as the problem's `detail`.
+fn invalid_profile(error: &ProfileError) -> ApiError {
+    ApiError::Code(ErrorCode::InvalidProfile).with_detail(error.to_string())
+}
+
 fn parse<K: Kind>(id: &str, body: &Value) -> Result<K, ApiError> {
-    K::parse(id, &body.to_string()).map_err(|_| ApiError::Code(ErrorCode::InvalidProfile))
+    K::parse(id, &body.to_string()).map_err(|error| invalid_profile(&error))
 }
 
 fn save_error(error: SaveError) -> ApiError {
     match error {
         // An id that cannot be a file name names no profile either.
         SaveError::NotFound | SaveError::InvalidId => ApiError::Code(ErrorCode::UnknownProfile),
-        SaveError::Invalid(_) => ApiError::Code(ErrorCode::InvalidProfile),
+        SaveError::Invalid(error) => invalid_profile(&error),
         SaveError::Exists => ApiError::Code(ErrorCode::ProfileExists),
         error => internal(error),
     }
@@ -1509,7 +1515,9 @@ mod tests {
         let reply = f
             .admin(Method::POST, "/api/tracks/import", Some(body))
             .await;
-        assert_eq!(reply.json, test_support::problem_named("invalid_profile"));
+        assert_eq!(test_support::code_of(&reply.json), "invalid_profile");
+        let detail = reply.json["detail"].as_str().unwrap_or_default();
+        assert!(detail.starts_with("logo: "), "{detail}");
         assert!(!f.folder.path().join("tracks/broken.json").exists());
     }
 
@@ -1676,14 +1684,35 @@ mod tests {
         ] {
             let reply = f.admin(Method::POST, path, Some(body)).await;
             assert_eq!(reply.status, StatusCode::BAD_REQUEST, "{path}");
-            assert_eq!(reply.json, test_support::problem_named("invalid_profile"));
+            assert_eq!(test_support::code_of(&reply.json), "invalid_profile");
         }
         let reply = f
             .admin(Method::PUT, "/api/races/laps-10", Some(race("")))
             .await;
-        assert_eq!(reply.json, test_support::problem_named("invalid_profile"));
+        assert_eq!(test_support::code_of(&reply.json), "invalid_profile");
         let reply = f.admin(Method::POST, "/api/races", Some(json!("{"))).await;
         assert_eq!(reply.status, StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn a_refused_profile_says_which_rule_it_breaks() {
+        let f = fixture();
+        let mut no_laps = race("No laps");
+        no_laps["mode"] = json!({"kind": "laps", "laps": 0});
+        let reply = f
+            .admin(Method::POST, "/api/races", Some(no_laps.clone()))
+            .await;
+        assert_eq!(test_support::code_of(&reply.json), "invalid_profile");
+        assert_eq!(reply.json["detail"], "laps must be at least 1");
+        let reply = f
+            .admin(Method::PUT, "/api/races/laps-10", Some(no_laps))
+            .await;
+        assert_eq!(reply.json["detail"], "laps must be at least 1");
+        let mut typo = race("Typo");
+        typo["finnish"] = json!("each_driver");
+        let reply = f.admin(Method::POST, "/api/races", Some(typo)).await;
+        let detail = reply.json["detail"].as_str().unwrap_or_default();
+        assert!(detail.contains("finnish"), "{detail}");
     }
 
     #[tokio::test]
@@ -1814,7 +1843,7 @@ mod tests {
             )
             .await;
         assert_eq!(reply.status, StatusCode::BAD_REQUEST);
-        assert_eq!(reply.json, test_support::problem_named("invalid_profile"));
+        assert_eq!(test_support::code_of(&reply.json), "invalid_profile");
 
         let reply = f
             .admin(

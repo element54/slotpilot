@@ -2065,6 +2065,44 @@ describe('a knock-out race', () => {
     ]);
   });
 
+  it('writes a length the service takes when the one hidden is empty', () => {
+    const form = raceFormFrom(raceFile);
+    form.mode = 'laps';
+    form.laps = null;
+    chooseRaceFormat(form, 'knockout');
+    expect(raceProblems(form)).toEqual([]);
+    expect(raceFileFrom(form).mode).toEqual({ kind: 'laps', laps: 10 });
+    form.mode = 'time';
+    form.durationMin = 0;
+    expect(raceFileFrom(form).mode).toEqual({ kind: 'time', duration_s: 300 });
+    // One that is there stays.
+    form.durationMin = 3;
+    expect(raceFileFrom(form).mode).toEqual({ kind: 'time', duration_s: 180 });
+  });
+
+  it('writes a warning the service takes when the one hidden is not', () => {
+    const form = raceFormFrom(raceFile);
+    chooseRaceFormat(form, 'knockout');
+    form.knockoutEvery = 'laps';
+    form.knockoutWarnLaps = 2;
+    form.knockoutWarnS = null;
+    expect(raceProblems(form)).toEqual([]);
+    expect(raceFileFrom(form).knockout).toEqual({
+      every: { kind: 'laps', laps: 5 },
+      warn_laps: 2,
+      warn_s: 30,
+    });
+    form.knockoutEvery = 'time';
+    form.knockoutWarnLaps = 1.5;
+    form.knockoutWarnS = 10;
+    expect(raceProblems(form)).toEqual([]);
+    expect(raceFileFrom(form).knockout).toEqual({
+      every: { kind: 'time', duration_s: 120 },
+      warn_laps: 1,
+      warn_s: 10,
+    });
+  });
+
   it('may be the final of a race in heats, which is then one heat', () => {
     const form = raceFormFrom(raceFile);
     chooseMeeting(form, 'heats_and_final');

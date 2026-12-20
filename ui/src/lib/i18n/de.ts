@@ -1114,6 +1114,7 @@ const de = {
   'api_error.network': 'Der Dienst ist nicht erreichbar.',
   'api_error.unknown_profile': 'Dieses Profil gibt es nicht.',
   'api_error.invalid_profile': 'Das Profil ist ungültig.',
+  'profiles.invalid_because': 'Das Profil ist ungültig. Der Dienst sagt: {rule}',
   'api_error.profile_in_use': 'Das gewählte Profil kann nicht gelöscht werden.',
   'api_error.last_profile': 'Das letzte Profil seiner Art kann nicht gelöscht werden.',
   'profiles.tracks': 'Bahnprofile',

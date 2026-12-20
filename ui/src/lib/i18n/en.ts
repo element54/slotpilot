@@ -1092,6 +1092,7 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.network': 'The service cannot be reached.',
   'api_error.unknown_profile': 'There is no such profile.',
   'api_error.invalid_profile': 'The profile is invalid.',
+  'profiles.invalid_because': 'The profile is invalid. The service says: {rule}',
   'api_error.profile_in_use': 'The chosen profile cannot be deleted.',
   'api_error.last_profile': 'The last profile of its kind cannot be deleted.',
   'profiles.tracks': 'Track profiles',

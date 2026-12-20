@@ -193,7 +193,7 @@ Race control and administrators edit profiles in the browser; the service checks
 
 It writes through `ProfileDir`:
 
-- validated by the normal parser;
+- validated by the normal parser; a profile it refuses is `invalid_profile` with the rule it breaks as `detail` (the parser's English message, e.g. "laps must be at least 1"), which the editor shows after its own text (`profiles.invalid_because` in `apiErrorText`), as the form does not check every rule of a file;
 - written atomically by `write_atomic` in the store's `atomic_file.rs`, which every file the service writes whole goes through, synced with its folder.
 
 Edits apply at once in setup, otherwise on the next return to setup (`App::change_profiles`, `apply_changed_profiles`).
@@ -260,6 +260,8 @@ The list of profiles shows each profile's main device and how many others (`devi
 ### Race profile editor
 
 The race profile editor is the same page, `ui/src/ProfilesPage.svelte`, with the form model `RaceForm` in `ui/src/lib/profiles.ts`: `raceFormFrom(file)` fills the form, `raceProblems(form)` lists what keeps it from being saved, and `raceFileFrom(form)` writes the file that `api.createRace` or `api.updateRace` sends.
+
+What a choice hides is not checked, yet the file is still parsed whole, so `raceFileFrom` writes what is hidden as the parser takes it: a knock-out race's `mode` (it has no length of its own) as a new race's, 10 laps or 5 minutes, if its field is empty or invalid; the knock-out's warning of the other kind of section (`warn_s` of sections in laps, `warn_laps` of sections in time) as its default if invalid.
 
 It has nine tabs (`RACE_TABS`); the rules each sets are described in their sections:
 
