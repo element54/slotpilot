@@ -299,9 +299,22 @@ fn paths_against_the_rules_are_refused() {
         "images/a b.png",
         "images/ä.png",
         "a/b/c/d/e.png",
+        // Windows would open a device, not a file.
+        "images/com3.png",
+        "aux.svg",
+        "images/NUL.txt",
+        "lpt1/a.png",
+        "con",
     ] {
         let files = with_file(theme_files("club"), name, &png(1, 1));
         assert_eq!(reason_of(&files), Reason::BadPath, "{name}");
+    }
+    // Names that only begin like a device are files.
+    for name in ["images/com0.png", "images/com10.png", "images/console.png"] {
+        let files = with_file(theme_files("club"), name, &png(1, 1));
+        let (_dir, extensions) = data_folder();
+        let imported = extensions.import(test_db(), &zip_of(&files), false);
+        assert!(imported.is_ok(), "{name}: {imported:?}");
     }
     let long = format!("images/{}.png", "a".repeat(120));
     let files = with_file(theme_files("club"), &long, &png(1, 1));

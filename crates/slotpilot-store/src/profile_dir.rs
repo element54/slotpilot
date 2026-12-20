@@ -128,7 +128,7 @@ pub fn is_safe_id(id: &str) -> bool {
 
 /// Whether Windows takes a file named `id` for a device (`CON`, `NUL`,
 /// `COM1`, …), also with anything after a dot or trailing spaces.
-fn is_windows_device(id: &str) -> bool {
+pub(crate) fn is_windows_device(id: &str) -> bool {
     let stem = id.split('.').next().unwrap_or(id).trim_end_matches(' ');
     let stem = stem.to_ascii_uppercase();
     match stem.as_str() {

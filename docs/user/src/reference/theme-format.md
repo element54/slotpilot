@@ -20,7 +20,7 @@ club-colours/
 
 - The folder's name is the package's `id`.
 - Besides `extension.json` a package may hold fonts (`.woff2`, `.woff`, `.ttf`, `.otf`), images (`.png`, `.jpg`, `.jpeg`, `.webp`, `.svg`) and texts (`LICENSE…`, `.txt`, `.md`), with extensions in lower case; a package with a plugin also its code and what goes with it ([Plugin format](plugin-format.md#the-folder)). Any other file, such as `.js`, `.html` or `.css` in a package without a plugin, keeps the whole package from loading.
-- Names of files and folders use only `A-Z a-z 0-9 . _ -` and do not start with a dot; a path has at most 4 parts and 120 characters.
+- Names of files and folders use only `A-Z a-z 0-9 . _ -`, do not start with a dot and are no name Windows keeps for a device (`con`, `prn`, `aux`, `nul`, `com1` to `com9`, `lpt1` to `lpt9`, also with an extension, such as `aux.svg`); a path has at most 4 parts and 120 characters.
 - A font may have at most 5 MiB, an image 10 MiB and 8192 pixels a side, a text 1 MiB; all files together 50 MiB, at most 200 of them.
 
 ## The manifest

@@ -286,7 +286,7 @@ Checking a package reads all its files (the manifest parsed, every file's first 
 | a plugin's script or stylesheet, sound, data | 2 MiB (`MAX_CODE_BYTES`), 2 MiB (`MAX_SOUND_BYTES`), 1 MiB (`MAX_DATA_BYTES`) |
 | a path | 4 parts, 120 characters |
 
-- Paths: parts of `A-Z a-z 0-9 . _ -` separated by `/`, none starting with a dot; nothing absolute, no `..`, no `\` or `:`, no links (`unsafe_path`); no two paths that differ only in case, as Windows would merge them (`duplicate_path`). The ZIP reader's own check (`zip_paths::safe_path`, shared with restoring a backup) runs as well.
+- Paths: parts of `A-Z a-z 0-9 . _ -` separated by `/`, none starting with a dot and none a name Windows takes for a device (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`, also with an extension, such as `com3.png`; `is_windows_device`, shared with the profiles' file names); nothing absolute, no `..`, no `\` or `:`, no links (`unsafe_path`); no two paths that differ only in case, as Windows would merge them (`duplicate_path`). The ZIP reader's own check (`zip_paths::safe_path`, shared with restoring a backup) runs as well.
 - Files a package may hold, by what it holds (`file_kind_in(code, path)`), extensions in lower case:
   - every package (`kind_of(path)`): `extension.json` at the top, fonts (`.woff2 .woff .ttf .otf`), images (`.png .jpg .jpeg .webp .svg`) and texts (`LICENSE*`, `.txt`, `.md`);
   - a package that holds a plugin (`Manifest::has_plugins`) also, anywhere in it: scripts (`.js .mjs`), stylesheets (`.css`), sounds (`.ogg .mp3 .wav`) and data (`.json`) (`FileKind::Script`, `Style`, `Sound`, `Data`);

@@ -326,8 +326,13 @@ export function extensionOf(file: Blob, kind: 'image' | 'font'): string | null {
   return kind === 'image' ? (IMAGE_TYPES[file.type] ?? null) : null;
 }
 
+/** Names Windows takes for a device, not a file, which the service
+ * refuses in a package. */
+const WINDOWS_DEVICE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/;
+
 /** `text` as a part of a path: lower case, `-` between words, only
- * `a-z 0-9 _ -`; `fallback` when nothing is left. */
+ * `a-z 0-9 _ -`; `fallback` when nothing is left, or a name Windows
+ * keeps for a device. */
 export function slug(text: string, fallback: string): string {
   const part = text
     .normalize('NFKD')
@@ -337,7 +342,7 @@ export function slug(text: string, fallback: string): string {
     .replace(/^-+|-+$/g, '')
     .slice(0, 40)
     .replace(/-+$/, '');
-  return part === '' ? fallback : part;
+  return part === '' || WINDOWS_DEVICE.test(part) ? fallback : part;
 }
 
 /** A path in `folder` that no file of the draft has, in any case:

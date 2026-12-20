@@ -278,6 +278,17 @@ describe('files of a draft', () => {
     expect(setFieldImage(draft, 2, unnamed, objectUrls()).design.fields[2]).toMatchObject({
       file: 'images/image.webp',
     });
+    // Windows would take a file named after a device for the device.
+    for (const name of ['AUX.png', 'com3.png', 'nul.png']) {
+      const device = new File(['x'], name, { type: 'image/png' });
+      expect(setFieldImage(draft, 2, device, objectUrls()).design.fields[2]).toMatchObject({
+        file: 'images/image.png',
+      });
+    }
+    const console = new File(['x'], 'console.png', { type: 'image/png' });
+    expect(setFieldImage(draft, 2, console, objectUrls()).design.fields[2]).toMatchObject({
+      file: 'images/console.png',
+    });
     // Only an image field takes an image.
     expect(setFieldImage(draft, 0, unnamed, objectUrls())).toBe(draft);
   });

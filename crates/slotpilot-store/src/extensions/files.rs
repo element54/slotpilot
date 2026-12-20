@@ -10,6 +10,7 @@ use super::{
 };
 use crate::melodies::AudioType;
 use crate::photos::ImageType;
+use crate::profile_dir::is_windows_device;
 
 /// The type of a font file, by its extension.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -159,8 +160,9 @@ pub(super) fn forbidden_file(path: &str, code: bool) -> Invalid {
     )
 }
 
-/// Checks the characters of a path in a package and that it stays inside
-/// it; with `limits`, also its depth and length.
+/// Checks the characters of a path in a package, that it stays inside it
+/// and that Windows takes none of its parts for a device; with `limits`,
+/// also its depth and length.
 pub(super) fn check_path_parts(path: &str, limits: bool) -> Result<(), Invalid> {
     if path.starts_with('/') || path.contains('\\') || path.contains(':') {
         return Err(path_error(
@@ -192,6 +194,13 @@ pub(super) fn check_path_parts(path: &str, limits: bool) -> Result<(), Invalid> 
                 Reason::BadPath,
                 path,
                 "has characters other than A-Z, a-z, 0-9, ., _ and -",
+            ));
+        }
+        if is_windows_device(part) {
+            return Err(path_error(
+                Reason::BadPath,
+                path,
+                "has a part Windows takes for a device (CON, NUL, COM1, …)",
             ));
         }
     }
