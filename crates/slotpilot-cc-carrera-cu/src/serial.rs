@@ -2,7 +2,7 @@
 //! USB to TTL serial adapter at 19200 baud, 8N1.
 //!
 //! The socket carries 5 V logic: an RS-232 adapter, or a plug turned the
-//! wrong way, can destroy the Control Unit (see the handbook). The port
+//! wrong way, can destroy the Control Unit. The port
 //! opens with DTR raised, as Linux and most serial libraries do anyway;
 //! the Control Unit is not known to use either line.
 

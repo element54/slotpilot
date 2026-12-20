@@ -50,6 +50,7 @@ For the tests of other crates, each hardware connector has a fake device behind 
 | `slotpilot-cc-osrp` | `fake` | `FakeDevice` over an in-memory stream; `listening()` puts one behind a TCP port on `127.0.0.1`; `FakeAir` and `FakeBle` for Bluetooth LE |
 | `slotpilot-cc-adalight` | `fake` | `FakePort` with a `Board`: a plain Adalight board or one running WLED |
 | `slotpilot-cc-rpigpio` | `fake` | `FakePi`: pins for tests without a Raspberry Pi |
+| `slotpilot-cc-carrera-cu` | `fake` | `FakeCu`: a Carrera Digital Control Unit on an in-memory serial port (`serial()`) or, through `FakeRadio`, over Bluetooth LE, with faults to inject |
 
 The server switches these features on in its `[dev-dependencies]` only, so no fake ends up in a release build.
 

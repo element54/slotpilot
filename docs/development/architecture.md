@@ -38,7 +38,7 @@ In the server, the session (`session/`) holds the race and takes the connection'
 
 ### Crates
 
-The workspace crates (`members = ["crates/*"]` in the root `Cargo.toml`; `slotpilot-cc-carrera-cu` is still planned):
+The workspace crates (`members = ["crates/*"]` in the root `Cargo.toml`):
 
 | Crate | Role | Depends on |
 |---|---|---|
@@ -50,9 +50,9 @@ The workspace crates (`members = ["crates/*"]` in the root `Cargo.toml`; `slotpi
 | `slotpilot-cc-osrp` | Connector for devices that speak OSRP (Open Slot Racing Protocol, spec in the `osrp/` submodule, as of its commit `94d7838`) on a serial port, over TCP or over Bluetooth LE; described in [The OSRP connector](#the-osrp-connector) below | cc, cc-wiring |
 | `slotpilot-cc-rpigpio` | Connector for the GPIO pins of the Raspberry Pi the service runs on (details below the table) | cc, cc-wiring |
 | `slotpilot-cc-adalight` | Connector for LED start lights over Adalight on a serial port (details below the table) | cc, cc-wiring |
-| `slotpilot-cc-carrera-cu` | Planned: connector for the Carrera Digital 124/132 Control Unit (details below the table) | cc |
+| `slotpilot-cc-carrera-cu` | Connectors for the Carrera Digital 124/132 Control Unit on its serial cable or over Bluetooth LE (details below the table) | cc, cc-wiring |
 | `slotpilot-store` | Track and race profiles as JSON files; SQLite for drivers, cars, users, races, laps, presets; JSON (versioned, with JSON Schema) and CSV export; extension packages and the built-in themes | core |
-| `slotpilot-server` | axum/tokio web server, auth and roles, WebSocket live data, offline generation of announcements, presets, race orchestration | core, cc, cc-sim, cc-legacy, cc-osrp, cc-rpigpio, cc-adalight, cc-carrera-cu (planned), store, control |
+| `slotpilot-server` | axum/tokio web server, auth and roles, WebSocket live data, offline generation of announcements, presets, race orchestration | core, cc, cc-sim, cc-legacy, cc-osrp, cc-rpigpio, cc-adalight, cc-carrera-cu, store, control |
 | `slotpilot-control` | What the service and the program that starts it agree on: the control channel's lines, environment variables and exit code, the default address and data folder, opening the browser and folders | – |
 | `slotpilot-tray` | Desktop tray program that starts, shows and ends the service; the service itself stays free of GUI dependencies | control |
 
@@ -82,7 +82,7 @@ The browser UI is not a crate: it is the pnpm app in `ui/`, which talks to the s
 - `wled` moves WLED to a faster rate with its serial commands.
 - `fake` feature for tests (`FakePort`).
 
-`slotpilot-cc-carrera-cu` (planned) speaks one protocol over two transports: serial (USB-TTL cable, track profile `carrera_cu_serial`) or Bluetooth LE (AppConnect, `carrera_cu_ble`). Each car id is a lane; SlotPilot runs the race, fuel and start lights, the Control Unit reports passes (with its own timestamps) and status.
+`slotpilot-cc-carrera-cu` speaks one protocol over two transports: serial (USB-TTL cable, track profile `carrera_cu_serial`) or Bluetooth LE (AppConnect, `carrera_cu_ble`), polled in lock-step on a thread of its own. Each car id 1 to 6 is a lane; the Control Unit is always the main device, reports passes with its own timestamps, runs its own start lights (pressed by the service through its start key) and keeps the fuel; see [Carrera Digital Control Unit](controllers.md#carrera-digital-control-unit).
 
 ### The OSRP connector
 

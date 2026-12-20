@@ -867,7 +867,7 @@ A controller with start lights of its own (feature `own_start_lights`, e.g. a di
 - the session's `Countdown` holds a `Sequence` (`Own` timed by `StartSequence`, or `Controller`), the controller's for every mode with a countdown; `RaceControl` still starts at once;
 - the snapshot shows its reds as five-light start lights (`mode` `f1`, during a pause too), whatever the occasion's mode; a Le Mans start still announces `to_start_positions` and cuts the track power;
 - `set_drive(Countdown)` begins the controller's lights;
-- its `TrackEvent::StartLights`, `LightsOut` (the start, on the controller clock) and `FalseStart` drive the countdown;
+- its `TrackEvent::StartLights`, `LightsOut` (the start, on the controller clock) and `FalseStart` drive the countdown; a `FalseStart` without its lane (a Carrera Control Unit does not tell the car) is not judged yet;
 - passes are then not judged as false starts by the service.
 
 ### In the browser

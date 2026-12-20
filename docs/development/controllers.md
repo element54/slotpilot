@@ -8,6 +8,7 @@ Sections:
 - [Controller connection](#controller-connection): links, OSRP over the network and Bluetooth LE, the session's devices, clock matching, lost devices, device status, when a run may start
 - [What a controller can do](#what-a-controller-can-do): controller info, pin names, pins remembered, pin fields in the editor
 - [LED start light](#led-start-light)
+- [Carrera Digital Control Unit](#carrera-digital-control-unit): transports, polling, clock, start lights and key, fuel, what the service does with it, the fake, what is not tried
 - [Testing the wiring](#testing-the-wiring): track test, connector test and the fields they share
 - [OSRP devices page](#osrp-devices-page): list, device page, API, settings, restart, name, firmware, devices found
 
@@ -15,7 +16,7 @@ Sections:
 
 A track profile lists the devices the track is wired to.
 
-- The server's `connector.rs` turns each into a `Link`, kept by a thread of its own that opens the device (simulator, legacy controller, OSRP device over serial, TCP or Bluetooth LE, the Raspberry Pi's own pins, or an LED start light) and reads its events.
+- The server's `connector.rs` turns each into a `Link`, kept by a thread of its own that opens the device (simulator, legacy controller, OSRP device over serial, TCP or Bluetooth LE, the Raspberry Pi's own pins, an LED start light, or a Carrera Digital Control Unit on its cable or over Bluetooth LE) and reads its events.
 - Each connected controller is attached to the session's `DeviceGroup`, which makes the main device's clock the race clock and matches every other device's clock to it.
 - A controller describes itself (`ControllerInfo`, `Features`), and the service remembers each device's pins for the track profile editor.
 - Administrators test the wiring of the chosen track profile and single connectors on two diagnostics pages (`diag_api.rs`, `connector_test.rs`).
@@ -187,7 +188,7 @@ Simulated passes, chaos buttons and start buttons are refused (`not_simulated`) 
 
 ### Tests
 
-Tests use the fake legacy controller from `slotpilot-cc-legacy` (`due::fake`, feature `fake`; the USB box has `usbbox::fake`; `connector::tests::fake_legacy_due_opener` and `fake_legacy_usb_box_opener`; `fake_osrp_opener` and `fake_led_opener` hand out the fakes of `slotpilot-cc-osrp` and `slotpilot-cc-adalight`).
+Tests use the fake legacy controller from `slotpilot-cc-legacy` (`due::fake`, feature `fake`; the USB box has `usbbox::fake`; `connector::tests::fake_legacy_due_opener` and `fake_legacy_usb_box_opener`; `fake_osrp_opener` and `fake_led_opener` hand out the fakes of `slotpilot-cc-osrp` and `slotpilot-cc-adalight`; `connects_a_control_unit_on_its_cable` opens the fake Control Unit of `slotpilot-cc-carrera-cu`).
 
 ## What a controller can do
 
@@ -293,6 +294,70 @@ A lamp the light does not have leaves it dark. The track test page offers a butt
 - `ui/src/LedLightFields.svelte` in the start lights tab, logic in `ui/src/lib/ledLight.ts` (its limits held to the track schema by its test). The lamps offered are those of the light's type; `distributedLamps(size, type)` spreads them along the longer side: five-light start lights' five reds on five areas with green and yellow on all LEDs, a traffic light's red, yellow and green on three areas, a drag tree's ambers 1 to 3, green and red on five.
 - Port, speed and `switch_wled` in `DevicesPanel.svelte`; a device added proposes `warn` on failure.
 - The controller log leaves out pictures sent again unchanged (`without_repeats`).
+
+## Carrera Digital Control Unit
+
+`slotpilot-cc-carrera-cu` connects the Control Unit of Carrera Digital 124/132 (the "CU", 30352) as the track's main device. It reports passes stamped with its own clock, its start lights and keys, and keeps the cars' fuel itself. Its lanes are its cars 1 to 6 (`LANES`); the ghost car (7) and the pace car (8) are left out. It has no pins and no relays: it stops every car at once (feature `halts`) and runs start lights of its own (`own_start_lights`). Each car's speed, brake and fuel tank are never set by the service.
+
+The protocol was learnt from public descriptions of it, not from a Control Unit: the community's documentation of the PC unit protocol, the MIT-licensed `carreralib` and the Apache-2.0 `openlap`. Test vectors come from them; the code is SlotPilot's own.
+
+### Transports
+
+- **Serial cable** (`serial`, `carrera_cu_serial` with a `port`): a USB to TTL serial adapter at the Control Unit's PC unit socket, 19200 baud 8N1, opened with `serial::open` of `slotpilot-cc-wiring` with DTR raised (as Linux and most serial libraries do anyway; the Control Unit is not known to use either line). The socket carries 5 V logic: an RS-232 adapter, or a plug turned the wrong way, can destroy the Control Unit, which the handbook must say once the kind is offered. Requests go out as `"` + frame + `$` at once; answers end with `$`, a command the Control Unit does not know is `#` (`link::SerialLink`). Told apart by `carrera-cu:<port>`.
+- **Bluetooth LE** (`ble`, `carrera_cu_ble` with an optional `address`) through Carrera AppConnect (30369) at the same socket: the peripheral `Control_Unit`, service `39df7777-b1b4-b90b-57f1-7144ae4e4a6a`, the host writing each request (the frame alone) to `…8888…` without response and hearing each answer as one notification of `…9999…`. Answers to `?` and `0` come with `$` and, as most hosts saw them, without their letter, which `codec::ble_frame` puts back (one with it is taken too); commands are acknowledged by their letter alone. No pairing. AppConnect takes one connection at a time. `ble::Bluetooth` finds a Control Unit by its address (on macOS the system's id), else the first one: the one reached last, those the system knows, then a scan (by name or service, never during a run: `CuBluetooth::set_scan_allowed` in `main.rs`, the server's `carrera_cu.rs`). `ble::BleLink` waits 150 ms after connecting (the first request is often lost otherwise) and bridges a break itself, as the OSRP connector does: the next request reaches the peripheral remembered again within 4 s, without a scan; then the mask is sent again. Told apart by `carrera-cu-ble:<address>`. `ble::btle` is `btleplug` on a runtime of its own (`carrera-cu-ble`).
+
+### Polling
+
+The Control Unit only answers, so `poll.rs` keeps one request open on a thread of its own (`carrera-cu`): a command waiting (`CuController::set_mask`, `reset_timer`, `program`, `press`), else a press of the start key the `Starter` wants, else a poll `?`, which gives the oldest pass it holds, else its status. An answer or a second without one (`Timing::answer`) lets the next go; three requests in a row without an answer end the connection (`Ended::NoAnswer`), as does a failing port. An answer with a wrong checksum counts as none; one to an earlier request that comes late is still read for what it says. Opening asks the version (`0`) up to three times, so a port where no Control Unit answers fails with `no_answer`, and clears the mask another program left.
+
+- `codec.rs`: the frames, without I/O. Each character carries four bits (`'0' + value`), a byte is two of them, low nibble first; the timer is 32 bits of milliseconds. The status is 16 or 18 characters (newer firmware adds two of unknown meaning), parsed by its length.
+- A pass of car 1 to 6 at sensor group 1 (the finish line) is a `Pass` and a `Leave` at once on lane 0 to 5; at group 2 or 3 (a check lane's timing points) a `Sector` 1 or 2. The Control Unit may hand out the same pass twice: one with the same car, group and time as the last of that car and group is dropped.
+
+### The clock
+
+The Control Unit cannot be asked for the time: only passes carry it. `clock.rs` (`CuClock`) is the host's time since the connection until the first pass, which is put at the time it arrived; every later pass at its distance from it on the Control Unit's timer, so lap times are the Control Unit's own. `now` runs on from the latest pass with the host's time and never goes back. The timer's jumps are smoothed over: a reset the service sent (`=`) puts 0 at the time it was sent; a wrap after 49.7 days goes on seamlessly; any other jump back of more than a second (a restart) starts again from the pass's arrival; a pass more than 2 s ahead of the clock (one from before a reset that came late) is put at its arrival. There are no clock samples, so the Control Unit can only be the main device.
+
+### Start lights and the start key
+
+The status's start lights (`lights.rs`): 0 the cars drive, 1 the start key was pressed (every car stops, all five reds on; also the race interruption), 2 to 6 the countdown with 1 to 5 reds, a step a second on its own, 7 out, then 0; 8 then 9 a false start. `Lamps` turns the changes into `StartLights { red }` (2 to 6), `LightsOut` (7, or 0 straight after the countdown) and `FalseStart { lane: None }`, as the Control Unit does not say which car moved.
+
+`set_drive` tells the `Starter` what the service wants; it presses the start key (`T2`) until the status shows it:
+
+- `Countdown`: twice from 0 (to 1, then to the countdown), once from 1, once after a false start; nothing more once a countdown ran.
+- `Halted` (a pause): once while the cars drive; once during a countdown, which is taken to go back to 1.
+- `Free`: cars this connection halted are released with a countdown, the only way back to 0 known for sure; cars halted by the key at the track stay halted.
+
+A change of the start lights that a press makes (0 to 1, 1 to 2, a countdown or a false start back to 1) without one of its own is the start key pressed at the track: `TrackEvent::Key { key: Start }`. A press waits up to 3 s to show (the Control Unit takes the key late while it sends data words to the cars). Every change of the start lights to a value other than 0 clears the mask, so it is sent again.
+
+### Fuel and the pit lane
+
+The status gives the fuel mode switch (OFF, ON, REAL; the host cannot set it), whether a pit lane adapter is connected, each car's fuel (0 to 15; every level is 0 without an adapter, absent cars may show 14) and which cars are in the pit lane and may refuel. They come as `TrackEvent::FuelMode { mode, pit_lane }` (once it stood 250 ms, as switching passes through the other positions), `Fuel { lane, level }` and `PitLane { lane, in_pit }`, when they change and once at first. `CuController::state` gives the latest status and the version.
+
+### What the service does with it
+
+So far the service opens it and takes its passes, sectors and start lights as any main device's, and its commands go through `set_drive`. Not yet:
+
+- the track profile editor and the connector test (the UI names both kinds but does not offer them, and keeps one a profile has; the editor drops a Bluetooth address on saving);
+- the start key as a button of the track profile's list (`Key` is ignored by the session);
+- a false start without its car (ignored, so the countdown waits);
+- following the fuel mode switch with the race profile's fuel, the fuel levels and the pit lane (ignored);
+- resetting the Control Unit's timer at a start (`CuController::reset_timer`), the mask of cars not in the run, the position tower (`program`);
+- the device's status in race control (no address shown for Bluetooth LE).
+
+### The fake
+
+`fake::FakeCu` (feature `fake`) plays the Control Unit over both framings (`serial()` and, through `FakeRadio` of fake Control Units nearby, Bluetooth LE with or without letters): the older or newer status and any version; passes queued before the status, each handed out twice if asked; the start lights' automaton with false starts, the start key at the track, ESC releasing from 1 if asked; the mask the lights clear; the timer reset (timer to 0, pit lane flags cleared, tanks filled unless the lights are on); fuel by the mode bits with the pit lane, refuelling and empty cars whose laps do not count; sector times; data words that take their time and hold back the start key; and faults: no answer, a wrong checksum, `#`, a late answer, standby (no answers at all), a cable pulled, a Bluetooth link cut or out of range. The crate's `tests.rs` runs the connection against it end to end.
+
+### Not tried on a Control Unit
+
+Only a real Control Unit can settle:
+
+- whether its timer runs on through a race interruption and what a reset does to fuel;
+- the start lights' timing, whether the cars are released at 7 or at 0 (lights out is reported at 7), what follows a false start, and whether a press during the countdown calls it off;
+- whether it checks the host's checksums and answers in standby;
+- AppConnect's own answers (with or without the letter), its MTU and whether it takes writes without response;
+- whether DTR or RTS matter on the cable;
+- how many passes it holds, and whether it reports laps of a car with an empty tank.
 
 ## Testing the wiring
 
