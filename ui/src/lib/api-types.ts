@@ -3696,7 +3696,9 @@ export interface paths {
      * @description A guest signs up while the sign-up is open with the key of the link:
      *     what they entered (`data`, JSON) and maybe a photo of themselves and
      *     of their new car. At most 30 sign-ups an hour are taken, 5 from one
-     *     device. Answers the token by which the guest's phone asks after it.
+     *     device, and 4 at the same time, one per device; the form must arrive
+     *     within two minutes. Answers the token by which the guest's phone asks
+     *     after it.
      *
      *     Role: none.
      */
@@ -7240,7 +7242,7 @@ export interface components {
      *     - `voice_too_large` (413): The voice is larger than the service accepts.
      *     - `shutting_down` (409): The service stops or restarts already.
      *     - `signup_closed` (410): Guests cannot sign up now: race control closed the sign-up, or the link is from an earlier opening.
-     *     - `too_many_signups` (429): Too many sign-ups in the last hour, from this device or in all; try again later.
+     *     - `too_many_signups` (429): Too many sign-ups in the last hour or at the same time, from this device or in all; try again later.
      *     - `invalid_signup` (400): What a guest entered is not taken: no first name, a name, maker or model over 40 characters (a spoken name over 60), control characters, or a new car without maker and model.
      *     - `unknown_signup` (404): No sign-up with that id or token (decided ones are kept a week).
      *     - `signup_decided` (409): The sign-up was accepted, merged or rejected already.
@@ -25262,7 +25264,7 @@ export interface operations {
           'application/json': components['schemas']['SignedUp'];
         };
       };
-      /** @description Not the expected form (`bad_request`), or what was entered is not taken (`invalid_signup`) */
+      /** @description Not the expected form, or it took longer than two minutes (`bad_request`), or what was entered is not taken (`invalid_signup`) */
       400: {
         headers: {
           [name: string]: unknown;
@@ -25336,7 +25338,7 @@ export interface operations {
           };
         };
       };
-      /** @description Too many sign-ups in the last hour (`too_many_signups`) */
+      /** @description Too many sign-ups in the last hour, or at the same time (`too_many_signups`) */
       429: {
         headers: {
           [name: string]: unknown;

@@ -8,7 +8,9 @@
 //! JSON, maybe a photo of themselves and one of their new car) and gets a
 //! token, by which their phone reads what became of the sign-up. At most
 //! [`MAX_PER_HOUR`] sign-ups an hour are taken in all, and
-//! [`MAX_PER_CLIENT_PER_HOUR`] from one address. Photos are checked and
+//! [`MAX_PER_CLIENT_PER_HOUR`] from one address, and only
+//! [`MAX_SIGNUPS_AT_ONCE`] are taken in at the same time, one per address,
+//! each within [`FORM_TIME`]. Photos are checked and
 //! stored as drivers' photos are (no SVG from guests). Race control lists
 //! the sign-ups and accepts each (a new driver, with a new car if the
 //! guest entered one, which becomes the driver's preferred car), merges it
@@ -20,10 +22,10 @@
 //! login to show the codes (`GET /api/signup/codes`).
 //! `ui/src/lib/api.ts` mirrors it.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use axum::Json;
 use axum::extract::multipart::MultipartError;
@@ -56,6 +58,14 @@ pub const MAX_PER_HOUR: usize = 30;
 
 /// The most sign-ups taken in an hour from one address.
 pub const MAX_PER_CLIENT_PER_HOUR: usize = 5;
+
+/// The most sign-ups taken in at the same time, from everyone together;
+/// one device sends one at a time. Each holds its photos while it is
+/// taken in.
+pub const MAX_SIGNUPS_AT_ONCE: usize = 4;
+
+/// How long a sign-up's form may take to arrive.
+pub const FORM_TIME: Duration = Duration::from_secs(120);
 
 /// The largest photo a guest may send; phones send theirs scaled down.
 pub const MAX_GUEST_PHOTO_BYTES: usize = 10 * 1024 * 1024;
@@ -90,11 +100,50 @@ impl SignupThrottle {
     }
 }
 
+/// The addresses whose sign-up is being taken in now.
+#[derive(Debug, Default)]
+pub struct SignupsUnderWay {
+    clients: HashSet<IpAddr>,
+}
+
+/// A sign-up being taken in; it makes room again when dropped.
+struct UnderWay {
+    under_way: Arc<Mutex<SignupsUnderWay>>,
+    client: IpAddr,
+}
+
+impl SignupsUnderWay {
+    /// A place for a sign-up from `client`, unless one of theirs is being
+    /// taken in already or [`MAX_SIGNUPS_AT_ONCE`] are.
+    fn enter(under_way: &Arc<Mutex<SignupsUnderWay>>, client: IpAddr) -> Option<UnderWay> {
+        let mut held = under_way.lock_or_recover();
+        if held.clients.len() >= MAX_SIGNUPS_AT_ONCE || !held.clients.insert(client) {
+            return None;
+        }
+        Some(UnderWay {
+            under_way: under_way.clone(),
+            client,
+        })
+    }
+}
+
+impl Drop for UnderWay {
+    fn drop(&mut self) {
+        self.under_way
+            .lock_or_recover()
+            .clients
+            .remove(&self.client);
+    }
+}
+
 #[derive(Clone)]
 pub struct SignupApiState {
     pub auth: Auth,
     pub app: App,
     pub throttle: Arc<Mutex<SignupThrottle>>,
+    pub under_way: Arc<Mutex<SignupsUnderWay>>,
+    /// How long a form may take to arrive: [`FORM_TIME`].
+    pub form_time: Duration,
 }
 
 impl SignupApiState {
@@ -103,6 +152,8 @@ impl SignupApiState {
             auth,
             app,
             throttle: Arc::default(),
+            under_way: Arc::default(),
+            form_time: FORM_TIME,
         }
     }
 }
@@ -759,6 +810,38 @@ async fn read_field(
     Ok(bytes)
 }
 
+/// What a guest entered and their photos, as the form brings them.
+async fn read_form(
+    form: &mut Multipart,
+) -> Result<(SignupInput, Option<Vec<u8>>, Option<Vec<u8>>), ApiError> {
+    let mut data = None;
+    let mut photo = None;
+    let mut car_photo = None;
+    while let Some(mut field) = form.next_field().await.map_err(bad_form)? {
+        match field.name() {
+            Some("data") => {
+                let bytes = read_field(&mut field, MAX_DATA_BYTES, ErrorCode::BadRequest).await?;
+                let input: SignupInput = serde_json::from_slice(&bytes)
+                    .map_err(|_| ApiError::Code(ErrorCode::BadRequest))?;
+                data = Some(input);
+            }
+            Some("photo") => {
+                let bytes =
+                    read_field(&mut field, MAX_GUEST_PHOTO_BYTES, ErrorCode::PhotoTooLarge).await?;
+                photo = guest_image(bytes)?;
+            }
+            Some("car_photo") => {
+                let bytes =
+                    read_field(&mut field, MAX_GUEST_PHOTO_BYTES, ErrorCode::PhotoTooLarge).await?;
+                car_photo = guest_image(bytes)?;
+            }
+            _ => return Err(ApiError::Code(ErrorCode::BadRequest)),
+        }
+    }
+    let input = data.ok_or(ApiError::Code(ErrorCode::BadRequest))?;
+    Ok((input, photo, car_photo))
+}
+
 /// A guest's photo, if it is a raster image (no SVG from guests).
 fn guest_image(bytes: Vec<u8>) -> Result<Option<Vec<u8>>, ApiError> {
     if bytes.is_empty() {
@@ -775,7 +858,9 @@ fn guest_image(bytes: Vec<u8>) -> Result<Option<Vec<u8>>, ApiError> {
 /// A guest signs up while the sign-up is open with the key of the link:
 /// what they entered (`data`, JSON) and maybe a photo of themselves and
 /// of their new car. At most 30 sign-ups an hour are taken, 5 from one
-/// device. Answers the token by which the guest's phone asks after it.
+/// device, and 4 at the same time, one per device; the form must arrive
+/// within two minutes. Answers the token by which the guest's phone asks
+/// after it.
 ///
 /// Role: none.
 #[utoipa::path(
@@ -788,16 +873,17 @@ fn guest_image(bytes: Vec<u8>) -> Result<Option<Vec<u8>>, ApiError> {
     request_body(content = SignupUpload, content_type = "multipart/form-data"),
     responses(
         (status = CREATED, description = "Signed up, waiting for race control", body = SignedUp),
-        (status = BAD_REQUEST, description = "Not the expected form (`bad_request`), or what \
-                                              was entered is not taken (`invalid_signup`)"),
+        (status = BAD_REQUEST, description = "Not the expected form, or it took longer than \
+                                              two minutes (`bad_request`), or what was \
+                                              entered is not taken (`invalid_signup`)"),
         (status = NOT_FOUND, description = "The car picked is gone (`unknown_car`)"),
         (status = GONE, description = "Closed, or a link of an earlier opening \
                                        (`signup_closed`)"),
         (status = PAYLOAD_TOO_LARGE, description = "A photo over 10 MiB (`photo_too_large`)"),
         (status = UNSUPPORTED_MEDIA_TYPE, description = "A photo that is not JPEG, PNG or WebP \
                                                          (`unsupported_photo`)"),
-        (status = TOO_MANY_REQUESTS, description = "Too many sign-ups in the last hour \
-                                                    (`too_many_signups`)"),
+        (status = TOO_MANY_REQUESTS, description = "Too many sign-ups in the last hour, or \
+                                                    at the same time (`too_many_signups`)"),
         OtherSite,
     )
 )]
@@ -827,33 +913,16 @@ async fn sign_up(
         })
         .await?;
     }
-    let mut data = None;
-    let mut photo = None;
-    let mut car_photo = None;
-    while let Some(mut field) = form.next_field().await.map_err(bad_form)? {
-        match field.name() {
-            Some("data") => {
-                let bytes = read_field(&mut field, MAX_DATA_BYTES, ErrorCode::BadRequest).await?;
-                let input: SignupInput = serde_json::from_slice(&bytes)
-                    .map_err(|_| ApiError::Code(ErrorCode::BadRequest))?;
-                data = Some(input);
-            }
-            Some("photo") => {
-                let bytes =
-                    read_field(&mut field, MAX_GUEST_PHOTO_BYTES, ErrorCode::PhotoTooLarge).await?;
-                photo = guest_image(bytes)?;
-            }
-            Some("car_photo") => {
-                let bytes =
-                    read_field(&mut field, MAX_GUEST_PHOTO_BYTES, ErrorCode::PhotoTooLarge).await?;
-                car_photo = guest_image(bytes)?;
-            }
-            _ => return Err(ApiError::Code(ErrorCode::BadRequest)),
-        }
-    }
-    let Some(input) = data else {
-        return Err(ApiError::Code(ErrorCode::BadRequest));
-    };
+    // Only a few at once, each with its photos, until it is saved.
+    let _under_way = SignupsUnderWay::enter(&state.under_way, client)
+        .ok_or(ApiError::Code(ErrorCode::TooManySignups))?;
+    // A stalled form must not hold its place for ever.
+    let (input, photo, car_photo) = tokio::time::timeout(state.form_time, read_form(&mut form))
+        .await
+        .map_err(|_| {
+            tracing::debug!("a sign-up's form stalled");
+            ApiError::Code(ErrorCode::BadRequest)
+        })??;
     let throttle = state.throttle.clone();
     blocking(&state, &headers, None, move |app| {
         let now = now();
@@ -1059,7 +1128,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use axum::Router;
-    use axum::body::Body;
+    use axum::body::{Body, Bytes};
     use axum::extract::connect_info::MockConnectInfo;
     use axum::http::{Method, header};
     use serde_json::{Value, json};
@@ -1081,12 +1150,21 @@ mod tests {
     }
 
     fn fixture() -> Fixture {
+        fixture_with(FORM_TIME)
+    }
+
+    /// A service that waits `form_time` for a form.
+    fn fixture_with(form_time: std::time::Duration) -> Fixture {
         let folder = tempfile::tempdir().unwrap();
         let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
         let (app, _events) = app_on(&folder, db.clone());
         let auth = Auth::new(Database::open_in_memory().unwrap());
         let admin = auth.setup("Anna", "anna-password").unwrap().token;
-        let (service, _) = router(SignupApiState::new(auth, app.clone())).split_for_parts();
+        let state = SignupApiState {
+            form_time,
+            ..SignupApiState::new(auth, app.clone())
+        };
+        let (service, _) = router(state).split_for_parts();
         Fixture {
             service,
             app,
@@ -1372,6 +1450,105 @@ mod tests {
             .sign_up_from([10, 0, 0, 3], &key, anna_without_car(), &[])
             .await;
         assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    }
+
+    /// A sign-up from `client` whose form stops after the start of a photo
+    /// and waits; it ends when the sender is dropped. The count says how
+    /// often the body was read from.
+    fn stalled_sign_up(
+        f: &Fixture,
+        client: [u8; 4],
+        key: &str,
+    ) -> (
+        tokio::task::JoinHandle<test_support::Reply>,
+        tokio::sync::mpsc::Sender<Bytes>,
+        Arc<std::sync::atomic::AtomicUsize>,
+    ) {
+        let (sender, receiver) = tokio::sync::mpsc::channel::<Bytes>(1);
+        let read = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = read.clone();
+        let start = format!(
+            "--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"photo\"; \
+             filename=\"x\"\r\nContent-Type: application/octet-stream\r\n\r\n"
+        );
+        let chunks = futures_util::stream::unfold(
+            (Some(Bytes::from(start)), receiver),
+            move |(first, mut receiver)| {
+                let counted = counted.clone();
+                async move {
+                    counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    let chunk = match first {
+                        Some(first) => first,
+                        None => receiver.recv().await?,
+                    };
+                    Some((Ok::<_, std::io::Error>(chunk), (None, receiver)))
+                }
+            },
+        );
+        let service = f.service.clone().layer(MockConnectInfo(SocketAddr::from((
+            Ipv4Addr::from(client),
+            1,
+        ))));
+        let request =
+            test_support::request(Method::POST, &format!("/api/signup?key={key}"), Login::None)
+                .header(
+                    header::CONTENT_TYPE,
+                    format!("multipart/form-data; boundary={BOUNDARY}"),
+                )
+                .body(Body::from_stream(chunks))
+                .unwrap();
+        let reply = tokio::spawn(async move { test_support::send(&service, request).await });
+        (reply, sender, read)
+    }
+
+    /// Waits until the body counted by `read` was read from twice: the
+    /// sign-up got past its checks and waits for the rest of its form.
+    async fn reading(read: &std::sync::atomic::AtomicUsize) {
+        while read.load(std::sync::atomic::Ordering::SeqCst) < 2 {
+            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+        }
+    }
+
+    #[tokio::test]
+    async fn sign_ups_taken_in_at_once_are_limited_per_device_and_in_all() {
+        let f = fixture();
+        let key = f.open().await;
+        let (first, first_sender, read) = stalled_sign_up(&f, [10, 0, 0, 1], &key);
+        reading(&read).await;
+        // The same device again: refused before its body is read.
+        let (second, _sender, second_read) = stalled_sign_up(&f, [10, 0, 0, 1], &key);
+        let reply = second.await.unwrap();
+        test_support::assert_problem(&reply, ErrorCode::TooManySignups);
+        assert_eq!(second_read.load(std::sync::atomic::Ordering::SeqCst), 0);
+        // Other devices, up to the limit in all.
+        let mut others = Vec::new();
+        for n in 2..=MAX_SIGNUPS_AT_ONCE {
+            let (reply, sender, read) = stalled_sign_up(&f, [10, 0, 0, n as u8], &key);
+            reading(&read).await;
+            others.push((reply, sender));
+        }
+        let (more, _sender, more_read) = stalled_sign_up(&f, [10, 0, 1, 1], &key);
+        let reply = more.await.unwrap();
+        test_support::assert_problem(&reply, ErrorCode::TooManySignups);
+        assert_eq!(more_read.load(std::sync::atomic::Ordering::SeqCst), 0);
+        // A sign-up that ends, here broken off, makes room again.
+        drop(first_sender);
+        assert_eq!(first.await.unwrap().status, StatusCode::BAD_REQUEST);
+        let (status, body) = f.sign_up(&key, anna_without_car()).await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        drop(others);
+    }
+
+    #[tokio::test]
+    async fn a_sign_up_whose_form_stalls_is_given_up() {
+        let f = fixture_with(std::time::Duration::from_millis(100));
+        let key = f.open().await;
+        let (reply, _sender, _read) = stalled_sign_up(&f, [10, 0, 0, 1], &key);
+        let reply = reply.await.unwrap();
+        test_support::assert_problem(&reply, ErrorCode::BadRequest);
+        // It made room for the next one.
+        let (status, _) = f.sign_up(&key, anna_without_car()).await;
+        assert_eq!(status, StatusCode::CREATED);
     }
 
     #[tokio::test]

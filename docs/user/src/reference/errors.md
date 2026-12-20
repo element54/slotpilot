@@ -482,7 +482,7 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 ### too_many_signups
 
-**429 Too Many Requests.** Too many sign-ups in the last hour, from this device or in all; try again later.
+**429 Too Many Requests.** Too many sign-ups in the last hour or at the same time, from this device or in all; try again later.
 
 ### too_many_slide_images
 

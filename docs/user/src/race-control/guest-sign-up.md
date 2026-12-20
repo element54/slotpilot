@@ -89,5 +89,6 @@ The phone remembers the sign-up and shows how it stands:
 ## Limits
 
 - At most 30 sign-ups an hour in all, and 5 per device.
+- At most 4 sign-ups are taken in at the same time, one per device; a guest whose phone has to wait is asked to try again in a moment. A sign-up whose form does not arrive within two minutes is given up.
 - Photos are checked as driver photos are, up to 10 MiB each; guests can send photos, not SVG drawings.
 - Names have at most 40 characters, the name for announcements at most 60.

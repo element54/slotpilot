@@ -595,8 +595,8 @@ error_codes! {
     /// Guests cannot sign up now: race control closed the sign-up, or the
     /// link is from an earlier opening.
     SignupClosed = (GONE, "Sign-up closed"),
-    /// Too many sign-ups in the last hour, from this device or in all;
-    /// try again later.
+    /// Too many sign-ups in the last hour or at the same time, from this
+    /// device or in all; try again later.
     TooManySignups = (TOO_MANY_REQUESTS, "Too many sign-ups"),
     /// What a guest entered is not taken: no first name, a name, maker or
     /// model over 40 characters (a spoken name over 60), control

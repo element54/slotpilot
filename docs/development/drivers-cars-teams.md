@@ -299,10 +299,11 @@ Public (in `PUBLIC_READS`):
 
 Keys are compared in constant time; `signup_closed` (410) for a key not open.
 
-Limits, both answered with `too_many_signups` (429):
+Limits, all answered with `too_many_signups` (429) before the form is read:
 
 - `MAX_PER_HOUR` 30 sign-ups in all (counted in the database, so a restart keeps them);
-- `MAX_PER_CLIENT_PER_HOUR` 5 per client address (in memory).
+- `MAX_PER_CLIENT_PER_HOUR` 5 per client address (in memory);
+- `MAX_SIGNUPS_AT_ONCE` 4 taken in at the same time, one per client address (`SignupsUnderWay`, held from before the form is read until the sign-up is saved or refused), so that guests cannot make the service hold many photos at once, refused ones included. A form that takes longer than `FORM_TIME` (two minutes) is given up with `bad_request`.
 
 The status carries `signups` (`SignupNotice`: `open`, `pending`), refreshed after each change and every 15 s by `App::refresh_signups` (which also closes by time and forgets old decided ones).
 
