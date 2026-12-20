@@ -12763,7 +12763,7 @@ export interface components {
       start_buttons?: components['schemas']['TrackProfileInput'][];
       /** @constant */
       version: 2;
-    } & (unknown & unknown);
+    } & (unknown & unknown & unknown);
     /** @description A button or switch at the track: its input, kind and what it does. */
     TrackProfileButton: {
       /**
