@@ -2510,18 +2510,21 @@ pub(crate) mod tests {
     }
 
     /// Opens a fake legacy controller on every port but `missing`, where
-    /// nothing answers, each fake's port and state sent to `boards`. Their
-    /// clocks follow the host's, so the service can match them.
+    /// nothing answers, each fake's port and state sent to `boards`; a port
+    /// named `…-once` answers only the first time, as a board that stays
+    /// lost. Their clocks follow the host's, so the service can match them.
     pub(crate) fn fake_legacy_due_opener_to(
         boards: mpsc::Sender<(String, Arc<Mutex<FakeState>>)>,
     ) -> Opener {
+        let mut opened = false;
         Box::new(move |device, config| {
             let Device::LegacyDue(port) = device else {
                 return Err(usbbox::OpenError::NotFound.into());
             };
-            if port == "missing" {
+            if port == "missing" || (port.ends_with("-once") && opened) {
                 return Err(OpenError::NoAnswer.into());
             }
+            opened = true;
             let (board, state) = FakeBoard::new();
             state.lock().unwrap().real_time = Some(std::time::Instant::now());
             if port.contains("small") {

@@ -1966,11 +1966,16 @@ impl App {
             // The controller clock of its latest answer, which brought it.
             let now = session.devices().now();
             session.device_event(device, event);
-            match event {
+            let pass = match event {
                 TrackEvent::Pass { lane, at } => Some((lane, now.since(at).unwrap_or_default())),
                 _ => None,
-            }
+            };
+            (pass, session.take_resume_due())
         };
+        let (pass, resume_due) = pass;
+        if resume_due {
+            self.resume_after_chaos_switches();
+        }
         self.publish();
         if let Some((lane, age)) = pass {
             let id = {
@@ -1982,6 +1987,25 @@ impl App {
             if let Some(id) = id {
                 let _ = self.updates.send(to_json(&ServerMessage::Probe { id }));
             }
+        }
+    }
+
+    /// Resumes once the last chaos switch is off after a pause a switch
+    /// made, with the checks of race control's `resume`: not while a
+    /// firmware update runs or a needed device is missing or matching its
+    /// clock. Else the race stays paused, and race control sees why and
+    /// resumes once it can.
+    fn resume_after_chaos_switches(&self) {
+        if self.firmware_updating.load(Ordering::SeqCst) {
+            tracing::warn!("the chaos switches are off, but a firmware update runs: still paused");
+            return;
+        }
+        if !self.devices_ready() {
+            tracing::warn!("the chaos switches are off, but a device is not ready: still paused");
+            return;
+        }
+        if let Err(error) = self.session().command(Command::Resume) {
+            tracing::debug!("the chaos switches are off, but no resume: {error:?}");
         }
     }
 
@@ -3220,6 +3244,78 @@ pub(crate) mod tests {
         let lap = snapshot["standings"][0]["last_lap_ms"].as_u64().unwrap();
         assert!(lap < 10_000, "lap of {lap} ms");
         app.links().stop();
+    }
+
+    #[test]
+    fn switching_the_last_chaos_switch_off_resumes_only_when_race_control_could() {
+        use slotpilot_cc_legacy::due::fake::IDLE;
+        let (app, _events, folder) = app();
+        let boards = spawn_fake_dues(&app);
+        // A switch on the relays' device; the main device stays lost.
+        let track = THREE_DUES_TRACK
+            .replacen(
+                r#""lanes": ["#,
+                r#""chaos_buttons": [{"device": "relays", "input": 7, "active": "low",
+                                      "kind": "switch"}],
+        "lanes": ["#,
+                1,
+            )
+            .replace("/dev/ttyACM0", "/dev/ttyACM0-once");
+        fs::write(folder.path().join("tracks/three.json"), track).unwrap();
+        app.handle(r#"{"type":"reload_profiles"}"#, STAFF).unwrap();
+        app.handle(r#"{"type":"select_track","id":"three"}"#, STAFF)
+            .unwrap();
+        let board = boards_by_port(&boards, 3);
+        wait_for_status(&app, all_connected);
+        app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+        wait_for_snapshot(&app, |s| s["state"] == "running");
+        let switch = |on: bool| {
+            let inputs = if on { IDLE & !(1 << 6) } else { IDLE };
+            board["/dev/ttyACM1"].lock().unwrap().event(inputs);
+        };
+        switch(true);
+        wait_for_snapshot(&app, |s| s["state"] == "paused");
+        switch(false);
+        wait_for_snapshot(&app, |s| s["state"] == "running");
+
+        // The main device is lost during the switch's pause.
+        switch(true);
+        wait_for_snapshot(&app, |s| s["state"] == "paused");
+        board["/dev/ttyACM0-once"].lock().unwrap().unplugged = true;
+        wait_for_status(&app, |s| s["devices"][0]["state"] == "failed");
+        switch(false);
+        wait_for_snapshot(&app, |s| s["chaos_switches"] == json!([]));
+        // Time for a resume to reach the race.
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!(snapshot(&app)["state"], "paused");
+        assert_eq!(
+            app.handle(r#"{"type":"resume"}"#, STAFF),
+            Err(ErrorCode::NotConnected)
+        );
+        app.links().stop();
+    }
+
+    #[test]
+    fn switching_the_last_chaos_switch_off_resumes_no_race_during_a_firmware_update() {
+        let (app, events, folder) = app();
+        fs::write(folder.path().join("tracks/switch.json"), SWITCH_TRACK).unwrap();
+        app.handle(r#"{"type":"reload_profiles"}"#, STAFF).unwrap();
+        app.handle(r#"{"type":"select_track","id":"switch"}"#, STAFF)
+            .unwrap();
+        app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+        app.handle(r#"{"type":"sim_chaos","lane":0}"#, STAFF)
+            .unwrap();
+        app.main_event(events.try_recv().unwrap());
+        assert_eq!(snapshot(&app)["state"], "paused");
+        app.firmware_updating().store(true, Ordering::SeqCst);
+        app.handle(r#"{"type":"sim_chaos","lane":0}"#, STAFF)
+            .unwrap();
+        app.main_event(events.try_recv().unwrap());
+        let shown = snapshot(&app);
+        assert_eq!(shown["chaos_switches"], json!([]));
+        assert_eq!(shown["state"], "paused");
+        app.firmware_updating().store(false, Ordering::SeqCst);
+        app.handle(r#"{"type":"resume"}"#, STAFF).unwrap();
     }
 
     #[test]

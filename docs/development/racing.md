@@ -1031,7 +1031,8 @@ What the session does:
 - The session keeps the switches that are on (`chaos_switches`, by device, a device's cleared when it connects again, in the snapshot too).
 - Switching one on pauses as a button does.
 - While any is on, start and resume are refused (`chaos_switch_on`) and the track power is off.
-- Switching the last one off resumes as race control would (start lights included) if a switch made the pause, and is logged as `chaos_off`.
+- Switching one off is logged as `chaos_off`. Switching the last one off, if a switch made the pause, makes a resume due (`Session::take_resume_due`); the session does not resume by itself, since it does not know the devices.
+- `App::track_event` takes it and resumes through `App::resume_after_chaos_switches` with the checks of race control's `resume`: not while a firmware update runs or a needed device is missing or matching its clock (`devices_ready`). The resume is then as race control's (start lights included) and journaled as a command. Otherwise the race stays paused, the service logs why, and race control resumes once it can (its resume button says what holds it back).
 - The replay never touches the switches.
 
 ### Simulator

@@ -190,7 +190,7 @@ Chaos is announced with the lane's driver, if the button belongs to a lane. Only
 A chaos input in the track profile can also be a switch:
 
 - While any chaos switch is on, the race stays paused and race control cannot start or resume. The **Race** page says "Chaos switch on: … The race goes on once it is off."
-- Once the last switch is off again, a pause that a switch made ends by itself, with the start lights if the race profile uses them before resuming.
+- Once the last switch is off again, a pause that a switch made ends by itself, with the start lights if the race profile uses them before resuming. It does not end by itself while a device the race needs is missing or a firmware update runs: then race control resumes once the device is back.
 
 The race profile can give an automatic penalty for pressing the lane's own chaos button (see [Penalties and corrections](penalties-and-corrections.md)).
 

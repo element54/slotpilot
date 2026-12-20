@@ -355,6 +355,10 @@ pub struct Session {
     /// Whether a chaos switch made the pause under way, so switching the
     /// last one off resumes.
     switch_paused: bool,
+    /// The last chaos switch was switched off during a pause a switch
+    /// made: the service resumes, if race control could
+    /// ([`Session::take_resume_due`]).
+    resume_due: bool,
     /// The fastest lap ever saved on a track profile, by its id, in ms
     /// (`None`: no lap yet), as the service last looked it up; `None`
     /// until it looks again, e.g. after a result was saved.
@@ -645,6 +649,7 @@ impl Session {
             chaos_switches: Vec::new(),
             paused_at: None,
             switch_paused: false,
+            resume_due: false,
             track_record: None,
         })
     }
@@ -4755,8 +4760,9 @@ impl Session {
 
     /// A chaos switch of `lane` (or of none) on `device` was switched on
     /// or off. On, it pauses as a button does and holds every start and
-    /// resume; the last one off, of any device, resumes, as race control
-    /// would, if a switch made the pause.
+    /// resume; the last one off, of any device, makes a resume due if a
+    /// switch made the pause, which the service gives as race control
+    /// would, with the same checks ([`Session::take_resume_due`]).
     fn chaos_switch(&mut self, device: DeviceId, lane: Option<usize>, on: bool) {
         let now = self.now();
         if on {
@@ -4779,12 +4785,18 @@ impl Session {
             self.log_device_event(ResultEventKind::ChaosOff, lane, Some(device), now, true);
         }
         if self.chaos_switches.is_empty() {
-            if self.switch_paused && self.snapshot().state == RaceStatus::Paused {
-                let _ = self.command(Command::Resume);
-            }
+            self.resume_due = self.switch_paused && self.snapshot().state == RaceStatus::Paused;
             self.switch_paused = false;
         }
         self.check_power(now, false);
+    }
+
+    /// Whether switching the last chaos switch off made a resume due since
+    /// the last call. The service then resumes as race control's `resume`
+    /// would, if its checks let it (every needed device connected, no
+    /// firmware update); else the race stays paused for race control.
+    pub fn take_resume_due(&mut self) -> bool {
+        std::mem::take(&mut self.resume_due)
     }
 
     /// A chaos button was pressed, of `lane` or of none: a pause, as race
@@ -11235,6 +11247,10 @@ mod tests {
         setup.sim.chaos_switch(lane.into(), on).unwrap();
         let event = setup.events.try_recv().unwrap();
         setup.session.track_event(event);
+        // As the service does, with every device ready.
+        if setup.session.take_resume_due() {
+            setup.session.command(Command::Resume).unwrap();
+        }
     }
 
     #[test]
@@ -11289,6 +11305,22 @@ mod tests {
                 (ResultEventKind::Resume, None),
             ]
         );
+    }
+
+    #[test]
+    fn switching_the_last_off_leaves_the_resume_to_the_service() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        setup.command_at(0, Command::Start).unwrap();
+        for (on, millis) in [(true, 3_000), (false, 4_000)] {
+            setup.at(millis);
+            setup.sim.chaos_switch(Some(0), on).unwrap();
+            let event = setup.events.try_recv().unwrap();
+            setup.session.track_event(event);
+        }
+        // The service checks the devices first.
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Paused);
+        assert!(setup.session.take_resume_due());
+        assert!(!setup.session.take_resume_due());
     }
 
     #[test]
@@ -14080,6 +14112,10 @@ mod tests {
                 at: Timestamp::from_millis(millis),
             },
         );
+        // As the service does, with every device ready.
+        if setup.session.take_resume_due() {
+            setup.session.command(Command::Resume).unwrap();
+        }
     }
 
     #[test]
