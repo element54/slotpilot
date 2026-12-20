@@ -1,5 +1,6 @@
 //! The JSON HTTP API under `/api/`: setup of the first administrator, login
-//! and logout, and user management. `ui/src/lib/api/users.ts` mirrors it.
+//! and logout, and user management. `Api` in `ui/src/lib/api/client.ts` calls
+//! it (types in `ui/src/lib/api/users.ts`).
 //!
 //! A login is a session cookie, or for programs an API token in an
 //! `Authorization: Bearer` header (`credential`). Requests that change

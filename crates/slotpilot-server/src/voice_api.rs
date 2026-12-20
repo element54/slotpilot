@@ -1,6 +1,7 @@
 //! Piper voices installed and removed by administrators, under
 //! `/api/settings/speech/` (see `voice_install.rs`).
-//! `ui/src/lib/api/speech.ts` mirrors it.
+//! `Api` in `ui/src/lib/api/client.ts` calls it (types in
+//! `ui/src/lib/api/speech.ts`).
 //!
 //! - `GET catalog`: the voices of the Piper catalogue on the internet
 //!   (`catalog_unavailable` if it cannot be read).

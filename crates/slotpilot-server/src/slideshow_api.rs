@@ -5,7 +5,8 @@
 //! series, highlights of the statistics) with its settings and own images;
 //! race control and administrators change the settings and add and remove
 //! the images (JPEG, PNG, WebP or SVG, stored as driver photos are).
-//! `ui/src/lib/api/displays.ts` mirrors it.
+//! `Api` in `ui/src/lib/api/client.ts` calls it (types in
+//! `ui/src/lib/api/displays.ts`).
 
 use axum::Json;
 use axum::body::Bytes;

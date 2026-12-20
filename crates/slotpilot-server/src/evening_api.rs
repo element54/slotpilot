@@ -3,7 +3,8 @@
 //! results of their runs whenever asked) and the exports; race control and
 //! administrators keep templates, begin an evening in setup, skip and
 //! repeat its sections, finish and delete it. The evening under way is
-//! shown in the snapshot's `evening`. `ui/src/lib/api/evenings.ts` mirrors it.
+//! shown in the snapshot's `evening`. `Api` in `ui/src/lib/api/client.ts` calls
+//! it (types in `ui/src/lib/api/evenings.ts`).
 
 use std::time::SystemTime;
 

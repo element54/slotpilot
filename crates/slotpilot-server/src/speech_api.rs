@@ -6,7 +6,8 @@
 //!   out of the cache;
 //! - `GET /api/speech/voices`: the voices that can speak now.
 //!
-//! `ui/src/lib/api/speech.ts` mirrors it.
+//! `Api` in `ui/src/lib/api/client.ts` calls it (types in
+//! `ui/src/lib/api/speech.ts`).
 
 use axum::Json;
 use axum::extract::{Query, State};

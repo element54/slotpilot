@@ -7,7 +7,8 @@
 //! gives the lap records worked out from them, also for everyone, and
 //! `GET /api/records/ghosts` the laps the race views' ghost drives against.
 //! Race control names runs under `PUT /api/runs/{run}/name`; every result
-//! of a run carries its name. `ui/src/lib/api/results.ts` mirrors it.
+//! of a run carries its name. `Api` in `ui/src/lib/api/client.ts` calls it
+//! (types in `ui/src/lib/api/results.ts`).
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};

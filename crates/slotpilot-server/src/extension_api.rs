@@ -19,9 +19,10 @@
 //! the views, and deleting a package or a theme chosen for an area gives
 //! that area the standard. Uploading, switching, approving and deleting are
 //! written into the log of each plugin concerned (`plugin_log.rs`),
-//! deleting forgets those logs. `ui/src/lib/api/extensions.ts` mirrors it; the
-//! packages themselves are `slotpilot_store::extensions`, what is kept of
-//! them `slotpilot_store::extension_state`.
+//! deleting forgets those logs. `Api` in `ui/src/lib/api/client.ts` calls it
+//! (types in `ui/src/lib/api/extensions.ts`); the packages themselves are
+//! `slotpilot_store::extensions`, what is kept of them
+//! `slotpilot_store::extension_state`.
 
 use axum::Json;
 use axum::body::Body;

@@ -22,8 +22,9 @@
 //! A theme's files are given as addresses of
 //! `GET /api/extensions/{id}/files/{*path}` (`extension_api.rs`) with the
 //! start of the hash of their content as `v`, so a browser keeps each as
-//! long as it is the same. `ui/src/lib/api/themes.ts` mirrors it; the themes
-//! themselves are `slotpilot_store::extensions`.
+//! long as it is the same. `Api` in `ui/src/lib/api/client.ts` calls it (types
+//! in `ui/src/lib/api/themes.ts`); the themes themselves are
+//! `slotpilot_store::extensions`.
 
 use std::collections::BTreeMap;
 

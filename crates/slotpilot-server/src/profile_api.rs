@@ -1,5 +1,6 @@
 //! The JSON HTTP API for track and race profiles under `/api/tracks` and
-//! `/api/races`. `ui/src/lib/api/client.ts` mirrors it.
+//! `/api/races`. `Api` in `ui/src/lib/api/client.ts` calls it (types in
+//! `ui/src/lib/profiles/`).
 //!
 //! A profile travels as `{"id": …, "profile": …}`, where `profile` is the
 //! content of its file, exactly as `schemas/` describes it; requests send

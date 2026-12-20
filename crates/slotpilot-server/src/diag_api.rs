@@ -2,7 +2,8 @@
 //! pages that test the wiring: the inputs and outputs of the controller
 //! the chosen track profile names, and its relays switched by hand in
 //! setup; and the connector test ([`ConnectorTest`]).
-//! `ui/src/lib/api/controllers.ts` mirrors it.
+//! `Api` in `ui/src/lib/api/client.ts` calls it (types in
+//! `ui/src/lib/api/controllers.ts`).
 
 use axum::Json;
 use axum::extract::rejection::{JsonRejection, QueryRejection};

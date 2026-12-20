@@ -26,7 +26,8 @@
 //! A layout's images are given as addresses of its package's files,
 //! `GET /api/extensions/{package}/files/{*path}` (`extension_api.rs`) with the
 //! start of the hash of their content as `v`, as a theme's are.
-//! `ui/src/lib/api/layouts.ts` mirrors it; the layouts themselves are
+//! `Api` in `ui/src/lib/api/client.ts` calls it (types in
+//! `ui/src/lib/api/layouts.ts`); the layouts themselves are
 //! `slotpilot_store::extensions` and `slotpilot_store::layout_file`.
 
 use std::collections::BTreeMap;
