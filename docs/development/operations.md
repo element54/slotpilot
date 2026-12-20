@@ -372,7 +372,7 @@ The menu's address for phones is the service's `DisplayAddress` while its own se
 ### Other starts and autostart
 
 - A service of another start is found by asking `GET /api/about` (`probe.rs`) and left alone.
-- `instance.rs` keeps one tray per data folder (`<data dir>/tray/`) and takes the wishes of other starts (open, `--quit`).
+- `instance.rs` keeps one tray per data folder (`<data dir>/tray/`) and takes the wishes of other starts (open, `--quit`). A `--quit` while another question is open (whether to restart during a run) is not asked (`Effect::Declined`) and answered at once that the tray goes on; while the question whether to quit is open, it waits for that answer.
 - `autostart.rs` writes:
   - on Linux, an XDG autostart entry (`slotpilot-tray.desktop`, with `$APPIMAGE` as the program in an AppImage);
   - on macOS, a launch agent (`io.github.element54.slotpilot.plist`);

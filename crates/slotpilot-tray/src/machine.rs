@@ -123,6 +123,9 @@ pub enum Effect {
     Kill,
     /// Ask whether a run may be interrupted, then [`Input::Answered`].
     Confirm(Request),
+    /// The request is not asked, since another question is open: nothing
+    /// is done for it.
+    Declined(Request),
     Notify(Notice),
     OpenRaceControl,
     /// End the tray; its service has ended.
@@ -134,8 +137,8 @@ pub struct Machine {
     state: State,
     /// What the service said about why it ends.
     failure: Option<(FailureReason, String)>,
-    /// A question is open; another is not asked meanwhile.
-    asking: bool,
+    /// The question open; another is not asked meanwhile.
+    asking: Option<Request>,
     /// Race control opens as soon as the service listens.
     open_when_ready: bool,
     /// The desktop has no place for the tray icon.
@@ -150,7 +153,7 @@ impl Machine {
         let machine = Machine {
             state: State::Checking { problem: None },
             failure: None,
-            asking: false,
+            asking: None,
             open_when_ready: false,
             hidden: false,
             last_crash: None,
@@ -180,7 +183,7 @@ impl Machine {
             Input::Exited(code) => self.exited(code, now),
             Input::Asked(request) => self.asked(request, now),
             Input::Answered { request, yes } => {
-                self.asking = false;
+                self.asking = None;
                 if yes {
                     self.carry_out(request, now)
                 } else {
@@ -391,10 +394,14 @@ impl Machine {
         if !interrupts {
             return self.carry_out(request, now);
         }
-        if std::mem::replace(&mut self.asking, true) {
-            return Vec::new();
+        match self.asking {
+            Some(open) if open == request => Vec::new(),
+            Some(_) => vec![Effect::Declined(request)],
+            None => {
+                self.asking = Some(request);
+                vec![Effect::Confirm(request)]
+            }
         }
-        vec![Effect::Confirm(request)]
     }
 
     fn carry_out(&mut self, request: Request, now: Instant) -> Vec<Effect> {
@@ -591,6 +598,26 @@ mod tests {
             let yes = Input::Answered { request, yes: true };
             assert_eq!(f.give(yes), [Effect::Send(command)]);
         }
+    }
+
+    #[test]
+    fn a_wish_while_another_question_is_open_is_declined() {
+        let mut f = Fixture::running();
+        f.give(busy(true));
+        assert_eq!(
+            f.ask(Request::Restart),
+            [Effect::Confirm(Request::Restart)]
+        );
+        // Not asked: whoever wished it hears so at once.
+        assert_eq!(f.ask(Request::Quit), [Effect::Declined(Request::Quit)]);
+        let no = Input::Answered {
+            request: Request::Restart,
+            yes: false,
+        };
+        assert_eq!(f.give(no), []);
+        // The same question again joins the one open.
+        assert_eq!(f.ask(Request::Quit), [Effect::Confirm(Request::Quit)]);
+        assert_eq!(f.ask(Request::Quit), []);
     }
 
     #[test]

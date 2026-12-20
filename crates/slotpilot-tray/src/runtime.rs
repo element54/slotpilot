@@ -352,6 +352,15 @@ impl<D: Desktop> Runtime<D> {
                     }
                 }
                 Effect::Confirm(request) => self.confirm(request),
+                Effect::Declined(request) => {
+                    // Another start that asked to quit is not kept waiting
+                    // for a question it was not asked.
+                    if request == Request::Quit {
+                        for waiting in self.waiting.drain(..) {
+                            waiting.refuse();
+                        }
+                    }
+                }
                 Effect::Notify(notice) => {
                     let message = self.message(notice);
                     self.desktop.tell(message);
