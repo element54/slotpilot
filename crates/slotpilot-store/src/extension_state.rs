@@ -4,7 +4,8 @@
 //! - **of a part** (by its id `<package>/<part>` and its kind): whether
 //!   it is on, and what else its kind needs (`data`, a JSON object, `{}`
 //!   until a kind uses it; a plugin's settings). A part without a row is
-//!   on; a plugin runs only once its package's plugins are approved too.
+//!   on; a plugin runs only once its package's plugins are approved too,
+//!   and only if it is one of the plugins approved.
 //!   A row belongs to a part by its id and kind; one of another kind has
 //!   no effect on it, and is replaced once the part is switched.
 //! - **of a package** (by its id, of the kind `package`,
@@ -24,7 +25,7 @@
 //! and kind that comes back. Being in the database, the rows are in every
 //! backup and come back with it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use rusqlite::{OptionalExtension, Row, params};
 use serde_json::{Map, Value};
@@ -74,6 +75,9 @@ pub struct PackageState {
 pub struct ExtensionStates {
     parts: BTreeMap<String, ExtensionState>,
     packages: BTreeMap<String, PackageState>,
+    /// The ids within their package of the plugins approved, of packages
+    /// whose approval names them.
+    approved_plugins: BTreeMap<String, BTreeSet<String>>,
 }
 
 impl ExtensionStates {
@@ -98,11 +102,23 @@ impl ExtensionStates {
         self.packages.get(id).copied().unwrap_or_default()
     }
 
-    /// Whether the plugin `id` (`<package>/<part>`) runs: it is on and its
-    /// package's plugins are approved.
+    /// Whether the plugin `id` (`<package>/<part>`) is approved: its
+    /// package's plugins are approved, and it is one of those approved (or
+    /// the approval, kept by an older version, names none).
+    pub fn plugin_approved(&self, id: &str) -> bool {
+        split_part_id(id).is_some_and(|(package, part)| {
+            self.package(package).approved
+                && self
+                    .approved_plugins
+                    .get(package)
+                    .is_none_or(|approved| approved.contains(part))
+        })
+    }
+
+    /// Whether the plugin `id` (`<package>/<part>`) runs: it is on and
+    /// approved ([`plugin_approved`](Self::plugin_approved)).
     pub fn plugin_runs(&self, id: &str) -> bool {
-        split_part_id(id).is_some_and(|(package, _)| self.package(package).approved)
-            && self.is_enabled(id, Kind::Plugin)
+        self.plugin_approved(id) && self.is_enabled(id, Kind::Plugin)
     }
 
     /// The value under `key` in the data of the row of `id` if it was
@@ -131,7 +147,8 @@ impl ExtensionStates {
 /// not know (which it cannot have written).
 enum Read {
     Part(ExtensionState),
-    Package(String, PackageState),
+    /// With the ids of the plugins approved, if the approval names them.
+    Package(String, PackageState, Option<BTreeSet<String>>),
     Unknown,
 }
 
@@ -150,12 +167,17 @@ fn read_row(row: &Row<'_>) -> rusqlite::Result<Read> {
     let data = data_of(&row.get::<_, String>(3)?);
     if kind == PACKAGE {
         let own = data.get(OWN).and_then(Value::as_bool).unwrap_or(false);
+        let approved = match data.get(APPROVED_PLUGINS) {
+            Some(Value::Object(plugins)) => Some(plugins.keys().cloned().collect()),
+            _ => None,
+        };
         return Ok(Read::Package(
             id,
             PackageState {
                 approved: enabled,
                 own,
             },
+            approved,
         ));
     }
     let Some(kind) = Kind::parse(&kind) else {
@@ -183,7 +205,10 @@ impl Database {
                 Read::Part(state) => {
                     states.parts.insert(state.id.clone(), state);
                 }
-                Read::Package(id, state) => {
+                Read::Package(id, state, approved) => {
+                    if let Some(approved) = approved {
+                        states.approved_plugins.insert(id.clone(), approved);
+                    }
                     states.packages.insert(id, state);
                 }
                 Read::Unknown => {}
@@ -215,7 +240,7 @@ impl Database {
     /// What is kept of the package `id` ([`ExtensionStates::package`]).
     pub fn package_state(&self, id: &str) -> Result<PackageState, DbError> {
         Ok(match self.row(id)? {
-            Some(Read::Package(_, state)) => state,
+            Some(Read::Package(_, state, _)) => state,
             _ => PackageState::default(),
         })
     }
@@ -231,10 +256,17 @@ impl Database {
 
     /// Whether the plugin `id` runs ([`ExtensionStates::plugin_runs`]).
     pub fn plugin_runs(&self, id: &str) -> Result<bool, DbError> {
-        let Some((package, _)) = split_part_id(id) else {
+        let Some((package, part)) = split_part_id(id) else {
             return Ok(false);
         };
-        Ok(self.package_state(package)?.approved && self.extension_enabled(id, Kind::Plugin)?)
+        if !self.package_state(package)?.approved {
+            return Ok(false);
+        }
+        let approved = match self.approved_plugins(package)? {
+            Some(approved) => approved.contains_key(part),
+            None => true,
+        };
+        Ok(approved && self.extension_enabled(id, Kind::Plugin)?)
     }
 
     /// Keeps that the part `id` of the kind `kind` is on or off. Its data
@@ -470,8 +502,14 @@ mod tests {
     #[test]
     fn a_plugin_runs_while_it_is_on_and_its_package_approved() {
         let db = db();
-        approve(&db, "club");
+        let plugins = ApprovedPlugins::from(
+            ["wind", "rain"].map(|part| (part.to_owned(), PluginRights::default())),
+        );
+        db.set_plugins_approved("club", Some(&plugins)).unwrap();
         assert!(db.plugin_runs("club/wind").unwrap());
+        // Only the plugins approved.
+        assert!(!db.plugin_runs("club/sun").unwrap());
+        assert!(!db.extension_states().unwrap().plugin_runs("club/sun"));
         assert!(db.extension_states().unwrap().plugin_runs("club/rain"));
         db.set_extension_enabled("club/wind", Kind::Plugin, false)
             .unwrap();

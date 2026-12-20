@@ -65,6 +65,8 @@ When you upload a new version of a package whose plugins are approved, SlotPilot
 - **Nothing more asked:** no new plugin, and no plugin asks for more rights than before. The approval stays, and a plugin that runs runs its new code at once. Each plugin's log says that the approval stayed.
 - **More asked:** a new plugin, or a plugin that asks for more rights than before. The approval is withdrawn, and none of the package's plugins runs until you approve them again. SlotPilot asks at once; the question marks each new plugin with **New** and each plugin that wants more with **Asks for more rights**. Click **Cancel** to approve them later.
 
+A package you upload after removing it from the data folder by hand keeps nothing of an approval before: its plugins wait for you to approve them. An upload that fails leaves the package and its approval as they were.
+
 ## The Plugins tab
 
 Open **Admin** → **Appearance & output** → **Extensions** and the **Plugins** tab (`/extensions/plugins`). Only administrators see the page.

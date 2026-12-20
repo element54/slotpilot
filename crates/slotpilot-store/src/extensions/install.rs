@@ -250,13 +250,22 @@ impl Extensions {
         self.forget(&id);
         let put = self.put_in(&staged, &target, &id, there, &rename);
         self.forget(&id);
-        if let Err(error) = put {
-            remove_folder(&staged);
-            return Err(error.into());
-        }
+        let old = match put {
+            Ok(old) => old,
+            Err(error) => {
+                remove_folder(&staged);
+                return Err(error.into());
+            }
+        };
         let approval = db.atomically(|db| -> Result<_, DbError> {
             db.set_package_own(&id, false)?;
             let Some(approved) = approved else {
+                // A package that was not there may come back as another
+                // with the same id: what was approved of the one before
+                // does not hold for it.
+                if !there && db.package_state(&id)?.approved {
+                    db.set_plugins_approved(&id, None)?;
+                }
                 return Ok(None);
             };
             Ok(Some(match Withdrawn::between(&id, &approved, &asked) {
@@ -269,15 +278,29 @@ impl Extensions {
                     ApprovalOnReplace::Withdrawn(withdrawn)
                 }
             }))
-        })?;
-        Ok(Uploaded {
-            package: self.inspect(&id),
-            approval,
-        })
+        });
+        match approval {
+            Ok(approval) => {
+                if let Some(old) = old {
+                    remove_folder(&old);
+                }
+                Ok(Uploaded {
+                    package: self.inspect(&id),
+                    approval,
+                })
+            }
+            Err(error) => {
+                self.forget(&id);
+                self.take_out(&target, &id, old.as_deref(), &rename);
+                self.forget(&id);
+                Err(error.into())
+            }
+        }
     }
 
-    /// Moves `staged` to `target`; a package there is moved aside first and
-    /// removed once the new one is in, or moved back if that fails.
+    /// Moves `staged` to `target`; a package there is moved aside first,
+    /// or moved back if moving in fails. Answers where the package there
+    /// waits, to be removed once the upload is done.
     fn put_in(
         &self,
         staged: &Path,
@@ -285,9 +308,9 @@ impl Extensions {
         id: &str,
         there: bool,
         rename: &impl Fn(&Path, &Path) -> io::Result<()>,
-    ) -> io::Result<()> {
+    ) -> io::Result<Option<PathBuf>> {
         if !there {
-            return rename(staged, target);
+            return rename(staged, target).map(|()| None);
         }
         let old = hidden_name(&self.folder, &format!("{OLD_PREFIX}{id}-"))?;
         rename(target, &old)?;
@@ -300,8 +323,37 @@ impl Extensions {
             }
             return Err(error);
         }
-        remove_folder(&old);
-        Ok(())
+        Ok(Some(old))
+    }
+
+    /// Takes the package just moved in to `target` out again, when what
+    /// the database keeps of it cannot follow: the package that was there
+    /// (`old`, moved aside) goes back.
+    fn take_out(
+        &self,
+        target: &Path,
+        id: &str,
+        old: Option<&Path>,
+        rename: &impl Fn(&Path, &Path) -> io::Result<()>,
+    ) {
+        let out = hidden_name(&self.folder, &format!("{DELETED_PREFIX}{id}-"))
+            .and_then(|out| rename(target, &out).map(|()| out));
+        let out = match out {
+            Ok(out) => out,
+            Err(error) => {
+                tracing::error!("cannot take the extension {id} out again: {error}");
+                return;
+            }
+        };
+        if let Some(old) = old
+            && let Err(error) = rename(old, target)
+        {
+            tracing::error!(
+                "cannot put the extension {id} back from {}: {error}",
+                old.display()
+            );
+        }
+        remove_folder(&out);
     }
 
     /// The package `id` as a ZIP archive: its files in one folder named

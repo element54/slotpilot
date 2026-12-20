@@ -3055,6 +3055,104 @@ fn a_package_not_approved_has_no_approval_to_keep() {
 }
 
 #[test]
+fn only_the_plugins_approved_run() {
+    let (_dir, extensions) = data_folder();
+    let db = db();
+    copy_in(
+        &extensions,
+        "lap-board",
+        &plugin_files_with("lap-board", "export function mount() {}", add_clock),
+    );
+    let board = ApprovedPlugins::from([("board".to_owned(), PluginRights::default())]);
+    db.set_plugins_approved("lap-board", Some(&board)).unwrap();
+    let states = db.extension_states().unwrap();
+    for (id, runs) in [("lap-board/board", true), ("lap-board/clock", false)] {
+        assert_eq!(db.plugin_runs(id).unwrap(), runs, "{id}");
+        assert_eq!(states.plugin_runs(id), runs, "{id}");
+        assert_eq!(states.plugin_approved(id), runs, "{id}");
+    }
+    // An approval kept by an older version names no plugins: it holds
+    // for every plugin of the package.
+    db.conn()
+        .execute(
+            "UPDATE extension_state SET data = '{\"own\":false}' WHERE id = 'lap-board'",
+            [],
+        )
+        .unwrap();
+    let states = db.extension_states().unwrap();
+    for id in ["lap-board/board", "lap-board/clock"] {
+        assert!(db.plugin_runs(id).unwrap(), "{id}");
+        assert!(states.plugin_runs(id), "{id}");
+    }
+}
+
+#[test]
+fn a_package_uploaded_anew_after_one_removed_by_hand_is_not_approved() {
+    let (_dir, extensions) = data_folder();
+    let db = db();
+    copy_in(&extensions, "lap-board", &plugin_files("lap-board"));
+    extensions
+        .set_plugins_approved(&db, "lap-board", true)
+        .unwrap();
+    fs::remove_dir_all(extensions.folder().join("lap-board")).unwrap();
+    let uploaded = extensions
+        .upload(
+            &db,
+            &zip_of(&plugin_files_with(
+                "lap-board",
+                "export function mount() {}",
+                add_clock,
+            )),
+            false,
+        )
+        .unwrap();
+    assert_eq!(uploaded.approval, None);
+    assert!(!db.package_state("lap-board").unwrap().approved);
+    assert_eq!(db.approved_plugins("lap-board").unwrap(), None);
+    assert!(!db.plugin_runs("lap-board/board").unwrap());
+    assert!(!db.plugin_runs("lap-board/clock").unwrap());
+}
+
+/// Makes every write of what is kept of the packages fail.
+fn refuse_state_writes(db: &Database) {
+    db.conn()
+        .execute_batch(
+            "CREATE TEMP TRIGGER refuse_insert BEFORE INSERT ON extension_state
+                 BEGIN SELECT RAISE(ABORT, 'refused'); END;
+             CREATE TEMP TRIGGER refuse_update BEFORE UPDATE ON extension_state
+                 BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+        )
+        .unwrap();
+}
+
+#[test]
+fn an_upload_whose_approval_cannot_be_kept_changes_nothing() {
+    let (_dir, extensions) = data_folder();
+    let db = db();
+    copy_in(&extensions, "lap-board", &plugin_files("lap-board"));
+    extensions
+        .set_plugins_approved(&db, "lap-board", true)
+        .unwrap();
+    let before = contents(&extensions.folder().join("lap-board"));
+    refuse_state_writes(&db);
+    let newer = plugin_files_with("lap-board", "export function mount() {}", add_clock);
+    let result = extensions.upload(&db, &zip_of(&newer), true);
+    assert!(matches!(result, Err(ExtensionError::Db(_))), "{result:?}");
+    assert_eq!(contents(&extensions.folder().join("lap-board")), before);
+    assert_eq!(names_in(&extensions), ["lap-board"]);
+    assert!(db.plugin_runs("lap-board/board").unwrap());
+    // A package that was not there goes again.
+    fs::remove_dir_all(extensions.folder().join("lap-board")).unwrap();
+    let result = extensions.upload(&db, &zip_of(&newer), false);
+    assert!(matches!(result, Err(ExtensionError::Db(_))), "{result:?}");
+    assert!(
+        names_in(&extensions).is_empty(),
+        "{:?}",
+        names_in(&extensions)
+    );
+}
+
+#[test]
 fn an_approval_kept_before_counts_for_the_package_as_it_is() {
     let (_dir, extensions) = data_folder();
     let db = db();

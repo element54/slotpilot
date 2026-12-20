@@ -227,11 +227,11 @@ struct PluginDto {
     #[schema(required = true)]
     version: Option<String>,
     /// Whether it is on. It runs (given to displays, `GET /api/views`, its
-    /// package's files served) only while it is on and its package's
-    /// plugins are approved. A new plugin is on.
+    /// package's files served) only while it is on and approved. A new
+    /// plugin is on.
     enabled: bool,
-    /// Whether its package's plugins are approved; a new package's are
-    /// not.
+    /// Whether it is approved: its package's plugins are approved, and it
+    /// was one of them when they were; a new package's are not.
     approved: bool,
     /// The SHA-256 of its package's files (64 hexadecimal digits), which
     /// names this version of its code; `null` for a plugin with a problem.
@@ -252,7 +252,7 @@ struct PluginDto {
 
 fn plugin_dto(entry: PluginEntry, states: &ExtensionStates) -> PluginDto {
     let enabled = states.is_enabled(&entry.id, ExtensionKind::Plugin);
-    let approved = states.package(&entry.package).approved;
+    let approved = states.plugin_approved(&entry.id);
     let stored = stored_settings(states, &entry.id);
     let checksum = entry.checksum().map(str::to_owned);
     let (plugin, settings) = match entry.plugin() {

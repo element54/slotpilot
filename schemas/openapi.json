@@ -10036,7 +10036,7 @@
         "description": "A plugin as administrators see it.",
         "properties": {
           "approved": {
-            "description": "Whether its package's plugins are approved; a new package's are\nnot.",
+            "description": "Whether it is approved: its package's plugins are approved, and it\nwas one of them when they were; a new package's are not.",
             "type": "boolean"
           },
           "checksum": {
@@ -10047,7 +10047,7 @@
             ]
           },
           "enabled": {
-            "description": "Whether it is on. It runs (given to displays, `GET /api/views`, its\npackage's files served) only while it is on and its package's\nplugins are approved. A new plugin is on.",
+            "description": "Whether it is on. It runs (given to displays, `GET /api/views`, its\npackage's files served) only while it is on and approved. A new\nplugin is on.",
             "type": "boolean"
           },
           "id": {

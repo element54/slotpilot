@@ -9072,8 +9072,8 @@ export interface components {
     /** @description A plugin as administrators see it. */
     Plugin: {
       /**
-       * @description Whether its package's plugins are approved; a new package's are
-       *     not.
+       * @description Whether it is approved: its package's plugins are approved, and it
+       *     was one of them when they were; a new package's are not.
        */
       approved: boolean;
       /**
@@ -9083,8 +9083,8 @@ export interface components {
       checksum: string | null;
       /**
        * @description Whether it is on. It runs (given to displays, `GET /api/views`, its
-       *     package's files served) only while it is on and its package's
-       *     plugins are approved. A new plugin is on.
+       *     package's files served) only while it is on and approved. A new
+       *     plugin is on.
        */
       enabled: boolean;
       /** @description `<package>/<part>`. */
