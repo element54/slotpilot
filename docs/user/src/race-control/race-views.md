@@ -73,6 +73,7 @@ On a race view:
 
 - The menu button shows for a few seconds after the mouse moves or the screen is touched.
 - The arrow keys left and right, or a swipe, step through the designs in a circle (all but the chaos button and the bracket). Lanes, colour scheme, theme, language and sound stay as they are.
+- The screen stays on while the view shows, on a big screen as on a phone. The browser's wake lock does it where the browser offers one (over HTTPS, or on the computer SlotPilot runs on), else a silent video playing out of sight. Where the browser allows neither, the screen goes off as the device is set to. Locking a phone by hand still turns it off.
 
 ## Setting up a display
 
@@ -212,7 +213,7 @@ Without a connection to SlotPilot a press would do nothing, so the chaos button 
 
 A short gap, e.g. the moment a phone takes to reconnect after a login, raises no alarm.
 
-> **Note:** Tone and vibration need the tap that armed the page, as browsers allow them only after a touch; after a reload, tap again. Some phones cannot vibrate from a web page: there the tone and the red screen warn. A locked phone, or the page in the background, cannot warn at all; that is why the chaos button keeps the screen on. Keep the phone's sound up.
+> **Note:** Tone and vibration need the tap that armed the page, as browsers allow them only after a touch; after a reload, tap again. Some phones cannot vibrate from a web page: there the tone and the red screen warn. A locked phone, or the page in the background, cannot warn at all; that is why race views keep the screen on. Keep the phone's sound up.
 
 ## Running the race from a display
 

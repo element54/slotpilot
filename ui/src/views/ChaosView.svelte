@@ -5,12 +5,12 @@
   // lights count down. It flashes and, where the phone can, vibrates at
   // once; the bar shows the pause once the service has it. For race control
   // its command buttons take the button's place while nothing runs. The
-  // screen stays on while the view shows. While the page warns of a lost
-  // connection (`lost`, ViewPage) the button calls nothing. As the block
-  // `chaos-button` (`block`) it fills its field instead of the screen.
+  // frame keeps the screen on, as for every view (ViewPage). While the
+  // page warns of a lost connection (`lost`, ViewPage) the button calls
+  // nothing. As the block `chaos-button` (`block`) it fills its field
+  // instead of the screen.
   import type { Snippet } from 'svelte';
   import type { MessageKey, Params } from '../lib/i18n';
-  import { browserAwakeEnv, keepAwake } from '../lib/keepAwake';
   import type { Snapshot } from '../lib/protocol';
   import { isCountingDown } from '../lib/startLights';
   import { chaosButton } from '../lib/views/chaos';
@@ -65,8 +65,6 @@
   let flashTimer: ReturnType<typeof setTimeout> | undefined;
   /** Shown from a touch until the state changes. */
   let called = $state(false);
-
-  $effect(() => keepAwake(browserAwakeEnv()));
 
   // A new state (a pause, a countdown called off): the touch is answered.
   $effect(() => {

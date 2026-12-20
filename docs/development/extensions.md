@@ -978,6 +978,7 @@ The frame has the cookie of whoever is logged in, on the extensions page an admi
 - no chaos (`mayPressChaos`), on the chaos button and the phone, and no arm screen;
 - no sound (`soundAtStart`, `speaks`, `mayArm`): no question about it, no tones, no announcements, no alarm of a lost connection;
 - no slide show (`viewShowsSlideshow`);
+- no screen kept on (`keepsAwake`): no wake lock and no silent video for the page around the frame;
 - the link stays as it is (`viewLink`), also while its own replay moves, and also when it names its view by an older name (`openedLink`);
 - no menu, no replay notice and no replay bar; the phone shows all lanes (or those of its link) and offers no choice of lanes; it answers no latency probes (`connection.display` is `null`).
 

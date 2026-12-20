@@ -141,7 +141,7 @@ The unit the packages bring, `slotpilot.service`, does all of this already.
 
 While a run is under way, the service keeps the computer it runs on from going to sleep. A run counts as under way from the start lights until race control is back in setup, a pause included.
 
-The display is not kept on by it; race views in a browser keep their own screen awake.
+The display is not kept on by it; race views in a browser keep their own screen on (see [Race views](../race-control/race-views.md#opening-a-view)).
 
 > **Note:** Where the system does not allow it, the run goes on and the log says so once. On Linux, `systemd-inhibit --list` shows the lock while a run is under way.
 

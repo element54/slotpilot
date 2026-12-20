@@ -469,7 +469,14 @@ Every design reads the theme's fonts, the leader's colour and the page backgroun
   - it opens with a screen to arm it and warns of a lost connection with tone and vibration (see [The warning of a lost connection](#the-warning-of-a-lost-connection));
   - it has no lanes, race sounds (announcements, signal tones, start light tones), start lights or winner screen, so the chooser hides those settings for it (`showsLanes` in `route.ts`);
   - the same component is the block `chaos-button` of a layout (`block`: it fills its field), as `PhoneView.svelte` is the block `phone` ([views.md](views.md#the-blocks-of-commands));
-  - the screen stays on (`ui/src/lib/keepAwake.ts`): through the Screen Wake Lock where the browser offers one (HTTPS or localhost only), else with a silent looping video (`ui/public/keep-awake.webm` and `keep-awake.mp4`).
+  - the screen stays on, as on every race view (see [A screen kept on](#a-screen-kept-on)).
+
+### A screen kept on
+
+Every race view keeps its screen on while it shows, a display as much as a phone, which cannot warn of a lost connection with its screen off. The frame does it (`ViewPage.svelte`), never in a preview (`keepsAwake`), through `keepAwake` in `ui/src/lib/keepAwake.ts`, tested with a fake browser (`AwakeEnv`):
+
+- **Wake lock.** The Screen Wake Lock where the browser offers one (HTTPS or localhost only). It asks for one lock at a time, and again whenever the page shows again and whenever the system lets the lock go while the page shows (the lock's `release` event, e.g. to save power); a lock let go before it was handed is asked for again.
+- **Fallback.** Without the API, or when the browser refuses the lock, a silent looping video out of sight (`ui/public/keep-awake.webm` and `keep-awake.mp4`), which browsers keep the screen on for as well; it tries to play again with each touch. Where neither works, the screen goes off as it would, without a message.
 
 ### The warning of a lost connection
 
@@ -485,7 +492,7 @@ A marshal's phone must say when a press would do nothing. The chaos button and t
   - It covers race control's command buttons as well, so the page behaves the same for everyone: one tap, then everything works as before (the command buttons keep their own 3 s lock when they appear).
   - On the other designs the first touch or key anywhere unlocks silently; until then the phone's warning is visual only.
   - Arming lasts for the page's life (also when another design is chosen); a reload asks again.
-- **Limits.** A locked screen or a page in the background cannot warn (browsers freeze its timers and stop its sound), which is why the chaos button keeps the screen on. Commands pressed in the 2 s before the warning are dropped as before, with the lost connection's notice.
+- **Limits.** A locked screen or a page in the background cannot warn (browsers freeze its timers and stop its sound), which is why every race view keeps the screen on. Commands pressed in the 2 s before the warning are dropped as before, with the lost connection's notice.
 
 ### Speeds
 

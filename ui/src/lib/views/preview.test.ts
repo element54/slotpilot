@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Replay, Snapshot } from '../protocol';
 import {
   drawsLayoutDraft,
+  keepsAwake,
   mayArm,
   mayPressChaos,
   openedLink,
@@ -79,6 +80,11 @@ describe('a race view as a preview, with race control logged in', () => {
     expect(viewSwipe(200, 0, false)).toBe(-1);
     expect(viewSwipe(-200, 0, true)).toBeNull();
     expect(viewSwipe(200, 0, true)).toBeNull();
+  });
+
+  it('keeps no screen on, as every race view does outside a preview', () => {
+    expect(keepsAwake(false)).toBe(true);
+    expect(keepsAwake(true)).toBe(false);
   });
 
   it('calls no chaos with the chaos button or the phone', () => {

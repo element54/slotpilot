@@ -5,8 +5,8 @@
 // race, and the chaos button calls chaos even without a login. So a
 // preview takes no login (no race control's buttons or keys), steps to no
 // other design by key or swipe, calls no chaos, makes no sound (no
-// question about it, no tones, no speech, no alarm), shows no slide show
-// and leaves its link as it is. ViewPage.svelte asks these at each path;
+// question about it, no tones, no speech, no alarm), shows no slide show,
+// keeps no screen on and leaves its link as it is. ViewPage.svelte asks these at each path;
 // the menu, the replay's notice and bar and the arm screen it leaves out
 // itself. The layout editor's preview opens the view `LAYOUT_DRAFT_VIEW`
 // (only with `preview=1`), which draws the draft the editor sends
@@ -101,6 +101,12 @@ export function viewShowsCommands(view: {
  * `sound=on`); off without it, and always in a preview. */
 export function soundAtStart(sound: boolean, preview: boolean): boolean | null {
   return sound && !preview ? null : false;
+}
+
+/** Whether the view keeps its screen on (lib/keepAwake.ts), as every race
+ * view does: not in a preview, which is part of another page. */
+export function keepsAwake(preview: boolean): boolean {
+  return !preview;
 }
 
 /** Whether a touch or key may unlock sound and vibration, for the

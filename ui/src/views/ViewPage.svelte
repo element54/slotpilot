@@ -43,11 +43,13 @@
   import { untrack } from 'svelte';
   import { announcementText } from '../lib/announcements';
   import { Api, voicesFor, type Me } from '../lib/api';
+  import { browserAwakeEnv, keepAwake } from '../lib/keepAwake';
   import { Connection, serviceUrl } from '../lib/connection.svelte';
   import { appearance } from '../lib/appearance/state.svelte';
   import { listenForLayouts, listenForThemes, sendBlocks } from '../lib/preview';
   import {
     drawsLayoutDraft,
+    keepsAwake,
     mayArm,
     openedLink,
     soundAtStart,
@@ -386,6 +388,11 @@
     });
   });
   $effect(() => () => alarm.stop());
+
+  // Every race view keeps its screen on while it shows (lib/keepAwake.ts):
+  // a display should not go to sleep, nor a phone, which cannot warn of a
+  // lost connection with its screen off.
+  $effect(() => (keepsAwake(preview) ? keepAwake(browserAwakeEnv()) : undefined));
 
   const devices = $derived(connection.status?.devices ?? []);
   // A theme chosen, changed or deleted: the status's revision of the look

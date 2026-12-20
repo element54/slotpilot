@@ -187,7 +187,8 @@ A new view built in is one more name and one more entry; nothing else asks for i
 - the page's title (`names.title`), whether the page scrolls (only for the `phone` shape, which also leaves room below the view for race control's buttons over it), and how its result screens look over a view (`resultLook`);
 - the lanes shown and their choice on the display (`laneChoiceOf` in `host.ts`): a view whose entry picks its lanes (`laneChoice: 'pick'`, the phone) shows those of the link, else those chosen on this display before, and asks with neither; the driver may choose others (`lanes.canChoose`) only when the link gave none and never in a preview, which shows all lanes. Every other view shows the lanes of its link;
 - the arming of a view armed first (`arming`, the chaos button: the frame's tap screen, and no arming by the first touch elsewhere), and the warning of a lost connection, which says for a view with lanes that its times stand still;
-- its log (`heardLog` in `ui/src/lib/views/host.ts`, at most `LOG_LENGTH` entries), which it hands a view as it is.
+- its log (`heardLog` in `ui/src/lib/views/host.ts`, at most `LOG_LENGTH` entries), which it hands a view as it is;
+- the screen kept on, for every view but a preview (`keepsAwake` in `ui/src/lib/views/preview.ts`, `keepAwake` in `ui/src/lib/keepAwake.ts`, [ui.md](ui.md#a-screen-kept-on)).
 
 Which screen fills the frame is `shownScreen` in `ui/src/lib/views/host.ts`, a pure function of whether there is a snapshot, whether the lanes are being chosen, the entry (`covered`, `controls`), the result screen, the slide and the idle display, the number of lanes shown and whether race control's commands show. In this order:
 
