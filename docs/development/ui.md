@@ -714,7 +714,7 @@ Questions before something that cannot be undone go through `confirmDialog`, nev
 Deleting something stored always asks, with `confirmDelete(t, name, consequence)`: "Delete “name”?" with a line on what follows where that matters, a red Delete button.
 
 - The words are in `ui/src/lib/deleteQuestion.ts`; `deleteChoice` gives the same buttons for a question of its own, as a result's or a slide show image's.
-- Removing a row from a form being edited asks nothing, since Cancel undoes it.
+- Removing a row from a form being edited asks nothing, since Cancel undoes it. The one exception is a device of a track profile (`DevicesPanel.svelte`): removing it asks as a delete does (`confirmDelete`, with what goes with it), as its start lights go with it and pins naming it lose their device.
 - The icon of deleting is Lucide's `Trash` everywhere, and an icon-only delete button is `ui/src/DeleteButton.svelte`.
 
 ### Settings pages
@@ -916,7 +916,7 @@ The extensions page (`/extensions`, `ui/src/ExtensionsPage.svelte`) is for admin
 - **Tabs** (`Tabs.svelte`) are in the path: first `installed` (`ui/src/InstalledTab.svelte`, the packages, below), which `/extensions` opens, then one per kind of part this version loads:
   - `themes` (`ui/src/ThemesTab.svelte`), `certificates` (`ui/src/CertificatesTab.svelte`), `layouts` (`ui/src/LayoutsTab.svelte`) and `plugins` (`ui/src/PluginsTab.svelte`);
   - `installed` and `plugins` have no forms in their path (`tabsWithoutNew`, empty `tabActions`).
-- **Loading.** The page loads the lists of all at once, and again after every change: `GET /api/extensions`, `GET /api/themes`, `GET /api/appearance`, `GET /api/certificate-designs`, `GET /api/settings/certificates` (the design certificates are printed with), the layouts with their layouts (`loadLayouts`) and `GET /api/plugins`.
+- **Loading.** The page loads the lists of all at once, and again after every change: `GET /api/extensions`, `GET /api/themes`, `GET /api/appearance`, `GET /api/certificate-designs`, `GET /api/settings/certificates` (the design certificates are printed with), the layouts with their layouts (`loadLayouts`), `GET /api/plugins` and `GET /api/presets` (for what a delete takes from presets); one of them failing fails the whole page.
 
 The themes tab (`ui/src/ThemesTab.svelte`, its own logic in `ui/src/lib/themesTab.ts`, tested in `themesTab.test.ts`):
 
