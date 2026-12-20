@@ -1002,8 +1002,8 @@ It shows the typical pieces of the interface with sample data, made of the globa
 - `Logo`, state badges and `StatusDot`;
 - buttons primary, plain, danger, disabled, small and icon-only, `a.button` and a text link;
 - a form with an invalid field and its error, a select and a checkbox;
-- `Tabs` and a `.table-frame` of lap times in the colours of the best times;
-- `.success`, `.error` and `.warning`, and a panel with `dl.facts` and a `fieldset`.
+- `Tabs` and a `.table-frame` of lap times with `.lane-dot` in the colours of the best times;
+- `.success`, `.error` and `.warning`, and a panel with `dl.facts`, a `fieldset` and a lane choice with `.lane-swatch`.
 
 When the interface gets a new kind of piece, it is added here, so the preview shows how themes look on it.
 

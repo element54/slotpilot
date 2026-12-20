@@ -1042,6 +1042,7 @@ const en: Record<keyof typeof de, Message> = {
   'preview.sample.track_label': 'Track',
   'preview.sample.track_value': 'Club track',
   'preview.sample.state': 'State',
+  'preview.sample.lanes': 'Lanes',
   'preview.sample.group': 'Choice',
   'users.none': 'No users yet.',
   'users.role': 'Role',

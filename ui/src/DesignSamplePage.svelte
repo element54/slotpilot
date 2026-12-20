@@ -4,7 +4,8 @@
   // and components the real pages use, so that a preview of the interface
   // (PreviewFrame.svelte) shows how a theme looks on them: the header with
   // the logo, state badges and status dots, buttons, a form, tabs, a table
-  // of lap times with the best-time colours, messages, cards and links.
+  // of lap times with the best-time colours, messages, cards, a lane choice
+  // and links.
   // It shows sample data only, needs no login and acts on nothing. In a
   // preview's frame it shows the theme the page around it sends
   // (lib/preview.ts). The colour scheme comes from its link (`mode`), else
@@ -190,6 +191,16 @@
           <input type="radio" name="sample-choice" />
           {t('preview.sample.profile_endurance')}
         </label>
+      </fieldset>
+      <fieldset>
+        <legend>{t('preview.sample.lanes')}</legend>
+        {#each rows as row, index (row.driver)}
+          <label class="check" style:--lane-color={row.lane}>
+            <input type="checkbox" checked={index < 2} />
+            <span class="lane-swatch">{index + 1}</span>
+            {row.driver}
+          </label>
+        {/each}
       </fieldset>
     </section>
   </div>

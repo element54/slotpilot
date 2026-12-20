@@ -1064,6 +1064,7 @@ const de = {
   'preview.sample.track_label': 'Bahn',
   'preview.sample.track_value': 'Vereinsbahn',
   'preview.sample.state': 'Zustand',
+  'preview.sample.lanes': 'Spuren',
   'preview.sample.group': 'Auswahl',
   'users.none': 'Noch keine Benutzer.',
   'users.role': 'Rolle',
