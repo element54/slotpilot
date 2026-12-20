@@ -384,6 +384,11 @@ Ports are listed, never opened.
 
 The list is fetched afresh each time it opens, each port with its USB device below (`serialPortOptions`/`usbDetail` in `ui/src/lib/serialPorts.ts`, e.g. `Raspberry Pi · Pico 2 · serial E6614103E7`, else the vendor and product id).
 
+Connectors open a port with `serial::open` of `slotpilot-cc-wiring` (8N1, no flow control):
+
+- The Legacy Arduino Due raises DTR on opening (`raise_dtr`), as Linux does anyway, so the board behaves alike on every system.
+- An OSRP device gets DTR and RTS lowered, since many boards restart when they change: the port opens with DTR as the system leaves it, then RTS goes low and only then DTR (`lower_lines`), as OSRP's section 3 asks, since an ESP32's own USB port restarts the chip while only RTS is high. Whether a driver on Windows or macOS raises a line on opening, and how a board takes it, is not tried on hardware yet.
+
 ### Combo box
 
 `SerialPortInput.svelte` is built on `ui/src/ComboBox.svelte`, the one combo box of the UI: a field typed in freely with a chevron that opens a list floating over the page, so table frames do not clip it.

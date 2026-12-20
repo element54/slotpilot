@@ -11,22 +11,53 @@ use serialport::{SerialPort, SerialPortType, UsbPortInfo};
 /// Opens the serial port `path` at `baud`, 8N1 without flow control, with
 /// reads giving up after 20 ms. With `raise_dtr` DTR goes high on opening
 /// (Linux raises it on every open, Windows and macOS leave it as it was,
-/// so a board behaves the same everywhere); without, DTR and RTS stay low,
-/// since many boards restart when they change.
+/// so a board behaves the same everywhere); without, DTR and RTS are
+/// lowered, since many boards restart when they change (see
+/// [`lower_lines`]).
 pub fn open(path: &str, baud: u32, raise_dtr: bool) -> serialport::Result<Box<dyn SerialPort>> {
-    let mut port = serialport::new(path, baud)
+    let builder = serialport::new(path, baud)
         .data_bits(serialport::DataBits::Eight)
         .parity(serialport::Parity::None)
         .stop_bits(serialport::StopBits::One)
         .flow_control(serialport::FlowControl::None)
-        .dtr_on_open(raise_dtr)
-        .timeout(Duration::from_millis(20))
-        .open()?;
+        .timeout(Duration::from_millis(20));
+    // Without `raise_dtr` the port opens with DTR as the system leaves it:
+    // `dtr_on_open(false)` would lower DTR before RTS.
+    let builder = if raise_dtr {
+        builder.dtr_on_open(true)
+    } else {
+        builder
+    };
+    let mut port = builder.open()?;
     if !raise_dtr {
-        // Not every port has the line; a board without it does not care.
-        let _ = port.write_request_to_send(false);
+        lower_lines(&mut port);
     }
     Ok(port)
+}
+
+/// The modem control lines of a serial port the host sets.
+trait ControlLines {
+    fn set_rts(&mut self, level: bool) -> serialport::Result<()>;
+    fn set_dtr(&mut self, level: bool) -> serialport::Result<()>;
+}
+
+impl ControlLines for Box<dyn SerialPort> {
+    fn set_rts(&mut self, level: bool) -> serialport::Result<()> {
+        self.write_request_to_send(level)
+    }
+
+    fn set_dtr(&mut self, level: bool) -> serialport::Result<()> {
+        self.write_data_terminal_ready(level)
+    }
+}
+
+/// Lowers RTS, then DTR, as OSRP asks of a host that lowers them (section
+/// 3 of the specification): an ESP32's own USB port restarts the chip
+/// while only RTS is high, and Linux raises both on opening. A port
+/// without a line keeps going; a board without it does not care.
+fn lower_lines(port: &mut impl ControlLines) {
+    let _ = port.set_rts(false);
+    let _ = port.set_dtr(false);
 }
 
 /// A serial port of this machine.
@@ -182,6 +213,32 @@ fn usb_by_name(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Lines that keep what was set, in order.
+    #[derive(Default)]
+    struct Recorded(Vec<(&'static str, bool)>);
+
+    impl ControlLines for Recorded {
+        fn set_rts(&mut self, level: bool) -> serialport::Result<()> {
+            self.0.push(("rts", level));
+            Ok(())
+        }
+
+        fn set_dtr(&mut self, level: bool) -> serialport::Result<()> {
+            self.0.push(("dtr", level));
+            Err(serialport::Error::new(
+                serialport::ErrorKind::Unknown,
+                "no such line",
+            ))
+        }
+    }
+
+    #[test]
+    fn rts_is_lowered_before_dtr() {
+        let mut lines = Recorded::default();
+        lower_lines(&mut lines);
+        assert_eq!(lines.0, [("rts", false), ("dtr", false)]);
+    }
 
     fn usb() -> SerialPortType {
         SerialPortType::UsbPort(UsbPortInfo {
