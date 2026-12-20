@@ -26,7 +26,7 @@ pub(crate) const CHAOS_SETTLE: Duration = Duration::from_millis(30);
 /// Due sends two requests, each waiting up to six answer times of 200 ms
 /// (emptying the port while in doubt, the answer's own time, and up to
 /// four more for a late answer); one of the Legacy USB-Box takes two
-/// transfers of 200 ms.
+/// transfers of 200 ms, after a timeout also emptying its endpoint.
 const CLOSE_WAIT: Duration = Duration::from_secs(3);
 
 /// State shared between a controller handle and its reader thread.

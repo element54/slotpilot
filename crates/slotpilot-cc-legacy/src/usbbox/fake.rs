@@ -45,6 +45,12 @@ pub struct FakeBoxState {
     /// Every poll answered: when, and the box time it answered with if
     /// the answer ended with the record of the current time.
     pub polls: Vec<(Instant, Option<u32>)>,
+    /// The next this many polls are answered too late: the transfer times
+    /// out, and the answer stays in the box's endpoint, where the next
+    /// transfer reads it instead of its own, which stays in turn.
+    pub late: usize,
+    /// Answers left in the endpoint, oldest first.
+    left: VecDeque<Vec<u8>>,
     sequence: u8,
 }
 
@@ -106,7 +112,12 @@ impl FakeBoxState {
                         time: self.now,
                     });
                 }
-                poll_answer(&records)
+                self.left.push_back(poll_answer(&records));
+                if self.late > 0 {
+                    self.late -= 1;
+                    return Err(ErrorKind::TimedOut.into());
+                }
+                self.left.pop_front().expect("just left")
             }
             // The firmware ignores what it does not know.
             _ => return Err(ErrorKind::TimedOut.into()),
@@ -135,6 +146,8 @@ impl FakeBox {
             outputs: Vec::new(),
             without_time: false,
             polls: Vec::new(),
+            late: 0,
+            left: VecDeque::new(),
             sequence: 0,
         }));
         (FakeBox(state.clone()), state)
@@ -144,5 +157,15 @@ impl FakeBox {
 impl Transport for FakeBox {
     fn transfer(&mut self, request: &[u8]) -> io::Result<Vec<u8>> {
         self.0.lock().unwrap().answer(request)
+    }
+
+    fn drain(&mut self) -> usize {
+        self.0
+            .lock()
+            .unwrap()
+            .left
+            .drain(..)
+            .map(|answer| answer.len())
+            .sum()
     }
 }

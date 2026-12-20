@@ -55,17 +55,32 @@ pub const RESPONSE_TIMEOUT: Duration = Duration::from_millis(200);
 pub trait Transport {
     /// Fails with [`ErrorKind::TimedOut`] if no answer arrives in time.
     fn transfer(&mut self, request: &[u8]) -> io::Result<Vec<u8>>;
+
+    /// Reads and drops an answer that a transfer cut off by its timeout
+    /// left behind, so that it is not taken for the next one's; returns
+    /// how many bytes that was.
+    fn drain(&mut self) -> usize {
+        0
+    }
 }
 
 impl<T: Transport> Transport for Tap<T> {
     fn transfer(&mut self, request: &[u8]) -> io::Result<Vec<u8>> {
         self.exchange(request, |inner, request| inner.transfer(request))
     }
+
+    fn drain(&mut self) -> usize {
+        self.get_mut().drain()
+    }
 }
 
 impl<T: Transport + ?Sized> Transport for Box<T> {
     fn transfer(&mut self, request: &[u8]) -> io::Result<Vec<u8>> {
         (**self).transfer(request)
+    }
+
+    fn drain(&mut self) -> usize {
+        (**self).drain()
     }
 }
 
@@ -326,6 +341,7 @@ where
         kind,
         timing,
         shared: shared.clone(),
+        cut_off: false,
     };
     let switched_on = worker.drop_stale_events()?;
     let controller = Arc::new(LegacyUsbBoxController::new(
@@ -373,6 +389,8 @@ struct Worker<T> {
     kind: Kind,
     timing: Timing,
     shared: Arc<Shared>,
+    /// The last transfer timed out, and its answer may still be waiting.
+    cut_off: bool,
 }
 
 impl<T: Transport> Worker<T> {
@@ -460,9 +478,20 @@ impl<T: Transport> Worker<T> {
     ) -> Ended {
         let mut missed = 0;
         while self.shared.in_use() {
+            // After a timeout the answer cut off may still wait at the
+            // box, to be read for the next request's: it is dropped, and
+            // the next answer is no clock sample all the same.
+            let in_step = !std::mem::take(&mut self.cut_off);
+            if !in_step {
+                let dropped = self.transport.drain();
+                if dropped > 0 {
+                    tracing::debug!("{NAME}: dropped an answer of {dropped} bytes that came late");
+                }
+            }
             let (records, sent, received) = match self.poll_records() {
                 Ok(polled) => polled,
                 Err(e) if e.kind() == ErrorKind::TimedOut => {
+                    self.cut_off = true;
                     missed += 1;
                     tracing::debug!("{NAME}: no answer ({missed} in a row)");
                     if missed >= self.timing.max_missed {
@@ -477,7 +506,7 @@ impl<T: Transport> Worker<T> {
             let events = self.take(&records);
             // Only an answer that ends with the current time tells when
             // the box answered.
-            if let Some(now) = records.last().filter(|record| !record.is_event()) {
+            if in_step && let Some(now) = records.last().filter(|record| !record.is_event()) {
                 self.shared.sampled(ClockSample {
                     sent,
                     device: self.tracker.timestamp(now.time),
@@ -1115,6 +1144,31 @@ mod tests {
         let polls = lock(&state).polls.len();
         wait_for(&state, |s| s.polls.len() > polls + 2);
         assert!(controller.clock_sample().unwrap().device > sample.device);
+    }
+
+    #[test]
+    fn an_answer_left_by_a_timeout_is_no_clock_sample() {
+        let (fake, state) = FakeBox::new();
+        let usb_box = start(fake, config(), timing()).unwrap();
+        let controller = usb_box.connection.controller.clone();
+        wait_for(&state, |s| s.polls.len() > 3);
+        lock(&state).late = 1;
+        wait_for(&state, |s| s.late == 0);
+        let polls = lock(&state).polls.len();
+        wait_for(&state, |s| s.polls.len() > polls + 2);
+        controller.clock_sample();
+        for _ in 0..5 {
+            let polls = lock(&state).polls.len();
+            wait_for(&state, |s| s.polls.len() > polls + 2);
+            let sample = controller.clock_sample().expect("a clock sample");
+            let polled = lock(&state)
+                .polls
+                .iter()
+                .find(|(_, time)| time.map(at) == Some(sample.device))
+                .copied()
+                .expect("a poll answered with the sample's time");
+            assert!(sample.sent <= polled.0 && polled.0 <= sample.received);
+        }
     }
 
     #[test]

@@ -325,7 +325,7 @@ A controller may give `ClockSample`s (`Controller::clock_sample`, default `None`
 |---|---|
 | the simulator | exact |
 | the Due | from the answers the connector can time (`polled_at`): not one that came late, nor those right after it or a timeout, while answers to earlier requests may still be on the way (the port is emptied before each request then) |
-| the USB box | only from some of its answers, so its clock is matched more coarsely |
+| the USB box | only from some of its answers, so its clock is matched more coarsely; not the first after a timeout, before which an answer the timeout cut off is read and dropped |
 | OSRP | from a `PING` sent at least every second (the spec: the time of a `PING` answer is when the device read the command) |
 
 ### Third-party connectors

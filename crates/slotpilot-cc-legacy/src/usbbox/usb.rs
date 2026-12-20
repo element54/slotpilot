@@ -13,6 +13,10 @@ use super::protocol::{ENDPOINT_IN, ENDPOINT_OUT, MAX_PACKET, PRODUCT_ID, VENDOR_
 /// The interface that holds the box's interrupt endpoints.
 const INTERFACE: u8 = 0;
 
+/// How long to wait for an answer that a transfer cut off left behind:
+/// two of the box's interrupt polls, 32 ms apart.
+const DRAIN_WAIT: Duration = Duration::from_millis(70);
+
 /// A box found on the USB bus, not yet opened.
 #[derive(Debug, Clone)]
 pub struct Found {
@@ -71,6 +75,24 @@ impl Transport for UsbTransport {
             .into_result()
             .map_err(transfer_error)?;
         Ok(answer.to_vec())
+    }
+
+    fn drain(&mut self) -> usize {
+        let packet = self.input.max_packet_size().max(1);
+        let mut dropped = 0;
+        // An answer left waits for the box's next interrupt poll.
+        for _ in 0..4 {
+            let buffer = Buffer::new(MAX_PACKET.div_ceil(packet) * packet);
+            match self
+                .input
+                .transfer_blocking(buffer, DRAIN_WAIT)
+                .into_result()
+            {
+                Ok(answer) if !answer.is_empty() => dropped += answer.len(),
+                _ => break,
+            }
+        }
+        dropped
     }
 }
 
