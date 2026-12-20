@@ -363,7 +363,7 @@ The session logs them at their own moment (`Announcement::at`) as:
 - `ui/src/WeatherBanner.svelte` (a `.state-badge`) on top (TV, tower, phone, sport, chronograph). The vintage design says it on a board of its own beside its badge.
 - Rain falling over the TV, cockpit, columns, sport, chronograph and vintage designs while it rains (see [Rain overlay](#rain-overlay)).
 - Race control's rain button in `RaceCommands.svelte` (`weatherCall` in `ui/src/lib/raceControl.ts`).
-- The editor (`profiles.ts`):
+- The editor (`profiles/raceFuel.ts`):
   - the tire fields in the fuel, tires and pits tab: a table with a column each for fuel and tires, whose headings switch them on, stacked on narrow screens (`fuelTireRows`, `styleShown`); reminders typed as one list (`remindersFromText`);
   - the rain fields in a rain tab, which also holds the tire fields about rain (`wrong_type_penalty_s`, `rain_tires_dry_factor`; shown while tires and rain are on, `rainTiresShown`).
 - The event log's group `tires`, the analysis, and the results page's section of rain phases and tires.
@@ -438,7 +438,7 @@ Core's `driving_style.rs` holds:
 ### UI
 
 - `ui/src/ConsumptionLine.svelte` (logic in `ui/src/lib/consumption.ts`; decimal comma or point from the text `consumption.last_lap`) under the bars of the TV and phone views and in the cockpit cards (`DriverCards.svelte`);
-- the editor's fuel, tires and pits tab (`profiles.ts`, `style*` fields).
+- the editor's fuel, tires and pits tab (`profiles/raceFuel.ts`, `style*` fields).
 
 ## Consistency
 
@@ -571,7 +571,7 @@ The session cuts its power at once while the race runs or is paused (`cut_knocke
 
 ### UI
 
-- The editor offers it as a race format beside laps and time, and a race in heats a knock-out final (`knockoutRace`, `knocksOut`, `raceFormat` in `profiles.ts`).
+- The editor offers it as a race format beside laps and time, and a race in heats a knock-out final (`knockoutRace`, `knocksOut`, `raceFormat` in `profiles/race.ts`).
 - Every race view puts the mark of a driver in danger or out in the place of the finish mark (`FinishMark.svelte` with `mark`, `raceMark` in `ui/src/lib/knockout.ts`).
 - Race control shows the same as a pill and a status line (`knockoutStatus`).
 - The views leave out the lap target and countdown.
@@ -709,7 +709,7 @@ Core's `pursuit.rs` (pure) works out the gaps: `gaps(best, laps, rules)` takes e
 
 ### UI
 
-The race tab of the race profile editor has a **Pursuit start** switch with the order and the largest gap (`pursuit`, `pursuitOrder`, `pursuitMaxGapS` of `RaceForm` in `ui/src/lib/profiles.ts`). `pursuitAllowed` shows it only for a lap race without heats or knock-out and ranked by distance, the profiles the parser takes; under any other format the switch is kept in the form but not written, like a knock-out final under a rotation. `pursuitProblems` holds the cap to the parser's range.
+The race tab of the race profile editor has a **Pursuit start** switch with the order and the largest gap (`pursuit`, `pursuitOrder`, `pursuitMaxGapS` of `RaceForm` in `ui/src/lib/profiles/race.ts`). `pursuitAllowed` shows it only for a lap race without heats or knock-out and ranked by distance, the profiles the parser takes; under any other format the switch is kept in the form but not written, like a knock-out final under a rotation. `pursuitProblems` holds the cap to the parser's range.
 
 Race control shows the pursuit start as follows:
 

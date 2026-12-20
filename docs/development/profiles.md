@@ -114,7 +114,7 @@ A race profile's `start_lights` section (`StartLightsFile`, read into `StartLigh
 - `le_mans` is refused for `qualifying` and `resume`, by the parser and the schema.
 - New and default profiles count down with the five-light start before races and qualifying runs, not before resuming.
 - A mini race's `start_lights` stays a boolean: five-light start lights before the start and before resuming.
-- The editor (`ui/src/lib/profiles.ts`) has a `StartModeChoice` per occasion (`lightsRace`, `lightsQualifying`, `lightsResume`: a mode or `none`); `startModeChoices` offers `le_mans` only for `race`.
+- The editor (`ui/src/lib/profiles/race.ts`) has a `StartModeChoice` per occasion (`lightsRace`, `lightsQualifying`, `lightsResume`: a mode or `none`); `startModeChoices` offers `le_mans` only for `race`.
 - Below each choice the editor names the start lights of the chosen track profile that show it and those that stay dark (see [Start lights that stay dark](ui.md#start-lights-that-stay-dark)).
 
 ### Pursuit starts in race profiles
@@ -210,7 +210,7 @@ The loader skips hidden `.json` files and reports files whose name is no `is_saf
 
 ### Track profile editor
 
-The track profile editor is `ui/src/ProfilesPage.svelte`, with the form model in `ui/src/lib/profiles.ts` and devices in `ui/src/lib/devices.ts`.
+The track profile editor is `ui/src/ProfilesPage.svelte`, with the form model in `ui/src/lib/profiles/track.ts` and devices in `ui/src/lib/devices.ts`. The form model's devices and start lights are in `profiles/devices.ts`, what it shares with the race form in `profiles/shared.ts`; `profiles/index.ts` exports all of the folder's modules as one.
 
 It has up to five tabs (`trackTabs`):
 
@@ -259,7 +259,7 @@ The list of profiles shows each profile's main device and how many others (`devi
 
 ### Race profile editor
 
-The race profile editor is the same page, `ui/src/ProfilesPage.svelte`, with the form model `RaceForm` in `ui/src/lib/profiles.ts`: `raceFormFrom(file)` fills the form, `raceProblems(form)` lists what keeps it from being saved, and `raceFileFrom(form)` writes the file that `api.createRace` or `api.updateRace` sends.
+The race profile editor is the same page, `ui/src/ProfilesPage.svelte`, with the form model `RaceForm` in `ui/src/lib/profiles/race.ts` (its fuel, tires, driving style and rain in `raceFuel.ts`, its penalties, pit stops and driver changes in `racePenalties.ts`): `raceFormFrom(file)` fills the form, `raceProblems(form)` lists what keeps it from being saved, and `raceFileFrom(form)` writes the file that `api.createRace` or `api.updateRace` sends.
 
 What a choice hides is not checked, yet the file is still parsed whole, so `raceFileFrom` writes what is hidden as the parser takes it: a knock-out race's `mode` (it has no length of its own) as a new race's, 10 laps or 5 minutes, if its field is empty or invalid; the knock-out's warning of the other kind of section (`warn_s` of sections in laps, `warn_laps` of sections in time) as its default if invalid.
 

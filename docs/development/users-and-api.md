@@ -203,7 +203,7 @@ The UI's types of the HTTP API are generated from the specification, never writt
   - It is checked in and never edited.
 - `ui/src/lib/api.ts` exports the names the rest of the UI uses as aliases of the generated components and checks request bodies with `satisfies Schemas['…']`.
   - The aliases: `type Schemas = components['schemas']`, then `export type Driver = Schemas['Driver']`; parts by indexed access, `Required<…>` for an input whose optional fields the UI always sends.
-  - `profiles.ts` (the profile files) and `wiring.ts` (the controller's levels, features and pins) do the same.
+  - `profiles/` (the profile files) and `wiring.ts` (the controller's levels, features and pins) do the same.
   - So does `about.ts`, which imports `./api-types.ts` with its extension because the build scripts read it with Node's module resolution.
 - The WebSocket's messages are components of the same specification (see [WebSocket messages](#websocket-messages)), so `pnpm gen:api` makes their types too.
   - `protocol.ts` exports the names the UI uses (`Snapshot`, `Status`, `Standing`, `ClientMessage` = `Command`, …) as aliases of them, with the runtime helpers (`isRace`, `parseServerMessage`) beside them.

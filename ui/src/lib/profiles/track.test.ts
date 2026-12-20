@@ -1,0 +1,720 @@
+import { describe, expect, it } from 'vitest';
+import trackSchema from '../../../../schemas/slotpilot.track.v2.schema.json';
+import fullExample from '../../../../schemas/examples/track.v2.full.json';
+import minimalExample from '../../../../schemas/examples/track.v2.minimal.json';
+import { MAX_INPUT, MAX_OUTPUT, newDeviceForm, RED_LIGHTS, type DeviceFile } from './devices';
+import { newRaceForm, raceFileFrom, raceFormFrom } from './race';
+import { blocking } from './shared';
+import {
+  addChaosButton,
+  addLane,
+  addTimingPoint,
+  laneRows,
+  MAX_BOUNCE,
+  MAX_LANES,
+  newTrackForm,
+  removeChaosButton,
+  removeLane,
+  removeTimingPoint,
+  SIMULATOR_LANES,
+  trackFileFrom,
+  trackFormFrom,
+  trackProblems,
+  trackTabs,
+  type TrackFile,
+} from './track';
+import { simulator, trackFile, raceFile, due, wiredFile } from './testFiles';
+
+describe('track profiles', () => {
+  it('survive the form unchanged', () => {
+    const form = trackFormFrom(trackFile);
+    expect(form.lanes[1].name).toBe('');
+    expect(form.lanes[0].minLapS).toBe(1.5);
+    expect(trackFileFrom(form)).toEqual(trackFile);
+  });
+
+  it('read and write both example files of format 2', () => {
+    expect(trackFileFrom(trackFormFrom(minimalExample as TrackFile))).toEqual(minimalExample);
+    // The form leaves out what is as by default: the usual TCP port of
+    // the relay board.
+    const full = structuredClone(fullExample) as TrackFile;
+    const relays = full.devices[1].connection;
+    if (relays.kind !== 'osrp_tcp' || !('host' in relays)) throw new Error('relays by address');
+    delete relays.port;
+    expect(trackFileFrom(trackFormFrom(fullExample as TrackFile))).toEqual(full);
+    // The relay board switches lane power, so it must pause the run when
+    // it fails, and inputs that time laps go on the main device.
+    const fullForm = trackFormFrom(fullExample as TrackFile);
+    fullForm.devices[1].onFailure = 'pause';
+    fullForm.lanes[1].trapEntry = { device: 'due', number: 12, level: 'low' };
+    fullForm.lanes[1].trapExit = { device: 'due', number: 13, level: 'low' };
+    expect(blocking(trackProblems(fullForm))).toEqual([]);
+    expect(trackProblems(trackFormFrom(minimalExample as TrackFile))).toEqual([]);
+  });
+
+  it('trim names and leave blank lane names out', () => {
+    const form = trackFormFrom(trackFile);
+    form.name = '  Club  ';
+    form.lanes[0].name = '   ';
+    form.devices[0].name = ' Simulator ';
+    const file = trackFileFrom(form);
+    expect(file.name).toBe('Club');
+    expect(file.lanes[0]).toEqual({ color: '#3b82f6', min_lap_s: 1.5 });
+    expect(file.devices[0].name).toBe('Simulator');
+  });
+
+  it('round times to milliseconds', () => {
+    const form = trackFormFrom(trackFile);
+    form.lanes[0].minLapS = 1.23456;
+    expect(trackFileFrom(form).lanes[0].min_lap_s).toBe(1.235);
+  });
+
+  it('keep a lane length in whole centimetres, or none', () => {
+    const file: TrackFile = {
+      ...trackFile,
+      lanes: [{ ...trackFile.lanes[0], length_cm: 1235 }, trackFile.lanes[1]],
+    };
+    const form = trackFormFrom(file);
+    expect(form.lanes[0].lengthCm).toBe(1235);
+    expect(form.lanes[1].lengthCm).toBeNull();
+    expect(trackFileFrom(form)).toEqual(file);
+    expect(trackProblems(form)).toEqual([]);
+
+    for (const length of [0, -3, 12.5]) {
+      form.lanes[1].lengthCm = length;
+      expect(trackProblems(form)).toEqual([
+        { key: 'profiles.problem.length', params: { number: 2 } },
+      ]);
+    }
+  });
+
+  it('keep whether the simulator halts every car at once', () => {
+    const file: TrackFile = {
+      ...trackFile,
+      devices: [{ ...simulator, connection: { kind: 'simulator', halts: true } }],
+    };
+    const form = trackFormFrom(file);
+    expect(form.devices[0].simHalts).toBe(true);
+    expect(trackFileFrom(form)).toEqual(file);
+    form.devices[0].simHalts = false;
+    expect(trackFileFrom(form).devices[0].connection).toEqual({ kind: 'simulator' });
+    expect(newTrackForm().devices[0].simHalts).toBe(false);
+    form.devices[0].simOwnLights = true;
+    expect(trackFileFrom(form).devices[0].connection).toEqual({
+      kind: 'simulator',
+      own_start_lights: true,
+    });
+    expect(trackFormFrom(trackFileFrom(form)).devices[0].simOwnLights).toBe(true);
+  });
+
+  it('start new lanes without a length but copy the last one', () => {
+    let form = newTrackForm();
+    expect(form.lanes[0].lengthCm).toBeNull();
+    form.lanes[1].lengthCm = 980;
+    form = addLane(form);
+    expect(form.lanes[2].lengthCm).toBe(980);
+  });
+
+  it('start with two lanes in different colours and the simulator as main device', () => {
+    const form = newTrackForm();
+    expect(form.lanes).toHaveLength(2);
+    expect(form.lanes[0].color).not.toBe(form.lanes[1].color);
+    expect(form.devices).toEqual([
+      { ...newDeviceForm('simulator', 'Simulator', 'simulator'), main: true },
+    ]);
+    expect(form.lanes[0].sensor.device).toBe('simulator');
+    expect(trackProblems(form)).toEqual([{ key: 'profiles.problem.name' }]);
+  });
+
+  it('have 1 to 16 lanes', () => {
+    let form = newTrackForm();
+    for (let i = 0; i < MAX_LANES + 2; i++) form = addLane(form);
+    expect(form.lanes).toHaveLength(MAX_LANES);
+    expect(MAX_LANES).toBe(16);
+    expect(new Set(form.lanes.map((l) => l.color)).size).toBe(MAX_LANES);
+    for (let i = 0; i < MAX_LANES + 2; i++) form = removeLane(form, 0);
+    expect(form.lanes).toHaveLength(1);
+  });
+
+  it('keep the first eight lane colours', () => {
+    let form = newTrackForm();
+    for (let i = 0; i < 6; i++) form = addLane(form);
+    expect(form.lanes.map((lane) => lane.color)).toEqual([
+      '#3b82f6',
+      '#ef4444',
+      '#22c55e',
+      '#eab308',
+      '#a855f7',
+      '#f97316',
+      '#06b6d4',
+      '#ec4899',
+    ]);
+  });
+
+  it('run at most as many lanes with the simulator as main device as it has', () => {
+    let form = { ...newTrackForm(), name: 'Big' };
+    for (let i = 0; i < SIMULATOR_LANES - 2; i++) form = addLane(form);
+    expect(trackProblems(form)).toEqual([]);
+    form = addLane(form);
+    expect(trackProblems(form)).toEqual([
+      { key: 'profiles.problem.simulator_lanes', params: { max: SIMULATOR_LANES } },
+    ]);
+    // A simulator beside a real main device does not limit the lanes.
+    form.devices[0].main = false;
+    form.devices.push({ ...newDeviceForm('box', 'Box', 'legacy_usb_box'), main: true });
+    expect(trackProblems(form)).not.toContainEqual({
+      key: 'profiles.problem.simulator_lanes',
+      params: { max: SIMULATOR_LANES },
+    });
+  });
+
+  it('report every problem with the lane number', () => {
+    const form = trackFormFrom(trackFile);
+    form.name = ' ';
+    form.lanes[0].color = 'blue';
+    form.lanes[1].minLapS = 0;
+    expect(trackProblems(form)).toEqual([
+      { key: 'profiles.problem.name' },
+      { key: 'profiles.problem.color', params: { number: 1 } },
+      { key: 'profiles.problem.min_lap', params: { number: 2 } },
+    ]);
+    form.lanes[1].minLapS = null;
+    form.lanes[0].color = '#ABCDEF';
+    form.name = 'x';
+    expect(trackProblems(form)).toEqual([
+      { key: 'profiles.problem.min_lap', params: { number: 2 } },
+    ]);
+    form.lanes[1].minLapS = 0.0004;
+    expect(trackProblems(form)).toHaveLength(1);
+    form.lanes[1].minLapS = 0.001;
+    expect(trackProblems(form)).toEqual([]);
+  });
+});
+
+const on = (connection: DeviceFile['connection']): TrackFile => ({
+  ...wiredFile,
+  devices: [{ ...due, connection }],
+});
+
+describe('track wiring', () => {
+  it('is the simulator with a track of no wiring', () => {
+    const form = trackFormFrom(trackFile);
+    expect(form.devices[0].kind).toBe('simulator');
+    expect(form.lanes[0].sensor.number).toBeNull();
+    expect(newTrackForm().devices[0].kind).toBe('simulator');
+  });
+
+  it('survives the form unchanged', () => {
+    expect(trackFileFrom(trackFormFrom(wiredFile))).toEqual(wiredFile);
+  });
+
+  it('keeps the wiring when the simulator is chosen, for switching back', () => {
+    const form = trackFormFrom(wiredFile);
+    form.devices[0].kind = 'simulator';
+    const file = trackFileFrom(form);
+    expect(file.devices[0].connection).toEqual({ kind: 'simulator' });
+    expect(file.lanes[0].sensor).toEqual({ device: 'due', input: 1, active: 'low' });
+  });
+
+  it('needs a port and a sensor on every lane for the legacy controller', () => {
+    const form = trackFormFrom(wiredFile);
+    form.devices[0].port = '  ';
+    form.lanes[1].sensor.number = null;
+    expect(trackProblems(form)).toEqual([
+      { key: 'profiles.devices.problem.port', params: { device: 'Due' } },
+      { key: 'profiles.problem.sensor', params: { number: 2 } },
+    ]);
+    form.devices[0].kind = 'simulator';
+    expect(trackProblems(form)).toEqual([]);
+  });
+
+  it('reports text in pin fields that names no pin once, not as out of range', () => {
+    const form = trackFormFrom(wiredFile);
+    form.lanes[0].sensor.number = NaN;
+    form.chaosButtons[0].number = NaN;
+    expect(trackProblems(form)).toEqual([{ key: 'profiles.problem.pin_name' }]);
+    form.devices[0].kind = 'simulator';
+    expect(trackProblems(form)).toEqual([{ key: 'profiles.problem.pin_name' }]);
+  });
+
+  it('warns of pins the device lacked when last seen, without keeping it from being saved', () => {
+    const form = trackFormFrom(on({ kind: 'legacy_usb_box' }));
+    // As a USB box with 16 inputs and no outputs, but only 1 to 3 given.
+    const pins = [1, 2, 3].map((number) => ({ number, label: '', input: true, output: false }));
+    const seen = { due: { pins, seen: '12/12/2026' } };
+    const warning = (key: 'input' | 'output', number: number) => ({
+      key: `profiles.occupancy.warning.${key}_missing`,
+      params: { device: 'Due', [key]: number, date: '12/12/2026' },
+      warning: true,
+    });
+    const warnings = [warning('input', 7), warning('input', 8), warning('output', 1)];
+    expect(trackProblems(form, seen)).toEqual(warnings);
+    expect(blocking(trackProblems(form, seen))).toEqual([]);
+    // Unknown pins warn of nothing.
+    expect(trackProblems(form)).toEqual([]);
+    expect(trackProblems(form, { due: { pins: [], seen: '' } })).toEqual([]);
+    // Pins of another device do not count for this one.
+    expect(trackProblems(form, { other: { pins, seen: '' } })).toEqual([]);
+    // A pin used twice warns once; one out of range is an error, not a warning.
+    form.chaosButtons[1].number = 7;
+    form.lanes[1].sensor.number = 40;
+    const problems = trackProblems(form, seen);
+    expect(blocking(problems)).toEqual([
+      { key: 'profiles.devices.problem.lane_input', params: { number: 2, device: 'Due', max: 16 } },
+      { key: 'profiles.occupancy.problem.input_twice', params: { device: 'Due', input: 7 } },
+    ]);
+    expect(problems.filter((problem) => problem.warning)).toEqual([warnings[0], warnings[2]]);
+  });
+
+  it('reads and writes the USB box with its box number', () => {
+    const onBox = on({ kind: 'legacy_usb_box', box_number: 2 });
+    const form = trackFormFrom(onBox);
+    expect(form.devices[0].kind).toBe('legacy_usb_box');
+    expect(form.devices[0].boxNumber).toBe(2);
+    expect(trackFileFrom(form)).toEqual(onBox);
+    // Without a box number: the only box plugged in, written without one.
+    const any = on({ kind: 'legacy_usb_box' });
+    expect(trackFormFrom(any).devices[0].boxNumber).toBeNull();
+    expect(trackFileFrom(trackFormFrom(any))).toEqual(any);
+    // The port is kept for switching back, and the box number the other way.
+    const legacy = trackFormFrom(wiredFile);
+    expect(legacy.devices[0].boxNumber).toBeNull();
+    legacy.devices[0].kind = 'legacy_usb_box';
+    expect(trackFileFrom(legacy).devices[0].connection).toEqual({ kind: 'legacy_usb_box' });
+    legacy.devices[0].kind = 'legacy_arduino_due';
+    expect(trackFileFrom(legacy).devices[0].connection).toEqual(due.connection);
+  });
+
+  it('needs a box number from 1 to 255 if any, a sensor on every lane and pins up to 16 for the USB box', () => {
+    const form = trackFormFrom(on({ kind: 'legacy_usb_box', box_number: 1 }));
+    const device = form.devices[0];
+    expect(trackProblems(form)).toEqual([]);
+    device.boxNumber = null;
+    expect(trackProblems(form)).toEqual([]);
+    device.boxNumber = 0;
+    form.lanes[1].sensor.number = null;
+    form.lanes[0].chaos.number = 17;
+    form.lanes[0].power.number = 16;
+    form.chaosButtons[0].number = 20;
+    const params = { device: 'Due' };
+    expect(trackProblems(form)).toEqual([
+      { key: 'profiles.devices.problem.box_number', params },
+      { key: 'profiles.problem.sensor', params: { number: 2 } },
+      { key: 'profiles.devices.problem.lane_input', params: { number: 1, device: 'Due', max: 16 } },
+      { key: 'profiles.devices.problem.chaos_input', params: { device: 'Due', max: 16 } },
+    ]);
+    device.boxNumber = 256;
+    expect(trackProblems(form)[0]).toEqual({ key: 'profiles.devices.problem.box_number', params });
+    // The port does not matter for the box.
+    device.boxNumber = 1;
+    device.port = '';
+    expect(trackProblems(form)).not.toContainEqual({
+      key: 'profiles.devices.problem.port',
+      params,
+    });
+  });
+
+  it('reads and writes an OSRP device with its port and pins up to 128', () => {
+    const osrp = on({ kind: 'osrp_serial', port: 'COM4' });
+    const form = trackFormFrom(osrp);
+    const device = form.devices[0];
+    expect(device.kind).toBe('osrp_serial');
+    expect(device.port).toBe('COM4');
+    expect(trackFileFrom(form)).toEqual(osrp);
+    form.lanes[0].power.number = 40;
+    expect(trackProblems(form)).toEqual([]);
+    form.lanes[0].sensor.number = 128;
+    expect(trackProblems(form)).toEqual([]);
+    form.lanes[0].sensor.number = 129;
+    expect(trackProblems(form)).toHaveLength(1);
+    form.lanes[0].sensor.number = 1;
+    device.port = ' ';
+    expect(trackProblems(form)).toEqual([
+      { key: 'profiles.devices.problem.port', params: { device: 'Due' } },
+    ]);
+    // The legacy Arduino Due has no output above 16 and no input above 64.
+    device.port = 'COM4';
+    device.kind = 'legacy_arduino_due';
+    expect(trackProblems(form)).toHaveLength(1);
+    form.lanes[0].power.number = 1;
+    form.lanes[0].sensor.number = 65;
+    expect(trackProblems(form)).toHaveLength(1);
+  });
+
+  it('takes the most lanes the track schema states, also with the simulator', () => {
+    expect(trackSchema.properties.lanes.maxItems).toBe(MAX_LANES);
+    expect(trackSchema.allOf[1].then.properties.lanes.maxItems).toBe(SIMULATOR_LANES);
+  });
+
+  it('takes the highest pin and the number of red lights the track schema states', () => {
+    expect(trackSchema.$defs.input.properties.input.maximum).toBe(MAX_INPUT);
+    expect(trackSchema.$defs.chaosInput.properties.input.maximum).toBe(MAX_INPUT);
+    expect(trackSchema.$defs.output.properties.output.maximum).toBe(MAX_OUTPUT);
+    expect(trackSchema.$defs.lampOutput.properties.output.maximum).toBe(MAX_OUTPUT);
+    expect(trackSchema.$defs.startLightOutputs.properties.red.maxItems).toBe(RED_LIGHTS);
+  });
+
+  it('leaves out the watchdog time an older profile gives an OSRP device', () => {
+    const osrp = on({ kind: 'osrp_tcp', uid: '7C1F', watchdog_s: 3.25 });
+    const form = trackFormFrom(osrp);
+    expect(trackProblems(form)).toEqual([]);
+    expect(trackFileFrom(form).devices[0].connection).toEqual({ kind: 'osrp_tcp', uid: '7C1F' });
+  });
+
+  it('reads and writes an OSRP device over Bluetooth LE by its uid', () => {
+    const ble = on({ kind: 'osrp_ble', uid: '7C1F', watchdog_s: 3 });
+    const form = trackFormFrom(ble);
+    const device = form.devices[0];
+    expect([device.kind, device.uid]).toEqual(['osrp_ble', '7C1F']);
+    expect(trackFileFrom(form).devices[0].connection).toEqual({ kind: 'osrp_ble', uid: '7C1F' });
+    expect(trackProblems(form)).toEqual([]);
+    device.uid = ' 7c1f ';
+    expect(trackFileFrom(form).devices[0].connection).toEqual({ kind: 'osrp_ble', uid: '7C1F' });
+    device.uid = '';
+    expect(trackProblems(form)).toEqual([
+      { key: 'profiles.devices.problem.uid', params: { device: 'Due' } },
+    ]);
+  });
+
+  it('reads and writes an OSRP device on the network by uid or address', () => {
+    const byUid = on({ kind: 'osrp_tcp', uid: '7C1F' });
+    const form = trackFormFrom(byUid);
+    const device = form.devices[0];
+    expect([device.kind, device.tcpBy, device.uid]).toEqual(['osrp_tcp', 'uid', '7C1F']);
+    expect(trackFileFrom(form)).toEqual(byUid);
+    expect(trackProblems(form)).toEqual([]);
+    device.uid = 'nope';
+    expect(trackProblems(form)).toEqual([
+      { key: 'profiles.devices.problem.uid', params: { device: 'Due' } },
+    ]);
+
+    const at = on({ kind: 'osrp_tcp', host: 'osc.local', port: 9000 });
+    const atForm = trackFormFrom(at);
+    const atDevice = atForm.devices[0];
+    expect([atDevice.tcpBy, atDevice.host, atDevice.tcpPort]).toEqual([
+      'address',
+      'osc.local',
+      9000,
+    ]);
+    expect(trackFileFrom(atForm)).toEqual(at);
+    atDevice.tcpPort = null;
+    expect(trackFileFrom(atForm).devices[0].connection).toEqual({
+      kind: 'osrp_tcp',
+      host: 'osc.local',
+    });
+    atDevice.host = ' ';
+    atDevice.tcpPort = 70000;
+    expect(trackProblems(atForm)).toEqual([
+      { key: 'profiles.devices.problem.host', params: { device: 'Due' } },
+      { key: 'profiles.devices.problem.tcp_port', params: { device: 'Due' } },
+    ]);
+  });
+
+  it('keeps whether a chaos input is a button or a switch', () => {
+    const form = trackFormFrom(wiredFile);
+    expect(form.lanes[0].chaos.switch).toBe(false);
+    expect(form.chaosButtons.map((button) => button.switch)).toEqual([false, true]);
+    form.lanes[0].chaos.switch = true;
+    expect(trackFileFrom(form).lanes[0].chaos_button).toEqual({
+      device: 'due',
+      input: 3,
+      active: 'low',
+      kind: 'switch',
+    });
+  });
+
+  it('adds and removes chaos buttons without a lane, leaving empty ones out', () => {
+    let form = trackFormFrom(trackFile);
+    expect(form.chaosButtons).toEqual([]);
+    form = addChaosButton(form);
+    form = addChaosButton(form);
+    form.chaosButtons[0].number = 5;
+    expect(trackFileFrom(form).chaos_buttons).toEqual([{ device: 'sim', input: 5, active: 'low' }]);
+    form = removeChaosButton(form, 0);
+    form = removeChaosButton(form, 0);
+    expect(trackFileFrom(form).chaos_buttons).toBeUndefined();
+  });
+
+  it('checks the inputs of chaos buttons without a lane too', () => {
+    const form = trackFormFrom(wiredFile);
+    form.chaosButtons[0].number = 2;
+    expect(trackProblems(form)).toEqual([
+      { key: 'profiles.occupancy.problem.input_twice', params: { device: 'Due', input: 2 } },
+    ]);
+    form.chaosButtons[0].number = 99;
+    expect(trackProblems(form)).toEqual([
+      { key: 'profiles.devices.problem.chaos_input', params: { device: 'Due', max: 64 } },
+    ]);
+  });
+
+  it('checks the numbers and that none is used twice', () => {
+    const form = trackFormFrom(wiredFile);
+    form.lanes[0].sensor.number = 0;
+    form.lanes[0].power.number = 17;
+    form.lanes[1].chaos.number = 3;
+    expect(trackProblems(form)).toEqual([
+      { key: 'profiles.devices.problem.lane_input', params: { number: 1, device: 'Due', max: 64 } },
+      {
+        key: 'profiles.devices.problem.lane_output',
+        params: { number: 1, device: 'Due', max: 16 },
+      },
+      { key: 'profiles.occupancy.problem.input_twice', params: { device: 'Due', input: 3 } },
+    ]);
+  });
+});
+
+describe('bouncing sensors', () => {
+  it('are watched by the default rule unless the track profile says otherwise', () => {
+    const form = trackFormFrom(trackFile);
+    expect([form.bounceRejections, form.bounceLaps]).toEqual([2, 5]);
+    expect(trackFileFrom(form)).not.toHaveProperty('sensor_bounce');
+    expect(trackFileFrom(newTrackForm())).not.toHaveProperty('sensor_bounce');
+    form.bounceLaps = 8;
+    expect(trackFileFrom(form).sensor_bounce).toEqual({ rejections: 2, laps: 8 });
+  });
+
+  it('survive the form unchanged', () => {
+    const file = { ...trackFile, sensor_bounce: { rejections: 0, laps: 100 } };
+    const form = trackFormFrom(file);
+    expect(trackProblems(form)).toEqual([]);
+    expect(trackFileFrom(form).sensor_bounce).toEqual({ rejections: 0, laps: 100 });
+    const partly = trackFormFrom({ ...trackFile, sensor_bounce: { laps: 3 } });
+    expect(trackFileFrom(partly).sensor_bounce).toEqual({ rejections: 2, laps: 3 });
+    expect(trackFormFrom({ ...trackFile, sensor_bounce: null }).bounceLaps).toBe(5);
+  });
+
+  it('need whole numbers in the range of the schema', () => {
+    const props = trackSchema.properties.sensor_bounce.oneOf[1].properties!;
+    expect([props.rejections.maximum, props.laps.maximum]).toEqual([MAX_BOUNCE, MAX_BOUNCE]);
+    const form = trackFormFrom(trackFile);
+    for (const wrong of [null, -1, 1.5, 101, Number.NaN]) {
+      form.bounceRejections = wrong;
+      expect(trackProblems(form)).toEqual([
+        { key: 'profiles.problem.bounce_rejections', params: { max: MAX_BOUNCE } },
+      ]);
+    }
+    form.bounceRejections = 0;
+    for (const wrong of [null, 0, 2.5, 101]) {
+      form.bounceLaps = wrong;
+      expect(trackProblems(form)).toEqual([
+        { key: 'profiles.problem.bounce_laps', params: { max: MAX_BOUNCE } },
+      ]);
+    }
+  });
+
+  it('are noticed unless the race profile turns it off', () => {
+    const form = raceFormFrom(raceFile);
+    expect(form.bounceNotice).toBe(true);
+    expect(newRaceForm().bounceNotice).toBe(true);
+    expect(raceFileFrom(form)).not.toHaveProperty('sensor_bounce_notice');
+    form.bounceNotice = false;
+    expect(raceFileFrom(form).sensor_bounce_notice).toBe(false);
+    const off = raceFormFrom({ ...raceFile, sensor_bounce_notice: false });
+    expect(off.bounceNotice).toBe(false);
+  });
+});
+
+describe('refuel points', () => {
+  const refuelFile: TrackFile = {
+    ...wiredFile,
+    lanes: [
+      {
+        ...wiredFile.lanes[0],
+        refuel: { kind: 'sensor', sensor: { device: 'due', input: 9, active: 'low' } },
+      },
+      {
+        ...wiredFile.lanes[1],
+        refuel: {
+          kind: 'zone',
+          entry: { device: 'due', input: 10, active: 'low' },
+          exit: { device: 'due', input: 11, active: 'high' },
+        },
+      },
+    ],
+  };
+
+  it('are start/finish without a refuel section', () => {
+    const form = trackFormFrom(wiredFile);
+    expect(form.lanes[0].refuel).toBe('start_finish');
+    expect(trackFileFrom(form).lanes[0].refuel).toBeUndefined();
+    expect(
+      trackFormFrom({
+        ...wiredFile,
+        lanes: [{ ...wiredFile.lanes[0], refuel: { kind: 'start_finish' } }],
+      }).lanes[0].refuel,
+    ).toBe('start_finish');
+  });
+
+  it('survive the form unchanged', () => {
+    expect(trackFileFrom(trackFormFrom(refuelFile))).toEqual(refuelFile);
+    const none: TrackFile = {
+      ...wiredFile,
+      lanes: [{ ...wiredFile.lanes[0], refuel: { kind: 'none' } }],
+    };
+    expect(trackFileFrom(trackFormFrom(none))).toEqual(none);
+  });
+
+  it('write only the inputs of the chosen kind, keeping the others for switching back', () => {
+    const form = trackFormFrom(refuelFile);
+    form.lanes[1].refuel = 'sensor';
+    form.lanes[1].refuelSensor.number = 12;
+    expect(trackFileFrom(form).lanes[1].refuel).toEqual({
+      kind: 'sensor',
+      sensor: { device: 'due', input: 12, active: 'low' },
+    });
+    form.lanes[1].refuel = 'zone';
+    expect(trackFileFrom(form).lanes[1].refuel).toEqual(refuelFile.lanes[1].refuel);
+  });
+
+  it('need their inputs with the legacy controller, each used once', () => {
+    const form = trackFormFrom(refuelFile);
+    form.lanes[0].refuelSensor.number = null;
+    form.lanes[1].refuelExit.number = 10;
+    expect(trackProblems(form)).toEqual([
+      { key: 'profiles.problem.refuel_inputs', params: { number: 1 } },
+      { key: 'profiles.occupancy.problem.input_twice', params: { device: 'Due', input: 10 } },
+    ]);
+    form.devices[0].kind = 'simulator';
+    form.lanes[1].refuelExit.number = null;
+    expect(trackProblems(form)).toEqual([]);
+  });
+});
+
+describe('timing points and speed traps', () => {
+  const timedFile: TrackFile = {
+    ...wiredFile,
+    lanes: [
+      {
+        ...wiredFile.lanes[0],
+        timing_points: [{ sensor: { device: 'due', input: 9, active: 'low' } }],
+        speed_trap: {
+          kind: 'sensors',
+          entry: { device: 'due', input: 10, active: 'low' },
+          exit: { device: 'due', input: 11, active: 'high' },
+          distance_cm: 40,
+        },
+      },
+      {
+        ...wiredFile.lanes[1],
+        timing_points: [{ sensor: { device: 'due', input: 12, active: 'low' } }],
+        speed_trap: { kind: 'sector', sector: 2, length_cm: 350 },
+      },
+    ],
+  };
+
+  it('are none without their sections', () => {
+    const form = trackFormFrom(wiredFile);
+    expect(form.lanes[0].timingPoints).toEqual([]);
+    expect(form.lanes[0].trap).toBe('none');
+    const lane = trackFileFrom(form).lanes[0];
+    expect(lane.timing_points).toBeUndefined();
+    expect(lane.speed_trap).toBeUndefined();
+  });
+
+  it('survive the form unchanged', () => {
+    expect(trackFileFrom(trackFormFrom(timedFile))).toEqual(timedFile);
+  });
+
+  it('write only the trap of the chosen kind, keeping the other for switching back', () => {
+    const form = trackFormFrom(timedFile);
+    form.lanes[0].trap = 'sector';
+    form.lanes[0].trapSector = 1;
+    form.lanes[0].trapLengthCm = 120;
+    expect(trackFileFrom(form).lanes[0].speed_trap).toEqual({
+      kind: 'sector',
+      sector: 1,
+      length_cm: 120,
+    });
+    form.lanes[0].trap = 'sensors';
+    expect(trackFileFrom(form).lanes[0].speed_trap).toEqual(timedFile.lanes[0].speed_trap);
+    form.lanes[0].trap = 'none';
+    expect(trackFileFrom(form).lanes[0].speed_trap).toBeUndefined();
+  });
+
+  it('add and remove timing points, at most 8 per lane', () => {
+    let form = trackFormFrom(wiredFile);
+    for (let i = 0; i < 10; i++) form = addTimingPoint(form, 1);
+    expect(form.lanes[1].timingPoints).toHaveLength(8);
+    expect(form.lanes[0].timingPoints).toHaveLength(0);
+    form = removeTimingPoint(form, 1, 0);
+    expect(form.lanes[1].timingPoints).toHaveLength(7);
+  });
+
+  it('need their inputs with the legacy controller, each used once, and sensible numbers', () => {
+    const form = trackFormFrom(timedFile);
+    form.lanes[0].timingPoints[0].number = null;
+    form.lanes[0].trapExit.number = 12;
+    form.lanes[0].trapDistanceCm = 0;
+    form.lanes[1].trapSector = 3;
+    form.lanes[1].trapLengthCm = null;
+    expect(trackProblems(form)).toEqual([
+      { key: 'profiles.problem.timing_inputs', params: { number: 1 } },
+      { key: 'profiles.problem.trap_distance', params: { number: 1 } },
+      { key: 'profiles.problem.trap_sector', params: { number: 2, max: 2 } },
+      { key: 'profiles.problem.trap_length', params: { number: 2 } },
+      { key: 'profiles.occupancy.problem.input_twice', params: { device: 'Due', input: 12 } },
+    ]);
+    form.devices[0].kind = 'simulator';
+    form.lanes[0].timingPoints[0].number = 9;
+    form.lanes[0].trapExit.number = null;
+    form.lanes[0].trapDistanceCm = 40;
+    form.lanes[1].trapSector = 2;
+    form.lanes[1].trapLengthCm = 350;
+    expect(trackProblems(form)).toEqual([]);
+  });
+
+  it('time a sector only on a lane with timing points', () => {
+    const form = trackFormFrom(timedFile);
+    form.lanes[1].timingPoints = [];
+    form.lanes[1].trapSector = 1;
+    expect(trackProblems(form)).toEqual([
+      { key: 'profiles.problem.trap_points', params: { number: 2 } },
+    ]);
+  });
+});
+
+describe('trackTabs', () => {
+  it('leaves out chaos buttons and start lights with only the simulator', () => {
+    expect(trackTabs(newTrackForm())).toEqual(['general', 'devices', 'lanes']);
+  });
+
+  it('has every tab once any device has pins to wire', () => {
+    const form = newTrackForm();
+    const relays = newDeviceForm('relays', 'Relays', 'osrp_tcp');
+    expect(trackTabs({ devices: [...form.devices, relays] })).toEqual([
+      'general',
+      'devices',
+      'lanes',
+      'chaos',
+      'lights',
+    ]);
+  });
+});
+
+describe('laneRows', () => {
+  it('shows only the rows some lane needs', () => {
+    const form = newTrackForm();
+    expect(laneRows(form.lanes)).toEqual({
+      refuelSensor: false,
+      refuelZone: false,
+      trapSensors: false,
+      trapSector: false,
+      timingPoints: 0,
+    });
+  });
+
+  it('shows a row as soon as one lane needs it', () => {
+    let form = addTimingPoint(addTimingPoint(newTrackForm(), 1), 1);
+    form.lanes[0].refuel = 'zone';
+    form.lanes[1].refuel = 'sensor';
+    form.lanes[0].trap = 'sector';
+    form.lanes[1].trap = 'sensors';
+    expect(laneRows(form.lanes)).toEqual({
+      refuelSensor: true,
+      refuelZone: true,
+      trapSensors: true,
+      trapSector: true,
+      timingPoints: 2,
+    });
+  });
+});

@@ -235,7 +235,7 @@ Profiles are stored as JSON files, one per profile, versioned and with a JSON Sc
 Race control can start, pause, resume, abort and restart a race; chaos is a pause that stops all lanes. The race profile sets:
 
 - whether the running lap continues through a pause or restarts;
-- whether a time race's clock runs or stops (a new profile in the editor: runs, but stops once a race in heats is chosen, until the user sets the clock; `chooseMeeting` in `ui/src/lib/profiles.ts`).
+- whether a time race's clock runs or stops (a new profile in the editor: runs, but stops once a race in heats is chosen, until the user sets the clock; `chooseMeeting` in `ui/src/lib/profiles/race.ts`).
 
 Aborting comes in two kinds:
 
@@ -258,7 +258,7 @@ Refuelling, chaos button, relays and start lights are driven by the track profil
 
 The lane count can be set from 1 to 16 (`MAX_LANES`, defined once in `slotpilot-core` and used by the store and the wiring). The other copies are held to it:
 
-- the UI's in `ui/src/lib/profiles.ts`, held to the track schema by `profiles.test.ts`;
+- the UI's in `ui/src/lib/profiles/track.ts`, held to the track schema by `track.test.ts`;
 - the schemas, held to it by the store's `tests/schema.rs`;
 - the database's CHECKs on lanes, by `lanes.rs`.
 
