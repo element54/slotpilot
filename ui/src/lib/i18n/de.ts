@@ -1435,6 +1435,10 @@ const de = {
   'profiles.devices.add': 'Gerät hinzufügen',
   'profiles.devices.remove_consequence':
     'Seine Startampeln werden mit entfernt; Pins, die es nennen, müssen einem anderen Gerät zugeordnet werden.',
+  'profiles.devices.to_led_light': '„{name}“ zur LED-Startampel machen?',
+  'profiles.devices.to_led_light_detail':
+    'Eine LED-Startampel hat keine Ausgänge: Die Startampeln an seinen Ausgängen entfallen beim Speichern des Profils.',
+  'profiles.devices.to_led_light_confirm': 'Zur LED-Startampel machen',
   'profiles.devices.add_kind': 'Art des neuen Geräts',
   'profiles.devices.add_name': 'Name des neuen Geräts',
   'profiles.devices.limit': 'Ein Bahnprofil hat höchstens {max} Geräte.',

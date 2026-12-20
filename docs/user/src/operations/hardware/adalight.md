@@ -13,6 +13,8 @@ SlotPilot drives the LEDs over a serial port with the open Adalight protocol. Th
 
 The LED start light only shows the lights. It has no inputs, no track power and no clock of its own, so it can never be the main device. Your track needs another device for the lap sensors: see [Several devices per track profile](several-devices.md).
 
+It has no outputs either: if you make a device that has start lights at its outputs an LED start light, SlotPilot asks first, as those start lights go when you save.
+
 ## Setting it up
 
 1. On the track profile's **Devices** tab, add a device of the kind **LED start light (Adalight, WLED)** (see [Choosing a device in a track profile](../hardware.md#choosing-a-device-in-a-track-profile)). Its **On failure** is proposed as **Only warn**: if the light fails, the start lights on screen go on.

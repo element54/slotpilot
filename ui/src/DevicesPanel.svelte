@@ -12,7 +12,7 @@
   import IconButton from './IconButton.svelte';
   import DeleteButton from './DeleteButton.svelte';
   import type { Api, KnownPins } from './lib/api';
-  import { confirmDelete } from './lib/confirm';
+  import { confirmDelete, confirmDialog } from './lib/confirm';
   import { hasClock, removeDevice, setMainDevice } from './lib/devices';
   import {
     addProposedDevice,
@@ -21,6 +21,7 @@
     canRemoveDevice,
     connectionSummary,
     kindsFor,
+    losesStartLights,
     shownDevice,
     type DeviceStatuses,
   } from './lib/devicesPanel';
@@ -115,6 +116,17 @@
     const consequence = t('profiles.devices.remove_consequence');
     if (!(await confirmDelete(t, nameOf(device), consequence))) return;
     track = removeDevice(track, device.id);
+  }
+
+  /** Asks before the device shown becomes an LED light while start lights
+   * are wired to its outputs, which then go. */
+  function askKind(kind: ConnectionKind): Promise<boolean> {
+    if (!shown || !losesStartLights(shown, kind)) return Promise.resolve(true);
+    return confirmDialog(t, t('profiles.devices.to_led_light', { name: nameOf(shown) }), {
+      detail: t('profiles.devices.to_led_light_detail'),
+      confirm: t('profiles.devices.to_led_light_confirm'),
+      danger: true,
+    });
   }
 
   function add() {
@@ -252,6 +264,7 @@
       bind:uid={track.devices[shownIndex].uid}
       bind:boxNumber={track.devices[shownIndex].boxNumber}
       kinds={kindsFor(track, shown.id, onPi === true)}
+      {askKind}
       label={t('profiles.devices.kind')}
       {kindName}
       {onPi}

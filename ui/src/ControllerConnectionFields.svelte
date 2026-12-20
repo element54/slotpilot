@@ -33,6 +33,9 @@
     boxNumber: number | null;
     /** The kinds offered, in this order; with one, no choice is shown. */
     kinds?: readonly ConnectionKind[];
+    /** Asked before the kind chosen is taken; false keeps the kind it
+     * had. Without it every choice is taken at once. */
+    askKind?: (kind: ConnectionKind) => Promise<boolean>;
     /** The label of the choice of kind. */
     label: string;
     /** How a kind is named in the choice. */
@@ -56,6 +59,7 @@
     uid = $bindable(),
     boxNumber = $bindable(),
     kinds = connectionKinds,
+    askKind,
     label,
     kindName = (each) => t(controllerKindKey(each)),
     disabled = false,
@@ -64,12 +68,21 @@
   }: Props = $props();
 
   const id = $props.id();
+
+  async function chooseKind(select: HTMLSelectElement) {
+    const next = select.value as ConnectionKind;
+    if (askKind && !(await askKind(next))) {
+      select.value = kind;
+      return;
+    }
+    kind = next;
+  }
 </script>
 
 {#if kinds.length > 1}
   <label>
     <span>{label}</span>
-    <select bind:value={kind} {disabled}>
+    <select value={kind} {disabled} onchange={(e) => void chooseKind(e.currentTarget)}>
       {#each kinds as each (each)}
         <option value={each}>{kindName(each)}</option>
       {/each}

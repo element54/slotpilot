@@ -1413,6 +1413,10 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.devices.add': 'Add device',
   'profiles.devices.remove_consequence':
     'Its start lights go with it; pins naming it must be given another device.',
+  'profiles.devices.to_led_light': 'Make “{name}” an LED start light?',
+  'profiles.devices.to_led_light_detail':
+    'An LED start light has no outputs: the start lights wired to its outputs go when the profile is saved.',
+  'profiles.devices.to_led_light_confirm': 'Make it an LED start light',
   'profiles.devices.add_kind': 'Kind of the new device',
   'profiles.devices.add_name': 'Name of the new device',
   'profiles.devices.limit': 'A track profile has at most {max} devices.',

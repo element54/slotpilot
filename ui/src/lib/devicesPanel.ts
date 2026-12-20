@@ -51,6 +51,13 @@ export function kindsFor(
   );
 }
 
+/** Whether switching `device` to `kind` throws away start lights wired to
+ * its outputs: an LED light is a start light of its own and has none, so
+ * its file keeps only the LEDs. */
+export function losesStartLights(device: DeviceForm, kind: ConnectionKind): boolean {
+  return kind === 'adalight' && device.kind !== 'adalight' && device.startLights.length > 0;
+}
+
 /** The kinds a device may be added as: no simulator if the track has one,
  * the Raspberry Pi's own pins likewise and only if the service runs on one
  * (`onPi`). */

@@ -7,9 +7,16 @@ import {
   canRemoveDevice,
   connectionSummary,
   kindsFor,
+  losesStartLights,
   shownDevice,
 } from './devicesPanel';
-import { MAX_DEVICES, newDeviceForm, newTrackForm, type TrackForm } from './profiles';
+import {
+  MAX_DEVICES,
+  addStartLight,
+  newDeviceForm,
+  newTrackForm,
+  type TrackForm,
+} from './profiles';
 
 /** A track with the simulator as main device and an OSRP relay board. */
 function twoDevices(): TrackForm {
@@ -41,6 +48,22 @@ describe('kindsFor', () => {
     // A track profile made elsewhere keeps its device.
     expect(kindsFor(form, 'relays', false)).toContain('rpi_gpio');
     expect(kindsFor(form, 'simulator', true)).not.toContain('rpi_gpio');
+  });
+});
+
+describe('losesStartLights', () => {
+  it('says when a device with start lights at its outputs becomes an LED light', () => {
+    const form = addStartLight(twoDevices(), 'relays');
+    const relays = form.devices[1];
+    expect(losesStartLights(relays, 'adalight')).toBe(true);
+    expect(losesStartLights(relays, 'osrp_serial')).toBe(false);
+  });
+
+  it('says nothing for a device without start lights or already an LED light', () => {
+    const form = twoDevices();
+    expect(losesStartLights(form.devices[1], 'adalight')).toBe(false);
+    const led = { ...addStartLight(form, 'relays').devices[1], kind: 'adalight' as const };
+    expect(losesStartLights(led, 'adalight')).toBe(false);
   });
 });
 
