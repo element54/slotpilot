@@ -720,5 +720,5 @@ The views and blocks of plugins run as ES modules in the page's own window, moun
 - The pages carry a content security policy ([architecture.md](architecture.md#the-content-security-policy-of-the-pages)):
   - scripts, styles, fonts, images, sounds, frames and connections only from the service itself (`'self'`, and `data:`/`blob:` addresses the page makes);
   - a module of a view or block of a package must therefore come from the service (its package's files) and load what it needs from there: it cannot import code, fetch data or show images from other sites;
-  - it shields nothing within the service, and it keeps other sites only out of what the page loads and connects to: a module can still navigate the page, open a window or send a form to another site and carry data in the address;
+  - it shields nothing within the service, and it keeps other sites only out of what the page loads and connects to: a module can still navigate the page or open a window to another site and carry data in the address (only forms are held to the service, by `form-action`);
   - inline scripts and `eval` are refused; inline styles are allowed.

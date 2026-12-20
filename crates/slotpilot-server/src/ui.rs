@@ -86,6 +86,8 @@ pub fn router<E: RustEmbed + Send + Sync + 'static>(source: Source) -> Router {
 ///   sounds, speech), and pictures the app draws.
 /// - `frame-src 'self'`: the previews of race views, themes, layouts and
 ///   certificates.
+/// - `form-action 'self'`: no form sends what is on the page to another
+///   site (code on the page can still go there in other ways).
 ///
 /// No `frame-ancestors`: pages of other sites may show the race views in a
 /// frame.
@@ -101,7 +103,8 @@ const POLICY_BEFORE_CONNECT: &str = "default-src 'self'; \
 const POLICY_AFTER_CONNECT: &str = "; frame-src 'self'; \
      worker-src 'self' blob:; \
      object-src 'none'; \
-     base-uri 'self'";
+     base-uri 'self'; \
+     form-action 'self'";
 
 /// The content security policy of a page asked for at `host` (the `Host`
 /// header). The live connection's `ws:` and `wss:` addresses are named,
@@ -398,7 +401,7 @@ mod tests {
                      font-src 'self' data: blob:; media-src 'self' data: blob:; \
                      connect-src 'self' ws://track.local:8080 wss://track.local:8080; \
                      frame-src 'self'; worker-src 'self' blob:; object-src 'none'; \
-                     base-uri 'self'",
+                     base-uri 'self'; form-action 'self'",
                     "{source:?} {path}"
                 );
             }
