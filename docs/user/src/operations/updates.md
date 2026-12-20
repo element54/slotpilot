@@ -111,9 +111,9 @@ An older version cannot open the database of a newer one: it does not start and 
 
 Everything entered since the update is then gone from SlotPilot.
 
-## New after SlotPilot 0.1.0
+## Updating from 0.1.0 to 0.2.0
 
-SlotPilot 0.1.0 was the first release. The changes since then need nothing from you; this section says what they change and what carries over.
+SlotPilot 0.1.0 was the first release, 0.2.0 the next. Updating to it needs nothing from you; this section says what changes and what carries over. What a newer version leaves behind for 0.1.0 is in [Going back to SlotPilot 0.1.0](#going-back-to-slotpilot-010).
 
 ### Extension packages
 
@@ -124,6 +124,14 @@ SlotPilot 0.1.0 was the first release. The changes since then need nothing from 
 - **Plugin versions**: a plugin is made for one version of SlotPilot's interface for plugins (`"api": 1`) and loads only on a SlotPilot of that version. Updates that only add to the interface keep the version. An update that raises it says so here; a plugin made for the old version is then listed with its problem until its author brings out a new one (see [Versions](../reference/writing-plugins.md#versions)).
 - **The pages** of SlotPilot let in scripts, images, fonts and connections only from SlotPilot itself, which keeps a plugin from loading anything from the internet. Race views can still be shown in a frame of another page (see [Other programs and web pages](network.md#other-programs-and-web-pages)).
 - **Backups** hold the packages, which parts are switched off, and the plugins' settings and approval (see [What a backup holds](backup-and-restore.md#what-a-backup-holds)).
+- **Packages of development builds**: a package made for a development build before 0.2.0 in the older format, with one part and its kind, is refused. Make it again with the current [manifest](../reference/theme-format.md#the-manifest).
+
+### Buttons at the track
+
+The track profile's **Buttons** tab lists every button and switch at the track in one table: the lanes' chaos buttons, the chaos buttons of no lane (once on the **Chaos** tab) and the new start buttons (see [Buttons](../race-control/track-profiles.md#buttons)).
+
+- **Track profiles** of 0.1.0 are read as they are: their chaos buttons appear in the table, the lanes' first.
+- **Saving** a track profile writes it in the new form, which 0.1.0 cannot read (see [Going back to SlotPilot 0.1.0](#going-back-to-slotpilot-010)). Profiles you have not saved since the update stay in the old form.
 
 ### Links and presets from older versions
 
@@ -162,6 +170,7 @@ Race control can name a run in setup before it starts it, or later on its result
 Programs that talk to SlotPilot's [API](../reference/api.md), such as a stream overlay, may need changes:
 
 - **Errors** come as problems (`application/problem+json`). The code is the part of `type` after `#`. Programs that read `error` from an error answer need updating. See [Errors](../reference/errors.md#problems).
+- **Track profiles** list their buttons in `buttons`, each with its device, input, kind, what it does and, for a chaos button, its lane, instead of the lanes' `chaos_button` and the profile's `chaos_buttons`. The API serves every track profile this way, the ones saved by 0.1.0 too. A profile sent with both is refused.
 - **Links** to race views name the colour scheme with `mode=`, no longer with `theme=` (see above), and the design by its new name, `/view/slotpilot-tv` (the old names still work).
 - **Presets** have `in_menu`, whether the menu lists them; a program that changes a preset and leaves it out keeps it as it is. The status has `presets_revision`, which changes with every preset made, changed or deleted.
 - **Presets** name their design in `design` by the new name, such as `slotpilot-tv`; presets saved before the update still have the old one (`tv`) until they are saved again. Read both.
@@ -172,6 +181,7 @@ Programs that talk to SlotPilot's [API](../reference/api.md), such as a stream o
 
 0.1.0 cannot open the database of a newer version: go back with the backup made before the update, as [Going back with it](#going-back-with-it) describes. After that:
 
+- **Track profiles** saved by the new version have their buttons in a form 0.1.0 cannot read, so it cannot use them. Those not saved since the update work as before, and the backup made before the update holds every profile as it was.
 - **Extensions**: 0.1.0 knows no themes, layouts, certificate designs or plugins and ignores them. The folder `extensions` stays in the data folder unused, and every page shows 0.1.0's look. The packages are there again when you update once more.
 - **Links, QR codes and presets** made by the new version open without their colour scheme (in the device's) and without their theme. A link or QR code with a new name, to a layout or to a plugin's race view opens **Set up a display** instead, and a preset saved by the new version opens as the TV big screen. Links and presets made before the update work as before.
 - **Printouts** print as 0.1.0 did: without the logo for printouts, whose file stays in the data folder unused, and race evenings and series from dark mode in dark.

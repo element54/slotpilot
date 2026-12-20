@@ -83,10 +83,10 @@ So, from the repository root, after changing the version in `Cargo.toml`:
 ```sh
 UPDATE_OPENAPI=1 cargo test -p slotpilot-server the_specification_file
 pnpm --dir ui gen:api
-git diff --stat   # Cargo.toml, Cargo.lock, schemas/openapi.json, perhaps ui/src/lib/api-types.ts
+git diff --stat   # Cargo.toml, Cargo.lock, schemas/openapi.json, perhaps ui/src/lib/api-types.ts, ui/package.json
 ```
 
-`ui/package.json` has a `version` field too (0.1.0). Nothing in the build reads it, and no rule says whether it follows the workspace version.
+`ui/package.json` has a `version` field too. Nothing in the build reads it, but it follows the workspace version: raise it by hand in the same commit, to the same version.
 
 ## The changelog
 

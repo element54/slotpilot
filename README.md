@@ -37,7 +37,7 @@ SlotPilot runs the races on your track, whether it is a home layout, a club trac
 - **Fair results.** Lap times come from the controller's hardware timestamps; race control gives penalties and corrects laps a sensor missed, during the run or afterwards.
 - **Nothing gets lost.** Results with every lap time, a lap time analysis, records, statistics, certificates in five designs or a design of the club's own, and replays on the displays; a run survives a crash of the service, and backups run on their own and before every update.
 - **It speaks.** Fastest laps, lead changes, the final lap and low fuel are announced on each display, with voices made offline by Piper or eSpeak NG.
-- **Your hardware, or none.** The Legacy USB-Box and Legacy Arduino Due, open hardware over [OSRP](https://github.com/element54/osrp) such as the [OSC firmware](https://github.com/element54/firmware-osc) on an ESP32 or Raspberry Pi Pico 2, a Raspberry Pi's own pins and LED start lights; the built-in simulator lets you try it all from the keyboard.
+- **Your hardware, or none.** The Legacy USB-Box and Legacy Arduino Due, open hardware over [OSRP](https://github.com/element54/osrp) such as the [OSC firmware](https://github.com/element54/firmware-osc) on an ESP32 or Raspberry Pi Pico 2, a Raspberry Pi's own pins, LED start lights, and the Carrera Digital Control Unit (not yet tried on a real one); the built-in simulator lets you try it all from the keyboard.
 - **In English and German**, the browser UI and the race views, with the handbook built in.
 - **Open to other programs.** An HTTP and WebSocket API described in OpenAPI, with Swagger UI and API tokens, for overlays and tools of your own.
 
