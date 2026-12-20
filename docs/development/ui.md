@@ -655,7 +655,7 @@ List pages (results, records, statistics, series, race evenings, the event log, 
 Forms and pages share global building blocks in `app.css`; components add only what is their own.
 
 - `.panel.wide` for a panel as wide as the page's content, as on the OSRP devices page and the connector test;
-- `.form`, `fieldset` and `fieldset.plain`, `legend`, `label.check`, `.pair`, `.buttons`, `.muted`, `.hint`, `.num`, `.mono` (also every `code`);
+- `.form`, `fieldset`, `fieldset.plain` and `fieldset.contents` (no box, only to switch its fields off together), `legend`, `label.check`, `.pair`, `.buttons`, `.muted`, `.hint`, `.num`, `.mono` (also every `code`);
 - `dl.facts` with `flow` for values with buttons beside them;
 - `.fields` for labels outside a panel;
 - `.subhead` for an h3 in a panel;
@@ -749,7 +749,7 @@ Creating and editing show the form instead of the table, always in the editor fr
 The page keeps its form's state in an `EditorForm` (`ui/src/lib/editorForm.svelte.ts`, given what the form holds) and hands the frame `onsave`.
 
 - `onsave` gives true once saved; the frame goes back then, or calls `onsaved`, as the series page opens the series.
-- Save takes no second click or Enter while it runs (`saving`, shown on the button).
+- Save takes no second click or Enter while it runs (`saving`, shown on the button), and the fields take nothing meanwhile: they sit in a `fieldset.contents` (no box of its own), disabled and `inert` while it saves, as what is typed then would count as saved.
 
 ### Unsaved changes
 

@@ -3,7 +3,8 @@
   // the back button and the heading, the content, and for a form a footer
   // with Save and Cancel. Back and Cancel ask before unsaved changes are
   // lost, and so does the app while the frame is shown (lib/leaveGuard.ts);
-  // Save takes no second click while it runs (lib/editorForm.svelte.ts).
+  // Save takes no second click while it runs (lib/editorForm.svelte.ts),
+  // and the fields take nothing meanwhile.
   import type { Snippet } from 'svelte';
   import { untrack } from 'svelte';
   import { confirmLeaving } from './lib/confirm';
@@ -86,18 +87,21 @@
   }
 </script>
 
-{#snippet frame()}
+{#snippet top()}
   <div class="editor-head">
     <button type="button" onclick={back}><ArrowLeft />{backLabel ?? t('table.back')}</button>
     <h2>{title}</h2>
     {@render head?.()}
   </div>
-  {@render children()}
 {/snippet}
 
 {#if onsave !== undefined}
   <form class="panel editor form" class:wide onsubmit={submit} {novalidate}>
-    {@render frame()}
+    {@render top()}
+    <!-- Nothing is typed while it saves: it would count as saved and go. -->
+    <fieldset class="contents" disabled={state.saving} inert={state.saving}>
+      {@render children()}
+    </fieldset>
     <div class="buttons">
       <button class="primary" type="submit" disabled={state.saving || saveDisabled}>
         <Check />{state.saving ? t('editor.saving') : t('action.save')}
@@ -107,6 +111,7 @@
   </form>
 {:else}
   <section class={panel ? 'panel editor' : 'detail-view'} class:wide>
-    {@render frame()}
+    {@render top()}
+    {@render children()}
   </section>
 {/if}

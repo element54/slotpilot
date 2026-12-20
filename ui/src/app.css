@@ -876,6 +876,12 @@ fieldset.plain {
   border: none;
 }
 
+/* A fieldset only to switch its fields off together, with no box of its
+   own (the editor frame's fields while it saves). */
+fieldset.contents {
+  display: contents;
+}
+
 fieldset.plain > legend {
   padding: 0;
   margin-bottom: 8px;
