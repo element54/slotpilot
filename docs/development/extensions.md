@@ -254,7 +254,7 @@ Packages live in `extensions/<id>/` in the data folder, made at the first import
 
 Checking a package reads all its files (the manifest parsed, every file's first bytes, the size of every image), so `Extensions` keeps the result of each with the package's stamp and uses it again while the stamp is the same:
 
-- **The stamp** is every entry below the folder, links not followed, with its kind, size and the time it was last changed, read without opening a file.
+- **The stamp** is every entry below the folder, links not followed, with its kind, size and the time it was last changed, read without reading a file. On Windows each entry's own metadata is asked for, since what a folder's listing says of an entry is a copy the file system updates later.
 - **What it sees.** Any file added, removed, renamed or written changes the stamp, so a package changed by hand is checked again at the next look. Only a file written again with the same size within the same instant of the file system's clock would go unseen.
 - **Who uses it.** `list`, `get`, `read` (so `themes` and `certificate_designs`) and `package_file` go through it. A package deeper or larger than any package may be is checked every time (it has a problem anyway).
 - **One for the service.** Clones of an `Extensions` share what was checked, so the service holds one (`App::extensions`) and every handler uses it.
@@ -325,6 +325,8 @@ Restoring a backup swaps the whole folder without this lock (`StagedRestore::app
 Reading takes no lock, so a reader may meet a package while it is written: a replaced package moved aside for a moment, a file removed between listing the package's files and reading them. Such a package looks as if it had a problem.
 
 So a look that finds a problem takes the write lock (waiting for the write under way) and looks once more (`Extensions::inspect`); only then is the problem reported. The thread that holds the lock looks once (the guard marks it), so a writer never waits for itself. A package with a real problem costs that second look, which its stamp answers from what was checked.
+
+Writers rename files and folders while readers may have them open: a changed file is written under a hidden name and renamed over the old one (`AtomicFile::commit`), and packages are moved in, aside and away by renaming their folders. All of these go through `atomic_file::rename`. On Linux and macOS a reader never stops a rename. On Windows the standard library's rename replaces a file that readers opened as Rust opens files (allowing it to be deleted), which tempfile's own `persist` cannot; a folder with a file open inside, or the name of a file just removed that a reader still holds, cannot be taken until the reader closes it, so `rename` tries again for up to two seconds while Windows answers "access is denied".
 
 ### The HTTP API
 

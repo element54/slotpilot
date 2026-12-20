@@ -6,6 +6,10 @@
 //!
 //! The temporary files start with a dot, which the backup leaves out; a
 //! file whose write fails is removed.
+//!
+//! [`rename`] is the rename every such file takes, and the store's other
+//! renames that readers may meet: on Windows it waits for readers that
+//! hold the file open.
 
 use std::fs::{self, File};
 use std::io::{self, Write};
@@ -93,10 +97,23 @@ impl AtomicFile {
         self.temp.as_file_mut()
     }
 
-    /// Syncs the file and gives it the name `path`, replacing a file there.
+    /// Syncs the file and gives it the name `path`, replacing a file there,
+    /// also one that readers have open ([`rename`]).
     pub fn commit(self, path: &Path) -> io::Result<()> {
         self.temp.as_file().sync_all()?;
-        self.temp.persist(path).map_err(|error| error.error)?;
+        // Closed first, and no longer a temporary file (on Windows that
+        // clears its temporary attribute), then renamed by `rename`, not by
+        // tempfile's `persist`: on Windows that one cannot replace a file
+        // a reader has open. A file that cannot take its name is removed.
+        let temp = self
+            .temp
+            .into_temp_path()
+            .keep()
+            .map_err(|error| error.error)?;
+        if let Err(error) = rename(&temp, path) {
+            let _ = fs::remove_file(&temp);
+            return Err(error);
+        }
         sync_folder(folder_of(path));
         Ok(())
     }
@@ -129,6 +146,37 @@ impl Write for AtomicFile {
     fn flush(&mut self) -> io::Result<()> {
         self.temp.flush()
     }
+}
+
+/// Renames `from` to `to`, replacing a file there, as [`fs::rename`] does.
+///
+/// On Windows a name is not free while a reader holds the file (or, for a
+/// folder, a file in it) open: the reader of a package checking its files,
+/// or a file just removed, whose name stays until its last reader closes
+/// it. The standard library replaces a file that readers opened as it does
+/// (allowing it to be deleted), but Windows answers "access is denied" to
+/// the rest, so the rename is tried again for a short while; readers close
+/// their files within moments. Elsewhere a rename never waits for readers.
+pub fn rename(from: &Path, to: &Path) -> io::Result<()> {
+    #[cfg(windows)]
+    {
+        use std::time::{Duration, Instant};
+        const PATIENCE: Duration = Duration::from_secs(2);
+        let start = Instant::now();
+        loop {
+            match fs::rename(from, to) {
+                Err(error)
+                    if error.kind() == io::ErrorKind::PermissionDenied
+                        && start.elapsed() < PATIENCE =>
+                {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                done => return done,
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    fs::rename(from, to)
 }
 
 /// The folder `path` is in; the current one for a bare file name.
@@ -199,6 +247,47 @@ mod tests {
         assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
         assert_eq!(fs::read(&path).unwrap(), b"first");
         assert_eq!(names(dir.path()), ["profile.json"]);
+    }
+
+    #[test]
+    fn a_file_a_reader_has_open_is_replaced() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("logo.png");
+        fs::write(&path, b"old").unwrap();
+        let mut reader = File::open(&path).unwrap();
+        write_atomic(&path, b"new").unwrap();
+        // The reader keeps what it opened; the name has the new file.
+        let mut read = Vec::new();
+        io::Read::read_to_end(&mut reader, &mut read).unwrap();
+        assert_eq!(read, b"old");
+        drop(reader);
+        assert_eq!(fs::read(&path).unwrap(), b"new");
+        assert_eq!(names(dir.path()), ["logo.png"]);
+    }
+
+    #[test]
+    fn a_file_that_cannot_take_its_name_is_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("taken");
+        fs::create_dir(&folder).unwrap();
+        fs::write(folder.join("inside"), b"x").unwrap();
+        // A folder that is not empty cannot be replaced by a file.
+        assert!(write_atomic(&folder, b"new").is_err());
+        assert_eq!(names(dir.path()), ["taken"]);
+    }
+
+    #[test]
+    fn rename_moves_and_replaces() {
+        let dir = tempfile::tempdir().unwrap();
+        let from = dir.path().join("a");
+        let to = dir.path().join("b");
+        fs::write(&from, b"a").unwrap();
+        fs::write(&to, b"b").unwrap();
+        rename(&from, &to).unwrap();
+        assert_eq!(fs::read(&to).unwrap(), b"a");
+        assert_eq!(names(dir.path()), ["b"]);
+        let missing = rename(&from, &to).unwrap_err();
+        assert_eq!(missing.kind(), io::ErrorKind::NotFound);
     }
 
     #[test]

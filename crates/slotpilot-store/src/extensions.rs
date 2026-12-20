@@ -86,6 +86,7 @@ use slotpilot_core::LockExt;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, DateTime, ZipArchive, ZipWriter};
 
+use crate::atomic_file;
 use crate::backup::{STALE_AFTER, remove_left_behind};
 use crate::builtin_themes::{self, BuiltinTheme};
 use crate::certificate_file::{self, CertificateFile, Page};
@@ -2389,8 +2390,14 @@ impl Stamp {
                 return None;
             }
             let path = format!("{prefix}{}", entry.file_name().to_string_lossy());
-            // Not following a link.
+            // Not following a link. On Windows what the listing says of an
+            // entry is a copy the file system updates later, so it may still
+            // have the time of a write before the file's time was set again:
+            // asked of the entry itself instead (without reading it).
+            #[cfg(not(windows))]
             let metadata = entry.metadata().ok()?;
+            #[cfg(windows)]
+            let metadata = entry.path().symlink_metadata().ok()?;
             let kind = if metadata.is_dir() {
                 EntryKind::Folder
             } else if metadata.is_file() {
@@ -2809,7 +2816,7 @@ impl Extensions {
         archive: &[u8],
         replace: bool,
     ) -> Result<Uploaded, ExtensionError> {
-        self.import_with(db, archive, replace, |from, to| fs::rename(from, to))
+        self.import_with(db, archive, replace, atomic_file::rename)
     }
 
     fn import_with(
@@ -3056,7 +3063,7 @@ impl Extensions {
                 return Ok(None);
             }
             let aside = hidden_name(&self.folder, &format!("{DELETED_PREFIX}{id}-"))?;
-            let moved = fs::rename(&path, &aside);
+            let moved = atomic_file::rename(&path, &aside);
             self.forget(id);
             moved?;
             Ok(Some(aside))

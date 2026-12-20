@@ -46,7 +46,7 @@ use super::{
     is_reserved_id, is_valid_id, kind_of, manifest_field, part_id, plain_files, reader_field,
     split_part_id, write_lock,
 };
-use crate::atomic_file::AtomicFile;
+use crate::atomic_file::{self, AtomicFile};
 use crate::db::Database;
 use crate::photos::ImageType;
 use crate::theme::{self, FileUse, Fit, FontStyle, GENERIC_FAMILIES, ThemeFile};
@@ -804,7 +804,7 @@ impl Extensions {
         debug_assert_eq!(&checked.manifest.id, id);
         let target = self.folder.join(id);
         self.forget(id);
-        let moved = fs::rename(staging.path(), &target);
+        let moved = atomic_file::rename(staging.path(), &target);
         self.forget(id);
         moved?;
         // Moved away: nothing left to remove.
