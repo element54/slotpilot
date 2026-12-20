@@ -524,10 +524,6 @@
     gap: 6px;
   }
 
-  .form .supply-cell label.check {
-    flex: none;
-  }
-
   .supply-cell .error {
     flex-basis: 100%;
   }
@@ -548,25 +544,6 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 6px 8px;
-  }
-
-  .form .pit-line label.check {
-    flex: none;
-  }
-
-  .form .supply-cell input[type='number'],
-  .form .pit-line input[type='number'] {
-    width: 6em;
-  }
-
-  .form .supply-cell select,
-  .form .pit-line select {
-    width: auto;
-    max-width: 100%;
-  }
-
-  .form .supply-cell input.reminders {
-    width: 12em;
   }
 
   @container (max-width: 640px) {
