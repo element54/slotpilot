@@ -15,6 +15,7 @@ import {
   pinLabel,
   pinText,
   refuelStates,
+  relaySharers,
   timingStates,
   type PinName,
 } from './wiring';
@@ -123,6 +124,29 @@ describe('ioLabels', () => {
     expect(labels.inputs.get(7)).toEqual([{ kind: 'chaos', lane: null }]);
     expect(labels.inputs.has(3)).toBe(false);
     expect(labels.outputs.get(3)).toEqual([{ kind: 'power', lane: 0 }]);
+  });
+});
+
+describe('relaySharers', () => {
+  it('gives the other lanes on the relay of a lane', () => {
+    const shared: TrackFile = {
+      ...track,
+      lanes: [
+        track.lanes[0],
+        { ...track.lanes[1], power: { device: 'due', output: 3, on: 'high' } },
+        { ...track.lanes[1], power: { device: 'due', output: 4, on: 'high' } },
+        { ...track.lanes[1], power: { device: 'due', output: 3, on: 'high' } },
+        track.lanes[1],
+      ],
+    };
+    expect(relaySharers(shared, 0)).toEqual([1, 3]);
+    expect(relaySharers(shared, 3)).toEqual([0, 1]);
+    expect(relaySharers(shared, 2)).toEqual([]);
+    // Without a relay a lane shares none.
+    expect(relaySharers(shared, 4)).toEqual([]);
+    // The same number on another device is another relay.
+    shared.lanes[1] = { ...shared.lanes[1], power: { device: 'relays', output: 3, on: 'high' } };
+    expect(relaySharers(shared, 0)).toEqual([3]);
   });
 });
 

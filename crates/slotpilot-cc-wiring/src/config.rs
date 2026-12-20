@@ -350,7 +350,17 @@ impl WiringConfig {
                 return Err(ConfigError::NoSuchOutput(output.number));
             }
         }
-        // Lanes may share a relay; a lamp has an output of its own.
+        // Lanes may share a relay, switched on at one level; a lamp has an
+        // output of its own.
+        let relays: Vec<Output> = self.lanes.iter().filter_map(|lane| lane.power).collect();
+        for (index, relay) in relays.iter().enumerate() {
+            if relays[..index]
+                .iter()
+                .any(|other| other.number == relay.number && other.on != relay.on)
+            {
+                return Err(ConfigError::RelayLevels(relay.number));
+            }
+        }
         let mut used: std::collections::BTreeSet<u8> = self
             .lanes
             .iter()
@@ -408,6 +418,9 @@ pub enum ConfigError {
     /// A start light lamp is wired to this output, and another lamp or a
     /// relay too.
     OutputTwice(u8),
+    /// Lanes share the relay on this output but switch it on at different
+    /// levels.
+    RelayLevels(u8),
 }
 
 impl std::fmt::Display for ConfigError {
@@ -419,6 +432,9 @@ impl std::fmt::Display for ConfigError {
             ConfigError::NoSuchOutput(n) => write!(f, "the controller has no output {n}"),
             ConfigError::OutputTwice(n) => {
                 write!(f, "output {n} is wired to a lamp and another load")
+            }
+            ConfigError::RelayLevels(n) => {
+                write!(f, "lanes share the relay on output {n} at different levels")
             }
             ConfigError::NoSuchLane(n) => write!(
                 f,
@@ -769,12 +785,26 @@ mod tests {
         config.start_lights = vec![green_on(1), green_on(3)];
         config.lanes = vec![lane(1, Some((4, Level::Low)))];
         assert_eq!(config.validate(1, 8), Err(ConfigError::OutputTwice(4)));
-        // Lanes may share a relay.
+        // Lanes may share a relay, but no lamp's output.
         config.lanes = vec![
             lane(1, Some((5, Level::High))),
             lane(2, Some((5, Level::High))),
         ];
         assert_eq!(config.validate(2, 8), Ok(()));
+        config.lanes[1] = lane(2, Some((3, Level::High)));
+        assert_eq!(config.validate(2, 8), Err(ConfigError::OutputTwice(3)));
+    }
+
+    #[test]
+    fn lanes_sharing_a_relay_switch_it_on_at_one_level() {
+        let mut config = WiringConfig::new(vec![
+            lane(1, Some((2, Level::High))),
+            lane(2, Some((2, Level::Low))),
+        ]);
+        assert_eq!(config.validate(2, 2), Err(ConfigError::RelayLevels(2)));
+        config.lanes[1] = lane(2, Some((2, Level::High)));
+        assert_eq!(config.validate(2, 2), Ok(()));
+        assert_eq!(config.output_mask(&[true, true], Lights::default()), 0b10);
     }
 
     #[test]

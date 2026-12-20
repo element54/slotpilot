@@ -68,7 +68,7 @@ What you can do on the tab:
 - **Add device**: choose the **Kind of the new device**, type a **Name of the new device** and click **Add device**.
 - The settings button of a row shows that device's connection below the table: port, box number, network address or uid, as its kind asks.
 - The test button (**Test …**) opens **Test connector** with that device's settings, for administrators.
-- **Pin use** below each device lists every pin the profile uses on it and what for, and flags pins used twice.
+- **Pin use** below each device lists every pin the profile uses on it and what for, and flags pins used twice. A power relay that lanes share is not flagged: it is listed once with its lanes, e.g. "Lanes 1, 2: shared power relay".
 
 The simulator has two settings of its own:
 
@@ -105,7 +105,7 @@ A track has 1 to 16 lanes, the simulator at most 8. The **Lanes** tab has a row 
 With a device that has pins (any but the simulator and an LED start light), the **Lanes** tab also has the table **Wiring**, with a row per lane:
 
 - **Start/finish sensor**: the input that counts the laps. Every lane needs one unless the simulator is the main device.
-- **Track power relay**: the output that switches the lane's power.
+- **Track power relay**: the output that switches the lane's power. Several lanes may share one, see [A relay for several lanes](#a-relay-for-several-lanes).
 - **Chaos button or switch**: the input of the lane's chaos button, and its **Kind**:
   - **Button**: race control resumes after it.
   - **Switch**: the race goes on once every switch is off again; race control cannot start or resume while one is on.
@@ -118,6 +118,16 @@ How to fill in a pin:
 Refuel sensors, timing points and speed trap sensors have their pins in the table **More sensors** below, once a lane uses them.
 
 See [Several devices per track profile](../operations/hardware/several-devices.md#wiring-across-devices) for pins on more than one device.
+
+#### A relay for several lanes
+
+Every pin is used once, with one exception: lanes may share a track power relay. Give them the same output of the same device, with the same **on when** level; the editor reports different levels as a problem. That output can be nothing else, such as a start light's lamp.
+
+A shared relay switches all its lanes at once:
+
+- It stays on while any of its lanes should have power, and goes off only once none of them should. So a lane that finishes, is knocked out or is left unused by a bracket keeps its power while another lane on the relay still drives; the standings show **Power off** for it only once the relay is off (see [Track power](practice-qualifying-race.md#track-power)).
+- Pause, chaos and the end of the run switch it off, as every relay.
+- In the track test, switching it switches all its lanes, and each of them says which lanes it shares the relay with (see [Testing the wiring](../operations/hardware.md#testing-the-wiring)).
 
 ### Refuel point
 

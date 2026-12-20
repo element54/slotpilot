@@ -121,7 +121,8 @@ pub struct OutputPin {
 }
 
 /// Checks that every input and output is on a device of the track, in that
-/// device's range and used once, and that a main device other than the
+/// device's range and used once (only lanes may share a power relay, one
+/// switched on at the same level for all of them), and that a main device other than the
 /// simulator has a sensor on every lane and the inputs of every refuel
 /// point, timing point and speed trap, and that only devices that pause
 /// the race when they fail switch lane power.
@@ -149,6 +150,7 @@ pub(super) fn check_wiring(
     };
     let mut inputs: Vec<(DeviceId, u8)> = Vec::new();
     let mut outputs: Vec<(DeviceId, u8)> = Vec::new();
+    let mut relays: Vec<OutputPin> = Vec::new();
     let mut use_input = |pin: InputPin, what: &str| {
         let range = device(pin.device, what)?.connection.inputs();
         if range.is_empty() {
@@ -222,7 +224,21 @@ pub(super) fn check_wiring(
             }
         }
         if let Some(pin) = lane.power {
-            use_output(pin.device, pin.output, &format!("lane {number}: power"))?;
+            // Lanes may share a relay, switched on at one level.
+            match relays.iter().find(|relay| same_relay(relay, &pin)) {
+                Some(relay) if relay.on != pin.on => {
+                    return Err(invalid(format!(
+                        "lane {number}: power: lanes sharing output {} of device \"{}\" \
+                         must switch it on at the same level",
+                        pin.output, pin.device
+                    )));
+                }
+                Some(_) => {}
+                None => {
+                    use_output(pin.device, pin.output, &format!("lane {number}: power"))?;
+                    relays.push(pin);
+                }
+            }
         }
         // A device times both sensors of a pair on its own clock.
         let trap = match lane.speed_trap {
@@ -410,9 +426,10 @@ mod tests {
         let mut shared_input = wired_track_json();
         shared_input["lanes"][1]["chaos_button"]["input"] = json!(1);
         assert!(invalid(track(shared_input)));
-        let mut shared_output = wired_track_json();
-        shared_output["lanes"][1]["power"]["output"] = json!(1);
-        assert!(invalid(track(shared_output)));
+        let mut lamp_on_a_relay = wired_track_json();
+        lamp_on_a_relay["devices"][0]["start_lights"] =
+            json!([{"kind": "outputs", "green": {"output": 1, "on": "high"}}]);
+        assert!(invalid(track(lamp_on_a_relay)));
 
         // The legacy controller has no input above 64 and no output above 16.
         let mut value = wired_track_json();
@@ -421,6 +438,56 @@ mod tests {
         let mut value = wired_track_json();
         value["lanes"][0]["power"]["output"] = json!(17);
         assert!(invalid(track(value)));
+    }
+
+    #[test]
+    fn lanes_may_share_a_power_relay() {
+        let mut value = wired_track_json();
+        value["lanes"][1]["power"]["output"] = json!(1);
+        let profile = track(value.clone()).unwrap();
+        assert_eq!(profile.lanes[0].power, profile.lanes[1].power);
+        assert_eq!(profile.relay_lanes(1), [0, 1]);
+        assert!(profile.shares_relay(0));
+        let written = profile.to_json();
+        assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
+
+        // Also on a device other than the main one.
+        let mut relays = two_devices_json();
+        for lane in 0..2 {
+            relays["lanes"][lane]["power"] = json!({"device": "relays", "output": 3, "on": "low"});
+        }
+        assert!(track(relays).is_ok());
+
+        // One relay switches on at one level.
+        let mut levels = value.clone();
+        levels["lanes"][1]["power"]["on"] = json!("low");
+        assert_eq!(
+            track(levels),
+            Err(ProfileError::Invalid(
+                "lane 2: power: lanes sharing output 1 of device \"main\" must switch it on \
+                 at the same level"
+                    .into()
+            ))
+        );
+        // A shared relay is still no lamp.
+        let mut lamp = value.clone();
+        lamp["devices"][0]["start_lights"] =
+            json!([{"kind": "outputs", "green": {"output": 1, "on": "high"}}]);
+        assert_eq!(
+            track(lamp),
+            Err(ProfileError::Invalid(
+                "output 1 of device \"main\" is used twice".into()
+            ))
+        );
+        // Inputs are never shared.
+        let mut input = value;
+        input["lanes"][1]["sensor"]["input"] = json!(1);
+        assert_eq!(
+            track(input),
+            Err(ProfileError::Invalid(
+                "input 1 of device \"main\" is used twice".into()
+            ))
+        );
     }
 
     #[test]

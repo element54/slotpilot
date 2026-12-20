@@ -84,10 +84,28 @@ describe('track devices', () => {
     form.lanes[1].power.number = 1;
     // Output 1 on the Due and on the relay board.
     expect(trackProblems(form)).toEqual([]);
-    form.lanes[1].power.device = 'relays';
+    // Input 1 of the Due twice.
+    form.lanes[1].sensor.number = 1;
     expect(trackProblems(form)).toEqual([
-      { key: 'profiles.occupancy.problem.output_twice', params: { device: 'Relays', output: 1 } },
+      { key: 'profiles.occupancy.problem.input_twice', params: { device: 'Due', input: 1 } },
     ]);
+  });
+
+  it('let lanes share a power relay, at one level and for nothing else', () => {
+    const form = trackFormFrom(twoDevices);
+    form.lanes[1].power.number = 1;
+    expect(trackProblems(form)).toEqual([]);
+    form.lanes[1].power.level = 'low';
+    expect(trackProblems(form)).toEqual([
+      { key: 'profiles.occupancy.problem.relay_levels', params: { device: 'Relays', output: 1 } },
+    ]);
+    form.lanes[1].power.level = 'high';
+    const lit = addStartLight(form, 'relays');
+    lit.devices[1].startLights[0].green.number = 1;
+    expect(trackProblems(lit)).toContainEqual({
+      key: 'profiles.occupancy.problem.output_twice',
+      params: { device: 'Relays', output: 1 },
+    });
   });
 
   it('check each pin against the range of its device', () => {

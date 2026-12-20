@@ -15,6 +15,7 @@ import {
   pinLimits,
   type DeviceForm,
   type LampForm,
+  type Level,
 } from './devices';
 import {
   positiveSeconds,
@@ -613,9 +614,10 @@ const TIMING_PURPOSES: ReadonlySet<PinPurpose['kind']> = new Set([
 ]);
 
 /** The pins: each names a device of the track and lies in its range, and
- * each pin of a device is used once; a real main device needs a sensor on
- * every lane and the inputs of every refuel point, timing point and speed
- * trap. Pins in range that a device lacked for their use when last seen
+ * each pin of a device is used once, but for a power relay that lanes
+ * share (switched on at one level by all of them); a real main device
+ * needs a sensor on every lane and the inputs of every refuel point,
+ * timing point and speed trap. Pins in range that a device lacked for their use when last seen
  * are warnings. */
 function wiringProblems(form: TrackForm, seen: SeenDevicePins): Problem[] {
   const problems: Problem[] = [];
@@ -654,6 +656,8 @@ function wiringProblems(form: TrackForm, seen: SeenDevicePins): Problem[] {
   });
   const devices = new Map(form.devices.map((device) => [device.id, device]));
   const used = new Set<string>();
+  /** The level of the power relay on each output used for one, by key. */
+  const relays = new Map<string, Level>();
   const unknown = new Set<string>();
   /** The devices without pins that pins are on. */
   const pinless = new Set<string>();
@@ -698,7 +702,18 @@ function wiringProblems(form: TrackForm, seen: SeenDevicePins): Problem[] {
       continue;
     }
     const key = `${pin.device}\u0000${pin.use}\u0000${pin.number}`;
-    if (used.has(key)) {
+    const relay =
+      pin.purpose.kind === 'power' ? form.lanes[pin.purpose.lane - 1].power.level : undefined;
+    const shared = relays.get(key);
+    if (relay !== undefined && shared !== undefined) {
+      // Lanes may share a relay, switched on at one level.
+      if (relay !== shared) {
+        problems.push({
+          key: 'profiles.occupancy.problem.relay_levels',
+          params: { device: name, output: pin.number },
+        });
+      }
+    } else if (used.has(key)) {
       problems.push(
         pin.use === 'input'
           ? {
@@ -712,6 +727,7 @@ function wiringProblems(form: TrackForm, seen: SeenDevicePins): Problem[] {
       );
     } else {
       used.add(key);
+      if (relay !== undefined) relays.set(key, relay);
       const pins = seen[pin.device]?.pins ?? [];
       if (pins.length > 0 && !pins.some((p) => p.number === pin.number && p[pin.use])) {
         missing.push({ device, use: pin.use, number: pin.number });

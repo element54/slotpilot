@@ -6,7 +6,8 @@
 //! not; and only the parser checks the devices of a track profile against
 //! each other and the pins against the devices (unique ids and names, no
 //! two devices with the same connection, a device for every pin, pins
-//! within its range and used once, how many LEDs a matrix has and that a
+//! within its range and used once (but for a power relay that lanes
+//! share), how many LEDs a matrix has and that a
 //! lamp's LEDs are there, lane power only on devices that pause
 //! the race when they fail, a speed trap's two sensors and a refuel zone's
 //! entry and exit on one device; see
@@ -372,6 +373,8 @@ fn schema_and_parser_agree_on_track_profiles() {
             "lanes/0/power/output",
             json!(128),
         ),
+        // Lanes may share a power relay.
+        set(&wired, "lanes/1/power/output", json!(1)),
         set(
             &wired,
             "devices/0/connection",

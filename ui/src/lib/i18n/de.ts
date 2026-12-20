@@ -1495,6 +1495,8 @@ const de = {
   'profiles.occupancy.problem.output_twice': '{device}: Ausgang {output} ist doppelt belegt.',
   'profiles.occupancy.problem.both_ways':
     '{device}: GPIO {pin} ist als Eingang und als Ausgang belegt.',
+  'profiles.occupancy.problem.relay_levels':
+    '{device}: Ausgang {output} ist das Fahrstrom-Relais mehrerer Spuren, die es mit demselben Pegel einschalten müssen.',
   'profiles.occupancy.warning.input_missing':
     '{device}: Eingang {input} gibt es am Gerät nicht (zuletzt gesehen {date}).',
   'profiles.occupancy.warning.output_missing':
@@ -1512,6 +1514,7 @@ const de = {
   'profiles.occupancy.unused': '{device}: nicht belegt',
   'profiles.occupancy.sensor': 'Spur {lane}: Start/Ziel-Sensor',
   'profiles.occupancy.power': 'Spur {lane}: Fahrstrom-Relais',
+  'profiles.occupancy.power_shared': 'Spuren {lanes}: gemeinsames Fahrstrom-Relais',
   'profiles.occupancy.chaos': 'Spur {lane}: Chaos-Taster',
   'profiles.occupancy.refuel_sensor': 'Spur {lane}: Tanksensor',
   'profiles.occupancy.refuel_entry': 'Spur {lane}: Tankzone Einfahrt',
@@ -3272,6 +3275,10 @@ const de = {
   'wiring.sensor': 'Start/Ziel-Sensor',
   'wiring.chaos': 'Chaos-Taster',
   'wiring.power': 'Fahrstrom-Relais',
+  'wiring.power_shared': {
+    one: 'Geteilt mit {lanes}: Schalten schaltet diese Spur mit.',
+    other: 'Geteilt mit {lanes}: Schalten schaltet diese Spuren mit.',
+  },
   'wiring.input': 'Eingang {number}',
   'wiring.output': 'Ausgang {number}',
   'wiring.not_wired': 'nicht verdrahtet',

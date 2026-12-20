@@ -296,13 +296,13 @@ Two pages for administrators in **Admin** → **Track & devices** test the hardw
 `Controller::io` gives the levels of a controller's inputs and outputs (`None` for the simulator). `diag_api.rs` serves under `/api/diagnostics`:
 
 - `App::diagnostics` (`Diagnostics.devices`: per device of the track profile its `DeviceDto`, clock, levels and controller info, each connected device having the last three);
-- `App::set_lane_power` (relays switched by hand, only in setup and while the relay's device is connected, `can_switch`; the race takes the power back when it leaves setup).
+- `App::set_lane_power` (relays switched by hand, only in setup and while the relay's device is connected, `can_switch`; a relay several lanes share switches all of them, `TrackProfile::relay_lanes`, so `power` says the same for each; the race takes the power back when it leaves setup).
 
 `ui/src/TrackTestPage.svelte` polls it and shows a section per device:
 
 - with its dot; the main device's open at first, each opened or closed by hand and kept so while polling;
 - pins with their device's name when there are several;
-- each lane's sensors, refuel and timing points and relays read from their own device's levels.
+- each lane's sensors, refuel and timing points and relays read from their own device's levels; a relay other lanes share names them (`relaySharers` in `ui/src/lib/wiring.ts`), as switching it switches them too.
 
 `ui/src/lib/wiring.ts` says what each pin means; a start light's outputs are listed in the order of its type's lamps, a drag tree's ambers among them, and named as the track profile editor names them (`lampUseText`: "red 3" of five-light start lights, just "red" of a light with one).
 

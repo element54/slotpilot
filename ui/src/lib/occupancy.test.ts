@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { occupancy, purposeText, trackPins } from './occupancy';
+import { occupancy, purposeText, purposeTexts, trackPins } from './occupancy';
 import {
   addStartLight,
   newDeviceForm,
@@ -146,6 +146,33 @@ describe('occupancy', () => {
     form.lanes[0].sensor.number = NaN;
     form.lanes[1].sensor.device = 'gone';
     expect(occupancy(form)[0].pins.map((pin) => pin.number)).toEqual([5]);
+  });
+
+  it('lists a power relay lanes share once, not as used twice', () => {
+    const form = wired();
+    form.lanes[1].power.number = 1;
+    const relays = occupancy(form)[1];
+    const relay = relays.pins.find((pin) => pin.use === 'output' && pin.number === 1);
+    expect(relay?.purposes).toEqual([
+      { kind: 'power', lane: 1 },
+      { kind: 'power', lane: 2 },
+    ]);
+    expect(relay?.twice).toBe(false);
+    expect(relay?.sharedRelay).toBe(true);
+    expect(relays.twice).toBe(false);
+    expect(purposeTexts(relay!)).toEqual([
+      { key: 'profiles.occupancy.power_shared', params: { lanes: '1, 2' } },
+    ]);
+    // A lamp on it is still a pin used twice.
+    form.devices[1].startLights[0].green.number = 1;
+    const lit = occupancy(form)[1].pins.find((pin) => pin.use === 'output' && pin.number === 1);
+    expect(lit?.twice).toBe(true);
+    expect(lit?.sharedRelay).toBe(false);
+    expect(purposeTexts(lit!).map((text) => text.key)).toEqual([
+      'profiles.occupancy.power',
+      'profiles.occupancy.power',
+      'profiles.occupancy.light_green',
+    ]);
   });
 
   it('names the pins where the device’s pins are known', () => {

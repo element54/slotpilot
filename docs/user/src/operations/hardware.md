@@ -104,7 +104,7 @@ In **Inputs** and **Outputs**, a blue border marks a pin the track profile uses 
 
 Below the devices, each lane shows its **Start/finish sensor** (occupied or free), its **Chaos button** (pressed or not), its refuel inputs, timing points and speed trap, and its **Track power relay**.
 
-To test a relay, click **Switch on** or **Switch off** beside it. This works only in setup and while the relay's device is connected; the start hands the track power back to the race.
+To test a relay, click **Switch on** or **Switch off** beside it. This works only in setup and while the relay's device is connected; the start hands the track power back to the race. A relay that several lanes share switches all of them, and each of those lanes says which lanes share it.
 
 **Start lights** lists the lamps wired to outputs and whether each is on, in the order of the light's type: five-light start lights red 1 to 5, green, yellow; a traffic light red, yellow, green; a drag tree amber 1 to 3, green, red. An LED start light has a button for each lamp of its type to light it alone: see [Adalight start lights](hardware/adalight.md#testing-a-lamp).
 

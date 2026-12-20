@@ -10,7 +10,7 @@ A tournament bracket is a race with more drivers than lanes, run as duels in sin
 
 - **Seeding**: by the start order, the first against the last, with byes for the best seeds when the field is not a power of two. Change it with a new draw or by hand, or start by qualifying.
 - **Duels**: each duel is driven twice, with the lanes swapped. The laps of both runs add up.
-- **Lanes**: on more than two lanes, duels run side by side on pairs of lanes. With an odd number of lanes the last lane stays unused, without power where it has a relay of its own.
+- **Lanes**: on more than two lanes, duels run side by side on pairs of lanes. With an odd number of lanes the last lane stays unused, without power where it has a relay of its own (a relay it shares with lanes in use stays on).
 - **Winner of a duel**, decided in this order:
   1. more laps win;
   2. then laps of a run added by hand lose;

@@ -15,7 +15,7 @@ How it goes:
 
 - **Who goes out**: whoever is last by laps. Laps taken off count. On equal laps, whoever completed their last lap later goes out.
 - **Warning**: the driver in danger is warned 1 lap or 30 s before the end of the section ("Danger: …"), and every race view marks them. Set 0 for no warning.
-- **Out**: "Knocked out: …" is announced. Their passes no longer count, and their lane loses its power at once where it has a relay of its own; elsewhere the driver stops by themselves.
+- **Out**: "Knocked out: …" is announced. Their passes no longer count, and their lane loses its power at once where it has a relay of its own, and on a relay shared with other lanes once none of them drives any more ([A relay for several lanes](track-profiles.md#a-relay-for-several-lanes)); elsewhere the driver stops by themselves.
 - **The end**: the last driver left wins. The others are placed in the reverse order of going out; a disqualified driver comes last. The result shows the lap and time each driver went out.
 
 Fuel, pit stops, penalties and teams work as in any race.

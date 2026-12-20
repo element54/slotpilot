@@ -216,7 +216,7 @@ If the track has power relays, SlotPilot switches the lanes' power with the run:
 | Run over | Off |
 | Interrupted run offered for recovery | Off |
 
-Single lanes can also lose their power while the others drive, where each lane has a relay of its own:
+Single lanes can also lose their power while the others drive, where each lane has a relay. A relay that several lanes share stays on until none of them should have power (see [A relay for several lanes](track-profiles.md#a-relay-for-several-lanes)):
 
 - **At the finish**: with **Switch a lane off once its driver has finished** in the race profile, a lane goes off that many seconds (**Delay (s)**, 2 by default) after its driver's finishing pass. This works in races, heats, a qualifying with everyone at once and practice with a time limit;
 - **In a knock-out race**: when its driver goes out;

@@ -12678,7 +12678,7 @@ export interface components {
     };
     /**
      * SlotPilot track profile, format version 2
-     * @description Everything about the track: lanes, minimum lap time per lane, grid position, the devices the track is wired to and how. One profile per file in <data dir>/tracks/; the file name without .json is the profile's id. Times are in seconds, rounded to milliseconds. Every input and output names the device it is on. The service also checks what this schema cannot: device ids and names are unique; every pin names a device of the list and lies within that device's range (a Legacy USB-Box has no input or output above 16, a Legacy Arduino Due no output above 16, an LED light none at all); a matrix of LEDs has at most 1024, and a lamp names only LEDs that are there; no input or output of a device is used twice; and all devices together have at most 16 start lights.
+     * @description Everything about the track: lanes, minimum lap time per lane, grid position, the devices the track is wired to and how. One profile per file in <data dir>/tracks/; the file name without .json is the profile's id. Times are in seconds, rounded to milliseconds. Every input and output names the device it is on. The service also checks what this schema cannot: device ids and names are unique; every pin names a device of the list and lies within that device's range (a Legacy USB-Box has no input or output above 16, a Legacy Arduino Due no output above 16, an LED light none at all); a matrix of LEDs has at most 1024, and a lamp names only LEDs that are there; no input or output of a device is used twice, except that lanes may share a power relay (switched on at the same level by all of them); and all devices together have at most 16 start lights.
      */
     TrackProfile: {
       /** @description Chaos buttons that belong to no lane, e.g. for a marshal or race control. They pause the race like the lanes' buttons. */
@@ -12858,7 +12858,7 @@ export interface components {
     TrackProfileLampOutput: {
       /** @description The level that switches the lamp on. */
       on: components['schemas']['TrackProfileLevel'];
-      /** @description Output number, counting from 1; it must lie within the device's range, and whether the device has it is checked when connecting. Each output of a device is used once, also across the lanes' power relays. */
+      /** @description Output number, counting from 1; it must lie within the device's range, and whether the device has it is checked when connecting. Each output of a device is used once, also across the lanes' power relays, which only lanes may share. */
       output: number;
     };
     TrackProfileLane: {
@@ -12872,7 +12872,7 @@ export interface components {
       min_lap_s: number;
       /** @description Missing, null or blank: the lane is shown by its number, in the UI language. */
       name?: string | null;
-      /** @description The relay that switches the lane's track power. */
+      /** @description The relay that switches the lane's track power. Several lanes may share one (the same output, switched on at the same level): it is on while any of them should have power. */
       power?: components['schemas']['TrackProfileOutput'];
       /** @description Where the car refuels. Missing: over the start/finish sensor. */
       refuel?: components['schemas']['TrackProfileRefuel'];
@@ -12924,7 +12924,7 @@ export interface components {
       device: components['schemas']['TrackProfileDeviceId'];
       /** @description The level that switches the load on. */
       on: components['schemas']['TrackProfileLevel'];
-      /** @description Output number on that device, counting from 1; it must lie within the device's range, and whether the device has it is checked when connecting. Each output of a device is used once. */
+      /** @description Output number on that device, counting from 1; it must lie within the device's range, and whether the device has it is checked when connecting. Each output of a device is used once; only lanes may share a power relay. */
       output: number;
     };
     TrackProfileRefuel:

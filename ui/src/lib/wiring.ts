@@ -220,6 +220,18 @@ export function isActive(high: boolean, active: Level): boolean {
   return high === (active === 'high');
 }
 
+/** The other lanes (counting from 0) whose power the relay of `lane`
+ * switches too: those with the same output of the same device. */
+export function relaySharers(track: Pick<TrackFile, 'lanes'>, lane: number): number[] {
+  const relay = track.lanes[lane]?.power;
+  if (!relay) return [];
+  return track.lanes.flatMap((other, index) =>
+    index !== lane && other.power?.device === relay.device && other.power.output === relay.output
+      ? [index]
+      : [],
+  );
+}
+
 /** What the levels of the devices mean for each lane: car on the sensor,
  * chaos button pressed, power on; `null` where the lane has no such pin
  * or its device does not report it. */

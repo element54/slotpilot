@@ -24,7 +24,7 @@ A pin typed alone stays on the field's device. With a single device it is a plai
 - A speed trap's two sensors must be on one device, and so must a refuel zone's entry and exit.
 - A lane's chaos button and its track power should be on the same device: only within one device can a chaos button switch the power off in hardware. The editor warns otherwise.
 
-**Pin use**, below each device on the **Devices** tab, lists every pin the track profile uses on that device and what for, and flags pins used twice.
+**Pin use**, below each device on the **Devices** tab, lists every pin the track profile uses on that device and what for, and flags pins used twice; a power relay that lanes share is listed once with its lanes, not flagged (see [A relay for several lanes](../../race-control/track-profiles.md#a-relay-for-several-lanes)).
 
 ## Main device and On failure
 

@@ -328,7 +328,8 @@ impl App {
     }
 
     /// Switches the relay of `lane` (counting from 0) on or off, to test
-    /// the wiring; only in setup. The race takes the power back when it
+    /// the wiring; only in setup. A relay several lanes share switches all
+    /// of them, so they all say so. The race takes the power back when it
     /// leaves setup.
     pub fn set_lane_power(&self, lane: usize, on: bool) -> Result<(), PowerTestError> {
         {
@@ -357,7 +358,10 @@ impl App {
                 .filter(|power| power.len() == lanes)
                 .unwrap_or_else(|| vec![true; lanes]);
             let mut power = current;
-            power[lane] = on;
+            // A relay several lanes share switches all of them.
+            for lane in session.track().relay_lanes(lane) {
+                power[lane] = on;
+            }
             *test = Some(power);
         }
         self.publish();

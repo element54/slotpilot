@@ -1072,7 +1072,7 @@ It is worked out, not kept:
 Limits:
 
 - Only lanes with a relay (`Features::lane_power` and the lane's `power`, or the simulator).
-- `Session::power_cut` turns each lane's wish into the relays' state by the rule for relays several lanes share (`TrackProfile::relay_power`): such a relay stays on while any of its lanes should have power, so a lane is in `power_cut` only once every lane of its relay is off. The same goes for knock-outs, the unused lane of a bracket and the lanes still waiting for their green in a pursuit race. A track profile refuses an output used twice, so no stored profile has such a relay yet.
+- `Session::power_cut` turns each lane's wish into the relays' state by the rule for relays several lanes share (`TrackProfile::relay_power`): such a relay stays on while any of its lanes should have power, so a lane is in `power_cut` only once every lane of its relay is off. The same goes for knock-outs, the unused lane of a bracket and the lanes still waiting for their green in a pursuit race. Lanes share a relay where the track profile gives them the same output (see [Track profiles](profiles.md)).
 - `track_power` and the event log's `power_on`/`power_off` stay about the whole track.
 - A finished driver never becomes unfinished (corrections and penalties leave them finished).
 

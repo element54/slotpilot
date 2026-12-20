@@ -2,10 +2,11 @@
   // What each pin of the track's devices is used for, device by device
   // (read-only; the pins are changed in the tabs of their tasks): a table
   // of the wired pins with their direction and purposes, a pin used twice
-  // marked as a warning, and a short line for a device with none.
+  // marked as a warning (a power relay lanes share is none, listed with
+  // its lanes), and a short line for a device with none.
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import type { MessageKey, Params } from './lib/i18n';
-  import { occupancy, purposeText } from './lib/occupancy';
+  import { occupancy, purposeTexts } from './lib/occupancy';
   import { pinOptionText } from './lib/pinChoice';
   import type { SeenDevicePins, TrackForm } from './lib/profiles';
 
@@ -48,8 +49,7 @@
                     <strong class="twice"><TriangleAlert />{t('profiles.occupancy.twice')}</strong>
                   {/if}
                   <ul>
-                    {#each pin.purposes as purpose, index (index)}
-                      {@const text = purposeText(purpose)}
+                    {#each purposeTexts(pin) as text, index (index)}
                       <li>{t(text.key, text.params)}</li>
                     {/each}
                   </ul>

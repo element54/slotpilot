@@ -1,7 +1,8 @@
 // What each pin of a track's devices is used for (the read-only
 // "occupancy" of a device in the track profile editor): every input and
 // output the form wires, by device, with its purposes, and whether one is
-// used more than once.
+// used more than once. A power relay that only lanes share is not: they
+// may share one.
 
 import type { MessageKey, Params } from './i18n';
 import { lampOf, lampSlots } from './lamps';
@@ -118,14 +119,16 @@ export function trackPins(form: Pick<TrackForm, 'lanes' | 'chaosButtons' | 'devi
 }
 
 /** A pin of a device in use: its number, the device's name for it if
- * known, everything it is used for, and whether that is more than one
- * thing. */
+ * known, everything it is used for, whether that is more than one thing
+ * (`twice`), and whether it is the power relay of several lanes and
+ * nothing else (`sharedRelay`, which is no pin used twice). */
 export interface OccupiedPin {
   use: 'input' | 'output';
   number: number;
   label: string | null;
   purposes: PinPurpose[];
   twice: boolean;
+  sharedRelay: boolean;
 }
 
 /** The pins of a device in use, inputs first, each by number. */
@@ -154,7 +157,8 @@ export function occupancy(form: TrackForm, seen: SeenDevicePins = {}): DeviceOcc
       const entry = byPin.get(key);
       if (entry) {
         entry.purposes.push(pin.purpose);
-        entry.twice = true;
+        entry.sharedRelay = entry.purposes.every((purpose) => purpose.kind === 'power');
+        entry.twice = !entry.sharedRelay;
       } else {
         const label =
           device.kind === 'rpi_gpio'
@@ -166,6 +170,7 @@ export function occupancy(form: TrackForm, seen: SeenDevicePins = {}): DeviceOcc
           label,
           purposes: [pin.purpose],
           twice: false,
+          sharedRelay: false,
         });
       }
     }
@@ -180,6 +185,17 @@ export function occupancy(form: TrackForm, seen: SeenDevicePins = {}): DeviceOcc
     );
     return { device, pins: sorted, twice: sorted.some((pin) => pin.twice) };
   });
+}
+
+/** How the UI names what `pin` is used for, as texts of the catalogue:
+ * each purpose (`purposeText`), or a power relay lanes share as one text
+ * listing its lanes ("Lanes 1, 2: shared power relay"). */
+export function purposeTexts(pin: OccupiedPin): { key: MessageKey; params: Params }[] {
+  if (pin.sharedRelay) {
+    const lanes = pin.purposes.flatMap((purpose) => ('lane' in purpose ? [purpose.lane] : []));
+    return [{ key: 'profiles.occupancy.power_shared', params: { lanes: lanes.join(', ') } }];
+  }
+  return pin.purposes.map(purposeText);
 }
 
 /** How the UI names a purpose, as a text of the catalogue, e.g. "Lane 2:

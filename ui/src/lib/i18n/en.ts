@@ -1471,6 +1471,8 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.occupancy.problem.input_twice': '{device}: input {input} is used twice.',
   'profiles.occupancy.problem.output_twice': '{device}: output {output} is used twice.',
   'profiles.occupancy.problem.both_ways': '{device}: GPIO {pin} is used as input and as output.',
+  'profiles.occupancy.problem.relay_levels':
+    '{device}: output {output} is the power relay of several lanes, which must switch it on at the same level.',
   'profiles.occupancy.warning.input_missing':
     '{device}: input {input} is not on the device (last seen {date}).',
   'profiles.occupancy.warning.output_missing':
@@ -1488,6 +1490,7 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.occupancy.unused': '{device}: not in use',
   'profiles.occupancy.sensor': 'Lane {lane}: start/finish sensor',
   'profiles.occupancy.power': 'Lane {lane}: power relay',
+  'profiles.occupancy.power_shared': 'Lanes {lanes}: shared power relay',
   'profiles.occupancy.chaos': 'Lane {lane}: chaos button',
   'profiles.occupancy.refuel_sensor': 'Lane {lane}: refuel sensor',
   'profiles.occupancy.refuel_entry': 'Lane {lane}: refuel zone entry',
@@ -3228,6 +3231,10 @@ const en: Record<keyof typeof de, Message> = {
   'wiring.sensor': 'Start/finish sensor',
   'wiring.chaos': 'Chaos button',
   'wiring.power': 'Track power relay',
+  'wiring.power_shared': {
+    one: 'Shared with {lanes}: switching it switches that lane too.',
+    other: 'Shared with {lanes}: switching it switches those lanes too.',
+  },
   'wiring.input': 'Input {number}',
   'wiring.output': 'Output {number}',
   'wiring.not_wired': 'not wired',

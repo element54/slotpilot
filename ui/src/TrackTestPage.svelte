@@ -4,7 +4,8 @@
   // for and its level, the levels of every input and output, inputs that
   // change although the profile does not use them), what the levels mean
   // for each lane and start light, and the lanes' relays switched by hand
-  // in setup, each on a relay whose device is connected, and the lamps of
+  // in setup, each on a relay whose device is connected (a relay lanes
+  // share switches all of them, and says so), and the lamps of
   // LED start lights, lit one at a time. The levels of
   // every connected device show. Administrators only.
   import {
@@ -20,7 +21,7 @@
   import { formatRaceClock } from './lib/format';
   import type { MessageKey, Params } from './lib/i18n';
   import { laneNumber } from './lib/lanes';
-  import { occupancy, purposeText, type OccupiedPin } from './lib/occupancy';
+  import { occupancy, purposeTexts, type OccupiedPin } from './lib/occupancy';
   import { pinOptionText } from './lib/pinChoice';
   import { trackFormFrom, trackLights, type SeenDevicePins, type TrackFile } from './lib/profiles';
   import { poll } from './lib/poll';
@@ -35,6 +36,7 @@
     laneStates,
     lightStates,
     refuelStates,
+    relaySharers,
     timingStates,
     type LevelsByDevice,
     type LightKind,
@@ -369,11 +371,8 @@
                 <td class="mono">{pinOptionText(pin)}</td>
                 <td>{t(`profiles.occupancy.${pin.use}`)}</td>
                 <td>
-                  {pin.purposes
-                    .map((purpose) => {
-                      const text = purposeText(purpose);
-                      return t(text.key, text.params);
-                    })
+                  {purposeTexts(pin)
+                    .map((text) => t(text.key, text.params))
                     .join(', ')}
                 </td>
                 <td class="mono">{levelOf(entry, pin.use, pin.number)}</td>
@@ -488,6 +487,15 @@
                   <button onclick={() => switchPower(index, !diagnostics!.power[index])}>
                     {t(diagnostics.power[index] ? 'wiring.switch_off' : 'wiring.switch_on')}
                   </button>
+                {/if}
+                {@const sharers = relaySharers(track, index)}
+                {#if sharers.length > 0}
+                  <span class="muted">
+                    {t('wiring.power_shared', {
+                      lanes: sharers.map(laneName).join(', '),
+                      count: sharers.length,
+                    })}
+                  </span>
                 {/if}
               {:else}
                 <span class="muted">{t('wiring.not_wired')}</span>
