@@ -868,7 +868,7 @@
           checked={picked === null || picked.includes(lane)}
           onchange={() => (picked = toggleLane(picked, lane, laneCount))}
         />
-        <span class="swatch">{lane + 1}</span>
+        <span class="lane-swatch">{lane + 1}</span>
         {laneLabel(snapshot.track.lanes, lane, t)}
       </label>
     {/each}
@@ -1165,17 +1165,6 @@
   .pick input {
     width: 22px;
     height: 22px;
-  }
-
-  .swatch {
-    display: inline-grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    border-radius: 8px;
-    background: var(--lane-color);
-    color: var(--on-lane);
-    font-weight: 800;
   }
 
   .hint {

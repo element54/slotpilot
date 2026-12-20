@@ -497,7 +497,7 @@
                             checked={chosen(lane)}
                             onchange={() => (lanes = toggleLane(lanes, lane, laneCount))}
                           />
-                          <span class="swatch">{lane + 1}</span>
+                          <span class="lane-swatch">{lane + 1}</span>
                           {laneLabel(trackLanes, lane, t)}
                         </label>
                       {/each}
@@ -750,19 +750,6 @@
     display: flex;
     flex-wrap: wrap;
     gap: 10px 20px;
-  }
-
-  .swatch {
-    display: inline-grid;
-    place-items: center;
-    width: 26px;
-    height: 26px;
-    border-radius: 6px;
-    border: 1px solid var(--border);
-    background: var(--lane-color);
-    color: var(--on-lane);
-    font-weight: 800;
-    font-size: var(--text-md);
   }
 
   .selects {

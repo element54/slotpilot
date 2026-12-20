@@ -663,6 +663,7 @@ Forms and pages share global building blocks in `app.css`; components add only w
 - `.section-head` for race control's small headings;
 - `a.title` for the title of a result, a series or an evening as a link to it (the results list, a series' calendar, an evening's sections, the statistics' best laps);
 - `.lane-dot` for a lane's colour (`--lane-color`) before its name or number in a table cell, as in the event log and race control's start gaps;
+- `.lane-swatch` for a lane's number on its colour (`--lane-color`) before its name where lanes are chosen: the lane choice of **Set up a display** and the phone's;
 - the race views' `.view-head` and `.view-message`.
 
 A new kind of piece also goes on the sample page of the interface (`DesignSamplePage.svelte`, [extensions.md](extensions.md#the-sample-page)), so theme previews show it.

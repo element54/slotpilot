@@ -523,6 +523,23 @@ a.title:hover {
   vertical-align: middle;
 }
 
+/* A lane's number on its colour, before its name where lanes are chosen
+   (the display's lane choice, the phone's); set --lane-color. The border
+   keeps it seen on a colour like the background. */
+.lane-swatch {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--lane-color);
+  color: var(--on-lane);
+  font-size: var(--text-md);
+  font-weight: 800;
+}
+
 /* A help button (HelpTip.svelte): a small, quiet ⓘ beside a label, legend
    or heading, its text in a box below it. Explanations go there; a .hint
    stays visible only where a setting would otherwise be made wrong, and
