@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { can, roleOf } from './permissions';
+import { can, lowers, roleOf } from './permissions';
 
 describe('can', () => {
   it('lets spectators only watch', () => {
@@ -71,5 +71,13 @@ describe('roleOf', () => {
     expect(roleOf({ state: 'logged_in', user: { id: 1, name: 'Anna', role: 'admin' } })).toBe(
       'admin',
     );
+  });
+});
+
+describe('lowers', () => {
+  it('says whether a role has fewer rights than another', () => {
+    expect(lowers('admin', 'race_control')).toBe(true);
+    expect(lowers('race_control', 'admin')).toBe(false);
+    expect(lowers('admin', 'admin')).toBe(false);
   });
 });

@@ -1069,6 +1069,10 @@ const de = {
   'preview.sample.group': 'Auswahl',
   'users.none': 'Noch keine Benutzer.',
   'users.role': 'Rolle',
+  'users.lower_own_role': 'Die eigene Rolle auf „{role}“ ändern?',
+  'users.lower_own_role_detail':
+    'Du verlierst sofort die Rechte eines Administrators, auch diese Seite. Zurückgeben kann sie dir nur ein anderer Administrator.',
+  'users.lower_own_role_confirm': 'Meine Rolle ändern',
   'users.you': '(du)',
   'settings.login_title': 'Login',
   'settings.session_lifetime': 'Login gilt (Stunden)',

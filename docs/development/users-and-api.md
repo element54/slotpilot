@@ -151,6 +151,7 @@ Views, admin and the admin groups start folded (`foldedByDefault`); the public g
 - The browser keeps what was opened or closed (`menu-folds` in `localStorage`), and whatever holds the page shown opens on load. `parseFolds` drops folds the menu no longer has (the groups `settings` and `tools` of older versions), so the next fold stored leaves them out.
 - The menu itself starts as this browser left it (`menu` in `localStorage`, `open` or `closed`, read by `initialMenuOpen`), else open on wide screens only.
 - Each role sees only the pages it may open: `pageNeeds` names the action each page needs (`null`: anyone), `pageAllowed` checks it with `can` of `permissions.ts`, and `menuFor` drops the entries not allowed, then empty groups and sections.
+- A request a page makes that is refused with `unauthorized` or `forbidden` (`loginMayHaveChanged`, through `failureText`) has the app read the login again (`onloginchange`), so a login that expired asks to log in again and a role another administrator lowered takes the menu and the page with it. The users page asks before administrators lower their own role (`lowers` of `permissions.ts`).
 
 ### The analysis page
 

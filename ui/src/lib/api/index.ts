@@ -10,7 +10,7 @@
 export { Api } from './client';
 export { ApiError, ERRORS_URL, problemCode } from './errors';
 export type { ProblemDetails } from './errors';
-export { apiErrorText, failureText } from './errorText';
+export { apiErrorText, failureText, loginMayHaveChanged } from './errorText';
 export { MAX_KEEP_DAYS, MIN_PASSWORD_CHARS, roles } from './users';
 export type {
   ApiToken,

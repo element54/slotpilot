@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { translate } from '../i18n';
-import { apiErrorText, failureText } from './errorText';
+import { apiErrorText, failureText, loginMayHaveChanged } from './errorText';
 import { ApiError } from './errors';
 import { fakeApi, refusal } from './testApi';
 
@@ -57,5 +57,17 @@ describe('failureText', () => {
     let asked = 0;
     failureText(new ApiError('unauthorized'), t, () => asked++);
     expect(asked).toBe(1);
+  });
+
+  it('asks to check the login when a right is refused', () => {
+    // Another administrator may have lowered the role: the menu and the
+    // page follow it once the login is read again.
+    let asked = 0;
+    failureText(new ApiError('forbidden'), t, () => asked++);
+    expect(asked).toBe(1);
+    expect(loginMayHaveChanged(new ApiError('forbidden'))).toBe(true);
+    expect(loginMayHaveChanged(new ApiError('unauthorized'))).toBe(true);
+    expect(loginMayHaveChanged(new ApiError('unknown_result'))).toBe(false);
+    expect(loginMayHaveChanged(new Error('offline'))).toBe(false);
   });
 });

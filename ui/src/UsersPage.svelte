@@ -1,7 +1,8 @@
 <script lang="ts">
   // The users of the service, for administrators: a table, and a form of its
   // own to create a user or set another user's password.
-  import { confirmDelete } from './lib/confirm';
+  import { confirmDelete, confirmDialog } from './lib/confirm';
+  import { lowers } from './lib/permissions';
   import DataTable from './DataTable.svelte';
   import {
     MIN_PASSWORD_CHARS,
@@ -120,12 +121,24 @@
     void lists.change(() => api.deleteUser(other.id));
   }
 
-  function setRole(other: User, next: Role) {
-    void lists
-      .change(() => api.setRole(other.id, next))
-      .then(() => {
-        if (other.id === user.id) onloginchange();
-      });
+  /** Gives `other` the role chosen in `select`; one's own lower role only
+   * after a question, as it takes this page away at once. */
+  async function setRole(other: User, select: HTMLSelectElement) {
+    const next = select.value as Role;
+    if (
+      other.id === user.id &&
+      lowers(other.role, next) &&
+      !(await confirmDialog(t, t('users.lower_own_role', { role: t(`role.${next}`) }), {
+        detail: t('users.lower_own_role_detail'),
+        confirm: t('users.lower_own_role_confirm'),
+        danger: true,
+      }))
+    ) {
+      select.value = other.role;
+      return;
+    }
+    await lists.change(() => api.setRole(other.id, next));
+    if (other.id === user.id) onloginchange();
   }
 </script>
 
@@ -159,7 +172,7 @@
           <select
             value={other.role}
             aria-label={t('users.role')}
-            onchange={(event) => setRole(other, event.currentTarget.value as Role)}
+            onchange={(event) => void setRole(other, event.currentTarget)}
           >
             {#each roles as option (option)}
               <option value={option}>{t(`role.${option}`)}</option>

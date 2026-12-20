@@ -60,7 +60,7 @@ Administrators manage users under **Admin** → **Access** → **Users**.
 | To … | Do this |
 |---|---|
 | **Create a user** | Click **Create user**, enter **User name**, **Password** and **Role**, and click **Save**. User names are unique. |
-| **Change a role** | Choose another **Role** in the user's row. It applies at once. |
+| **Change a role** | Choose another **Role** in the user's row. It applies at once. Lowering your own role asks first, as you lose this page with it. |
 | **Set a password** | Click **Set password** in the user's row, enter the new password and click **Save**. You don't need the old one. The user's logins end, so they log in again with the new password. |
 | **Delete a user** | Click **Delete** in the user's row and confirm. |
 

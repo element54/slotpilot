@@ -117,6 +117,11 @@ export function can(role: Role | null, action: Action): boolean {
   return role !== null && rank[role] >= rank[need];
 }
 
+/** Whether `to` has fewer rights than `from`. */
+export function lowers(from: Role, to: Role): boolean {
+  return rank[to] < rank[from];
+}
+
 /** The role of the logged-in user; without a login race control's while
  * it is open to everyone, else `null`. */
 export function roleOf(me: Me | null): Role | null {

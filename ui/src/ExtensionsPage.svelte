@@ -27,7 +27,7 @@
   import ThemeEditor from './ThemeEditor.svelte';
   import ThemesTab from './ThemesTab.svelte';
   import {
-    ApiError,
+    loginMayHaveChanged,
     extensionExportUrl,
     type Api,
     type ApprovalWithdrawn,
@@ -103,7 +103,7 @@
 
   /** The text of a refusal, with the reason, file and value it names. */
   function failed(problem: unknown): string {
-    if (problem instanceof ApiError && problem.code === 'unauthorized') onloginchange();
+    if (loginMayHaveChanged(problem)) onloginchange();
     return extensionErrorText(problem, t);
   }
 

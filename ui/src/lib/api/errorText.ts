@@ -25,13 +25,21 @@ export function apiErrorText(
   });
 }
 
+/** Whether a failure may mean that the login changed: it is no longer
+ * valid, or a right is refused, as when another administrator lowered the
+ * role. */
+export function loginMayHaveChanged(error: unknown): boolean {
+  return error instanceof ApiError && (error.code === 'unauthorized' || error.code === 'forbidden');
+}
+
 /** The text of a failed request for a page to show; a login no longer
- * valid also calls `onloginchange`, so the app can ask to log in again. */
+ * valid or a right refused also calls `onloginchange`, so the app reads
+ * the login again (and asks to log in again, or follows a lower role). */
 export function failureText(
   error: unknown,
   t: (key: MessageKey, params?: Params) => string,
   onloginchange: () => void,
 ): string {
-  if (error instanceof ApiError && error.code === 'unauthorized') onloginchange();
+  if (loginMayHaveChanged(error)) onloginchange();
   return apiErrorText(error, t);
 }

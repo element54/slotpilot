@@ -1047,6 +1047,10 @@ const en: Record<keyof typeof de, Message> = {
   'preview.sample.group': 'Choice',
   'users.none': 'No users yet.',
   'users.role': 'Role',
+  'users.lower_own_role': 'Change your own role to “{role}”?',
+  'users.lower_own_role_detail':
+    'You lose the rights of an administrator at once, this page included. Only another administrator can give them back.',
+  'users.lower_own_role_confirm': 'Change my role',
   'users.you': '(you)',
   'settings.login_title': 'Login',
   'settings.session_lifetime': 'A login lasts (hours)',
