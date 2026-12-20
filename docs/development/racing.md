@@ -143,9 +143,9 @@ The screen:
 
 The snapshot's `meeting` carries the plan and overall standings. The standings (also those that seed the final) place by laps, then by the sum of the race clocks at each heat's last lap.
 
-- A driver whose laps of a heat were all set by hand (`MeetingStanding::untimed`) comes after those with as many laps driven, as a lane without a completed lap does in a race.
-  - `Meeting::rank_untimed_heats_first` keeps the earlier rule for a run begun before rules version 4.
-- Saved results re-place races and heats the same way by `time_s`, which stays empty without a completed lap.
+- A driver with laps of a heat added by hand (`HeatResult::laps_added`, `MeetingStanding::untimed`), also with laps of their own, comes after those with as many laps driven, as such a lane does in a race.
+  - `Meeting::rank_untimed_heats_first` keeps the earlier rule for a run begun before rules version 4 (laps all set by hand count as completed at no time), `Meeting::rank_added_laps_by_last_pass` the one for a run begun before version 5 (laps added count as completed at the last pass before them).
+- Saved results re-place races and heats the same way by `time_s`, which stays empty without a completed lap, and the laps added by the corrections in force.
 
 ### Fuel between heats
 
@@ -534,7 +534,7 @@ Who goes out:
 
 - Whoever is last among those still in by net laps goes out (`Knockout`: lane, race clock, laps, section).
 - Laps taken off count.
-- On a tie whoever completed their last lap later goes out, one with laps set by hand alone before; at 0 laps the last lane.
+- On a tie whoever completed their last lap later goes out, one with laps added by hand before; at 0 laps the last lane.
 
 The rules around it:
 
@@ -615,7 +615,7 @@ Participants are in seeding order: the session's start order (qualifying, drawn 
 A duel's winner (`duel_won`):
 
 1. fewer laps lose;
-2. then laps of a run all set by hand lose (`DuelEntrant::untimed`);
+2. then laps of a run added by hand lose (`DuelEntrant::untimed`);
 3. then the larger sum of the race clocks at the last laps loses;
 4. then the worse seed loses.
 
@@ -1165,13 +1165,16 @@ Corrections are an overlay on the laps as timed (`TimedLap`: time and end), appl
 - `AdjustLaps` adds or takes off laps without times, at most `MAX_LAP_ADJUSTMENT` (10000) at once.
   - The session refuses more as `invalid` before the core's check, which refuses it as `InvalidLaps`, as for saved results.
   - Counts add up saturating.
-- On the same laps, a lane with laps set by hand alone (no lap completed) is placed after the lanes that completed theirs (`Race::crossed_key`).
+- On the same laps, a lane with laps added by hand (`Race::laps_added`: more added than taken off) is placed after the lanes that drove all of theirs, also when it completed laps of its own, as the laps added have no time (`Race::crossed_key`).
+  - Among such lanes the earlier last pass comes first, a lane with no lap completed last.
+  - So it never leads by them, also not for the finish after the leader.
+  - `Race::rank_added_laps_by_last_pass` keeps the earlier rule for a run begun before rules version 5: laps added counted as completed at the lane's last pass.
 
 Only the latest correction of a lane still in force can be taken back (`NotLatest`). Fuel and stop-and-go go by the laps driven, not the corrected ones.
 
 ### Finishing by a correction
 
-- A correction that reaches the goal finishes the lane at its last pass, its tank taking fuel until the correction.
+- A correction that reaches the goal finishes the lane at its last pass, its tank taking fuel until the correction. With laps added by hand it is placed as above, not by that pass.
 - If it was the last lane, the race ends when the correction is made, never before anything recorded (a lap, a finish, a pause), so the race clock and a pause under way run until then.
 - A finished lane stays finished.
 - With the finish after the leader, a correction finishes a lane by the same rule as a pass (`Race::finishes`): only if its last pass came at or after the leader's finish, or brings it ahead at its goal. So correcting a lap of a driver still racing never ends their race early.

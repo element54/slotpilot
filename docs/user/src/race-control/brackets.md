@@ -13,7 +13,7 @@ A tournament bracket is a race with more drivers than lanes, run as duels in sin
 - **Lanes**: on more than two lanes, duels run side by side on pairs of lanes. With an odd number of lanes the last lane stays unused, without power where it has a relay of its own.
 - **Winner of a duel**, decided in this order:
   1. more laps win;
-  2. then laps of a run all set by hand lose;
+  2. then laps of a run added by hand lose;
   3. then the shorter sum of the times to each driver's last lap wins;
   4. then the better seed.
 

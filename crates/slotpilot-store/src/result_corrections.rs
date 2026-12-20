@@ -309,6 +309,27 @@ mod tests {
     }
 
     #[test]
+    fn laps_added_by_hand_come_after_as_many_laps_driven() {
+        for kind in [ResultKind::Race, ResultKind::Heat] {
+            let mut result = sample();
+            result.kind = kind;
+            // Lane 1 without its penalty: one lap, done at 4.5 s.
+            let index = result.entries.iter().position(|e| e.lane == Some(1));
+            let second = &mut result.entries[index.unwrap()];
+            (second.penalty_s, second.time_s) = (0.0, Some(4.5));
+            // A lap added by hand: as many laps as the winner's, the last
+            // pass before the winner's.
+            result
+                .correct(SECOND, ResultCorrectionKind::AdjustLaps { laps: 1 })
+                .unwrap();
+            let second = entry(&result, 1);
+            assert_eq!((second.laps, second.time_s), (2, Some(4.5)), "{kind:?}");
+            assert_eq!(result.entries[0].lane, Some(2), "{kind:?}");
+            assert_eq!(result.entries[1].position, 2, "{kind:?}");
+        }
+    }
+
+    #[test]
     fn a_split_lap_after_the_run_reorders_the_result() {
         let mut result = sample();
         let id = result

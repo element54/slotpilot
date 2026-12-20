@@ -4501,6 +4501,10 @@ impl Session {
                 if kind == SessionKind::Race && !self.start_gaps.is_empty() {
                     race.stagger(&self.start_gaps);
                 }
+                if self.rules_version < 5 {
+                    // Begun when laps added by hand counted at the last pass.
+                    race.rank_added_laps_by_last_pass();
+                }
                 let (announcer, events) = if restart {
                     Announcer::restart(&race)
                 } else {
@@ -4555,6 +4559,9 @@ impl Session {
         if self.rules_version < 4 {
             // Begun when laps all set by hand won a tie.
             meeting.rank_untimed_heats_first();
+        } else if self.rules_version < 5 {
+            // Begun when laps added by hand counted at the last pass.
+            meeting.rank_added_laps_by_last_pass();
         }
         Ok(meeting)
     }
@@ -13257,6 +13264,60 @@ mod tests {
             .offer_recovery(raced_by(&journal, 3), Some(9_000));
         after.session.recover().unwrap();
         assert_eq!(overall_order(&after), [1, 2]);
+    }
+
+    #[test]
+    fn laps_added_by_hand_come_after_as_many_laps_driven_overall() {
+        let mut setup = meeting(2, 2, rotation(), &[1, 2]);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 3_000);
+        setup.pass(1, 4_000);
+        setup.pass(1, 8_000);
+        // The sensor missed the second pass of driver 1 on lane 0.
+        correct(&mut setup, 9_000, 0, CorrectionDto::AdjustLaps { laps: 1 });
+        assert_eq!(overall_order(&setup), [2, 1]);
+        // Begun by a version that took them as completed at the last
+        // pass, it is replayed so.
+        let mut journal = Vec::new();
+        journal_of(&mut setup, &mut journal);
+        let mut after = meeting(2, 2, rotation(), &[1, 2]);
+        after
+            .session
+            .offer_recovery(raced_by(&journal, 4), Some(9_000));
+        after.session.recover().unwrap();
+        assert_eq!(overall_order(&after), [1, 2]);
+    }
+
+    #[test]
+    fn laps_added_by_hand_come_after_as_many_laps_driven_in_a_race() {
+        let new = || {
+            Setup::with(
+                vec![track_profile("a", 3)],
+                vec![race_profile("r", RaceMode::Laps(3))],
+            )
+        };
+        let order = |setup: &Setup| -> Vec<usize> {
+            let snapshot = setup.session.snapshot();
+            snapshot.standings.iter().map(|s| s.lane).collect()
+        };
+        let mut setup = new();
+        setup.command_at(0, Command::Start).unwrap();
+        for (lane, at) in [(0, 4_000), (1, 5_000), (0, 8_000), (1, 10_000), (1, 15_000)] {
+            setup.pass(lane, at);
+        }
+        // The sensor missed the last pass on lane 0.
+        correct(&mut setup, 16_000, 0, CorrectionDto::AdjustLaps { laps: 1 });
+        assert_eq!(order(&setup), [1, 0, 2]);
+        // Begun by a version that took them as completed at the last
+        // pass, it is replayed so.
+        let mut journal = Vec::new();
+        journal_of(&mut setup, &mut journal);
+        let mut after = new();
+        after
+            .session
+            .offer_recovery(raced_by(&journal, 4), Some(16_000));
+        after.session.recover().unwrap();
+        assert_eq!(order(&after), [0, 1, 2]);
     }
 
     #[test]

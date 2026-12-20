@@ -482,7 +482,8 @@ So far:
 - a race begun before fuel was carried between heats keeps full tanks in every heat;
 - one begun before version 2 waits for every lane, also those without a driver;
 - a qualifying with everyone at once begun before version 3 qualifies every lane;
-- a race in heats begun before version 4 lets laps all set by hand win a tie.
+- a race in heats begun before version 4 lets laps all set by hand win a tie;
+- a race, mini race or race in heats begun before version 5 counts laps added by hand to a lane that completed laps of its own as completed at its last pass, so they win a tie against a later last pass.
 
 ### Determinism
 

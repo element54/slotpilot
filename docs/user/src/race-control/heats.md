@@ -100,7 +100,7 @@ Each display can switch it off with its winner screen. See [The winner screen](r
 
 **Overall standings** below the **Race** page's table list every driver with the heats driven, the laps, the time and the best lap.
 
-- **Places**: by laps over all heats, then by the time: the sum of the race clock at each driver's last lap of every heat. A driver whose laps of a heat were all set by hand comes after those with as many laps driven.
+- **Places**: by laps over all heats, then by the time: the sum of the race clock at each driver's last lap of every heat. A driver with laps of a heat added by hand comes after those with as many laps driven.
 - **Final**: once the final is seeded, the finalists come first, in the order of the final; everyone else follows in the order of the heats.
 - **Consistency race**: the standings add a **Spread** column and place by it, over the heats driven (the final alone for finalists).
 

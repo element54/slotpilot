@@ -298,6 +298,14 @@ impl RaceResult {
         let scores: Vec<Option<std::time::Duration>> = (0..self.entries.len())
             .map(|index| consistency.then(|| self.consistency_score(index)).flatten())
             .collect();
+        // Laps added by hand have no time: on the same laps they come
+        // after laps driven.
+        let added: Vec<bool> = (0..self.entries.len())
+            .map(|index| {
+                matches!(kind, ResultKind::Race | ResultKind::Heat)
+                    && self.lap_adjustment(index) > 0
+            })
+            .collect();
         let mut order: Vec<(usize, ResultEntry)> = std::mem::take(&mut self.entries)
             .into_iter()
             .enumerate()
@@ -340,6 +348,7 @@ impl RaceResult {
                 ResultKind::Meeting => std::cmp::Ordering::Equal,
                 _ => Reverse(a.laps)
                     .cmp(&Reverse(b.laps))
+                    .then(added[*a_position].cmp(&added[*b_position]))
                     .then(a.time_s.is_none().cmp(&b.time_s.is_none()))
                     .then(
                         a.time_s

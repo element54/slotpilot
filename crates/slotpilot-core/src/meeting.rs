@@ -180,6 +180,9 @@ pub struct HeatResult {
     pub laps_deducted: usize,
     /// A participant disqualified in a heat counts nothing from it.
     pub disqualified: bool,
+    /// Race control added laps by hand (more than it took off), which
+    /// have no time: `last_lap_completed` is the last pass before them.
+    pub laps_added: bool,
 }
 
 /// One row of the live standings of the heat under way.
@@ -216,9 +219,9 @@ pub struct MeetingStanding {
     /// In a tournament bracket, the place, shared by everyone out in the
     /// same round; `None` in any other race.
     pub place: Option<Place>,
-    /// In a heat counted, the participant's laps were all set by hand, so
-    /// `time` lacks when they were completed: on the same laps, those
-    /// whose laps were all driven come first.
+    /// In a heat counted, laps were added by hand, so `time` lacks when
+    /// they were completed: on the same laps, those whose laps were all
+    /// driven come first.
     pub untimed: bool,
 }
 
@@ -260,8 +263,8 @@ pub struct DuelEntrant {
     pub time: Duration,
     /// Disqualified in either run, which loses the duel.
     pub disqualified: bool,
-    /// In either run, the laps were all set by hand, so `time` lacks when
-    /// they were completed: on the same laps, that loses the duel.
+    /// In either run, laps were added by hand, so `time` lacks when they
+    /// were completed: on the same laps, that loses the duel.
     pub untimed: bool,
 }
 
@@ -335,6 +338,9 @@ pub struct Meeting {
     /// Laps of a heat that were all set by hand count as completed at no
     /// time, and so win ties (see [`Meeting::rank_untimed_heats_first`]).
     untimed_first: bool,
+    /// Laps added by hand count as completed at the last pass before them
+    /// (see [`Meeting::rank_added_laps_by_last_pass`]).
+    added_laps_at_last_pass: bool,
 }
 
 impl Meeting {
@@ -406,6 +412,7 @@ impl Meeting {
             ended: false,
             bracket,
             untimed_first: false,
+            added_laps_at_last_pass: false,
         };
         meeting.plan(Round::Heats, seats);
         meeting.plan_bracket();
@@ -428,12 +435,32 @@ impl Meeting {
     /// places them after the laps driven.
     pub fn rank_untimed_heats_first(&mut self) {
         self.untimed_first = true;
+        self.rank_added_laps_by_last_pass();
     }
 
-    /// Whether `result` holds laps none of which was completed at a known
-    /// time, as when they were all set by hand.
+    /// Takes laps added by hand to a participant who completed laps of
+    /// their own in a heat as completed at their last pass, as SlotPilot
+    /// did before, in the heats' races as in the standings, the seeding
+    /// of the final and a duel. Only for a run begun so, whose journal
+    /// must replay as it was raced: anything else places them after the
+    /// laps driven.
+    pub fn rank_added_laps_by_last_pass(&mut self) {
+        self.added_laps_at_last_pass = true;
+        if let Some(race) = &mut self.current {
+            race.rank_added_laps_by_last_pass();
+        }
+        for race in self.races.iter_mut().flatten() {
+            race.rank_added_laps_by_last_pass();
+        }
+    }
+
+    /// Whether `result` holds laps not all completed at a known time, as
+    /// when race control added laps by hand.
     fn untimed(&self, result: &HeatResult) -> bool {
-        !self.untimed_first && result.laps > 0 && result.last_lap_completed.is_none()
+        if self.untimed_first || result.laps == 0 {
+            return false;
+        }
+        result.last_lap_completed.is_none() || (result.laps_added && !self.added_laps_at_last_pass)
     }
 
     /// The rules this meeting runs by.
@@ -516,7 +543,11 @@ impl Meeting {
         if let Some(rain) = &mut rules.rain {
             *rain = rain.for_part(self.next_heat as u64);
         }
-        self.current = Some(Race::start_with(track, rules, at, &fuel, &tires));
+        let mut race = Race::start_with(track, rules, at, &fuel, &tires);
+        if self.added_laps_at_last_pass {
+            race.rank_added_laps_by_last_pass();
+        }
+        self.current = Some(race);
         Ok(())
     }
 
@@ -871,6 +902,9 @@ impl Meeting {
         let mut laps: Vec<Vec<Duration>> = (0..self.results[heat].len())
             .map(|seat| race.laps(seat))
             .collect();
+        let added: Vec<bool> = (0..self.results[heat].len())
+            .map(|seat| race.laps_added(seat))
+            .collect();
         for standing in standings {
             let result = &mut self.results[heat][standing.lane];
             result.lap_times = std::mem::take(&mut laps[standing.lane]);
@@ -882,6 +916,7 @@ impl Meeting {
             result.finished = standing.finished;
             result.laps_deducted = standing.laps_deducted;
             result.disqualified = standing.disqualified;
+            result.laps_added = added[standing.lane];
         }
     }
 
@@ -1446,6 +1481,7 @@ fn empty_result(seat: &Seat) -> HeatResult {
         penalty: Duration::ZERO,
         laps_deducted: 0,
         disqualified: false,
+        laps_added: false,
     }
 }
 
@@ -1768,6 +1804,47 @@ mod tests {
     }
 
     #[test]
+    fn laps_added_by_hand_come_after_as_many_laps_driven() {
+        let mut meeting = two_heats();
+        meeting.start_heat(START).unwrap();
+        // The sensor misses A's second pass; the car stops after it.
+        meeting.record(0, t(3_000));
+        meeting.record(1, t(4_000));
+        meeting.record(1, t(8_000));
+        meeting
+            .correct(0, 0, Correction::AdjustLaps(1), t(9_000))
+            .unwrap();
+        if meeting.state() != MeetingState::BetweenHeats {
+            meeting.end_heat(t(10_000)).unwrap();
+        }
+        let results = meeting.heat_results(0).unwrap();
+        assert_eq!((results[0].laps, results[0].laps_added), (2, true));
+        assert!(!results[1].laps_added);
+        assert_eq!(order(&meeting.standings()), [B, A]);
+        assert_eq!(order(&meeting.standings_after(0)), [B, A]);
+        // A run begun by a version that took them as completed at the
+        // last pass.
+        meeting.rank_added_laps_by_last_pass();
+        assert_eq!(order(&meeting.standings()), [A, B]);
+    }
+
+    #[test]
+    fn laps_added_by_hand_lose_a_duel_on_the_same_laps() {
+        let mut meeting = bracket(2, &[A, B]);
+        meeting.start_heat(START).unwrap();
+        meeting.record(0, t(3_000));
+        meeting.record(1, t(4_000));
+        meeting.record(1, t(8_000));
+        meeting
+            .correct(0, 0, Correction::AdjustLaps(1), t(9_000))
+            .unwrap();
+        meeting.end_heat(t(10_000)).unwrap();
+        duel_run(&mut meeting, &[(A, 1, 3_000), (B, 1, 3_000)]);
+        assert!(meeting.is_over());
+        assert_eq!(meeting.bracket().unwrap().duels[0].winner, Some(1));
+    }
+
+    #[test]
     fn a_heat_result_keeps_the_laps_as_corrected() {
         let mut meeting =
             Meeting::new(track(2), rules(3, ROTATION), vec![0, 1], vec![A, B]).unwrap();
@@ -1919,6 +1996,7 @@ mod tests {
                 penalty: Duration::ZERO,
                 laps_deducted: 0,
                 disqualified: false,
+                laps_added: false,
             }
         );
     }

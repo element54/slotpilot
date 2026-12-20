@@ -30,7 +30,11 @@ use crate::session::Command;
 /// - 4: in a race in heats, laps of a heat that were all set by hand come
 ///   after as many laps driven, in the standings, the seeding of the final
 ///   and a duel; before, they counted as completed at no time and won.
-pub const RULES_VERSION: u32 = 4;
+/// - 5: on the same laps, a lane with laps added by hand comes after the
+///   lanes that drove theirs, also when it completed laps of its own, in
+///   a race, a race in heats and a duel; before, the laps added counted as
+///   completed at its last pass.
+pub const RULES_VERSION: u32 = 5;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]

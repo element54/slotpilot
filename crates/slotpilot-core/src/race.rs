@@ -393,6 +393,9 @@ pub struct Race {
     weather_log: Vec<WeatherRecord>,
     /// Boxed, as few races knock out.
     knockout: Box<KnockoutBook>,
+    /// Laps added by hand count as completed at the lane's last pass (see
+    /// [`Race::rank_added_laps_by_last_pass`]).
+    added_laps_at_last_pass: bool,
 }
 
 /// What happened in the knock-outs of a race.
@@ -487,8 +490,24 @@ impl Race {
             weather: rules.rain.clone().map(Weather::new),
             weather_log: Vec::new(),
             knockout: Box::default(),
+            added_laps_at_last_pass: false,
             rules,
         }
+    }
+
+    /// Takes laps added by hand to a lane that completed laps of its own
+    /// as completed at its last pass, as SlotPilot did before, so that on
+    /// the same laps they win against a lane whose last pass came later.
+    /// Only for a run begun so, whose journal must replay as it was
+    /// raced: anything else places them after the laps driven.
+    pub fn rank_added_laps_by_last_pass(&mut self) {
+        self.added_laps_at_last_pass = true;
+    }
+
+    /// Whether race control added laps to `lane` by hand (more than it
+    /// took off), which have no time.
+    pub fn laps_added(&self, lane: usize) -> bool {
+        self.corrections.lap_adjustment(lane) > 0
     }
 
     /// Nobody drives on `lane`: the race does not wait for it to finish
@@ -1743,8 +1762,8 @@ impl Race {
     }
 
     /// Lane indices, leader first: most laps (without those taken off),
-    /// then who completed their laps first (penalties added; laps set by
-    /// hand alone after laps driven), then lane order; the disqualified
+    /// then who completed their laps first (penalties added; laps added
+    /// by hand after laps driven), then lane order; the disqualified
     /// last.
     fn distance_ranking(&self) -> Vec<usize> {
         let mut order: Vec<usize> = (0..self.lanes.len()).collect();
@@ -1779,11 +1798,14 @@ impl Race {
     }
 
     /// [`Self::crossed`] as it orders lanes on the same laps: earlier
-    /// first, a lane that completed no lap (whose laps were all set by
-    /// hand) last.
-    fn crossed_key(&self, lane: usize) -> (bool, Option<Timestamp>) {
+    /// first; then the lanes with laps added by hand, which have no time
+    /// (also when they completed laps of their own), by their last pass;
+    /// a lane that completed no lap (whose laps were all set by hand)
+    /// last.
+    fn crossed_key(&self, lane: usize) -> (bool, bool, Option<Timestamp>) {
         let crossed = self.crossed(lane);
-        (crossed.is_none(), crossed)
+        let added = !self.added_laps_at_last_pass && self.laps_added(lane);
+        (added, crossed.is_none(), crossed)
     }
 
     /// The spread of `lane`'s laps as a consistency race counts them.
@@ -2117,6 +2139,9 @@ mod tests {
         assert!(race.is_over());
         assert_eq!(race.finished_at(1), Some(t(4_000)));
         assert_eq!(race.elapsed(t(30_000)), ms(14_000));
+        // Its laps added by hand have no time: it comes after lane 0,
+        // which drove all of its laps, though its last pass came first.
+        assert_eq!(order(&race), [0, 1]);
     }
 
     #[test]
@@ -2696,6 +2721,51 @@ mod tests {
             .unwrap();
         assert_eq!(order(&race), [1, 0, 2]);
         let mut race = consistency_race(2, RaceMode::Laps(10), FinishRule::EachDriver);
+        race.record(1, t(4_000));
+        race.correct(0, Correction::AdjustLaps(1), t(5_000))
+            .unwrap();
+        assert_eq!(order(&race), [1, 0]);
+    }
+
+    #[test]
+    fn laps_added_by_hand_come_after_as_many_laps_driven() {
+        let mut race = race(3, RaceMode::Laps(3), FinishRule::EachDriver);
+        // The sensor misses lane 0's third pass; the car stops after it.
+        drive(&mut race, 0, &[4_000, 4_000]);
+        drive(&mut race, 1, &[5_000, 5_000, 5_000]);
+        drive(&mut race, 2, &[6_000, 6_000]);
+        race.correct(0, Correction::AdjustLaps(1), t(16_000))
+            .unwrap();
+        assert_eq!(standing(&race, 0).laps, 3);
+        assert_eq!(order(&race), [1, 0, 2]);
+        // A lap taken off and given back again is no lap added.
+        race.correct(2, Correction::AdjustLaps(-1), t(17_000))
+            .unwrap();
+        race.correct(2, Correction::AdjustLaps(1), t(17_000))
+            .unwrap();
+        race.record(2, t(18_000));
+        assert_eq!(order(&race), [1, 2, 0]);
+        // In a consistency race as well, on the same spread.
+        let mut race = consistency_race(2, RaceMode::Laps(10), FinishRule::EachDriver);
+        drive(&mut race, 0, &[4_000]);
+        drive(&mut race, 1, &[4_000, 4_000]);
+        race.correct(0, Correction::AdjustLaps(1), t(9_000))
+            .unwrap();
+        assert_eq!(order(&race), [1, 0]);
+    }
+
+    #[test]
+    fn a_run_begun_so_takes_laps_added_by_hand_as_completed_at_the_last_pass() {
+        let mut race = race(2, RaceMode::Laps(3), FinishRule::EachDriver);
+        race.rank_added_laps_by_last_pass();
+        drive(&mut race, 0, &[4_000, 4_000]);
+        drive(&mut race, 1, &[5_000, 5_000, 5_000]);
+        race.correct(0, Correction::AdjustLaps(1), t(16_000))
+            .unwrap();
+        assert_eq!(order(&race), [0, 1]);
+        // Laps all set by hand still come last.
+        let mut race = race_with(2, RaceMode::Laps(10), CONTINUE);
+        race.rank_added_laps_by_last_pass();
         race.record(1, t(4_000));
         race.correct(0, Correction::AdjustLaps(1), t(5_000))
             .unwrap();
