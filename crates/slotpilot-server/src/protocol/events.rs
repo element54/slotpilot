@@ -14,6 +14,10 @@ pub enum AnnouncementDto {
         lane: usize,
         aborted: bool,
     },
+    /// The controller's own start lights caught a car moving early, but
+    /// the controller does not say which (a Carrera Control Unit): the
+    /// countdown was called off and counts down again, without a penalty.
+    FalseStartRestart,
     RaceStarted,
     RaceRestarted,
     /// A Le Mans start counts down: the drivers go to their start

@@ -14,6 +14,19 @@ export function mainDevice(devices: DeviceStatus[] | undefined): DeviceStatus | 
   return devices?.find((device) => device.main) ?? null;
 }
 
+/** Whether the chosen track's main device is a Carrera Control Unit, which
+ * runs its own start lights at every start and resume and switches no
+ * single lane's power: start modes, pursuit and Le Mans starts and lanes
+ * off at the finish have no effect there. */
+export function onControlUnit(
+  devices: readonly Pick<DeviceStatus, 'main' | 'kind'>[] | undefined,
+): boolean {
+  return (devices ?? []).some(
+    (device) =>
+      device.main && (device.kind === 'carrera_cu_serial' || device.kind === 'carrera_cu_ble'),
+  );
+}
+
 /** Whether the simulator is the controller, so simulated passes and chaos
  * buttons work. */
 export function simulated(controller: ControllerStatus | null): boolean {

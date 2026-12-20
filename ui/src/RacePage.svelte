@@ -4,6 +4,7 @@
   // keyboard shortcuts, penalties and corrections. The app's shell keeps
   // the command bar, the notices and the connection.
 
+  import { onControlUnit } from './lib/controller';
   import BracketPanel from './BracketPanel.svelte';
   import CorrectionPanel from './CorrectionPanel.svelte';
   import EveningPanel from './EveningPanel.svelte';
@@ -179,7 +180,12 @@
     </label>
     {#if snapshot.kind === 'mini'}
       {#if status}
-        <MiniSetup mini={status.mini} send={(message) => connection.send(message)} {t} />
+        <MiniSetup
+          mini={status.mini}
+          send={(message) => connection.send(message)}
+          {t}
+          controlUnit={onControlUnit(status.devices)}
+        />
       {/if}
     {:else}
       <label>

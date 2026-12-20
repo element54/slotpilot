@@ -90,6 +90,7 @@ function events(
     { kind: 'lane_go', lane },
     { kind: 'false_start', lane, aborted: false },
     { kind: 'false_start', lane, aborted: true },
+    { kind: 'false_start_restart' },
     { kind: 'chaos_called', lane },
     { kind: 'fastest_lap', lane, time_ms: 0 },
     { kind: 'personal_best', lane, time_ms: 0 },

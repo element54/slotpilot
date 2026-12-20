@@ -198,6 +198,13 @@ describe('the start mode of the next start', () => {
     expect(nextStartMode('qualifying', lights, {})).toBe('none');
   });
 
+  it('is the five-light start of the Control Unit’s own lights on one', () => {
+    const lights = race({ race: 'drag_pro', qualifying: false });
+    expect(nextStartMode('race', lights, {}, true)).toBe('f1');
+    expect(nextStartMode('qualifying', lights, {}, true)).toBe('f1');
+    expect(nextStartMode('mini', null, { start_lights: false }, true)).toBe('f1');
+  });
+
   it('reads the race profile as files of every version have it', () => {
     expect(nextStartMode('race', race({ race: true }), {})).toBe('f1');
     expect(nextStartMode('qualifying', race({}), {})).toBe('f1');

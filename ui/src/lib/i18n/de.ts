@@ -162,6 +162,7 @@ const de = {
   'announce.fuel_low': '{name}: Tankinhalt {percent} %',
   'announce.fuel_empty': '{name}: Tank leer',
   'announce.false_start': 'Fehlstart: {name}',
+  'announce.false_start_restart': 'Fehlstart. Die Startampel zählt neu herunter',
   'announce.false_start_aborted': 'Fehlstart: {name}. Start abgebrochen',
   'lights.label': 'Startampel',
   'lights.countdown': 'Startampel: {red} von 5 rot',
@@ -1264,6 +1265,8 @@ const de = {
   'profiles.pursuit': 'Verfolgungsstart',
   'profiles.pursuit.hint':
     'Jede Spur bekommt ihr Grün zu einem eigenen Zeitpunkt, aus den Bestzeiten des Qualifyings vor dem Rennen; wer zuerst die Runden voll hat, gewinnt. Nur für ein Rundenrennen in einem Lauf, ohne K.-o. und nicht als Gleichmäßigkeitsrennen. Ohne Qualifying-Zeit zählt ein Fahrer als der langsamste.',
+  'race.carrera_cu.lights':
+    'Die Startampel der Control Unit zählt vor jedem Start und nach jeder Pause herunter.',
   'race.pursuit_without_qualifying': 'Kein Qualifying: alle starten gemeinsam.',
   'pursuit.preview': 'Startabstände',
   'pursuit.preview_hint':
@@ -1334,6 +1337,10 @@ const de = {
     'Die Adresse von Carrera AppConnect an der Control Unit (unter macOS die Kennung des Systems). Leer lassen nimmt die erste gefundene Control Unit; „Suchen“ listet die in der Nähe.',
   'profiles.carrera_cu.ttl_warning':
     'Nur mit einem USB-Seriell-Adapter mit TTL-Pegel (5 V) an die PC-Unit-Buchse der Control Unit anschließen. Ein RS-232-Adapter oder ein verdreht gesteckter Stecker zerstört die Control Unit.',
+  'profiles.carrera_cu.lights_note':
+    'Die gewählte Bahn läuft an einer Carrera Control Unit: Vor jedem Start und nach jeder Pause zählt ihre eigene Startampel herunter. Startarten, Fortsetzen ohne Startampel und der Le-Mans-Start wirken dort nicht; die Einstellungen bleiben für andere Bahnen erhalten. Ein Fehlstart bricht den Countdown ab und startet ihn neu, ohne Strafe.',
+  'profiles.carrera_cu.power_note':
+    'Die gewählte Bahn läuft an einer Carrera Control Unit, die nur alle Autos zugleich anhält und keine einzelne Spur abschaltet: Verfolgungsstart, Spur aus im Ziel und das Abschalten Ausgeschiedener wirken dort nicht; die Einstellungen bleiben für andere Bahnen erhalten.',
   'profiles.carrera_cu.lanes_hint':
     'Die Control Unit erfasst die Spuren selbst: höchstens {carrera_cu_lanes} (ihre Autos 1 bis {carrera_cu_lanes}), ohne Sensoren oder Relais. Messpunkte (höchstens {carrera_cu_timing_points}) sind ihre Check Lanes oder eine dafür umgestellte Pit Lane. Weitere Geräte tragen nur Knöpfe und Startampeln.',
   'profiles.carrera_cu.start_key': 'Starttaste der Control Unit',
@@ -2799,6 +2806,7 @@ const de = {
   'view.say.qualifying_run_over': 'Durchgangsende (Qualifying nacheinander)',
   'view.tone.start_lights': 'Töne der Startampel',
   'view.say.false_start': 'Fehlstart',
+  'view.say.false_start_restart': 'Fehlstart, neuer Countdown',
   'view.sound_prompt':
     'Diese Anzeige spielt Ansagen und Töne ab. Der Browser spielt Ton erst nach einem Klick ab.',
   'view.sound_enable': 'Ton einschalten',

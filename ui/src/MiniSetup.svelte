@@ -10,10 +10,14 @@
     mini,
     send,
     t,
+    controlUnit = false,
   }: {
     mini: MiniRace;
     send: (message: ClientMessage) => void;
     t: (key: MessageKey, params?: Params) => string;
+    /** Whether the track's main device is a Carrera Control Unit, whose
+     * own start lights count down at every start and resume. */
+    controlUnit?: boolean;
   } = $props();
 
   let form = $state<MiniForm>(untrack(() => miniForm(mini)));
@@ -82,10 +86,14 @@
     />
   </label>
 {/if}
-<label class="check">
-  <input type="checkbox" bind:checked={form.startLights} onchange={changed} />
-  <span>{t('lights.label')}</span>
-</label>
+{#if controlUnit}
+  <p class="hint">{t('race.carrera_cu.lights')}</p>
+{:else}
+  <label class="check">
+    <input type="checkbox" bind:checked={form.startLights} onchange={changed} />
+    <span>{t('lights.label')}</span>
+  </label>
+{/if}
 
 <style>
   label.check {

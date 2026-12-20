@@ -57,6 +57,21 @@
             "type": "object"
           },
           {
+            "description": "The controller's own start lights caught a car moving early, but\nthe controller does not say which (a Carrera Control Unit): the\ncountdown was called off and counts down again, without a penalty.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "false_start_restart"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
             "properties": {
               "kind": {
                 "enum": [

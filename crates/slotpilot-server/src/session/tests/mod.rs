@@ -25,6 +25,7 @@ use slotpilot_store::ResultEventKind;
 mod brackets;
 mod changes;
 mod commands;
+mod control_unit;
 mod devices;
 mod event_log;
 mod events;

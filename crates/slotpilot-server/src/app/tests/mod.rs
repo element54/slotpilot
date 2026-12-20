@@ -16,6 +16,7 @@ use slotpilot_store::ControllerKind;
 
 mod backup;
 mod commands;
+mod control_unit;
 mod devices;
 mod diagnostics;
 mod entrants;

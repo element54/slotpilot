@@ -4,6 +4,7 @@ import {
   controllerKindKey,
   controllerNotice,
   mainDevice,
+  onControlUnit,
   simulated,
 } from './controller';
 import { translate } from './i18n';
@@ -209,5 +210,19 @@ describe('controllerKindKey', () => {
     expect(controllerKindKey('osrp_serial')).toBe('wiring.kind.osrp_serial');
     expect(controllerKindKey('osrp_tcp')).toBe('wiring.kind.osrp_tcp');
     expect(controllerKindKey('osrp_ble')).toBe('wiring.kind.osrp_ble');
+  });
+});
+
+describe('onControlUnit', () => {
+  it('tells a track whose main device is a Carrera Control Unit', () => {
+    expect(onControlUnit(undefined)).toBe(false);
+    expect(onControlUnit([{ main: true, kind: 'carrera_cu_ble' }])).toBe(true);
+    expect(onControlUnit([{ main: true, kind: 'carrera_cu_serial' }])).toBe(true);
+    expect(
+      onControlUnit([
+        { main: true, kind: 'legacy_arduino_due' },
+        { main: false, kind: 'adalight' },
+      ]),
+    ).toBe(false);
   });
 });

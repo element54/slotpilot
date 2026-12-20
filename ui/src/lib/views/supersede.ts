@@ -121,6 +121,7 @@ export function supersedes(newer: Announcement, older: Announcement): boolean {
     case 'time_up':
     case 'final_lap':
     case 'false_start':
+    case 'false_start_restart':
     case 'penalty':
     case 'stop_and_go_served':
     case 'qualifying_run_over':

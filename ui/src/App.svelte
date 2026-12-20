@@ -80,7 +80,13 @@
   import { backupNoticeKey } from './lib/backup';
   import { PrepareSender, prepareItems } from './lib/prepare';
   import { SimKeys } from './lib/simkeys';
-  import { connected, controllerNotice, mainDevice, simulated } from './lib/controller';
+  import {
+    connected,
+    controllerNotice,
+    mainDevice,
+    onControlUnit,
+    simulated,
+  } from './lib/controller';
   import {
     blocksStart,
     clockNotices,
@@ -402,6 +408,7 @@
             nextOccasion,
             nextRace !== null && nextRace.id === nextRaceId ? nextRace.file : null,
             status.mini,
+            onControlUnit(devices),
           ),
           devices,
           t,

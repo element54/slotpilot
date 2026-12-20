@@ -196,12 +196,14 @@ impl Session {
             track_power: self.recovery.is_none()
                 && self.chaos_switches.is_empty()
                 && if let Some(countdown) = &self.countdown {
-                    // The drivers of a Le Mans start get ready without.
-                    countdown.mode != StartMode::LeMans
-                        && self
-                            .profile()
-                            .start_lights
-                            .is_some_and(|lights| lights.power)
+                    // The drivers of a Le Mans start get ready without; a
+                    // Control Unit holds the cars itself, the track has power.
+                    self.on_control_unit()
+                        || countdown.mode != StartMode::LeMans
+                            && self
+                                .profile()
+                                .start_lights
+                                .is_some_and(|lights| lights.power)
                 } else {
                     matches!(
                         state,

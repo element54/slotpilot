@@ -147,7 +147,9 @@ impl Starter {
             return;
         }
         self.wanted = Some(drive);
-        self.counted = self.start.is_some_and(|start| (2..=7).contains(&start));
+        // A countdown under way counts (one begun at the track); lights
+        // just gone out (7) do not, a new countdown is wanted.
+        self.counted = self.start.is_some_and(|start| (2..=6).contains(&start));
     }
 
     /// What the service wants of the cars, once it said.
@@ -168,6 +170,10 @@ impl Starter {
         let before = self.start.replace(start);
         if (2..=7).contains(&start) {
             self.counted = true;
+        }
+        // A false start ends the countdown: one still wanted begins again.
+        if start >= 8 {
+            self.counted = false;
         }
         if start == 0 {
             self.halted_here = false;
@@ -365,6 +371,35 @@ mod tests {
         assert!(!starter.press(at));
         let mut starter = Starter::default();
         starter.want(Drive::Halted);
+        assert!(!starter.press(at));
+    }
+
+    #[test]
+    fn a_countdown_wanted_as_the_lights_go_out_is_a_new_one() {
+        // A pause pressed at 7, and a resume before the status showed it.
+        let (mut starter, at) = starter(Drive::Free, 7);
+        starter.want(Drive::Halted);
+        assert!(starter.press(at));
+        starter.want(Drive::Countdown);
+        assert!(!starter.press(at), "not before the pause shows");
+        assert!(!starter.seen(1, at));
+        assert!(starter.press(at));
+        assert!(!starter.seen(2, at));
+    }
+
+    #[test]
+    fn a_false_start_in_a_countdown_still_wanted_begins_it_again() {
+        let (mut starter, at) = starter(Drive::Countdown, 1);
+        assert!(starter.press(at));
+        starter.seen(2, at);
+        starter.seen(3, at);
+        assert!(!starter.press(at));
+        assert!(!starter.seen(8, at));
+        starter.seen(9, at);
+        assert!(starter.press(at), "back to all reds");
+        assert!(!starter.seen(1, at));
+        assert!(starter.press(at), "and on to the countdown");
+        assert!(!starter.seen(2, at));
         assert!(!starter.press(at));
     }
 

@@ -163,6 +163,7 @@ const en: Record<keyof typeof de, Message> = {
   'announce.fuel_low': '{name}: fuel at {percent} %',
   'announce.fuel_empty': '{name}: out of fuel',
   'announce.false_start': 'False start: {name}',
+  'announce.false_start_restart': 'False start. The start lights count down again',
   'announce.false_start_aborted': 'False start: {name}. Start called off',
   'lights.label': 'Start lights',
   'lights.countdown': 'Start lights: {red} of 5 red',
@@ -1241,6 +1242,8 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.pursuit': 'Pursuit start',
   'profiles.pursuit.hint':
     'Every lane gets its green at a time of its own, from the best laps of the qualifying before the race; whoever completes the laps first wins. Only for a lap race of one run, without knock-outs and not as a consistency race. Without a qualifying time a driver counts as the slowest.',
+  'race.carrera_cu.lights':
+    'The Control Unit’s start lights count down before every start and after every pause.',
   'race.pursuit_without_qualifying': 'No qualifying: everyone starts together.',
   'pursuit.preview': 'Start gaps',
   'pursuit.preview_hint':
@@ -1311,6 +1314,10 @@ const en: Record<keyof typeof de, Message> = {
     'The address of Carrera AppConnect at the Control Unit (on macOS the system’s id of it). Left empty, the first Control Unit found is taken; Search lists those nearby.',
   'profiles.carrera_cu.ttl_warning':
     'Connect only a USB to serial adapter with TTL levels (5 V) to the Control Unit’s PC unit socket. An RS-232 adapter, or a plug turned the wrong way, destroys the Control Unit.',
+  'profiles.carrera_cu.lights_note':
+    'The chosen track runs on a Carrera Control Unit: its own start lights count down before every start and after every pause. Start modes, resuming without start lights and the Le Mans start have no effect there; the settings are kept for other tracks. A false start calls the countdown off and starts it again, without a penalty.',
+  'profiles.carrera_cu.power_note':
+    'The chosen track runs on a Carrera Control Unit, which stops every car at once and switches no single lane off: pursuit starts, lane off at the finish and cutting the power of those knocked out have no effect there; the settings are kept for other tracks.',
   'profiles.carrera_cu.lanes_hint':
     'The Control Unit times the lanes itself: at most {carrera_cu_lanes} (its cars 1 to {carrera_cu_lanes}), without sensors or relays. Timing points (at most {carrera_cu_timing_points}) are its check lanes, or a pit lane set up for them. Other devices carry buttons and start lights only.',
   'profiles.carrera_cu.start_key': 'Control Unit start key',
@@ -2760,6 +2767,7 @@ const en: Record<keyof typeof de, Message> = {
   'view.say.qualifying_run_over': 'End of a run (qualifying one at a time)',
   'view.tone.start_lights': 'Start light tones',
   'view.say.false_start': 'False start',
+  'view.say.false_start_restart': 'False start, counting down again',
   'view.sound_prompt':
     'This display plays announcements and tones. The browser plays sound only after a click.',
   'view.sound_enable': 'Turn sound on',

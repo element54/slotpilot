@@ -19,6 +19,7 @@ export const soundGroups = [
       'start_lights',
       'to_start_positions',
       'false_start',
+      'false_start_restart',
       'race_started',
       'lane_go',
       'best_start',

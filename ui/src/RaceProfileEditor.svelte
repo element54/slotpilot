@@ -7,6 +7,7 @@
   import ScaleInput from './ScaleInput.svelte';
   import type { Api } from './lib/api';
   import type { DeviceStatus } from './lib/protocol';
+  import { onControlUnit } from './lib/controller';
   import { modeHint } from './lib/startModes';
   import type { MessageKey, Params } from './lib/i18n';
   import {
@@ -73,6 +74,12 @@
     raceTried,
     raceIssues,
   }: Props = $props();
+
+  /** Whether the chosen track's main device is a Carrera Control Unit:
+   * its own start lights count down at every start and resume, and it
+   * switches no single lane's power, so the start modes, pursuit starts
+   * and lanes off at the finish are hidden (and kept as they are). */
+  const controlUnit = $derived(onControlUnit(devices));
 
   /** A number input's value; `null` while empty or not a number. */
   function numberOf(input: HTMLInputElement): number | null {
@@ -311,7 +318,10 @@
               </select>
             </label>
           {/if}
-          {#if pursuitAllowed(race)}
+          {#if controlUnit}
+            <p class="hint">{t('profiles.carrera_cu.power_note')}</p>
+          {/if}
+          {#if pursuitAllowed(race) && !controlUnit}
             <!-- Only a lap race of one run by distance; under another
                  format the choice is kept but not written. -->
             <div class="with-help">
@@ -344,14 +354,16 @@
               </div>
             {/if}
           {/if}
-          <div class="with-help">
-            <label class="check">
-              <input type="checkbox" bind:checked={race.laneOffOn} />
-              <span>{t('profiles.lane_off')}</span>
-            </label>
-            <HelpTip {t} topic={t('profiles.lane_off')} text={t('profiles.lane_off_hint')} />
-          </div>
-          {#if race.laneOffOn}
+          {#if !controlUnit}
+            <div class="with-help">
+              <label class="check">
+                <input type="checkbox" bind:checked={race.laneOffOn} />
+                <span>{t('profiles.lane_off')}</span>
+              </label>
+              <HelpTip {t} topic={t('profiles.lane_off')} text={t('profiles.lane_off_hint')} />
+            </div>
+          {/if}
+          {#if race.laneOffOn && !controlUnit}
             <label>
               <span>{t('profiles.lane_off_delay')}</span>
               <input
@@ -644,11 +656,15 @@
       {:else if raceTab === 'lights'}
         <fieldset>
           <legend>{t('profiles.lights')}<HelpTip {t} text={t('profiles.lights_hint')} /></legend>
-          <label class="check">
-            <input type="checkbox" bind:checked={race.startLights} />
-            <span>{t('profiles.lights_on')}</span>
-          </label>
-          {#if race.startLights}
+          {#if controlUnit}
+            <p class="hint">{t('profiles.carrera_cu.lights_note')}</p>
+          {:else}
+            <label class="check">
+              <input type="checkbox" bind:checked={race.startLights} />
+              <span>{t('profiles.lights_on')}</span>
+            </label>
+          {/if}
+          {#if race.startLights && !controlUnit}
             {#snippet lightHint(mode: StartModeChoice)}
               {@const hint = modeHint(mode, devices, t)}
               {#if hint}<p class="hint">{hint}</p>{/if}

@@ -252,15 +252,19 @@ fn a_controller_with_start_lights_of_its_own_judges_false_starts() {
 }
 
 #[test]
-fn a_false_start_without_its_car_is_not_judged_yet() {
+fn a_false_start_without_its_car_counts_down_again() {
     let mut setup = with_own_lights(FalseStart::Abort);
     setup.command_at(0, Command::Start).unwrap();
     report(&mut setup, 2_500, |at| TrackEvent::FalseStart {
         lane: None,
         at,
     });
-    assert_eq!(setup.session.take_announcements(), []);
+    assert_eq!(
+        setup.session.take_announcements(),
+        [AnnouncementDto::FalseStartRestart]
+    );
     assert!(setup.session.counting_down());
+    assert!(setup.session.pending_penalties.is_empty());
 }
 
 #[test]

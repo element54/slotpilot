@@ -154,12 +154,18 @@ export function nextStartOccasion(snapshot: {
 
 /** The start mode of the next start of `occasion`: the race profile's for
  * it (a profile without start lights has none), the five-light start for a
- * mini race with start lights; `null` while the race profile is not read yet. */
+ * mini race with start lights; `null` while the race profile is not read yet.
+ * On a Control Unit (`controlUnit`) always the five-light start, which its
+ * own lights count down. */
 export function nextStartMode(
   occasion: 'race' | 'qualifying' | 'mini',
   race: RaceFile | null,
   mini: Pick<MiniRace, 'start_lights'>,
+  controlUnit = false,
 ): StartModeChoice | null {
+  // A Control Unit's own start lights count down, shown as five-light
+  // start lights, whatever the race profile says.
+  if (controlUnit) return 'f1';
   if (occasion === 'mini') return mini.start_lights ? 'f1' : 'none';
   if (race === null) return null;
   return race.start_lights ? startModeChoice(race.start_lights[occasion]) : 'none';

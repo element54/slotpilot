@@ -38,6 +38,14 @@ impl App {
             self.start_button(device, button);
             return;
         }
+        if let TrackEvent::Key {
+            key: slotpilot_cc::Key::Start,
+            at,
+        } = event
+        {
+            self.start_key(device, at);
+            return;
+        }
         let received = Instant::now();
         let pass = {
             let mut session = self.session();
@@ -100,6 +108,90 @@ impl App {
             };
             (pressed, session.button_press())
         };
+        self.press_start(pressed, press);
+    }
+
+    /// The start key of the Control Unit `device` was pressed at the track
+    /// (at `at` on its clock). The Control Unit has acted on it already: it
+    /// stopped every car (all reds on), began its countdown, or went back
+    /// to all reds during one. The service follows, as the track profile
+    /// says the key does (chaos unless its entry says start):
+    ///
+    /// - while something runs or the start lights count down: a pause,
+    ///   which calls a countdown off (chaos: as a chaos button of no lane;
+    ///   start: as race control's Pause given by the key);
+    /// - in a pause: a resume, with race control's checks, as the Control
+    ///   Unit then counts down and lets the cars go; if refused, the
+    ///   service keeps the cars halted (the Control Unit is pressed back);
+    /// - in setup and between heats or qualifying runs: with start, race
+    ///   control's Start, counting down on the Control Unit; with chaos,
+    ///   nothing (the Control Unit halts and releases the cars itself);
+    /// - after the end: nothing; with start it is refused as a start
+    ///   button's is.
+    fn start_key(&self, device: &DeviceId, at: slotpilot_core::Timestamp) {
+        let (action, pressed, press, state, counting) = {
+            let session = self.session();
+            let track = session.track();
+            let action = track.key_action(*device, slotpilot_store::ControllerKey::Start);
+            let pressed = CommandButton {
+                device: track
+                    .device(*device)
+                    .map_or_else(|| device.to_string(), |profile| profile.name.clone()),
+                input: None,
+                refused: None,
+            };
+            let state = session.snapshot().state;
+            (
+                action,
+                pressed,
+                session.button_press(),
+                state,
+                session.counting_down(),
+            )
+        };
+        let chaos = action == slotpilot_store::ButtonAction::Chaos;
+        if counting || state == RaceStatus::Running {
+            if chaos {
+                let event = TrackEvent::Chaos { lane: None, at };
+                let resume_due = {
+                    let mut session = self.session();
+                    let event = session.devices().race_event(device, event);
+                    session.device_event(device, event);
+                    session.take_resume_due()
+                };
+                if resume_due {
+                    self.resume_after_chaos_switches();
+                }
+                self.publish();
+            } else {
+                let given = pressed.clone();
+                let outcome = self.change(|session| {
+                    session.given_by_button(given, CommandAction::Pause, |session| {
+                        session.command(Command::Pause)
+                    })
+                });
+                if let Err(code) = outcome {
+                    tracing::info!("start key ({}): no pause: {code:?}", pressed.device);
+                }
+            }
+            return;
+        }
+        match (state, press) {
+            (RaceStatus::Paused, _) => self.press_start(pressed, ButtonPress::Resume),
+            (_, ButtonPress::Start | ButtonPress::Refused(..)) if !chaos => {
+                self.press_start(pressed, press)
+            }
+            _ => tracing::info!(
+                "start key pressed ({}): the Control Unit acts on it alone",
+                pressed.device
+            ),
+        }
+    }
+
+    /// Gives race control's Start or Resume as `press` says for `pressed`,
+    /// a start button or a Control Unit's start key, with the checks of
+    /// race control's buttons, or tells why it cannot.
+    fn press_start(&self, pressed: CommandButton, press: ButtonPress) {
         let from = button_text(&pressed);
         let (action, command) = match press {
             ButtonPress::Ignored => {

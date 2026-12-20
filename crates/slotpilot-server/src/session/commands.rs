@@ -307,7 +307,7 @@ impl Session {
                 self.lights_mode = mode;
                 return self.lights_go_out(command, self.giver(), now);
             }
-            let lights = if self.devices.features().own_start_lights {
+            let lights = if self.devices.features().own_start_lights || self.on_control_unit() {
                 Sequence::Controller { red: 0, out: None }
             } else {
                 Sequence::Own(StartSequence::new(mode, now, (self.hold)()))

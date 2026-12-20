@@ -48,11 +48,22 @@ impl Session {
     }
 
     /// Whether the next start begins a pursuit race: a race (not a mini
-    /// race) under a race profile with a pursuit start.
+    /// race) under a race profile with a pursuit start, on a track that
+    /// can switch each lane's power (not on a Control Unit, which stops
+    /// every car at once: there everyone starts together).
     fn pursuit_next(&self) -> bool {
         self.kind == SessionKind::Race
             && self.profile().meeting.is_none()
             && self.profile().pursuit.is_some()
+            && !self.on_control_unit()
+    }
+
+    /// Whether the track's main device is a Carrera Digital Control Unit:
+    /// it runs the start lights itself (every start and resume counts down
+    /// on them, whatever the race profile's start modes), stops every car
+    /// at once and switches no single lane's power.
+    pub(super) fn on_control_unit(&self) -> bool {
+        self.track.on_control_unit()
     }
 
     /// The start gap of every track lane for a pursuit race about to
@@ -255,7 +266,19 @@ impl Session {
     }
 
     /// The start mode `command` waits for under the race profile, if any.
+    /// On a Control Unit every start but practice's and every resume counts
+    /// down on its own start lights, shown as five-light start lights.
     pub(super) fn start_mode(&self, command: Command) -> Option<StartMode> {
+        if self.on_control_unit() {
+            return match (command, &self.heat) {
+                (Command::Start, None) => {
+                    (self.kind != SessionKind::Practice).then_some(StartMode::F1)
+                }
+                (Command::Start, Some(Heat::Meeting { .. } | Heat::Qualifying { .. }))
+                | (Command::Resume, Some(_)) => Some(StartMode::F1),
+                _ => None,
+            };
+        }
         let lights = self.profile().start_lights?;
         match (command, &self.heat) {
             (Command::Start, None) => match self.kind {
@@ -434,13 +457,15 @@ impl Session {
     }
 
     /// The controller's own start lights caught the car of `lane` moving
-    /// early. One that does not say which car (a Control Unit) is not
-    /// judged yet.
+    /// early. One that does not say which car (a Control Unit) calls the
+    /// countdown off and counts down again, without a penalty
+    /// ([`Self::count_down_again`]).
     pub(super) fn controller_false_start(&mut self, lane: Option<usize>, at: Timestamp) {
+        let at = self.shifted(at);
         let Some(lane) = lane else {
+            self.count_down_again(at);
             return;
         };
-        let at = self.shifted(at);
         if self
             .countdown
             .as_ref()
@@ -449,6 +474,25 @@ impl Session {
             self.judge_false_start(lane, at);
             self.check_power(at, false);
         }
+    }
+
+    /// The controller's own start lights caught a car moving early at `at`
+    /// without saying which: the countdown is called off and begins again
+    /// at once, as the controller's lights begin again (a Control Unit's,
+    /// pressed back to all reds and on to the countdown by its start key).
+    /// Nobody is penalized: race control may still give a penalty by hand.
+    fn count_down_again(&mut self, at: Timestamp) {
+        let Some(countdown) = self.countdown.as_mut().filter(|countdown| {
+            matches!(countdown.lights, Sequence::Controller { .. })
+                && countdown.lights.out_by(at).is_none()
+        }) else {
+            return;
+        };
+        countdown.lights = Sequence::Controller { red: 0, out: None };
+        self.log_event(ResultEventKind::FalseStart, None, at, true);
+        self.say(AnnouncementDto::FalseStartRestart, at);
+        self.countdown_aborted(at);
+        self.log_event(ResultEventKind::Countdown, None, at, true);
     }
 
     /// The lamps of the start lights at the track right now, for each
@@ -493,7 +537,10 @@ impl Session {
 
     /// What the start lights show at `now`, see [`Self::start_lights_dto`].
     fn lights_shown(&self, state: RaceStatus, now: Timestamp) -> Option<LightsShown> {
-        self.profile().start_lights?;
+        // A Control Unit's lights are there whatever the race profile says.
+        if !self.on_control_unit() {
+            self.profile().start_lights?;
+        }
         if let Some(countdown) = &self.countdown {
             // Green from the moment the lights go out, even before the
             // start is applied.
@@ -544,7 +591,7 @@ impl Session {
         let Some(lights) = self.profile().start_lights else {
             return StartMode::F1;
         };
-        if self.devices.features().own_start_lights {
+        if self.devices.features().own_start_lights || self.on_control_unit() {
             return StartMode::F1;
         }
         let started = match self.heat.as_ref().map(Heat::kind) {

@@ -295,6 +295,10 @@ export type Announcement =
     }
   | {
       /** @enum {string} */
+      kind: 'false_start_restart';
+    }
+  | {
+      /** @enum {string} */
       kind: 'race_started';
     }
   | {

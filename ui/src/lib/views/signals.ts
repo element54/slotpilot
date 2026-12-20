@@ -17,6 +17,7 @@ export type Tone = 'click' | 'best' | 'fastest' | 'bell' | 'finish' | 'fanfare' 
 export const toneOf = {
   to_start_positions: null,
   false_start: 'warning',
+  false_start_restart: 'warning',
   race_started: null,
   lane_go: null,
   best_start: null,
