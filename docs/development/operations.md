@@ -144,7 +144,7 @@ The server's `auto_backup.rs` has `check`, called every 30 s (`CHECK_INTERVAL`) 
 - prunes;
 - sets the status's `backup` (`App::set_backup_notice`).
 
-A race ended is a `Save` of a race or the overall result of a race in heats (`App::race_ended`, cleared by a backup that worked).
+A race ended is a `Save` of a race or the overall result of a race in heats (`App::race_ended`). A backup takes the note before it copies the database (`take_race_ended`) and puts it back if it fails, so a race that ends while a backup is written stays noted for the next one.
 
 ### Backup before an update
 

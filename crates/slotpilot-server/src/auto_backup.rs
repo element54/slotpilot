@@ -146,6 +146,9 @@ pub fn run(
         app_version: env!("CARGO_PKG_VERSION"),
         now,
     };
+    // Taken before the copy: a race that ends while the backup is written
+    // is not in it, and stays noted for the next one.
+    let race_ended = app.take_race_ended();
     let written = app
         .copy_database()
         .map_err(AutoBackupError::from)
@@ -158,7 +161,6 @@ pub fn run(
             if let Err(error) = app.roster().db().record_auto_backup_success(&done) {
                 tracing::error!("cannot note the automatic backup: {error}");
             }
-            app.forget_race_ended();
             match prune_auto_backups(&folder, settings.keep, &done.file) {
                 Ok(deleted) => {
                     for name in deleted {
@@ -173,6 +175,9 @@ pub fn run(
             Ok(done)
         }
         Err(error) => {
+            if race_ended {
+                app.note_race_ended();
+            }
             let kind = match error {
                 AutoBackupError::TargetMissing => BackupFailureKind::TargetMissing,
                 AutoBackupError::Backup(_) => BackupFailureKind::WriteFailed,
@@ -336,6 +341,26 @@ mod tests {
         check(&app, now + Duration::from_secs(16 * 60));
         assert_eq!(backups_in(&stick).len(), 1);
         assert_eq!(status(&app)["backup"], serde_json::Value::Null);
+    }
+
+    #[test]
+    fn a_race_whose_backup_failed_is_backed_up_once_it_can_be() {
+        let (app, folder) = app();
+        let stick = folder.path().join("stick");
+        settings(&app, |s| {
+            s.schedule = BackupSchedule::Off;
+            s.after_race = true;
+            s.target = Some(stick.to_string_lossy().into_owned());
+        });
+        app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+        app.handle(r#"{"type":"end"}"#, STAFF).unwrap();
+        let now = SystemTime::now();
+        check(&app, now);
+        assert!(app.race_ended(), "still to back up");
+        fs::create_dir(&stick).unwrap();
+        check(&app, now + Duration::from_secs(16 * 60));
+        assert_eq!(backups_in(&stick).len(), 1);
+        assert!(!app.race_ended());
     }
 
     #[test]

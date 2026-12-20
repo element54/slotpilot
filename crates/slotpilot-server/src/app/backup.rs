@@ -59,9 +59,16 @@ impl App {
         self.race_ended.load(Ordering::SeqCst)
     }
 
-    /// Forgets that a race ended, once an automatic backup worked.
-    pub fn forget_race_ended(&self) {
-        self.race_ended.store(false, Ordering::SeqCst);
+    /// Whether a race ended since the last automatic backup that worked,
+    /// forgotten at once: taken by a backup before it copies the
+    /// database, so a race that ends while it is written is noted anew.
+    pub fn take_race_ended(&self) -> bool {
+        self.race_ended.swap(false, Ordering::SeqCst)
+    }
+
+    /// Notes again that a race ended, when the backup that took it failed.
+    pub fn note_race_ended(&self) {
+        self.race_ended.store(true, Ordering::SeqCst);
     }
 
     /// Tells race control about automatic backups, if that changed.
