@@ -168,8 +168,8 @@ pub struct EntryFacts {
     pub spread_s: Option<f64>,
     /// The reaction time at the start of the driver who started (`driver`,
     /// for a team its starter), in a race, mini race, heat or qualifying;
-    /// `None` without one, for the disqualified and in the overall result
-    /// of a race in heats.
+    /// `None` without one, for the disqualified, in the overall result of
+    /// a race in heats and in an imported result.
     pub reaction_s: Option<f64>,
 }
 
@@ -330,8 +330,14 @@ fn facts_of(saved: &SavedResult, outlier_percent: u32) -> RunFacts {
                 disqualified: entry.disqualified,
                 drove,
                 spread_s,
+                // Another installation's sensors and start light time
+                // otherwise: an imported reaction time counts nowhere.
                 reaction_s: entry.reaction_s.filter(|time| {
-                    started && !entry.disqualified && time.is_finite() && *time >= 0.0
+                    started
+                        && !saved.imported
+                        && !entry.disqualified
+                        && time.is_finite()
+                        && *time >= 0.0
                 }),
             }
         })
@@ -1869,6 +1875,29 @@ mod tests {
             .find(|row| row.driver.id == 1)
             .unwrap();
         assert_eq!(reactions(&anna.figures), (None, None));
+    }
+
+    #[test]
+    fn reaction_times_of_imported_results_do_not_count() {
+        let mut results = saved(vec![
+            race(
+                ResultKind::Race,
+                DAY_1,
+                vec![reacting(entry(1, Some(anna()), &[4.0]), 0.25)],
+            ),
+            race(
+                ResultKind::Race,
+                DAY_2,
+                vec![reacting(entry(1, Some(anna()), &[3.0]), 0.0)],
+            ),
+        ]);
+        // Another installation's sensors and start light time otherwise.
+        results[1].imported = true;
+        let runs = run_facts(&results, 50);
+        assert_eq!(figures_of(&runs, 1).races, 2);
+        assert_eq!(reactions(&figures_of(&runs, 1)), (Some(0.25), Some(0.25)));
+        let car = car_statistics(&runs, &all(), 1, None).unwrap();
+        assert_eq!(reactions(&car.figures), (Some(0.25), Some(0.25)));
     }
 
     #[test]
