@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { limits } from './lib/limits';
+  import { limitParams, limits } from './lib/limits';
   // Guests signing themselves up, for race control: the sign-up desk
   // (open for some hours with a new key, closed by hand or by itself), its
   // link and QR codes with a printable A4 notice, the Wi-Fi shown beside
@@ -117,7 +117,7 @@
 
   async function open() {
     if (hours === null || hours < 1 || hours > limits.signup_hours) {
-      notice = fail(t('api_error.invalid_signup_hours'));
+      notice = fail(t('api_error.invalid_signup_hours', limitParams));
       return;
     }
     if (desk?.open) {
@@ -245,7 +245,7 @@
   <section class="panel settings signup-desk">
     <h2>
       {t('signup.desk.title')}
-      <HelpTip {t} topic={t('signup.desk.title')} text={t('signup.desk.help')} />
+      <HelpTip {t} topic={t('signup.desk.title')} text={t('signup.desk.help', limitParams)} />
     </h2>
     {#if loadError}
       <p class="error" role="alert">{loadError}</p>

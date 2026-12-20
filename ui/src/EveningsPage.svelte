@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { limits } from './lib/limits';
+  import { limitParams, limits } from './lib/limits';
   // Race evenings: the list of evenings (the open one first) and of the
   // templates, a form for a template (its sections in order, each practice,
   // qualifying or race under a race profile), and a page per evening with
@@ -227,7 +227,7 @@
   async function saveTemplate(): Promise<boolean> {
     const problem = templateProblem(input);
     if (problem !== null) {
-      lists.error = t(problem);
+      lists.error = t(problem, limitParams);
       return false;
     }
     const body: EveningTemplateInput = { name: input.name.trim(), sections: input.sections };

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { Params } from './i18n';
 import { ApiError } from './api';
 import {
   RESTART_PATIENCE_MS,
@@ -11,8 +12,7 @@ import {
   type Phase,
 } from './servicePage';
 
-const t = (key: string, params?: Record<string, string | number>) =>
-  params ? `${key} ${JSON.stringify(params)}` : key;
+const t = (key: string, params?: Params) => (params ? `${key} ${JSON.stringify(params)}` : key);
 
 describe('formatUptime', () => {
   it('shows hours, minutes and seconds', () => {

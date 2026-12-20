@@ -52,18 +52,19 @@ const de = {
   'api_error.unknown_driver': 'Diesen Fahrer gibt es nicht.',
   'api_error.unknown_car': 'Dieses Auto gibt es nicht.',
   'api_error.empty_name': 'Der Name darf nicht leer sein.',
-  'api_error.invalid_short_name': 'Das Kürzel muss genau 3 Zeichen ohne Leerzeichen haben.',
-  'api_error.invalid_scale': 'Der Maßstab muss zwischen 1:1 und 1:1000 liegen.',
+  'api_error.invalid_short_name':
+    'Das Kürzel muss genau {short_name_chars} Zeichen ohne Leerzeichen haben.',
+  'api_error.invalid_scale': 'Der Maßstab muss zwischen 1:1 und 1:{scale_max} liegen.',
   'api_error.unsupported_photo':
     'Das Foto lässt sich nicht lesen. Fotos müssen JPEG, PNG, WebP, HEIC oder SVG sein.',
   'api_error.photo_too_large': 'Das Foto ist zu groß (höchstens {mib} MB).',
   'api_error.unsupported_melody':
     'Die Datei lässt sich nicht als Melodie verwenden. Melodien müssen MP3, OGG oder WAV sein.',
-  'api_error.melody_too_large': 'Die Melodie ist zu groß (höchstens 2 MB).',
+  'api_error.melody_too_large': 'Die Melodie ist zu groß (höchstens {melody_mb} MB).',
   'api_error.unknown_slide_image': 'Dieses Bild der Diashow gibt es nicht mehr.',
-  'api_error.too_many_slide_images': 'Die Diashow hat schon 50 eigene Bilder.',
+  'api_error.too_many_slide_images': 'Die Diashow hat schon {slide_images} eigene Bilder.',
   'api_error.invalid_slideshow':
-    'Die Einstellungen der Diashow passen nicht: Dauer je Folie 3–300 s, Wartezeit 0–3600 s.',
+    'Die Einstellungen der Diashow passen nicht: Dauer je Folie {slide_seconds_min}–{slide_seconds_max} s, Wartezeit {slide_wait_seconds_min}–{slide_wait_seconds_max} s.',
   'api_error.invalid_svg':
     'Das SVG-Bild lässt sich nicht lesen oder nicht sicher machen (keine gültige SVG-Zeichnung oder mit eigenen Deklarationen).',
   'roster.drivers': 'Fahrer',
@@ -84,7 +85,7 @@ const de = {
   'driver.first_name': 'Vorname',
   'driver.last_name': 'Nachname',
   'driver.last_name_hint': 'Optional; nur Anzeige, wird nicht angesagt',
-  'driver.short_name': 'Kürzel (3 Zeichen)',
+  'driver.short_name': 'Kürzel ({short_name_chars} Zeichen)',
   'driver.spoken_name': 'Rufname',
   'driver.spoken_name_driver_hint': 'Nur falls die Ansage nicht den Vornamen sprechen soll',
   'driver.spoken_name_hint': 'Nur falls die Ansage den Namen anders sprechen soll',
@@ -102,9 +103,9 @@ const de = {
   'melody.choose': 'Melodie wählen',
   'melody.remove': 'Melodie entfernen',
   'melody.hint':
-    'MP3, OGG oder WAV, höchstens 2 MB. Spielt statt der Fanfare, wenn der Fahrer gewinnt, höchstens 15 s lang.',
+    'MP3, OGG oder WAV, höchstens {melody_mb} MB. Spielt statt der Fanfare, wenn der Fahrer gewinnt, höchstens 15 s lang.',
   'melody.team_hint':
-    'MP3, OGG oder WAV, höchstens 2 MB. Spielt statt der Fanfare, wenn das Team gewinnt, höchstens 15 s lang. Ohne eigene Melodie spielt die Fanfare, nicht die Melodie des Startfahrers.',
+    'MP3, OGG oder WAV, höchstens {melody_mb} MB. Spielt statt der Fanfare, wenn das Team gewinnt, höchstens 15 s lang. Ohne eigene Melodie spielt die Fanfare, nicht die Melodie des Startfahrers.',
   'car.makers_used': 'Verwendete Hersteller',
   'car.models_used': 'Verwendete Modelle',
   'car.classes_used': 'Verwendete Klassen',
@@ -319,7 +320,7 @@ const de = {
   'corrections.lap': 'Runde',
   'corrections.seconds': 'Zeit (s)',
   'corrections.laps': 'Runden (+/−)',
-  'corrections.too_many_laps': 'Höchstens 10.000 Runden auf einmal.',
+  'corrections.too_many_laps': 'Höchstens {lap_adjustment} Runden auf einmal.',
   'corrections.recent': 'Letzte Runden: {laps}',
   'corrections.correct': 'Korrigieren',
   'corrections.revoke': 'Zurücknehmen',
@@ -545,11 +546,13 @@ const de = {
   'extensions.where_field': 'Wert: {field}.',
   'extensions.where_both': 'Datei: {file}, Wert: {field}.',
   'extensions.reason.not_a_zip': 'Es ist kein ZIP-Archiv oder ein kaputtes.',
-  'extensions.reason.too_many_entries': 'Es enthält mehr als 200 Dateien.',
-  'extensions.reason.unpacked_too_large': 'Entpackt ist es größer als 50 MiB.',
+  'extensions.reason.too_many_entries': 'Es enthält mehr als {extension_files} Dateien.',
+  'extensions.reason.unpacked_too_large':
+    'Entpackt ist es größer als {extension_unpacked_mib} MiB.',
   'extensions.reason.file_too_large':
-    'Eine Datei ist größer, als ihre Art erlaubt (Schrift 5 MiB, Bild 10 MiB, Text 1 MiB).',
-  'extensions.reason.image_too_large': 'Ein Bild hat eine Seite länger als 8192 Pixel.',
+    'Eine Datei ist größer, als ihre Art erlaubt (Schrift {extension_font_mib} MiB, Bild {extension_image_mib} MiB, Text {extension_text_mib} MiB).',
+  'extensions.reason.image_too_large':
+    'Ein Bild hat eine Seite länger als {extension_image_edge} Pixel.',
   'extensions.reason.unsafe_path': 'Ein Pfad führt aus dem Paket hinaus oder ist ein Link.',
   'extensions.reason.bad_path':
     'Ein Pfad ist nicht erlaubt: andere Zeichen, ein Teil mit Punkt am Anfang, zu tief oder zu lang.',
@@ -570,7 +573,7 @@ const de = {
   'extensions.reason.feature_missing':
     'Es ist ein Plugin, das etwas verlangt, das diese SlotPilot-Version noch nicht kann.',
   'extensions.reason.bad_id':
-    'Seine Kennung ist nicht erlaubt: nur a–z, 0–9 und -, höchstens 40 Zeichen, nicht mit - am Anfang.',
+    'Seine Kennung ist nicht erlaubt: nur a–z, 0–9 und -, höchstens {extension_id_chars} Zeichen, nicht mit - am Anfang.',
   'extensions.reason.id_mismatch': 'Seine Kennung ist nicht der Name seines Ordners.',
   'extensions.reason.reserved_id':
     'Seine Kennung gehört SlotPilot, etwa standard, eine, die mit slotpilot- beginnt, oder bei einem Urkunden-Design der Name eines eingebauten Designs wie classic.',
@@ -726,7 +729,7 @@ const de = {
   'certificate_designs.editor.paper_help': 'Die Farbe unter dem Hintergrundbild.',
   'certificate_designs.editor.background': 'Hintergrundbild',
   'certificate_designs.editor.background_help':
-    'Deckt die ganze Seite. Am besten ein SVG oder ein JPEG oder WebP mit etwa 3508 × 2480 Pixeln (A4 bei 300 dpi); höchstens 10 MB.',
+    'Deckt die ganze Seite. Am besten ein SVG oder ein JPEG oder WebP mit etwa 3508 × 2480 Pixeln (A4 bei 300 dpi); höchstens {extension_image_mib} MB.',
   'certificate_designs.editor.background_choose': 'Hintergrund wählen',
   'certificate_designs.editor.background_remove': 'Hintergrund entfernen',
   'certificate_designs.editor.background_none': 'Kein Hintergrundbild',
@@ -933,7 +936,7 @@ const de = {
   'themes.editor.reset_hint.fonts': 'Leert alle Schriften.',
   'themes.editor.reset_hint.images': 'Entfernt alle Logos und Hintergrundbilder.',
   'themes.editor.fonts_hint':
-    'Eine Schrift gilt in beiden Farbschemata und beiden Bereichen. Wähle eine mitgelieferte Schrift oder lade eine eigene Schriftdatei hoch (WOFF2, WOFF, TTF oder OTF, höchstens 5 MiB); beachte ihre Lizenz, wenn du das Theme weitergibst.',
+    'Eine Schrift gilt in beiden Farbschemata und beiden Bereichen. Wähle eine mitgelieferte Schrift oder lade eine eigene Schriftdatei hoch (WOFF2, WOFF, TTF oder OTF, höchstens {extension_font_mib} MiB); beachte ihre Lizenz, wenn du das Theme weitergibst.',
   'themes.editor.contrast':
     'Wenig Kontrast: {foreground} auf {background}, {ratio} : 1 (ab 4,5 : 1 gut lesbar).',
   'themes.editor.font_base': '{display} in der Anzeige, {interface} sonst',
@@ -1082,10 +1085,10 @@ const de = {
   'settings.saved': 'Gespeichert.',
   'api_error.invalid_lifetime': 'Der Login muss zwischen {min_h} und {max_h} Stunden gelten.',
   'api_error.login_only': 'Das geht nur mit einem Login als Benutzer, nicht mit einem API-Token.',
-  'api_error.invalid_expiry': 'Ein API-Token läuft nach 1 bis 3650 Tagen ab oder nie.',
+  'api_error.invalid_expiry': 'Ein API-Token läuft nach 1 bis {token_days} Tagen ab oder nie.',
   'api_error.unknown_token': 'Dieses API-Token gibt es nicht.',
   'api_error.invalid_origin':
-    'Eine Web-Adresse ist http:// oder https://, ein Rechnername und vielleicht ein Port, sonst nichts; höchstens 32.',
+    'Eine Web-Adresse ist http:// oder https://, ein Rechnername und vielleicht ein Port, sonst nichts; höchstens {cors_origins}.',
   'api_error.invalid_display_address':
     'Die Adresse ist http:// oder https://, ein Rechnername oder eine IP-Adresse und vielleicht ein Port, sonst nichts.',
   'password.title': 'Passwort ändern',
@@ -1098,7 +1101,7 @@ const de = {
   'api_error.setup_done': 'Es gibt schon einen Administrator. Bitte einloggen.',
   'api_error.wrong_credentials': 'Benutzername oder Passwort ist falsch.',
   'api_error.too_many_attempts': 'Zu viele Fehlversuche. Bitte in {seconds} s erneut versuchen.',
-  'api_error.invalid_name': 'Der Name muss 1 bis 40 Zeichen lang sein.',
+  'api_error.invalid_name': 'Der Name muss 1 bis {user_name_chars} Zeichen lang sein.',
   'api_error.password_too_short': 'Das Passwort braucht mindestens {min} Zeichen.',
   'api_error.password_too_long': 'Das Passwort ist zu lang.',
   'api_error.name_taken': 'Diesen Benutzernamen gibt es schon.',
@@ -1421,7 +1424,7 @@ const de = {
   'profiles.devices.kind': 'Art',
   'profiles.devices.connection': 'Anschluss',
   'profiles.devices.box': 'Box {number}',
-  'profiles.devices.gpio_pins': 'GPIO 2–27',
+  'profiles.devices.gpio_pins': 'GPIO {rpi_gpio_first}–{rpi_gpio_last}',
   'profiles.devices.main': 'Hauptgerät',
   'profiles.devices.main_no_clock': 'Ohne eigene Uhr kann das Gerät nicht Hauptgerät sein.',
   'profiles.devices.on_failure': 'Bei Ausfall',
@@ -1449,7 +1452,7 @@ const de = {
   'profiles.devices.limit': 'Ein Bahnprofil hat höchstens {max} Geräte.',
   'profiles.devices.problem.count': 'Ein Bahnprofil hat 1 bis {max} Geräte.',
   'profiles.devices.problem.id':
-    'Die Geräte-ID „{id}“ geht nicht: 1 bis 32 Kleinbuchstaben, Ziffern, - und _, vorne ein Buchstabe oder eine Ziffer.',
+    'Die Geräte-ID „{id}“ geht nicht: 1 bis {device_id_chars} Kleinbuchstaben, Ziffern, - und _, vorne ein Buchstabe oder eine Ziffer.',
   'profiles.devices.problem.id_twice': 'Die Geräte-ID „{id}“ gibt es zweimal.',
   'profiles.devices.problem.name': 'Gerät {number}: Der Name darf nicht leer sein.',
   'profiles.devices.problem.name_twice': 'Den Gerätenamen „{name}“ gibt es zweimal.',
@@ -2201,7 +2204,8 @@ const de = {
     'Einen Baustein in der Liste oder in der Vorschau auswählen, um ihn hier zu ändern.',
   'layout_editor.block_title': 'Baustein: {name}',
   'layout_editor.image': 'Bild',
-  'layout_editor.image_help': 'PNG, JPEG, WebP oder SVG, bis 10 MB; wird im Layout gespeichert.',
+  'layout_editor.image_help':
+    'PNG, JPEG, WebP oder SVG, bis {extension_image_mib} MB; wird im Layout gespeichert.',
   'layout_editor.image_none': 'Kein Bild',
   'layout_editor.image_choose': 'Bild wählen',
   'layout_editor.image_remove': 'Bild entfernen',
@@ -2417,7 +2421,7 @@ const de = {
     'Jede Anzeige kann die Diashow unter „Anzeige einrichten“ mit „Diashow im Leerlauf“ abschalten. Änderungen übernehmen die Anzeigen am Ende ihres Folien-Durchlaufs.',
   'slideshow_settings.images': 'Eigene Bilder',
   'slideshow_settings.images_hint':
-    'Vereinslogo, Sponsoren, Termine: Jedes Bild ist eine eigene Folie, in der Reihenfolge des Hinzufügens. Höchstens 50; sie sind Teil der Sicherung.',
+    'Vereinslogo, Sponsoren, Termine: Jedes Bild ist eine eigene Folie, in der Reihenfolge des Hinzufügens. Höchstens {slide_images}; sie sind Teil der Sicherung.',
   'slideshow_settings.image_new': 'Neues Bild',
   'slideshow_settings.image_add': 'Bild hinzufügen',
   'slideshow_settings.image_remove': 'Bild entfernen',
@@ -3160,14 +3164,15 @@ const de = {
   'api_error.evening_open': 'Ein anderer Rennabend ist noch offen. Schließe ihn zuerst ab.',
   'api_error.evening_finished': 'Der Rennabend ist abgeschlossen.',
   'api_error.evening_run_under_way': 'Ein Lauf des Rennabends ist im Gange.',
-  'api_error.invalid_evening': 'Ein Rennabend hat 1 bis 40 Abschnitte, jeder mit einem Rennprofil.',
+  'api_error.invalid_evening':
+    'Ein Rennabend hat 1 bis {evening_sections} Abschnitte, jeder mit einem Rennprofil.',
   'api_error.not_countable': 'Training, einzelne Läufe und Mini-Rennen zählen für keine Serie.',
   'api_error.wrong_entrants':
     'Das Ergebnis passt nicht zur Serie: Eine Fahrerserie nimmt nur Rennen ohne Teams, eine Teamserie nur Rennen fester Teams.',
   'api_error.invalid_scheme':
-    'Ein Punkteschema vergibt Punkte für höchstens 100 Plätze, je höchstens 10000 Punkte, auch für Boni.',
+    'Ein Punkteschema vergibt Punkte für höchstens {series_scheme_places} Plätze, je höchstens {series_points} Punkte, auch für Boni.',
   'api_error.invalid_series':
-    'Eine Serie streicht höchstens 100 Ergebnisse, und ein Datum hat die Form JJJJ-MM-TT.',
+    'Eine Serie streicht höchstens {series_drop_results} Ergebnisse, und ein Datum hat die Form JJJJ-MM-TT.',
   'api_error.invalid_result_file': 'Das ist keine gültige SlotPilot-Ergebnisdatei.',
   'api_error.no_run': 'Gerade läuft nichts.',
   'api_error.unknown_preset': 'Dieses Preset gibt es nicht.',
@@ -3354,7 +3359,7 @@ const de = {
   'api_error.unsupported': 'Das kann diese Zentrale oder dieser Connector nicht.',
   'api_error.unknown_setting': 'Die Zentrale hat diese Einstellung nicht (mehr).',
   'api_error.invalid_device_name':
-    'Diesen Namen nimmt die Zentrale nicht: höchstens 32 Byte, ohne Anführungszeichen, Backslash und Steuerzeichen.',
+    'Diesen Namen nimmt die Zentrale nicht: höchstens {device_name_bytes} Byte, ohne Anführungszeichen, Backslash und Steuerzeichen.',
   'api_error.invalid_setting_value': 'Diesen Wert nimmt die Einstellung nicht.',
   'api_error.device_refused': 'Die Zentrale hat abgelehnt oder nicht geantwortet.',
   'api_error.update_running': 'Es läuft bereits ein Firmware-Update oder Hochladen.',
@@ -3382,7 +3387,7 @@ const de = {
   'api_error.backup_too_new': 'Diese Sicherung stammt von einem neueren SlotPilot.',
   'api_error.backup_too_large': 'Die Sicherung ist größer, als der Dienst annimmt.',
   'api_error.invalid_backup_settings':
-    'Diese Einstellungen gehen nicht: Uhrzeit als HH:MM, 1 bis 1000 Sicherungen aufheben, der Ordner als vollständiger Pfad.',
+    'Diese Einstellungen gehen nicht: Uhrzeit als HH:MM, 1 bis {auto_backups_kept} Sicherungen aufheben, der Ordner als vollständiger Pfad.',
   'api_error.unknown_backup': 'Diese Sicherungsdatei gibt es nicht (mehr).',
   'api_error.invalid_roster': 'Die Datei mit Fahrern oder Autos ist ungültig.',
   'api_error.profile_exists': 'Ein Profil mit dieser Kennung gibt es schon.',
@@ -3413,12 +3418,12 @@ const de = {
   'api_error.too_many_signups':
     'Gerade melden sich zu viele an. Bitte später noch einmal versuchen.',
   'api_error.invalid_signup':
-    'Die Angaben passen nicht: Vorname fehlt, ein Name, Hersteller oder Modell ist länger als 40 Zeichen (Rufname 60), oder beim neuen Auto fehlen Hersteller und Modell.',
+    'Die Angaben passen nicht: Vorname fehlt, ein Name, Hersteller oder Modell ist länger als {signup_name_chars} Zeichen (Rufname {signup_spoken_chars}), oder beim neuen Auto fehlen Hersteller und Modell.',
   'api_error.unknown_signup': 'Diese Anmeldung gibt es nicht (mehr).',
   'api_error.signup_decided': 'Über diese Anmeldung wurde schon entschieden.',
   'api_error.invalid_wifi':
-    'Der WLAN-Name braucht 1 bis 32 Bytes, das Passwort 8 bis 63 Zeichen (oder keines für ein offenes Netz).',
-  'api_error.invalid_signup_hours': 'Die Anmeldung öffnet für 1 bis 72 Stunden.',
+    'Der WLAN-Name braucht 1 bis {wifi_name_bytes} Bytes, das Passwort {wifi_password_chars_min} bis {wifi_password_chars} Zeichen (oder keines für ein offenes Netz).',
+  'api_error.invalid_signup_hours': 'Die Anmeldung öffnet für 1 bis {signup_hours} Stunden.',
   'api_error.no_wifi': 'Für die Anmeldung ist kein WLAN eingetragen.',
   'api_error.extension_exists':
     'Ein Paket mit dieser Kennung ist schon da. Ersetze es oder lösche es zuerst.',
@@ -3532,7 +3537,7 @@ const de = {
     'Leer: der Ordner backups im Datenordner. Sonst ein vollständiger Pfad, z. B. /mnt/nas, E:\\Backup oder \\\\nas\\backup. SlotPilot verbindet sich nicht selbst mit Netzlaufwerken.',
   'backup.keep': 'Automatische Sicherungen aufheben',
   'backup.problem.time': 'Uhrzeit als HH:MM eingeben.',
-  'backup.problem.keep': '1 bis 1000 Sicherungen aufheben.',
+  'backup.problem.keep': '1 bis {auto_backups_kept} Sicherungen aufheben.',
   'backup.problem.target': 'Ordner als vollständigen Pfad eingeben.',
   'backup.folder': 'Sicherungen gehen nach {folder}.',
   'backup.folder_missing': 'Diesen Ordner gibt es gerade nicht.',
@@ -3593,7 +3598,7 @@ const de = {
   'form.problem.unknown_choice': 'Keine der Möglichkeiten.',
   'form.problem.unknown_font': 'Keine der angebotenen Schriften.',
   'form.problem.font_family':
-    'Ein Name aus Buchstaben, Ziffern, Leerzeichen, _ und -, höchstens 60 Zeichen.',
+    'Ein Name aus Buchstaben, Ziffern, Leerzeichen, _ und -, höchstens {font_family_chars} Zeichen.',
   'form.problem.font_file': 'Bitte die Schriftdatei wählen.',
   'form.problem.too_large': 'Die Datei ist zu groß (höchstens {mib} MB).',
   'form.problem.wrong_file': 'Diese Art Datei geht hier nicht.',
@@ -3842,7 +3847,7 @@ const de = {
   'controller_page.name_saved': 'Name gespeichert.',
   'controller_page.name_hint':
     'Die Zentrale meldet sich damit im WLAN und über Bluetooth LE. Leer für keinen Namen. Bahnprofile erkennen sie weiter an ihrer uid.',
-  'controller_page.name_too_long': 'Höchstens 32 Byte (Umlaute zählen doppelt).',
+  'controller_page.name_too_long': 'Höchstens {device_name_bytes} Byte (Umlaute zählen doppelt).',
   'controller_page.name_bad_chars': 'Ohne Anführungszeichen, Backslash und Steuerzeichen.',
   'controller_page.name': 'Name',
   'controller_page.board': 'Platine',
@@ -4086,7 +4091,7 @@ const de = {
     'Die Strafzeiten für abgefahrene Reifen dürfen nicht negativ sein, eine feste muss über 0 sein.',
   'profiles.problem.tire_wrong_type': 'Die Strafzeit für falsche Reifen darf nicht negativ sein.',
   'profiles.problem.tire_factor':
-    'Regenreifen verschleißen auf trockener Bahn 1- bis 10-mal schneller.',
+    'Regenreifen verschleißen auf trockener Bahn {min}- bis {max}-mal schneller.',
   'profiles.problem.rain_every': 'Die Zeit zwischen dem Würfeln muss über 0 sein.',
   'profiles.problem.rain_chance': 'Die Regenchance muss von 0 bis 100 % sein.',
   'profiles.problem.rain_length':
@@ -4121,7 +4126,7 @@ const de = {
   'signup.guest.need_saved_car': 'Bitte ein Auto aus der Liste wählen.',
   'signup.guest.need_new_car': 'Bitte Hersteller oder Modell eintragen.',
   'signup.guest.too_long':
-    'Namen, Hersteller und Modell haben höchstens 40 Zeichen, der Rufname 60.',
+    'Namen, Hersteller und Modell haben höchstens {signup_name_chars} Zeichen, der Rufname {signup_spoken_chars}.',
   'signup.guest.send': 'Anmelden',
   'signup.guest.sending': 'Wird gesendet …',
   'signup.guest.pending': 'Angemeldet, wartet auf Bestätigung',
@@ -4141,7 +4146,7 @@ const de = {
   'signup.desk.page': 'Anmeldung',
   'signup.desk.title': 'Selbstanmeldung per QR-Code',
   'signup.desk.help':
-    'Gäste scannen zuerst den WLAN-Code, dann den Code der Anmeldeseite, und melden sich mit Namen, Foto und Auto an. Jede Öffnung hat einen neuen Schlüssel: Links und Aushänge einer früheren Öffnung gelten nicht mehr. Höchstens 30 Anmeldungen je Stunde, 5 je Gerät.',
+    'Gäste scannen zuerst den WLAN-Code, dann den Code der Anmeldeseite, und melden sich mit Namen, Foto und Auto an. Jede Öffnung hat einen neuen Schlüssel: Links und Aushänge einer früheren Öffnung gelten nicht mehr. Höchstens {signups_per_hour} Anmeldungen je Stunde, {signups_per_device_per_hour} je Gerät.',
   'signup.desk.open': 'Anmeldung offen',
   'signup.desk.open_until': 'bis {when}',
   'signup.desk.closed': 'Anmeldung geschlossen',

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { designValues, extensionApi } from '../designValues';
 import type { FormDescription } from '../form/described';
-import { translate, type MessageKey } from '../i18n';
+import { translate, type MessageKey, type Params } from '../i18n';
 import type { Role } from '../api';
 import type { ClientMessage, DeviceStatus, ErrorCode, Snapshot, Status } from '../protocol';
 import { VIEW_API, type ViewAnnouncement, type ViewLogEntry } from './viewApi';
@@ -195,8 +195,7 @@ describe('ViewContext', () => {
       elapsed_ms: 0,
       track: { lanes: [{ driver: { name: 'Ada' } }, { name: 'Red' }, {}] },
     } as unknown as Snapshot;
-    const t = (key: MessageKey, params?: Record<string, string | number>) =>
-      translate(shown.language, key, params);
+    const t = (key: MessageKey, params?: Params) => translate(shown.language, key, params);
     const view = new ViewContext(sourcesOf(shown, { t }).sources);
     expect(view.format.lapTime(64_321)).toBe('1:04.321');
     expect(view.format.lapTime(null)).toBe('–');

@@ -53,18 +53,19 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.unknown_driver': 'There is no such driver.',
   'api_error.unknown_car': 'There is no such car.',
   'api_error.empty_name': 'The name must not be empty.',
-  'api_error.invalid_short_name': 'The short name needs exactly 3 characters without spaces.',
-  'api_error.invalid_scale': 'The scale must be from 1:1 to 1:1000.',
+  'api_error.invalid_short_name':
+    'The short name needs exactly {short_name_chars} characters without spaces.',
+  'api_error.invalid_scale': 'The scale must be from 1:1 to 1:{scale_max}.',
   'api_error.unsupported_photo':
     'The photo cannot be read. Photos must be JPEG, PNG, WebP, HEIC or SVG.',
   'api_error.photo_too_large': 'The photo is too large (at most {mib} MB).',
   'api_error.unsupported_melody':
     'The file cannot be used as a melody. Melodies must be MP3, OGG or WAV.',
-  'api_error.melody_too_large': 'The melody is too large (at most 2 MB).',
+  'api_error.melody_too_large': 'The melody is too large (at most {melody_mb} MB).',
   'api_error.unknown_slide_image': 'This image of the slide show is gone.',
-  'api_error.too_many_slide_images': 'The slide show already has 50 images of its own.',
+  'api_error.too_many_slide_images': 'The slide show already has {slide_images} images of its own.',
   'api_error.invalid_slideshow':
-    'The slide show settings do not fit: 3–300 s per slide, a wait of 0–3600 s.',
+    'The slide show settings do not fit: {slide_seconds_min}–{slide_seconds_max} s per slide, a wait of {slide_wait_seconds_min}–{slide_wait_seconds_max} s.',
   'api_error.invalid_svg':
     'The SVG image cannot be read or made safe (no well-formed SVG drawing, or with declarations of its own).',
   'roster.drivers': 'Drivers',
@@ -85,7 +86,7 @@ const en: Record<keyof typeof de, Message> = {
   'driver.first_name': 'First name',
   'driver.last_name': 'Last name',
   'driver.last_name_hint': 'Optional; only shown, never announced',
-  'driver.short_name': 'Short name (3 characters)',
+  'driver.short_name': 'Short name ({short_name_chars} characters)',
   'driver.spoken_name': 'Spoken name',
   'driver.spoken_name_driver_hint': 'Only if announcements should not say the first name',
   'driver.spoken_name_hint': 'Only if announcements should say the name differently',
@@ -103,9 +104,9 @@ const en: Record<keyof typeof de, Message> = {
   'melody.choose': 'Choose melody',
   'melody.remove': 'Remove melody',
   'melody.hint':
-    'MP3, OGG or WAV, at most 2 MB. Plays instead of the fanfare when the driver wins, for at most 15 s.',
+    'MP3, OGG or WAV, at most {melody_mb} MB. Plays instead of the fanfare when the driver wins, for at most 15 s.',
   'melody.team_hint':
-    "MP3, OGG or WAV, at most 2 MB. Plays instead of the fanfare when the team wins, for at most 15 s. Without one the fanfare plays, not the starting driver's melody.",
+    "MP3, OGG or WAV, at most {melody_mb} MB. Plays instead of the fanfare when the team wins, for at most 15 s. Without one the fanfare plays, not the starting driver's melody.",
   'car.makers_used': 'Makers used',
   'car.models_used': 'Models used',
   'car.classes_used': 'Classes used',
@@ -313,7 +314,7 @@ const en: Record<keyof typeof de, Message> = {
   'corrections.lap': 'Lap',
   'corrections.seconds': 'Time (s)',
   'corrections.laps': 'Laps (+/−)',
-  'corrections.too_many_laps': 'At most 10,000 laps at once.',
+  'corrections.too_many_laps': 'At most {lap_adjustment} laps at once.',
   'corrections.recent': 'Last laps: {laps}',
   'corrections.correct': 'Correct',
   'corrections.revoke': 'Take back',
@@ -533,11 +534,13 @@ const en: Record<keyof typeof de, Message> = {
   'extensions.where_field': 'Value: {field}.',
   'extensions.where_both': 'File: {file}, value: {field}.',
   'extensions.reason.not_a_zip': 'It is no ZIP archive, or a broken one.',
-  'extensions.reason.too_many_entries': 'It holds more than 200 files.',
-  'extensions.reason.unpacked_too_large': 'Unpacked, it is larger than 50 MiB.',
+  'extensions.reason.too_many_entries': 'It holds more than {extension_files} files.',
+  'extensions.reason.unpacked_too_large':
+    'Unpacked, it is larger than {extension_unpacked_mib} MiB.',
   'extensions.reason.file_too_large':
-    'A file is larger than its kind allows (a font 5 MiB, an image 10 MiB, a text 1 MiB).',
-  'extensions.reason.image_too_large': 'An image has a side longer than 8192 pixels.',
+    'A file is larger than its kind allows (a font {extension_font_mib} MiB, an image {extension_image_mib} MiB, a text {extension_text_mib} MiB).',
+  'extensions.reason.image_too_large':
+    'An image has a side longer than {extension_image_edge} pixels.',
   'extensions.reason.unsafe_path': 'A path leaves the package or is a link.',
   'extensions.reason.bad_path':
     'A path is not allowed: other characters, a part starting with a dot, too deep or too long.',
@@ -553,7 +556,7 @@ const en: Record<keyof typeof de, Message> = {
   'extensions.reason.feature_missing':
     'It is a plugin that asks for something this version of SlotPilot cannot do yet.',
   'extensions.reason.bad_id':
-    'Its id is not allowed: only a–z, 0–9 and -, up to 40 characters, not starting with -.',
+    'Its id is not allowed: only a–z, 0–9 and -, up to {extension_id_chars} characters, not starting with -.',
   'extensions.reason.id_mismatch': 'Its id is not the name of its folder.',
   'extensions.reason.reserved_id':
     'Its id belongs to SlotPilot, such as standard, one starting with slotpilot-, or for a certificate design the name of a built-in design such as classic.',
@@ -707,7 +710,7 @@ const en: Record<keyof typeof de, Message> = {
   'certificate_designs.editor.paper_help': 'The colour under the background image.',
   'certificate_designs.editor.background': 'Background image',
   'certificate_designs.editor.background_help':
-    'Covers the whole page. Best an SVG, or a JPEG or WebP of about 3508 × 2480 pixels (A4 at 300 dpi); at most 10 MB.',
+    'Covers the whole page. Best an SVG, or a JPEG or WebP of about 3508 × 2480 pixels (A4 at 300 dpi); at most {extension_image_mib} MB.',
   'certificate_designs.editor.background_choose': 'Choose background',
   'certificate_designs.editor.background_remove': 'Remove background',
   'certificate_designs.editor.background_none': 'No background image',
@@ -911,7 +914,7 @@ const en: Record<keyof typeof de, Message> = {
   'themes.editor.reset_hint.fonts': 'Empties every font.',
   'themes.editor.reset_hint.images': 'Removes every logo and background image.',
   'themes.editor.fonts_hint':
-    'A font applies in both colour schemes and both areas. Choose a bundled font or upload a font file of your own (WOFF2, WOFF, TTF or OTF, at most 5 MiB); mind its licence when you share the theme.',
+    'A font applies in both colour schemes and both areas. Choose a bundled font or upload a font file of your own (WOFF2, WOFF, TTF or OTF, at most {extension_font_mib} MiB); mind its licence when you share the theme.',
   'themes.editor.contrast':
     'Little contrast: {foreground} on {background}, {ratio} : 1 (at least 4.5 : 1 reads well).',
   'themes.editor.font_base': '{display} on the display, {interface} elsewhere',
@@ -1060,10 +1063,10 @@ const en: Record<keyof typeof de, Message> = {
   'settings.saved': 'Saved.',
   'api_error.invalid_lifetime': 'A login must last from {min_h} to {max_h} hours.',
   'api_error.login_only': 'Only a login as a user may do this, not an API token.',
-  'api_error.invalid_expiry': 'An API token expires after 1 to 3650 days, or never.',
+  'api_error.invalid_expiry': 'An API token expires after 1 to {token_days} days, or never.',
   'api_error.unknown_token': 'There is no such API token.',
   'api_error.invalid_origin':
-    'A web address is http:// or https://, a host name and maybe a port, nothing else; at most 32.',
+    'A web address is http:// or https://, a host name and maybe a port, nothing else; at most {cors_origins}.',
   'api_error.invalid_display_address':
     'The address is http:// or https://, a host name or IP address and maybe a port, nothing else.',
   'password.title': 'Change password',
@@ -1076,7 +1079,7 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.setup_done': 'An administrator exists already. Please log in.',
   'api_error.wrong_credentials': 'User name or password is wrong.',
   'api_error.too_many_attempts': 'Too many failed attempts. Try again in {seconds} s.',
-  'api_error.invalid_name': 'The name must be 1 to 40 characters long.',
+  'api_error.invalid_name': 'The name must be 1 to {user_name_chars} characters long.',
   'api_error.password_too_short': 'The password needs at least {min} characters.',
   'api_error.password_too_long': 'The password is too long.',
   'api_error.name_taken': 'This user name is taken.',
@@ -1398,7 +1401,7 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.devices.kind': 'Kind',
   'profiles.devices.connection': 'Connection',
   'profiles.devices.box': 'Box {number}',
-  'profiles.devices.gpio_pins': 'GPIO 2–27',
+  'profiles.devices.gpio_pins': 'GPIO {rpi_gpio_first}–{rpi_gpio_last}',
   'profiles.devices.main': 'Main device',
   'profiles.devices.main_no_clock':
     'Without a clock of its own the device cannot be the main device.',
@@ -1427,7 +1430,7 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.devices.limit': 'A track profile has at most {max} devices.',
   'profiles.devices.problem.count': 'A track profile has 1 to {max} devices.',
   'profiles.devices.problem.id':
-    'The device id “{id}” will not do: 1 to 32 lower-case letters, digits, - and _, starting with a letter or digit.',
+    'The device id “{id}” will not do: 1 to {device_id_chars} lower-case letters, digits, - and _, starting with a letter or digit.',
   'profiles.devices.problem.id_twice': 'The device id “{id}” is there twice.',
   'profiles.devices.problem.name': 'Device {number}: the name must not be empty.',
   'profiles.devices.problem.name_twice': 'The device name “{name}” is there twice.',
@@ -2168,7 +2171,8 @@ const en: Record<keyof typeof de, Message> = {
   'layout_editor.block_none': 'Select a block in the list or on the preview to change it here.',
   'layout_editor.block_title': 'Block: {name}',
   'layout_editor.image': 'Image',
-  'layout_editor.image_help': 'PNG, JPEG, WebP or SVG, up to 10 MB; saved in the layout.',
+  'layout_editor.image_help':
+    'PNG, JPEG, WebP or SVG, up to {extension_image_mib} MB; saved in the layout.',
   'layout_editor.image_none': 'No image',
   'layout_editor.image_choose': 'Choose image',
   'layout_editor.image_remove': 'Remove image',
@@ -2383,7 +2387,7 @@ const en: Record<keyof typeof de, Message> = {
     'Each display can switch the slide show off under “Set up a display” with “Slide show while idle”. Displays take changes at the end of their round of slides.',
   'slideshow_settings.images': 'Own images',
   'slideshow_settings.images_hint':
-    'A club logo, sponsors, dates: each image is a slide of its own, in the order added. At most 50; they are part of the backup.',
+    'A club logo, sponsors, dates: each image is a slide of its own, in the order added. At most {slide_images}; they are part of the backup.',
   'slideshow_settings.image_new': 'New image',
   'slideshow_settings.image_add': 'Add image',
   'slideshow_settings.image_remove': 'Remove image',
@@ -3117,14 +3121,15 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.evening_open': 'Another race evening is still open. Finish it first.',
   'api_error.evening_finished': 'The race evening is finished.',
   'api_error.evening_run_under_way': 'A run of the race evening is under way.',
-  'api_error.invalid_evening': 'A race evening has 1 to 40 sections, each with a race profile.',
+  'api_error.invalid_evening':
+    'A race evening has 1 to {evening_sections} sections, each with a race profile.',
   'api_error.not_countable': 'Practice, single heats and mini races count for no series.',
   'api_error.wrong_entrants':
     'The result does not fit the series: a driver series takes only races without teams, a team series only races of saved teams.',
   'api_error.invalid_scheme':
-    'A points scheme gives points for at most 100 places, at most 10000 points each, bonuses too.',
+    'A points scheme gives points for at most {series_scheme_places} places, at most {series_points} points each, bonuses too.',
   'api_error.invalid_series':
-    'A series drops at most 100 results, and a date is written YYYY-MM-DD.',
+    'A series drops at most {series_drop_results} results, and a date is written YYYY-MM-DD.',
   'api_error.invalid_result_file': 'This is not a valid SlotPilot result file.',
   'api_error.no_run': 'Nothing is running.',
   'api_error.unknown_preset': 'This preset does not exist.',
@@ -3309,7 +3314,7 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.unsupported': 'This controller or connector cannot do that.',
   'api_error.unknown_setting': 'The controller has no such setting (any more).',
   'api_error.invalid_device_name':
-    'The controller does not take this name: at most 32 bytes, without quotes, backslashes and control characters.',
+    'The controller does not take this name: at most {device_name_bytes} bytes, without quotes, backslashes and control characters.',
   'api_error.invalid_setting_value': 'The setting does not take this value.',
   'api_error.device_refused': 'The controller refused or did not answer.',
   'api_error.update_running': 'A firmware update or upload runs already.',
@@ -3337,7 +3342,7 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.backup_too_new': 'This backup was made by a newer SlotPilot.',
   'api_error.backup_too_large': 'The backup is larger than the service accepts.',
   'api_error.invalid_backup_settings':
-    'These settings cannot be used: the time must be HH:MM, 1 to 1000 backups kept, and the folder an absolute path.',
+    'These settings cannot be used: the time must be HH:MM, 1 to {auto_backups_kept} backups kept, and the folder an absolute path.',
   'api_error.unknown_backup': 'This backup file does not exist (any more).',
   'api_error.invalid_roster': 'The file of drivers or cars is invalid.',
   'api_error.profile_exists': 'A profile with this id exists already.',
@@ -3363,12 +3368,12 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.signup_closed': 'Sign-up is closed, or the link is from an earlier opening.',
   'api_error.too_many_signups': 'Too many sign-ups just now. Please try again later.',
   'api_error.invalid_signup':
-    'This cannot be taken: the first name is missing, a name, maker or model is longer than 40 characters (spoken name 60), or a new car has neither maker nor model.',
+    'This cannot be taken: the first name is missing, a name, maker or model is longer than {signup_name_chars} characters (spoken name {signup_spoken_chars}), or a new car has neither maker nor model.',
   'api_error.unknown_signup': 'This sign-up does not exist (any more).',
   'api_error.signup_decided': 'This sign-up was decided already.',
   'api_error.invalid_wifi':
-    'The Wi-Fi name needs 1 to 32 bytes, the password 8 to 63 characters (or none for an open network).',
-  'api_error.invalid_signup_hours': 'Sign-up opens for 1 to 72 hours.',
+    'The Wi-Fi name needs 1 to {wifi_name_bytes} bytes, the password {wifi_password_chars_min} to {wifi_password_chars} characters (or none for an open network).',
+  'api_error.invalid_signup_hours': 'Sign-up opens for 1 to {signup_hours} hours.',
   'api_error.no_wifi': 'No Wi-Fi is set for the sign-up.',
   'api_error.extension_exists':
     'A package with this id is there already. Replace it, or delete it first.',
@@ -3480,7 +3485,7 @@ const en: Record<keyof typeof de, Message> = {
     'Empty: the folder backups in the data folder. Otherwise a full path, e.g. /mnt/nas, E:\\Backup or \\\\nas\\backup. SlotPilot does not connect to network drives itself.',
   'backup.keep': 'Automatic backups to keep',
   'backup.problem.time': 'Enter the time as HH:MM.',
-  'backup.problem.keep': 'Keep 1 to 1000 backups.',
+  'backup.problem.keep': 'Keep 1 to {auto_backups_kept} backups.',
   'backup.problem.target': 'Enter the folder as a full path.',
   'backup.folder': 'Backups go to {folder}.',
   'backup.folder_missing': 'This folder is not there now.',
@@ -3540,7 +3545,8 @@ const en: Record<keyof typeof de, Message> = {
   'form.problem.no_opacity': 'This colour cannot be see-through (#rrggbb).',
   'form.problem.unknown_choice': 'Not one of the choices.',
   'form.problem.unknown_font': 'Not one of the fonts offered.',
-  'form.problem.font_family': 'A name of letters, digits, spaces, _ and -, at most 60 characters.',
+  'form.problem.font_family':
+    'A name of letters, digits, spaces, _ and -, at most {font_family_chars} characters.',
   'form.problem.font_file': 'Choose the font file.',
   'form.problem.too_large': 'The file is too large (at most {mib} MB).',
   'form.problem.wrong_file': 'This kind of file is not taken here.',
@@ -3782,7 +3788,8 @@ const en: Record<keyof typeof de, Message> = {
   'controller_page.name_saved': 'Name saved.',
   'controller_page.name_hint':
     'The controller announces itself with it on Wi-Fi and over Bluetooth LE. Empty for no name. Track profiles keep knowing it by its uid.',
-  'controller_page.name_too_long': 'At most 32 bytes (accented letters count twice).',
+  'controller_page.name_too_long':
+    'At most {device_name_bytes} bytes (accented letters count twice).',
   'controller_page.name_bad_chars': 'Without quotes, backslashes and control characters.',
   'controller_page.name': 'Name',
   'controller_page.board': 'Board',
@@ -4020,7 +4027,7 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.problem.tire_penalty':
     'The penalties for worn tires must not be negative, a fixed one above 0.',
   'profiles.problem.tire_wrong_type': 'The penalty for the wrong tires must not be negative.',
-  'profiles.problem.tire_factor': 'Rain tires on a dry track wear 1 to 10 times faster.',
+  'profiles.problem.tire_factor': 'Rain tires on a dry track wear {min} to {max} times faster.',
   'profiles.problem.rain_every': 'The time between draws must be above 0.',
   'profiles.problem.rain_chance': 'The chance of rain must be from 0 to 100 %.',
   'profiles.problem.rain_length':
@@ -4054,7 +4061,7 @@ const en: Record<keyof typeof de, Message> = {
   'signup.guest.need_saved_car': 'Please pick a car from the list.',
   'signup.guest.need_new_car': 'Please enter a maker or a model.',
   'signup.guest.too_long':
-    'Names, maker and model have at most 40 characters, the name for announcements 60.',
+    'Names, maker and model have at most {signup_name_chars} characters, the name for announcements {signup_spoken_chars}.',
   'signup.guest.send': 'Sign up',
   'signup.guest.sending': 'Sending …',
   'signup.guest.pending': 'Signed up, waiting for confirmation',
@@ -4074,7 +4081,7 @@ const en: Record<keyof typeof de, Message> = {
   'signup.desk.page': 'Sign-up',
   'signup.desk.title': 'Self sign-up by QR code',
   'signup.desk.help':
-    'Guests scan the Wi-Fi code first, then the code of the sign-up page, and sign up with name, photo and car. Each opening has a new key: links and notices of an earlier opening no longer work. At most 30 sign-ups an hour, 5 per device.',
+    'Guests scan the Wi-Fi code first, then the code of the sign-up page, and sign up with name, photo and car. Each opening has a new key: links and notices of an earlier opening no longer work. At most {signups_per_hour} sign-ups an hour, {signups_per_device_per_hour} per device.',
   'signup.desk.open': 'Sign-up open',
   'signup.desk.open_until': 'until {when}',
   'signup.desk.closed': 'Sign-up closed',

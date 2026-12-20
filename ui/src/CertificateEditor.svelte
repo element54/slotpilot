@@ -97,6 +97,7 @@
     type ImageField as ImageDescription,
   } from './lib/form/described';
   import type { Language, MessageKey, Params } from './lib/i18n';
+  import { limitParams } from './lib/limits';
   import type { Editor } from './lib/menu';
   import { certificateLogos, loadPrintSettings } from './lib/printLogo';
   import { FirstLogo } from './lib/firstLogo.svelte';
@@ -920,7 +921,7 @@
                 <FieldFrame
                   id="{uid}-background"
                   label={t('certificate_designs.editor.background')}
-                  help={t('certificate_designs.editor.background_help')}
+                  help={t('certificate_designs.editor.background_help', limitParams)}
                   problem={designError('background') ?? fileErrors.background ?? null}
                   group
                 >

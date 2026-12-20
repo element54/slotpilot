@@ -12,6 +12,10 @@ import {
 } from './shared';
 import type { RaceFile, RaceForm } from './race';
 
+/** How many times faster rain tires may wear on a dry track, as the
+ * race profile's schema states. */
+export const RAIN_DRY_FACTOR = { min: 1, max: 10 } as const;
+
 /** Fuel for races and practice; amounts in percent of a full tank. */
 type FuelFile = NonNullable<RaceFile['fuel']>;
 
@@ -318,8 +322,13 @@ function rainTireProblems(form: RaceForm): Problem[] {
     problems.push({ key: 'profiles.problem.tire_wrong_type' });
   }
   const factor = form.tireRainDryFactor;
-  if (factor === null || !Number.isFinite(factor) || factor < 1 || factor > 10) {
-    problems.push({ key: 'profiles.problem.tire_factor' });
+  if (
+    factor === null ||
+    !Number.isFinite(factor) ||
+    factor < RAIN_DRY_FACTOR.min ||
+    factor > RAIN_DRY_FACTOR.max
+  ) {
+    problems.push({ key: 'profiles.problem.tire_factor', params: { ...RAIN_DRY_FACTOR } });
   }
   return problems;
 }

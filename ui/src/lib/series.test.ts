@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { Params } from './i18n';
 import type { Series, SeriesCell, SeriesRound } from './api';
 import {
   FOREIGN_TRACK,
@@ -13,8 +14,7 @@ import {
   winnerRows,
 } from './series';
 
-const t = (key: string, params?: Record<string, string | number>) =>
-  params ? `${key}:${JSON.stringify(params)}` : key;
+const t = (key: string, params?: Params) => (params ? `${key}:${JSON.stringify(params)}` : key);
 
 const round = (id: number, more: Partial<SeriesRound> = {}): SeriesRound => ({
   id,

@@ -13,10 +13,11 @@ use std::collections::BTreeMap;
 use serde_json::{Value, json};
 use slotpilot_store::{
     auto_backup, certificate_file, certificates, evening, extensions, form, layout_file, melodies,
-    photo_image, photos, presets, profile, record, run_names, series, settings, signups,
+    photo_image, photos, presets, profile, record, run_names, series, settings, signups, slideshow,
+    theme,
 };
 
-use crate::{auth, command_log_api, speech, speech_settings_api};
+use crate::{auth, command_log_api, cors, signup_api, speech, speech_settings_api};
 
 /// Each limit by the name the UI reads it by; the file has them sorted by
 /// name.
@@ -44,6 +45,7 @@ fn limits() -> Vec<(&'static str, Value)> {
         ("series_name_chars", json!(series::MAX_SERIES_NAME_CHARS)),
         ("series_points", json!(series::MAX_POINTS)),
         ("series_drop_results", json!(series::MAX_DROP_RESULTS)),
+        ("series_scheme_places", json!(series::MAX_SCHEME_PLACES)),
         // Track profiles.
         ("lanes", json!(profile::MAX_LANES)),
         ("simulator_lanes", json!(profile::SIMULATOR_LANES)),
@@ -57,6 +59,10 @@ fn limits() -> Vec<(&'static str, Value)> {
         ("leds", json!(profile::MAX_LEDS)),
         ("timing_points", json!(profile::MAX_TIMING_POINTS)),
         ("sensor_bounce", json!(profile::MAX_SENSOR_BOUNCE)),
+        (
+            "device_name_bytes",
+            json!(slotpilot_cc_osrp::device::MAX_NAME_BYTES),
+        ),
         // Race profiles.
         ("style_factor", json!(profile::MAX_STYLE_FACTOR)),
         // Drivers, guests and speech.
@@ -73,6 +79,15 @@ fn limits() -> Vec<(&'static str, Value)> {
         (
             "wifi_password_chars",
             json!(signups::MAX_WIFI_PASSWORD_CHARS),
+        ),
+        (
+            "wifi_password_chars_min",
+            json!(signups::MIN_WIFI_PASSWORD_CHARS),
+        ),
+        ("signups_per_hour", json!(signup_api::MAX_PER_HOUR)),
+        (
+            "signups_per_device_per_hour",
+            json!(signup_api::MAX_PER_CLIENT_PER_HOUR),
         ),
         (
             "pronunciation_chars",
@@ -104,12 +119,37 @@ fn limits() -> Vec<(&'static str, Value)> {
             json!(settings::OUTLIER_PERCENTS.end()),
         ),
         ("auto_backups_kept", json!(auto_backup::MAX_KEEP)),
+        ("token_days", json!(auth::MAX_TOKEN_DAYS)),
+        ("cors_origins", json!(cors::MAX_ORIGINS)),
+        // The slide show.
+        ("slide_images", json!(slideshow::MAX_SLIDE_IMAGES)),
+        ("slide_seconds_min", json!(slideshow::SLIDE_SECONDS.start())),
+        ("slide_seconds_max", json!(slideshow::SLIDE_SECONDS.end())),
+        (
+            "slide_wait_seconds_min",
+            json!(slideshow::WAIT_SECONDS.start()),
+        ),
+        (
+            "slide_wait_seconds_max",
+            json!(slideshow::WAIT_SECONDS.end()),
+        ),
         // Extensions: packages, layouts, certificate designs and plugins.
+        ("extension_id_chars", json!(extensions::MAX_ID_CHARS)),
         ("extension_name_chars", json!(extensions::MAX_NAME_CHARS)),
+        ("extension_files", json!(extensions::MAX_FILES)),
+        (
+            "extension_unpacked_bytes",
+            json!(extensions::MAX_UNPACKED_BYTES),
+        ),
+        ("extension_font_bytes", json!(extensions::MAX_FONT_BYTES)),
+        ("extension_image_bytes", json!(extensions::MAX_IMAGE_BYTES)),
+        ("extension_image_edge", json!(extensions::MAX_IMAGE_EDGE)),
+        ("extension_text_bytes", json!(extensions::MAX_TEXT_BYTES)),
         ("extension_parts", json!(extensions::MAX_PARTS)),
         ("extension_path_chars", json!(extensions::MAX_PATH_CHARS)),
         ("extension_path_depth", json!(extensions::MAX_PATH_DEPTH)),
-        ("font_files", json!(slotpilot_store::theme::MAX_FONT_FILES)),
+        ("font_files", json!(theme::MAX_FONT_FILES)),
+        ("font_family_chars", json!(theme::MAX_FAMILY_CHARS)),
         ("layout_grid", json!(layout_file::MAX_GRID)),
         ("layout_blocks", json!(layout_file::MAX_BLOCKS)),
         ("layout_spacing", json!(layout_file::MAX_SPACING)),

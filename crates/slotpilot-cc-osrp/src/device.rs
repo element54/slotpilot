@@ -458,10 +458,13 @@ fn set_bit(mask: &mut Inputs, pin: u8, level: Level) {
     }
 }
 
-/// Whether a device takes `name` (section 4.1): at most 32 bytes of UTF-8,
-/// without `"`, `\` and control characters.
+/// The most bytes of UTF-8 of a device's name (section 4.1).
+pub const MAX_NAME_BYTES: usize = 32;
+
+/// Whether a device takes `name` (section 4.1): at most [`MAX_NAME_BYTES`]
+/// bytes of UTF-8, without `"`, `\` and control characters.
 pub fn valid_name(name: &str) -> bool {
-    name.len() <= 32
+    name.len() <= MAX_NAME_BYTES
         && !name
             .chars()
             .any(|c| c == '"' || c == '\\' || c.is_control())

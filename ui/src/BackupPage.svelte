@@ -17,6 +17,7 @@
     failureText,
   } from './lib/api';
   import type { Language, MessageKey, Params } from './lib/i18n';
+  import { limitParams } from './lib/limits';
   import { backupState, downloadUrl } from './lib/transfer';
   import {
     BACKUP_TABS,
@@ -98,7 +99,7 @@
 
   async function save(): Promise<Outcome | void> {
     const problem = settingsProblem(settings);
-    if (problem !== null) return fail(t(`backup.problem.${problem}`));
+    if (problem !== null) return fail(t(`backup.problem.${problem}`, limitParams));
     const target = settings.target?.trim() ?? '';
     show(await api.setAutoBackups({ ...settings, target: target === '' ? null : target }), true);
   }

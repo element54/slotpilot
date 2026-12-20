@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { Params } from '../i18n';
 import type { Lane, Podium, PodiumEntry } from '../protocol';
 import {
   averageLapMs,
@@ -35,8 +36,7 @@ const podium = (entries: PodiumEntry[], ranking: Podium['ranking'] = 'race'): Po
   track_record: null,
 });
 
-const t = (key: string, params?: Record<string, string | number>) =>
-  params ? `${key}(${JSON.stringify(params)})` : key;
+const t = (key: string, params?: Params) => (params ? `${key}(${JSON.stringify(params)})` : key);
 
 describe('podiumLayout', () => {
   it('puts up to three drivers on the podium and more into a list', () => {

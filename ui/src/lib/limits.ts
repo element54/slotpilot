@@ -5,6 +5,37 @@
 // from here, never write its number out a second time.
 
 import file from '../../../schemas/slotpilot.limits.json';
+import { localNumber, type LocalNumber } from './i18n';
 
 /** Each limit by its name in the file. */
 export const limits: Readonly<Omit<typeof file, '$comment'>> = file;
+
+type LimitName = keyof typeof limits;
+
+const MIB = 1024 * 1024;
+
+/** The limits as the parameters of the texts that name them, each in the
+ * notation of the text's language: `{lap_adjustment}` for a limit of the
+ * file by its name, and sizes in MiB as `{…_mib}` (`{melody_mb}`, as the
+ * texts call 2 MiB "2 MB"). Give them to `t` where such a text is shown,
+ * so no text writes a limit out. */
+export const limitParams: Readonly<
+  Record<LimitName, LocalNumber> &
+    Record<
+      | 'melody_mb'
+      | 'extension_unpacked_mib'
+      | 'extension_font_mib'
+      | 'extension_image_mib'
+      | 'extension_text_mib',
+      LocalNumber
+    >
+> = {
+  ...(Object.fromEntries(
+    Object.entries(limits).map(([name, value]) => [name, localNumber(value)]),
+  ) as Record<LimitName, LocalNumber>),
+  melody_mb: localNumber(limits.melody_bytes / MIB),
+  extension_unpacked_mib: localNumber(limits.extension_unpacked_bytes / MIB),
+  extension_font_mib: localNumber(limits.extension_font_bytes / MIB),
+  extension_image_mib: localNumber(limits.extension_image_bytes / MIB),
+  extension_text_mib: localNumber(limits.extension_text_bytes / MIB),
+};

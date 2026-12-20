@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { Params } from './i18n';
 import type { StatisticsFigures, StatisticsLapPoint, StatisticsSpreadPoint } from './api';
 import {
   bestPerDay,
@@ -38,7 +39,7 @@ const lap = (
 
 describe('track names', () => {
   it('mark the track of results from another installation', () => {
-    const t = (key: string, params?: Record<string, string | number>) => `${key}:${params?.name}`;
+    const t = (key: string, params?: Params) => `${key}:${params?.name}`;
     expect(trackName({ id: 'home', name: 'Home' }, t)).toBe('Home');
     expect(trackName({ id: 'foreign:Club', name: 'Club' }, t)).toBe(
       'statistics.foreign_track:Club',

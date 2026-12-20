@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { limits } from './lib/limits';
+  import { limitParams, limits } from './lib/limits';
   import FilePicker from './FilePicker.svelte';
   import HelpTip from './HelpTip.svelte';
   import { untrack } from 'svelte';
@@ -537,7 +537,7 @@
       />
     </label>
     <label>
-      <span>{t('driver.short_name')}</span>
+      <span>{t('driver.short_name', limitParams)}</span>
       <input
         bind:value={driver.short_name}
         oninput={() => (shortNameSuggested = false)}
@@ -557,7 +557,7 @@
       />
     </label>
     <fieldset class="plain">
-      <legend>{t('melody.title')}<HelpTip {t} text={t('melody.hint')} /></legend>
+      <legend>{t('melody.title')}<HelpTip {t} text={t('melody.hint', limitParams)} /></legend>
       <ImageUpload
         {t}
         kind="audio"

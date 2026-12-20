@@ -10,6 +10,7 @@
     type CorrectionKind,
   } from './lib/corrections';
   import type { MessageKey, Params } from './lib/i18n';
+  import { limitParams } from './lib/limits';
   import type { Correction } from './lib/protocol';
   import { idEntries } from './lib/pick';
   import PickBox from './PickBox.svelte';
@@ -110,7 +111,7 @@
   </button>
 </form>
 {#if lapsProblem !== null}
-  <p id="{id}-laps-problem" class="error no-print" role="alert">{t(lapsProblem)}</p>
+  <p id="{id}-laps-problem" class="error no-print" role="alert">{t(lapsProblem, limitParams)}</p>
 {/if}
 {#if laps !== null}
   <p class="hint no-print">{t('corrections.recent', { laps })}</p>

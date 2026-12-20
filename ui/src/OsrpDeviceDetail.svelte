@@ -24,6 +24,7 @@
     type Locked,
   } from './lib/controllerPage';
   import type { MessageKey, Params } from './lib/i18n';
+  import { limitParams } from './lib/limits';
   import { choiceLabel, groupLabel, settingHelp, settingLabel } from './lib/oscSettings';
   import { isProfileId, linkOf } from './lib/osrpDevices';
   import { poll } from './lib/poll';
@@ -324,7 +325,9 @@
                   </button>
                 </form>
                 {#if nameProblem !== null}
-                  <span class="error" role="alert">{t(`controller_page.name_${nameProblem}`)}</span>
+                  <span class="error" role="alert">
+                    {t(`controller_page.name_${nameProblem}`, limitParams)}
+                  </span>
                 {/if}
               {:else}
                 <span class="rename">

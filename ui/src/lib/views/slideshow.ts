@@ -17,6 +17,7 @@ import type {
   SlideshowSettings,
 } from '../api';
 import { formatMonth } from '../format';
+import { limits } from '../limits';
 import type { Snapshot } from '../protocol';
 import { viewEntry, type ViewId } from './directory';
 
@@ -147,9 +148,15 @@ export function sleep(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 /** How long a slide shows, in seconds, as the service allows it. */
-export const SLIDE_SECONDS = { min: 3, max: 300 } as const;
+export const SLIDE_SECONDS = {
+  min: limits.slide_seconds_min,
+  max: limits.slide_seconds_max,
+} as const;
 /** How long a display waits before the first slide, in seconds. */
-export const WAIT_SECONDS = { min: 0, max: 3600 } as const;
+export const WAIT_SECONDS = {
+  min: limits.slide_wait_seconds_min,
+  max: limits.slide_wait_seconds_max,
+} as const;
 
 const within = (value: number | null, range: { min: number; max: number }) =>
   value !== null && Number.isInteger(value) && value >= range.min && value <= range.max;

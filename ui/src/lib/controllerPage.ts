@@ -4,6 +4,7 @@
 // (controller_api.rs).
 
 import type { ControllerDevice, ControllerSetting, FirmwareCheck, FoundDevice } from './api';
+import { limits } from './limits';
 
 /** Settings under one heading; `group` `null` for those without one. */
 interface SettingGroup {
@@ -191,7 +192,7 @@ export function sortFoundDevices(devices: readonly FoundDevice[]): FoundDevice[]
 }
 
 /** The most bytes of UTF-8 a device takes as its name (OSRP `NAME`). */
-const MAX_DEVICE_NAME_BYTES = 32;
+const MAX_DEVICE_NAME_BYTES = limits.device_name_bytes;
 
 /** Why the device would not take `name` (outer spaces dropped, as the
  * service does), or `null` if it would; empty is no name. */

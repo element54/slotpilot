@@ -165,6 +165,7 @@ Two checks keep the API description and the UI's types in step with the code:
 The UI checks a form against the service's limits before it sends it: the most laps of a correction or a penalty, the longest run name, the most devices of a track profile and the like. Where the JSON Schemas in `schemas/` or the OpenAPI specification state a limit, the UI and its tests read it there. The others are in `schemas/slotpilot.limits.json`, which the UI reads through `ui/src/lib/limits.ts`: UI code takes such a number from there instead of writing it out.
 
 - The file is made from the service's constants, listed in `crates/slotpilot-server/src/limits.rs`. Its test `the_limits_file_is_up_to_date` fails when the file is not what the code says.
+- Texts that name a limit take it as a parameter from `limitParams` (`ui/src/lib/limits.ts`), never as a number of their own ([ui.md](ui.md#ui-texts)).
 - After changing a limit, or adding one the UI needs (list it in `limits.rs`), write the file anew and commit it with the change:
 
   ```sh

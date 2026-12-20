@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { limits } from './lib/limits';
+  import { limitParams, limits } from './lib/limits';
   import HelpTip from './HelpTip.svelte';
   import { untrack } from 'svelte';
   import { confirmDelete } from './lib/confirm';
@@ -226,7 +226,7 @@
       <input bind:value={team.name} oninput={nameTyped} required autocomplete="off" />
     </label>
     <label>
-      <span>{t('driver.short_name')}</span>
+      <span>{t('driver.short_name', limitParams)}</span>
       <input
         bind:value={team.short_name}
         oninput={() => (shortNameSuggested = false)}
@@ -286,7 +286,7 @@
       />
     </fieldset>
     <fieldset class="plain">
-      <legend>{t('melody.title')}<HelpTip {t} text={t('melody.team_hint')} /></legend>
+      <legend>{t('melody.title')}<HelpTip {t} text={t('melody.team_hint', limitParams)} /></legend>
       <ImageUpload
         {t}
         kind="audio"

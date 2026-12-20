@@ -27,6 +27,7 @@ import { STANDARD_THEME } from './appearance/state.svelte';
 import { isBuiltinDesign } from './certificates';
 import { areas, type Area } from './designValues';
 import { languages, type Language, type MessageKey, type Translate } from './i18n';
+import { limitParams } from './limits';
 import { defaultView } from './views/directory';
 import { viewPath } from './views/route';
 
@@ -88,7 +89,7 @@ function whereText(t: Translate, { file, field }: ProblemDetails): string | null
  * UI does not know (from a newer service). */
 function reasonText(t: Translate, reason: string | undefined, where: ProblemDetails) {
   if (!isReason(reason)) return null;
-  return [t(`extensions.reason.${reason}`), whereText(t, where)]
+  return [t(`extensions.reason.${reason}`, limitParams), whereText(t, where)]
     .filter((part) => part !== null)
     .join(' ');
 }
@@ -96,7 +97,7 @@ function reasonText(t: Translate, reason: string | undefined, where: ProblemDeta
 /** The reason alone, as a field shows it (the theme editor); `null` for
  * a reason this UI does not know. */
 export function reasonOnlyText(t: Translate, reason: string | undefined): string | null {
-  return isReason(reason) ? t(`extensions.reason.${reason}`) : null;
+  return isReason(reason) ? t(`extensions.reason.${reason}`, limitParams) : null;
 }
 
 /** Why a package or theme is not loaded, in the UI language; the

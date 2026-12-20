@@ -53,6 +53,7 @@
     type ImageField as ImageDescription,
   } from './lib/form/described';
   import { labelText, type Language, type MessageKey, type Params } from './lib/i18n';
+  import { limitParams } from './lib/limits';
   import {
     EDIT_MIN_WIDTH,
     MAX_NAME,
@@ -891,7 +892,7 @@
                       <FieldFrame
                         id="{uid}-image"
                         label={t('layout_editor.image')}
-                        help={t('layout_editor.image_help')}
+                        help={t('layout_editor.image_help', limitParams)}
                         problem={blockError(index, 'image') ?? imageError}
                         group
                       >

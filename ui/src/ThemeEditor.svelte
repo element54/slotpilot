@@ -30,6 +30,7 @@
   } from './lib/form/described';
   import { formatNumber } from './lib/format';
   import { labelText, type MessageKey, type Params } from './lib/i18n';
+  import { limitParams } from './lib/limits';
   import type { Editor } from './lib/menu';
   import { sampleScenes, type PreviewTarget } from './lib/preview';
   import type { ColorScheme } from './lib/theme';
@@ -371,7 +372,7 @@
                 </ul>
               {/if}
             {:else if tab === 'fonts'}
-              <p class="hint">{t('themes.editor.fonts_hint')}</p>
+              <p class="hint">{t('themes.editor.fonts_hint', limitParams)}</p>
             {/if}
             {#key tab}
               <DescribedForm

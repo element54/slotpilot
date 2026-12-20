@@ -12,6 +12,7 @@ import {
 import type { ResultCorrectionKind } from './api';
 import { formatNumber } from './format';
 import { translate } from './i18n';
+import { limitParams } from './limits';
 import type { CorrectionEntry } from './protocol';
 
 const en = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
@@ -69,8 +70,12 @@ describe('correctionFromInput', () => {
   });
 
   it('names the most laps in the words of each language', () => {
-    expect(en('corrections.too_many_laps')).toContain(formatNumber(MAX_LAP_ADJUSTMENT, 'en'));
-    expect(de('corrections.too_many_laps')).toContain(formatNumber(MAX_LAP_ADJUSTMENT, 'de'));
+    expect(en('corrections.too_many_laps', limitParams)).toContain(
+      formatNumber(MAX_LAP_ADJUSTMENT, 'en'),
+    );
+    expect(de('corrections.too_many_laps', limitParams)).toContain(
+      formatNumber(MAX_LAP_ADJUSTMENT, 'de'),
+    );
   });
 });
 

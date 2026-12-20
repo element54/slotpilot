@@ -8,6 +8,7 @@
   import { confirmDialog } from './lib/confirm';
   import { deleteChoice } from './lib/deleteQuestion';
   import type { MessageKey, Params } from './lib/i18n';
+  import { limitParams } from './lib/limits';
   import { moveChoice, SLIDE_SECONDS, slideshowValid, WAIT_SECONDS } from './lib/views/slideshow';
   import IconButton from './IconButton.svelte';
   import DeleteButton from './DeleteButton.svelte';
@@ -135,7 +136,7 @@
 
 <section class="panel settings">
   <h2>{t('slideshow_settings.images')}</h2>
-  <p class="hint">{t('slideshow_settings.images_hint')}</p>
+  <p class="hint">{t('slideshow_settings.images_hint', limitParams)}</p>
   <ul class="images">
     {#each images as image (image.id)}
       <li>

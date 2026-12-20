@@ -11,6 +11,7 @@
   // shows above the buttons.
   import { MAX_PHOTO_BYTES } from './lib/api';
   import type { MessageKey, Params } from './lib/i18n';
+  import { limitParams } from './lib/limits';
   import { MELODY_ACCEPT, melodyProblem, melodyProblemKey } from './lib/melody';
   import { PHOTO_ACCEPT, photoProblemKey, preparePhoto, PhotoProblem } from './lib/photo';
   import FilePicker from './FilePicker.svelte';
@@ -78,7 +79,7 @@
   async function chooseSound(file: File) {
     const problem = await melodyProblem(file);
     if (problem !== null) {
-      onerror(t(melodyProblemKey(problem)));
+      onerror(t(melodyProblemKey(problem), limitParams));
       return;
     }
     onpick(file);

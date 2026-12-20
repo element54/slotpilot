@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import raceSchema from '../../../../schemas/slotpilot.race.v1.schema.json';
 import {
   chooseMeeting,
   newRaceForm,
@@ -9,6 +10,7 @@ import {
 } from './race';
 import {
   fuelTireRows,
+  RAIN_DRY_FACTOR,
   rainTiresShown,
   remindersFromText,
   remindersText,
@@ -18,6 +20,12 @@ import {
 import { raceFile } from './testFiles';
 
 describe('tires and rain', () => {
+  it('take the factor of rain tires the race schema states', () => {
+    const factor = raceSchema.properties.tires.oneOf[1].properties!.rain_tires_dry_factor;
+    expect(factor.minimum).toBe(RAIN_DRY_FACTOR.min);
+    expect(factor.maximum).toBe(RAIN_DRY_FACTOR.max);
+  });
+
   it('are off without their sections, also in a new profile', () => {
     const file = raceFileFrom(raceFormFrom(raceFile));
     expect(file.tires).toBeUndefined();

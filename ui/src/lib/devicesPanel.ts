@@ -6,6 +6,7 @@
 import { hasPort, offeredKinds, type ConnectionKind } from './controllerConnection';
 import { addDevice, hasClock, proposedOnFailure } from './devices';
 import type { MessageKey, Params } from './i18n';
+import { limitParams } from './limits';
 import { OSRP_TCP_PORT } from './osrp';
 import { MAX_DEVICES, type DeviceForm, type TrackForm } from './profiles';
 
@@ -111,7 +112,13 @@ export function connectionSummary(
     case 'simulator':
       return null;
     case 'rpi_gpio':
-      return { key: 'profiles.devices.gpio_pins' };
+      return {
+        key: 'profiles.devices.gpio_pins',
+        params: {
+          rpi_gpio_first: limitParams.rpi_gpio_first,
+          rpi_gpio_last: limitParams.rpi_gpio_last,
+        },
+      };
     case 'legacy_usb_box':
       return device.boxNumber === null
         ? { key: 'profiles.box_number_auto' }

@@ -1,7 +1,7 @@
 // The devices of a track profile and the start lights on them: their files,
 // their forms and what is wrong with them.
 
-import { limits } from '../limits';
+import { limitParams, limits } from '../limits';
 import {
   controllerFile,
   hasPort,
@@ -423,7 +423,10 @@ export function deviceProblems(form: TrackForm): Problem[] {
   devices.forEach((device, index) => {
     const name = device.name.trim();
     if (!DEVICE_ID.test(device.id)) {
-      problems.push({ key: 'profiles.devices.problem.id', params: { id: device.id } });
+      problems.push({
+        key: 'profiles.devices.problem.id',
+        params: { id: device.id, device_id_chars: limitParams.device_id_chars },
+      });
     } else if (ids.has(device.id)) {
       problems.push({ key: 'profiles.devices.problem.id_twice', params: { id: device.id } });
     }

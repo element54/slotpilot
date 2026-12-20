@@ -114,6 +114,7 @@ describe('problem texts', () => {
         const text = problemText({ code: reason, detail: 'english detail' }, tIn(language));
         expect(text, `${language} ${reason}`).not.toBe('english detail');
         expect(text, `${language} ${reason}`).not.toContain('extensions.reason');
+        expect(text, `${language} ${reason}`).not.toMatch(/\{\w+\}/);
       }
     }
   });

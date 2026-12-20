@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import trackSchema from '../../../../schemas/slotpilot.track.v2.schema.json';
+import { limitParams } from '../limits';
 import { OSRP_TCP_PORT } from '../osrp';
 import {
   addStartLight,
@@ -140,7 +141,10 @@ describe('track devices', () => {
     form.devices[1].id = 'Relays!';
     form.devices[1].name = ' due ';
     expect(trackProblems(form)).toEqual([
-      { key: 'profiles.devices.problem.id', params: { id: 'Relays!' } },
+      {
+        key: 'profiles.devices.problem.id',
+        params: { id: 'Relays!', device_id_chars: limitParams.device_id_chars },
+      },
       { key: 'profiles.devices.problem.name_twice', params: { name: 'due' } },
       { key: 'profiles.devices.problem.pin_device', params: { device: 'relays' } },
     ]);

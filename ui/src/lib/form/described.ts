@@ -29,6 +29,7 @@ import {
   type Text,
   type Translate,
 } from '../i18n';
+import { limits } from '../limits';
 import { photoKind } from '../photo';
 
 /** A text for people (`i18n.ts`), as descriptions hold their labels. */
@@ -181,8 +182,11 @@ export const IMAGE_ACCEPT = 'image/png,image/jpeg,image/webp,image/svg+xml,.svg'
 export const FONT_ACCEPT = '.woff2,.woff,.ttf,.otf';
 
 /** The largest font and image of a theme, as the service takes them. */
-export const THEME_FONT_BYTES = 5 * 1024 * 1024;
-export const THEME_IMAGE_BYTES = 10 * 1024 * 1024;
+export const THEME_FONT_BYTES = limits.extension_font_bytes;
+export const THEME_IMAGE_BYTES = limits.extension_image_bytes;
+
+/** The most characters of a font's family name, as the service takes. */
+export const FONT_FAMILY_CHARS = limits.font_family_chars;
 
 /** The text in `language`, else in English, else in any language. */
 export { textIn };
@@ -327,7 +331,7 @@ export function problemKey(code: ProblemCode): MessageKey {
 }
 
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
-const FAMILY = /^[\p{L}\p{N} _-]{1,60}$/u;
+const FAMILY = new RegExp(`^[\\p{L}\\p{N} _-]{1,${FONT_FAMILY_CHARS}}$`, 'u');
 
 /** The image a file value shows, `null` for none. */
 export function shownFile(value: FileValue): string | null {
@@ -358,7 +362,9 @@ function fontProblem(field: FontField, value: FontValue): FieldProblem | null {
     return known ? null : { code: 'unknown_font' };
   }
   if (field.files === false) return { code: 'unknown_font' };
-  if (!FAMILY.test(value.family)) return { code: 'font_family' };
+  if (!FAMILY.test(value.family)) {
+    return { code: 'font_family', params: { font_family_chars: FONT_FAMILY_CHARS } };
+  }
   return shownFile(value.file) === null ? { code: 'font_file' } : null;
 }
 
@@ -669,7 +675,7 @@ export function familyFromFileName(name: string): string {
     .replace(/[^\p{L}\p{N} _-]+/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim()
-    .slice(0, 60)
+    .slice(0, FONT_FAMILY_CHARS)
     .trim();
 }
 

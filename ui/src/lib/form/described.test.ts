@@ -239,9 +239,10 @@ describe('fieldProblem', () => {
     expect(fieldProblem(font, named('Comic Sans'))).toEqual({ code: 'unknown_font' });
     const file: FileValue = { saved: '/api/x/club.woff2', change: keep };
     expect(fieldProblem(font, named('Club Sans', file))).toBeNull();
-    expect(fieldProblem(font, named('Club "Sans"', file))).toEqual({ code: 'font_family' });
-    expect(fieldProblem(font, named('', file))).toEqual({ code: 'font_family' });
-    expect(fieldProblem(font, named('x'.repeat(61), file))).toEqual({ code: 'font_family' });
+    const familyProblem = { code: 'font_family', params: { font_family_chars: 60 } };
+    expect(fieldProblem(font, named('Club "Sans"', file))).toEqual(familyProblem);
+    expect(fieldProblem(font, named('', file))).toEqual(familyProblem);
+    expect(fieldProblem(font, named('x'.repeat(61), file))).toEqual(familyProblem);
     expect(
       fieldProblem(font, named('Club Sans', { saved: '/x.woff2', change: { kind: 'remove' } })),
     ).toEqual({ code: 'font_file' });

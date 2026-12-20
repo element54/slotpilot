@@ -1,6 +1,8 @@
 // The texts of failed requests, in the UI language.
 
 import type { MessageKey, Params } from '../i18n';
+import { limitParams } from '../limits';
+import { MAX_SCALE } from '../scale';
 import { ApiError } from './errors';
 import { MAX_PHOTO_BYTES } from './roster';
 import { MAX_SESSION_LIFETIME_H, MIN_SESSION_LIFETIME_H } from './settings';
@@ -17,6 +19,9 @@ export function apiErrorText(
   const rule = error instanceof ApiError ? error.detail : undefined;
   if (code === 'invalid_profile' && rule) return t('profiles.invalid_because', { rule });
   return t(`api_error.${code}`, {
+    ...limitParams,
+    // Written as 1:n, without the grouping of other numbers.
+    scale_max: MAX_SCALE,
     seconds: error instanceof ApiError ? (error.retryAfterS ?? 1) : 1,
     min: MIN_PASSWORD_CHARS,
     mib: MAX_PHOTO_BYTES / 1024 / 1024,

@@ -46,6 +46,9 @@ pub const MAX_SIGNUP_SPOKEN_CHARS: usize = 60;
 /// allows 63 characters).
 pub const MAX_WIFI_NAME_BYTES: usize = 32;
 pub const MAX_WIFI_PASSWORD_CHARS: usize = 63;
+/// The shortest Wi-Fi password (WPA needs 8 characters); none at all is
+/// an open network.
+pub const MIN_WIFI_PASSWORD_CHARS: usize = 8;
 
 /// How long decided sign-ups are kept, so their guest still sees what
 /// became of them: a week.
@@ -110,7 +113,9 @@ impl Wifi {
             None | Some("") => None,
             Some(password) => {
                 let chars = password.chars().count();
-                if !(8..=MAX_WIFI_PASSWORD_CHARS).contains(&chars) || has_control(password) {
+                if !(MIN_WIFI_PASSWORD_CHARS..=MAX_WIFI_PASSWORD_CHARS).contains(&chars)
+                    || has_control(password)
+                {
                     return Err(SignupInvalid::Wifi);
                 }
                 Some(password.to_owned())
