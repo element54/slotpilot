@@ -1,6 +1,9 @@
 //! What tests of the HTTP API share: requests as the service's own pages
 //! send them, and reading the answers, refusals (problems) among them.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use axum::Router;
 use axum::body::{Body, Bytes};
 use axum::http::request::Builder;
@@ -151,6 +154,41 @@ pub fn assert_problem(reply: &Reply, code: ErrorCode) {
     );
 }
 
+/// A body of `size` bytes of `byte`, made only as it is read and sent
+/// without a `Content-Length`, and how many of its bytes were read so far.
+pub fn watched_body(size: usize, byte: u8) -> (Body, Arc<AtomicUsize>) {
+    const CHUNK: usize = 64 * 1024;
+    let read = Arc::new(AtomicUsize::new(0));
+    let counted = read.clone();
+    let chunks = (0..size.div_ceil(CHUNK)).map(move |n| {
+        let len = CHUNK.min(size - n * CHUNK);
+        counted.fetch_add(len, Ordering::SeqCst);
+        Ok::<_, std::io::Error>(Bytes::from(vec![byte; len]))
+    });
+    (Body::from_stream(futures_util::stream::iter(chunks)), read)
+}
+
+/// Asserts that `service` refuses a request with a large body that is no
+/// valid one of any kind (3 MiB of `[`) with `code` before it reads any of
+/// the body: whoever may not send it cannot make the service take it in.
+pub async fn assert_refused_unread<'a>(
+    service: &Router,
+    method: Method,
+    path: &str,
+    login: impl Into<Login<'a>>,
+    content_type: &str,
+    code: ErrorCode,
+) {
+    let (body, read) = watched_body(3 * 1024 * 1024, b'[');
+    let request = request(method, path, login)
+        .header(header::CONTENT_TYPE, content_type)
+        .body(body)
+        .unwrap();
+    let reply = send(service, request).await;
+    assert_problem(&reply, code);
+    assert_eq!(read.load(Ordering::SeqCst), 0, "{path}: the body was read");
+}
+
 #[cfg(test)]
 mod tests {
     use axum::Json;
@@ -209,6 +247,16 @@ mod tests {
         assert_eq!(echoed["cookie"], Value::Null);
         assert_eq!(echoed["content_type"], Value::Null);
         assert_eq!(echoed["body"], "");
+    }
+
+    #[tokio::test]
+    async fn a_watched_body_counts_what_was_read() {
+        let (body, read) = watched_body(100_000, b'x');
+        assert_eq!(read.load(Ordering::SeqCst), 0);
+        let bytes = body_bytes(body).await;
+        assert_eq!(bytes.len(), 100_000);
+        assert!(bytes.iter().all(|&byte| byte == b'x'));
+        assert_eq!(read.load(Ordering::SeqCst), 100_000);
     }
 
     #[tokio::test]

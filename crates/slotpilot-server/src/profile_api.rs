@@ -26,7 +26,7 @@ use std::fmt::Write as _;
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::rejection::{BytesRejection, JsonRejection};
-use axum::extract::{DefaultBodyLimit, Path, Query, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware;
 use axum::response::{IntoResponse, Response};
@@ -39,10 +39,12 @@ use slotpilot_store::{
 };
 
 use utoipa::ToSchema;
-use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
+use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-use crate::api::{ApiError, ApiResult, ErrorCode, credential, same_origin_only};
+use crate::api::{
+    ApiError, ApiResult, ErrorCode, credential, large_bodies, login_check, same_origin_only,
+};
 use crate::app::{App, Chosen};
 use crate::auth::Auth;
 use crate::openapi::{NeedsLogin, RaceProfileFormat, TrackProfileFormat};
@@ -63,6 +65,7 @@ pub struct ProfileState {
 pub fn router(state: ProfileState) -> OpenApiRouter {
     routes()
         .layer(middleware::from_fn(same_origin_only))
+        .layer(login_check(state.auth.clone()))
         .with_state(state)
 }
 
@@ -71,14 +74,19 @@ pub(crate) fn routes() -> OpenApiRouter<ProfileState> {
     OpenApiRouter::new()
         .routes(routes!(list_tracks, create_track))
         // Room for a logo, Base64-encoded.
-        .routes(routes!(import_track).layer(DefaultBodyLimit::max(MAX_TRACK_IMPORT_BYTES)))
+        .routes(large_bodies(
+            routes!(import_track),
+            TrackProfile::EDIT_ROLE,
+            MAX_TRACK_IMPORT_BYTES,
+        ))
         .routes(routes!(track, update_track, delete_track))
         .routes(routes!(export_track))
         // Room for the largest image; bigger ones are refused below.
-        .routes(
-            routes!(track_logo, upload_track_logo, delete_track_logo)
-                .layer(DefaultBodyLimit::max(MAX_PHOTO_BYTES + 1)),
-        )
+        .routes(large_bodies(
+            routes!(track_logo, upload_track_logo, delete_track_logo),
+            Role::Admin,
+            MAX_PHOTO_BYTES + 1,
+        ))
         .routes(routes!(list_races, create_race))
         .routes(routes!(import_race))
         .routes(routes!(race, update_race, delete_race))
@@ -1126,6 +1134,35 @@ mod tests {
 
     const SVG: &[u8] =
         br#"<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><circle r="4"/></svg>"#;
+
+    #[tokio::test]
+    async fn imports_and_logos_are_refused_before_their_body_is_read() {
+        let f = fixture();
+        for (method, path, content_type) in [
+            (Method::POST, "/api/tracks/import", "application/json"),
+            (Method::PUT, "/api/tracks/home/logo", "image/png"),
+        ] {
+            test_support::assert_refused_unread(
+                &f.service,
+                method.clone(),
+                path,
+                test_support::Login::None,
+                content_type,
+                ErrorCode::Unauthorized,
+            )
+            .await;
+            // Track profiles are for administrators only.
+            test_support::assert_refused_unread(
+                &f.service,
+                method,
+                path,
+                test_support::Login::Cookie(&f.race_control),
+                content_type,
+                ErrorCode::Forbidden,
+            )
+            .await;
+        }
+    }
 
     #[tokio::test]
     async fn answers_match_the_specification() {

@@ -13,22 +13,24 @@ use std::time::SystemTime;
 
 use axum::Json;
 use axum::extract::rejection::JsonRejection;
-use axum::extract::{DefaultBodyLimit, Path, State};
+use axum::extract::{Path, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use slotpilot_store::{
     BUILTIN_SCHEMES, Database, DriverInput, DriverName, ImportMap, PointsScheme, RaceResult,
-    ResultDriver, ResultId, ResultKind, ResultProfile, RoundId, RoundInput, RoundSlot, SchemeId,
-    SchemeTemplate, Series, SeriesError, SeriesFile, SeriesId, SeriesInput, SeriesTable, fits,
-    foreign_drivers, localize, places_fit, same_name, series_csv, utc_timestamp,
+    ResultDriver, ResultId, ResultKind, ResultProfile, Role, RoundId, RoundInput, RoundSlot,
+    SchemeId, SchemeTemplate, Series, SeriesError, SeriesFile, SeriesId, SeriesInput, SeriesTable,
+    fits, foreign_drivers, localize, places_fit, same_name, series_csv, utc_timestamp,
 };
 use utoipa::ToSchema;
-use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
+use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-use crate::api::{ApiError, ApiResult, ErrorCode, credential, same_origin_only};
+use crate::api::{
+    ApiError, ApiResult, ErrorCode, credential, large_bodies, login_check, same_origin_only,
+};
 use crate::app::App;
 use crate::auth::Auth;
 use crate::bytes::{hex, random_bytes};
@@ -47,6 +49,7 @@ pub struct SeriesState {
 pub fn router(state: SeriesState) -> OpenApiRouter {
     routes()
         .layer(middleware::from_fn(same_origin_only))
+        .layer(login_check(state.auth.clone()))
         .with_state(state)
 }
 
@@ -65,8 +68,16 @@ pub(crate) fn routes() -> OpenApiRouter<SeriesState> {
         .routes(routes!(unassign))
         .routes(routes!(export_json))
         .routes(routes!(export_csv))
-        .routes(routes!(import_preview).layer(DefaultBodyLimit::max(MAX_IMPORT_BYTES)))
-        .routes(routes!(import).layer(DefaultBodyLimit::max(MAX_IMPORT_BYTES)))
+        .routes(large_bodies(
+            routes!(import_preview),
+            Role::RaceControl,
+            MAX_IMPORT_BYTES,
+        ))
+        .routes(large_bodies(
+            routes!(import),
+            Role::RaceControl,
+            MAX_IMPORT_BYTES,
+        ))
 }
 
 fn internal(error: impl std::fmt::Display) -> ApiError {
@@ -1483,6 +1494,22 @@ mod tests {
     fn cup() -> Value {
         json!({"name": "Cup", "kind": "drivers", "scheme": {"points": [10, 8, 6]},
                "drop_results": 0, "tie_break": "places"})
+    }
+
+    #[tokio::test]
+    async fn imports_are_refused_before_their_body_is_read() {
+        let f = fixture();
+        for path in ["/api/series/1/import/preview", "/api/series/1/import"] {
+            test_support::assert_refused_unread(
+                &f.service,
+                Method::POST,
+                path,
+                test_support::Login::None,
+                "application/json",
+                ErrorCode::Unauthorized,
+            )
+            .await;
+        }
     }
 
     #[tokio::test]

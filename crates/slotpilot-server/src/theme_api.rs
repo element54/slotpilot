@@ -30,7 +30,7 @@ use std::collections::BTreeMap;
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::rejection::{BytesRejection, JsonRejection};
-use axum::extract::{DefaultBodyLimit, Path, Query, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::middleware;
 use serde::{Deserialize, Serialize};
@@ -41,10 +41,12 @@ use slotpilot_store::{
     STANDARD_THEME, ThemeChange, ThemeEntry, ThemeSlot, part_id,
 };
 use utoipa::ToSchema;
-use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
+use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-use crate::api::{ApiError, ApiResult, ErrorCode, credential, same_origin_only};
+use crate::api::{
+    ApiError, ApiResult, ErrorCode, credential, large_bodies, login_check, same_origin_only,
+};
 use crate::app::App;
 use crate::auth::Auth;
 use crate::extension_api::{ExtensionProblem, PackageTargetDto, package_target};
@@ -62,6 +64,7 @@ pub struct ThemeState {
 pub fn router(state: ThemeState) -> OpenApiRouter {
     routes()
         .layer(middleware::from_fn(same_origin_only))
+        .layer(login_check(state.auth.clone()))
         .with_state(state)
 }
 
@@ -74,9 +77,11 @@ pub(crate) fn routes() -> OpenApiRouter<ThemeState> {
         .routes(routes!(theme, update))
         .routes(routes!(choose))
         // Room for the largest image; a larger font is refused below.
-        .routes(routes!(put_file, delete_file).layer(DefaultBodyLimit::max(
+        .routes(large_bodies(
+            routes!(put_file, delete_file),
+            Role::Admin,
             usize::try_from(MAX_IMAGE_BYTES).unwrap_or(usize::MAX),
-        )))
+        ))
 }
 
 fn internal(error: impl std::fmt::Display) -> ApiError {

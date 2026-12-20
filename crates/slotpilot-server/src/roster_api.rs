@@ -10,7 +10,7 @@
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::rejection::{BytesRejection, JsonRejection};
-use axum::extract::{DefaultBodyLimit, Path, State};
+use axum::extract::{Path, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware;
 use axum::response::{IntoResponse, Response};
@@ -18,15 +18,17 @@ use serde::{Deserialize, Serialize};
 use slotpilot_store::{
     Car, CarId, CarInput, CarsFile, Driver, DriverId, DriverInput, DriversFile, ImageType,
     ImportCounts, ImportError, Invalid, MAX_MELODY_BYTES, MAX_PHOTO_BYTES, Melodies, Melody,
-    MelodyError, Photo, PhotoError, PhotoOwner, RecordError, Replace, RosterFileError, Team,
+    MelodyError, Photo, PhotoError, PhotoOwner, RecordError, Replace, Role, RosterFileError, Team,
     TeamId, TeamInput, utc_timestamp,
 };
 
 use utoipa::ToSchema;
-use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
+use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-use crate::api::{ApiError, ApiResult, ErrorCode, credential, same_origin_only};
+use crate::api::{
+    ApiError, ApiResult, ErrorCode, credential, large_bodies, login_check, same_origin_only,
+};
 use crate::app::App;
 use crate::auth::Auth;
 use crate::openapi::{CarsFormat, DriversFormat, NeedsLogin};
@@ -41,6 +43,7 @@ pub struct RosterState {
 pub fn router(state: RosterState) -> OpenApiRouter {
     routes()
         .layer(middleware::from_fn(same_origin_only))
+        .layer(login_check(state.auth.clone()))
         .with_state(state)
 }
 
@@ -50,34 +53,46 @@ pub(crate) fn routes() -> OpenApiRouter<RosterState> {
         .routes(routes!(drivers, create_driver))
         .routes(routes!(update_driver, delete_driver))
         // Room for the largest photo; bigger ones are refused below.
-        .routes(
-            routes!(photo, upload_photo, delete_photo)
-                .layer(DefaultBodyLimit::max(MAX_PHOTO_BYTES + 1)),
-        )
+        .routes(large_bodies(
+            routes!(photo, upload_photo, delete_photo),
+            Role::RaceControl,
+            MAX_PHOTO_BYTES + 1,
+        ))
         // Room for the largest melody; bigger ones are refused below.
-        .routes(
-            routes!(melody, upload_melody, delete_melody)
-                .layer(DefaultBodyLimit::max(MAX_MELODY_BYTES + 1)),
-        )
+        .routes(large_bodies(
+            routes!(melody, upload_melody, delete_melody),
+            Role::RaceControl,
+            MAX_MELODY_BYTES + 1,
+        ))
         .routes(routes!(teams, create_team))
         .routes(routes!(update_team, delete_team))
-        .routes(
-            routes!(team_melody, upload_team_melody, delete_team_melody)
-                .layer(DefaultBodyLimit::max(MAX_MELODY_BYTES + 1)),
-        )
+        .routes(large_bodies(
+            routes!(team_melody, upload_team_melody, delete_team_melody),
+            Role::RaceControl,
+            MAX_MELODY_BYTES + 1,
+        ))
         .routes(routes!(cars, create_car))
         .routes(routes!(update_car, delete_car))
-        .routes(
-            routes!(car_photo, upload_car_photo, delete_car_photo)
-                .layer(DefaultBodyLimit::max(MAX_PHOTO_BYTES + 1)),
-        )
+        .routes(large_bodies(
+            routes!(car_photo, upload_car_photo, delete_car_photo),
+            Role::RaceControl,
+            MAX_PHOTO_BYTES + 1,
+        ))
         .routes(routes!(export_drivers_json))
         .routes(routes!(export_drivers_csv))
         // Room for many drivers with photos, Base64-encoded.
-        .routes(routes!(import_drivers).layer(DefaultBodyLimit::max(MAX_ROSTER_BYTES)))
+        .routes(large_bodies(
+            routes!(import_drivers),
+            Role::RaceControl,
+            MAX_ROSTER_BYTES,
+        ))
         .routes(routes!(export_cars_json))
         .routes(routes!(export_cars_csv))
-        .routes(routes!(import_cars).layer(DefaultBodyLimit::max(MAX_ROSTER_BYTES)))
+        .routes(large_bodies(
+            routes!(import_cars),
+            Role::RaceControl,
+            MAX_ROSTER_BYTES,
+        ))
 }
 
 /// The largest roster file accepted for an import.
@@ -1681,6 +1696,29 @@ mod tests {
             let body = body.map_or_else(Vec::new, |body| body.to_string().into_bytes());
             self.send(method, path, true, "application/json", body)
                 .await
+        }
+    }
+
+    #[tokio::test]
+    async fn uploads_and_imports_are_refused_before_their_body_is_read() {
+        let f = fixture();
+        for (method, path, content_type) in [
+            (Method::PUT, "/api/drivers/1/photo", "image/png"),
+            (Method::PUT, "/api/drivers/1/melody", "audio/mpeg"),
+            (Method::PUT, "/api/teams/1/melody", "audio/mpeg"),
+            (Method::PUT, "/api/cars/1/photo", "image/png"),
+            (Method::POST, "/api/drivers/import", "application/json"),
+            (Method::POST, "/api/cars/import", "application/json"),
+        ] {
+            test_support::assert_refused_unread(
+                &f.service,
+                method,
+                path,
+                test_support::Login::None,
+                content_type,
+                ErrorCode::Unauthorized,
+            )
+            .await;
         }
     }
 

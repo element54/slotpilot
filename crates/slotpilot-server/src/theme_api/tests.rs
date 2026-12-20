@@ -191,6 +191,26 @@ impl Fixture {
 }
 
 #[tokio::test]
+async fn a_file_is_refused_before_its_body_is_read() {
+    let f = fixture();
+    let path = "/api/themes/p/t/files/logo";
+    for (login, code) in [
+        (Login::None, ErrorCode::Unauthorized),
+        (Login::Cookie(&f.race_control), ErrorCode::Forbidden),
+    ] {
+        crate::test_support::assert_refused_unread(
+            &f.service,
+            Method::PUT,
+            path,
+            login,
+            "image/png",
+            code,
+        )
+        .await;
+    }
+}
+
+#[tokio::test]
 async fn the_standard_applies_everywhere_until_a_theme_is_chosen() {
     let f = fixture();
     let body = f.appearance().await;

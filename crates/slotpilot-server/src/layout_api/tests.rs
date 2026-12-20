@@ -249,6 +249,26 @@ fn detail(reply: &Reply) -> Value {
 }
 
 #[tokio::test]
+async fn a_file_is_refused_before_its_body_is_read() {
+    let f = fixture();
+    let path = "/api/layouts/p/l/files/logo.png";
+    for (login, code) in [
+        (Login::None, ErrorCode::Unauthorized),
+        (Login::Cookie(&f.race_control), ErrorCode::Forbidden),
+    ] {
+        crate::test_support::assert_refused_unread(
+            &f.service,
+            Method::PUT,
+            path,
+            login,
+            "image/png",
+            code,
+        )
+        .await;
+    }
+}
+
+#[tokio::test]
 async fn the_layouts_are_read_without_a_login() {
     let f = fixture();
     assert_eq!(f.list().await, json!([]));

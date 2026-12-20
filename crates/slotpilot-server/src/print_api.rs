@@ -13,8 +13,8 @@
 
 use axum::Json;
 use axum::body::Bytes;
+use axum::extract::State;
 use axum::extract::rejection::BytesRejection;
-use axum::extract::{DefaultBodyLimit, State};
 use axum::http::HeaderMap;
 use axum::middleware;
 use axum::response::Response;
@@ -22,10 +22,12 @@ use serde::Serialize;
 use slotpilot_store::photos::{PrintLogo, PrintLogos};
 use slotpilot_store::{MAX_PHOTO_BYTES, Photos, Role};
 use utoipa::ToSchema;
-use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
+use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-use crate::api::{ApiError, ApiResult, ErrorCode, credential, same_origin_only};
+use crate::api::{
+    ApiError, ApiResult, ErrorCode, credential, large_bodies, login_check, same_origin_only,
+};
 use crate::app::App;
 use crate::auth::Auth;
 use crate::openapi::NeedsLogin;
@@ -42,6 +44,7 @@ pub struct PrintState {
 pub fn router(state: PrintState) -> OpenApiRouter {
     routes()
         .layer(middleware::from_fn(same_origin_only))
+        .layer(login_check(state.auth.clone()))
         .with_state(state)
 }
 
@@ -50,10 +53,11 @@ pub(crate) fn routes() -> OpenApiRouter<PrintState> {
     OpenApiRouter::new()
         .routes(routes!(print_settings))
         // Room for the largest image; bigger ones are refused below.
-        .routes(
-            routes!(print_logo, upload_print_logo, delete_print_logo)
-                .layer(DefaultBodyLimit::max(MAX_PHOTO_BYTES + 1)),
-        )
+        .routes(large_bodies(
+            routes!(print_logo, upload_print_logo, delete_print_logo),
+            Role::Admin,
+            MAX_PHOTO_BYTES + 1,
+        ))
 }
 
 /// Where the logos of printouts are served.
@@ -324,6 +328,29 @@ mod tests {
 
     fn schema() -> Value {
         json!({"$ref": "#/components/schemas/PrintSettings"})
+    }
+
+    #[tokio::test]
+    async fn a_logo_is_refused_before_its_body_is_read() {
+        let f = fixture();
+        test_support::assert_refused_unread(
+            &f.service,
+            Method::PUT,
+            "/api/print-logo",
+            test_support::Login::None,
+            "image/png",
+            ErrorCode::Unauthorized,
+        )
+        .await;
+        test_support::assert_refused_unread(
+            &f.service,
+            Method::PUT,
+            "/api/print-logo",
+            test_support::Login::Cookie(&f.race_control),
+            "image/png",
+            ErrorCode::Forbidden,
+        )
+        .await;
     }
 
     #[tokio::test]

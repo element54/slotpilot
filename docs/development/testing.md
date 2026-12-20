@@ -115,6 +115,8 @@ Tests of the HTTP API send requests and read answers through `crates/slotpilot-s
   - `problem(ErrorCode::X)` is the body the service sends for a code without details (`problem_named("x")` by the code's name), to compare a whole answer with.
   - `assert_problem(&reply, ErrorCode::X)` checks a `Reply`: the code's status, `application/problem+json`, `type`, `title`, `status` and a `detail`.
   - `code_of(&body)` is the code of a problem's `type` (the part after `#`), `null` for anything else.
+  - `assert_refused_unread(&service, method, path, login, content_type, ErrorCode::X)` sends 3 MiB that are no valid body of any kind and checks the refusal and that not a byte of the body was read: for routes that must check the login before they take a large body in.
+- `watched_body(size, byte)`: a body made only as it is read, without a `Content-Length`, and the count of its bytes read so far.
 - `HOST` and `ORIGIN`: the address the test service answers at and the origin of its own pages, for the same-origin checks.
 
 Answers are also checked against the OpenAPI description: `openapi::assert_matches` validates a real answer against the schema of its operation. [users-and-api.md](users-and-api.md#tests) lists the tests that keep the description itself valid and complete.

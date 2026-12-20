@@ -10,16 +10,16 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use axum::Json;
 use axum::extract::rejection::JsonRejection;
-use axum::extract::{ConnectInfo, Path, Request, State};
+use axum::extract::{ConnectInfo, DefaultBodyLimit, Path, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
+use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 use slotpilot_store::{DbError, Role, User};
 use utoipa::ToSchema;
-use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouter, UtoipaMethodRouterExt};
 use utoipa_axum::routes;
 
 use crate::auth::{Auth, AuthError, Login, Status, is_api_token};
@@ -128,6 +128,57 @@ pub(crate) async fn same_origin_only(request: Request, next: Next) -> Response {
         return ApiError::Code(ErrorCode::Forbidden).into_response();
     }
     next.run(request).await
+}
+
+/// `route` taking bodies of up to `limit` bytes, more than axum takes by
+/// default, from callers with at least `role` only. Their login is
+/// checked before anything reads the body, so that nobody else can make
+/// the service take in, hold or parse a large body. Requests that read
+/// (`GET`, `HEAD`) pass unchecked: photos and logos are served to everyone
+/// at the same path. The router needs [`login_check`].
+///
+/// Every limit above the default goes through here
+/// (`raised_body_limits_check_the_login_first`).
+pub(crate) fn large_bodies<S>(
+    route: UtoipaMethodRouter<S>,
+    role: Role,
+    limit: usize,
+) -> UtoipaMethodRouter<S>
+where
+    S: Clone + Send + Sync + 'static,
+{
+    route
+        .layer(DefaultBodyLimit::max(limit))
+        .layer(middleware::from_fn(move |request: Request, next: Next| {
+            login_first(role, request, next)
+        }))
+}
+
+/// What a router with [`large_bodies`] needs to check logins: a layer
+/// over all its routes.
+pub(crate) fn login_check(auth: Auth) -> Extension<Auth> {
+    Extension(auth)
+}
+
+async fn login_first(role: Role, request: Request, next: Next) -> Response {
+    if matches!(*request.method(), Method::GET | Method::HEAD) {
+        return next.run(request).await;
+    }
+    let Some(auth) = request.extensions().get::<Auth>().cloned() else {
+        tracing::error!("a route taking large bodies has no login check");
+        return ApiError::Code(ErrorCode::Internal).into_response();
+    };
+    let token = credential(request.headers());
+    let checked =
+        tokio::task::spawn_blocking(move || auth.require_role(token.as_deref(), role)).await;
+    match checked {
+        Ok(Ok(_)) => next.run(request).await,
+        Ok(Err(error)) => ApiError::from(error).into_response(),
+        Err(error) => {
+            tracing::error!("{error}");
+            ApiError::Code(ErrorCode::Internal).into_response()
+        }
+    }
 }
 
 fn session_cookie(token: &str, max_age_s: u64) -> HeaderValue {
@@ -1395,6 +1446,132 @@ mod tests {
         assert_eq!(reply.status, StatusCode::OK);
         let token = reply.token();
         (service, token)
+    }
+
+    /// A route taking large bodies of administrators, answering how many
+    /// bytes it read.
+    fn large(auth: Option<Auth>) -> Router {
+        let counted =
+            axum::routing::any(|body: axum::body::Bytes| async move { body.len().to_string() });
+        let route: UtoipaMethodRouter = (Vec::new(), utoipa::openapi::path::Paths::new(), counted);
+        let (_, _, route) = large_bodies(route, Role::Admin, 4 * 1024 * 1024);
+        let router = Router::new().route("/large", route);
+        match auth {
+            Some(auth) => router.layer(login_check(auth)),
+            None => router,
+        }
+    }
+
+    #[tokio::test]
+    async fn large_bodies_come_only_from_the_role_named() {
+        let auth = Auth::new(Database::open_in_memory().unwrap());
+        let admin = auth.setup("Anna", "anna-password").unwrap().token;
+        auth.create_user(Some(&admin), "Bert", "bert-password", Role::RaceControl)
+            .unwrap();
+        let race_control = auth
+            .login("Bert", "bert-password", Ipv4Addr::LOCALHOST.into())
+            .unwrap()
+            .token;
+        let service = large(Some(auth));
+        for (login, code) in [
+            (Login::None, ErrorCode::Unauthorized),
+            (Login::Bearer("sp_unknown"), ErrorCode::Unauthorized),
+            (Login::Cookie(&race_control), ErrorCode::Forbidden),
+        ] {
+            test_support::assert_refused_unread(
+                &service,
+                Method::POST,
+                "/large",
+                login,
+                "application/json",
+                code,
+            )
+            .await;
+        }
+        let (body, read) = test_support::watched_body(3 * 1024 * 1024, b'x');
+        let reply = test_support::send(
+            &service,
+            test_support::request(Method::PUT, "/large", Login::Cookie(&admin))
+                .body(body)
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(reply.status, StatusCode::OK);
+        assert_eq!(reply.bytes, "3145728");
+        assert_eq!(
+            read.load(std::sync::atomic::Ordering::SeqCst),
+            3 * 1024 * 1024
+        );
+        // Reading passes unchecked.
+        let reply = test_support::send(
+            &service,
+            test_support::request(Method::GET, "/large", Login::None)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(reply.status, StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn large_bodies_without_a_login_check_are_refused() {
+        test_support::assert_refused_unread(
+            &large(None),
+            Method::POST,
+            "/large",
+            Login::None,
+            "application/json",
+            ErrorCode::Internal,
+        )
+        .await;
+    }
+
+    /// The code before the tests of every source file of the service.
+    fn sources() -> Vec<(String, String)> {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut sources = Vec::new();
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_none_or(|ext| ext != "rs") {
+                continue;
+            }
+            let source = std::fs::read_to_string(&path).unwrap();
+            let code = source
+                .split("#[cfg(test)]\nmod tests")
+                .next()
+                .unwrap_or_default()
+                .to_owned();
+            sources.push((
+                path.file_name().unwrap().to_string_lossy().into_owned(),
+                code,
+            ));
+        }
+        sources
+    }
+
+    /// Every route that takes more than axum's default does so through
+    /// `large_bodies`, which checks the login before the body is read. The
+    /// guests' sign-up takes no login and bounds its uploads itself.
+    #[test]
+    fn raised_body_limits_check_the_login_first() {
+        let mut bypassing = Vec::new();
+        for (file, code) in sources() {
+            let uses = code.matches("DefaultBodyLimit").count();
+            let allowed = match file.as_str() {
+                // The import and `large_bodies`.
+                "api.rs" => 2,
+                "signup_api.rs" => uses,
+                _ => 0,
+            };
+            if uses != allowed {
+                bypassing.push(file);
+            }
+        }
+        assert!(
+            bypassing.is_empty(),
+            "body limits raised without checking the login first; use \
+             api::large_bodies: {bypassing:?}"
+        );
     }
 
     #[tokio::test]

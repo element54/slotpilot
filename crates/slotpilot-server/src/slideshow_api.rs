@@ -10,21 +10,23 @@
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::rejection::{BytesRejection, JsonRejection, QueryRejection};
-use axum::extract::{DefaultBodyLimit, Path, Query, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::middleware;
 use axum::response::Response;
 use serde::{Deserialize, Serialize};
 use slotpilot_store::{
     Highlight, MAX_PHOTO_BYTES, MAX_SLIDE_IMAGES, RECENT_RESULTS, RecentResult, RecordLap,
-    ResultProfile, SeriesKind, SeriesTable, SlideImageId, SlideImages, SlideKind,
+    ResultProfile, Role, SeriesKind, SeriesTable, SlideImageId, SlideImages, SlideKind,
     SlideshowSettings, highlights, period_starts, recent_results, track_records, unix_seconds,
 };
 use utoipa::{IntoParams, ToSchema};
-use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
+use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-use crate::api::{ApiError, ApiResult, ErrorCode, credential, same_origin_only};
+use crate::api::{
+    ApiError, ApiResult, ErrorCode, credential, large_bodies, login_check, same_origin_only,
+};
 use crate::app::App;
 use crate::auth::Auth;
 use crate::openapi::NeedsLogin;
@@ -43,6 +45,7 @@ pub struct SlideshowState {
 pub fn router(state: SlideshowState) -> OpenApiRouter {
     routes()
         .layer(middleware::from_fn(same_origin_only))
+        .layer(login_check(state.auth.clone()))
         .with_state(state)
 }
 
@@ -52,7 +55,11 @@ pub(crate) fn routes() -> OpenApiRouter<SlideshowState> {
         .routes(routes!(slideshow))
         .routes(routes!(set_settings))
         // Room for the largest image; bigger ones are refused below.
-        .routes(routes!(add_image).layer(DefaultBodyLimit::max(MAX_PHOTO_BYTES + 1)))
+        .routes(large_bodies(
+            routes!(add_image),
+            Role::RaceControl,
+            MAX_PHOTO_BYTES + 1,
+        ))
         .routes(routes!(image, delete_image))
 }
 
@@ -607,6 +614,20 @@ mod tests {
             })
             .collect();
         result
+    }
+
+    #[tokio::test]
+    async fn an_image_is_refused_before_its_body_is_read() {
+        let f = fixture();
+        test_support::assert_refused_unread(
+            &f.service,
+            Method::POST,
+            "/api/slideshow/images",
+            test_support::Login::None,
+            "image/png",
+            ErrorCode::Unauthorized,
+        )
+        .await;
     }
 
     #[tokio::test]

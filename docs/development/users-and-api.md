@@ -184,7 +184,12 @@ How a module is described:
 - A described module hands out an `OpenApiRouter` built with `routes!`. Its handlers carry `#[utoipa::path]` (path, tag, responses) and the types they take and give `ToSchema` (doc comments become descriptions).
 - `main.rs` merges those routers (with their states) into the one passed to `openapi::serve`, so the specification is made from exactly the routes served.
 - Every HTTP module is described. Each has `routes()` (the described `OpenApiRouter` without its state, which `openapi::specification()` merges for tests) and `router(state)` (with `same_origin_only` and the state, merged in `main.rs`).
-- Per-route layers such as body limits go on the `routes!` result (`UtoipaMethodRouterExt::layer`).
+- Per-route layers go on the `routes!` result (`UtoipaMethodRouterExt::layer`).
+- A body limit above axum's default (2 MiB) goes on through `large_bodies` in `api.rs` with the least role the route's changes need, never as a `DefaultBodyLimit` of its own.
+  - It checks the caller's login before anything reads the body (`GET` and `HEAD` pass, since photos and logos are served to everyone at the same path), so that nobody without the role can make the service take in, hold or parse a large body. A refused request gets `unauthorized` or `forbidden` whatever its body.
+  - The module's `router(state)` adds `login_check(auth)`; without it such a route answers `internal`.
+  - `raised_body_limits_check_the_login_first` fails for a `DefaultBodyLimit` anywhere else. The guests' sign-up takes no login and bounds its uploads itself.
+  - Routes that take the bare `Body` (firmware, extension packages, backups) read it themselves, after the same check.
 
 ### Types in the UI
 

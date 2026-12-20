@@ -18,16 +18,18 @@ use std::io::Write;
 
 use axum::Json;
 use axum::extract::multipart::MultipartError;
-use axum::extract::{DefaultBodyLimit, Multipart, Path, State};
+use axum::extract::{Multipart, Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::middleware;
 use serde::Serialize;
 use slotpilot_store::Role;
 use utoipa::ToSchema;
-use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
+use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-use crate::api::{ApiError, ApiResult, ErrorCode, credential, same_origin_only};
+use crate::api::{
+    ApiError, ApiResult, ErrorCode, credential, large_bodies, login_check, same_origin_only,
+};
 use crate::app::App;
 use crate::auth::Auth;
 use crate::openapi::NeedsLogin;
@@ -49,6 +51,7 @@ pub struct VoiceState {
 pub fn router(state: VoiceState) -> OpenApiRouter {
     routes()
         .layer(middleware::from_fn(same_origin_only))
+        .layer(login_check(state.auth.clone()))
         .with_state(state)
 }
 
@@ -59,7 +62,7 @@ pub(crate) fn routes() -> OpenApiRouter<VoiceState> {
         .routes(routes!(catalog))
         .routes(routes!(installed))
         .routes(routes!(start_download))
-        .routes(routes!(upload).layer(DefaultBodyLimit::max(upload_limit)))
+        .routes(large_bodies(routes!(upload), Role::Admin, upload_limit))
         .routes(routes!(remove))
 }
 
@@ -469,6 +472,33 @@ mod tests {
             )
             .await
         }
+    }
+
+    #[tokio::test]
+    async fn an_upload_is_refused_before_its_body_is_read() {
+        let f = fixture();
+        let form = "multipart/form-data; boundary=slotpilot-test-boundary";
+        let path = "/api/settings/speech/voices/upload";
+        let none = test_support::Login::None;
+        test_support::assert_refused_unread(
+            &f.service,
+            Method::POST,
+            path,
+            none,
+            form,
+            ErrorCode::Unauthorized,
+        )
+        .await;
+        let race_control = test_support::Login::Cookie(&f.race_control);
+        test_support::assert_refused_unread(
+            &f.service,
+            Method::POST,
+            path,
+            race_control,
+            form,
+            ErrorCode::Forbidden,
+        )
+        .await;
     }
 
     #[tokio::test]
