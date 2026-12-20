@@ -38,15 +38,19 @@ use std::path::Path;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
+use super::check::check_content;
+use super::install::INCOMING_PREFIX;
+use super::listing::plain_files;
+use super::lock::holding_write_lock;
 use super::{
     BUILTIN_PREFIX, CheckedPackage, EXTENSION_API, ExtensionError, Extensions, FileKind,
-    FolderSource, FontType, INCOMING_PREFIX, Invalid, Kind, MANIFEST_FILE, MAX_ID_CHARS,
-    MAX_NAME_CHARS, Manifest, MemorySource, PackageSource, Part, PartEntry, ReadSeek, Reason,
-    STANDARD_THEME, ThemeEntry, builtin_themes, check_content, check_package, holding_write_lock,
-    is_reserved_id, is_valid_id, kind_of, manifest_field, part_id, plain_files, reader_field,
+    FolderSource, FontType, Invalid, Kind, MANIFEST_FILE, MAX_ID_CHARS, MAX_NAME_CHARS, Manifest,
+    MemorySource, PackageSource, Part, PartEntry, ReadSeek, Reason, STANDARD_THEME, ThemeEntry,
+    check_package, is_reserved_id, is_valid_id, kind_of, manifest_field, part_id, reader_field,
     split_part_id, write_lock,
 };
 use crate::atomic_file::{self, AtomicFile};
+use crate::builtin_themes;
 use crate::db::Database;
 use crate::photos::ImageType;
 use crate::theme::{self, FileUse, Fit, FontStyle, GENERIC_FAMILIES, ThemeFile};

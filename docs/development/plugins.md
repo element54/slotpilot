@@ -17,7 +17,7 @@ Where it lives:
 
 - `crates/slotpilot-store/src/plugin_file.rs`: what a plugin carries (`PluginFile`) and its rules, with `plugin_file/http_target.rs` (the HTTP targets) and the tests in `plugin_file/tests.rs`;
 - `crates/slotpilot-store/src/form.rs`: forms a package describes (`Form`), the settings of a plugin and those of its views and blocks; the UI's side is `ui/src/lib/form/described.ts` ([ui.md](ui.md#forms-from-a-description)); `form/values.rs` checks the values given for a form;
-- `crates/slotpilot-store/src/extensions/mod.rs`: the list `plugins`, the files a package with a plugin may hold (`file_kind_in`), the checksum of a package, `Extensions::plugins()`, `plugin(id)`, `set_plugins_approved` and `plugin_file(id, checksum, path)`;
+- `crates/slotpilot-store/src/extensions/`: the list `plugins` (`manifest.rs`), the files a package with a plugin may hold (`file_kind_in`, `files.rs`), the checksum of a package (`check.rs`), `Extensions::plugins()` and `plugin(id)` (`listing.rs`), `set_plugins_approved` (`approvals.rs`) and `plugin_file(id, checksum, path)` (`serve.rs`);
 - `crates/slotpilot-store/src/extension_state.rs`: whether a plugin is on and its settings, whether its package's plugins are approved, in the database;
 - `crates/slotpilot-server/src/plugin_api.rs` (tests in `plugin_api/tests.rs`): the plugins for administrators, their settings and logs; `plugin_log.rs`: the logs; `views_api.rs`: the plugins displays get;
 - `crates/slotpilot-server/src/extension_api.rs`: approving a package's plugins (`PUT /api/extensions/{id}/approval`), switching a plugin (`PUT /api/extensions/{id}/parts/{part}/enabled`) and serving the files ([extensions.md](extensions.md#the-http-api));

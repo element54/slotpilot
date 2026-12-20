@@ -17,7 +17,16 @@ Where it lives:
 - `ui/src/app.css`: the base values themselves, the stylesheet every page loads;
 - `ui/src/lib/designValues.ts` and `ui/src/lib/bundledFonts.ts`: both lists for the UI, typed, with a check of each file; their tests hold the lists, `app.css`, the font stylesheets and the font files in step;
 - `schemas/slotpilot.extension.v1.schema.json`: the manifest of an extension package, with valid and invalid examples in `schemas/examples/extension.v1.*.json`;
-- `crates/slotpilot-store/src/extensions/mod.rs`: the packages in the data folder (checking, listing, import, export, delete, serving their files), the list of themes, the list of layouts and the list of certificate designs;
+- `crates/slotpilot-store/src/extensions/`: the packages in the data folder, a file per topic, the tests of them all in `extensions/tests.rs`:
+  - `mod.rs`: the limits of a package, the reserved ids and `BUILTIN_PREFIX`;
+  - `manifest.rs`: the manifest (`Manifest`, `Kind`, `Header`) and the ids of packages and parts;
+  - `files.rs`: the files a package may hold (`FileKind`, `kind_of`, `file_kind_in`) and the rules of their paths;
+  - `check.rs`: where a package's files come from (`PackageSource`) and the check of a package (`check_package`, `CheckedPackage`);
+  - `listing.rs`: `Extensions` and the packages as listed, the list of themes, the list of layouts, the list of certificate designs and that of plugins;
+  - `install.rs`: import, upload, export and delete, the hidden folders they use and unpacking an archive;
+  - `approvals.rs`: approving a package's plugins, what a replaced package keeps of it, and switching parts off and on;
+  - `serve.rs`: serving the files of a package; `builtin.rs`: exporting the built-in themes and the standard;
+  - `error.rs`: `Reason`, `Invalid` and `ExtensionError`; `lock.rs`: the write lock;
 - beside it, the formats and their rules: `theme.rs` (what a theme sets), `layout_file.rs`, `certificate_file.rs`, `plugin_file.rs` ([plugins.md](plugins.md)) and `form.rs` (forms a package describes);
 - the editors' code: `extensions/edit.rs` (themes, and the helpers the others share), `extensions/edit_layout.rs` (layouts) and `extensions/edit_certificate.rs` (certificate designs);
 - `crates/slotpilot-store/src/extension_state.rs`: what is kept of the packages in the database: whether each layout and plugin is on, whether a package's plugins are approved, whether an editor made it;

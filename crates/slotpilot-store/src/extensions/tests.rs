@@ -1,14 +1,27 @@
-use std::io::Write;
+use std::collections::BTreeMap;
+use std::fs::{self, File};
+use std::io::{self, Cursor, Read, Write};
+use std::path::Path;
 use std::sync::mpsc;
 use std::thread;
+use std::time::Duration;
 
-use serde_json::json;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use tempfile::TempDir;
+use zip::write::SimpleFileOptions;
+use zip::{ZipArchive, ZipWriter};
 
+use super::check::hex;
+use super::listing::plain_files;
 use super::*;
+use crate::backup::STALE_AFTER;
 use crate::certificate_file::Page;
 use crate::certificates::CertificateDesign;
+use crate::db::Database;
 use crate::extension_state::ApprovedPlugins;
+use crate::melodies::AudioType;
+use crate::photos::ImageType;
 use crate::plugin_file::{MoreRights, PluginRights, Role};
 
 const SVG_LOGO: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#0ea5e9"/></svg>"##;

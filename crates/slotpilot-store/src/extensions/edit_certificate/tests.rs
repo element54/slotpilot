@@ -9,8 +9,9 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::certificate_file::Page;
+use crate::extensions::listing::plain_files;
 use crate::extensions::test_db;
-use crate::extensions::{MANIFEST_FILE, MAX_IMAGE_EDGE, Package, plain_files};
+use crate::extensions::{MANIFEST_FILE, MAX_IMAGE_EDGE, Package};
 
 const SVG_FRAME: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#0ea5e9"/></svg>"##;
 

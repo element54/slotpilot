@@ -6,8 +6,9 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::db::Database;
+use crate::extensions::listing::plain_files;
 use crate::extensions::test_db;
-use crate::extensions::{MANIFEST_FILE, Removed, plain_files};
+use crate::extensions::{MANIFEST_FILE, Removed};
 
 const SVG_LOGO: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#0ea5e9"/></svg>"##;
 
