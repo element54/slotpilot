@@ -17265,7 +17265,7 @@
             "type": "integer"
           },
           "recent_laps_ms": {
-            "description": "The times of the last laps, oldest first, at most\n`RECENT_LAPS`; the last is lap `laps`.",
+            "description": "The times of the last laps, oldest first, at most\n`RECENT_LAPS`; the last is timed lap `timed_laps`.",
             "items": {
               "format": "int64",
               "minimum": 0,
@@ -17284,6 +17284,11 @@
               }
             ]
           },
+          "timed_laps": {
+            "description": "The laps that have a time, as corrected; `recent_laps_ms` ends\nwith the last of them. Unlike `laps`, penalties take none off and\nlaps added by hand do not count.",
+            "minimum": 0,
+            "type": "integer"
+          },
           "tires": {
             "$ref": "#/components/schemas/Tires",
             "description": "The tires, in a race with tire wear; missing without."
@@ -17299,6 +17304,7 @@
           "fuel",
           "penalty_ms",
           "recent_laps_ms",
+          "timed_laps",
           "previous_best_lap_ms",
           "laps_deducted",
           "disqualified",

@@ -1730,6 +1730,7 @@ impl Part {
                         tires,
                         penalty_ms,
                         recent_laps_ms: recent,
+                        timed_laps: times.len(),
                         previous_best_lap_ms: previous_best,
                         laps_deducted: deducted,
                         disqualified,

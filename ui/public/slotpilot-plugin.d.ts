@@ -1913,10 +1913,16 @@ export type Standing = {
   reaction_ms?: number;
   /**
    * @description The times of the last laps, oldest first, at most
-   *     `RECENT_LAPS`; the last is lap `laps`.
+   *     `RECENT_LAPS`; the last is timed lap `timed_laps`.
    */
   recent_laps_ms: number[];
   stop_and_go: StopAndGo | null;
+  /**
+   * @description The laps that have a time, as corrected; `recent_laps_ms` ends
+   *     with the last of them. Unlike `laps`, penalties take none off and
+   *     laps added by hand do not count.
+   */
+  timed_laps: number;
   /** @description The tires, in a race with tire wear; missing without. */
   tires?: Tires;
 };

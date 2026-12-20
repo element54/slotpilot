@@ -6383,6 +6383,7 @@ fn empty_standing(lane: usize) -> StandingDto {
         tires: None,
         penalty_ms: 0,
         recent_laps_ms: Vec::new(),
+        timed_laps: 0,
         previous_best_lap_ms: None,
         laps_deducted: 0,
         disqualified: false,
@@ -6501,13 +6502,14 @@ fn stop_and_go_dto(due: StopAndGoDue) -> StopAndGoDto {
     }
 }
 
-/// `standing` with the recent laps and the best lap before the last, from
-/// all of its lap times in order.
+/// `standing` with the recent laps, the number of timed laps and the best
+/// lap before the last, from all of its lap times in order.
 fn with_laps(standing: StandingDto, laps: &[Duration]) -> StandingDto {
     let recent = &laps[laps.len().saturating_sub(RECENT_LAPS)..];
     let before_last = &laps[..laps.len().saturating_sub(1)];
     StandingDto {
         recent_laps_ms: recent.iter().copied().map(saturating_millis).collect(),
+        timed_laps: laps.len(),
         previous_best_lap_ms: before_last.iter().copied().min().map(saturating_millis),
         ..standing
     }
@@ -6582,6 +6584,7 @@ fn standing_dto(standing: &Standing) -> StandingDto {
         tires: None,
         penalty_ms: saturating_millis(standing.penalty),
         recent_laps_ms: Vec::new(),
+        timed_laps: 0,
         previous_best_lap_ms: None,
         laps_deducted: standing.laps_deducted,
         disqualified: standing.disqualified,
@@ -16034,6 +16037,24 @@ mod tests {
             .session
             .correct(0, None, CorrectionDto::AdjustLaps { laps: 10_000 })
             .unwrap();
+    }
+
+    #[test]
+    fn a_standing_counts_its_timed_laps_apart_from_penalties_and_laps_added() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 3_000);
+        setup.pass(0, 6_000);
+        setup.pass(0, 9_500);
+        give(&mut setup, 9_600, 0, PenaltyDto::Laps { laps: 1 });
+        correct(&mut setup, 9_700, 0, CorrectionDto::AdjustLaps { laps: 3 });
+        let snapshot = setup.session.snapshot();
+        let row = snapshot.standings.iter().find(|s| s.lane == 0).unwrap();
+        assert_eq!(row.laps, 5);
+        assert_eq!(row.timed_laps, 3);
+        assert_eq!(row.recent_laps_ms, [3_000, 3_000, 3_500]);
+        let other = snapshot.standings.iter().find(|s| s.lane == 1).unwrap();
+        assert_eq!((other.laps, other.timed_laps), (0, 0));
     }
 
     #[test]

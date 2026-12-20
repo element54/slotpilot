@@ -24,6 +24,7 @@ function standing(lane: number, rest: Partial<Standing> = {}): Standing {
     fuel: null,
     penalty_ms: 0,
     recent_laps_ms: [],
+    timed_laps: 0,
     previous_best_lap_ms: null,
     laps_deducted: 0,
     disqualified: false,

@@ -3,7 +3,7 @@ import { CHART_LAPS, chartX, followLaps, lapChart, linePath } from './lapChart';
 import { standing } from './testing';
 
 const laps = (lane: number, count: number, recent: number[]) =>
-  standing(lane, count, { recent_laps_ms: recent });
+  standing(lane, count, { recent_laps_ms: recent, timed_laps: count });
 
 describe('the laps the block lap-chart has seen', () => {
   it('starts from the laps the snapshot carries', () => {
@@ -36,6 +36,33 @@ describe('the laps the block lap-chart has seen', () => {
       first: 11,
       times: [4_000, 4_100],
     });
+  });
+
+  it('follows the timed laps, not the laps counted after penalties and corrections', () => {
+    const times = (from: number, to: number) =>
+      Array.from({ length: to - from + 1 }, (_, index) => 5_000 + from + index);
+    let history = {};
+    for (let lap = 1; lap <= 10; lap += 1) {
+      history = followLaps(history, [laps(0, lap, times(Math.max(1, lap - 5), lap))]);
+    }
+    const seen = { 0: { first: 1, times: times(1, 10) } };
+    expect(history).toEqual(seen);
+    // A penalty of a lap: 9 laps count, 10 are timed.
+    const penalised = standing(0, 9, { timed_laps: 10, recent_laps_ms: times(5, 10) });
+    expect(followLaps(history, [penalised])).toEqual(seen);
+    // Two laps added by hand, without times: 12 laps count, 10 are timed.
+    const added = standing(0, 12, { timed_laps: 10, recent_laps_ms: times(5, 10) });
+    expect(followLaps(history, [added])).toEqual(seen);
+    // The next lap after either goes on from lap 11.
+    const next = standing(0, 13, { timed_laps: 11, recent_laps_ms: times(6, 11) });
+    expect(followLaps(followLaps(history, [added]), [next])).toEqual({
+      0: { first: 1, times: times(1, 11) },
+    });
+  });
+
+  it('starts with the timed laps of a lane whose laps were all taken off', () => {
+    const penalised = standing(0, 0, { timed_laps: 2, recent_laps_ms: [5_000, 5_100] });
+    expect(followLaps({}, [penalised])).toEqual({ 0: { first: 1, times: [5_000, 5_100] } });
   });
 
   it(`keeps the latest ${CHART_LAPS} laps`, () => {

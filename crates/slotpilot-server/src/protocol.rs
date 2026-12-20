@@ -1945,8 +1945,12 @@ pub struct StandingDto {
     /// Penalty time added to the driver's total, in ms.
     pub penalty_ms: u64,
     /// The times of the last laps, oldest first, at most
-    /// `RECENT_LAPS`; the last is lap `laps`.
+    /// `RECENT_LAPS`; the last is timed lap `timed_laps`.
     pub recent_laps_ms: Vec<u64>,
+    /// The laps that have a time, as corrected; `recent_laps_ms` ends
+    /// with the last of them. Unlike `laps`, penalties take none off and
+    /// laps added by hand do not count.
+    pub timed_laps: usize,
     /// The best lap before the last one, to show how the last lap compares;
     /// `None` before the second lap.
     #[schema(required = true)]
@@ -2501,6 +2505,7 @@ mod tests {
                     }),
                     penalty_ms: 0,
                     recent_laps_ms: vec![4_000, 4_100],
+                    timed_laps: 2,
                     previous_best_lap_ms: Some(4_000),
                     disqualified: false,
                     laps_deducted: 0,
@@ -2532,6 +2537,7 @@ mod tests {
                     fuel: None,
                     penalty_ms: 2_000,
                     recent_laps_ms: vec![4_500],
+                    timed_laps: 2,
                     previous_best_lap_ms: None,
                     disqualified: false,
                     laps_deducted: 1,
@@ -2695,7 +2701,7 @@ mod tests {
                      "finished": false, "gap": null,
                      "fuel": {"percent": 64, "refuelling": true, "low": false, "empty": false,
                               "laps_left": 7, "low_level": 20},
-                     "penalty_ms": 0, "recent_laps_ms": [4000, 4100],
+                     "penalty_ms": 0, "recent_laps_ms": [4000, 4100], "timed_laps": 2,
                      "previous_best_lap_ms": 4000, "laps_deducted": 0, "disqualified": false,
                      "stop_and_go": null, "pit_stops": 0, "pit_stops_open": null,
                      "next_change": null, "best_sectors_ms": [1500, null, 1200],
@@ -2704,7 +2710,7 @@ mod tests {
                      "reaction_ms": 312, "best_reaction": true, "reaction_at_ms": 312},
                     {"lane": 1, "laps": 1, "last_lap_ms": 4500, "best_lap_ms": 4500,
                      "finished": false, "gap": {"kind": "laps", "laps": 1},
-                     "fuel": null, "penalty_ms": 2000, "recent_laps_ms": [4500],
+                     "fuel": null, "penalty_ms": 2000, "recent_laps_ms": [4500], "timed_laps": 2,
                      "previous_best_lap_ms": null, "laps_deducted": 1, "disqualified": false,
                      "stop_and_go": {"laps_left": 2, "stand_ms": 1500},
                      "pit_stops": 2, "pit_stops_open": 1,

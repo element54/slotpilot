@@ -5,7 +5,8 @@
 // only the latest laps (`Standing.recent_laps_ms`), so the block keeps the
 // laps it has seen since it was shown (`followLaps`), at most the latest
 // `CHART_LAPS`; it starts again with a new run, a replay going back or laps
-// it missed.
+// it missed. It counts the timed laps (`Standing.timed_laps`), not the laps
+// after penalties and laps added by hand, so those shift no time.
 
 import { lapTicks, lapX, timeScale, timeTicks, timeY, type TimeScale } from '../lapTimeChart';
 import type { FormDescription } from '../form/described';
@@ -31,11 +32,11 @@ export type LapHistory = Readonly<Record<number, SeenLaps>>;
  * carries take the place of those seen of the same laps (a correction may
  * change them), and the latest `CHART_LAPS` are kept. A lane whose laps
  * went back (a new run, a replay going back) or that missed laps starts
- * again from the laps the snapshot carries; one without laps is
+ * again from the laps the snapshot carries; one without timed laps is
  * forgotten. */
 export function followLaps(history: LapHistory, standings: readonly Standing[]): LapHistory {
   const next: Record<number, SeenLaps> = {};
-  for (const { lane, laps, recent_laps_ms: recent } of standings) {
+  for (const { lane, timed_laps: laps, recent_laps_ms: recent } of standings) {
     const seen = history[lane];
     if (laps === 0) continue;
     if (recent.length === 0) {
