@@ -167,11 +167,13 @@
 
   const form = new EditorForm(() => draft);
 
-  // Fills the form once for the editor the address names.
+  // Fills the form once for the editor the address names, and only then:
+  // what filling reads besides, such as the UI language of a new one's
+  // starter texts, never fills it anew, which would throw away the draft.
   $effect(() => {
     const shown = editor;
     let current = true;
-    void fill(shown, () => current);
+    untrack(() => void fill(shown, () => current));
     return () => {
       current = false;
     };

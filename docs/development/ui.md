@@ -1048,7 +1048,7 @@ The plugins tab (texts `plugins.*`) lists the plugins of the packages, with race
   - `copy` loads the design with `GET /api/certificate-designs/{package}/{part}` and names the draft "<name> (copy)" (`copyName`, `certificate_designs.editor.copy_name`);
   - `edit` loads it to change it.
 
-  A design that cannot be loaded (unknown, or with a problem: `certificate_design_unusable`) goes back to the list with the refusal above it.
+  A design that cannot be loaded (unknown, or with a problem: `certificate_design_unusable`) goes back to the list with the refusal above it. The draft is filled once per address (`fill`, called `untrack`ed in the `$effect` that follows `editor`): a new design's starter texts are in the UI language it was opened in and stay so when the language changes, which would otherwise start the draft anew and lose what was done. The layout editor fills its draft alike.
 - **The page** is on the left (sticky beside the form from 1200 px, above it on narrower screens): the draft drawn by `CertificateCanvas` (`draftDetail`) with the sample data and the logo a certificate would show (the first that loads of `certificateLogos`, see [Printing](#printing); `loadPrintSettings`, `FirstLogo`). Below it:
   - the **sample data** (`sampleCertificate`: a race, a series or a race evening, a team, a long name);
   - the warnings: the texts that run out of their field with the sample data (the canvas's `onoverflow`, also marked in the field list) and, without a background image, the texts whose colour has less than 4.5 : 1 contrast to the paper (`lowContrastFields`). Neither keeps the design from being saved.
