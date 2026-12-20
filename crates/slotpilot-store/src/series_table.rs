@@ -19,7 +19,7 @@
 //!   still equal share a place.
 
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use serde::Serialize;
 
@@ -108,44 +108,62 @@ pub fn competitor_of(kind: SeriesKind, entry: &ResultEntry) -> Option<Competitor
     }
 }
 
-/// The place of `entry` among the entries of `entries` not disqualified,
-/// as the first and last place it shares (the same for a place of its
-/// own); `None` when disqualified.
-fn place_of(entries: &[ResultEntry], entry: &ResultEntry) -> Option<(usize, usize)> {
-    if entry.disqualified {
-        return None;
-    }
-    let disqualified_before = |position: usize| {
-        entries
-            .iter()
-            .filter(|other| other.disqualified && other.position < position)
-            .count()
-    };
-    match entry.shared_place {
-        Some(shared) => {
-            // Held to the places there are: a result saved before files
-            // brought in were checked may name any.
-            let places = entries
-                .iter()
-                .filter(|other| !other.disqualified)
-                .count()
-                .max(1);
-            let from = shared
-                .from
-                .saturating_sub(disqualified_before(shared.from))
-                .clamp(1, places);
-            let to = shared
-                .to
-                .saturating_sub(disqualified_before(shared.to.saturating_add(1)))
-                .clamp(from, places);
-            Some((from, to))
+/// The places among a result's entries not disqualified, worked out once
+/// for all its entries: sorting instead of counting through the entries
+/// for each, so that a long result costs no more than sorting it.
+struct Places {
+    /// The positions of the entries disqualified, sorted.
+    disqualified: Vec<usize>,
+    /// The positions of the entries not disqualified, sorted.
+    placed: Vec<usize>,
+}
+
+impl Places {
+    fn of(entries: &[ResultEntry]) -> Self {
+        let (mut disqualified, mut placed): (Vec<usize>, Vec<usize>) = (Vec::new(), Vec::new());
+        for entry in entries {
+            if entry.disqualified {
+                disqualified.push(entry.position);
+            } else {
+                placed.push(entry.position);
+            }
         }
-        None => {
-            let place = 1 + entries
-                .iter()
-                .filter(|other| !other.disqualified && other.position < entry.position)
-                .count();
-            Some((place, place))
+        disqualified.sort_unstable();
+        placed.sort_unstable();
+        Places {
+            disqualified,
+            placed,
+        }
+    }
+
+    /// The place of `entry` among the entries not disqualified, as the
+    /// first and last place it shares (the same for a place of its own);
+    /// `None` when disqualified.
+    fn of_entry(&self, entry: &ResultEntry) -> Option<(usize, usize)> {
+        if entry.disqualified {
+            return None;
+        }
+        let disqualified_before =
+            |position: usize| self.disqualified.partition_point(|&other| other < position);
+        match entry.shared_place {
+            Some(shared) => {
+                // Held to the places there are: a result saved before files
+                // brought in were checked may name any.
+                let places = self.placed.len().max(1);
+                let from = shared
+                    .from
+                    .saturating_sub(disqualified_before(shared.from))
+                    .clamp(1, places);
+                let to = shared
+                    .to
+                    .saturating_sub(disqualified_before(shared.to.saturating_add(1)))
+                    .clamp(from, places);
+                Some((from, to))
+            }
+            None => {
+                let place = 1 + self.placed.partition_point(|&other| other < entry.position);
+                Some((place, place))
+            }
         }
     }
 }
@@ -216,15 +234,17 @@ fn round_scores(
             .and_then(|entry| competitor_of(kind, entry))
             .map(|competitor| competitor.id)
     });
+    let places = Places::of(&race.entries);
     let mut scores: Vec<(Competitor, Score)> = Vec::new();
+    let mut scored = HashSet::new();
     for entry in &race.entries {
         let Some(competitor) = competitor_of(kind, entry) else {
             continue;
         };
-        if scores.iter().any(|(held, _)| held.id == competitor.id) {
+        if !scored.insert(competitor.id) {
             continue;
         }
-        let score = match place_of(&race.entries, entry) {
+        let score = match places.of_entry(entry) {
             None => Score {
                 points: 0,
                 bonus: 0,
@@ -259,21 +279,31 @@ fn round_scores(
 /// assigned.
 pub fn series_table(series: &Series, results: &HashMap<i64, RaceResult>) -> Table {
     let rounds = series.rounds.len();
-    // Per round driven: the scores; `None` for a round without a race.
-    let mut driven: Vec<Option<Vec<(Competitor, Score)>>> = Vec::with_capacity(rounds);
+    // Per round driven: the scores by competitor; `None` for a round
+    // without a race.
+    let mut driven: Vec<Option<HashMap<i64, Score>>> = Vec::with_capacity(rounds);
     let mut competitors: Vec<Competitor> = Vec::new();
+    let mut index_of: HashMap<i64, usize> = HashMap::new();
     for round in &series.rounds {
         let race = round.race.and_then(|id| results.get(&id));
         let qualifying = round.qualifying.and_then(|id| results.get(&id));
         let scores = race.map(|race| round_scores(&series.scheme, series.kind, race, qualifying));
         for (competitor, _) in scores.iter().flatten() {
             // The newest name wins.
-            match competitors.iter_mut().find(|held| held.id == competitor.id) {
-                Some(held) => *held = competitor.clone(),
-                None => competitors.push(competitor.clone()),
+            match index_of.get(&competitor.id) {
+                Some(&index) => competitors[index] = competitor.clone(),
+                None => {
+                    index_of.insert(competitor.id, competitors.len());
+                    competitors.push(competitor.clone());
+                }
             }
         }
-        driven.push(scores);
+        driven.push(scores.map(|scores| {
+            scores
+                .into_iter()
+                .map(|(competitor, score)| (competitor.id, score))
+                .collect()
+        }));
     }
     let driven_count = driven.iter().filter(|scores| scores.is_some()).count();
     let drops = (series.drop_results as usize).min(driven_count.saturating_sub(1));
@@ -284,13 +314,13 @@ pub fn series_table(series: &Series, results: &HashMap<i64, RaceResult>) -> Tabl
                 .iter()
                 .map(|scores| match scores {
                     None => Cell::default(),
-                    Some(scores) => match scores.iter().find(|(c, _)| c.id == competitor.id) {
+                    Some(scores) => match scores.get(&competitor.id) {
                         None => Cell {
                             points: Some(0),
                             missed: true,
                             ..Cell::default()
                         },
-                        Some((_, score)) => Cell {
+                        Some(score) => Cell {
                             points: Some(score.points),
                             bonus: score.bonus,
                             place: score.place,

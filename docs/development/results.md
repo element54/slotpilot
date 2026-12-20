@@ -415,6 +415,7 @@ Every change advances `results_touched`.
 - **Places** among those not disqualified.
   - Shared places of a bracket get the average of their points, rounded up.
   - That average is held to the places there are and added up only over the places that score, so a saved result with a shared place far beyond its entries costs nothing.
+  - The places of a result are worked out once by sorting its positions (`Places`), and the rounds' scores are looked up by competitor, so a long result costs about as much as sorting it, not its entries squared.
 - **Fastest lap** to the best lap of those not disqualified (on a tie the better placed).
 - **Pole** to the qualifying's first if they drove the race and were not disqualified.
 - **Participation** to every entry not disqualified.
@@ -452,6 +453,7 @@ The server's `series_api.rs` (tag `series`, experimental):
 The import takes a `slotpilot.result` file of another installation, at most 16 MiB.
 
 1. It is checked against the result schema and its places against its entries (`places_fit`: positions and shared places from 1 to the number of entries, which the schema cannot say); `invalid_result_file` else.
+   - `entries` and `standings_after` have at most `MAX_RESULT_ENTRIES` entries each, 256 (`MAX_LANES` squared: a full track's drivers in as many heats as it has lanes), in the schema (`maxItems`) and in `places_fit`; `a_result_file_has_no_more_entries_than_a_run_can_have` keeps the two equal. Results saved here have no such limit.
 2. `result_import.rs` in the store lists its drivers and replaces every id of the file:
    - drivers as chosen, else the driver of the same full name, ignoring case and extra spaces, else a new one;
    - saved teams and cars by name, an unknown team losing its id and an unknown car left out.

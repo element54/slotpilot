@@ -1664,6 +1664,25 @@ fn a_result_file_with_the_name_of_its_run_matches_the_schema() {
 }
 
 #[test]
+fn a_result_file_has_no_more_entries_than_a_run_can_have() {
+    let schema: Value = serde_json::from_str(RESULT_SCHEMA).unwrap();
+    for list in ["entries", "standings_after"] {
+        let most = schema["properties"][list]["maxItems"].as_u64();
+        assert_eq!(
+            most,
+            Some(slotpilot_store::MAX_RESULT_ENTRIES as u64),
+            "{list}"
+        );
+    }
+    let validator = validator(RESULT_SCHEMA);
+    let file: Value = serde_json::from_str(&result_sample().to_json()).unwrap();
+    let entry = file["entries"][0].clone();
+    let with = |count: usize| set(&file, "/entries", json!(vec![entry.clone(); count]));
+    assert!(validator.is_valid(&with(slotpilot_store::MAX_RESULT_ENTRIES)));
+    assert!(!validator.is_valid(&with(slotpilot_store::MAX_RESULT_ENTRIES + 1)));
+}
+
+#[test]
 fn written_results_match_the_schema() {
     let validator = validator(RESULT_SCHEMA);
     let mut result = result_sample();

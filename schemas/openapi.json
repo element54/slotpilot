@@ -12673,6 +12673,7 @@
             "items": {
               "$ref": "#/components/schemas/RaceResultEntry"
             },
+            "maxItems": 256,
             "type": "array"
           },
           "events": {
@@ -12884,6 +12885,7 @@
             "items": {
               "$ref": "#/components/schemas/RaceResultEntry"
             },
+            "maxItems": 256,
             "type": "array"
           },
           "started_at": {

@@ -1722,6 +1722,47 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_result_file_with_more_entries_than_a_run_has_is_refused() {
+        let f = fixture();
+        let (_, series) = f.call(Method::POST, "/api/series", Some(cup())).await;
+        let id = series["id"].as_i64().unwrap();
+        let file = |count: usize| {
+            let names: Vec<(i64, String)> = (1..=count)
+                .map(|n| (n as i64, format!("Driver {n}")))
+                .collect();
+            let names: Vec<(i64, &str)> = names.iter().map(|(id, n)| (*id, n.as_str())).collect();
+            let mut file = serde_json::to_value(race(&names)).unwrap();
+            for (index, entry) in file["entries"]
+                .as_array_mut()
+                .unwrap()
+                .iter_mut()
+                .enumerate()
+            {
+                entry["lane"] = json!(index % slotpilot_store::MAX_LANES + 1);
+            }
+            file
+        };
+        let path = format!("/api/series/{id}/import/preview");
+        let (status, body) = f
+            .call(
+                Method::POST,
+                &path,
+                Some(file(slotpilot_store::MAX_RESULT_ENTRIES)),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let (status, body) = f
+            .call(
+                Method::POST,
+                &path,
+                Some(file(slotpilot_store::MAX_RESULT_ENTRIES + 1)),
+            )
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body, test_support::problem_named("invalid_result_file"));
+    }
+
+    #[tokio::test]
     async fn results_of_another_installation_are_imported() {
         let f = fixture();
         let (_, series) = f.call(Method::POST, "/api/series", Some(cup())).await;

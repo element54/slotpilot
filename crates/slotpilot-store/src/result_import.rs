@@ -3,9 +3,17 @@
 //! with every id of a driver, team and car replaced by the ids of this
 //! installation, so that no id of the file is trusted.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+
+use slotpilot_core::MAX_LANES;
 
 use crate::results::{RaceResult, ResultDriver, ResultDuelSide, ResultEntry};
+
+/// The most entries a result brought in may have, in `entries` and in
+/// `standings_after` each: a full track's drivers in as many heats as it
+/// has lanes, far beyond what a club drives in one run, so that the
+/// series and their tables stay quick to work out.
+pub const MAX_RESULT_ENTRIES: usize = MAX_LANES * MAX_LANES;
 
 /// A driver as the file names them; `key` is their id in the file, only
 /// good for telling the file's drivers apart.
@@ -24,27 +32,30 @@ fn entries(result: &RaceResult) -> impl Iterator<Item = &ResultEntry> {
 /// position from 1 to the number of entries, and a shared place from 1
 /// to that number with `from` no greater than `to` (the standings after a
 /// heat among themselves). The schema cannot say so, and the race series
-/// work with these places.
+/// work with these places. Neither list may have more than
+/// [`MAX_RESULT_ENTRIES`] entries, as the schema says too.
 pub fn places_fit(result: &RaceResult) -> bool {
     [&result.entries, &result.standings_after]
         .into_iter()
         .all(|list| {
             let count = list.len();
-            list.iter().all(|entry| {
-                (1..=count).contains(&entry.position)
-                    && entry.shared_place.is_none_or(|shared| {
-                        1 <= shared.from && shared.from <= shared.to && shared.to <= count
-                    })
-            })
+            count <= MAX_RESULT_ENTRIES
+                && list.iter().all(|entry| {
+                    (1..=count).contains(&entry.position)
+                        && entry.shared_place.is_none_or(|shared| {
+                            1 <= shared.from && shared.from <= shared.to && shared.to <= count
+                        })
+                })
         })
 }
 
 /// Every driver the file names, in the order they first appear.
 pub fn foreign_drivers(result: &RaceResult) -> Vec<ForeignDriver> {
     let mut found: Vec<ForeignDriver> = Vec::new();
+    let mut keys = HashSet::new();
     for entry in entries(result) {
         for driver in entry.driver.iter().chain(&entry.drivers) {
-            if !found.iter().any(|held| held.key == driver.id) {
+            if keys.insert(driver.id) {
                 found.push(ForeignDriver {
                     key: driver.id,
                     name: driver.name.clone(),
@@ -184,6 +195,28 @@ mod tests {
         heat.standings_after[0].position = 1;
         assert!(places_fit(&heat));
         heat.standings_after[0].position = 2;
+        assert!(!places_fit(&heat));
+    }
+
+    #[test]
+    fn a_result_has_no_more_entries_than_a_run_can_have() {
+        let many = |count: usize| {
+            let mut result = file();
+            let template = result.entries[0].clone();
+            result.entries = (1..=count)
+                .map(|position| ResultEntry {
+                    position,
+                    shared_place: None,
+                    ..template.clone()
+                })
+                .collect();
+            result
+        };
+        assert_eq!(MAX_RESULT_ENTRIES, 256);
+        assert!(places_fit(&many(MAX_RESULT_ENTRIES)));
+        assert!(!places_fit(&many(MAX_RESULT_ENTRIES + 1)));
+        let mut heat = file();
+        heat.standings_after = many(MAX_RESULT_ENTRIES + 1).entries;
         assert!(!places_fit(&heat));
     }
 

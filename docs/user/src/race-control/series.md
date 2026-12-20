@@ -88,7 +88,7 @@ In the table, "–" marks a round missed and "DSQ" a disqualification. After a r
 A round may be driven on another track with another SlotPilot. Bring its result in on the series' page:
 
 1. On the other installation, export the result as **JSON** from its page under **Results**.
-2. On the series' page, under **Import a result of another installation**, click **Choose a result file** and choose the file (at most 16 MiB).
+2. On the series' page, under **Import a result of another installation**, click **Choose a result file** and choose the file (at most 16 MiB, with at most 256 entries).
 3. Check the drivers: **In the file** beside **Here**. Drivers are matched by their full name, ignoring case and extra spaces; choose another driver by hand, or **New driver**.
 4. Choose the **Round** and click **Import**.
 

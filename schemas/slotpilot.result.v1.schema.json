@@ -88,6 +88,7 @@
     },
     "entries": {
       "type": "array",
+      "maxItems": 256,
       "items": { "$ref": "#/$defs/entry" }
     },
     "events": {
@@ -108,6 +109,7 @@
     "standings_after": {
       "description": "For a heat of a race in heats: the standings of its round right after it, the heats until it added up, as the overall result shows them (lane null, no lap times). Missing for anything else.",
       "type": "array",
+      "maxItems": 256,
       "items": { "$ref": "#/$defs/entry" }
     },
     "rain": {
