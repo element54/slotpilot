@@ -13,6 +13,8 @@
 
 pub mod clock;
 pub mod codec;
+#[cfg(any(test, feature = "fake"))]
+pub mod fake;
 pub mod lights;
 pub mod link;
 pub mod poll;
