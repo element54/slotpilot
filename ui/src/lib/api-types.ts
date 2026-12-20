@@ -7168,6 +7168,7 @@ export interface components {
      *     - `unknown_preset` (404): No view preset with that slug.
      *     - `unknown_voice` (404): A voice that cannot speak the language it was chosen for.
      *     - `unknown_result` (404): No saved result with that id.
+     *     - `nothing_to_replay` (409): The saved result has nothing to play back: an overall result of a race in heats whose heats are not saved (imported, or deleted).
      *     - `unknown_series` (404): No race series with that id.
      *     - `unknown_round` (404): The series has no round with that id.
      *     - `unknown_scheme` (404): No saved points scheme with that id.
@@ -7318,6 +7319,7 @@ export interface components {
       | 'unknown_preset'
       | 'unknown_voice'
       | 'unknown_result'
+      | 'nothing_to_replay'
       | 'unknown_series'
       | 'unknown_round'
       | 'unknown_scheme'
@@ -9570,6 +9572,7 @@ export interface components {
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_preset'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_voice'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_result'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#nothing_to_replay'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_series'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_round'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_scheme'
@@ -13216,7 +13219,8 @@ export interface components {
       | 'invalid'
       | 'update_running'
       | 'too_late'
-      | 'unknown_result';
+      | 'unknown_result'
+      | 'nothing_to_replay';
   };
   responses: never;
   parameters: never;
@@ -14984,7 +14988,7 @@ export interface operations {
           };
         };
       };
-      /** @description The command does not fit the state of the race now (`not_allowed`), e.g. chaos while nothing runs; nothing starts or resumes while the controller is not connected (`not_connected`) or a chaos switch is on (`chaos_switch_on`) or a firmware update of the controller runs (`update_running`); simulated passes and buttons need the simulator as the controller (`not_simulated`); a race in heats needs drivers (`no_entrants`); the profile folder has no usable profiles (`no_profiles`) */
+      /** @description The command does not fit the state of the race now (`not_allowed`), e.g. chaos while nothing runs; nothing starts or resumes while the controller is not connected (`not_connected`) or a chaos switch is on (`chaos_switch_on`) or a firmware update of the controller runs (`update_running`); simulated passes and buttons need the simulator as the controller (`not_simulated`); a race in heats needs drivers (`no_entrants`); the profile folder has no usable profiles (`no_profiles`); the saved result to replay has no heats saved to play (`nothing_to_replay`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -14999,7 +15003,8 @@ export interface operations {
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#update_running'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_simulated'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#no_entrants'
-              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#no_profiles';
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#no_profiles'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#nothing_to_replay';
           };
         };
       };
@@ -21865,6 +21870,18 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
             type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_result';
+          };
+        };
+      };
+      /** @description An overall result whose heats are not saved: nothing to play back (`nothing_to_replay`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#nothing_to_replay';
           };
         };
       };

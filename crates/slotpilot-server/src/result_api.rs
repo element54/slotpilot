@@ -450,6 +450,7 @@ struct ReplayFrame {
         (status = OK, description = "The replay at that moment", body = ReplayFrame),
         (status = BAD_REQUEST, description = "`at_ms` is not a whole number (`bad_request`)"),
         (status = NOT_FOUND, description = "No such result (`unknown_result`)"),
+        (status = CONFLICT, description = "An overall result whose heats are not saved: nothing to play back (`nothing_to_replay`)"),
     )
 )]
 async fn replay(
@@ -463,6 +464,7 @@ async fn replay(
         .map_err(internal)?;
     let replay = built.map_err(|code| match code {
         protocol::ErrorCode::UnknownResult => ApiError::Code(ErrorCode::UnknownResult),
+        protocol::ErrorCode::NothingToReplay => ApiError::Code(ErrorCode::NothingToReplay),
         _ => ApiError::Code(ErrorCode::Internal),
     })?;
     Ok(Json(ReplayFrame {
@@ -1381,7 +1383,8 @@ mod tests {
                             .unwrap()
                             .ok_or(protocol::ErrorCode::UnknownResult)?;
                         let run = db.run_results(&saved.run).unwrap();
-                        Ok(Replay::new(&saved, &run, Default::default()))
+                        Replay::new(&saved, &run, Default::default())
+                            .ok_or(protocol::ErrorCode::NothingToReplay)
                     })
                 },
                 ghosts: GhostCache::default(),
@@ -1601,6 +1604,53 @@ mod tests {
             app.command(serde_json::from_value(start).unwrap(), staff),
             Err(protocol::ErrorCode::UnknownResult)
         );
+    }
+
+    #[tokio::test]
+    async fn an_overall_result_without_its_heats_has_nothing_to_replay() {
+        let folder = tempfile::tempdir().unwrap();
+        let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
+        let (app, _events) = crate::app::tests::app_on(&folder, db.clone());
+        // Imported from a series, or its heats deleted one by one.
+        let mut overall = sample();
+        overall.kind = ResultKind::Meeting;
+        overall.entries[0].lane = None;
+        let id = db
+            .lock()
+            .unwrap()
+            .save_result("import-a", &overall)
+            .unwrap()
+            .0;
+        let service = router(ResultState {
+            auth: Auth::shared(db.clone()),
+            db: db.clone(),
+            run_under_way: Arc::new(|| None),
+            replays: {
+                let app = app.clone();
+                Arc::new(move |id| app.replay_of(id))
+            },
+            ghosts: GhostCache::default(),
+            extensions: app.extensions().clone(),
+        })
+        .split_for_parts()
+        .0;
+        let path = format!("/api/results/{id}/replay");
+        let request = test_support::request(Method::GET, &path, None);
+        let reply = test_support::send(&service, request.body(Body::empty()).unwrap()).await;
+        test_support::assert_problem(&reply, ErrorCode::NothingToReplay);
+        assert_eq!(
+            app.own_replay(id).err(),
+            Some(protocol::ErrorCode::NothingToReplay)
+        );
+        // Race control is refused, and displays still connect.
+        let start = json!({"type": "replay_start", "result": id});
+        let staff = Some(slotpilot_store::Role::RaceControl);
+        assert_eq!(
+            app.command(serde_json::from_value(start).unwrap(), staff),
+            Err(protocol::ErrorCode::NothingToReplay)
+        );
+        assert_eq!(app.replay_json(), r#"{"type":"replay","replay":null}"#);
+        let _ = app.feed();
     }
 
     #[tokio::test]

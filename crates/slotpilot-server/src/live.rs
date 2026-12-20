@@ -167,6 +167,8 @@ enum End {
     SendTimedOut(Duration),
     /// Nothing more is sent: the service ends.
     Over,
+    /// What the client gets first could not be made.
+    NoFeed,
 }
 
 impl fmt::Display for End {
@@ -187,6 +189,7 @@ impl fmt::Display for End {
                 write!(f, "a message was not taken within {} s", time.as_secs_f32())
             }
             End::Over => write!(f, "the service ends"),
+            End::NoFeed => write!(f, "its first data could not be made"),
         }
     }
 }
@@ -249,7 +252,7 @@ impl Client {
         if let Some(own) = self.own_replay {
             return self.serve_replay(own).await;
         }
-        let mut feed = feed_of(&self.service.app).await;
+        let mut feed = feed_of(&self.service.app).await?;
         let heartbeat = self.service.timing.heartbeat;
         let mut beat = tokio::time::interval_at(Instant::now() + heartbeat, heartbeat);
         beat.set_missed_tick_behavior(MissedTickBehavior::Delay);
@@ -276,7 +279,7 @@ impl Client {
     /// steers it. Nothing of the race; no other command is taken.
     async fn serve_replay(&mut self, own: OwnReplay) -> Result<std::convert::Infallible, End> {
         let app = self.service.app.clone();
-        let mut feed = feed_of(&app).await;
+        let mut feed = feed_of(&app).await?;
         self.send(Message::Text(app.status_json().into())).await?;
         let built = tokio::task::spawn_blocking(move || app.own_replay(own.result))
             .await
@@ -454,12 +457,16 @@ impl Client {
 }
 
 /// What a new client gets, made on a thread for blocking work, since it
-/// waits for a publish under way.
-async fn feed_of(app: &App) -> Feed {
+/// waits for a publish under way. Should making it fail, only this client's
+/// connection ends, which the client opens again.
+async fn feed_of(app: &App) -> Result<Feed, End> {
     let app = app.clone();
     tokio::task::spawn_blocking(move || app.feed())
         .await
-        .expect("making the feed does not panic")
+        .map_err(|error| {
+            tracing::error!("cannot make the live data for a client: {error}");
+            End::NoFeed
+        })
 }
 
 /// A display's own replay as the message `replay`.

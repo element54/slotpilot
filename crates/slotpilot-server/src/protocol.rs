@@ -503,6 +503,9 @@ pub enum ErrorCode {
     TooLate,
     /// No saved result with that id.
     UnknownResult,
+    /// The saved result has nothing to play back: an overall result of a
+    /// race in heats whose heats are not saved (imported, or deleted).
+    NothingToReplay,
 }
 
 /// Who a replay plays for.

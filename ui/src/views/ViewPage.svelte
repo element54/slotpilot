@@ -832,8 +832,8 @@
 
 {#if !snapshot || shown.screen === 'message'}
   <p class="view-message">
-    {ownResult !== null && connection.missingResult
-      ? t('error.unknown_result')
+    {ownResult !== null && connection.refusedReplay
+      ? t(`error.${connection.refusedReplay}`)
       : t('connection.lost')}
   </p>
 {:else if shown.screen === 'pick'}

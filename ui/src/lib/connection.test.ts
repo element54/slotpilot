@@ -173,12 +173,25 @@ describe('Connection with a replay', () => {
     );
     FakeSocket.all[0].open();
     FakeSocket.all[0].receive({ type: 'error', code: 'not_allowed' });
-    expect(connection.missingResult).toBe(false);
+    expect(connection.refusedReplay).toBeNull();
     FakeSocket.all[0].receive({ type: 'error', code: 'unknown_result' });
-    expect(connection.missingResult).toBe(true);
+    expect(connection.refusedReplay).toBe('unknown_result');
     await vi.advanceTimersByTimeAsync(5_000);
     expect(connection.error).toBeNull();
-    expect(connection.missingResult).toBe(true);
+    expect(connection.refusedReplay).toBe('unknown_result');
+  });
+
+  it('remembers that the result to replay has nothing to play', () => {
+    const connection = new Connection(
+      'ws://host/ws',
+      'tv',
+      async () => true,
+      undefined,
+      () => 'replay=7',
+    );
+    FakeSocket.all[0].open();
+    FakeSocket.all[0].receive({ type: 'error', code: 'nothing_to_replay' });
+    expect(connection.refusedReplay).toBe('nothing_to_replay');
   });
 });
 

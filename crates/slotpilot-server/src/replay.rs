@@ -159,7 +159,10 @@ pub struct Replay {
     result: i64,
     /// The name race control gave the run, if any.
     name: Option<String>,
-    parts: Vec<Part>,
+    /// The first part (run, heat); a replay has at least one.
+    first: Part,
+    /// The parts after the first, in order.
+    rest: Vec<Part>,
     /// The overall result of a race in heats: when its winner screen
     /// begins, and the screen.
     finale: Option<(u64, PodiumDto)>,
@@ -174,7 +177,9 @@ pub struct Replay {
 impl Replay {
     /// The replay of `chosen`, one of `run`, the results of its run (the
     /// heats and overall result of a race in heats; `chosen` alone else).
-    pub fn new(chosen: &SavedResult, run: &[SavedResult], known: Known) -> Self {
+    /// `None` when there is nothing to play: an overall result without its
+    /// heats (imported, or its heats deleted).
+    pub fn new(chosen: &SavedResult, run: &[SavedResult], known: Known) -> Option<Self> {
         let mut heats: Vec<&RaceResult> = run
             .iter()
             .map(|saved| &saved.result)
@@ -265,16 +270,19 @@ impl Replay {
             }
         }
         cues.sort_by_key(|(at, _)| *at);
-        Replay {
+        let mut parts = parts.into_iter();
+        let first = parts.next()?;
+        Some(Replay {
             result: chosen.id.0,
             name: chosen.name.clone(),
-            parts,
+            first,
+            rest: parts.collect(),
             finale,
             meeting,
             known,
             length_ms,
             cues,
-        }
+        })
     }
 
     /// How long the replay lasts, end screens included, in ms.
@@ -294,7 +302,10 @@ impl Replay {
 
     /// Where each part (run, heat) begins, in ms of the replay.
     pub fn part_starts(&self) -> Vec<u64> {
-        self.parts.iter().map(|part| part.start).collect()
+        std::iter::once(&self.first)
+            .chain(&self.rest)
+            .map(|part| part.start)
+            .collect()
     }
 
     /// The announcements due after `from` up to `to` (both ms of the
@@ -312,8 +323,8 @@ impl Replay {
         let at_ms = at_ms.min(self.length_ms);
         if let Some((start, podium)) = &self.finale
             && at_ms >= *start
-            && let Some(last) = self.parts.last()
         {
+            let last = self.rest.last().unwrap_or(&self.first);
             let mut snapshot = last.snapshot(last.run_ms, self);
             snapshot.state = RaceStatus::Over;
             snapshot.podium = Some(podium.clone());
@@ -327,12 +338,11 @@ impl Replay {
             return snapshot;
         }
         let part = self
-            .parts
+            .rest
             .iter()
             .rev()
             .find(|part| part.start <= at_ms)
-            .or(self.parts.first())
-            .expect("a replay has a part");
+            .unwrap_or(&self.first);
         part.snapshot(at_ms.saturating_sub(part.start), self)
     }
 }
@@ -2205,7 +2215,7 @@ mod tests {
 
     fn replay_of(result: RaceResult) -> Replay {
         let saved = saved(1, "run", result);
-        Replay::new(&saved, std::slice::from_ref(&saved), Known::default())
+        Replay::new(&saved, std::slice::from_ref(&saved), Known::default()).unwrap()
     }
 
     fn laps(snapshot: &Snapshot) -> Vec<(usize, usize)> {
@@ -2739,7 +2749,7 @@ mod tests {
     #[test]
     fn the_overall_result_plays_its_heats_with_the_finish_screen_between() {
         let run = meeting();
-        let replay = Replay::new(&run[2], &run, Known::default());
+        let replay = Replay::new(&run[2], &run, Known::default()).unwrap();
         assert_eq!(replay.part_starts(), [0, 10_000 + HEAT_SCREEN_MS]);
         assert_eq!(
             replay.length_ms(),
@@ -2775,9 +2785,15 @@ mod tests {
     }
 
     #[test]
+    fn an_overall_result_without_its_heats_has_nothing_to_play() {
+        let run = meeting();
+        assert!(Replay::new(&run[2], &run[2..], Known::default()).is_none());
+    }
+
+    #[test]
     fn a_heat_alone_ends_with_its_finish_screen() {
         let run = meeting();
-        let replay = Replay::new(&run[1], &run, Known::default());
+        let replay = Replay::new(&run[1], &run, Known::default()).unwrap();
         assert_eq!(replay.part_starts(), [0]);
         assert_eq!(replay.length_ms(), 11_000 + HEAT_SCREEN_MS);
         let end = replay.snapshot(replay.length_ms());
@@ -2851,7 +2867,7 @@ mod tests {
         let player = ReplayPlayer::new(Arc::new(replay_of(race())), Instant::now());
         let run = meeting();
         let heats = ReplayPlayer::new(
-            Arc::new(Replay::new(&run[2], &run, Known::default())),
+            Arc::new(Replay::new(&run[2], &run, Known::default()).unwrap()),
             Instant::now(),
         );
         // With gauges, rain and start lights.

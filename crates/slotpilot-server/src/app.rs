@@ -1773,7 +1773,8 @@ impl App {
 
     /// A saved result as the race views replay it, with its run's other
     /// results (the heats of a race in heats) and the drivers, cars, teams
-    /// and lanes as known now; `unknown_result` without such a result.
+    /// and lanes as known now; `unknown_result` without such a result,
+    /// `nothing_to_replay` for an overall result without its heats.
     pub fn replay_of(&self, id: i64) -> Result<Replay, ErrorCode> {
         let (chosen, run) = {
             let db = self.roster.db();
@@ -1845,7 +1846,7 @@ impl App {
         } else {
             vec![chosen.clone()]
         };
-        Ok(Replay::new(&chosen, &run, known))
+        Replay::new(&chosen, &run, known).ok_or(ErrorCode::NothingToReplay)
     }
 
     /// What a display replays for itself as result `id`: the sample race

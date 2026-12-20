@@ -91,10 +91,11 @@ export class Connection {
   connected = $state(false);
   /** Why the last command was refused, for a few seconds. */
   error = $state<ErrorCode | null>(null);
-  /** Whether the service said that the saved result this connection asked
-   * to replay does not exist (`unknown_result`). It stays, unlike `error`:
-   * asking again would not find it either. */
-  missingResult = $state(false);
+  /** Why the service refused the saved result this connection asked to
+   * replay: it does not exist (`unknown_result`) or has nothing to play
+   * (`nothing_to_replay`). It stays, unlike `error`: asking again would
+   * not play it either. */
+  refusedReplay = $state<'unknown_result' | 'nothing_to_replay' | null>(null);
   /** Called with the race events that came with the latest snapshot. */
   onannouncements: ((events: Announcement[]) => void) | null = null;
   /** Called with the race events of the replay shown, after the replay
@@ -287,7 +288,7 @@ export class Connection {
   }
 
   #showError(code: ErrorCode) {
-    if (code === 'unknown_result') this.missingResult = true;
+    if (code === 'unknown_result' || code === 'nothing_to_replay') this.refusedReplay = code;
     this.error = code;
     clearTimeout(this.#errorTimer);
     this.#errorTimer = setTimeout(() => (this.error = null), ERROR_SHOWN_MS);

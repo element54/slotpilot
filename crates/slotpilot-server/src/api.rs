@@ -430,6 +430,9 @@ error_codes! {
     UnknownVoice = (NOT_FOUND, "Unknown voice"),
     /// No saved result with that id.
     UnknownResult = (NOT_FOUND, "Unknown result"),
+    /// The saved result has nothing to play back: an overall result of a
+    /// race in heats whose heats are not saved (imported, or deleted).
+    NothingToReplay = (CONFLICT, "Nothing to replay"),
     /// No race series with that id.
     UnknownSeries = (NOT_FOUND, "Unknown series"),
     /// The series has no round with that id.

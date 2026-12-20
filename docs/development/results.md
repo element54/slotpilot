@@ -219,6 +219,7 @@ Race control's commands `replay_start` (`result`), `replay_control` (`speed`, `p
 - `App::start_replay` starts one only while `replay_may_run` (no start lights counting down and the state setup or over).
   - Else `not_allowed`.
   - `unknown_result` for an unknown result, 404 over HTTP.
+  - `nothing_to_replay` for an overall result whose heats are not saved (imported from a series, or its heats deleted one by one), 409 over HTTP: `Replay::new` gives `None` when it has no part to play, and every replay has at least one (`first`, then `rest`). `/ws?replay=<id>` and `GET /api/results/{id}/replay` answer the same.
 - `App::tick_replay` (from the live loop in `main.rs`, 10 times a second) sends the message `replay`, which a `Feed` also sends on connecting and after lagging.
 - `{"replay": null}` is sent when it ends: played to its end, stopped, or at once when `publish` sees a run under way or the start lights.
 

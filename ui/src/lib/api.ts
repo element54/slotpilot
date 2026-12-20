@@ -145,6 +145,7 @@ const knownCodes: Record<ApiErrorCode, true> = {
   unknown_preset: true,
   unknown_voice: true,
   unknown_result: true,
+  nothing_to_replay: true,
   unknown_series: true,
   unknown_round: true,
   unknown_scheme: true,

@@ -78,6 +78,7 @@ fn refusal(code: protocol::ErrorCode, role: Option<Role>) -> ErrorCode {
         Ws::Invalid => ErrorCode::Invalid,
         Ws::UpdateRunning => ErrorCode::UpdateRunning,
         Ws::UnknownResult => ErrorCode::UnknownResult,
+        Ws::NothingToReplay => ErrorCode::NothingToReplay,
         // Only the WebSocket knows what was held up on the way.
         Ws::TooLate => ErrorCode::NotAllowed,
     }
@@ -130,7 +131,9 @@ fn refusal(code: protocol::ErrorCode, role: Option<Role>) -> ErrorCode {
                                            buttons need the simulator as the controller \
                                            (`not_simulated`); a race in heats needs drivers \
                                            (`no_entrants`); the profile folder has no usable \
-                                           profiles (`no_profiles`)"),
+                                           profiles (`no_profiles`); the saved result to \
+                                           replay has no heats saved to play \
+                                           (`nothing_to_replay`)"),
     )
 )]
 async fn run_command(
@@ -529,6 +532,7 @@ mod tests {
             Ws::Invalid,
             Ws::UpdateRunning,
             Ws::UnknownResult,
+            Ws::NothingToReplay,
         ];
         for code in &all {
             match code {
@@ -548,7 +552,8 @@ mod tests {
                 | Ws::ChaosSwitchOn
                 | Ws::Invalid
                 | Ws::UpdateRunning
-                | Ws::UnknownResult => {}
+                | Ws::UnknownResult
+                | Ws::NothingToReplay => {}
                 // Never over HTTP, so not described there.
                 Ws::TooLate => {}
             }

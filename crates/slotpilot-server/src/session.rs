@@ -16450,7 +16450,8 @@ mod tests {
             &saved,
             std::slice::from_ref(&saved),
             crate::replay::Known::default(),
-        );
+        )
+        .unwrap();
         let snapshot = replay.snapshot(10_000);
         let standing = snapshot.standings.iter().find(|s| s.lane == 0).unwrap();
         let fuel = standing.fuel.unwrap();

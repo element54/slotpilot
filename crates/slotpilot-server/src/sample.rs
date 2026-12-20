@@ -78,7 +78,8 @@ fn sample() -> &'static Sample {
             imported: true,
             name: None,
         };
-        let replay = Replay::new(&saved, std::slice::from_ref(&saved), Known::default());
+        let replay = Replay::new(&saved, std::slice::from_ref(&saved), Known::default())
+            .expect("the sample race is a race");
         let scenes = scenes_of(&replay);
         Sample {
             replay: Arc::new(replay),

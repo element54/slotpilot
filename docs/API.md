@@ -53,7 +53,7 @@ Everything else needs a login with a sufficient role:
 
 The service drops a client that reads nothing, or does not answer its WebSocket pings (libraries do so by themselves), for 30 seconds. Parameters of the address:
 
-- `/ws?replay=<result id>` (optionally `&at_ms=…&speed=1|2|4|8&paused=true`) replays a saved result for this client alone: it gets the status and its own `replay` messages but nothing of the race, and steers its replay with `{"type": "replay_control", "speed": 4, "paused": false, "at_ms": 60000}` without a login. `GET /api/results/{id}/replay?at_ms=…` gives a single moment of a replay.
+- `/ws?replay=<result id>` (optionally `&at_ms=…&speed=1|2|4|8&paused=true`) replays a saved result for this client alone: it gets the status and its own `replay` messages but nothing of the race, and steers its replay with `{"type": "replay_control", "speed": 4, "paused": false, "at_ms": 60000}` without a login. `GET /api/results/{id}/replay?at_ms=…` gives a single moment of a replay. An overall result whose heats are not saved (imported, or its heats deleted) has nothing to play: both refuse it with `nothing_to_replay`, as does `replay_start`.
 - Result 0 is a sample race built into the service, for trying out views without a race of your own: `/ws?replay=0` plays it (its `replay.result` is 0), and `GET /api/preview/sample` (experimental) names its scenes (`start_lights`, `paused`, `racing`, `finished`) with the `at_ms` to show each at. It is no saved result, so `GET /api/results/0/replay` does not know it.
 - `/ws?display=<name>` names your client in the service's log; its commands are then refused with `too_late`, but for `chaos`, when the network held them up for seconds.
 

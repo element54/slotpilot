@@ -355,6 +355,10 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 **409 Conflict.** The firmware image cannot be sent as an update, e.g. an image of the Arduino Due linked to be flashed by cable.
 
+### nothing_to_replay
+
+**409 Conflict.** The saved result has nothing to play back: an overall result of a race in heats whose heats are not saved (imported, or deleted).
+
 ### old_firmware
 
 **409 Conflict.** The OSRP device runs a firmware of an older OSRP, which SlotPilot no longer speaks: update it over USB with the firmware's own tool.
@@ -683,6 +687,10 @@ The track controller is not connected, so nothing can start.
 ### not_simulated
 
 The simulator is not the track's controller.
+
+### nothing_to_replay
+
+The saved result has nothing to play back: an overall result of a race in heats whose heats are not saved (imported, or deleted).
 
 ### too_late
 

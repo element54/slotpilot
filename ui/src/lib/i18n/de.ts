@@ -3135,6 +3135,8 @@ const de = {
   'results.not_finished': 'nicht im Ziel',
   'results.lap_times': 'Rundenzeiten',
   'api_error.unknown_result': 'Dieses Ergebnis gibt es nicht.',
+  'api_error.nothing_to_replay':
+    'Zu diesem Ergebnis sind keine Läufe gespeichert, die sich abspielen ließen.',
   'api_error.unknown_series': 'Diese Serie gibt es nicht.',
   'api_error.unknown_round': 'Diesen Wertungslauf gibt es in der Serie nicht.',
   'api_error.unknown_scheme': 'Dieses Punkteschema gibt es nicht.',
@@ -3606,6 +3608,8 @@ const de = {
   'language.de': 'Deutsch',
   'language.en': 'English',
   'error.unknown_result': 'Dieses Ergebnis gibt es nicht.',
+  'error.nothing_to_replay':
+    'Zu diesem Ergebnis sind keine Läufe gespeichert, die sich abspielen ließen.',
   'error.unknown_team': 'Dieses Team gibt es nicht.',
   'error.driver_twice': 'Ein Fahrer steht doppelt auf der Spur.',
   'api_error.unknown_team': 'Dieses Team gibt es nicht.',
