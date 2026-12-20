@@ -24,10 +24,13 @@ export interface ExtraItem {
 }
 
 /** Which licences the packages of the bundle may have: the SPDX ids
- * allowed for every package, and more for single packages by name. */
+ * allowed for every package, and more for single packages by name; and
+ * licence files of single packages below their top folder, by their path
+ * in the package, which are shipped too (the build fails without them). */
 export interface LicensePolicy {
   allow: string[];
   exceptions?: Record<string, string[]>;
+  files?: Record<string, string[]>;
 }
 
 /** Whether the SPDX expression `license` is allowed by `allowed`: with
@@ -126,18 +129,42 @@ export class LicenseCollector {
   }
 }
 
-function readPackage(dir: string): {
+/** The licence files of the package in `dir`: those at its top, then
+ * those of `further` (paths in the package), named by their path; and
+ * which of `further` are missing. */
+export function licenseFiles(
+  dir: string,
+  further: readonly string[],
+): { files: { name: string; text: string }[]; missing: string[] } {
+  const files = readdirSync(dir)
+    .filter((name) => isLicenseFile(name) && statSync(join(dir, name)).isFile())
+    .sort()
+    .map((name) => ({ name, text: readFileSync(join(dir, name), 'utf8') }));
+  const missing: string[] = [];
+  for (const path of further) {
+    const file = join(dir, ...path.split('/'));
+    if (existsSync(file) && statSync(file).isFile()) {
+      files.push({ name: path, text: readFileSync(file, 'utf8') });
+    } else {
+      missing.push(path);
+    }
+  }
+  return { files, missing };
+}
+
+function readPackage(
+  dir: string,
+  policy: LicensePolicy,
+): {
   item: Omit<LicensedPackage, 'files'>;
   files: { name: string; text: string }[];
+  missing: string[];
 } {
   const json = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as Record<
     string,
     unknown
   >;
-  const files = readdirSync(dir)
-    .filter((name) => isLicenseFile(name) && statSync(join(dir, name)).isFile())
-    .sort()
-    .map((name) => ({ name, text: readFileSync(join(dir, name), 'utf8') }));
+  const { files, missing } = licenseFiles(dir, policy.files?.[String(json.name)] ?? []);
   return {
     item: {
       name: String(json.name),
@@ -146,6 +173,7 @@ function readPackage(dir: string): {
       repository: repositoryUrl(json.repository),
     },
     files,
+    missing,
   };
 }
 
@@ -167,8 +195,11 @@ export function licenses(extra: ExtraItem[], policy: LicensePolicy): Plugin {
       const collector = new LicenseCollector();
       const problems: string[] = [];
       for (const dir of dirs) {
-        const { item, files } = readPackage(dir);
+        const { item, files, missing } = readPackage(dir, policy);
         problems.push(...licenseProblems(item, files.length, policy));
+        for (const path of missing) {
+          problems.push(`${item.name}: its licence file ${path} is missing`);
+        }
         collector.add(item, files);
       }
       if (problems.length > 0) {

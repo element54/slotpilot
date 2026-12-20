@@ -1,6 +1,10 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   isLicenseFile,
+  licenseFiles,
   LicenseCollector,
   licenseAllowed,
   licenseProblems,
@@ -125,5 +129,31 @@ describe('licenseProblems', () => {
       'bare@1.0.0: its package.json states no licence',
       'bare@1.0.0: it comes without a licence file',
     ]);
+  });
+});
+
+describe('licenseFiles', () => {
+  it('reads the licence files at the top and those named further down', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'slotpilot-licenses-'));
+    try {
+      mkdirSync(join(dir, 'lib'));
+      writeFileSync(join(dir, 'LICENSE'), 'top');
+      writeFileSync(join(dir, 'README.md'), 'readme');
+      writeFileSync(join(dir, 'lib', 'LICENSE'), 'inner');
+      expect(licenseFiles(dir, ['lib/LICENSE'])).toEqual({
+        files: [
+          { name: 'LICENSE', text: 'top' },
+          { name: 'lib/LICENSE', text: 'inner' },
+        ],
+        missing: [],
+      });
+      expect(licenseFiles(dir, [])).toEqual({
+        files: [{ name: 'LICENSE', text: 'top' }],
+        missing: [],
+      });
+      expect(licenseFiles(dir, ['gone/COPYING']).missing).toEqual(['gone/COPYING']);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

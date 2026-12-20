@@ -66,8 +66,10 @@ for program in slotpilot-server slotpilot-tray; do
   cp "${CARGO_TARGET_DIR:-target}/$target/release/$program$suffix" "$stage/"
 done
 cp LICENSE README.md "$stage/"
-# The HEIC decoder in the UI is LGPL-3.0; its licence travels with it.
+# The HEIC decoder in the UI is LGPL-3.0; its licence travels with it, and
+# libheif's own file with the GNU GPL the LGPL builds on.
 cp ui/node_modules/libheif-js/LICENSE "$stage/third-party/libheif-js-LICENSE.txt"
+cp ui/node_modules/libheif-js/libheif/LICENSE "$stage/third-party/libheif-LICENSE.txt"
 # The UI's icons are Lucide (ISC, some MIT); their notice travels too.
 cp ui/node_modules/@lucide/svelte/LICENSE "$stage/third-party/lucide-LICENSE.txt"
 # Swagger UI (Apache-2.0), built in for the API docs: its licence and

@@ -288,8 +288,8 @@ Install the tool with `cargo install --locked cargo-deny` (CI uses 0.22.3); the 
 `pnpm build` checks the licences of the npm packages that end up in the bundle, the ones shipped (`ui/build/licenses.ts`, the plugin that writes `licenses.json` for the about page). It fails on a package:
 
 - whose `package.json` states no licence,
-- whose licence `licensePolicy` in `ui/vite.config.ts` does not allow (the same list as `deny.toml`; of a choice, `MIT OR Apache-2.0`, one allowed is enough; a licence for one package only under `exceptions`, as LGPL-3.0 for the HEIC decoder `libheif-js`),
-- or that comes without a licence file.
+- whose licence `licensePolicy` in `ui/vite.config.ts` does not allow (the same list as `deny.toml`; of a choice, `MIT OR Apache-2.0`, one allowed is enough; a licence for one package only under `exceptions`, as LGPL-3.0 for the HEIC decoder `libheif-js`, see [ui.md](ui.md#ui-licences)),
+- or that comes without a licence file, or without one `licensePolicy.files` names for it.
 
 Packages only the build and the tests use are not checked: they are not shipped.
 

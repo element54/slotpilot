@@ -262,6 +262,8 @@ If the list cannot be made, a normal build only warns ("no third-party licences 
 
 Licences of what the service carries without a crate of its own are checked in under `crates/slotpilot-server/third-party/`: Swagger UI's bundled libraries (`swagger-ui/`) and mdBook's files (`mdbook/`). The build script copies them into its output folder, from where `packaging/build.sh` takes them into each package.
 
+The UI's packages come in its own list (`ui/dist/licenses.json`, [ui.md](ui.md#ui-licences)). Besides, `packaging/build.sh` copies two of their notices into each package's `third-party/` folder: Lucide's, and those of the HEIC decoder, the one package under LGPL-3.0 (`libheif-js-LICENSE.txt`, the LGPL, and `libheif-LICENSE.txt`, libheif's own file with the GNU GPL the LGPL builds on).
+
 ## Packages
 
 The scripts in `packaging/` build the archives, packages and installers. They are bash scripts that run the same on your machine as in CI (`.github/workflows/packages.yml`); on Windows they run in Git Bash. Results go to `dist/packages/`, which git ignores. [Packages in operations.md](operations.md#packages) describes the scripts, the rules every package follows and the package tests; this section only shows how to run them.

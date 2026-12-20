@@ -25,9 +25,17 @@ const licensePolicy: LicensePolicy = {
   ],
   // Only the packages named, as deny.toml's exceptions.
   exceptions: {
-    // The HEIC decoder: a chunk of its own, loaded only when a HEIC photo
-    // is chosen.
+    // The HEIC decoder (libheif with libde265), to read HEIC photos in the
+    // browser. Used unmodified, as a separate library: a chunk of its own,
+    // loaded only when a HEIC photo is chosen. Its licence ships with it
+    // (`files` below, the about page, `third-party/` of every package).
     'libheif-js': ['LGPL-3.0'],
+  },
+  // Licence files below a package's top folder that ship too.
+  files: {
+    // libheif's own: the LGPL with the GNU GPL it builds on, which the LGPL
+    // asks to be given along; the package's top holds the LGPL alone.
+    'libheif-js': ['libheif/LICENSE'],
   },
 };
 

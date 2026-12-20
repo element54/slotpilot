@@ -901,6 +901,8 @@ The UI's build writes `licenses.json` next to it in the same format (`ui/build/l
 
 The same plugin checks the packages in the bundle, as `cargo deny` checks the crates ([testing.md](testing.md#dependencies-licences-of-the-uis-packages)): the build fails on one whose `package.json` states no licence, whose licence `licensePolicy` in `vite.config.ts` does not allow, or that comes without a licence file.
 
+The one exception is the HEIC decoder `libheif-js` (libheif with libde265), under LGPL-3.0. It reads HEIC photos in the browser and is used unmodified, as a separate library: a chunk of its own, loaded only when a HEIC photo is chosen. Its licence ships with it: the list for the about page has the package's `LICENSE` (the LGPL) and, named in `licensePolicy.files`, libheif's own `libheif/LICENSE`, which adds the GNU GPL the LGPL builds on; `packaging/build.sh` puts both into every package's `third-party/` folder (`libheif-js-LICENSE.txt`, `libheif-LICENSE.txt`). A build fails when such a named file is missing, e.g. after an update of the package.
+
 Without a build (as with `pnpm dev`) that part shows no list.
 
 ## Extensions page
