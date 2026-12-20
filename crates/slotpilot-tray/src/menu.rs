@@ -1,5 +1,5 @@
 //! What the tray menu shows, from the state. The systems' menus
-//! (`ui_linux.rs`, `ui_native.rs`) only draw it.
+//! (`desktop_linux.rs`, `desktop_native.rs`) only draw it.
 
 use std::net::SocketAddr;
 
