@@ -1,0 +1,182 @@
+//! Tests of writing the status.
+
+use super::*;
+
+#[test]
+fn writes_the_status() {
+    let status = Status {
+        backup: Some(slotpilot_store::BackupNotice::Failed),
+        devices: vec![
+            DeviceDto {
+                id: DeviceId::new("due").unwrap(),
+                name: "Due".into(),
+                kind: ControllerKind::LegacyDue,
+                main: true,
+                on_failure: OnFailure::Pause,
+                state: DeviceState::Failed,
+                error: Some(ControllerError::NoAnswer),
+                detail: Some("the controller does not answer".into()),
+                port: Some("/dev/ttyACM0".into()),
+                box_number: None,
+                address: None,
+                uid: None,
+                clock: DeviceClock::Main,
+                timing_inputs: true,
+                accuracy_ms: None,
+                found_config: None,
+                start_lights: Vec::new(),
+            },
+            DeviceDto {
+                id: DeviceId::new("relays").unwrap(),
+                name: "Relays".into(),
+                kind: ControllerKind::OsrpTcp,
+                main: false,
+                on_failure: OnFailure::Warn,
+                state: DeviceState::Connected,
+                error: None,
+                detail: None,
+                port: None,
+                box_number: None,
+                address: Some("10.0.0.5:7350".into()),
+                uid: None,
+                clock: DeviceClock::Synced,
+                timing_inputs: true,
+                accuracy_ms: Some(2),
+                found_config: Some(FoundConfig::Foreign),
+                start_lights: vec![
+                    DeviceStartLightDto {
+                        light_type: LightTypeDto::TrafficLight,
+                        lamps: vec![LampDto::Red1, LampDto::Green, LampDto::Yellow],
+                    },
+                    DeviceStartLightDto {
+                        light_type: LightTypeDto::DragTree,
+                        lamps: vec![LampDto::Amber1, LampDto::Amber2, LampDto::Amber3],
+                    },
+                ],
+            },
+        ],
+        speech: SpeechDto {
+            output: SpeechOutput::Auto,
+            muted: vec!["lap_completed".into()],
+            short: vec!["fastest_lap".into()],
+            prepare: true,
+            voices: [("de".to_owned(), "de_DE-thorsten-medium".to_owned())].into(),
+        },
+        recovery: Some(RecoveryDto {
+            kind: SessionKind::Race,
+            track: "Home".into(),
+            race_profile: "10 laps".into(),
+            started_at: "2026-12-11T10:00:00Z".into(),
+            elapsed_ms: 61_000,
+        }),
+        mini: MiniRace::default(),
+        penalty_rules: PenaltyRulesDto {
+            catalog: vec![NamedPenaltyDto {
+                name: "Pushing".into(),
+                penalty: PenaltyDto::Time { time_ms: 5_000 },
+            }],
+            stop_and_go: StopAndGoRulesDto {
+                stand_ms: 5_000,
+                within_laps: 3,
+                replacement_ms: 20_000,
+            },
+        },
+        profiles: ProfileLists {
+            tracks: vec![ProfileRef {
+                id: "home".into(),
+                name: "Home".into(),
+            }],
+            races: vec![ProfileRef {
+                id: "laps-10".into(),
+                name: "10 laps".into(),
+            }],
+        },
+        signups: SignupNotice {
+            open: true,
+            pending: 2,
+            revision: 5,
+        },
+        appearance: AppearanceNotice {
+            display: Some("slotpilot-neon".into()),
+            interface: None,
+            revision: 1_766_000_000_000,
+        },
+        views_revision: 1_766_000_000_007,
+        presets_revision: 1_766_000_000_009,
+    };
+    let value = serde_json::to_value(ServerMessage::Status(Box::new(status))).unwrap();
+    assert_message(&value);
+    assert_eq!(
+        value,
+        json!({
+            "type": "status",
+            "backup": "failed",
+            "devices": [
+                {
+                    "id": "due",
+                    "name": "Due",
+                    "kind": "legacy_arduino_due",
+                    "main": true,
+                    "on_failure": "pause",
+                    "state": "failed",
+                    "error": "no_answer",
+                    "detail": "the controller does not answer",
+                    "port": "/dev/ttyACM0",
+                    "box_number": null,
+                    "address": null,
+                    "uid": null,
+                    "clock": "main",
+                    "timing_inputs": true,
+                    "accuracy_ms": null,
+                    "found_config": null,
+                    "start_lights": []
+                },
+                {
+                    "id": "relays",
+                    "name": "Relays",
+                    "kind": "osrp_tcp",
+                    "main": false,
+                    "on_failure": "warn",
+                    "state": "connected",
+                    "error": null,
+                    "detail": null,
+                    "port": null,
+                    "box_number": null,
+                    "address": "10.0.0.5:7350",
+                    "uid": null,
+                    "clock": "synced",
+                    "timing_inputs": true,
+                    "accuracy_ms": 2,
+                    "found_config": "foreign",
+                    "start_lights": [
+                        {"type": "traffic_light", "lamps": ["red_1", "green", "yellow"]},
+                        {"type": "drag_tree", "lamps": ["amber_1", "amber_2", "amber_3"]}
+                    ]
+                }
+            ],
+            "speech": {
+                "output": "auto",
+                "muted": ["lap_completed"],
+                "short": ["fastest_lap"],
+                "prepare": true,
+                "voices": {"de": "de_DE-thorsten-medium"}
+            },
+            "recovery": {"kind": "race", "track": "Home", "race_profile": "10 laps",
+                         "started_at": "2026-12-11T10:00:00Z", "elapsed_ms": 61000},
+            "mini": {"length": {"kind": "laps", "laps": 10}, "fuel_per_lap": null, "start_lights": true},
+            "penalty_rules": {
+                "catalog": [{"name": "Pushing", "penalty": {"kind": "time", "time_ms": 5000}}],
+                "stop_and_go": {"stand_ms": 5000, "within_laps": 3, "replacement_ms": 20000},
+            },
+            "profiles": {
+                "tracks": [{"id": "home", "name": "Home"}],
+                "races": [{"id": "laps-10", "name": "10 laps"}],
+            },
+            "signups": {"open": true, "pending": 2, "revision": 5},
+            "appearance": {"display": "slotpilot-neon", "interface": null,
+                           "revision": 1_766_000_000_000u64},
+            "views_revision": 1_766_000_000_007u64,
+            "presets_revision": 1_766_000_000_009u64,
+        })
+    );
+}
