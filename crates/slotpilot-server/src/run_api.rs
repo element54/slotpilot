@@ -2,7 +2,7 @@
 //! with every lap time and its race events, for the log page. The
 //! WebSocket snapshot carries only the last few laps; the page fetches this
 //! whenever the snapshot shows a new lap. Everyone may read it, like the
-//! race views. `ui/src/lib/api.ts` mirrors it.
+//! race views. `ui/src/lib/api/results.ts` mirrors it.
 
 use axum::Json;
 use axum::extract::State;

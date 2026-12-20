@@ -7,7 +7,7 @@
 //! (`Status.views_revision`). A display
 //! loads it at its start and again whenever that revision changes. The
 //! race views built into the UI are no packages: the UI knows them.
-//! `ui/src/lib/api.ts` mirrors it.
+//! `ui/src/lib/api/layouts.ts` mirrors it.
 
 use axum::Json;
 use axum::extract::State;

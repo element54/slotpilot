@@ -1,5 +1,5 @@
 //! Backup and restore of the whole data folder under `/api/backup`, for
-//! administrators. `ui/src/lib/api.ts` mirrors it.
+//! administrators. `ui/src/lib/api/service.ts` mirrors it.
 //!
 //! `GET /api/backup` downloads one ZIP (see `slotpilot_store::backup`).
 //! `POST /api/backup/restore` takes such a ZIP as the request body and

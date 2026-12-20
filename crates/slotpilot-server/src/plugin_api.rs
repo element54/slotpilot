@@ -24,7 +24,7 @@
 //! `POST /api/plugins/{package}/{part}/log` is how SlotPilot's own code in
 //! an administrator's browser reports an error of a plugin's module. Nothing
 //! else of a plugin runs in the service in this version.
-//! `ui/src/lib/api.ts` mirrors it.
+//! `ui/src/lib/api/extensions.ts` mirrors it.
 
 use std::collections::BTreeMap;
 

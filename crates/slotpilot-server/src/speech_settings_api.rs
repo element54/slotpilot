@@ -8,7 +8,7 @@
 //! the snapshot (`speech`); the displays follow them. `GET` also says which
 //! engines were found. `GET /api/settings/speech/cache` says how many
 //! spoken texts the cache holds and how large they are, `DELETE` clears
-//! it. `ui/src/lib/api.ts` mirrors it.
+//! it. `ui/src/lib/api/speech.ts` mirrors it.
 
 use std::collections::{BTreeMap, BTreeSet};
 

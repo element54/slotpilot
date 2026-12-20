@@ -26,8 +26,9 @@
 //! A design's files are given as addresses of its package's files,
 //! `GET /api/extensions/{package}/files/{*path}` (`extension_api.rs`) with the
 //! start of the hash of their content as `v`, as a theme's are.
-//! `ui/src/lib/api.ts` mirrors it; the designs themselves are
-//! `slotpilot_store::extensions` and `slotpilot_store::certificate_file`.
+//! `ui/src/lib/api/certificateDesigns.ts` mirrors it; the designs
+//! themselves are `slotpilot_store::extensions` and
+//! `slotpilot_store::certificate_file`.
 
 use std::collections::BTreeMap;
 

@@ -2,7 +2,7 @@
 //! reads it, newest first, for race control and administrators;
 //! `/api/settings/command-log` holds how long its entries are kept, for
 //! administrators. Entries cannot be changed or deleted one by one.
-//! `ui/src/lib/api.ts` mirrors it.
+//! `ui/src/lib/api/users.ts` mirrors it.
 
 use std::sync::{Arc, Mutex};
 

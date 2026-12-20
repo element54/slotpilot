@@ -1,6 +1,6 @@
 //! The HTTP API of what printouts show besides their content: the logo for
-//! printouts and the logo of the chosen track profile. `ui/src/lib/api.ts`
-//! mirrors it.
+//! printouts and the logo of the chosen track profile.
+//! `ui/src/lib/api/settings.ts` mirrors it.
 //!
 //! The logo for printouts is one image for the whole installation, stored
 //! as a driver's photo is, in `photos/print-logo.<ext>` (so every backup

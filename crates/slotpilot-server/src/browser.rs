@@ -7,7 +7,7 @@
 //! none, e.g. a machine without a display, the service only logs it.
 //!
 //! `GET` and `PUT /api/settings/browser` read and change the choice, for
-//! administrators only; `ui/src/lib/api.ts` mirrors them.
+//! administrators only; `ui/src/lib/api/settings.ts` mirrors them.
 
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};

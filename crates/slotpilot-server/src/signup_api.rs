@@ -20,7 +20,7 @@
 //! administrators; its QR code is served to whoever has the key. While the
 //! desk is open, displays read its key and the Wi-Fi's name without a
 //! login to show the codes (`GET /api/signup/codes`).
-//! `ui/src/lib/api.ts` mirrors it.
+//! `ui/src/lib/api/roster.ts` mirrors it.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::net::{IpAddr, SocketAddr};

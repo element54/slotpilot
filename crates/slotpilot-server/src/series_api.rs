@@ -5,7 +5,7 @@
 //! keep points schemes as templates and import results of another
 //! installation into a series. Setup's choice of series and round, which
 //! results saved go to, is set here too and shown in the snapshot.
-//! `ui/src/lib/api.ts` mirrors it.
+//! `ui/src/lib/api/series.ts` mirrors it.
 
 use std::collections::HashMap;
 use std::sync::OnceLock;

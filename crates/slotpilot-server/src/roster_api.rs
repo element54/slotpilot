@@ -4,7 +4,7 @@
 //! their export and import, each kind on its own (a `slotpilot.drivers` file
 //! with photos and melodies or a `slotpilot.cars` file with images, or a CSV
 //! without them). Photos, images and melodies are served to everyone, since
-//! race views show and play them without a login. `ui/src/lib/api.ts` mirrors it. After every change, the browsers
+//! race views show and play them without a login. `ui/src/lib/api/roster.ts` mirrors it. After every change, the browsers
 //! get a new snapshot, so lanes show the new names at once.
 
 use axum::Json;

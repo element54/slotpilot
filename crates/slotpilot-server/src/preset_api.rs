@@ -5,7 +5,7 @@
 //! menu list them without a login (a preset holds only what a view shows, nothing secret). Each
 //! change raises the revision of the presets the status carries, so pages
 //! with the menu, which lists the presets marked for it, load them again.
-//! `ui/src/lib/api.ts` mirrors it.
+//! `ui/src/lib/api/displays.ts` mirrors it.
 
 use std::sync::{Arc, Mutex};
 

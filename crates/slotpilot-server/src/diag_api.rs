@@ -1,8 +1,8 @@
 //! The JSON HTTP API under `/api/diagnostics` for the administrators'
 //! pages that test the wiring: the inputs and outputs of the controller
 //! the chosen track profile names, and its relays switched by hand in
-//! setup; and the connector test ([`ConnectorTest`]). `ui/src/lib/api.ts`
-//! mirrors it.
+//! setup; and the connector test ([`ConnectorTest`]).
+//! `ui/src/lib/api/controllers.ts` mirrors it.
 
 use axum::Json;
 use axum::extract::rejection::{JsonRejection, QueryRejection};

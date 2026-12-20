@@ -5,7 +5,7 @@
 //! What it takes from the results is kept until they change (the store's
 //! `results_stamp`) or the threshold of the consistency rating does, so a
 //! correction, a penalty or a deleted result shows at once.
-//! `ui/src/lib/api.ts` mirrors it.
+//! `ui/src/lib/api/statistics.ts` mirrors it.
 
 #[cfg(test)]
 use std::sync::atomic::{AtomicUsize, Ordering};

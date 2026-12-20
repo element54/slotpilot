@@ -6,7 +6,7 @@
 //! restarting the device, and firmware updates over a serial link.
 //! Administrators only. Nothing changes while a run is under way or the
 //! start lights count down.
-//! `ui/src/lib/api.ts` mirrors it.
+//! `ui/src/lib/api/controllers.ts` mirrors it.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
