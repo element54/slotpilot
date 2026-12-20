@@ -627,7 +627,9 @@
 
 {#snippet canvas(scale: number)}
   {#if shownVariant !== null && editable}
-    <div class="canvas-wrap" class:stale={detail === null}>
+    <!-- A stale canvas draws blocks the draft no longer has: inert, so
+         neither the mouse nor the keyboard changes the draft through it. -->
+    <div class="canvas-wrap" class:stale={detail === null} inert={detail === null}>
       <LayoutCanvas
         {t}
         {language}
@@ -638,9 +640,15 @@
         {scale}
         missing={missingBlocks(shownVariant)}
         bind:selected={() => selected, (index) => select(index)}
-        onblock={setBlock}
-        onremove={remove}
-        onadd={dropped}
+        onblock={(index, next) => {
+          if (detail !== null) setBlock(index, next);
+        }}
+        onremove={(index) => {
+          if (detail !== null) remove(index);
+        }}
+        onadd={(type, cell) => {
+          if (detail !== null) dropped(type, cell);
+        }}
       />
     </div>
   {/if}
@@ -1041,7 +1049,7 @@
   }
 
   /* While the draft breaks a rule the preview shows it as it was: no
-     dragging then, the fields name what to fix. */
+     dragging or keys then (inert), the fields name what to fix. */
   .canvas-wrap {
     position: absolute;
     inset: 0;
