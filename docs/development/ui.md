@@ -818,8 +818,8 @@ The handbook (`/docs/`) is linked in one place, `ui/src/lib/help.ts`:
 
 - `handbookPages` maps every page of the app (`Page` in `menu.ts`) and the setup page (`HelpPlace`) to a handbook page (`<path of its .md in docs/user/src/>.html`, the closest chapter where none fits better).
   - Where the handbook page covers more than that place, the link is `<path>.html#<anchor>` and opens the section about it (several do, e.g. `log` → `race-control/results-and-analysis.html#event-log-of-a-run`).
-- `tabHandbookPages` does the same per tab for the pages with tabs in their path (`pageTabs` in `menu.ts`, typed by `Tab`): on the extensions page the link follows the open tab, e.g. `plugins` → `operations/plugins.html`, `installed` → `operations/themes-and-extensions.html#the-installed-tab`.
-- `handbookUrl(place, tab?)` builds the link: the tab's where the page has one for it, else the page's.
+- `tabHandbookPages` does the same per tab for the places in `PlaceTabs`, each typed by its tab type, so a new tab does not compile without its link: the extensions page (`Tab`, from its path), backup (`BackupTab`), speech settings (`SpeechTab`), the track profile editor (`TrackTab`) and statistics (`StatisticsTab`). E.g. `plugins` → `operations/plugins.html`, the backup's `restore` → `operations/backup-and-restore.html#restoring-a-backup`.
+- `handbookUrl(place, open?)` builds the link: with `open` a `HelpTab` (`{ place, tab }`) of the same place, the tab's; else the page's.
 - `help.test.ts` holds it (the tabs' links too):
   - to every route kind of `parseRoute` (none for race views, presets and the guests' sign-up page);
   - to the pages `docs/user/src/SUMMARY.md` lists;
@@ -827,7 +827,9 @@ The handbook (`/docs/`) is linked in one place, `ui/src/lib/help.ts`:
 
 `ui/src/HandbookLink.svelte` is the "?" (`a.button.icon-only`, Lucide `circle-question-mark`, opening it in a new tab):
 
-- at the end of the app's header in `App.svelte`, with the tab shown (the first where the path names none);
+- at the end of the app's header in `App.svelte`, with the tab shown (`helpTab`):
+  - on the extensions page the tab of the path, the first where it names none;
+  - on the other pages of `PlaceTabs` the tab they keep themselves and report with `ontabshown` (an `$effect`); `App` keeps it as `reportedTab`. The track profiles page reports `null` while no profile is edited, statistics on a driver's, car's or team's page, so the link goes to the page's section. A tab reported by another page counts for nothing, as `HelpTab` names its place;
 - as `corner`, in the top right of the setup page.
 
 The race views, presets and the guests' sign-up page have none; race control's sign-up desk has one. The side menu's Handbook entry, above About, opens `/docs/` in a new tab.

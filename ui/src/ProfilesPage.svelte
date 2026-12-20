@@ -127,6 +127,8 @@
     /** The devices of the chosen track profile as the service reports
      * them; shown for the profile edited if it is the chosen one. */
     devices?: DeviceStatus[];
+    /** Told the tab shown, for the page's "?" link (lib/help.ts) while a track profile is edited; `null` otherwise. */
+    ontabshown?: (tab: TrackTab | null) => void;
   }
 
   let {
@@ -140,6 +142,7 @@
     onloginchange,
     chosenTrack = null,
     devices = [],
+    ontabshown,
   }: Props = $props();
 
   let tracks = $state<Profile<TrackFile>[]>([]);
@@ -257,6 +260,7 @@
   });
   /** Whether the form shows instead of the table. */
   const formOpen = $derived(editor !== null && editors.ready);
+  $effect(() => ontabshown?.(kind === 'tracks' && formOpen ? trackTab : null));
 
   $effect(() => {
     editors.follow(editor, lists.loaded, (shown) => {

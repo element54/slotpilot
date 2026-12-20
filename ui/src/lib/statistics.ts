@@ -17,6 +17,11 @@ import type { MessageKey, Params } from './i18n';
 import { pageUrl } from './menu';
 import { isForeignTrack } from './series';
 
+/** The tabs of the statistics page: every driver (and saved team), every
+ * car, and a comparison of two drivers. */
+export const statisticsTabs = ['drivers', 'cars', 'compare'] as const;
+export type StatisticsTab = (typeof statisticsTabs)[number];
+
 /** The periods offered: every result, this year, the last 12 months, or
  * dates chosen. */
 export const periods = ['all', 'this_year', 'last_12_months', 'custom'] as const;

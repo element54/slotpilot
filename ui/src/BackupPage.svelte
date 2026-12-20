@@ -48,12 +48,15 @@
     inSetup: boolean;
     /** Called when the login may have changed, e.g. it expired. */
     onloginchange: () => void;
+    /** Told the tab shown, for the page's "?" link (lib/help.ts). */
+    ontabshown?: (tab: BackupTab) => void;
   }
 
-  let { api, t, language, inSetup, onloginchange }: Props = $props();
+  let { api, t, language, inSetup, onloginchange, ontabshown }: Props = $props();
 
   /** The tab shown; automatic backups when the page opens. */
   let tab = $state<BackupTab>(BACKUP_TABS[0]);
+  $effect(() => ontabshown?.(tab));
   let file = $state<File | null>(null);
   let confirmed = $state(false);
   let busy = $state(false);

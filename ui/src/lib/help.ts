@@ -3,9 +3,14 @@
 // link to the handbook page about it, the side menu one to the handbook's
 // start; the race views on displays and the guests' sign-up page have none. A page without a page of
 // its own in the handbook links to the section about it, or to the closest chapter.
-// A page with tabs in its path links to the page or section about the tab open.
+// A page with tabs links to the page or section about the tab open, where
+// the handbook has one per tab.
 
+import type { BackupTab } from './backup';
 import type { Page, Tab } from './menu';
+import type { TrackTab } from './profiles';
+import type { SpeechTab } from './speechSettings';
+import type { StatisticsTab } from './statistics';
 
 /** The start of the handbook. */
 export const HANDBOOK_URL = '/docs/';
@@ -54,9 +59,23 @@ export const handbookPages: Record<HelpPlace, string> = {
   setup: 'getting-started/first-race.html',
 };
 
-/** The handbook page of each tab of the pages with tabs in their path, as
- * `handbookPages`; these take its place for the page while the tab is open. */
-export const tabHandbookPages = {
+/** The tabs of each place whose "?" link follows the tab open: the
+ * extensions page's from its path, the others' as the page reports them
+ * (the track profiles' only while a profile is edited). */
+export interface PlaceTabs {
+  extensions: Tab;
+  backup: BackupTab;
+  speech_settings: SpeechTab;
+  track_profiles: TrackTab;
+  statistics: StatisticsTab;
+}
+
+/** A tab open on a place of `PlaceTabs`. */
+export type HelpTab = { [P in keyof PlaceTabs]: { place: P; tab: PlaceTabs[P] } }[keyof PlaceTabs];
+
+/** The handbook page of each tab, as `handbookPages`; it takes the place
+ * of the page's while the tab is open. */
+export const tabHandbookPages: { [P in keyof PlaceTabs]: Record<PlaceTabs[P], string> } = {
   extensions: {
     installed: 'operations/themes-and-extensions.html#the-installed-tab',
     themes: 'operations/themes-and-extensions.html#choosing-a-theme',
@@ -64,12 +83,37 @@ export const tabHandbookPages = {
     layouts: 'operations/themes-and-extensions.html#layouts',
     plugins: 'operations/plugins.html',
   },
-} as const satisfies Partial<Record<HelpPlace, Record<Tab, string>>>;
+  backup: {
+    auto: 'operations/backup-and-restore.html#automatic-backups',
+    download: 'operations/backup-and-restore.html#backing-up-by-hand',
+    restore: 'operations/backup-and-restore.html#restoring-a-backup',
+  },
+  speech_settings: {
+    general: 'race-control/announcements.html#speech-output-settings',
+    events: 'race-control/announcements.html#speech-output-settings',
+    voices: 'race-control/announcements.html#speech-output-settings',
+    pronunciation: 'race-control/announcements.html#pronunciation',
+    install: 'race-control/announcements.html#installing-voices',
+    test: 'race-control/announcements.html#testing',
+  },
+  track_profiles: {
+    general: 'race-control/track-profiles.html#general',
+    devices: 'race-control/track-profiles.html#devices',
+    lanes: 'race-control/track-profiles.html#lanes',
+    chaos: 'race-control/track-profiles.html#chaos',
+    lights: 'race-control/track-profiles.html#start-lights',
+  },
+  statistics: {
+    drivers: 'race-control/records-statistics-certificates.html#drivers-cars-and-teams',
+    cars: 'race-control/records-statistics-certificates.html#drivers-cars-and-teams',
+    compare: 'race-control/records-statistics-certificates.html#comparing-two-drivers',
+  },
+};
 
-/** The address of the handbook page about `place`, with `tab` open on a
- * page with tabs (a tab on another page changes nothing). */
-export function handbookUrl(place: HelpPlace, tab?: Tab): string {
-  const tabs: Partial<Record<HelpPlace, Record<Tab, string>>> = tabHandbookPages;
-  const page = tab === undefined ? undefined : tabs[place]?.[tab];
-  return `${HANDBOOK_URL}${page ?? handbookPages[place]}`;
+/** The address of the handbook page about `place`, with `open` the tab
+ * open on it (one of another place changes nothing). */
+export function handbookUrl(place: HelpPlace, open?: HelpTab | null): string {
+  const tabs: Record<string, string> | undefined = open ? tabHandbookPages[open.place] : undefined;
+  const link = open?.place === place ? tabs?.[open.tab] : undefined;
+  return `${HANDBOOK_URL}${link ?? handbookPages[place]}`;
 }

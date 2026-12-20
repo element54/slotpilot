@@ -19,6 +19,7 @@
   import Modal from './Modal.svelte';
   import FuelBar from './FuelBar.svelte';
   import HandbookLink from './HandbookLink.svelte';
+  import type { HelpTab } from './lib/help';
   import TireBar from './TireBar.svelte';
   import WeatherBanner from './WeatherBanner.svelte';
   import Logo from './Logo.svelte';
@@ -161,6 +162,12 @@
   /** The tab of a page with tabs in its path, as the path names it
    * (`undefined`: the page's own path, which shows its first tab). */
   let tab = $state<Tab | undefined>(startPlace.tab);
+  /** The tab a page with tabs not in its path reports open, for the "?"
+   * link; the extensions page's comes from the path. */
+  let reportedTab = $state<HelpTab | null>(null);
+  const helpTab = $derived<HelpTab | null>(
+    page === 'extensions' ? { place: 'extensions', tab: tab ?? extensionTabs[0] } : reportedTab,
+  );
   /** The saved result the log page shows (`null`: the run under way), or
    * the analysis (`null`: none, so the results open instead). */
   let shownResult = $state<number | null>(resultFromSearch(window.location.search));
@@ -695,11 +702,7 @@
         {/if}
         {#if !controls}{@render clock(snapshot)}{/if}
       {/if}
-      <HandbookLink
-        {t}
-        place={page}
-        tab={page === 'extensions' ? (tab ?? extensionTabs[0]) : tab}
-      />
+      <HandbookLink {t} place={page} tab={helpTab} />
     </header>
 
     {#if controls && snapshot}
@@ -910,7 +913,13 @@
     {:else if page === 'result_settings' && me?.state === 'logged_in'}
       <ResultSettingsPage {api} {t} onloginchange={recheckLogin} />
     {:else if page === 'speech_settings' && me?.state === 'logged_in'}
-      <SpeechSettingsPage {api} {t} {language} onloginchange={recheckLogin} />
+      <SpeechSettingsPage
+        {api}
+        {t}
+        {language}
+        onloginchange={recheckLogin}
+        ontabshown={(shown) => (reportedTab = { place: 'speech_settings', tab: shown })}
+      />
     {:else if page === 'osrp_devices' && me?.state === 'logged_in'}
       <OsrpDevicesPage
         {api}
@@ -931,6 +940,7 @@
         {language}
         inSetup={snapshot?.state === 'setup' && !countingDown && !status?.recovery}
         onloginchange={recheckLogin}
+        ontabshown={(shown) => (reportedTab = { place: 'backup', tab: shown })}
       />
     {:else if page === 'service' && me?.state === 'logged_in'}
       <ServicePage {api} {t} {language} onloginchange={recheckLogin} />
@@ -950,7 +960,16 @@
     {:else if page === 'records'}
       <RecordsPage {api} {t} {language} chosenTrack={snapshot?.track.id ?? null} />
     {:else if page === 'statistics'}
-      <StatisticsPage {api} {t} {language} {editor} onopen={openEditor} onclose={closeEditor} />
+      <StatisticsPage
+        {api}
+        {t}
+        {language}
+        {editor}
+        onopen={openEditor}
+        onclose={closeEditor}
+        ontabshown={(shown) =>
+          (reportedTab = shown === null ? null : { place: 'statistics', tab: shown })}
+      />
     {:else if page === 'evenings'}
       <EveningsPage
         {api}
@@ -1007,6 +1026,8 @@
           onloginchange={recheckLogin}
           chosenTrack={snapshot?.track.id ?? null}
           devices={status?.devices}
+          ontabshown={(shown) =>
+            (reportedTab = shown === null ? null : { place: 'track_profiles', tab: shown })}
         />
       {/key}
     {:else}

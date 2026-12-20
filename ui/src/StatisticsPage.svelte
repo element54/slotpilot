@@ -26,9 +26,11 @@
     opensHere,
     periods,
     statisticsRange,
+    statisticsTabs,
     statisticsUrl,
     type StatisticsFilter,
     type StatisticsSubject,
+    type StatisticsTab,
     trackName,
   } from './lib/statistics';
   import type { Column } from './lib/table';
@@ -41,13 +43,14 @@
     editor: Editor | null;
     onopen: (editor: Editor) => void;
     onclose: () => void;
+    /** Told the tab shown, for the page's "?" link (lib/help.ts); `null` on a driver's, car's or team's page. */
+    ontabshown?: (tab: StatisticsTab | null) => void;
   }
 
-  let { api, t, language, editor, onopen, onclose }: Props = $props();
+  let { api, t, language, editor, onopen, onclose, ontabshown }: Props = $props();
 
   const fieldId = $props.id();
-  const tabs = ['drivers', 'cars', 'compare'] as const;
-  let tab = $state<(typeof tabs)[number]>('drivers');
+  let tab = $state<StatisticsTab>('drivers');
   let filter = $state<StatisticsFilter>({ ...noFilter });
   const range = $derived(statisticsRange(filter, new Date()));
 
@@ -90,6 +93,7 @@
     }
     return { kind: kind as StatisticsSubject, id };
   });
+  $effect(() => ontabshown?.(subject === null ? tab : null));
 
   function follow(event: MouseEvent, kind: StatisticsSubject, id: number) {
     if (!opensHere(event)) return;
@@ -250,7 +254,7 @@
     <p class="error" role="alert">{error}</p>
   {:else}
     <Tabs
-      tabs={tabs.map((id) => ({ id, label: t(`statistics.tab.${id}`) }))}
+      tabs={statisticsTabs.map((id) => ({ id, label: t(`statistics.tab.${id}`) }))}
       bind:selected={tab}
       label={t('statistics.tabs')}
       id="statistics"

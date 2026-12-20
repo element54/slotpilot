@@ -51,11 +51,14 @@
     language: Language;
     /** Called when the login may have changed, e.g. it expired. */
     onloginchange: () => void;
+    /** Told the tab shown, for the page's "?" link (lib/help.ts). */
+    ontabshown?: (tab: SpeechTab) => void;
   }
 
-  let { api, t, language, onloginchange }: Props = $props();
+  let { api, t, language, onloginchange, ontabshown }: Props = $props();
 
   let tab = $state<SpeechTab>('general');
+  $effect(() => ontabshown?.(tab));
   /** The choice being edited; `null` until read. */
   let choice = $state<SpeechChoice | null>(null);
   /** The words pronounced otherwise, as they are edited. */

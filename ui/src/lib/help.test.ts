@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import summary from '../../../docs/user/src/SUMMARY.md?raw';
 import { HANDBOOK_URL, handbookUrl, handbookPages, tabHandbookPages, type HelpPlace } from './help';
 import { translate } from './i18n';
+import { BACKUP_TABS } from './backup';
 import { extensionTabs, pages } from './menu';
+import { speechTabs } from './speechSettings';
+import { statisticsTabs } from './statistics';
 import { viewEntries } from './views/directory';
 import type { Route } from './views/route';
 
@@ -150,7 +153,9 @@ describe('handbook links', () => {
   });
 
   it("links the extensions page to the open tab's page or section", () => {
-    expect(extensionTabs.map((tab) => handbookUrl('extensions', tab))).toEqual([
+    expect(
+      extensionTabs.map((tab) => handbookUrl('extensions', { place: 'extensions', tab })),
+    ).toEqual([
       '/docs/operations/themes-and-extensions.html#the-installed-tab',
       '/docs/operations/themes-and-extensions.html#choosing-a-theme',
       '/docs/operations/certificate-designs.html',
@@ -159,9 +164,58 @@ describe('handbook links', () => {
     ]);
   });
 
-  it('links a page without tabs the same whatever tab is named', () => {
+  it("links the backup page to the open tab's section", () => {
+    expect(BACKUP_TABS.map((tab) => handbookUrl('backup', { place: 'backup', tab }))).toEqual([
+      '/docs/operations/backup-and-restore.html#automatic-backups',
+      '/docs/operations/backup-and-restore.html#backing-up-by-hand',
+      '/docs/operations/backup-and-restore.html#restoring-a-backup',
+    ]);
+  });
+
+  it("links the speech settings to the open tab's section", () => {
+    const place = 'speech_settings';
+    expect(speechTabs.map((tab) => handbookUrl(place, { place, tab }))).toEqual([
+      '/docs/race-control/announcements.html#speech-output-settings',
+      '/docs/race-control/announcements.html#speech-output-settings',
+      '/docs/race-control/announcements.html#speech-output-settings',
+      '/docs/race-control/announcements.html#pronunciation',
+      '/docs/race-control/announcements.html#installing-voices',
+      '/docs/race-control/announcements.html#testing',
+    ]);
+  });
+
+  it("links the track profile editor to the open tab's section", () => {
+    const place = 'track_profiles';
+    const tabs = ['general', 'devices', 'lanes', 'chaos', 'lights'] as const;
+    expect(Object.keys(tabHandbookPages[place]).sort()).toEqual([...tabs].sort());
+    expect(tabs.map((tab) => handbookUrl(place, { place, tab }))).toEqual([
+      '/docs/race-control/track-profiles.html#general',
+      '/docs/race-control/track-profiles.html#devices',
+      '/docs/race-control/track-profiles.html#lanes',
+      '/docs/race-control/track-profiles.html#chaos',
+      '/docs/race-control/track-profiles.html#start-lights',
+    ]);
+  });
+
+  it("links the statistics to the open tab's section", () => {
+    const place = 'statistics';
+    expect(statisticsTabs.map((tab) => handbookUrl(place, { place, tab }))).toEqual([
+      '/docs/race-control/records-statistics-certificates.html#drivers-cars-and-teams',
+      '/docs/race-control/records-statistics-certificates.html#drivers-cars-and-teams',
+      '/docs/race-control/records-statistics-certificates.html#comparing-two-drivers',
+    ]);
+  });
+
+  it("links a page as a whole without a tab open, or with another page's", () => {
     expect(handbookUrl('extensions')).toBe('/docs/operations/themes-and-extensions.html');
-    expect(handbookUrl('users', 'plugins')).toBe('/docs/operations/users-and-tokens.html');
+    expect(handbookUrl('track_profiles', null)).toBe('/docs/race-control/track-profiles.html');
+    expect(handbookUrl('users', { place: 'extensions', tab: 'plugins' })).toBe(
+      '/docs/operations/users-and-tokens.html',
+    );
+    // The track profile editor's General tab is not the speech settings'.
+    expect(handbookUrl('track_profiles', { place: 'speech_settings', tab: 'general' })).toBe(
+      '/docs/race-control/track-profiles.html',
+    );
   });
 
   it("keeps the link on race control's sign-up desk", () => {
