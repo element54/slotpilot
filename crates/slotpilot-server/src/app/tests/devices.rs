@@ -516,8 +516,8 @@ fn switching_the_last_chaos_switch_off_resumes_only_when_race_control_could() {
     let track = THREE_DUES_TRACK
         .replacen(
             r#""lanes": ["#,
-            r#""chaos_buttons": [{"device": "relays", "input": 7, "active": "low",
-                                      "kind": "switch"}],
+            r#""buttons": [{"device": "relays", "input": 7, "active": "low",
+                                      "kind": "switch", "action": "chaos"}],
         "lanes": ["#,
             1,
         )
@@ -584,8 +584,8 @@ fn a_chaos_switch_on_while_its_device_is_renamed_can_be_switched_off() {
     use slotpilot_cc_legacy::due::fake::IDLE;
     let track = THREE_DUES_TRACK.replacen(
         r#""lanes": ["#,
-        r#""chaos_buttons": [{"device": "relays", "input": 7, "active": "low",
-                                  "kind": "switch"}],
+        r#""buttons": [{"device": "relays", "input": 7, "active": "low",
+                                  "kind": "switch", "action": "chaos"}],
         "lanes": ["#,
         1,
     );

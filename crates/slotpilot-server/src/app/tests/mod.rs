@@ -117,8 +117,10 @@ const LEGACY_DUE_TRACK: &str = r##"{
              "power": {"device": "due", "output": 3, "on": "high"}},
             {"color": "#ef4444", "min_lap_s": 0.05,
              "sensor": {"device": "due", "input": 2, "active": "low"},
-             "power": {"device": "due", "output": 4, "on": "high"},
-             "chaos_button": {"device": "due", "input": 5, "active": "low"}}
+             "power": {"device": "due", "output": 4, "on": "high"}}
+        ],
+        "buttons": [
+            {"device": "due", "input": 5, "active": "low", "action": "chaos", "lane": 2}
         ]
     }"##;
 
@@ -217,9 +219,12 @@ const SWITCH_TRACK: &str = r##"{
         "devices": [{"id": "sim", "name": "Simulator", "main": true,
                      "connection": {"kind": "simulator"}}],
         "lanes": [
-            {"color": "#3b82f6", "min_lap_s": 0.05,
-             "chaos_button": {"device": "sim", "input": 3, "active": "low", "kind": "switch"}},
+            {"color": "#3b82f6", "min_lap_s": 0.05},
             {"color": "#ef4444", "min_lap_s": 0.05}
+        ],
+        "buttons": [
+            {"device": "sim", "input": 3, "active": "low", "kind": "switch", "action": "chaos",
+             "lane": 1}
         ]
     }"##;
 

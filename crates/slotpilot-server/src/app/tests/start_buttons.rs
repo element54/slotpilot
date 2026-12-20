@@ -14,12 +14,15 @@ const BUTTONS_TRACK: &str = r##"{
         "devices": [{"id": "sim", "name": "Simulator", "main": true,
                      "connection": {"kind": "simulator"}}],
         "lanes": [
-            {"color": "#3b82f6", "min_lap_s": 0.05,
-             "chaos_button": {"device": "sim", "input": 3, "active": "low", "kind": "switch"}},
+            {"color": "#3b82f6", "min_lap_s": 0.05},
             {"color": "#ef4444", "min_lap_s": 0.05}
         ],
-        "start_buttons": [{"device": "sim", "input": 4, "active": "low"},
-                          {"device": "sim", "input": 5, "active": "low"}]
+        "buttons": [
+            {"device": "sim", "input": 3, "active": "low", "kind": "switch", "action": "chaos",
+             "lane": 1},
+            {"device": "sim", "input": 4, "active": "low", "action": "start"},
+            {"device": "sim", "input": 5, "active": "low", "action": "start"}
+        ]
     }"##;
 
 fn buttons_app() -> (App, std::sync::mpsc::Receiver<TrackEvent>, TempDir) {
@@ -183,11 +186,11 @@ fn a_start_button_waits_for_the_firmware_update_and_the_chaos_switches() {
 fn a_start_button_starts_nothing_while_a_device_is_missing() {
     let (app, _events, folder) = app();
     let track = LEGACY_DUE_TRACK.replacen(
-        r#""lanes": ["#,
-        r#""start_buttons": [{"device": "due", "input": 9, "active": "low"}],
-        "lanes": ["#,
+        r#""buttons": ["#,
+        r#""buttons": [{"device": "due", "input": 9, "active": "low", "action": "start"},"#,
         1,
     );
+    assert_ne!(track, LEGACY_DUE_TRACK);
     fs::write(folder.path().join("tracks/club.json"), track).unwrap();
     app.handle(r#"{"type":"reload_profiles"}"#, STAFF).unwrap();
     app.handle(r#"{"type":"select_track","id":"club"}"#, STAFF)
@@ -217,11 +220,11 @@ fn a_start_button_starts_nothing_while_a_device_is_missing() {
 fn a_button_the_track_profile_does_not_have_does_nothing() {
     let (app, _events, folder) = app();
     let track = LEGACY_DUE_TRACK.replacen(
-        r#""lanes": ["#,
-        r#""start_buttons": [{"device": "due", "input": 9, "active": "low"}],
-        "lanes": ["#,
+        r#""buttons": ["#,
+        r#""buttons": [{"device": "due", "input": 9, "active": "low", "action": "start"},"#,
         1,
     );
+    assert_ne!(track, LEGACY_DUE_TRACK);
     fs::write(folder.path().join("tracks/club.json"), track).unwrap();
     app.handle(r#"{"type":"reload_profiles"}"#, STAFF).unwrap();
     app.handle(r#"{"type":"select_track","id":"club"}"#, STAFF)

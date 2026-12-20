@@ -1939,6 +1939,49 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_track_profile_with_older_buttons_imports_with_the_one_list() {
+        let f = fixture();
+        let mut older = track("Older");
+        older["lanes"][1]["chaos_button"] =
+            json!({"device": "sim", "input": 3, "active": "low", "kind": "switch"});
+        older["chaos_buttons"] = json!([{"device": "sim", "input": 4, "active": "low"}]);
+        let reply = f
+            .admin(
+                Method::POST,
+                "/api/tracks/import",
+                Some(json!({"id": "older", "profile": older.clone()})),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::CREATED);
+        let buttons = json!([
+            {"device": "sim", "input": 3, "active": "low", "kind": "switch", "action": "chaos",
+             "lane": 2},
+            {"device": "sim", "input": 4, "active": "low", "action": "chaos"},
+        ]);
+        assert_eq!(reply.json["profile"]["buttons"], buttons);
+        assert!(reply.json["profile"].get("chaos_buttons").is_none());
+        let file: Value = serde_json::from_str(
+            &std::fs::read_to_string(f.folder.path().join("tracks/older.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(file["buttons"], buttons);
+        assert!(file["lanes"][1].get("chaos_button").is_none());
+
+        // Not mixed with the one list.
+        let mut mixed = older;
+        mixed["buttons"] = json!([]);
+        let reply = f
+            .admin(
+                Method::POST,
+                "/api/tracks/import",
+                Some(json!({"id": "mixed", "profile": mixed})),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::BAD_REQUEST);
+        assert_eq!(test_support::code_of(&reply.json), "invalid_profile");
+    }
+
+    #[tokio::test]
     async fn imported_profiles_are_checked_and_need_the_edit_role() {
         let f = fixture();
         let mut broken = track("Broken");

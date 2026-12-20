@@ -2209,6 +2209,13 @@ pub(crate) mod tests {
         let (_, due_config) = hardware(&wanted[0].1);
         assert_eq!(inputs(due_config), [9]);
         assert_eq!(due_config.start_hold, Duration::from_millis(2_500));
+        // The chaos buttons of the list stay chaos buttons, with their lane.
+        let chaos: Vec<_> = due_config
+            .chaos_buttons
+            .iter()
+            .map(|button| (button.input.number, button.lane, button.switch))
+            .collect();
+        assert_eq!(chaos, [(5, Some(1), true), (6, None, false)]);
         let (_, relay_config) = hardware(&wanted[1].1);
         assert_eq!(inputs(relay_config), [7, 8]);
         assert_eq!(relay_config.start_buttons[0].active, Level::Low);
