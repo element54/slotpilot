@@ -67,7 +67,7 @@ Blocks may overlap. The list shows them in the order they are drawn: a block fur
 
 The form below the list shows the selected block: its place, and its **Settings**, such as which columns the standings show or the words of a text. Most settings are switches; what each block has is listed in [The blocks](#the-blocks).
 
-The texts of a **Text** block may show values of the race, such as the lap or the time of day: below each text, **Insert placeholder** lists them and adds the one you pick at the end of the text. If a text has a placeholder that does not exist, or a brace without its partner, the editor says so below the field; you can still save, and displays then show the text exactly as written. See [Placeholders in a text](#placeholders-in-a-text).
+The texts of a **Text** block may show values of the race, such as the lap or the time of day: below each text, **Insert placeholder** lists them and puts the one you pick where the cursor was in the text, in place of any text you had selected, then puts the cursor back after it (into a text you have not clicked yet, at its end). If a text has a placeholder that does not exist, or a brace without its partner, the editor says so below the field; you can still save, and displays then show the text exactly as written. See [Placeholders in a text](#placeholders-in-a-text).
 
 The blocks **Logo** and **Image** can have an **Image** of the layout's own: click **Choose image** and pick a PNG, JPEG, WebP or SVG file of at most 10 MiB, such as the club's logo or a sponsor's. The image is saved in the layout and travels with it.
 

@@ -1,7 +1,8 @@
+import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import DescribedForm from './DescribedForm.svelte';
-import type { FormDescription } from './lib/form/described';
+import type { DescribedField, FormDescription } from './lib/form/described';
 import { translate, type MessageKey } from './lib/i18n';
 
 const t = (key: MessageKey) => translate('en', key);
@@ -34,5 +35,23 @@ describe('DescribedForm', () => {
     const input = /<input[^>]*type="checkbox"[^>]*>/.exec(html(weather, { weather: false }))?.[0];
     expect(input).toBeDefined();
     expect(input).not.toMatch(/\bchecked\b/);
+  });
+
+  it('gives the extra below a field the id of its control', () => {
+    const extra = createRawSnippet((field: () => DescribedField, id: () => string) => ({
+      render: () => `<span class="extra" data-key="${field().key}" data-for="${id()}"></span>`,
+    }));
+    const body = render(DescribedForm, {
+      props: {
+        t,
+        language: 'en',
+        description: [{ type: 'text', key: 'text', label: 'Text' }],
+        values: { text: 'Lap' },
+        extra,
+      },
+    }).body;
+    const id = /<input[^>]*\bid="([^"]+)"/.exec(body)?.[1];
+    expect(id).toMatch(/-text$/);
+    expect(body).toContain(`<span class="extra" data-key="text" data-for="${id}"></span>`);
   });
 });

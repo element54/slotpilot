@@ -497,10 +497,10 @@
   /** The placeholders a text may insert. */
   const textChoices = $derived(placeholderChoices(t));
 
-  /** Puts `placeholder` at the end of the text `key` of the block. */
-  function insertPlaceholder(key: string, placeholder: string) {
+  /** The text `key` of the block, empty while it has none. */
+  function textOf(key: string): string {
     const text = settings[key];
-    settings[key] = `${typeof text === 'string' ? text : ''}${placeholder}`;
+    return typeof text === 'string' ? text : '';
   }
   /** Whether the block `index` has a problem anywhere, for its row. */
   const blockFails = (index: number) =>
@@ -584,12 +584,14 @@
 
 <svelte:window bind:innerWidth={width} bind:innerHeight={height} />
 
-{#snippet settingExtra(field: DescribedField)}
+{#snippet settingExtra(field: DescribedField, id: string)}
   {#if entry?.type === 'text' && TEXT_KEYS.includes(field.key)}
     <PlaceholderPicker
       label={t('blocks.text.insert')}
       groups={textChoices}
-      onpick={(placeholder) => insertPlaceholder(field.key, placeholder)}
+      field={id}
+      text={textOf(field.key)}
+      oninsert={(text) => (settings[field.key] = text)}
     />
   {/if}
 {/snippet}

@@ -173,3 +173,27 @@ export function fillTemplate(
   }
   return lines.join('\n');
 }
+
+/** Where a text field's cursor is: the selection from `start` to `end`,
+ * the same for a cursor without one. */
+export interface TextSelection {
+  start: number;
+  end: number;
+}
+
+/** `text` with `placeholder` put in where the cursor is (in place of the
+ * text selected), at the end without a cursor (a field never focused),
+ * and where the cursor goes after it. */
+export function insertPlaceholder(
+  text: string,
+  placeholder: string,
+  selection: TextSelection | null,
+): { text: string; caret: number } {
+  const within = (at: number) => Math.min(Math.max(at, 0), text.length);
+  const from = selection === null ? text.length : within(Math.min(selection.start, selection.end));
+  const to = selection === null ? text.length : within(Math.max(selection.start, selection.end));
+  return {
+    text: text.slice(0, from) + placeholder + text.slice(to),
+    caret: from + placeholder.length,
+  };
+}

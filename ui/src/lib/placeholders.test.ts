@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   fillTemplate,
+  insertPlaceholder,
   parseTemplate,
   templateProblem,
   unknownPlaceholder,
@@ -99,5 +100,50 @@ describe('fillTemplate', () => {
 
   it('shows a text against the rules as written', () => {
     expect(fillTemplate('{name', value, word)).toBe('{name');
+  });
+});
+
+describe('insertPlaceholder', () => {
+  it('puts the placeholder at the cursor', () => {
+    expect(insertPlaceholder('Lap  of 20', '{lap}', { start: 4, end: 4 })).toEqual({
+      text: 'Lap {lap} of 20',
+      caret: 9,
+    });
+  });
+
+  it('puts it in place of the selected text', () => {
+    expect(insertPlaceholder('Lap X of 20', '{lap}', { start: 4, end: 5 })).toEqual({
+      text: 'Lap {lap} of 20',
+      caret: 9,
+    });
+  });
+
+  it('takes a selection made backwards as it is', () => {
+    expect(insertPlaceholder('Lap X of 20', '{lap}', { start: 5, end: 4 })).toEqual({
+      text: 'Lap {lap} of 20',
+      caret: 9,
+    });
+  });
+
+  it('puts it at the start', () => {
+    expect(insertPlaceholder(' left', '{time_left}', { start: 0, end: 0 })).toEqual({
+      text: '{time_left} left',
+      caret: 11,
+    });
+  });
+
+  it('appends it without a cursor', () => {
+    expect(insertPlaceholder('Lap ', '{lap}', null)).toEqual({ text: 'Lap {lap}', caret: 9 });
+  });
+
+  it('keeps a cursor beyond the text within it', () => {
+    expect(insertPlaceholder('Lap', '{lap}', { start: 7, end: 9 })).toEqual({
+      text: 'Lap{lap}',
+      caret: 8,
+    });
+  });
+
+  it('fills an empty text', () => {
+    expect(insertPlaceholder('', '{session}', null)).toEqual({ text: '{session}', caret: 9 });
   });
 });

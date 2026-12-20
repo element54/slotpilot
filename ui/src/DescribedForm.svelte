@@ -7,7 +7,8 @@
   // `showProblems` (after Save was tried). The caller asks `formProblems`
   // whether it may save. Problems found elsewhere (`errors`, e.g. a
   // refusal of the service) show at their field over its own; `extra`
-  // adds something below a field (e.g. a button that fills it).
+  // adds something below a field (e.g. a button that fills it), given the
+  // field and the id of its control.
   import type { Snippet } from 'svelte';
   import ChoiceField from './form/ChoiceField.svelte';
   import ColorField from './form/ColorField.svelte';
@@ -42,8 +43,8 @@
     showProblems?: boolean;
     /** Problems found elsewhere by key, each shown at its field. */
     errors?: Readonly<Record<string, string>>;
-    /** More below a field's control. */
-    extra?: Snippet<[DescribedField]>;
+    /** More below a field's control, given the field and the control's id. */
+    extra?: Snippet<[DescribedField, string]>;
   }
 
   let {
@@ -192,7 +193,7 @@
         {ontouch}
       />
     {/if}
-    {@render extra?.(field)}
+    {@render extra?.(field, id)}
   </FieldFrame>
 {/snippet}
 

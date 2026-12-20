@@ -1204,7 +1204,7 @@ The components only show this logic:
   - **On the right** the name and two tabs, **Blocks** and **Grid**.
   - **Blocks**: the palette (`paletteGroups`, the groups' names `layout_editor.palette.<group>`, each block's note as its tooltip), whose buttons add a block on the first free cells or are dragged onto the preview (`PALETTE_DRAG`, the type as data), where it lands on the cell under the pointer (`newBlock` at `cellAt`). Then the blocks of the variant in drawing order, to select, move up or down and remove, a block with a problem or one there is none of marked.
   - **The block selected**: its note, its place (`placeForm`), its image for `image` and `logo` (`ImageUpload`, checked as the service checks it, `setBlockImage`) and its settings (`DescribedForm` over the entry's description, `blockValues` in, `withBlockValues` out).
-  - **The block `text`**: below each of its texts (`TEXT_KEYS`) a list to insert a placeholder from (`PlaceholderPicker.svelte`, `placeholderChoices`, appended at the end of the text), and what is wrong with a text's placeholders at once at its field (`textProblem`). That keeps no layout from being saved, since a display shows such a text as written ([views.md](views.md#the-blocks-of-design)).
+  - **The block `text`**: below each of its texts (`TEXT_KEYS`) a list to insert a placeholder from (`PlaceholderPicker.svelte`, `placeholderChoices`), and what is wrong with a text's placeholders at once at its field (`textProblem`). The pick goes in at the field's cursor, in place of the text selected (`insertPlaceholder` in `lib/placeholders.ts`), or at the end while the field never had a cursor, and the cursor goes back into the field after it. Choosing in the list takes the focus from the field, so the picker notes the cursor as it moves (`select`, `keyup`, `click`, `input`, `blur`) on the field it finds by the id `extra` hands it. A wrong placeholder keeps no layout from being saved, since a display shows such a text as written ([views.md](views.md#the-blocks-of-design)).
   - **Grid**: `gridForm` and a checkbox per row and column that fits its content (`withFit`), with a hint that most blocks have no size of their own.
   - **Saving** checks first (`draftProblems`; the first problem's variant, block and tab open, the fields show it), then `saveLayout`; a refusal shows at its place (`refusalPlace`) while the place holds what was refused.
 - **`ui/src/LayoutCanvas.svelte`** is the drag layer the editor lays over the frame (`overlay`): the lines of the grid as the preview drew it (`gridOf`) and a frame per block where the preview drew it (`blockFrames`), at least 10 px each way so a block in a track without size can still be taken.
@@ -1322,7 +1322,7 @@ Images and font files are kept as drafts until the form is saved: a `FileValue` 
 - `values` (bound; the caller's state) and `stored` (the secrets stored);
 - `showProblems`;
 - `errors` (problems found elsewhere by key, e.g. a refusal of the service, shown at their field over its own);
-- `extra` (a snippet rendered below a field's control, e.g. a button that fills it).
+- `extra` (a snippet rendered below a field's control, e.g. a button that fills it; it gets the field and the control's id).
 
 Every field has its label above it and its help below as a `.hint`, with the global classes of forms (`.form`, `.labelled`, `fieldset`, `legend`); an image field, being several controls, is a group named by its label, and a switch has its label after it on one line (`FieldFrame` with `check`).
 
