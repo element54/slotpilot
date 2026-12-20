@@ -250,6 +250,7 @@ It is set only while a race, mini race, qualifying or race in heats is `over`, n
 
 - `podiumLayout`: up to `PODIUM_PLACES` drivers on the podium, second–first–third by `podiumSteps`, else the list;
 - `gapText`;
+- `recordName`: who drove a track record of the run, the driver, else the team on its lane (never the winner's name, which in a team race is the team's);
 - `isOwnEntry` tints the drivers of the display's lanes.
 
 The car's image (`.car-image` in `app.css`, landscape) stands beside the driver's round photo, large on the winner's card, small in the list. Without a photo it stands alone, and only without both a place on the podium has initials.

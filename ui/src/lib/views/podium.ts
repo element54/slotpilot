@@ -5,7 +5,7 @@
 import { formatLapTime } from '../format';
 import type { Translate } from '../i18n';
 import { laneNumber } from '../lanes';
-import type { Lane, Podium, PodiumEntry } from '../protocol';
+import type { Lane, Podium, PodiumEntry, RecordBeaten } from '../protocol';
 
 /** The most drivers the podium shows; with more, the list. */
 const PODIUM_PLACES = 3;
@@ -35,6 +35,16 @@ export function entryName(entry: PodiumEntry, t: Translate): string {
   return (
     entry.team ?? entry.driver?.name ?? (entry.lane !== null ? laneNumber(t, entry.lane + 1) : '–')
   );
+}
+
+/** Who drove the track record of the run: the driver, else the team that
+ * drove on its lane, else the lane. Never the winner's name: in a team
+ * race another team's driver may have driven it. */
+export function recordName(record: RecordBeaten, podium: Podium, t: Translate): string {
+  if (record.driver) return record.driver.name;
+  if (record.lane === null) return '–';
+  const team = podium.entries.find((entry) => entry.lane === record.lane)?.team;
+  return team ?? laneNumber(t, record.lane + 1);
 }
 
 /** The colour of the lane `entry` drove on; without one the accent. */

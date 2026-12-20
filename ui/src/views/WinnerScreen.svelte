@@ -27,6 +27,7 @@
     isOwnEntry,
     ownCompetitors,
     podiumLayout,
+    recordName,
   } from '../lib/views/podium';
   import { winnerRows } from '../lib/series';
 
@@ -155,7 +156,7 @@
             <div class="fact">
               <span class="value mono gold">{formatLapTime(record.time_ms)}</span>
               <span>
-                {name({ ...winner, lane: record.lane, driver: record.driver })} ·
+                {recordName(record, podium, t)} ·
                 {t('winner.record_previous', { time: formatLapTime(record.previous_ms) })}
               </span>
             </div>

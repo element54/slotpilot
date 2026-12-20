@@ -9,6 +9,7 @@ import {
   ownCompetitors,
   podiumLayout,
   podiumSteps,
+  recordName,
 } from './podium';
 import { driverRef } from '../testDrivers';
 
@@ -150,6 +151,26 @@ describe('isOwnEntry', () => {
     const overall = entry(1, { lane: null, driver: driver(8, 'Mia') });
     expect(isOwnEntry(overall, [1], lanes)).toBe(true);
     expect(isOwnEntry(overall, [0], lanes)).toBe(false);
+  });
+});
+
+describe('recordName', () => {
+  const record = { time_ms: 5_500, previous_ms: 5_600 };
+  const teams = podium([
+    entry(1, { lane: 0, team: 'Team A' }),
+    entry(2, { lane: 1, team: 'Team B', driver: driver(4, 'Bea') }),
+  ]);
+
+  it('names the driver who drove the record, not the winning team', () => {
+    expect(recordName({ ...record, lane: 1, driver: driver(5, 'Carl') }, teams, t)).toBe('Carl');
+  });
+
+  it('without a driver names the team of the lane, else the lane', () => {
+    expect(recordName({ ...record, lane: 1, driver: null }, teams, t)).toBe('Team B');
+    expect(recordName({ ...record, lane: 2, driver: null }, teams, t)).toBe(
+      'lane.name({"number":3})',
+    );
+    expect(recordName({ ...record, lane: null, driver: null }, teams, t)).toBe('–');
   });
 });
 
