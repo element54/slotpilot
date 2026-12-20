@@ -8740,6 +8740,59 @@ export interface components {
       | {
           /** @enum {string} */
           kind: 'pins_changed';
+        }
+      | {
+          /** Format: int64 */
+          at_ms: number;
+          /** @enum {string} */
+          kind: 'sector';
+          lane: number;
+          sector: number;
+        }
+      | {
+          /** Format: int64 */
+          at_ms: number;
+          /** @enum {string} */
+          kind: 'key';
+        }
+      | {
+          /** Format: int64 */
+          at_ms: number;
+          /** @enum {string} */
+          kind: 'start_lights';
+          /** Format: int32 */
+          red: number;
+        }
+      | {
+          /** Format: int64 */
+          at_ms: number;
+          /** @enum {string} */
+          kind: 'lights_out';
+        }
+      | {
+          /** Format: int64 */
+          at_ms: number;
+          /** @enum {string} */
+          kind: 'false_start';
+        }
+      | {
+          /** @enum {string} */
+          kind: 'fuel_mode';
+          mode: components['schemas']['FuelMode'];
+          pit_lane: boolean;
+        }
+      | {
+          /** @enum {string} */
+          kind: 'fuel';
+          lane: number;
+          /** Format: int32 */
+          level: number;
+        }
+      | {
+          in_pit: boolean;
+          /** @enum {string} */
+          kind: 'pit_lane';
+          lane: number;
         };
     /** @description A command that took effect, or a start button's press that was refused. */
     LoggedCommand: {

@@ -22,6 +22,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use slotpilot_cc::{Connection, Controller, ControllerInfo, TrackEvent};
+use slotpilot_cc_carrera_cu::CuController;
 use slotpilot_cc_legacy::{
     due::{LegacyDue, LegacyDueController},
     usbbox::{LegacyUsbBox, LegacyUsbBoxController},
@@ -235,6 +236,46 @@ pub enum LogItem {
     },
     /// The pins were set up anew; the connection opens again.
     PinsChanged,
+    /// A Control Unit's car of `lane` (counting from 0) passed timing
+    /// point `sector` (counting from 1): a check lane.
+    Sector {
+        lane: usize,
+        sector: usize,
+        at_ms: u64,
+    },
+    /// The controller's start key was pressed at the track.
+    Key {
+        at_ms: u64,
+    },
+    /// The controller's own start lights count down with `red` reds on.
+    StartLights {
+        red: u8,
+        at_ms: u64,
+    },
+    /// The controller's own start lights went out.
+    LightsOut {
+        at_ms: u64,
+    },
+    /// The controller's own start lights caught a car moving early.
+    FalseStart {
+        at_ms: u64,
+    },
+    /// Where the controller's fuel mode switch stands, and whether a pit
+    /// lane adapter is connected.
+    FuelMode {
+        mode: crate::protocol::FuelModeDto,
+        pit_lane: bool,
+    },
+    /// The fuel of the car of `lane`, 0 to 15.
+    Fuel {
+        lane: usize,
+        level: u8,
+    },
+    /// The car of `lane` entered or left the pit lane.
+    PitLane {
+        lane: usize,
+        in_pit: bool,
+    },
 }
 
 /// What a pin is set up as.
@@ -382,6 +423,8 @@ pub enum Hardware {
     LegacyUsbBox(Arc<LegacyUsbBoxController>),
     Osrp(Arc<OsrpController>),
     RpiGpio(Arc<RpiGpioController>),
+    /// A Carrera Control Unit: no pins, its events and bytes logged.
+    ControlUnit(Arc<CuController>),
 }
 
 impl Hardware {
@@ -391,6 +434,7 @@ impl Hardware {
             Hardware::LegacyUsbBox(usb_box) => usb_box.identity().kind.inputs(),
             Hardware::Osrp(device) => pin_count(device.info().inputs),
             Hardware::RpiGpio(gpio) => pin_count(gpio.info().inputs),
+            Hardware::ControlUnit(_) => 0,
         }
     }
 
@@ -401,6 +445,7 @@ impl Hardware {
             // As its `io` gives them: up to the highest output pin.
             Hardware::Osrp(device) => pin_count(device.info().outputs),
             Hardware::RpiGpio(gpio) => pin_count(gpio.info().outputs),
+            Hardware::ControlUnit(_) => 0,
         }
     }
 
@@ -410,6 +455,7 @@ impl Hardware {
             Hardware::LegacyUsbBox(usb_box) => Inputs::from(usb_box.inputs()),
             Hardware::Osrp(device) => device.inputs(),
             Hardware::RpiGpio(gpio) => gpio.inputs(),
+            Hardware::ControlUnit(_) => 0,
         }
     }
 
@@ -420,6 +466,7 @@ impl Hardware {
             Hardware::LegacyUsbBox(usb_box) => usb_box.ended(),
             Hardware::Osrp(device) => device.ended(),
             Hardware::RpiGpio(gpio) => gpio.ended(),
+            Hardware::ControlUnit(cu) => cu.ended(),
         }
         .map(|ended| ended.to_string())
     }
@@ -450,6 +497,8 @@ impl Hardware {
                 let levels = levels.transpose()?;
                 gpio.set_outputs(levels.map(|levels| levels.into_iter().collect()));
             }
+            Hardware::ControlUnit(_) if outputs.is_some() => return Err(TestError::Unsupported),
+            Hardware::ControlUnit(_) => {}
         }
         Ok(())
     }
@@ -458,7 +507,7 @@ impl Hardware {
     /// pins are what they are.
     fn setup(&self) -> Option<&BTreeMap<u8, PinMode>> {
         match self {
-            Hardware::LegacyDue(_) | Hardware::LegacyUsbBox(_) => None,
+            Hardware::LegacyDue(_) | Hardware::LegacyUsbBox(_) | Hardware::ControlUnit(_) => None,
             Hardware::Osrp(device) => Some(device.setup()),
             Hardware::RpiGpio(gpio) => Some(gpio.setup()),
         }
@@ -497,7 +546,10 @@ impl Hardware {
     /// The box number of a USB box; 1 if its firmware does not know it.
     fn box_number(&self) -> Option<u8> {
         match self {
-            Hardware::LegacyDue(_) | Hardware::Osrp(_) | Hardware::RpiGpio(_) => None,
+            Hardware::LegacyDue(_)
+            | Hardware::Osrp(_)
+            | Hardware::RpiGpio(_)
+            | Hardware::ControlUnit(_) => None,
             Hardware::LegacyUsbBox(usb_box) => Some(usb_box.identity().box_number.unwrap_or(1)),
         }
     }
@@ -508,6 +560,7 @@ impl Hardware {
             Hardware::LegacyUsbBox(usb_box) => usb_box.clone(),
             Hardware::Osrp(device) => device.clone(),
             Hardware::RpiGpio(gpio) => gpio.clone(),
+            Hardware::ControlUnit(cu) => cu.clone(),
         }
     }
 }
@@ -575,6 +628,18 @@ impl From<LegacyDue> for Opened {
     }
 }
 
+impl From<slotpilot_cc_carrera_cu::Cu> for Opened {
+    /// A Control Unit reports no inputs of its own: its track events are
+    /// logged instead.
+    fn from(cu: slotpilot_cc_carrera_cu::Cu) -> Opened {
+        Opened {
+            connection: cu.connection,
+            hardware: Hardware::ControlUnit(cu.controller),
+            inputs: std::sync::mpsc::channel().1,
+        }
+    }
+}
+
 impl From<LegacyUsbBox> for Opened {
     fn from(usb_box: LegacyUsbBox) -> Opened {
         Opened {
@@ -593,7 +658,11 @@ pub type TestOpener = Arc<
 >;
 
 /// The opener for real hardware.
-pub fn hardware_test_opener(network: OsrpNetwork, bluetooth: OsrpBluetooth) -> TestOpener {
+pub fn hardware_test_opener(
+    network: OsrpNetwork,
+    bluetooth: OsrpBluetooth,
+    cu_bluetooth: crate::carrera_cu::CuBluetooth,
+) -> TestOpener {
     use slotpilot_cc_legacy::{due, usbbox};
     use slotpilot_cc_wiring::Tap;
     Arc::new(move |device, config, sink| match device {
@@ -635,8 +704,21 @@ pub fn hardware_test_opener(network: OsrpNetwork, bluetooth: OsrpBluetooth) -> T
         Device::RpiGpio => slotpilot_cc_rpigpio::open(config)
             .map(Opened::from)
             .map_err(Failure::from),
-        // `start` refuses them.
-        Device::Adalight(_) | Device::CarreraCu(_) | Device::CarreraCuBle(_) => Err(Failure {
+        Device::CarreraCu(path) => slotpilot_cc_carrera_cu::serial::open_port(path)
+            .and_then(|port| {
+                slotpilot_cc_carrera_cu::serial::start_at(
+                    path,
+                    Tap::new(port, sink),
+                    slotpilot_cc_carrera_cu::Timing::default(),
+                )
+            })
+            .map(Opened::from)
+            .map_err(Failure::from),
+        // The radio's frames are not tapped: Bluetooth LE carries them
+        // whole, and its link is shared with the race.
+        Device::CarreraCuBle(address) => cu_bluetooth.open(address.as_deref()).map(Opened::from),
+        // `start` refuses it.
+        Device::Adalight(_) => Err(Failure {
             error: crate::protocol::ControllerError::Wiring,
             detail: None,
         }),
@@ -766,10 +848,9 @@ impl ConnectorTest {
         raw: bool,
         device: Option<DeviceId>,
     ) -> Result<(), TestError> {
-        // An LED light's test is the lamps on the track test page; a
-        // Control Unit has no pins to test.
+        // An LED light's test is the lamps on the track test page.
         if let TestSpec::Hardware {
-            device: Device::Adalight(_) | Device::CarreraCu(_) | Device::CarreraCuBle(_),
+            device: Device::Adalight(_),
             ..
         } = &spec
         {
@@ -1182,25 +1263,13 @@ impl ConnectorTest {
             loop {
                 match events.try_recv() {
                     // The test wires no lanes, chaos or start buttons, so
-                    // none of these come.
-                    Ok(
-                        TrackEvent::Pass { .. }
-                        | TrackEvent::Leave { .. }
-                        | TrackEvent::Chaos { .. }
-                        | TrackEvent::ChaosSwitch { .. }
-                        | TrackEvent::StartButton { .. }
-                        | TrackEvent::Sector { .. }
-                        | TrackEvent::SpeedTrap { .. }
-                        | TrackEvent::StartLights { .. }
-                        | TrackEvent::LightsOut { .. }
-                        | TrackEvent::FalseStart { .. }
-                        | TrackEvent::RefuelEnter { .. }
-                        | TrackEvent::RefuelExit { .. }
-                        | TrackEvent::Key { .. }
-                        | TrackEvent::FuelMode { .. }
-                        | TrackEvent::Fuel { .. }
-                        | TrackEvent::PitLane { .. },
-                    ) => {}
+                    // only a controller that times its lanes itself (a
+                    // Control Unit) has track events to log.
+                    Ok(event) => {
+                        if let Some(item) = controller_item(event) {
+                            self.log(item);
+                        }
+                    }
                     Err(TryRecvError::Empty) => break,
                     Err(TryRecvError::Disconnected) => {
                         lost = true;
@@ -1255,6 +1324,49 @@ pub enum SimAction {
     Pass,
     Leave,
     Chaos,
+}
+
+/// The log entry for a track event of a controller under test that times
+/// its lanes itself (a Control Unit): passes (a leave comes with each, so
+/// it is left out), timing points, its start key, start lights and fuel.
+fn controller_item(event: TrackEvent) -> Option<LogItem> {
+    Some(match event {
+        TrackEvent::Pass { lane, at } => LogItem::Pass {
+            lane,
+            at_ms: at.as_millis(),
+        },
+        TrackEvent::Sector { lane, sector, at } => LogItem::Sector {
+            lane,
+            sector,
+            at_ms: at.as_millis(),
+        },
+        TrackEvent::Key { at, .. } => LogItem::Key {
+            at_ms: at.as_millis(),
+        },
+        TrackEvent::StartLights { red, at } => LogItem::StartLights {
+            red,
+            at_ms: at.as_millis(),
+        },
+        TrackEvent::LightsOut { at } => LogItem::LightsOut {
+            at_ms: at.as_millis(),
+        },
+        TrackEvent::FalseStart { at, .. } => LogItem::FalseStart {
+            at_ms: at.as_millis(),
+        },
+        TrackEvent::FuelMode { mode, pit_lane, .. } => LogItem::FuelMode {
+            mode: mode.into(),
+            pit_lane,
+        },
+        TrackEvent::Fuel { lane, level, .. } => LogItem::Fuel { lane, level },
+        TrackEvent::PitLane { lane, in_pit, .. } => LogItem::PitLane { lane, in_pit },
+        TrackEvent::Leave { .. }
+        | TrackEvent::Chaos { .. }
+        | TrackEvent::ChaosSwitch { .. }
+        | TrackEvent::StartButton { .. }
+        | TrackEvent::SpeedTrap { .. }
+        | TrackEvent::RefuelEnter { .. }
+        | TrackEvent::RefuelExit { .. } => return None,
+    })
 }
 
 /// The log entry for a track event of the simulator under test; none for
@@ -1455,8 +1567,9 @@ pub(crate) mod tests {
                         .map(Opened::from)
                         .map_err(Failure::from);
                 }
-                Device::Adalight(_) | Device::CarreraCu(_) | Device::CarreraCuBle(_) => {
-                    unreachable!("an LED light and a Control Unit have no test")
+                Device::Adalight(_) => unreachable!("an LED light has no test"),
+                Device::CarreraCu(_) | Device::CarreraCuBle(_) => {
+                    unreachable!("a Control Unit has its own test")
                 }
                 Device::Osrp(_) | Device::OsrpTcp(_) | Device::OsrpBle(_) => {
                     let (fake, state) = slotpilot_cc_osrp::fake::FakeDevice::new();
@@ -1890,6 +2003,61 @@ pub(crate) mod tests {
                 ..
             }
         )));
+    }
+
+    #[test]
+    fn a_control_unit_is_tested_with_its_bytes_and_events() {
+        use slotpilot_cc_carrera_cu::{self as cu, fake::FakeCu};
+        let fake = FakeCu::default();
+        let opened = fake.clone();
+        let opener: TestOpener = Arc::new(move |device, _config, sink| {
+            let Device::CarreraCu(port) = device else {
+                panic!("{device:?}");
+            };
+            cu::serial::start_at(port, Tap::new(opened.serial(), sink), cu::Timing::default())
+                .map(Opened::from)
+                .map_err(Failure::from)
+        });
+        let test = ConnectorTest::new(Links::default(), opener, TestTiming::default());
+        let spec = TestSpec::Hardware {
+            device: Device::CarreraCu("COM9".into()),
+        };
+        test.start(spec, true, None).unwrap();
+        let status = wait_for(&test, |s| s.state == TestState::Connected);
+        assert_eq!(status.kind, Some(ControllerKind::CarreraCuSerial));
+        assert_eq!(status.port.as_deref(), Some("COM9"));
+        assert!(status.pin_setup.is_empty());
+        // The version asked, as the Control Unit's cable carries it.
+        assert!(has(&status, |item| matches!(
+            item,
+            LogItem::Sent { hex } if hex.starts_with("22 30")
+        )));
+        assert!(has(&status, |item| matches!(
+            item,
+            LogItem::Received { .. }
+        )));
+        fake.set_mode(1 | 4);
+        wait_for(&test, |s| {
+            has(s, |item| {
+                *item
+                    == LogItem::FuelMode {
+                        mode: crate::protocol::FuelModeDto::On,
+                        pit_lane: true,
+                    }
+            })
+        });
+        // A pass counts only while the cars drive.
+        fake.pass(2);
+        fake.press_start_key();
+        wait_for(&test, |s| {
+            has(s, |item| matches!(item, LogItem::Key { .. }))
+                && has(s, |item| matches!(item, LogItem::Pass { lane: 1, .. }))
+        });
+        assert_eq!(
+            test.set_outputs(Some(vec![true])),
+            Err(TestError::Unsupported)
+        );
+        test.stop().unwrap();
     }
 
     #[test]

@@ -257,6 +257,18 @@ describe('logLine', () => {
     });
   });
 
+  it('writes what a Control Unit reports', () => {
+    const text = (item: Parameters<typeof entry>[1]) => logLine(entry(1, item), t).text;
+    expect(text({ kind: 'sector', lane: 1, sector: 2, at_ms: 0 })).toBe('Lane 2: timing point 2');
+    expect(text({ kind: 'key', at_ms: 0 })).toBe('Start key pressed');
+    expect(text({ kind: 'start_lights', red: 3, at_ms: 0 })).toBe('Start lights: 3 red');
+    expect(text({ kind: 'fuel_mode', mode: 'real', pit_lane: false })).toBe(
+      'Fuel switch REAL · No pit lane adapter',
+    );
+    expect(text({ kind: 'fuel', lane: 0, level: 7 })).toBe('Lane 1: fuel 7 of 15');
+    expect(text({ kind: 'pit_lane', lane: 0, in_pit: true })).toBe('Lane 1: in the pit lane');
+  });
+
   it('writes input changes as H and L', () => {
     const line = logLine(
       entry(2, {

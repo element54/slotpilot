@@ -9143,6 +9143,200 @@
               "kind"
             ],
             "type": "object"
+          },
+          {
+            "description": "A Control Unit's car of `lane` (counting from 0) passed timing\npoint `sector` (counting from 1): a check lane.",
+            "properties": {
+              "at_ms": {
+                "format": "int64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "kind": {
+                "enum": [
+                  "sector"
+                ],
+                "type": "string"
+              },
+              "lane": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "sector": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "lane",
+              "sector",
+              "at_ms",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The controller's start key was pressed at the track.",
+            "properties": {
+              "at_ms": {
+                "format": "int64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "kind": {
+                "enum": [
+                  "key"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "at_ms",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The controller's own start lights count down with `red` reds on.",
+            "properties": {
+              "at_ms": {
+                "format": "int64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "kind": {
+                "enum": [
+                  "start_lights"
+                ],
+                "type": "string"
+              },
+              "red": {
+                "format": "int32",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "red",
+              "at_ms",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The controller's own start lights went out.",
+            "properties": {
+              "at_ms": {
+                "format": "int64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "kind": {
+                "enum": [
+                  "lights_out"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "at_ms",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The controller's own start lights caught a car moving early.",
+            "properties": {
+              "at_ms": {
+                "format": "int64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "kind": {
+                "enum": [
+                  "false_start"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "at_ms",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Where the controller's fuel mode switch stands, and whether a pit\nlane adapter is connected.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "fuel_mode"
+                ],
+                "type": "string"
+              },
+              "mode": {
+                "$ref": "#/components/schemas/FuelMode"
+              },
+              "pit_lane": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "mode",
+              "pit_lane",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The fuel of the car of `lane`, 0 to 15.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "fuel"
+                ],
+                "type": "string"
+              },
+              "lane": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "level": {
+                "format": "int32",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "lane",
+              "level",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The car of `lane` entered or left the pit lane.",
+            "properties": {
+              "in_pit": {
+                "type": "boolean"
+              },
+              "kind": {
+                "enum": [
+                  "pit_lane"
+                ],
+                "type": "string"
+              },
+              "lane": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "lane",
+              "in_pit",
+              "kind"
+            ],
+            "type": "object"
           }
         ]
       },

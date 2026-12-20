@@ -49,10 +49,8 @@ export function offeredKinds(onPi: boolean, chosen: ConnectionKind | null): Conn
 }
 
 /** The kinds the connector test can test: all but the LED light, whose
- * lamps the track test lights, and the Control Unit for now. */
-export const testKinds = connectionKinds.filter(
-  (kind) => kind !== 'adalight' && !isCarreraCu(kind),
-);
+ * lamps the track test lights. */
+export const testKinds = connectionKinds.filter((kind) => kind !== 'adalight');
 
 /** Whether the kind is a Carrera Digital Control Unit, on its cable or over
  * Bluetooth LE: always the main device, without pins. */

@@ -815,7 +815,11 @@ async fn run(
             app: app.clone(),
             test: ConnectorTest::new(
                 app.links().clone(),
-                connector_test::hardware_test_opener(osrp_network.clone(), osrp_bluetooth.clone()),
+                connector_test::hardware_test_opener(
+                    osrp_network.clone(),
+                    osrp_bluetooth.clone(),
+                    cu_bluetooth.clone(),
+                ),
                 TestTiming::default(),
             )
             .on_connected({

@@ -301,6 +301,38 @@ export function logLine(entry: ConnectorLogEntry, t: Translate, pins: PinName[] 
       return line(`← ${entry.hex}`, 'raw');
     case 'pins_changed':
       return line(t('connector_test.log.pins_changed'), 'info');
+    case 'sector':
+      return line(
+        t('connector_test.log.sector', { lane: lane(entry.lane), point: entry.sector }),
+        'event',
+      );
+    case 'key':
+      return line(t('connector_test.log.key'), 'event');
+    case 'start_lights':
+      return line(t('connector_test.log.start_lights', { red: entry.red }), 'event');
+    case 'lights_out':
+      return line(t('connector_test.log.lights_out'), 'event');
+    case 'false_start':
+      return line(t('connector_test.log.false_start'), 'event');
+    case 'fuel_mode':
+      return line(
+        `${t(`control_unit.fuel_mode.${entry.mode}`)} · ${t(
+          entry.pit_lane ? 'control_unit.pit_lane' : 'control_unit.no_pit_lane',
+        )}`,
+        'info',
+      );
+    case 'fuel':
+      return line(
+        t('connector_test.log.fuel', { lane: lane(entry.lane), level: entry.level }),
+        'event',
+      );
+    case 'pit_lane':
+      return line(
+        t(entry.in_pit ? 'connector_test.log.pit_in' : 'connector_test.log.pit_out', {
+          lane: lane(entry.lane),
+        }),
+        'event',
+      );
     case 'outputs':
       return line(
         entry.outputs === null
