@@ -361,7 +361,7 @@ How the tray treats the end of the service:
 
 - `machine.rs` (inputs to effects, with the time passed in) and `menu.rs` (state to menu) decide without I/O.
 - `runtime.rs` runs them with `child.rs` and the `Desktop` trait:
-  - `desktop_linux.rs`: ksni, kdialog or zenity, notifications and logind through zbus, no GTK; a question in a notification left unanswered for 2 min counts as "no" and the notification is closed, so one the notification service lost does not keep the tray from asking again;
+  - `desktop_linux.rs`: ksni, kdialog or zenity, notifications and logind through zbus, no GTK; a question in a notification left unanswered for 2 min counts as "no" and the notification is closed, so one the notification service lost does not keep the tray from asking again; the login session's state is looked at every 5 s (`quit_at_logout`), and after a failure of the system bus again 30 s later;
   - `desktop_native.rs`: tray-icon, tao's event loop on the main thread, rfd.
 - Its tests run the real service if it is built.
 

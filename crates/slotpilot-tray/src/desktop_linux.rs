@@ -397,11 +397,26 @@ pub fn quit_at_logout(sender: Sender<Msg>) {
         let _ = sender.send(Msg::Input(Input::MustQuit));
         Ok::<(), zbus::Error>(())
     };
-    std::thread::spawn(move || {
-        if let Err(error) = watch() {
-            tracing::info!("cannot watch the login session: {error}");
+    std::thread::spawn(move || keep_watching(watch, WATCH_AGAIN));
+}
+
+/// How long after a failure the login session is watched again.
+const WATCH_AGAIN: Duration = Duration::from_secs(30);
+
+/// Runs `watch` until it sees the end of the session; after a failure,
+/// e.g. the system bus gone for a moment, again after `pause`, so that a
+/// later logout is still seen.
+fn keep_watching(mut watch: impl FnMut() -> zbus::Result<()>, pause: Duration) {
+    let mut told = false;
+    while let Err(error) = watch() {
+        if told {
+            tracing::debug!("cannot watch the login session: {error}");
+        } else {
+            tracing::info!("cannot watch the login session, trying again: {error}");
+            told = true;
         }
-    });
+        std::thread::sleep(pause);
+    }
 }
 
 /// Whether a session with this state is over; one logind does not know any
@@ -499,6 +514,23 @@ mod tests {
         assert!(!has_ended(Ok("online".into())).unwrap());
         assert!(has_ended(Ok("closing".into())).unwrap());
         assert!(has_ended(Err(refusal("org.freedesktop.DBus.Error.UnknownObject"))).unwrap());
+    }
+
+    #[test]
+    fn watching_the_session_goes_on_after_a_failure() {
+        let mut calls = 0;
+        keep_watching(
+            || {
+                calls += 1;
+                match calls {
+                    1 => Err(zbus::Error::InvalidReply),
+                    2 => Err(zbus::Error::Unsupported),
+                    _ => Ok(()),
+                }
+            },
+            Duration::from_millis(1),
+        );
+        assert_eq!(calls, 3);
     }
 
     #[test]
