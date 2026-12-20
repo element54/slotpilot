@@ -1,0 +1,287 @@
+//! Commands from the browsers ([`ClientMessage`]) and what they carry.
+
+use super::*;
+
+// Each variant's comment ends with the role it needs, as `required_role`
+// in `app/commands.rs` says; a test in `app/tests/commands.rs` keeps
+// them in step.
+/// A command to the service, as a browser sends it over the WebSocket and
+/// `POST /api/commands` takes it; each says which role it needs.
+#[derive(Debug, Clone, PartialEq, Deserialize, ToSchema)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[schema(as = Command)]
+pub enum ClientMessage {
+    /// Start the chosen kind; in qualifying between runs, the next run; in
+    /// a race in heats between heats, the next heat.
+    ///
+    /// Role: race control.
+    Start {
+        /// The name of the run it begins, e.g. "Club race December", which
+        /// all its results share (at most 60 characters, trimmed). Given, it
+        /// also becomes the name of the next run (`name_next_run`, kept if
+        /// the start is refused); empty or left out, the run gets the name
+        /// of the next run, if race control set one. Ignored where no new
+        /// run begins (the next run of qualifying, the next heat).
+        #[serde(default)]
+        #[schema(nullable = false)]
+        name: Option<String>,
+    },
+    /// Name the next run, e.g. "Club race December", for race control on
+    /// every display: each start that gives no name of its own names the
+    /// run it begins with it (at most 60 characters, trimmed; empty or left
+    /// out: none). It stays for a restart or a run discarded and is emptied
+    /// by `back_to_setup`; the snapshot shows it as `next_run_name`. It
+    /// changes nothing of a run under way, so it may be given at any time.
+    ///
+    /// Role: race control.
+    NameNextRun {
+        #[serde(default)]
+        #[schema(nullable = false)]
+        name: Option<String>,
+    },
+    /// Pause what runs: every lane stops.
+    ///
+    /// Role: race control.
+    Pause,
+    /// Resume what was paused, after the start lights if the race profile
+    /// has them.
+    ///
+    /// Role: race control.
+    Resume,
+    /// Stop all lanes at once, e.g. after a crash on the track: pauses what
+    /// runs. Anyone may call it, also without a login; resuming is for race
+    /// control.
+    ///
+    /// Role: none.
+    Chaos,
+    /// End the race, practice or qualifying with a result.
+    ///
+    /// Role: race control.
+    End,
+    /// End the current qualifying run or heat early; its laps count.
+    ///
+    /// Role: race control.
+    EndRun,
+    /// Drop the heat under way without a result; it is driven again next.
+    ///
+    /// Role: race control.
+    DiscardHeat,
+    /// Leave a race that is over and set up the next one.
+    ///
+    /// Role: race control.
+    BackToSetup,
+    /// Choose practice, qualifying, race or mini race for the next start.
+    ///
+    /// Role: race control.
+    SelectKind { kind: SessionKind },
+    /// Set up the mini race: a race without a race profile.
+    ///
+    /// Role: race control.
+    SetMini { mini: MiniRace },
+    /// Throw the race away without a result and go back to setup.
+    ///
+    /// Role: race control.
+    Discard,
+    /// Begin the same race from scratch.
+    ///
+    /// Role: race control.
+    Restart,
+    /// Continue the run interrupted by a crash, paused where it stopped.
+    ///
+    /// Role: race control.
+    RecoverRun,
+    /// Throw the run interrupted by a crash away.
+    ///
+    /// Role: race control.
+    DiscardRecovery,
+    /// Simulate a car reaching start/finish on `lane` (counting from 0).
+    /// Only with the simulator. The car stays on the sensor, e.g. to
+    /// refuel, until `sim_leave`.
+    ///
+    /// Role: race control.
+    SimPass { lane: usize },
+    /// Simulate the car on `lane` leaving the start/finish sensor. Only
+    /// with the simulator.
+    ///
+    /// Role: race control.
+    SimLeave { lane: usize },
+    /// Simulate the car on `lane` reaching its refuel point apart from
+    /// start/finish: it stands over its refuel sensor, or passed the entry
+    /// of its refuel zone. Only with the simulator; ignored on lanes that
+    /// refuel elsewhere.
+    ///
+    /// Role: race control.
+    SimRefuelEnter { lane: usize },
+    /// Simulate the car on `lane` leaving its refuel point. Only with the
+    /// simulator.
+    ///
+    /// Role: race control.
+    SimRefuelExit { lane: usize },
+    /// Simulate the car on `lane` passing its next timing point, in turn
+    /// from timing point 1 after each pass at start/finish, and going
+    /// through its speed trap of sensors, if it has them. Only with the
+    /// simulator.
+    ///
+    /// Role: race control.
+    SimSector { lane: usize },
+    /// Simulate a chaos button: the one of `lane`, or, without `lane`, one
+    /// that belongs to no lane. Only with the simulator.
+    ///
+    /// Role: race control.
+    SimChaos {
+        #[serde(default)]
+        lane: Option<usize>,
+    },
+    /// The browser drew the snapshot before the `probe` with `id`;
+    /// `display` names what it shows: the view and its lanes. Only over the
+    /// WebSocket: `POST /api/commands` refuses it.
+    ///
+    /// Role: none.
+    ProbeAck { id: u64, display: String },
+    /// Choose the track profile for the next race.
+    ///
+    /// Role: race control.
+    SelectTrack { id: String },
+    /// Choose the race profile for the next race.
+    ///
+    /// Role: race control.
+    SelectRace { id: String },
+    /// Read the profile files again.
+    ///
+    /// Role: race control.
+    ReloadProfiles,
+    /// Put a driver and a car on `lane` (counting from 0) for the next
+    /// races; `null` leaves the lane without one. A team drives with `team`
+    /// (a saved one) or `co_drivers` (the other drivers, in the order
+    /// offered; also without a saved team); `driver` starts.
+    ///
+    /// Role: race control.
+    AssignLane {
+        lane: usize,
+        driver: Option<i64>,
+        car: Option<i64>,
+        #[serde(default)]
+        team: Option<i64>,
+        #[serde(default)]
+        co_drivers: Vec<i64>,
+    },
+    /// Hand the car of a team on `lane` (counting from 0) to `driver`, one
+    /// of the lane's drivers, during a run.
+    ///
+    /// Role: race control.
+    ChangeDriver { lane: usize, driver: i64 },
+    /// Call rain (`rain` true) or dry weather during practice or a race
+    /// whose race profile has rain; it comes after the race profile's
+    /// warning time and lasts until called off. Calling what it is now
+    /// calls off a change coming.
+    ///
+    /// Role: race control.
+    Weather { rain: bool },
+    /// Who drives in a race with more drivers than lanes, each with a car,
+    /// in the order race control chose. Replaces the whole list.
+    ///
+    /// Role: race control.
+    SetEntrants { entrants: Vec<EntrantInput> },
+    /// How the start order of such a race is decided.
+    ///
+    /// Role: race control.
+    SetStartOrder { order: StartOrder },
+    /// Draw a new random start order.
+    ///
+    /// Role: race control.
+    DrawStartOrder,
+    /// Give a penalty to the driver of standings row `lane` (in qualifying,
+    /// the participant); in a race in heats in heat `heat` (counting from
+    /// 0), else the heat on show. `name` is the catalog entry it came from,
+    /// if any.
+    ///
+    /// Role: race control.
+    GivePenalty {
+        lane: usize,
+        #[serde(default)]
+        heat: Option<usize>,
+        penalty: PenaltyDto,
+        #[serde(default)]
+        name: Option<String>,
+    },
+    /// Take back penalty `id`, of heat `heat` in a race in heats.
+    ///
+    /// Role: race control.
+    RevokePenalty {
+        #[serde(default)]
+        heat: Option<usize>,
+        id: usize,
+    },
+    /// Correct the laps of standings row `lane` (in qualifying, the
+    /// participant); in a race in heats in heat `heat`, else the heat on
+    /// show.
+    ///
+    /// Role: race control.
+    Correct {
+        lane: usize,
+        #[serde(default)]
+        heat: Option<usize>,
+        correction: CorrectionDto,
+    },
+    /// Take back correction `id`, of heat `heat` in a race in heats; only
+    /// the latest of its lane.
+    ///
+    /// Role: race control.
+    RevokeCorrection {
+        #[serde(default)]
+        heat: Option<usize>,
+        id: usize,
+    },
+    /// Play saved result `result` on every race view from its beginning at
+    /// 1×, while no run is under way (setup, or a run over; no start lights
+    /// counting down). Starting a run or the start lights end it at once.
+    ///
+    /// Role: race control.
+    ReplayStart { result: i64 },
+    /// Steer the replay on every display: speed (1, 2, 4 or 8), pause, and
+    /// where it stands in ms; what is left out stays. Over a WebSocket
+    /// opened with `?replay=`, it steers that display's own replay, for
+    /// which no login is needed.
+    ///
+    /// Role: race control.
+    ReplayControl {
+        #[serde(default)]
+        speed: Option<u32>,
+        #[serde(default)]
+        paused: Option<bool>,
+        #[serde(default)]
+        at_ms: Option<u64>,
+    },
+    /// End the replay on every display; the views show the race again.
+    ///
+    /// Role: race control.
+    ReplayStop,
+}
+
+/// A driver and their car, by id.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct EntrantInput {
+    /// The driver, or the one of a team who starts.
+    pub driver: i64,
+    pub car: Option<i64>,
+    /// A saved team entering, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub team: Option<i64>,
+    /// The other drivers of a team.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub co_drivers: Vec<i64>,
+}
+
+/// How the start order of a race in heats is decided.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum StartOrder {
+    /// Drawn at random; race control may draw again.
+    #[default]
+    Random,
+    /// The order race control chose.
+    Manual,
+    /// The result of the last qualifying; drivers not in it go last, in
+    /// the order race control chose.
+    Qualifying,
+}

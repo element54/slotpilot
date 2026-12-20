@@ -1,0 +1,240 @@
+//! The snapshot of the race ([`Snapshot`]) and the state of the session
+//! it shows: what runs, practice, qualifying, a run offered for recovery,
+//! the race evening.
+
+use super::*;
+
+/// Everything a race view needs to show the race.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+pub struct Snapshot {
+    /// What runs, or is chosen for the next start.
+    pub kind: SessionKind,
+    pub state: RaceStatus,
+    /// The track profile of the race, or chosen for the next one.
+    pub track: TrackDto,
+    /// The race profile chosen for races. A mini race has none: `mode`,
+    /// `fuel` and the rest then come from the status's `mini`.
+    pub race_profile: ProfileRef,
+    pub mode: Mode,
+    /// Whether races and practice under the race profile use fuel.
+    pub fuel: bool,
+    /// The tank levels (percent) at which drivers are reminded to refuel;
+    /// empty without fuel.
+    pub fuel_reminders: Vec<u8>,
+    /// The tire rules, if races and practice under the race profile wear
+    /// tires; missing without, and on a track without a refuel point.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub tires: Option<TireRulesDto>,
+    /// The weather, if races and practice under the race profile have
+    /// rain; missing without, and on a track without a refuel point.
+    /// Dry before the start and in qualifying.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub weather: Option<WeatherDto>,
+    /// The race is a knock-out race (or the heat under way the knock-out
+    /// final of a race in heats), and where it stands: in setup as it will
+    /// begin, once over as it ended. Missing in any other run.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub knockout: Option<KnockoutDto>,
+    /// Race time in milliseconds.
+    pub elapsed_ms: u64,
+    /// Leader first. Before the start, every lane in lane order.
+    pub standings: Vec<StandingDto>,
+    pub practice: PracticeDto,
+    pub qualifying: QualifyingDto,
+    /// The race in heats, if the race profile drives one; `None` for one
+    /// driver per lane. While a heat runs, `track.lanes` and `standings`
+    /// show that heat; between heats, the last heat driven, until the start
+    /// lights count down to the next one (`shown_heat`).
+    #[schema(required = true)]
+    pub meeting: Option<MeetingDto>,
+    /// The start lights, if the race profile has them and they show
+    /// anything: red while they count down to a start or resume, green
+    /// for a few seconds after the start, yellow during a pause.
+    #[schema(required = true)]
+    pub start_lights: Option<StartLightsDto>,
+    /// Whether the track power should be on: in setup and between runs,
+    /// so cars can drive to the grid, while a run runs and, unless the race
+    /// profile says otherwise, while the start lights count down; off
+    /// during a pause, after the end and while an interrupted run is
+    /// offered.
+    pub track_power: bool,
+    /// Lanes without power while the rest of the track has it: for a while
+    /// after a driver change, in a pursuit race until their own green and,
+    /// if the race profile says so, once their driver has finished.
+    pub power_cut: Vec<usize>,
+    /// In setup, the next start is a pursuit race in which no driver has a
+    /// best lap from the last qualifying: everyone starts together, which
+    /// race control is told. Missing when false.
+    #[serde(skip_serializing_if = "is_false")]
+    #[schema(required = false)]
+    pub pursuit_without_qualifying: bool,
+    /// In setup, when the next start is a pursuit race: the start gap each
+    /// lane with a driver would get if it started now, in lane order,
+    /// worked out exactly as the start works them out. Missing in any
+    /// other case.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    pub pursuit_preview: Vec<PursuitGapDto>,
+    /// The chaos switches that are on, by lane (`null`: one without a
+    /// lane): nothing starts or resumes until they are off.
+    pub chaos_switches: Vec<Option<usize>>,
+    /// Track lanes whose start/finish sensor seems to bounce, for race
+    /// control: more passes were rejected as too soon within a few laps
+    /// than the track profile allows; a lane stays listed until as many
+    /// laps passed without one. Empty in setup and when the race profile
+    /// turns the notice off.
+    pub sensor_bounce: Vec<usize>,
+    /// The penalties of the run under way or just over (in a race in
+    /// heats, of every heat driven so far), in order.
+    pub penalties: Vec<PenaltyEntryDto>,
+    /// The corrections of the run under way or just over (in a race in
+    /// heats, of every heat driven so far), in order.
+    pub corrections: Vec<CorrectionEntryDto>,
+    /// The final classification for the race views' winner screen, once a
+    /// race, a mini race, a qualifying or a race in heats (its overall
+    /// result) is over; `None` otherwise, and after practice.
+    #[schema(required = true)]
+    pub podium: Option<PodiumDto>,
+    /// Between the heats of a race in heats, the classification of the heat
+    /// just driven (`meeting.shown_heat`) for the race views' finish
+    /// screen, on its track lanes: never the final result, which is
+    /// `podium`. `None` from the moment the start lights count down to the
+    /// next heat, or it starts, also if that was called off; `None` after
+    /// the last heat and outside a race in heats.
+    #[schema(required = true)]
+    pub heat_podium: Option<PodiumDto>,
+    /// The series and round race control chose in setup: a race, the
+    /// overall result of a race in heats or a qualifying saved goes there.
+    /// Left out without one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub series_choice: Option<SeriesChoice>,
+    /// The name race control gave the next run in setup (`name_next_run`):
+    /// a start without a name of its own names the run it begins with it.
+    /// Kept for a restart, emptied by `back_to_setup`. Left out without
+    /// one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub next_run_name: Option<String>,
+    /// The race evening under way, if one is open: its plan and where it
+    /// stands, for race control and the race views between sections.
+    /// Left out without one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub evening: Option<EveningDto>,
+}
+
+/// The race evening under way.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = SnapshotEvening)]
+pub struct EveningDto {
+    pub id: i64,
+    pub name: String,
+    pub sections: Vec<EveningSectionDto>,
+    /// The section to drive next, counting from 0; `null` once every
+    /// section is done or skipped.
+    #[schema(required = true)]
+    pub current: Option<usize>,
+    /// The section whose run is under way, if any; none once its result
+    /// is saved.
+    #[schema(required = true)]
+    pub running: Option<usize>,
+}
+
+/// A section of the race evening under way.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = SnapshotEveningSection)]
+pub struct EveningSectionDto {
+    pub kind: slotpilot_store::SectionKind,
+    /// The race profile's id.
+    pub race_profile: String,
+    /// The race profile's name when the evening began.
+    pub profile_name: String,
+    pub status: slotpilot_store::SectionStatus,
+}
+
+/// Which series and round the results saved go to, as race control chose
+/// in setup.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct SeriesChoice {
+    /// The series' id.
+    pub series: i64,
+    /// The round's id; `null`: the first round without a race, or a new
+    /// one if every round has one.
+    #[serde(default)]
+    #[schema(required = true)]
+    pub round: Option<i64>,
+}
+
+/// A run interrupted by a crash, as race control is asked about it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = Recovery)]
+pub struct RecoveryDto {
+    pub kind: SessionKind,
+    pub track: String,
+    pub race_profile: String,
+    /// When the run began, in UTC.
+    pub started_at: String,
+    /// How far the run got, in milliseconds of race time.
+    pub elapsed_ms: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RaceStatus {
+    /// No race yet: waiting for the start.
+    Setup,
+    Running,
+    Paused,
+    /// Qualifying one at a time, or a race in heats: waiting for race
+    /// control to start the next run or heat.
+    BetweenRuns,
+    Over,
+}
+
+/// What runs: practice, qualifying, a race, or a mini race (a race set
+/// up without a race profile).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SessionKind {
+    Practice,
+    Qualifying,
+    Race,
+    Mini,
+}
+
+/// How practice runs, from the race profile.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = Practice)]
+pub struct PracticeDto {
+    pub ranking: RankingDto,
+    /// `None`: open-ended, race control ends it.
+    #[schema(required = true)]
+    pub time_limit_ms: Option<u64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = PracticeRanking)]
+pub enum RankingDto {
+    BestLap,
+    Laps,
+}
+
+/// How qualifying runs, from the race profile, and who drives.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = Qualifying)]
+pub struct QualifyingDto {
+    /// How long each participant drives.
+    pub length: Mode,
+    /// One at a time: the lane everybody drives on; `None` when everyone
+    /// drives at once.
+    #[schema(required = true)]
+    pub lane: Option<usize>,
+    /// The participants of the current run, or of the next one between
+    /// runs, by the lane whose driver they are. Empty outside qualifying.
+    pub run: Vec<usize>,
+}

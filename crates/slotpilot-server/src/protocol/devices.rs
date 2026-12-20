@@ -1,0 +1,162 @@
+//! The devices of the chosen track profile and how the connection to
+//! each stands.
+
+use super::*;
+
+/// A device of the chosen track profile and how the connection to it
+/// stands.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+pub struct DeviceDto {
+    /// The id the track profile gives it.
+    pub id: DeviceId,
+    /// As the track profile names it.
+    pub name: String,
+    pub kind: ControllerKind,
+    /// Whether it is the main device, whose clock times the race.
+    pub main: bool,
+    /// What its failure during a race does; without effect on the main
+    /// device, whose failure always pauses the race.
+    pub on_failure: OnFailure,
+    pub state: DeviceState,
+    /// Why it is not connected, if it failed.
+    #[schema(required = true)]
+    pub error: Option<ControllerError>,
+    /// The system's own words about the failure, for finding the cause.
+    #[schema(required = true)]
+    pub detail: Option<String>,
+    /// The serial port of a controller that has one.
+    #[schema(required = true)]
+    pub port: Option<String>,
+    /// The box number of a USB box: the one the track profile names, or
+    /// the one found once connected.
+    #[schema(required = true)]
+    pub box_number: Option<u8>,
+    /// The network address of a device on the network: the one the track
+    /// profile names, or the one found once connected.
+    #[schema(required = true)]
+    pub address: Option<String>,
+    /// The uid of a device the track profile names by it.
+    #[schema(required = true)]
+    pub uid: Option<String>,
+    /// How its clock is matched to the main device's.
+    pub clock: DeviceClock,
+    /// Whether it has timing inputs (start/finish, refuel, timing point or
+    /// speed trap sensors), whose times depend on its clock.
+    pub timing_inputs: bool,
+    /// How closely its times are put on the main device's clock, in ms
+    /// (plus or minus), once its clock is matched: its own error and the
+    /// main device's added; `None` for the main device and for a device
+    /// whose clock is not matched.
+    #[schema(required = true)]
+    pub accuracy_ms: Option<u32>,
+    /// What an OSRP device held when the service connected to it, if it
+    /// was not the configuration the track profile gives it: another
+    /// program's, or SlotPilot's for another wiring. The service set up
+    /// its own; the device may be wired for something else.
+    #[schema(required = true)]
+    pub found_config: Option<FoundConfig>,
+    /// The start lights the track profile gives it, in its order, each
+    /// with its type and the lamps wired; empty if it has none. A light
+    /// shows only the start modes of its type, and green for race control
+    /// and a Le Mans start, and only with the lamps they need wired.
+    pub start_lights: Vec<DeviceStartLightDto>,
+}
+
+/// A configuration an OSRP device held that was not the one the track
+/// profile gives it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum FoundConfig {
+    /// Not SlotPilot's: another program's.
+    Foreign,
+    /// SlotPilot's, but for another wiring, e.g. of another track profile
+    /// or another service.
+    OtherWiring,
+}
+
+/// How a device's clock is matched to the main device's, whose clock
+/// times the race.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DeviceClock {
+    /// It is the main device.
+    Main,
+    /// Its times are put on the main device's clock.
+    Synced,
+    /// Its clock is being matched (a few seconds after it connects, or
+    /// while it is not connected); its events count as of when they
+    /// arrive until then.
+    Syncing,
+    /// Its clock cannot be matched, as it (or the main device) gives no
+    /// clock samples: its events count as of when they arrive.
+    Unsynced,
+    /// It has none and reports no events: an LED start light.
+    None,
+}
+
+/// How the connection to a device stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DeviceState {
+    Connecting,
+    Connected,
+    /// It failed and is tried again every few seconds.
+    Failed,
+    /// An administrator tests a connector, which may need the port; the
+    /// service connects again when the test is over.
+    Testing,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ControllerError {
+    /// The serial port cannot be opened, e.g. it does not exist or is busy.
+    Port,
+    /// No USB box with the wanted box number is plugged in.
+    NotFound,
+    /// Several USB boxes are plugged in and the track profile names none.
+    SeveralBoxes,
+    /// The service may not open the device, e.g. on Linux a serial port
+    /// while its user is not in the port's group, or a USB box without a
+    /// udev rule.
+    Access,
+    /// Reading or writing the port failed.
+    Io,
+    /// The controller does not answer.
+    NoAnswer,
+    /// The controller reports a board this service does not know.
+    UnknownBoard,
+    /// The wiring in the track profile does not fit the controller.
+    Wiring,
+    /// The connection broke.
+    Lost,
+    /// No TCP connection to the device could be made.
+    Unreachable,
+    /// No device with the uid asked for announces itself on the network.
+    NotAnnounced,
+    /// Another device answered than the one asked for.
+    WrongDevice,
+    /// Bluetooth is not available: no adapter, switched off, or the
+    /// service may not use it.
+    BluetoothUnavailable,
+    /// The device refused the encrypted Bluetooth LE connection: it is not
+    /// paired with this computer in the operating system, or its bond was
+    /// cleared at the device.
+    NotPaired,
+    /// No device with the uid asked for answered over Bluetooth LE: out of
+    /// range, switched off, or (while a run is under way, when the service
+    /// does not scan) not where it was last.
+    NotInRange,
+    /// The OSRP device runs a firmware of an older OSRP: it has to be
+    /// updated over USB first.
+    OldFirmware,
+    /// The service does not run on a Raspberry Pi, or its system shows no
+    /// GPIO pins.
+    GpioMissing,
+    /// The service may not open the device file of the GPIO pins, e.g. its
+    /// user is not in the group `gpio`.
+    GpioAccess,
+    /// Another program or a driver uses a GPIO pin of the wiring; the
+    /// detail names it.
+    GpioInUse,
+}
