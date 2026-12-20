@@ -1125,7 +1125,7 @@ It:
 - announces `penalty` and `stop_and_go_served`;
 - asks to save a result again (`save_or_replace_result` replaces the run's earlier one of the same kind and heat).
 
-A false start's penalty waits until lights out; a lane's chaos button gives one at once.
+A false start's penalty waits until lights out; a lane's chaos button gives one at once, but during the countdown before a start (also between heats) it waits for that start as well (`pending_penalties`). What waits goes with the run when it is thrown away, restarted or over, and so with a run left by `back_to_setup` (cleared in `execute`): the next start begins another run, whose first heat may seat someone else on that lane. Only a start from setup that was called off keeps them for the next try, and changing the choices in setup forgets them.
 
 ### Snapshot
 

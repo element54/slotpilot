@@ -1023,6 +1023,43 @@ fn a_countdown_called_off_leaves_the_next_heat_on_show() {
 }
 
 #[test]
+fn a_penalty_waiting_for_the_next_heat_goes_with_the_race_left() {
+    // A chaos button in the countdown to the second heat costs its driver
+    // a penalty at that heat's start.
+    let mut setup = between_heats_with_lights();
+    setup.command_at(10_000, Command::Start).unwrap();
+    chaos(&mut setup, 0, 11_000);
+    setup.command_at(20_000, Command::Start).unwrap();
+    tick_at(&mut setup, 24_200);
+    let snapshot = setup.session.snapshot();
+    assert_eq!(snapshot.penalties.len(), 1);
+    assert_eq!(snapshot.penalties[0].lane, 0);
+
+    // Thrown away, restarted or ended and left, the race takes it along:
+    // the first heat of the next is not that heat.
+    let leave: [fn(&mut Setup); 3] = [
+        |setup| setup.command_at(12_000, Command::Discard).unwrap(),
+        |setup| setup.command_at(12_000, Command::Restart).unwrap(),
+        |setup| {
+            setup.command_at(12_000, Command::End).unwrap();
+            setup.command_at(13_000, Command::BackToSetup).unwrap();
+        },
+    ];
+    for leave in leave {
+        let mut setup = between_heats_with_lights();
+        setup.command_at(10_000, Command::Start).unwrap();
+        chaos(&mut setup, 0, 11_000);
+        leave(&mut setup);
+        setup.command_at(20_000, Command::Start).unwrap();
+        tick_at(&mut setup, 24_200);
+        let snapshot = setup.session.snapshot();
+        assert_eq!(snapshot.state, RaceStatus::Running);
+        assert_eq!(snapshot.meeting.unwrap().current_heat, Some(0));
+        assert_eq!(snapshot.penalties, []);
+    }
+}
+
+#[test]
 fn a_heat_thrown_away_stays_on_show_with_nothing_driven() {
     let mut setup = between_heats_with_lights();
     setup.command_at(10_000, Command::Start).unwrap();

@@ -282,6 +282,12 @@ impl Session {
         self.command_utc = None;
         let new_runs = std::mem::take(&mut self.new_runs);
         outcome?;
+        if self.in_setup() || self.is_over() {
+            // Penalties waiting for a start of the run left or over (a
+            // false start or a chaos button before its next heat) go with
+            // it: the next start begins another run.
+            self.pending_penalties.clear();
+        }
         if let Some(begin) = begin {
             // A new run replaces one interrupted by a crash.
             if self.recovery.is_some() {
