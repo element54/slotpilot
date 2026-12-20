@@ -21,6 +21,7 @@
     catalog,
     replacement = $bindable(),
     stopAndGoHint = null,
+    disabled = false,
     t,
     ongive,
   }: {
@@ -34,6 +35,8 @@
     replacement?: number;
     /** How a stop-and-go is served, shown when it is chosen. */
     stopAndGoHint?: string | null;
+    /** No penalty is given yet (e.g. while the catalog is loaded). */
+    disabled?: boolean;
     t: (key: MessageKey, params?: Params) => string;
     ongive: (target: number, penalty: Penalty, name: string | null) => void;
   } = $props();
@@ -78,7 +81,7 @@
 
   function giveFree(event: SubmitEvent) {
     event.preventDefault();
-    if (free === null) return;
+    if (disabled || free === null) return;
     const name = reason.trim();
     void give(free, name === '' ? null : name);
     reason = '';
@@ -102,7 +105,7 @@
       {#each allowed as named, index (index)}
         <button
           type="button"
-          disabled={target === null || !givable(named.penalty)}
+          disabled={disabled || target === null || !givable(named.penalty)}
           title={penaltyText(named.penalty, t)}
           onclick={() => give(named.penalty, named.name)}
         >
@@ -148,7 +151,7 @@
       placeholder={t('penalties.reason')}
       bind:value={reason}
     />
-    <button class="primary" disabled={target === null || free === null}>
+    <button class="primary" disabled={disabled || target === null || free === null}>
       <Gavel />{t('penalties.give')}
     </button>
   </form>

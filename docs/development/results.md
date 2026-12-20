@@ -165,6 +165,7 @@ Printouts of a result, a race evening or a series and the guests' sign-up poster
   - `PrintHeader` with the logo ([Printouts](#printouts)), the title and the facts: when, track, race profile with length and knock-out, and the series rounds the result is assigned to (unassigned there with `manage_series`);
   - for race control, the field **Name of the race** (`name_runs`, [Names of runs](#names-of-runs)) and assigning the result to an open series (`manage_series`, `slotOf`, [Assigning results](#assigning-results)); neither prints;
   - the table of entries, whose columns appear only where the result needs them (`hasStartGaps`, `hasReactions`, pit stops, race spread, knock-out, consistency), then the bracket, the standings after a heat, penalties and corrections (given and taken back with `give_penalties`, `correct_laps`), lap times, sector times, pit stops, tires and rain, and the event log without the passes (`printedEvents`).
+- **Late answers.** An answer counts only for the result still shown: the result the path names (`Latest`), its race profile's catalog, and a result changed by a penalty, a correction or a series given or taken back (`showChanged`), as another result may have been opened meanwhile.
 
 ## Replays
 

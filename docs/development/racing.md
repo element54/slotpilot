@@ -1148,7 +1148,7 @@ Saved results keep `penalties` (`result_penalties.rs` in the store) and take mor
 
 - `ui/src/lib/penalties.ts`, `PenaltyPanel.svelte` in race control, the results page and the race profile editor.
 - Race control and the results page share:
-  - the form (`PenaltyForm.svelte`; on the results page the catalog of the result's race profile as it is now);
+  - the form (`PenaltyForm.svelte`; on the results page the catalog of the result's race profile as it is now, the form off until it is loaded, as the stop-and-go's replacement comes from it);
   - the list of what was given (`RevocableList.svelte`).
 
 ## Lap corrections

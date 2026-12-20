@@ -2,6 +2,7 @@
   import HelpTip from './HelpTip.svelte';
   import { untrack } from 'svelte';
   import { confirmDialog } from './lib/confirm';
+  import { Latest } from './lib/latest';
   import { deleteChoice } from './lib/deleteQuestion';
   import { entryName, lapsPerDriver, teamDrivers } from './lib/teams';
   import {
@@ -190,34 +191,61 @@
    * as it is now; none if it is gone or the result had none. */
   let catalog = $state<{ name: string; penalty: Penalty }[]>([]);
   let replacement = $state(20);
+  /** Whether the race profile was asked for; no penalty is given before,
+   * as the replacement is not known yet. */
+  let profileRead = $state(false);
+  const profileId = $derived(open?.result.race_profile.id ?? '');
   $effect(() => {
-    const id = open?.result.race_profile.id ?? '';
+    const id = profileId;
     catalog = [];
     replacement = 20;
-    if (id === '' || !mayPenalize) return;
+    profileRead = false;
+    if (id === '' || !mayPenalize) {
+      profileRead = true;
+      return;
+    }
+    // Only for the result still shown: another one's may answer later.
+    let current = true;
     api
       .race(id)
       .then((profile) => {
+        if (!current) return;
         catalog = catalogOf(profile.profile);
         replacement = replacementOf(profile.profile);
       })
       .catch(() => {
         // The race profile is gone: free penalties only.
+      })
+      .finally(() => {
+        if (current) profileRead = true;
       });
+    return () => {
+      current = false;
+    };
   });
+
+  /** Shows the result `id` changed as `changed` if it is still the one
+   * shown: another one may have been opened meanwhile. */
+  function showChanged(id: number, changed: SavedResult) {
+    if (open?.id === id) open = changed;
+  }
 
   async function givePenalty(index: number, given: Penalty, name: string | null) {
     const entry = open?.result.entries[index];
     const penalty = resultPenaltyOf(given, replacement);
     if (!open || !entry || penalty === null) return;
+    const id = open.id;
     error = null;
     try {
-      open = await api.givePenalty(open.id, {
-        lane: entry.lane,
-        driver: entry.driver?.id ?? null,
-        penalty,
-        ...(name === null ? {} : { name }),
-      });
+      showChanged(
+        id,
+        await api.givePenalty(id, {
+          lane: entry.lane,
+          driver: entry.driver?.id ?? null,
+          penalty,
+          ...(name === null ? {} : { name }),
+        }),
+      );
     } catch (problem) {
       failed(problem);
     }
@@ -239,10 +267,12 @@
   );
 
   async function revokePenalty(id: number) {
-    if (!open || !(await confirmDialog(t, t('penalties.confirm_revoke')))) return;
+    if (!open) return;
+    const result = open.id;
+    if (!(await confirmDialog(t, t('penalties.confirm_revoke')))) return;
     error = null;
     try {
-      open = await api.revokePenalty(open.id, id);
+      showChanged(result, await api.revokePenalty(result, id));
     } catch (problem) {
       failed(problem);
     }
@@ -267,23 +297,29 @@
   async function correct(index: number, correction: Correction) {
     const entry = open?.result.entries[index];
     if (!open || !entry) return;
+    const id = open.id;
     error = null;
     try {
-      open = await api.correct(open.id, {
-        lane: entry.lane,
-        driver: entry.driver?.id ?? null,
-        correction,
-      });
+      showChanged(
+        id,
+        await api.correct(id, {
+          lane: entry.lane,
+          driver: entry.driver?.id ?? null,
+          correction,
+        }),
+      );
     } catch (problem) {
       failed(problem);
     }
   }
 
   async function revokeCorrection(id: number) {
-    if (!open || !(await confirmDialog(t, t('corrections.confirm_revoke')))) return;
+    if (!open) return;
+    const result = open.id;
+    if (!(await confirmDialog(t, t('corrections.confirm_revoke')))) return;
     error = null;
     try {
-      open = await api.revokeCorrection(open.id, id);
+      showChanged(result, await api.revokeCorrection(result, id));
     } catch (problem) {
       failed(problem);
     }
@@ -324,7 +360,7 @@
     error = null;
     try {
       await api.assignToSeries(series, id, round);
-      open = await api.result(id);
+      showChanged(id, await api.result(id));
     } catch (problem) {
       failed(problem);
     }
@@ -336,7 +372,7 @@
     error = null;
     try {
       await api.unassignFromSeries(series, id);
-      open = await api.result(id);
+      showChanged(id, await api.result(id));
     } catch (problem) {
       failed(problem);
     }
@@ -378,15 +414,20 @@
    * does not exist. The result already shown stays, e.g. when its
    * certificates open: clearing it while the page switches would leave
    * the page blank. */
+  const shown = new Latest();
+
   async function show(id: string) {
     const number = Number(id);
     if (untrack(() => open?.id) === number) return;
+    const latest = shown.begin();
     error = null;
     open = null;
     try {
       if (!Number.isInteger(number)) throw new ApiError('unknown_result');
-      open = await api.result(number);
+      const result = await api.result(number);
+      if (latest()) open = result;
     } catch (problem) {
+      if (!latest()) return;
       failed(problem);
       onclose();
     }
@@ -394,7 +435,10 @@
 
   $effect(() => {
     if (editor?.kind === 'view' || editor?.kind === 'certificates') void show(editor.id);
-    else open = null;
+    else {
+      shown.drop();
+      open = null;
+    }
   });
 
   /** Where the logos of printouts are served, read again for every result
@@ -770,6 +814,7 @@
               {kinds}
               {catalog}
               bind:replacement
+              disabled={!profileRead}
               {t}
               ongive={givePenalty}
             />
