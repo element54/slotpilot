@@ -155,7 +155,7 @@ Signal tones (Web Audio, made in `ui/src/lib/tones.ts`) are chosen per event apa
   - Link parameter `tones`, preset field `tones`; all but the lap click by default; `say` holds only announcements.
 - A tone and the speech of an event play as one clip in the speech queue, the tone first.
 - The start lights' tones are the `start_lights` entry of `tones`: a beep per step of the countdown, a beep for the start and the horn of a Le Mans start (`lightsTone` in `ui/src/lib/startLights.ts`, `lightsBeep` in `tones.ts`; see [In the browser](racing.md#in-the-browser)). They play at once, outside the speech queue.
-- In a pursuit race the same choice plays the beeps of each shown lane's own countdown (`laneCountdownTones`, see [Pursuit races](racing.md#pursuit-races)): a `step` beep at 3, 2 and 1 s left and the `go` beep at its green. `ViewPage.svelte` plays the tones of one snapshot once each, so lanes and lights at the same moment beep once.
+- In a pursuit race the same choice plays the beeps of each shown lane's own countdown (`laneCountdownTones`, see [Pursuit races](racing.md#pursuit-races)): a `step` beep at 3, 2 and 1 s left and the `go` beep at its green. `ViewPage.svelte` plays the tones of each snapshot once (`StartTones`), against the snapshot before, so lanes and lights at the same moment beep once. The first snapshot plays nothing, nor the first after a lost connection (`StartTones.forget`), which would otherwise play a late start when the connection is back after green.
 
 ## Slide show
 

@@ -65,7 +65,7 @@
   import { browserLanguage, browserScheme, showPageIn } from '../lib/look';
   import { laneLabel, laneSpokenLabel } from '../lib/lanes';
   import { roleOf } from '../lib/permissions';
-  import type { Announcement, ClientMessage, StartLights } from '../lib/protocol';
+  import type { Announcement, ClientMessage } from '../lib/protocol';
   import {
     audioClip,
     browserClip,
@@ -74,13 +74,7 @@
     type QueuedClip,
     unlockBrowserSpeech,
   } from '../lib/speech';
-  import {
-    lampsShown,
-    laneCountdownTones,
-    lightsSize,
-    lightsTone,
-    type LaneCountdownSource,
-  } from '../lib/startLights';
+  import { lampsShown, lightsSize, StartTones } from '../lib/startLights';
   import { alertTone, lightsBeep, toneClip, unlockAudio } from '../lib/tones';
   import {
     ALARM_VIBRATION,
@@ -719,20 +713,23 @@
   // display plays the tones of the start lights; in a pursuit race also
   // for the last 3 s of each shown lane's own countdown and its green.
   // Nothing for the first snapshot: a display that joins while green shows
-  // stays silent. Tones alike at the same time sound once.
-  let lastLights: StartLights | null | undefined = undefined;
-  let lastLanes: LaneCountdownSource | null = null;
+  // stays silent, and so does one whose connection was lost and is back,
+  // which would otherwise play a late start. Tones alike at the same time
+  // sound once.
+  const startTones = new StartTones();
   $effect(() => {
-    if (!snapshot) return;
-    const lights = snapshot.start_lights ?? null;
-    const tone = lastLights === undefined ? null : lightsTone(lastLights, lights);
-    const laneTones = laneCountdownTones(lastLanes, snapshot, lanes);
-    lastLights = lights;
-    lastLanes = snapshot;
-    const tones = new Set([...(tone === null ? [] : [tone]), ...laneTones]);
-    if (speaks(soundOn, preview, replay) && settings.tones.includes('start_lights')) {
-      for (const each of tones) lightsBeep(each);
-    }
+    if (!connection.connected) startTones.forget();
+  });
+  // Each snapshot once: what else changes in the meantime plays nothing.
+  $effect(() => {
+    const shown = snapshot;
+    if (!shown) return;
+    untrack(() => {
+      const tones = startTones.next(shown, lanes);
+      if (speaks(soundOn, preview, replay) && settings.tones.includes('start_lights')) {
+        for (const each of tones) lightsBeep(each);
+      }
+    });
   });
 
   /** The race events of the shown lanes and of the race, newest first: the

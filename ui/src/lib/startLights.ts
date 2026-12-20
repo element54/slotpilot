@@ -279,3 +279,35 @@ export function laneCountdownTones(
     return is <= BEEPED_SECONDS && (was === null || is < was) ? ['step'] : [];
   });
 }
+
+/** What `StartTones` reads of a snapshot. */
+export type StartTonesSource = LaneCountdownSource & Pick<Snapshot, 'start_lights'>;
+
+/** The tones of the start a display plays as its snapshots come: of the
+ * lights (`lightsTone`) and of the shown lanes' own countdowns
+ * (`laneCountdownTones`), each against the snapshot before, tones alike
+ * once. Nothing for the first snapshot (a display that joins while green
+ * shows stays silent), nor for the first after `forget`, which the display
+ * calls when its connection is lost: compared with the state from before,
+ * that snapshot would play a late start. */
+export class StartTones {
+  /** The lights of the snapshot before; `undefined`: none seen. */
+  #lights: StartLights | null | undefined = undefined;
+  #lanes: LaneCountdownSource | null = null;
+
+  /** The tones to play for `snapshot`, for the track lanes `lanes`. */
+  next(snapshot: StartTonesSource, lanes: readonly number[]): Set<LightsTone> {
+    const lights = snapshot.start_lights ?? null;
+    const tone = this.#lights === undefined ? null : lightsTone(this.#lights, lights);
+    const laneTones = laneCountdownTones(this.#lanes, snapshot, lanes);
+    this.#lights = lights;
+    this.#lanes = snapshot;
+    return new Set([...(tone === null ? [] : [tone]), ...laneTones]);
+  }
+
+  /** Forgets the snapshot before: the next counts as the first. */
+  forget(): void {
+    this.#lights = undefined;
+    this.#lanes = null;
+  }
+}

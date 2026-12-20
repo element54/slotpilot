@@ -10,6 +10,7 @@ import {
   lightsLabel,
   lightsTone,
   lightsSize,
+  StartTones,
   type LaneCountdownSource,
 } from './startLights';
 import type { StartLights } from './protocol';
@@ -489,5 +490,41 @@ describe('laneCountdownTones', () => {
 
   it('stays silent without a snapshot before', () => {
     expect(laneCountdownTones(null, at([undefined, 2_500]), all)).toEqual([]);
+  });
+});
+
+describe('StartTones', () => {
+  const at = (
+    start_lights: StartLights | null,
+    greenIn: (number | undefined)[] = [],
+    state: LaneCountdownSource['state'] = 'running',
+  ) => ({
+    state,
+    start_lights,
+    track: { lanes: greenIn.map((green_in_ms) => ({ green_in_ms })) },
+  });
+  const all = [0, 1];
+
+  it('plays nothing for the first snapshot, then the changes since the one before', () => {
+    const tones = new StartTones();
+    expect(tones.next(at(red(2)), all)).toEqual(new Set());
+    expect(tones.next(at(red(3)), all)).toEqual(new Set(['step']));
+    expect(tones.next(at(green), all)).toEqual(new Set(['go']));
+    expect(tones.next(at(green), all)).toEqual(new Set());
+  });
+
+  it('plays a tone alike of the lights and a lane once', () => {
+    const tones = new StartTones();
+    tones.next(at(red(1), [undefined, 3_100]), all);
+    expect(tones.next(at(red(2), [undefined, 2_900]), all)).toEqual(new Set(['step']));
+  });
+
+  it('plays nothing late after a lost connection: the next snapshot counts as the first', () => {
+    const tones = new StartTones();
+    tones.next(at(red(3), [undefined, 3_100]), all);
+    // The connection is lost during the countdown and back after green.
+    tones.forget();
+    expect(tones.next(at(green, [undefined, 500]), all)).toEqual(new Set());
+    expect(tones.next(at(green, [undefined, 400]), all)).toEqual(new Set());
   });
 });
