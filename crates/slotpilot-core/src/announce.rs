@@ -1136,6 +1136,22 @@ mod tests {
     }
 
     #[test]
+    fn after_leader_the_final_lap_follows_the_most_laps_of_those_still_driving() {
+        let mut f = Fixture::new(3, RaceMode::Time(MINUTE), FinishRule::AfterLeader);
+        f.race.leave_out(2);
+        // The disqualified lane 0 and the car on the empty lane 2 have more
+        // laps than lane 1, who leads those still driving.
+        f.passes(&[(0, 20_000), (0, 40_000), (0, 55_000)]);
+        f.passes(&[(2, 15_000), (2, 30_000), (2, 45_000)]);
+        f.passes(&[(1, 21_000), (1, 42_000)]);
+        f.race
+            .penalize(0, crate::penalty::Penalty::Disqualified, t(56_000))
+            .unwrap();
+        f.tick(56_000);
+        assert_eq!(f.tick(60_000), [TimeUp, FinalLap { lane: 1 }]);
+    }
+
+    #[test]
     fn time_up_waits_for_the_race_clock_when_it_stops_during_pauses() {
         let pause = PauseRules {
             race_clock: RaceClockOnPause::Stops,
