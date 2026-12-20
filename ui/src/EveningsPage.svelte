@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { limits } from './lib/limits';
   // Race evenings: the list of evenings (the open one first) and of the
   // templates, a form for a template (its sections in order, each practice,
   // qualifying or race under a race profile), and a page per evening with
@@ -367,7 +368,12 @@
   >
     <label>
       <span>{t('evening.name')}</span>
-      <input bind:value={input.name} required maxlength="80" autocomplete="off" />
+      <input
+        bind:value={input.name}
+        required
+        maxlength={limits.evening_name_chars}
+        autocomplete="off"
+      />
     </label>
     <fieldset>
       <legend>{t('evening.sections')}<HelpTip {t} text={t('evening.template_hint')} /></legend>
@@ -415,7 +421,11 @@
         {/each}
       </ol>
       <div class="buttons">
-        <button type="button" onclick={addSection} disabled={input.sections.length >= 40}>
+        <button
+          type="button"
+          onclick={addSection}
+          disabled={input.sections.length >= limits.evening_sections}
+        >
           <Plus />{t('evening.add_section')}
         </button>
       </div>

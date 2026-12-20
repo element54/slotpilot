@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { limits } from './lib/limits';
   // Asks where a theme, layout or certificate design being made or copied
   // goes, in the app's dialog (Modal.svelte): a new package, its name
   // prefilled with the part's, or a package made here already. Opened by
@@ -61,7 +62,7 @@
         <input
           bind:this={field}
           bind:value={name}
-          maxlength="60"
+          maxlength={limits.extension_name_chars}
           disabled={kind !== 'new'}
           required={kind === 'new'}
         />

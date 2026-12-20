@@ -12,8 +12,8 @@ use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
 use slotpilot_store::{
-    auto_backup, certificate_file, evening, extensions, form, layout_file, melodies, photo_image,
-    photos, profile, run_names, settings, signups,
+    auto_backup, certificate_file, certificates, evening, extensions, form, layout_file, melodies,
+    photo_image, photos, presets, profile, record, run_names, series, settings, signups,
 };
 
 use crate::{auth, command_log_api, speech, speech_settings_api};
@@ -34,8 +34,17 @@ fn limits() -> Vec<(&'static str, Value)> {
         ),
         ("run_name_chars", json!(run_names::MAX_RUN_NAME_CHARS)),
         ("evening_sections", json!(evening::MAX_EVENING_SECTIONS)),
+        ("evening_name_chars", json!(evening::MAX_EVENING_NAME_CHARS)),
+        ("preset_name_chars", json!(presets::MAX_PRESET_NAME_CHARS)),
+        // Race series.
+        ("series_name_chars", json!(series::MAX_SERIES_NAME_CHARS)),
+        ("series_points", json!(series::MAX_POINTS)),
+        ("series_drop_results", json!(series::MAX_DROP_RESULTS)),
         // Track profiles.
         ("lanes", json!(profile::MAX_LANES)),
+        ("simulator_lanes", json!(profile::SIMULATOR_LANES)),
+        ("rpi_gpio_first", json!(profile::RPI_GPIO_PINS.start())),
+        ("rpi_gpio_last", json!(profile::RPI_GPIO_PINS.end())),
         ("devices", json!(profile::MAX_DEVICES)),
         ("device_id_chars", json!(profile::DeviceId::MAX_LEN)),
         ("input", json!(profile::MAX_INPUT)),
@@ -47,12 +56,19 @@ fn limits() -> Vec<(&'static str, Value)> {
         // Race profiles.
         ("style_factor", json!(profile::MAX_STYLE_FACTOR)),
         // Drivers, guests and speech.
+        ("short_name_chars", json!(record::SHORT_NAME_CHARS)),
         ("photo_bytes", json!(photos::MAX_PHOTO_BYTES)),
         ("photo_edge", json!(photo_image::MAX_PHOTO_EDGE)),
         ("signup_name_chars", json!(signups::MAX_SIGNUP_NAME_CHARS)),
         (
             "signup_spoken_chars",
             json!(signups::MAX_SIGNUP_SPOKEN_CHARS),
+        ),
+        ("signup_hours", json!(signups::MAX_SIGNUP_HOURS)),
+        ("wifi_name_bytes", json!(signups::MAX_WIFI_NAME_BYTES)),
+        (
+            "wifi_password_chars",
+            json!(signups::MAX_WIFI_PASSWORD_CHARS),
         ),
         (
             "pronunciation_chars",
@@ -61,6 +77,7 @@ fn limits() -> Vec<(&'static str, Value)> {
         ("spoken_text_chars", json!(speech::MAX_TEXT_CHARS)),
         ("melody_bytes", json!(melodies::MAX_MELODY_BYTES)),
         // Users and settings.
+        ("user_name_chars", json!(auth::MAX_NAME_CHARS)),
         ("password_chars_min", json!(auth::MIN_PASSWORD_CHARS)),
         (
             "session_lifetime_hours_min",
@@ -96,6 +113,10 @@ fn limits() -> Vec<(&'static str, Value)> {
         (
             "layout_setting_text_chars",
             json!(layout_file::MAX_SETTING_TEXT_CHARS),
+        ),
+        (
+            "certificate_print_text_chars",
+            json!(certificates::MAX_CERTIFICATE_TEXT_CHARS),
         ),
         ("certificate_fields", json!(certificate_file::MAX_FIELDS)),
         ("certificate_fonts", json!(certificate_file::MAX_FONTS)),

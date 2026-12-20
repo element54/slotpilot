@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { limits } from './lib/limits';
   // The print view of certificates, of a saved result, a race evening or
   // a series: one A4 page per driver or team, the design chosen from small
   // previews (the five built in, then the designs of one's own by name),
@@ -296,21 +297,37 @@
         <div class="pair">
           <label>
             {t('certificates.event')}
-            <input bind:value={texts.event} maxlength="200" onchange={onkeep} />
+            <input
+              bind:value={texts.event}
+              maxlength={limits.certificate_print_text_chars}
+              onchange={onkeep}
+            />
           </label>
           <label>
             {t('certificates.location')}
-            <input bind:value={texts.location} maxlength="200" onchange={onkeep} />
+            <input
+              bind:value={texts.location}
+              maxlength={limits.certificate_print_text_chars}
+              onchange={onkeep}
+            />
           </label>
         </div>
         <div class="pair">
           <label>
             {t('certificates.date')}
-            <input bind:value={texts.date} maxlength="200" onchange={onkeep} />
+            <input
+              bind:value={texts.date}
+              maxlength={limits.certificate_print_text_chars}
+              onchange={onkeep}
+            />
           </label>
           <label>
             {t('certificates.signature')}
-            <input bind:value={texts.signature} maxlength="200" onchange={onkeep} />
+            <input
+              bind:value={texts.signature}
+              maxlength={limits.certificate_print_text_chars}
+              onchange={onkeep}
+            />
           </label>
         </div>
         <div class="buttons">

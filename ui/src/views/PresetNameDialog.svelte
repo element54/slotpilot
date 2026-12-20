@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { limits } from '../lib/limits';
   // Asks the name of a preset before saving or renaming it, in the app's
   // dialog (Modal.svelte). It stays open with the error if saving fails,
   // and closes once saved.
@@ -51,7 +52,7 @@
   <form class="form" onsubmit={submit}>
     <label>
       <span>{t('view.preset_name')}</span>
-      <input bind:this={field} bind:value={name} maxlength="60" required />
+      <input bind:this={field} bind:value={name} maxlength={limits.preset_name_chars} required />
     </label>
     {#if error}
       <p class="error" role="alert">{error}</p>

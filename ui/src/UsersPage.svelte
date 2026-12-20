@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { limits } from './lib/limits';
   // The users of the service, for administrators: a table, and a form of its
   // own to create a user or set another user's password.
   import { confirmDelete, confirmDialog } from './lib/confirm';
@@ -204,7 +205,7 @@
     {#if form.kind === 'new'}
       <label>
         <span>{t('auth.name')}</span>
-        <input bind:value={name} autocomplete="off" required maxlength="40" />
+        <input bind:value={name} autocomplete="off" required maxlength={limits.user_name_chars} />
       </label>
     {:else}
       <input type="text" hidden autocomplete="username" value={form.user.name} readonly />

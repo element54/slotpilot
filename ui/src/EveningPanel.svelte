@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { limits } from './lib/limits';
   // Race control's panel of a race evening: in setup without one, the form
   // that begins an evening from a template; while one is open, what comes
   // next, its plan with skipping and repeating each section, finishing it
@@ -177,7 +178,7 @@
         </label>
         <label>
           <span>{t('evening.name_optional')}</span>
-          <input bind:value={name} maxlength="80" autocomplete="off" />
+          <input bind:value={name} maxlength={limits.evening_name_chars} autocomplete="off" />
         </label>
       </div>
       <div class="buttons">

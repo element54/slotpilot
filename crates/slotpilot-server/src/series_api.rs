@@ -19,6 +19,7 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
+use slotpilot_store::record::SHORT_NAME_CHARS;
 use slotpilot_store::{
     BUILTIN_SCHEMES, Database, DriverInput, DriverName, ImportMap, PointsScheme, RaceResult,
     ResultDriver, ResultId, ResultKind, ResultProfile, Role, RoundId, RoundInput, RoundSlot,
@@ -1126,16 +1127,16 @@ struct ImportedDto {
 /// A short name for a new driver: the file's, else from the name.
 fn short_name_for(name: &str, short_name: &str) -> String {
     let short = short_name.trim().to_uppercase();
-    if short.chars().count() == 3 && !short.chars().any(char::is_whitespace) {
+    if short.chars().count() == SHORT_NAME_CHARS && !short.chars().any(char::is_whitespace) {
         return short;
     }
     let mut made: String = name
         .chars()
         .filter(|c| c.is_alphanumeric())
-        .take(3)
+        .take(SHORT_NAME_CHARS)
         .collect::<String>()
         .to_uppercase();
-    while made.chars().count() < 3 {
+    while made.chars().count() < SHORT_NAME_CHARS {
         made.push('X');
     }
     made

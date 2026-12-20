@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { limits } from './lib/limits';
   // API tokens for programs, for administrators: a table, a form of its own
   // to make one, its secret shown once after making it, and revoking.
   import { confirmDialog } from './lib/confirm';
@@ -198,7 +199,7 @@
   <EditorPanel {t} title={t('tokens.create')} {form} onsave={submit} onback={onclose}>
     <label>
       <span>{t('tokens.name')}</span>
-      <input bind:value={name} autocomplete="off" required maxlength="40" />
+      <input bind:value={name} autocomplete="off" required maxlength={limits.user_name_chars} />
     </label>
     <label>
       <span>{t('users.role')}</span>

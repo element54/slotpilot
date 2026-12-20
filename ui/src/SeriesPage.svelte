@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { limits } from './lib/limits';
   // Race series: a list of the open ones and those closed, a form to
   // create or change one (kind, points scheme from a template, bonuses,
   // dropped results, tie-break), and a page per series with its table
@@ -471,7 +472,12 @@
   >
     <label>
       <span>{t('series.name')}</span>
-      <input bind:value={input.name} required maxlength="80" autocomplete="off" />
+      <input
+        bind:value={input.name}
+        required
+        maxlength={limits.series_name_chars}
+        autocomplete="off"
+      />
     </label>
     <div class="labelled">
       <span class="with-help">
@@ -523,23 +529,33 @@
       <div class="pair">
         <label>
           <span>{t('series.fastest_lap')}</span>
-          <input type="number" min="0" max="10000" bind:value={input.scheme.fastest_lap} />
+          <input
+            type="number"
+            min="0"
+            max={limits.series_points}
+            bind:value={input.scheme.fastest_lap}
+          />
         </label>
         <label>
           <span>{t('series.pole')}</span>
-          <input type="number" min="0" max="10000" bind:value={input.scheme.pole} />
+          <input type="number" min="0" max={limits.series_points} bind:value={input.scheme.pole} />
         </label>
       </div>
       <label>
         <span>{t('series.participation')}</span>
-        <input type="number" min="0" max="10000" bind:value={input.scheme.participation} />
+        <input
+          type="number"
+          min="0"
+          max={limits.series_points}
+          bind:value={input.scheme.participation}
+        />
       </label>
       <div class="buttons">
         <input
           bind:value={templateName}
           placeholder={t('series.template_name')}
           aria-label={t('series.template_name')}
-          maxlength="80"
+          maxlength={limits.series_name_chars}
         />
         <button type="button" onclick={saveTemplate} disabled={templateName.trim() === ''}>
           <Plus />{t('series.save_template')}
@@ -566,7 +582,13 @@
           <label for="series-drop">{t('series.drop_results')}</label>
           <HelpTip {t} topic={t('series.drop_results')} text={t('series.drop_hint')} />
         </span>
-        <input id="series-drop" type="number" min="0" max="100" bind:value={input.drop_results} />
+        <input
+          id="series-drop"
+          type="number"
+          min="0"
+          max={limits.series_drop_results}
+          bind:value={input.drop_results}
+        />
       </div>
       <label>
         <span>{t('series.tie_break')}</span>
@@ -735,7 +757,7 @@
                     bind:value={roundInput.name}
                     placeholder={t('series.round_number', { number: index + 1 })}
                     aria-label={t('series.round_name')}
-                    maxlength="80"
+                    maxlength={limits.series_name_chars}
                   />
                   <input
                     type="date"
@@ -819,7 +841,7 @@
             <input
               bind:value={newRound.name}
               placeholder={t('series.round_number', { number: shown.rounds.length + 1 })}
-              maxlength="80"
+              maxlength={limits.series_name_chars}
             />
           </label>
           <label>

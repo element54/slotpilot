@@ -127,11 +127,14 @@ pub(crate) fn optional_text(text: Option<&str>) -> Option<String> {
     text.and_then(trimmed)
 }
 
+/// The length of a driver's or a team's short name, in characters.
+pub const SHORT_NAME_CHARS: usize = 3;
+
 /// The short name trimmed and uppercased, if it is valid.
 pub(crate) fn short_name(text: &str) -> Result<String, Invalid> {
     let short = text.trim().to_uppercase();
-    let valid =
-        short.chars().count() == 3 && !short.chars().any(|c| c.is_whitespace() || c.is_control());
+    let valid = short.chars().count() == SHORT_NAME_CHARS
+        && !short.chars().any(|c| c.is_whitespace() || c.is_control());
     if valid {
         Ok(short)
     } else {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { limits } from './lib/limits';
   // Guests signing themselves up, for race control: the sign-up desk
   // (open for some hours with a new key, closed by hand or by itself), its
   // link and QR codes with a printable A4 notice, the Wi-Fi shown beside
@@ -115,7 +116,7 @@
   }
 
   async function open() {
-    if (hours === null || hours < 1 || hours > 72) {
+    if (hours === null || hours < 1 || hours > limits.signup_hours) {
       notice = fail(t('api_error.invalid_signup_hours'));
       return;
     }
@@ -263,7 +264,7 @@
       <div class="desk-actions">
         <label class="hours">
           <span>{t('signup.desk.hours')}</span>
-          <input type="number" min="1" max="72" step="1" bind:value={hours} />
+          <input type="number" min="1" max={limits.signup_hours} step="1" bind:value={hours} />
         </label>
         <button type="button" class="primary" disabled={busy} onclick={open}>
           {#if desk.open}<RefreshCw />{t('signup.desk.reopen')}{:else}<CirclePlay />{t(
@@ -396,7 +397,7 @@
     >
       <label>
         <span>{t('signup.wifi.name')}</span>
-        <input bind:value={wifiName} maxlength="32" autocomplete="off" />
+        <input bind:value={wifiName} maxlength={limits.wifi_name_bytes} autocomplete="off" />
       </label>
       <label class="check">
         <input type="checkbox" bind:checked={wifiOpen} />{t('signup.wifi.open')}
@@ -404,7 +405,11 @@
       {#if !wifiOpen}
         <label>
           <span>{t('signup.wifi.password')}</span>
-          <input bind:value={wifiPassword} maxlength="63" autocomplete="off" />
+          <input
+            bind:value={wifiPassword}
+            maxlength={limits.wifi_password_chars}
+            autocomplete="off"
+          />
         </label>
       {/if}
     </SettingsForm>

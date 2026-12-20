@@ -27,7 +27,7 @@ use crate::bytes::{hex, random_bytes};
 pub const MIN_PASSWORD_CHARS: usize = 8;
 /// Longer input is refused before hashing, so it cannot tie up the CPU.
 const MAX_PASSWORD_BYTES: usize = 1024;
-const MAX_NAME_CHARS: usize = 40;
+pub(crate) const MAX_NAME_CHARS: usize = 40;
 
 /// Hashes a password with Argon2id and a random salt from the OS.
 pub fn hash_password(password: &str) -> String {

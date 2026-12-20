@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { limits } from './lib/limits';
   import { ApiError, apiErrorText, MIN_PASSWORD_CHARS, type Api, type Me } from './lib/api';
   import type { MessageKey, Params } from './lib/i18n';
   import LogIn from '@lucide/svelte/icons/log-in';
@@ -51,7 +52,7 @@
   {/if}
   <label>
     <span>{t('auth.name')}</span>
-    <input bind:value={name} autocomplete="username" required maxlength="40" />
+    <input bind:value={name} autocomplete="username" required maxlength={limits.user_name_chars} />
   </label>
   <label>
     <span>{t('auth.password')}</span>

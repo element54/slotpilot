@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { limits } from './lib/limits';
   import HelpTip from './HelpTip.svelte';
   import { untrack } from 'svelte';
   import { confirmDelete } from './lib/confirm';
@@ -230,8 +231,8 @@
         bind:value={team.short_name}
         oninput={() => (shortNameSuggested = false)}
         required
-        minlength="3"
-        maxlength="3"
+        minlength={limits.short_name_chars}
+        maxlength={limits.short_name_chars}
         autocomplete="off"
       />
     </label>

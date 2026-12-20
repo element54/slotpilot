@@ -1,4 +1,5 @@
 import type { Translate } from './i18n';
+import { limits } from './limits';
 import type { DriverRef, Lane } from './protocol';
 
 /** A lane by its number ("Lane 2"); lanes count from 1 for people. */
@@ -47,6 +48,7 @@ function letters(text: string): string[] {
 export function suggestShortName(name: string): string | null {
   const words = name.trim().split(/\s+/);
   const lastWord = letters(words[words.length - 1] ?? '');
-  const source = lastWord.length >= 3 ? lastWord : letters(name);
-  return source.length >= 3 ? source.slice(0, 3).join('') : null;
+  const length = limits.short_name_chars;
+  const source = lastWord.length >= length ? lastWord : letters(name);
+  return source.length >= length ? source.slice(0, length).join('') : null;
 }

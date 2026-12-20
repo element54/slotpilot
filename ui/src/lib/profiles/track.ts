@@ -29,7 +29,7 @@ import {
 export const MAX_LANES = limits.lanes;
 /** The most lanes a track whose main device is the simulator can have, as
  * many as it offers. */
-export const SIMULATOR_LANES = 8;
+export const SIMULATOR_LANES = limits.simulator_lanes;
 
 export type Grid = TrackFile['grid'];
 

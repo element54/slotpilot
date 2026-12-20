@@ -1,11 +1,13 @@
 // The Raspberry Pi's own GPIO pins as a device of a track: which there
 // are, by BCM number, and which may have a second job on the Pi.
 
+import { limits } from './limits';
+
 /** The first and the last pin a track may use; the same as
  * `RPI_GPIO_PINS` in the store (Rust). GPIO 0 and 1 are the Pi's own (they
  * read the identification of an add-on board). */
-export const RPI_GPIO_FIRST = 2;
-export const RPI_GPIO_LAST = 27;
+export const RPI_GPIO_FIRST = limits.rpi_gpio_first;
+export const RPI_GPIO_LAST = limits.rpi_gpio_last;
 
 /** Whether the Pi offers the pin. */
 export function isGpioPin(pin: number): boolean {
