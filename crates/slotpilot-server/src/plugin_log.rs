@@ -99,21 +99,38 @@ fn cut(text: String, max: usize) -> String {
     }
 }
 
+/// `text` fit for one line of the service's log: control characters
+/// (line breaks among them, which could forge lines) escaped as in Rust.
+fn one_line(text: &str) -> String {
+    text.chars()
+        .map(|c| {
+            if c.is_control() {
+                c.escape_default().to_string()
+            } else {
+                c.to_string()
+            }
+        })
+        .collect()
+}
+
 impl PluginLogs {
     /// Writes an entry into the log of the plugin `id`, at `now`; gives its
     /// number.
     pub fn write_at(&self, id: &str, level: Level, entry: NewEntry, now: SystemTime) -> u64 {
         let text = cut(entry.text, MAX_TEXT_CHARS);
         let file = entry.file.map(|file| cut(file, MAX_FILE_CHARS));
-        let place = match (&file, entry.line) {
+        // The texts come from the browser: the service's log gets them on
+        // one line, the plugin's own log as they are.
+        let place = match (file.as_deref().map(one_line), entry.line) {
             (Some(file), Some(line)) => format!(" ({file}:{line})"),
             (Some(file), None) => format!(" ({file})"),
             _ => String::new(),
         };
+        let line = one_line(&text);
         match level {
-            Level::Info => tracing::info!(target: "plugin", plugin = id, "{text}{place}"),
-            Level::Warn => tracing::warn!(target: "plugin", plugin = id, "{text}{place}"),
-            Level::Error => tracing::error!(target: "plugin", plugin = id, "{text}{place}"),
+            Level::Info => tracing::info!(target: "plugin", plugin = id, "{line}{place}"),
+            Level::Warn => tracing::warn!(target: "plugin", plugin = id, "{line}{place}"),
+            Level::Error => tracing::error!(target: "plugin", plugin = id, "{line}{place}"),
         }
         let mut logs = self.logs.lock_or_recover();
         let log = logs.entry(id.to_owned()).or_default();
@@ -204,6 +221,20 @@ mod tests {
         logs.forget("wind");
         assert!(logs.after("wind", 0).is_empty());
         assert_eq!(logs.after("rain", 0).len(), 1);
+    }
+
+    #[test]
+    fn control_characters_are_escaped_for_the_service_log_only() {
+        let forged = "failed\n2026-12-20T10:00:00Z INFO admin logged in\r\u{1b}[2J\ttab";
+        assert_eq!(
+            one_line(forged),
+            r"failed\n2026-12-20T10:00:00Z INFO admin logged in\r\u{1b}[2J\ttab"
+        );
+        assert_eq!(one_line("x is \"undefined\" – ä"), "x is \"undefined\" – ä");
+        // The plugin's own log keeps the text as it came.
+        let logs = PluginLogs::default();
+        logs.write("wind", Level::Error, NewEntry::text(forged));
+        assert_eq!(logs.after("wind", 0)[0].text, forged);
     }
 
     #[test]
