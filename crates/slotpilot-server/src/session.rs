@@ -4213,6 +4213,13 @@ impl Session {
                     self.timing.drop_heat(heat);
                     self.pits.drop_heat(heat);
                     self.reactions.drop_heat(heat);
+                    // Driven again, it begins with its starters and keeps
+                    // only the changes of that attempt.
+                    if self.crews_heat == Some(heat) {
+                        self.crews.reset();
+                        self.crews_heat = None;
+                    }
+                    self.past_crews.remove(&heat);
                 }
                 self.log_event(ResultEventKind::HeatDiscarded, None, now, false);
             }
@@ -10150,6 +10157,54 @@ mod tests {
             .unwrap();
         assert!(overall.entries.iter().all(|e| e.team.is_some()));
         assert!(overall.standings_after.is_empty());
+    }
+
+    #[test]
+    fn a_heat_driven_again_keeps_none_of_the_changes_of_the_attempt_thrown_away() {
+        let mut setup = meeting(2, 2, rotation(), &[]);
+        setup
+            .session
+            .set_entrants(vec![team_entrant(0), team_entrant(1)])
+            .unwrap();
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 3_000);
+        setup.pass(1, 3_500);
+        setup.at(4_000);
+        setup.session.change_driver(0, 11).unwrap();
+        setup.pass(0, 5_000);
+        setup.pass(1, 6_000);
+        // The second heat: Team 0 on lane 2 changes, then it is thrown away.
+        setup.command_at(10_000, Command::Start).unwrap();
+        setup.at(11_000);
+        setup.session.change_driver(1, 11).unwrap();
+        setup.pass(1, 13_000);
+        setup.command_at(14_000, Command::DiscardHeat).unwrap();
+        setup.command_at(20_000, Command::Start).unwrap();
+        assert_eq!(lane_drivers(&setup.session.snapshot()), [Some(2), Some(1)]);
+        setup.pass(0, 23_000);
+        setup.pass(1, 23_500);
+        setup.pass(0, 25_000);
+        setup.pass(1, 26_000);
+        let (saved, _) = results(&mut setup);
+        let team0 = |number: usize| {
+            saved
+                .iter()
+                .rfind(|r| {
+                    r.kind == ResultKind::Heat && r.heat.as_ref().map(|h| h.number) == Some(number)
+                })
+                .unwrap()
+                .entries
+                .iter()
+                .find(|e| e.team.as_ref().map(|t| t.name.as_str()) == Some("Team 0"))
+                .unwrap()
+                .clone()
+        };
+        let first = team0(1);
+        assert_eq!(first.lap_drivers, [1, 11]);
+        assert_eq!(first.driver_changes.len(), 1);
+        let second = team0(2);
+        assert_eq!(second.lap_drivers, [1, 1]);
+        assert_eq!(second.driver_changes, []);
     }
 
     #[test]

@@ -230,7 +230,7 @@ An entrant (`EntrantDto`, `EntrantInput`) may carry a `team` and `drivers`/`co_d
 - `race_lane` maps a track lane to the heat's lane,
 - `team_entry` gives who began on a lane.
 
-Each heat begins with the starting driver and its own `Crews` (`heat_begins` keeps those of the heats before in `past_crews`, `crews_of`), so the plan's interval and the rules count per heat.
+Each heat begins with the starting driver and its own `Crews` (`heat_begins` keeps those of the heats before in `past_crews`, `crews_of`), so the plan's interval and the rules count per heat. A heat thrown away (`discard_heat`) takes its changes along: driven again, it saves only those of the new attempt.
 
 Heat results carry, shown on the results page:
 
