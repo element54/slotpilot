@@ -333,7 +333,7 @@ return {
 };
 ```
 
-A display runs all evening and changes its views many times. What a view leaves behind piles up and makes the display slower with every change, or draws on top of the next view.
+A display runs all evening and changes its views many times. What a view leaves behind piles up and makes the display slower with every change, or draws on top of the next view. SlotPilot ends the listeners of `subscribe` and `onAnnouncement` a view or block forgot when it unmounts it, but not its timers or elements.
 
 ## Versions
 

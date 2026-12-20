@@ -5,7 +5,9 @@
 // service's own), at most `PLUGIN_LOAD_DEADLINE_MS`, once per address.
 // A plugin's module gets only the published interface (`publishedView`,
 // `publishedBlock`), never what the views and blocks built in get besides
-// (texts, commands). That is no boundary: the module runs in the page's
+// (texts, commands), an object of its own for each mount, which ends the
+// listeners the module gave `subscribe` and `onAnnouncement` when it is
+// unmounted, those it forgot as well. That is no boundary: the module runs in the page's
 // own window, with the login of whoever looks at it (docs/development/
 // views.md, "One window, no isolation"). What goes wrong (a module that does not
 // load, has no `mount`, or throws when it mounts or unmounts) goes into
@@ -84,12 +86,48 @@ const allListed: [UnlistedOfView | UnlistedOfBlock] extends [never]
   : UnlistedOfView | UnlistedOfBlock = true;
 void allListed;
 
+/** The methods that add a listener and give the function that ends it. */
+const listening: ReadonlySet<PropertyKey> = new Set<keyof ViewApi>(['subscribe', 'onAnnouncement']);
+
+/** The listeners one mount of a plugin's module added: ended together
+ * (`end`) when it is unmounted, each once, and none added after that. */
+export class Listeners {
+  #stops = new Set<() => void>();
+  #ended = false;
+
+  /** Adds a listener by `start`, which gives the function that ends it;
+   * gives a function that ends it once. */
+  add(start: () => () => void): () => void {
+    if (this.#ended) return () => {};
+    const stop = start();
+    const once = () => {
+      if (this.#stops.delete(once)) stop();
+    };
+    this.#stops.add(once);
+    return once;
+  }
+
+  /** Ends every listener still there; later ones are not added. */
+  end(): void {
+    this.#ended = true;
+    for (const stop of [...this.#stops]) {
+      try {
+        stop();
+      } catch (error) {
+        console.error('A plugin listener failed to end:', error);
+      }
+    }
+  }
+}
+
 /** An object of `inner`'s `fields`, each read from it at every access, and
- * its `methods`, bound to it: nothing else of it. */
+ * its `methods`, bound to it, those that add listeners through
+ * `listeners`: nothing else of it. */
 function published<T extends object>(
   inner: T,
   fields: readonly (keyof T)[],
   methods: readonly (keyof T)[],
+  listeners: Listeners,
 ): T {
   const shown = {} as T;
   for (const key of fields) {
@@ -97,8 +135,11 @@ function published<T extends object>(
   }
   for (const key of methods) {
     const method = inner[key] as (...args: unknown[]) => unknown;
+    const call = (...args: unknown[]) => method.apply(inner, args);
     Object.defineProperty(shown, key, {
-      value: (...args: unknown[]) => method.apply(inner, args),
+      value: listening.has(key)
+        ? (...args: unknown[]) => listeners.add(() => call(...args) as () => void)
+        : call,
       enumerable: true,
     });
   }
@@ -106,15 +147,16 @@ function published<T extends object>(
 }
 
 /** The view interface of `view` and nothing else: what a plugin's view
- * gets of the frame's `ViewContext`. */
-export function publishedView(view: ViewApi): ViewApi {
-  return published(view, viewFields, viewMethods);
+ * gets of the frame's `ViewContext`, its listeners added through
+ * `listeners`. */
+export function publishedView(view: ViewApi, listeners = new Listeners()): ViewApi {
+  return published(view, viewFields, viewMethods, listeners);
 }
 
 /** The block interface of `block` and nothing else: what a plugin's block
- * gets of its `BlockContext`. */
-export function publishedBlock(block: BlockApi): BlockApi {
-  return published(block, [...viewFields, ...blockFields], viewMethods);
+ * gets of its `BlockContext`, as `publishedView`. */
+export function publishedBlock(block: BlockApi, listeners = new Listeners()): BlockApi {
+  return published(block, [...viewFields, ...blockFields], viewMethods, listeners);
 }
 
 /** The module a module's namespace stands for: its export `mount`, or a
@@ -228,7 +270,7 @@ export class PluginModules {
   #deferred<V extends BuiltinViewApi | BuiltinBlockApi, P extends ViewApi>(
     known: Map<string, DeferredModule<V>>,
     source: PluginModuleSource,
-    publish: (view: V) => P,
+    publish: (view: V, listeners: Listeners) => P,
   ): DeferredModule<V> {
     const key = `${source.plugin.id}\n${source.base}${source.module}`;
     let deferred = known.get(key);
@@ -248,22 +290,25 @@ export class PluginModules {
     return deferred;
   }
 
-  /** `loaded` as the frame mounts it: with the published interface, and
-   * what it throws told to the plugin's log. */
+  /** `loaded` as the frame mounts it: with the published interface, an
+   * object of its own for each mount whose listeners end with it, and what
+   * it throws told to the plugin's log. */
   #guarded<V extends BuiltinViewApi | BuiltinBlockApi, P extends ViewApi>(
     loaded: ViewModule,
     source: PluginModuleSource,
-    publish: (view: V) => P,
+    publish: (view: V, listeners: Listeners) => P,
   ): ViewModuleOf<V> {
     return {
       mount: (target, view) => {
+        const listeners = new Listeners();
         let handle: ViewHandle;
         try {
-          handle = loaded.mount(target, publish(view) as unknown as ViewApi);
+          handle = loaded.mount(target, publish(view, listeners) as unknown as ViewApi);
           if (typeof handle?.unmount !== 'function') {
             throw new TypeError(`mount of ${source.module} returned no handle with unmount`);
           }
         } catch (error) {
+          listeners.end();
           this.#tell(source, view, 'mount', error);
           throw error;
         }
@@ -274,6 +319,8 @@ export class PluginModules {
             } catch (error) {
               this.#tell(source, view, 'unmount', error);
               throw error;
+            } finally {
+              listeners.end();
             }
           },
         };

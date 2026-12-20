@@ -250,6 +250,114 @@ describe('PluginModules', () => {
     );
   });
 
+  /** A view whose `subscribe` and `onAnnouncement` give a stop of their
+   * own for each listener, counting what is still listening. */
+  function countingView() {
+    const view = builtinView();
+    const listening = new Set<number>();
+    let next = 0;
+    const add = () => {
+      const id = next++;
+      listening.add(id);
+      return vi.fn(() => void listening.delete(id));
+    };
+    Object.assign(view, { subscribe: vi.fn(add), onAnnouncement: vi.fn(add) });
+    return { view, listening };
+  }
+
+  it('ends the listeners a module left behind when it unmounts', async () => {
+    const { modules } = setup({
+      mount: (_target: HTMLElement, api: ViewApi) => {
+        api.subscribe(() => {});
+        api.subscribe(() => {});
+        api.onAnnouncement(() => {});
+        return { unmount() {} };
+      },
+    });
+    const { view, listening } = countingView();
+    const loaded = await modules.view(source).load(view);
+    const handle = loaded.mount(target(), view);
+    expect(listening.size).toBe(3);
+    handle.unmount();
+    expect(listening.size).toBe(0);
+  });
+
+  it('ends a listener once, also one the module ended itself', async () => {
+    const stops: (() => void)[] = [];
+    const { modules } = setup({
+      mount: (_target: HTMLElement, api: ViewApi) => {
+        const stop = api.subscribe(() => {});
+        return {
+          unmount() {
+            stop();
+            stop();
+          },
+        };
+      },
+    });
+    const { view } = countingView();
+    vi.mocked(view.subscribe).mockImplementation(() => {
+      const stop = vi.fn();
+      stops.push(stop);
+      return stop;
+    });
+    const loaded = await modules.view(source).load(view);
+    loaded.mount(target(), view).unmount();
+    expect(stops).toHaveLength(1);
+    expect(stops[0]).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends the listeners also when unmount throws', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { modules } = setup({
+      mount: (_target: HTMLElement, api: ViewApi) => {
+        api.onAnnouncement(() => {});
+        return {
+          unmount() {
+            throw new RangeError('stuck');
+          },
+        };
+      },
+    });
+    const { view, listening } = countingView();
+    const loaded = await modules.view(source).load(view);
+    const handle = loaded.mount(target(), view);
+    expect(() => handle.unmount()).toThrow(RangeError);
+    expect(listening.size).toBe(0);
+  });
+
+  it('keeps no listener a module adds after it was unmounted', async () => {
+    let late: ViewApi | null = null;
+    const { modules } = setup({
+      mount: (_target: HTMLElement, api: ViewApi) => {
+        late = api;
+        return { unmount() {} };
+      },
+    });
+    const { view, listening } = countingView();
+    const loaded = await modules.view(source).load(view);
+    loaded.mount(target(), view).unmount();
+    const stop = late!.subscribe(() => {});
+    late!.onAnnouncement(() => {});
+    expect(listening.size).toBe(0);
+    expect(() => stop()).not.toThrow();
+  });
+
+  it('ends only the listeners of the mount that ends', async () => {
+    const { modules } = setup({
+      mount: (_target: HTMLElement, api: ViewApi) => {
+        api.subscribe(() => {});
+        return { unmount() {} };
+      },
+    });
+    const { view, listening } = countingView();
+    const loaded = await modules.block(source).load(view);
+    const first = loaded.mount(target(), view);
+    loaded.mount(target(), view);
+    first.unmount();
+    expect(listening.size).toBe(1);
+  });
+
   it('tells the log what unmount throws', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { modules, reports } = setup({
