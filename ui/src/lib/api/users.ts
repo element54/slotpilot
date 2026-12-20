@@ -27,6 +27,9 @@ export type Me = Schemas['Me'];
 export type CommandGiver = Schemas['CommandGiver'];
 export type CommandRun = Schemas['CommandRun'];
 export type LoggedCommand = Schemas['LoggedCommand'];
+/** The start button at the track that gave a command, or whose press was
+ * refused. */
+export type CommandButton = Schemas['CommandButton'];
 /** An entry of the log of race control's commands. */
 export type CommandLogEntry = Schemas['CommandLogEntry'];
 export type CommandLogPage = Schemas['CommandLogPage'];

@@ -106,6 +106,9 @@ export function supersedes(newer: Announcement, older: Announcement): boolean {
     case 'race_discarded':
     case 'heat_discarded':
       return true;
+    case 'start_refused':
+      // Only the latest press is worth telling about.
+      return older.kind === 'start_refused';
     case 'race_over':
     case 'heat_over':
     case 'meeting_over':

@@ -23,6 +23,14 @@ const paused: Announcement = { kind: 'race_paused' };
 const resumed: Announcement = { kind: 'race_resumed' };
 
 describe('supersedes', () => {
+  it('keeps only the newest refused start', () => {
+    const run = { kind: 'start_refused', reason: 'run_over' } as const;
+    const devices = { kind: 'start_refused', reason: 'not_connected' } as const;
+    expect(supersedes(devices, run)).toBe(true);
+    expect(supersedes(devices, { kind: 'race_paused' })).toBe(false);
+    expect(supersedes({ kind: 'race_started' }, devices)).toBe(false);
+  });
+
   it('drops a knock-out warning once the next one or the knock-out comes', () => {
     const danger = (lane: number): Announcement => ({ kind: 'knockout_warning', lane });
     const out: Announcement = { kind: 'knocked_out', lane: 2 };

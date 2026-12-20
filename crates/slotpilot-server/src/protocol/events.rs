@@ -28,6 +28,11 @@ pub enum AnnouncementDto {
     /// The connection to the track controller broke, which paused the
     /// race.
     ConnectionLost,
+    /// A start button at the track was held, but nothing could start or
+    /// resume: `reason` says why.
+    StartRefused {
+        reason: StartRefusal,
+    },
     RacePaused,
     RaceResumed,
     RaceDiscarded,

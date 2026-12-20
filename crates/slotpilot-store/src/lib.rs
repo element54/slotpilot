@@ -114,8 +114,8 @@ pub use backup::{
 pub use cars::{Car, CarId, CarInput};
 pub use certificates::{CertificateDesign, CertificateTexts, MAX_CERTIFICATE_TEXT_CHARS};
 pub use command_log::{
-    CommandAction, CommandGiver, CommandLogEntry, CommandLogPage, CommandPenalty, CommandRun,
-    LoggedCommand,
+    CommandAction, CommandButton, CommandGiver, CommandLogEntry, CommandLogPage, CommandPenalty,
+    CommandRun, LoggedCommand, StartRefusal,
 };
 pub use consistency::EntryConsistency;
 pub use db::{Database, DbError};

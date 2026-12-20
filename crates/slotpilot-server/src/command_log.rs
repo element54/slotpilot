@@ -53,6 +53,7 @@ pub fn command(
         team: concern.team,
         penalty: concern.penalty,
         correction: concern.correction,
+        button: None,
     }
 }
 

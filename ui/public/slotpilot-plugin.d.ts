@@ -316,6 +316,11 @@ export type Announcement =
     }
   | {
       /** @enum {string} */
+      kind: 'start_refused';
+      reason: StartRefusal;
+    }
+  | {
+      /** @enum {string} */
       kind: 'race_paused';
     }
   | {
@@ -2009,6 +2014,19 @@ export type StartMode =
  * @enum {string}
  */
 export type StartOrder = 'random' | 'manual' | 'qualifying';
+
+/**
+ * @description Why a start button at the track started or resumed nothing.
+ * @enum {string}
+ */
+export type StartRefusal =
+  | 'not_connected'
+  | 'update_running'
+  | 'chaos_switch_on'
+  | 'no_entrants'
+  | 'recovery_offered'
+  | 'run_over'
+  | 'not_allowed';
 
 /**
  * @description What changes rarely, as the message `status`: sent to every client on

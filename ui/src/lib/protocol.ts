@@ -105,6 +105,8 @@ export type MeetingStanding = Schemas['MeetingStanding'];
 export type Meeting = Schemas['Meeting'];
 /** An event worth announcing; lanes count from 0, times in ms. */
 export type Announcement = Schemas['Announcement'];
+/** Why a start button at the track started or resumed nothing. */
+export type StartRefusal = Schemas['StartRefusal'];
 /** A saved run played back on the race views: on every display (race
  * control's) or on this one alone; its `snapshot` is shown in place of the
  * race. */

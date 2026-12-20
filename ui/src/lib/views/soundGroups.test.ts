@@ -58,7 +58,7 @@ describe('soundGroups', () => {
       'rain_ending',
       'rain_stopped',
     ]);
-    expect(groupOf('technical').events).toEqual(['connection_lost']);
+    expect(groupOf('technical').events).toEqual(['connection_lost', 'start_refused']);
     expect(groupOf('heats').events).toContain('knocked_out');
     expect(groupOf('laps').events).toContain('lap_completed');
   });

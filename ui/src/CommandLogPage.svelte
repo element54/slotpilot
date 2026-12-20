@@ -25,6 +25,7 @@
   import { formatWhen } from './lib/format';
   import type { Language, MessageKey, Params } from './lib/i18n';
   import { pageUrl } from './lib/menu';
+  import { actionText } from './lib/startButtons';
   import { can } from './lib/permissions';
   import { poll } from './lib/poll';
   import type { Column } from './lib/table';
@@ -89,7 +90,8 @@
       .filter((part) => part !== '')
       .join(' · ');
   const giver = (entry: CommandLogEntry) =>
-    giverText(entry.command.by, t) || t('command_log.no_login');
+    giverText(entry.command.by, t) ||
+    t(entry.command.button ? 'command_log.by_button' : 'command_log.no_login');
 
   const columns = $derived<Column<CommandLogEntry>[]>([
     { id: 'when', label: t('command_log.when'), sort: (row) => row.id, text: when },
@@ -97,7 +99,7 @@
     {
       id: 'action',
       label: t('command_log.action'),
-      sort: (row) => t(`command_log.action.${row.command.action}`),
+      sort: (row) => actionText(row.command, t),
     },
     {
       id: 'run',
@@ -143,7 +145,7 @@
           <span class="muted">{giver(entry)}</span>
         {/if}
       {:else if column.id === 'action'}
-        {t(`command_log.action.${command.action}`)}
+        {actionText(command, t)}
       {:else if column.id === 'run'}
         {@const run = commandRun(command.run, t)}
         {#if command.run.result !== null && !deleted.has(command.run.result)}

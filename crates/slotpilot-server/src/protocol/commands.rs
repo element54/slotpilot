@@ -132,6 +132,17 @@ pub enum ClientMessage {
         #[serde(default)]
         lane: Option<usize>,
     },
+    /// Simulate start button `button` of the simulator held long enough
+    /// (counting the track profile's start buttons on the simulator from
+    /// 0; without one there, a button of the simulator's own): it starts
+    /// or resumes as a start button at the track does. Only with the
+    /// simulator.
+    ///
+    /// Role: race control.
+    SimStartButton {
+        #[serde(default)]
+        button: usize,
+    },
     /// The browser drew the snapshot before the `probe` with `id`;
     /// `display` names what it shows: the view and its lanes. Only over the
     /// WebSocket: `POST /api/commands` refuses it.

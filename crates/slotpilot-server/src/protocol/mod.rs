@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use slotpilot_core::{LightType, RaceSpread, StartMode};
 use slotpilot_store::{
     ControllerKind, DeviceId, DriverName, MeetingFormatFile, MiniRace, OnFailure, PenaltySource,
-    ResultPenaltyStatus, SeriesKind, SpeechOutput,
+    ResultPenaltyStatus, SeriesKind, SpeechOutput, StartRefusal,
 };
 use utoipa::ToSchema;
 

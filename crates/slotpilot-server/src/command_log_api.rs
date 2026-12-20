@@ -267,6 +267,7 @@ mod tests {
                 team: None,
                 penalty: None,
                 correction: None,
+                button: None,
             };
             self.db.lock().unwrap().log_command(at, &command).unwrap()
         }

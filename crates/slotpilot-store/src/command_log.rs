@@ -109,13 +109,61 @@ pub struct CommandPenalty {
     pub name: Option<String>,
 }
 
-/// A command that took effect.
+/// Why a start button at the track started or resumed nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum StartRefusal {
+    /// A device the run needs is missing or still matching its clock.
+    NotConnected,
+    /// A device's firmware is being updated.
+    UpdateRunning,
+    /// A chaos switch is on.
+    ChaosSwitchOn,
+    /// The race in heats has no entrants.
+    NoEntrants,
+    /// A run interrupted by a crash waits to be continued or thrown away
+    /// by race control.
+    RecoveryOffered,
+    /// The run is over: race control goes back to setup or restarts.
+    RunOver,
+    /// What is set up cannot start.
+    NotAllowed,
+}
+
+/// The start button at the track that gave a command, or whose press was
+/// refused.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(deny_unknown_fields)]
+pub struct CommandButton {
+    /// The name its device had then.
+    pub device: String,
+    /// Its input on that device, counting from 1; `null` for a press the
+    /// simulator played without a start button of its own in the track
+    /// profile.
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub input: Option<u8>,
+    /// Why the press started nothing; `null` if it did.
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub refused: Option<StartRefusal>,
+}
+
+/// A command that took effect, or a start button's press that was refused.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct LoggedCommand {
-    /// Who gave it; `null` for a command without a login (chaos).
+    /// Who gave it; `null` for a command without a login (chaos, a start
+    /// button).
     #[cfg_attr(feature = "openapi", schema(required = true))]
     pub by: Option<CommandGiver>,
+    /// The start button at the track that gave it (`by` is then `null`),
+    /// or whose press was refused (`refused` says why; the action is what
+    /// it would have done). Entries written before start buttons have
+    /// none.
+    #[serde(default)]
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub button: Option<CommandButton>,
     pub action: CommandAction,
     pub run: CommandRun,
     /// The lane it was about, counting from 1.
@@ -254,6 +302,7 @@ mod tests {
             team: None,
             penalty: None,
             correction: None,
+            button: None,
         }
     }
 
@@ -313,6 +362,44 @@ mod tests {
         db.set_run_name("run-1", Some("Club race")).unwrap();
         assert_eq!(name_of(1).as_deref(), Some("Club race"));
         assert_eq!(name_of(0), None);
+    }
+
+    #[test]
+    fn a_start_button_is_kept_with_its_command_and_old_entries_have_none() {
+        let db = Database::open_in_memory().unwrap();
+        let pressed = LoggedCommand {
+            by: None,
+            button: Some(CommandButton {
+                device: "Main".to_owned(),
+                input: Some(9),
+                refused: None,
+            }),
+            ..command(CommandAction::Start)
+        };
+        let refused = LoggedCommand {
+            button: Some(CommandButton {
+                refused: Some(StartRefusal::NotConnected),
+                ..pressed.button.clone().unwrap()
+            }),
+            ..pressed.clone()
+        };
+        db.log_command(1, &pressed).unwrap();
+        db.log_command(2, &refused).unwrap();
+        // As written before there were start buttons.
+        let mut old = serde_json::to_value(command(CommandAction::End)).unwrap();
+        old.as_object_mut().unwrap().remove("button");
+        db.conn()
+            .execute(
+                "INSERT INTO command_log (at, command) VALUES (3, ?1)",
+                [old.to_string()],
+            )
+            .unwrap();
+        let page = db.command_log(None, 10).unwrap();
+        let commands: Vec<&LoggedCommand> =
+            page.entries.iter().map(|entry| &entry.command).collect();
+        assert_eq!(commands, [&command(CommandAction::End), &refused, &pressed]);
+        let written = serde_json::to_value(&refused).unwrap();
+        assert_eq!(written["button"]["refused"], "not_connected");
     }
 
     #[test]

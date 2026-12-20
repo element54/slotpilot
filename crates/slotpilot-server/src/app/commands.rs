@@ -74,6 +74,7 @@ impl App {
                 | ClientMessage::SimRefuelExit { .. }
                 | ClientMessage::SimSector { .. }
                 | ClientMessage::SimChaos { .. }
+                | ClientMessage::SimStartButton { .. }
         );
         if simulated && !self.link().simulated() {
             return Err(ErrorCode::NotSimulated);
@@ -139,6 +140,11 @@ impl App {
                     None => self.sim.chaos(lane),
                 }
                 .map_err(sim_error);
+            }
+            ClientMessage::SimStartButton { button } => {
+                // It comes back as a track event, which starts or tells why
+                // not.
+                return self.sim.start_button(button).map_err(sim_error);
             }
             ClientMessage::GivePenalty {
                 lane,
@@ -317,6 +323,7 @@ pub(super) fn required_role(message: &ClientMessage) -> Option<Role> {
         | ClientMessage::SimRefuelExit { .. }
         | ClientMessage::SimSector { .. }
         | ClientMessage::SimChaos { .. }
+        | ClientMessage::SimStartButton { .. }
         | ClientMessage::SelectTrack { .. }
         | ClientMessage::SelectRace { .. }
         | ClientMessage::ReloadProfiles
@@ -389,6 +396,7 @@ fn log_message(message: &ClientMessage, role: Option<Role>, outcome: Result<(), 
             | ClientMessage::SimRefuelExit { .. }
             | ClientMessage::SimSector { .. }
             | ClientMessage::SimChaos { .. }
+            | ClientMessage::SimStartButton { .. }
     );
     // Measured and logged where they arrive.
     if matches!(message, ClientMessage::ProbeAck { .. }) {

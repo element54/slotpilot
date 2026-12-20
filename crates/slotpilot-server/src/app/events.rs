@@ -34,6 +34,10 @@ impl App {
     /// Hands a device's track event to the race, its times put on the
     /// main device's clock.
     pub fn track_event(&self, DeviceEvent { device, event }: DeviceEvent) {
+        if let TrackEvent::StartButton { button, .. } = event {
+            self.start_button(device, button);
+            return;
+        }
         let received = Instant::now();
         let pass = {
             let mut session = self.session();
@@ -65,6 +69,88 @@ impl App {
         }
     }
 
+    /// Start button `button` of device `device` (counting that device's
+    /// start buttons in the track profile from 0) was held: it gives race
+    /// control's Start or Resume as the state asks, with the same checks
+    /// and no login, as physical access is enough. What it cannot start is
+    /// told on the race views and in race control, and logged.
+    fn start_button(&self, device: &DeviceId, button: usize) {
+        let (pressed, press) = {
+            let session = self.session();
+            let track = session.track();
+            let pin = track
+                .start_buttons
+                .iter()
+                .filter(|pin| pin.device == *device)
+                .nth(button);
+            let profile = track.device(*device);
+            // The simulator plays a start button also without one in the
+            // track profile, as it plays chaos buttons.
+            let simulated = profile.is_some_and(|device| !device.connection.is_hardware());
+            if pin.is_none() && !simulated {
+                tracing::warn!(
+                    "start button {} of device \"{device}\" is not wired",
+                    button + 1
+                );
+                return;
+            }
+            let pressed = CommandButton {
+                device: profile.map_or_else(|| device.to_string(), |device| device.name.clone()),
+                input: pin.map(|pin| pin.input),
+                refused: None,
+            };
+            (pressed, session.button_press())
+        };
+        let from = button_text(&pressed);
+        let (action, command) = match press {
+            ButtonPress::Ignored => {
+                tracing::info!("start button held ({from}): nothing to start now");
+                return;
+            }
+            ButtonPress::Refused(action, reason) => {
+                return self.refuse_start_button(pressed, action, reason);
+            }
+            ButtonPress::Start => (CommandAction::Start, Command::Start),
+            ButtonPress::Resume => (CommandAction::Resume, Command::Resume),
+        };
+        if self.firmware_updating.load(Ordering::SeqCst) {
+            return self.refuse_start_button(pressed, action, StartRefusal::UpdateRunning);
+        }
+        if !self.devices_ready() {
+            return self.refuse_start_button(pressed, action, StartRefusal::NotConnected);
+        }
+        let given = pressed.clone();
+        let outcome = self.change(|session| {
+            session.given_by_button(given, action, |session| session.command(command))
+        });
+        match outcome {
+            Ok(()) => tracing::info!("{action:?} by start button ({from})"),
+            Err(code) => {
+                let reason = match code {
+                    ErrorCode::NoEntrants => StartRefusal::NoEntrants,
+                    ErrorCode::ChaosSwitchOn => StartRefusal::ChaosSwitchOn,
+                    _ => StartRefusal::NotAllowed,
+                };
+                self.refuse_start_button(pressed, action, reason);
+            }
+        }
+    }
+
+    /// Tells that a start button's press started nothing, for `reason`.
+    fn refuse_start_button(
+        &self,
+        button: CommandButton,
+        action: CommandAction,
+        reason: StartRefusal,
+    ) {
+        tracing::info!(
+            "start by button refused ({}): {reason:?}",
+            button_text(&button)
+        );
+        self.session().button_refused(button, action, reason);
+        self.publish();
+    }
+
     /// Resumes once the last chaos switch is off after a pause a switch
     /// made, with the checks of race control's `resume`: not while a
     /// firmware update runs or a needed device is missing or matching its
@@ -82,5 +168,14 @@ impl App {
         if let Err(error) = self.session().command(Command::Resume) {
             tracing::debug!("the chaos switches are off, but no resume: {error:?}");
         }
+    }
+}
+
+/// A start button as the log names it: "Main · input 9", or the device
+/// alone for one the simulator played.
+fn button_text(button: &CommandButton) -> String {
+    match button.input {
+        Some(input) => format!("{} · input {input}", button.device),
+        None => button.device.clone(),
     }
 }

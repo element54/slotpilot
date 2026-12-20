@@ -19,9 +19,10 @@ use slotpilot_cc_sim::{SIMULATOR_LANES, SimError, Simulator};
 use slotpilot_core::LockExt;
 use slotpilot_store::{
     Appearance, AtomicFile, BACKUPS_FOLDER, BackupError, BackupNotice, CarId, CommandAction,
-    CommandGiver, Content, Database, DatabaseCopy, DevicePin, DriverId, Extensions, Invalid,
-    LaneAssignment, LoggedCommand, OnFailure, ProfileDir, Profiles, RecordError, ResultKind, Role,
-    SpeechSettings, StagedRestore, TeamId, checked_run_name, db, utc_timestamp,
+    CommandButton, CommandGiver, Content, Database, DatabaseCopy, DevicePin, DriverId, Extensions,
+    Invalid, LaneAssignment, LoggedCommand, OnFailure, ProfileDir, Profiles, RecordError,
+    ResultKind, Role, SpeechSettings, StagedRestore, StartRefusal, TeamId, checked_run_name, db,
+    utc_timestamp,
 };
 use tokio::sync::broadcast::{self, error::RecvError};
 
@@ -43,7 +44,7 @@ use crate::protocol::{
 use crate::replay::{Known, KnownLane, Replay, ReplayChange, ReplayPlayer, people_of};
 use crate::roster::{EntrantError, Roster};
 use crate::sample;
-use crate::session::{Command, ResultChange, Session, SessionError, SetupChoices};
+use crate::session::{ButtonPress, Command, ResultChange, Session, SessionError, SetupChoices};
 
 mod backup;
 mod commands;

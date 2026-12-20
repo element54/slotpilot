@@ -2,6 +2,7 @@ import { formatLapTime, formatStand } from './format';
 import type { MessageKey, Params } from './i18n';
 import { penaltyText } from './penalties';
 import { isRace, type Announcement, type SessionKind } from './protocol';
+import { refusalText } from './startButtons';
 import { changeIn } from './teams';
 import { formatTopSpeed } from './timing';
 
@@ -127,6 +128,8 @@ export function announcementText(
         name: name(event.lane),
         position: event.position,
       });
+    case 'start_refused':
+      return t('announce.start_refused', { reason: refusalText(event.reason, t) });
     case 'chaos_called':
       return event.lane === null
         ? t('announce.chaos_called_general')

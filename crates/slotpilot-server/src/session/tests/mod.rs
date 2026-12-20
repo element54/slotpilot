@@ -41,6 +41,7 @@ mod result;
 mod runs;
 mod setup;
 mod snapshot;
+mod start_buttons;
 mod start_lights;
 mod timing;
 

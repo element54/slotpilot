@@ -29,12 +29,13 @@ use slotpilot_core::{
     StopAndGoDue, Thirst, Timestamp, TireGauge, TireRules, TireType,
 };
 use slotpilot_store::{
-    ChangePlan, ChangeProcedure, ChaosKind, CommandAction, CommandGiver, CommandPenalty,
-    CommandRun, DriverChangeSettings, FalseStart, LaneRefuel, LoggedCommand, MiniRace, OnFailure,
-    PassStatus, PenaltySource, PitExcess, QualifyingStyle, RaceProfile, RaceResult, RefuelPlace,
-    ResultCorrection, ResultCorrectionKind, ResultDevice, ResultDriver, ResultEventKind,
-    ResultKind, ResultLength, ResultPenalty, ResultPenaltyKind, ResultPenaltyStatus, ResultProfile,
-    RuleBreach, StartLight, TrackProfile, checked_run_name,
+    ChangePlan, ChangeProcedure, ChaosKind, CommandAction, CommandButton, CommandGiver,
+    CommandPenalty, CommandRun, DriverChangeSettings, FalseStart, LaneRefuel, LoggedCommand,
+    MiniRace, OnFailure, PassStatus, PenaltySource, PitExcess, QualifyingStyle, RaceProfile,
+    RaceResult, RefuelPlace, ResultCorrection, ResultCorrectionKind, ResultDevice, ResultDriver,
+    ResultEventKind, ResultKind, ResultLength, ResultPenalty, ResultPenaltyKind,
+    ResultPenaltyStatus, ResultProfile, RuleBreach, StartLight, StartRefusal, TrackProfile,
+    checked_run_name,
 };
 
 use crate::protocol::{
@@ -66,6 +67,7 @@ use crate::run_log::{Moment, RunLog};
 mod announce;
 mod changes;
 mod commands;
+pub use commands::ButtonPress;
 mod devices;
 mod dto;
 mod events;

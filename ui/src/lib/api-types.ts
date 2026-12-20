@@ -4841,6 +4841,11 @@ export interface components {
         }
       | {
           /** @enum {string} */
+          kind: 'start_refused';
+          reason: components['schemas']['StartRefusal'];
+        }
+      | {
+          /** @enum {string} */
           kind: 'race_paused';
         }
       | {
@@ -6222,6 +6227,11 @@ export interface components {
           type: 'sim_chaos';
         }
       | {
+          button?: number;
+          /** @enum {string} */
+          type: 'sim_start_button';
+        }
+      | {
           display: string;
           /** Format: int64 */
           id: number;
@@ -6349,6 +6359,22 @@ export interface components {
       | 'correct'
       | 'revoke_correction'
       | 'delete_result';
+    /**
+     * @description The start button at the track that gave a command, or whose press was
+     *     refused.
+     */
+    CommandButton: {
+      /** @description The name its device had then. */
+      device: string;
+      /**
+       * Format: int32
+       * @description Its input on that device, counting from 1; `null` for a press the
+       *     simulator played without a start button of its own in the track
+       *     profile.
+       */
+      input: number | null;
+      refused: components['schemas']['StartRefusal'] | null;
+    };
     /**
      * @description Who gave a command: a user, or a program with an API token, by the name
      *     it had then.
@@ -8603,9 +8629,10 @@ export interface components {
           /** @enum {string} */
           kind: 'pins_changed';
         };
-    /** @description A command that took effect. */
+    /** @description A command that took effect, or a start button's press that was refused. */
     LoggedCommand: {
       action: components['schemas']['CommandAction'];
+      button: components['schemas']['CommandButton'] | null;
       by: components['schemas']['CommandGiver'] | null;
       correction: components['schemas']['ResultCorrectionKind'] | null;
       /**
@@ -12064,6 +12091,18 @@ export interface components {
      * @enum {string}
      */
     StartOrder: 'random' | 'manual' | 'qualifying';
+    /**
+     * @description Why a start button at the track started or resumed nothing.
+     * @enum {string}
+     */
+    StartRefusal:
+      | 'not_connected'
+      | 'update_running'
+      | 'chaos_switch_on'
+      | 'no_entrants'
+      | 'recovery_offered'
+      | 'run_over'
+      | 'not_allowed';
     /** @description The best lap on a track profile. */
     StatisticsBestLap: {
       car: components['schemas']['ResultCar'] | null;

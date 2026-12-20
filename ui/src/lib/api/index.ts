@@ -14,6 +14,7 @@ export { apiErrorText, failureText, loginMayHaveChanged } from './errorText';
 export { MAX_KEEP_DAYS, MIN_PASSWORD_CHARS, roles } from './users';
 export type {
   ApiToken,
+  CommandButton,
   CommandGiver,
   CommandLogEntry,
   CommandLogPage,

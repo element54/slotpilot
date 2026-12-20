@@ -34,6 +34,7 @@ function command(change: Partial<LoggedCommand> = {}): LoggedCommand {
     team: null,
     penalty: null,
     correction: null,
+    button: null,
     ...change,
   };
 }

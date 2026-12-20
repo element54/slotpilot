@@ -59,7 +59,7 @@ export const soundGroups = [
     events: ['driver_change', 'driver_change_soon', 'driver_change_due', 'driver_change_rule'],
   },
   { id: 'penalties', events: ['penalty', 'stop_and_go_served'] },
-  { id: 'technical', events: ['connection_lost'] },
+  { id: 'technical', events: ['connection_lost', 'start_refused'] },
 ] as const satisfies readonly { id: string; events: readonly SoundEvent[] }[];
 
 export type SoundGroup = (typeof soundGroups)[number];

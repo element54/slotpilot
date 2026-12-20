@@ -23,6 +23,7 @@ export const toneOf = {
   race_restarted: null,
   chaos_called: 'warning',
   connection_lost: 'warning',
+  start_refused: 'warning',
   race_paused: 'warning',
   race_resumed: null,
   race_discarded: null,

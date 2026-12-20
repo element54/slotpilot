@@ -138,6 +138,25 @@
             "type": "object"
           },
           {
+            "description": "A start button at the track was held, but nothing could start or\nresume: `reason` says why.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "start_refused"
+                ],
+                "type": "string"
+              },
+              "reason": {
+                "$ref": "#/components/schemas/StartRefusal"
+              }
+            },
+            "required": [
+              "reason",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
             "properties": {
               "kind": {
                 "enum": [
@@ -3796,6 +3815,25 @@
             "type": "object"
           },
           {
+            "description": "Simulate start button `button` of the simulator held long enough\n(counting the track profile's start buttons on the simulator from\n0; without one there, a button of the simulator's own): it starts\nor resumes as a start button at the track does. Only with the\nsimulator.\n\nRole: race control.",
+            "properties": {
+              "button": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": {
+                "enum": [
+                  "sim_start_button"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
             "description": "The browser drew the snapshot before the `probe` with `id`;\n`display` names what it shows: the view and its lanes. Only over the\nWebSocket: `POST /api/commands` refuses it.\n\nRole: none.",
             "properties": {
               "display": {
@@ -4240,6 +4278,42 @@
           "delete_result"
         ],
         "type": "string"
+      },
+      "CommandButton": {
+        "additionalProperties": false,
+        "description": "The start button at the track that gave a command, or whose press was\nrefused.",
+        "properties": {
+          "device": {
+            "description": "The name its device had then.",
+            "type": "string"
+          },
+          "input": {
+            "description": "Its input on that device, counting from 1; `null` for a press the\nsimulator played without a start button of its own in the track\nprofile.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "refused": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StartRefusal",
+                "description": "Why the press started nothing; `null` if it did."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "device",
+          "input",
+          "refused"
+        ],
+        "type": "object"
       },
       "CommandGiver": {
         "additionalProperties": false,
@@ -8924,16 +8998,27 @@
         ]
       },
       "LoggedCommand": {
-        "description": "A command that took effect.",
+        "description": "A command that took effect, or a start button's press that was refused.",
         "properties": {
           "action": {
             "$ref": "#/components/schemas/CommandAction"
+          },
+          "button": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CommandButton",
+                "description": "The start button at the track that gave it (`by` is then `null`),\nor whose press was refused (`refused` says why; the action is what\nit would have done). Entries written before start buttons have\nnone."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "by": {
             "oneOf": [
               {
                 "$ref": "#/components/schemas/CommandGiver",
-                "description": "Who gave it; `null` for a command without a login (chaos)."
+                "description": "Who gave it; `null` for a command without a login (chaos, a start\nbutton)."
               },
               {
                 "type": "null"
@@ -8990,6 +9075,7 @@
         },
         "required": [
           "by",
+          "button",
           "action",
           "run",
           "lane",
@@ -17405,6 +17491,19 @@
           "random",
           "manual",
           "qualifying"
+        ],
+        "type": "string"
+      },
+      "StartRefusal": {
+        "description": "Why a start button at the track started or resumed nothing.",
+        "enum": [
+          "not_connected",
+          "update_running",
+          "chaos_switch_on",
+          "no_entrants",
+          "recovery_offered",
+          "run_over",
+          "not_allowed"
         ],
         "type": "string"
       },

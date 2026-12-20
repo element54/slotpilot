@@ -28,6 +28,7 @@ mod replay;
 mod results;
 mod settings;
 mod simulator;
+mod start_buttons;
 
 /// Race control: may do everything on the WebSocket.
 const STAFF: Option<Role> = Some(Role::RaceControl);

@@ -2,7 +2,76 @@
 
 use super::*;
 
+/// What a start button at the track does when it fires, as things stand.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ButtonPress {
+    /// Race control's Start: of the run set up, or of the next heat or
+    /// qualifying run.
+    Start,
+    /// Race control's Resume.
+    Resume,
+    /// Nothing, and nothing to tell: something runs, or the start lights
+    /// count down.
+    Ignored,
+    /// Nothing, for this reason, where it would have done `action`.
+    Refused(CommandAction, StartRefusal),
+}
+
 impl Session {
+    /// What a start button does now: in setup and between heats or
+    /// qualifying runs it starts, in a pause it resumes. It never restarts
+    /// a run that is over, nor throws away a run waiting to be recovered.
+    pub fn button_press(&self) -> ButtonPress {
+        if self.countdown.is_some() {
+            return ButtonPress::Ignored;
+        }
+        if self.in_setup() && self.recovery.is_some() {
+            return ButtonPress::Refused(CommandAction::Start, StartRefusal::RecoveryOffered);
+        }
+        match self.snapshot().state {
+            RaceStatus::Setup | RaceStatus::BetweenRuns => ButtonPress::Start,
+            RaceStatus::Paused => ButtonPress::Resume,
+            RaceStatus::Running => ButtonPress::Ignored,
+            RaceStatus::Over => ButtonPress::Refused(CommandAction::Start, StartRefusal::RunOver),
+        }
+    }
+
+    /// Runs `change`, the command `action` that start button `button`
+    /// gave, as [`Self::given_by`] without a login does, and keeps the
+    /// button with it for the log of commands.
+    pub fn given_by_button(
+        &mut self,
+        button: CommandButton,
+        action: CommandAction,
+        change: impl FnOnce(&mut Self) -> Result<(), SessionError>,
+    ) -> Result<(), SessionError> {
+        let logged = self.commands.len();
+        self.given_by(None, action, change)?;
+        if let Some(command) = self.commands.get_mut(logged) {
+            command.button = Some(button);
+        }
+        Ok(())
+    }
+
+    /// Tells that start button `button` started nothing, for `reason`,
+    /// where it would have done `action`: an announcement for the race
+    /// views and race control, and an entry in the log of commands.
+    pub fn button_refused(
+        &mut self,
+        button: CommandButton,
+        action: CommandAction,
+        reason: StartRefusal,
+    ) {
+        self.say_now(AnnouncementDto::StartRefused { reason });
+        let mut command =
+            command_log::command(action, None, self.command_run(action), Concern::default());
+        command.button = Some(CommandButton {
+            refused: Some(reason),
+            ..button
+        });
+        self.commands.push(command);
+    }
+
     /// Runs `change`, the command `action` given by `by` (`None`: without a
     /// login), so that the event log names them. If it took effect, the
     /// command is kept for the log of commands ([`Self::take_commands`]).

@@ -9,6 +9,7 @@ import { languages, translate, type MessageKey, type Params } from './i18n';
 import { laneSpokenLabel } from './lanes';
 import type { Announcement, Lane, SessionKind, SpeechSettings } from './protocol';
 import { hasShortForm, spokenText } from './speech';
+import { START_REFUSALS } from './startButtons';
 
 /** Whether a display says `event` only once: it holds a lap time, unless
  * it is spoken short. */
@@ -60,6 +61,7 @@ function events(
     { kind: 'race_over', winner: null },
     { kind: 'chaos_called', lane: null },
     { kind: 'connection_lost' },
+    ...START_REFUSALS.map((reason): Announcement => ({ kind: 'start_refused', reason })),
     { kind: 'heat_over', heat: 1 },
     { kind: 'heat_discarded', heat: 1 },
     ...(simulation.rain ? ([{ kind: 'rain_started' }, { kind: 'rain_stopped' }] as const) : []),
