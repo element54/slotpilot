@@ -1,7 +1,7 @@
 // How the frame around a race view (ViewPage.svelte) hosts it: which
 // screen shows, the view or one of the frame's own (`shownScreen`), which
 // lanes it shows and whether they are chosen on the display
-// (`laneChoiceOf`), where the data comes from (`viewSource`), and the
+// (`laneChoiceOf`), which view it shows for a design (`shownEntry`), where the data comes from (`viewSource`), and the
 // mounting of a view in its element by the contract of viewApi.ts, also of
 // one whose module is loaded first, catching what a view throws
 // (`ViewHosting`, which ViewHost.svelte drives). Pure TypeScript, tested
@@ -10,10 +10,28 @@
 
 import { SAMPLE_RESULT } from '../preview';
 import type { HeardEvents } from './announce';
-import type { ViewEntry } from './directory';
+import { defaultView, viewEntry, type ViewEntry, type ViewId } from './directory';
 import { appendLog, type LogEntry } from './events';
 import { lanesChangeable, phoneLanes } from './phone';
 import type { ViewApi, ViewHandle, ViewSource } from './viewApi';
+
+/** The entry of the view the frame shows for `design`: the layout
+ * editor's draft while it draws one, else the design's entry, else (a
+ * layout switched off or deleted) the TV big screen. The frame asks what
+ * the view can do (slide show, rain, ghost, keys, the next design) of this
+ * entry and its id, not of `design`, so that the fallback behaves as the TV
+ * big screen in full. */
+export function shownEntry(design: ViewId, draft: ViewEntry | null): ViewEntry {
+  return draft ?? viewEntry(design) ?? defaultView();
+}
+
+/** The id the frame asks what the view shown can do: that of `entry`
+ * (`shownEntry`), but the link's own while that view is `pending` (a
+ * package's view not loaded yet), which waits as it is: no slide show, no
+ * step to another design. */
+export function shownDesign(design: ViewId, pending: boolean, entry: ViewEntry): ViewId {
+  return pending ? design : entry.id;
+}
 
 /** The screen the frame shows after a run or a heat, as `resultScreen`
  * (heatScreen.ts) gives it for this display; `null`: none. */

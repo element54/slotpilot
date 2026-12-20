@@ -112,8 +112,15 @@
   import { supersedes } from '../lib/views/supersede';
   import { shownLanes } from '../lib/views/standings';
   import { stepDesign, swipesFrom } from '../lib/views/switch';
-  import { defaultView, layoutDraftEntry, viewEntry, type ViewId } from '../lib/views/directory';
-  import { heardLog, laneChoiceOf, shownScreen, viewSource } from '../lib/views/host';
+  import { layoutDraftEntry, type ViewId } from '../lib/views/directory';
+  import {
+    heardLog,
+    laneChoiceOf,
+    shownDesign,
+    shownEntry,
+    shownScreen,
+    viewSource,
+  } from '../lib/views/host';
   import { ViewContext } from '../lib/views/viewContext.svelte';
   import { usesKey } from '../lib/shortcuts';
   import BracketScreen from './BracketScreen.svelte';
@@ -237,8 +244,12 @@
   /** The entry of the draft, as a package's layout. */
   const draftEntry = $derived(drafting && draft !== null ? layoutDraftEntry(draft) : null);
 
-  /** What the view shown is and can do. */
-  const entry = $derived(draftEntry ?? viewEntry(settings.design) ?? defaultView());
+  /** What the view shown is and can do: for a layout switched off or
+   * deleted the TV big screen, which the frame then asks in full (slide
+   * show, rain, ghost, keys, the next design), not the id of the link. */
+  const entry = $derived(shownEntry(settings.design, draftEntry));
+  /** The id of the view shown; the link's while it is pending. */
+  const shownId = $derived(shownDesign(settings.design, settings.pending, entry));
   /** Whether the design shows lanes and plays sounds. */
   const withLanes = $derived(entry.lanes);
 
@@ -380,11 +391,11 @@
   );
   $effect(() => {
     alarm.update({
-      watching: warnsOfLostConnection(settings.design),
+      watching: warnsOfLostConnection(shownId),
       connected: connection.connected,
       armed,
       // As the race stood when last heard of, not a replay's.
-      audible: alarmAudible(settings.design, connection.snapshot),
+      audible: alarmAudible(shownId, connection.snapshot),
     });
   });
   $effect(() => () => alarm.stop());
@@ -411,7 +422,7 @@
     viewShowsSlideshow({
       preview,
       slideshow: settings.slideshow,
-      design: settings.design,
+      design: shownId,
       choosing,
       replay: replay !== null,
       snapshot,
@@ -423,7 +434,7 @@
    * saved laps would include the replayed run itself and later ones). */
   const ghostSource = $derived(
     settings.ghost !== 'off' &&
-      (draftEntry?.ghost ?? hasGhost(settings.design)) &&
+      (draftEntry?.ghost ?? hasGhost(shownId)) &&
       replay === null &&
       snapshot !== null &&
       ghostRuns(snapshot.kind)
@@ -509,7 +520,7 @@
    * by a screen of its own. */
   const rainShown = $derived(
     settings.rain &&
-      (draftEntry?.rain ?? hasRainEffect(settings.design)) &&
+      (draftEntry?.rain ?? hasRainEffect(shownId)) &&
       !choosing &&
       lanes.length > 0 &&
       result === null &&
@@ -521,7 +532,7 @@
     if (usesKey(event.target as HTMLElement | null, event.key)) return;
     const action = viewKeyAction(event.key, {
       preview,
-      design: settings.design,
+      design: shownId,
       snapshot,
       devices,
       role,
@@ -534,7 +545,7 @@
     event.preventDefault();
     if ('command' in action) {
       if (snapshot) void giveCommand(action.command, snapshot.kind, send, t);
-    } else showDesign(stepDesign(settings.design, action.step));
+    } else showDesign(stepDesign(shownId, action.step));
   }
 
   /** Where a touch of one finger began; `null`: none, or more fingers. */
@@ -555,7 +566,7 @@
     const touch = event.changedTouches[0];
     if (start === null || menuOpen || !touch) return;
     const step = viewSwipe(touch.clientX - start.x, touch.clientY - start.y, preview);
-    if (step !== null) showDesign(stepDesign(settings.design, step));
+    if (step !== null) showDesign(stepDesign(shownId, step));
   }
   // Displays fill the screen; the phone scrolls when its lanes do not fit.
   $effect(() => {
@@ -585,7 +596,7 @@
   const commands = $derived(
     viewShowsCommands({
       preview,
-      design: settings.design,
+      design: shownId,
       snapshot,
       role,
       replay: replay !== null,
@@ -761,7 +772,7 @@
   /** What the view shown is given: the frame's state, read when the view
    * reads it. */
   const view = new ViewContext({
-    id: () => settings.design,
+    id: () => shownId,
     // Read only while a view is mounted, which it is only with a snapshot.
     snapshot: () => snapshot!,
     status: () => connection.status,

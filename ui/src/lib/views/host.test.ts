@@ -1,12 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ViewApi, ViewHandle, ViewModule } from './viewApi';
-import { viewEntry } from './directory';
+import { defaultView, viewEntry, type ViewEntry } from './directory';
+import { hasRainEffect } from './rain';
+import { hasSlideshow } from './slideshow';
+import { stepDesign } from './switch';
 import { builtinViewId, builtinViewNames, type BuiltinViewName } from './viewIds';
 import { lanesChangeable, phoneLanes } from './phone';
 import {
   heardLog,
   laneChoiceOf,
   LOG_LENGTH,
+  shownDesign,
+  shownEntry,
   shownScreen,
   viewSource,
   ViewHosting,
@@ -504,5 +509,44 @@ describe('ViewHosting with a module loaded later', () => {
     await Promise.resolve();
     expect(calls).toEqual(['mount tv', 'unmount tv']);
     expect(host.state).toBe('empty');
+  });
+});
+
+describe('shownEntry', () => {
+  const tv = builtinViewId('tv');
+
+  it('is the entry of the design named', () => {
+    expect(shownEntry(builtinViewId('sport'), null)).toBe(viewEntry(builtinViewId('sport')));
+  });
+
+  it('is the draft of the layout editor, while there is one', () => {
+    const draft = { ...defaultView(), id: 'draft' } as ViewEntry;
+    expect(shownEntry(builtinViewId('sport'), draft)).toBe(draft);
+  });
+
+  it('is the TV big screen for a layout switched off or deleted', () => {
+    expect(shownEntry('gone-layout', null)).toBe(viewEntry(tv));
+  });
+
+  it('answers for a layout gone as the TV big screen does, by its id', () => {
+    const id = shownEntry('gone-layout', null).id;
+    expect(hasSlideshow(id)).toBe(hasSlideshow(tv));
+    expect(hasRainEffect(id)).toBe(hasRainEffect(tv));
+    // The arrow keys and swipes step on from the screen shown.
+    expect(stepDesign(id, 1)).toBe(stepDesign(tv, 1));
+    expect(stepDesign(id, 1)).not.toBe(id);
+  });
+});
+
+describe('shownDesign', () => {
+  it('is the id of the entry shown, the TV big screen for a layout gone', () => {
+    const entry = shownEntry('gone-layout', null);
+    expect(shownDesign('gone-layout', false, entry)).toBe(builtinViewId('tv'));
+  });
+
+  it("is the link's id while that view is pending: it waits, and steps nowhere", () => {
+    const entry = shownEntry('club/tv', null);
+    expect(shownDesign('club/tv', true, entry)).toBe('club/tv');
+    expect(stepDesign(shownDesign('club/tv', true, entry), 1)).toBe('club/tv');
   });
 });
