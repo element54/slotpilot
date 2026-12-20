@@ -379,6 +379,7 @@ A Wi-Fi stall tells neither side, and TCP waits long before it tries again once 
   2. and opens a new socket (at most 3 s).
 
   A timer that fires late means the page itself slept: then, and when the page is shown again or the network is back (`visibilitychange`, `pageshow`, `online`), an overdue connection gets 1 s to prove itself before it is given up.
+- **Size.** A client's message (and frame) may be at most 64 KiB (`MAX_MESSAGE`); a larger one ends the connection, so no client without a login makes the service hold large messages. Commands are far smaller: the largest, `set_entrants`, takes under 100 bytes per entrant.
 - **Commands.** Commands without a connection are dropped, never queued, and show the lost message.
   - One that TCP held up in a stall and delivers later is refused with `too_late` (a ping unanswered for over 3 s).
   - That holds for every command but `chaos`, and only from clients that name themselves, as the UI's pages do with `/ws?display=` (`control`, or the view's id and lanes, as for the probes).

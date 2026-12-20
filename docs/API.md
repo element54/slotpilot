@@ -57,7 +57,7 @@ The service drops a client that reads nothing, or does not answer its WebSocket 
 - Result 0 is a sample race built into the service, for trying out views without a race of your own: `/ws?replay=0` plays it (its `replay.result` is 0), and `GET /api/preview/sample` (experimental) names its scenes (`start_lights`, `paused`, `racing`, `finished`) with the `at_ms` to show each at. It is no saved result, so `GET /api/results/0/replay` does not know it.
 - `/ws?display=<name>` names your client in the service's log; its commands are then refused with `too_late`, but for `chaos`, when the network held them up for seconds.
 
-A client may send commands as JSON messages (`{"type": "pause"}`). `chaos` needs no login; every other command needs race control: send the token as `Authorization: Bearer` with the upgrade request. Browsers cannot set that header on a WebSocket, so a page of another site can read the stream and call chaos, but not command the race.
+A client may send commands as JSON messages (`{"type": "pause"}`), each at most 64 KiB; a larger message ends the connection. `chaos` needs no login; every other command needs race control: send the token as `Authorization: Bearer` with the upgrade request. Browsers cannot set that header on a WebSocket, so a page of another site can read the stream and call chaos, but not command the race.
 
 **Commands over HTTP.** `POST /api/commands` takes the same JSON as the WebSocket (component `Command`) and answers 204, or an error with the code the WebSocket would send (`bad_message` is `bad_request` there, and `unauthorized` with a login of too low a role is `forbidden`). The new state reaches every display over the WebSocket.
 

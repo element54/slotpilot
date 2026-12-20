@@ -99,6 +99,11 @@ struct OwnReplay {
 /// The longest name of a display, in characters: the same as for latency.
 const MAX_NAME: usize = crate::latency::MAX_DISPLAY_NAME;
 
+/// The largest message (and frame) a client may send, in bytes; a larger
+/// one ends the connection. The largest command, the entrants of a race in
+/// heats, takes well under 100 bytes for each of them.
+const MAX_MESSAGE: usize = 64 * 1024;
+
 /// The name a client gave, fit for a line of the log; `None` without one.
 fn display_name(given: &str) -> Option<String> {
     let name: String = given
@@ -136,6 +141,9 @@ async fn websocket(
         })
     });
     let display = params.and_then(|params| display_name(&params.display?));
+    let upgrade = upgrade
+        .max_message_size(MAX_MESSAGE)
+        .max_frame_size(MAX_MESSAGE);
     upgrade.on_upgrade(move |socket| {
         Client {
             socket,
@@ -904,6 +912,29 @@ mod tests {
             line.ends_with(r#"closed by the client, code 4000 "no answer\n""#),
             "{line}"
         );
+    }
+
+    #[tokio::test]
+    async fn a_message_larger_than_any_command_ends_the_connection() {
+        let (log, _guard) = log().await;
+        let f = fixture().await;
+        let mut client = f.connect(&[]).await;
+        // Up to the limit the service reads it, and refuses it.
+        let padded = |size: usize| {
+            let message = r#"{"type": "nothing"}"#;
+            format!("{message}{}", " ".repeat(size - message.len()))
+        };
+        assert_eq!(
+            command(&mut client, &padded(super::MAX_MESSAGE), "running").await,
+            Some("bad_message".to_owned())
+        );
+        // One byte more, and it does not.
+        client
+            .send(WsMessage::Text(padded(super::MAX_MESSAGE + 1).into()))
+            .await
+            .unwrap();
+        let line = line(&log, "disconnected").await;
+        assert!(line.contains("failed"), "{line}");
     }
 
     #[tokio::test]
