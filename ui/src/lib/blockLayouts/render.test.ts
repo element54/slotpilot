@@ -187,6 +187,24 @@ describe('what a layout can do', () => {
     expect(withBlocks(['chaos-button', 'phone'])).toMatchObject({ lostConnection: 'always' });
   });
 
+  it("is never covered by the frame's screens when a variant has the chaos button", () => {
+    // As the chaos view: no winner, heat or slide show over the button.
+    expect(withBlocks(['clock'])).toMatchObject({ covered: true, slideshow: true });
+    expect(withBlocks(['chaos-button'], ['chaos-button'])).toMatchObject({
+      covered: false,
+      slideshow: false,
+    });
+    expect(withBlocks(['clock'], ['chaos-button'])).toMatchObject({
+      covered: false,
+      slideshow: false,
+    });
+    expect(withBlocks(['race-control', 'chaos-button']).covered).toBe(false);
+    // A chaos button there is none of counts as no block.
+    expect(layoutCapabilities(only({ wide: withBlock('chaos-button') }), () => null).covered).toBe(
+      true,
+    );
+  });
+
   it("shows the ghost when it has a block of the ghost, the cockpit's cards or columns or the phone, in any variant", () => {
     expect(layoutCapabilities(only({ wide }), lookup).ghost).toBe(false);
     expect(layoutCapabilities(only({ wide, tall: withBlock('ghost', tall!) }), lookup).ghost).toBe(

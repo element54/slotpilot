@@ -8,7 +8,7 @@ When it does not show:
 
 - A winner screen stays until race control is back in setup.
 - While a race evening is open, its plan stays on the displays instead.
-- The phone, the chaos button and the bracket have no slide show.
+- The phone, the chaos button, the bracket and layouts with a chaos button have no slide show.
 - Each other display can switch it off with **Slide show while idle** (see [Display settings](race-views.md#display-settings)).
 
 ## Setting it up

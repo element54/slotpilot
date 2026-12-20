@@ -108,6 +108,9 @@ export type LayoutCapabilities = Omit<
  *   overlay, no keys);
  * - a warning of a lost connection always when every variant has the chaos
  *   button;
+ * - never covered by the frame's screens (winner, heat, slide show, no
+ *   lanes; `covered: false`), and so no slide show, when any variant has
+ *   the chaos button, as the chaos view: nothing may lie over the button;
  * - the ghost when a variant has the ghost's block, the cockpit's cards
  *   or columns, or the phone;
  * - the start lights in a block of its own (`startLights: 'block'`, not
@@ -131,16 +134,17 @@ export function layoutCapabilities(
   const ownBar = everyHas(RACE_CONTROL_BLOCK);
   const phone = everyHas(PHONE_BLOCK);
   const chaos = everyHas(CHAOS_BUTTON_BLOCK);
+  const anyChaos = anyHas(CHAOS_BUTTON_BLOCK);
   return {
     shape: 'wide',
     lanes: true,
     rotation: true,
     ghost: blocks.some((block) => GHOST_BLOCKS.includes(block.block)) || anyHas(PHONE_BLOCK),
     rain: true,
-    slideshow: true,
+    slideshow: !anyChaos,
     logo: true,
     resultLook: 'standard',
-    covered: true,
+    covered: !anyChaos,
     lostConnection: chaos ? 'always' : phone ? 'during_run' : 'none',
     laneChoice: phone ? 'pick' : 'link',
     controls: ownBar ? 'block' : phone ? 'phone' : chaos ? 'chaos' : 'overlay',

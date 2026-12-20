@@ -143,7 +143,7 @@ A layout of a package that is on is a race view like those built in: it has an e
   - It loads once per revision while that load is on its way, and again after one that failed or gave another revision than the status: at once for the next status, else after `PACKAGES_RETRY_MS` (5 s), for the newest revision the status gave, until that is loaded. So a display whose link waits for a layout does not wait for a new status after a failed load. A load answered after a later one is dropped.
 - **Registering.** `registerPackageEntries({layouts})` in `directory.ts` puts the layouts into the directory in place of those put there before, after the views built in, in the order given (the service sorts them by id), and counts up the revision of the entries. `defaultView()` stays the TV big screen.
   - A layout's entry: its id (no aliases), `kind: 'layout'`, its name as `{text}` for its title and tile, the note `view_packages.layout_note`, group `own`, the icon `layout-dashboard`, no own settings, `layout: null` and `layoutPackage`.
-  - What its blocks let it do (`layoutCapabilities`): as the TV big screen, with race control's commands where its blocks of commands say, `ghost` for the ghost's block or the phone and `startLights: 'block'` for the block of the start lights in every variant ([The blocks of commands](#the-blocks-of-commands)).
+  - What its blocks let it do (`layoutCapabilities`): as the TV big screen, with race control's commands where its blocks of commands say, `ghost` for the ghost's block or the phone, `startLights: 'block'` for the block of the start lights in every variant, and `covered: false` without a slide show for the chaos button in any variant ([The blocks of commands](#the-blocks-of-commands)).
   - Left out: a layout with a reserved id, one whose id came before, and one this UI cannot read (`readLayout`).
 - **Drawing.** `viewModule(entry)` in `ui/src/views/builtinViews.ts` gives the module of an entry: a view built in by its id, a layout drawn by `LayoutView` as a grid from `layoutPackage.layout`, with the addresses of its package's files (`layoutPackage.files`), where the blocks `image` and `logo` find the images the layout gives them.
   - The module is the same for the same entry, so the view stays mounted; a new revision gives new entries and so mounts a layout shown anew, with its change.
@@ -194,7 +194,7 @@ Which screen fills the frame is `shownScreen` in `ui/src/lib/views/host.ts`, a p
 
 1. no snapshot: the message that the connection is lost (or that the replayed result is unknown);
 2. the phone's lane choice;
-3. a view the frame's screens never cover (`covered: false`, the chaos button and the bracket): the view;
+3. a view the frame's screens never cover (`covered: false`, the chaos button, the bracket and a layout with the chaos button in any variant): the view;
 4. for every other view the frame's screens: the bracket as a result, the evening's plan, the slide show, the message that no lane is shown, the winner or a heat's finish;
 5. the view.
 
@@ -503,7 +503,7 @@ The blocks of times and analysis (group `times`) and the extras of the kinds of 
 - **What a block keeps.** A snapshot carries only the latest laps and the splits of the lap under way. `lap-chart` keeps the laps it has seen since it was mounted (`followLaps`: at most the latest 50, starting again with a new run, a replay going back or laps missed; it numbers the laps by `Standing.timed_laps`, so a lap penalty or laps added by hand shift no time); `sectors` keeps the splits it saw of the lap under way, to tell the last sector of a lap once it is done (`followSectors`). Both start empty when mounted again.
 - **No way back to the directory.** `blockEntries.ts` takes each block's settings from `lib/blocks/`, and the directory of the views reads `blockEntries.ts` (a layout's capabilities), so nothing a block's logic imports may import `directory.ts`, not even in a roundabout way (as `lib/views/ghost.ts` does directly and `lib/analysis.ts` through `menu.ts` and `route.ts`): the chart's axes are in `lib/lapTimeChart.ts` for that, and the block `ghost` asks `sectorsRun` which runs have the lap under way.
 - **Race events.** `best-notice` hears the view's race events through `heard`, the block interface's `onAnnouncement`, and stops when unmounted.
-- **What the frame still decides.** The ghost shows only where the display has it on: a layout with the block `ghost`, `cockpit-cards` or `cockpit-columns` offers it (`layoutCapabilities`), and the block `ghost` says so otherwise. The frame's screens (the bracket as a result between duels, the evening's plan, a heat's finish) still cover a layout as they cover every view its entry lets them cover (`covered`), so the blocks `bracket` and `evening` show while the race runs.
+- **What the frame still decides.** The ghost shows only where the display has it on: a layout with the block `ghost`, `cockpit-cards` or `cockpit-columns` offers it (`layoutCapabilities`), and the block `ghost` says so otherwise. The frame's screens (the bracket as a result between duels, the evening's plan, a heat's finish) still cover a layout as they cover every view its entry lets them cover (`covered`; never one with the chaos button), so the blocks `bracket` and `evening` show while the race runs.
 
 ## The blocks of design
 
@@ -555,6 +555,7 @@ The blocks of the group `commands` give commands. The chaos button and the phone
   - `race-control` in every variant: `block`. The buttons are in that block, never over the layout (`shownScreen`), and at any time while race control is logged in, also during a run (`showsRaceCommands`), as on the race page: they cover nothing. The keys work as on other views (`keyCommand`). A chaos button there stays a chaos button.
   - else the phone in every variant: `phone`, as the phone view: the frame's buttons over the layout but not beside the phone's own pause and resume; its lanes are picked on the display (`laneChoice: 'pick'`) and a lost connection sounds during a run (`lostConnection: 'during_run'`).
   - else the chaos button in every variant: `chaos`, as the chaos view: race control's buttons take the chaos button's place while nothing runs, not during a countdown or while a chaos switch is on, and there are no keys; a lost connection always sounds (`lostConnection: 'always'`). There is no arming screen: the first touch arms the page, as on other views.
+  - Whichever it is, a layout with the chaos button in any variant is never covered by the frame's screens, as the chaos view (`covered: false`): no winner, heat, slide show or message about the lanes lies over the button, and it has no slide show (`slideshow: false`).
   - otherwise `overlay`, as the TV big screen: race control's buttons lie over the layout while the race does not run, and a block `race-control` in some variant stays empty.
 - **Commands from plugins' blocks** do not exist yet: a plugin's block gives `none`.
 
