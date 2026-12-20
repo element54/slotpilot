@@ -96,6 +96,8 @@ pub struct Options {
 pub enum OpenError {
     /// The serial port could not be opened.
     Port(serialport::Error),
+    /// Bluetooth LE failed or found no Control Unit.
+    Ble(crate::ble::BleError),
     /// Reading or writing failed.
     Io(io::Error),
     /// Nothing answered the version request as a Control Unit does.
@@ -106,6 +108,7 @@ impl std::fmt::Display for OpenError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             OpenError::Port(e) => write!(f, "cannot open the serial port: {e}"),
+            OpenError::Ble(e) => write!(f, "{e}"),
             OpenError::Io(e) => write!(f, "I/O failed: {e}"),
             OpenError::NoAnswer => write!(f, "no Control Unit answers"),
         }
@@ -420,6 +423,10 @@ impl<T: Transport> Poller<T> {
                 }
                 Err(Stop::Closed) => return Ended::Closed,
                 Err(Stop::Io(e)) => return e.into(),
+            }
+            if self.transport.renewed() {
+                let mask = self.shared.mask.load(Ordering::Relaxed);
+                self.shared.queue(Request::Mask(mask));
             }
             thread::sleep(self.timing.gap);
         }

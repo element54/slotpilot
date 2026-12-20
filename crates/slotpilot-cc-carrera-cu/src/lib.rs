@@ -11,8 +11,10 @@
 //!   [`Cu`]: the common [`Connection`](slotpilot_cc::Connection) plus what
 //!   only a Control Unit can do.
 //!
-//! It is reached on its serial cable ([`serial`]).
+//! It is reached on its serial cable ([`serial`]) or over Bluetooth LE
+//! through Carrera AppConnect ([`ble`]).
 
+pub mod ble;
 pub mod clock;
 pub mod codec;
 #[cfg(any(test, feature = "fake"))]
@@ -26,3 +28,8 @@ mod tests;
 
 pub use link::{SerialLink, Transport};
 pub use poll::{Cu, CuController, CuState, LANES, OpenError, Options, Timing, start};
+
+// Only for its `vendored` feature, which builds libdbus for btleplug
+// from source, so no system package is needed on Linux.
+#[cfg(target_os = "linux")]
+use dbus as _;

@@ -8,7 +8,8 @@
 //!   `$`, answers ending with `$`, `#` for a command it does not know) and
 //!   Bluetooth LE's (`ble`: frames alone, answers to `?` and `0` without
 //!   their letter unless [`Settings::ble_letters`], commands acknowledged
-//!   by their letter alone);
+//!   by their letter alone; [`FakeRadio`] has fake Control Units nearby
+//!   for the Bluetooth LE connector);
 //! - the older (16 characters) or newer (18) status, any version;
 //! - the passes in a queue, handed out before the status, each twice if
 //!   asked ([`Settings::duplicates`]);
@@ -33,11 +34,14 @@
 
 use std::collections::VecDeque;
 use std::io::{self, ErrorKind, Read, Write};
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use slotpilot_core::LockExt;
+
+use crate::ble::{BleError, Central, Found, Link, NAME};
 
 use crate::codec::{
     CARS, END, Key, Program, Request, SERIAL_START, Status, Timer, UNKNOWN, Version,
@@ -562,6 +566,132 @@ impl FakeAir {
             }
             thread::sleep(READ_WAIT);
         }
+    }
+}
+
+/// A Control Unit nearby, as [`FakeRadio`] has it.
+pub struct FakePeripheral {
+    pub found: Found,
+    pub cu: FakeCu,
+    /// The system knows it without a scan.
+    pub known: bool,
+    pub in_range: bool,
+    /// Counts the breaks of its links; a link of an older count is gone.
+    breaks: Arc<AtomicU32>,
+    connects: usize,
+}
+
+/// A radio with fake Control Units nearby.
+#[derive(Default)]
+pub struct FakeRadio {
+    peripherals: Mutex<Vec<FakePeripheral>>,
+    /// How many scans ran.
+    pub scans: AtomicUsize,
+}
+
+impl FakeRadio {
+    /// Puts `cu` nearby as peripheral `id` at `address`, advertising as
+    /// AppConnect does.
+    pub fn add(&self, id: &str, address: Option<&str>, cu: FakeCu) {
+        self.peripherals.lock_or_recover().push(FakePeripheral {
+            found: Found {
+                id: id.into(),
+                address: address.map(str::to_owned),
+                name: Some(NAME.into()),
+            },
+            cu,
+            known: true,
+            in_range: true,
+            breaks: Arc::default(),
+            connects: 0,
+        });
+    }
+
+    /// Changes peripheral `id`.
+    pub fn peripheral(&self, id: &str, change: impl FnOnce(&mut FakePeripheral)) {
+        let mut peripherals = self.peripherals.lock_or_recover();
+        if let Some(peripheral) = peripherals.iter_mut().find(|p| p.found.id == id) {
+            change(peripheral);
+        }
+    }
+
+    /// Breaks the links to peripheral `id`.
+    pub fn cut(&self, id: &str) {
+        self.peripheral(id, |p| {
+            p.breaks.fetch_add(1, Ordering::SeqCst);
+        });
+    }
+
+    /// How often peripheral `id` was connected to.
+    pub fn connects(&self, id: &str) -> usize {
+        let peripherals = self.peripherals.lock_or_recover();
+        peripherals
+            .iter()
+            .find(|p| p.found.id == id)
+            .map_or(0, |p| p.connects)
+    }
+}
+
+impl Central for FakeRadio {
+    fn peripherals(&self, scan: Option<Duration>) -> Result<Vec<Found>, BleError> {
+        if scan.is_some() {
+            self.scans.fetch_add(1, Ordering::SeqCst);
+        }
+        let peripherals = self.peripherals.lock_or_recover();
+        Ok(peripherals
+            .iter()
+            .filter(|p| p.in_range && (scan.is_some() || p.known))
+            .map(|p| p.found.clone())
+            .collect())
+    }
+
+    fn connect(&self, id: &str, _until: Option<Instant>) -> Result<Box<dyn Link>, BleError> {
+        let mut peripherals = self.peripherals.lock_or_recover();
+        let peripheral = peripherals
+            .iter_mut()
+            .find(|p| p.found.id == id)
+            .ok_or_else(|| BleError::Connect(format!("peripheral {id} is not known")))?;
+        if !peripheral.in_range {
+            return Err(BleError::Connect("out of range".into()));
+        }
+        peripheral.connects += 1;
+        Ok(Box::new(FakeLink {
+            air: peripheral.cu.air(),
+            count: peripheral.breaks.load(Ordering::SeqCst),
+            breaks: peripheral.breaks.clone(),
+        }))
+    }
+}
+
+/// A link to a fake Control Unit, gone once its peripheral broke links.
+struct FakeLink {
+    air: FakeAir,
+    count: u32,
+    breaks: Arc<AtomicU32>,
+}
+
+impl FakeLink {
+    fn check(&self) -> io::Result<()> {
+        if self.breaks.load(Ordering::SeqCst) == self.count {
+            Ok(())
+        } else {
+            Err(io::Error::new(
+                ErrorKind::NotConnected,
+                "the Bluetooth link is gone",
+            ))
+        }
+    }
+}
+
+impl Link for FakeLink {
+    fn write(&mut self, frame: &[u8]) -> io::Result<()> {
+        self.check()?;
+        self.air.write(frame)
+    }
+
+    fn receive(&mut self, wait: Duration) -> io::Result<Option<Vec<u8>>> {
+        self.check()?;
+        self.air.notification(wait)
     }
 }
 

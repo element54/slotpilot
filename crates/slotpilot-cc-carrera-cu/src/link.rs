@@ -16,6 +16,11 @@ pub trait Transport: Send {
     /// The next answer, waiting up to `wait`; `None` if none came in time.
     /// Fails once the link is gone.
     fn receive(&mut self, wait: Duration) -> io::Result<Option<Vec<u8>>>;
+    /// Whether the link was made anew since the last call, after a break
+    /// it bridged itself; the Control Unit may have lost what it was told.
+    fn renewed(&mut self) -> bool {
+        false
+    }
 }
 
 /// How long a read of the serial port waits at most before the deadline

@@ -16,6 +16,14 @@ slotpilot-cc.workspace = true
 slotpilot-cc-wiring.workspace = true
 serialport.workspace = true
 tracing.workspace = true
+btleplug.workspace = true
+uuid.workspace = true
+tokio.workspace = true
+futures-util.workspace = true
+
+# Only for its `vendored` feature: btleplug talks to BlueZ through libdbus.
+[target.'cfg(target_os = "linux")'.dependencies]
+dbus.workspace = true
 
 [features]
 # A fake Control Unit on an in-memory serial port or Bluetooth LE link,

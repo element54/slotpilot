@@ -3461,11 +3461,16 @@ dependencies = [
 name = "slotpilot-cc-carrera-cu"
 version = "0.1.0"
 dependencies = [
+ "btleplug",
+ "dbus",
+ "futures-util",
  "serialport",
  "slotpilot-cc",
  "slotpilot-cc-wiring",
  "slotpilot-core",
+ "tokio",
  "tracing",
+ "uuid",
 ]
 
 [[package]]
