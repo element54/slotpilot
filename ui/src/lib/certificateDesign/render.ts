@@ -32,7 +32,6 @@ import {
   isWeight,
 } from '../appearance/validate';
 import type { DesignProps } from '../../certificates/props';
-import { isTextKind } from './validate';
 
 /** What a design draws a certificate from: the same as the built-in
  * designs get. `logo` is the first of its chain that loads, the design's
@@ -703,6 +702,3 @@ export function placeStyles(field: CertificateField): {
           ]),
   };
 }
-
-/** Whether a field shows a text (else an image or a shape). */
-export const isTextField = (field: CertificateField): boolean => isTextKind(field.kind);

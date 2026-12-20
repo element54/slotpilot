@@ -582,7 +582,8 @@ export function certificateProblems(design: unknown, at = 'certificate'): ThemeP
 }
 
 /** What is wrong with the manifest of a package of themes and
- * certificate designs. */
+ * certificate designs. Only tests use it, to hold the example manifests the
+ * service is tested with (schemas/examples) to the same rules. */
 export function extensionProblems(manifest: unknown): ThemeProblem[] {
   return manifestProblems(manifest, {
     themes: themePart,

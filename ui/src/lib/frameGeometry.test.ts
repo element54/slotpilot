@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   HANDLES,
   arrowStep,
-  edgesOf,
   frameAt,
   frameOf,
   handleAt,
@@ -19,9 +18,8 @@ import {
 const frame: Frame = { x: 20, y: 30, width: 50, height: 20 };
 
 describe('frames and their edges', () => {
-  it('turns a frame into its edges and back', () => {
-    expect(edgesOf(frame)).toEqual({ left: 20, top: 30, right: 70, bottom: 50 });
-    expect(frameOf(edgesOf(frame))).toEqual(frame);
+  it('turns edges into a frame', () => {
+    expect(frameOf({ left: 20, top: 30, right: 70, bottom: 50 })).toEqual(frame);
   });
 
   it('holds a point inside and on the edges', () => {

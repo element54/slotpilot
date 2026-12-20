@@ -1,29 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  CONTRAST_PAIRS,
-  MIN_CONTRAST,
-  contrastRatio,
-  contrastWarnings,
-  relativeLuminance,
-} from './contrast';
-
-describe('relative luminance', () => {
-  it('is 0 for black and 1 for white', () => {
-    expect(relativeLuminance('#000000')).toBe(0);
-    expect(relativeLuminance('#ffffff')).toBe(1);
-  });
-
-  it('follows the formula of the guidelines', () => {
-    // sRGB 0x80 = 128: ((128/255 + 0.055) / 1.055) ^ 2.4 ≈ 0.2159.
-    expect(relativeLuminance('#808080')).toBeCloseTo(0.2159, 4);
-    expect(relativeLuminance('#f00')).toBeCloseTo(0.2126, 4);
-  });
-
-  it('is null for what is no opaque hex colour', () => {
-    expect(relativeLuminance('red')).toBeNull();
-    expect(relativeLuminance('rgb(0 0 0)')).toBeNull();
-  });
-});
+import { CONTRAST_PAIRS, MIN_CONTRAST, contrastRatio, contrastWarnings } from './contrast';
 
 describe('contrast ratio', () => {
   it('is 21 for black on white and 1 for equal colours', () => {

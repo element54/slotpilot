@@ -69,11 +69,3 @@ export function partPath(id: string): string {
 export function extensionExportUrl(id: string): string {
   return `/api/extensions/${encodeURIComponent(id)}/export.zip`;
 }
-
-/** Where anyone reads the file `path` (e.g. `images/logo.svg`) of the
- * package `id`; `version` makes the address change with the file. */
-export function extensionFileUrl(id: string, path: string, version?: string): string {
-  const parts = path.split('/').map(encodeURIComponent).join('/');
-  const url = `/api/extensions/${encodeURIComponent(id)}/files/${parts}`;
-  return version === undefined ? url : `${url}?v=${encodeURIComponent(version)}`;
-}

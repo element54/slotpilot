@@ -45,14 +45,6 @@ export type Handle = (typeof HANDLES)[number];
 export const clamp = (value: number, low: number, high: number) =>
   Math.min(Math.max(value, low), high);
 
-/** The edges of `frame`. */
-export const edgesOf = ({ x, y, width, height }: Frame): Edges => ({
-  left: x,
-  top: y,
-  right: x + width,
-  bottom: y + height,
-});
-
 /** The frame between `edges`. */
 export const frameOf = ({ left, top, right, bottom }: Edges): Frame => ({
   x: left,

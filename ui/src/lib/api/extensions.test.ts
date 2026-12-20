@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extensionExportUrl, extensionFileUrl } from './extensions';
+import { extensionExportUrl } from './extensions';
 import { fakeApi, json } from './testApi';
 
 describe('Api', () => {
@@ -82,13 +82,7 @@ describe('Api', () => {
 });
 
 describe('extension addresses', () => {
-  it('names the export and the files of a package', () => {
+  it('names the export of a package', () => {
     expect(extensionExportUrl('slotpilot-neon')).toBe('/api/extensions/slotpilot-neon/export.zip');
-    expect(extensionFileUrl('club', 'images/logo.svg')).toBe(
-      '/api/extensions/club/files/images/logo.svg',
-    );
-    expect(extensionFileUrl('club', 'fonts/a b.woff2', '3f2a')).toBe(
-      '/api/extensions/club/files/fonts/a%20b.woff2?v=3f2a',
-    );
   });
 });

@@ -106,7 +106,8 @@ function schemeProblems(where: string, values: unknown): string[] {
 }
 
 /** What is wrong with a list of design values, each problem in a line;
- * none for a valid one. */
+ * none for a valid one. Only tests use it, to hold the built-in file to
+ * its form. */
 export function designValueProblems(file: unknown): string[] {
   if (!isRecord(file)) return ['not an object'];
   const problems: string[] = [];

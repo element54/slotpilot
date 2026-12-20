@@ -43,7 +43,6 @@ import { formatDate, formatNumber } from './format';
 import {
   HANDLES,
   arrowStep,
-  frameAt,
   frameOf as frameBetween,
   handleAt,
   handleCursor,
@@ -477,12 +476,6 @@ export function removeFontFile(
   return { ...draft, design: { ...draft.design, fonts } };
 }
 
-/** The draft without its own font `family`. */
-export function removeFont(draft: CertificateDraft, family: string): CertificateDraft {
-  const fonts = draft.design.fonts.filter((font) => font.family !== family);
-  return { ...draft, design: { ...draft.design, fonts } };
-}
-
 // ---- fields ----
 
 type ImageKind = 'logo' | 'driver_photo' | 'car_image' | 'image';
@@ -704,10 +697,6 @@ export function moveField(design: CertificateLayout, from: number, to: number): 
 // here they are in mm on the page, moved and resized in tenths of a mm.
 export { HANDLES, handleAt, handleCursor, handlePoint, pickAt };
 export type { Frame, Handle, Point };
-
-/** The index of the field drawn last whose frame holds `point` (its
- * edges too), `null` when none does. */
-export const fieldAt: (fields: readonly Frame[], point: Point) => number | null = frameAt;
 
 /** A length in mm as tenths of a mm, a whole number. */
 const tenths = (mm: number) => Math.round(mm * 10);

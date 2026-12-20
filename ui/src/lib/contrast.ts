@@ -60,13 +60,6 @@ function luminanceOf(rgb: Rgb): number {
 
 const ratioOf = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 
-/** The relative luminance of an opaque hex colour (0 black to 1 white);
- * `null` for anything else. */
-export function relativeLuminance(hex: string): number | null {
-  const color = channels(hex);
-  return color === null ? null : luminanceOf(color.rgb);
-}
-
 /** The contrast of `foreground` on `background` (1 to 21), a see-through
  * foreground laid over the background, a see-through background over
  * white; `null` where either is no hex colour. */

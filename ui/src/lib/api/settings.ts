@@ -25,12 +25,6 @@ export type ResultSettings = Schemas['ResultSettings'];
  * profile (`track_logo`, as the snapshot's `track.logo`). */
 export type PrintSettings = Schemas['PrintSettings'];
 
-/** Where anyone reads the logo for printouts; `version` (from
- * `PrintSettings.logo`) makes the address change with the file. */
-export function printLogoUrl(version?: string): string {
-  const url = '/api/print-logo';
-  return version === undefined ? url : `${url}?v=${encodeURIComponent(version)}`;
-}
 /** The range of the threshold for outliers of the consistency rating, in
  * percent slower than the driver's median lap. */
 export const MIN_OUTLIER_PERCENT = 1;

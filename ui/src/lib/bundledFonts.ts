@@ -54,7 +54,8 @@ const FILE = /^\/fonts\/[a-z0-9-]+\.woff2$/;
 const STYLESHEET = /^\/fonts\/[a-z0-9-]+\.css$/;
 
 /** What is wrong with a list of bundled fonts, each problem in a line;
- * none for a valid one. */
+ * none for a valid one. Only tests use it, to hold the built-in file to
+ * its form. */
 export function bundledFontProblems(file: unknown): string[] {
   if (!isRecord(file)) return ['not an object'];
   const problems: string[] = [];

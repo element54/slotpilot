@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type BrowserSettings, printLogoUrl } from './settings';
+import { type BrowserSettings } from './settings';
 import { fakeApi, json, refusal } from './testApi';
 
 describe('Api', () => {
@@ -66,7 +66,5 @@ describe('Api', () => {
     ]);
     expect(calls[1].init.body).toBe(logo);
     expect(calls[1].init.headers).toEqual({ 'Content-Type': 'image/svg+xml' });
-    expect(printLogoUrl()).toBe('/api/print-logo');
-    expect(printLogoUrl('12 3')).toBe('/api/print-logo?v=12%203');
   });
 });

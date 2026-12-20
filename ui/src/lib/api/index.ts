@@ -145,7 +145,7 @@ export type {
   SeriesTable,
   TieBreak,
 } from './series';
-export { extensionExportUrl, extensionFileUrl, partPath } from './extensions';
+export { extensionExportUrl, partPath } from './extensions';
 export type {
   ApprovalWithdrawn,
   Extension,
@@ -223,7 +223,6 @@ export {
   MAX_SESSION_LIFETIME_H,
   MIN_OUTLIER_PERCENT,
   MIN_SESSION_LIFETIME_H,
-  printLogoUrl,
 } from './settings';
 export type {
   BrowserSettings,

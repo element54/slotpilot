@@ -152,7 +152,7 @@ Printouts of a result, a race evening or a series and the guests' sign-up poster
   - `GET /api/settings/print` for everyone (in `PUBLIC_READS`): `PrintSettings {logo, track_logo}`, each the address with a version (the file's modification time, as for photos) or `null`. `track_logo` is the logo of the chosen track profile (`App::chosen_track_logo`), as the snapshot's `track.logo`.
   - `GET /api/print-logo` for everyone (in `PUBLIC_READS`): the image as `photo_response` serves photos (`nosniff`, cached, `SVG_POLICY` for SVG); 404 `unknown_profile` without one, as for a track profile without a logo.
   - `PUT /api/print-logo` (administrators, the raw image up to 25 MiB, `unsupported_photo`, `invalid_svg`, `photo_too_large`) and `DELETE /api/print-logo` (administrators; none is no error) both answer `PrintSettings`.
-- **UI.** `api.printSettings()`, `api.putPrintLogo(file)` and `api.deletePrintLogo()` (`ui/src/lib/api/client.ts`), `printLogoUrl(version?)` in `ui/src/lib/api/settings.ts`. The printouts show the logo in `PrintHeader.svelte`, only on paper except on the sign-up poster; a saved result takes the logo of its own track profile, a race evening, a series and the poster that of the chosen one (`ui/src/lib/printLogo.ts`; [ui.md](ui.md#printing)).
+- **UI.** `api.printSettings()`, `api.putPrintLogo(file)` and `api.deletePrintLogo()` (`ui/src/lib/api/client.ts`). The printouts show the logo in `PrintHeader.svelte`, only on paper except on the sign-up poster; a saved result takes the logo of its own track profile, a race evening, a series and the poster that of the chosen one (`ui/src/lib/printLogo.ts`; [ui.md](ui.md#printing)).
 
 ### The results page
 

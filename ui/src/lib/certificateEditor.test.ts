@@ -27,7 +27,6 @@ import {
   designChange,
   dragFrame,
   draftDetail,
-  fieldAt,
   frameLabel,
   handleAt,
   handleCursor,
@@ -47,7 +46,6 @@ import {
   pxToMm,
   refusalPlace,
   removeField,
-  removeFont,
   removeFontFile,
   replaceField,
   resizeFrame,
@@ -341,7 +339,6 @@ describe('files of a draft', () => {
     ]);
     draft = removeFontFile(draft, 'Club Serif', 0);
     expect(draft.design.fonts).toEqual([]);
-    expect(removeFont(draftFrom(clubFrame(), 'Club'), 'Club Serif').design.fonts).toEqual([]);
   });
 
   it('shows the draft as a detail: saved files at their addresses, new ones at blob:', () => {
@@ -707,20 +704,6 @@ describe('hits and handles on the page', () => {
     expect(handleAt(small, { x: 11, y: 11 }, 3)).toBeNull();
     expect(handleAt(small, { x: 10.2, y: 10.1 }, 3)).toBe('nw');
     expect(handleAt(small, { x: 13, y: 11 }, 3)).toBe('e');
-  });
-
-  it('finds the field drawn last at a point, edges included', () => {
-    const fields: Frame[] = [
-      { x: 0, y: 0, width: 210, height: 297 },
-      frame,
-      { x: 60, y: 45, width: 20, height: 10 },
-    ];
-    expect(fieldAt(fields, { x: 30, y: 35 })).toBe(1);
-    expect(fieldAt(fields, { x: 65, y: 48 })).toBe(2);
-    expect(fieldAt(fields, { x: 70, y: 50 })).toBe(2);
-    expect(fieldAt(fields, { x: 5, y: 5 })).toBe(0);
-    expect(fieldAt(fields.slice(1), { x: 5, y: 5 })).toBeNull();
-    expect(fieldAt([], { x: 5, y: 5 })).toBeNull();
   });
 
   it('picks a handle of the selected field first, else the field to move', () => {
