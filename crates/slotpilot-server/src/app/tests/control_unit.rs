@@ -264,15 +264,21 @@ fn the_start_key_during_a_countdown_calls_it_off() {
 }
 
 /// Sets the fake Control Unit's fuel switch (`mode` bits: 1 on, 2 real, 4
-/// pit lane adapter) and waits until race control sees it.
+/// pit lane adapter) and waits until race control sees it and it counts,
+/// once it stood for a moment: the next run keeps its fuel so, or the run
+/// under way is told it changed.
 fn switch_fuel(running: &Running, mode: u8) {
     running.fake.set_mode(mode);
     wait_for_status(&running.app, |s| {
         let cu = &s["devices"][0]["control_unit"];
         cu["pit_lane"] == (mode & 4 != 0) && (cu["fuel_mode"] == "off") == (mode & 3 == 0)
     });
-    // The switch counts once it stood for a moment.
-    std::thread::sleep(Duration::from_millis(400));
+    wait_for_status(&running.app, |s| {
+        let run = &s["control_unit"];
+        run["changed"] == true
+            || (run["pit_lane"] == (mode & 4 != 0)
+                && (run["fuel"] == "race_profile") == (mode & 3 == 0))
+    });
 }
 
 #[test]
