@@ -3,7 +3,8 @@
   // for a while, and the track's name. As the block `footer`, each part can
   // be switched off (lib/blocks/footer.ts); all show by default, as on the
   // TV big screen.
-  import { footerParts } from '../../lib/blocks/footer';
+  import { untrack } from 'svelte';
+  import { footerEvent, footerParts } from '../../lib/blocks/footer';
   import type { FormValues } from '../../lib/form/described';
   import { formatLapTime } from '../../lib/format';
   import { laneLabel } from '../../lib/lanes';
@@ -24,11 +25,13 @@
   const parts = $derived(footerParts(options));
   const fastest = $derived(parts.fastest ? fastestLap(snapshot.standings) : null);
 
-  /** The newest race event, shown for a while. */
+  /** The newest race event, shown for a while; not the one that was
+   * newest already when the foot was mounted. */
   const EVENT_SHOWN_MS = 10_000;
+  const seen = untrack(() => log[0]?.id ?? null);
   let latest = $state<LogEntry | null>(null);
   $effect(() => {
-    const entry = log[0] ?? null;
+    const entry = footerEvent(log, seen);
     latest = entry;
     if (entry === null) return;
     const timer = setTimeout(() => (latest = null), EVENT_SHOWN_MS);

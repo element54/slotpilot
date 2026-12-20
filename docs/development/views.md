@@ -596,7 +596,7 @@ The TV big screen was the first view built in made of blocks ([Views built in ma
 
 - `TvHeader.svelte`, the block `header`: the view's head (`header.view-head`), the logo and the session's title on the left, the weather, the state and the race clock on the right (snapshot, track logo, whether the logo shows, `t`, and as a block its settings, every part on by default);
 - `LaneCards.svelte`, the block `lane-cards`: the grid of the lanes' cards (`.cards`), one card per lane shown, in lane order (snapshot, lanes, speed, `t`);
-- `TvFooter.svelte`, the block `footer`: the view's foot, the fastest lap, the newest race event for ten seconds and the track's name (snapshot, log, `t`, and as a block its settings, every part on by default).
+- `TvFooter.svelte`, the block `footer`: the view's foot, the fastest lap, the newest race event for ten seconds (one that came after it was mounted, `footerEvent`, so the event shown before a result screen or the slide show covered the view does not come again) and the track's name (snapshot, log, `t`, and as a block its settings, every part on by default).
 
 In the stack each part lays itself out as a child of the root's column: the cards take the room left (`flex: 1; min-height: 0` on `.cards`), the head and the foot their own height. The parts read `--v` from the root and set no size of the whole page themselves.
 

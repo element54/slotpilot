@@ -2,9 +2,12 @@
 // its parts, each switched by a setting: the fastest lap, the newest race
 // event for a while and the track's name. All are on by default, so the
 // TV big screen, whose layout gives the foot no settings, shows it as
-// before.
+// before. The race event shows only if it came after the foot was mounted
+// (`footerEvent`), so that one shown before a winner screen or the slide
+// show covered the view does not come again.
 
 import type { FormDescription, FormValues } from '../form/described';
+import type { LogEntry } from '../views/events';
 import { isOn, switchSetting } from './settings';
 
 /** The parts of the foot, in its order. */
@@ -22,4 +25,12 @@ export function footerParts(options: Readonly<FormValues>): Record<FooterPart, b
     FooterPart,
     boolean
   >;
+}
+
+/** The race event the foot shows of `log` (newest first): the newest, if
+ * it is not the one that was newest when the foot was mounted (`seen`, its
+ * id; `null`: none was there). */
+export function footerEvent(log: readonly LogEntry[], seen: number | null): LogEntry | null {
+  const newest = log[0] ?? null;
+  return newest === null || newest.id === seen ? null : newest;
 }
