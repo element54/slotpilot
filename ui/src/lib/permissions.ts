@@ -1,5 +1,5 @@
 // What a role may do in the UI. The service checks the same on its side
-// (crates/slotpilot-server/src/): `required_role` in app.rs for race control's
+// (crates/slotpilot-server/src/): `required_role` in app/commands.rs for race control's
 // commands over the WebSocket and `POST /api/commands` (command_api.rs), the
 // user and login settings endpoints in api.rs, the API token endpoints in
 // token_api.rs (administrators, logged in as a user), roster_api.rs (drivers,
