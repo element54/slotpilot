@@ -74,6 +74,7 @@ pub fn podium(
             time_ms: entry.time_s.map(millis),
             best_lap_ms: entry.best_lap_s.map(millis),
             disqualified: entry.disqualified,
+            metre_lap: entry.metre_lap,
         })
         .collect();
     // A consistency race places by the spread, so no gap applies.

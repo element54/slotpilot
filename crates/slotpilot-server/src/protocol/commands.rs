@@ -244,6 +244,15 @@ pub enum ClientMessage {
         heat: Option<usize>,
         id: usize,
     },
+    /// Enter the metre laps once the time of a race (or heat) ending with
+    /// the metre lap ran out (`state` `metre_laps`): for each track lane
+    /// from 0, how far its car got on its last lap, in marks along the
+    /// track; a lane left out counts 0, more lanes than the track has are
+    /// refused. The race or heat is over then and its result stands; they
+    /// cannot be changed afterwards.
+    ///
+    /// Role: race control.
+    EnterMetreLaps { marks: Vec<u32> },
     /// Play saved result `result` on every race view from its beginning at
     /// 1×, while no run is under way (setup, or a run over; no start lights
     /// counting down). Starting a run or the start lights end it at once.

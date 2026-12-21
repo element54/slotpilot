@@ -6377,6 +6377,11 @@ export interface components {
           type: 'revoke_correction';
         }
       | {
+          marks: number[];
+          /** @enum {string} */
+          type: 'enter_metre_laps';
+        }
+      | {
           /** Format: int64 */
           result: number;
           /** @enum {string} */
@@ -6417,6 +6422,7 @@ export interface components {
       | 'revoke_penalty'
       | 'correct'
       | 'revoke_correction'
+      | 'enter_metre_laps'
       | 'delete_result';
     /**
      * @description The start button at the track that gave a command, or whose press was
@@ -8978,6 +8984,13 @@ export interface components {
       /** @description Completed laps, added up over the heats. */
       laps: number;
       /**
+       * Format: int64
+       * @description In a race ending with the metre lap, the metre laps of the heats
+       *     counted added up, in marks: on the same laps more come first.
+       *     Missing while none was entered, and in any other race.
+       */
+      metre_laps?: number;
+      /**
        * @description In a tournament bracket, the place, shared by everyone out in the
        *     same round; missing in any other format.
        */
@@ -9481,6 +9494,13 @@ export interface components {
        *     it instead of the fanfare when the entry wins.
        */
       melody: string | null;
+      /**
+       * Format: int64
+       * @description In a race ending with the metre lap, how far the entry got on its
+       *     last lap, in marks (the heats added up in a race in heats); on the
+       *     same laps more come first. Missing without one.
+       */
+      metre_lap?: number;
       /** @description Counting from 1. */
       position: number;
       /** @description The team's name, if a team drove; `driver` then started. */
@@ -10781,7 +10801,7 @@ export interface components {
     /** @description UTC, from the clock of the machine running the service; for the record only. */
     RaceResultUtc: string;
     /** @enum {string} */
-    RaceStatus: 'setup' | 'running' | 'paused' | 'between_runs' | 'over';
+    RaceStatus: 'setup' | 'running' | 'paused' | 'between_runs' | 'metre_laps' | 'over';
     /** @description Whether raw bytes are logged. */
     RawLogging: {
       on: boolean;
@@ -12154,6 +12174,13 @@ export interface components {
       laps_deducted: number;
       /** Format: int64 */
       last_lap_ms: number | null;
+      /**
+       * Format: int32
+       * @description In a race (or heat) ending with the metre lap, how far the driver
+       *     got on the last lap, in marks, once race control entered it: on
+       *     the same laps more come first. Missing before and in any other run.
+       */
+      metre_lap?: number;
       next_change: components['schemas']['NextChange'] | null;
       /**
        * Format: int64

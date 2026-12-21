@@ -92,6 +92,7 @@ pub(super) fn empty_standing(lane: usize) -> StandingDto {
         consistency: None,
         knocked_out: None,
         in_danger: false,
+        metre_lap: None,
         best_sectors_ms: Vec::new(),
         lap_clock: None,
         reaction_ms: None,
@@ -302,6 +303,7 @@ pub(super) fn standing_dto(standing: &Standing) -> StandingDto {
             at_ms: saturating_millis(out.clock),
         }),
         in_danger: standing.in_danger,
+        metre_lap: standing.metre_lap,
         best_sectors_ms: Vec::new(),
         lap_clock: None,
         reaction_ms: None,
@@ -417,7 +419,7 @@ pub(super) fn status(state: RaceState) -> RaceStatus {
     match state {
         RaceState::Running => RaceStatus::Running,
         RaceState::Paused => RaceStatus::Paused,
-        // No race profile ends a time race with the metre lap yet.
-        RaceState::Over | RaceState::TimeUp => RaceStatus::Over,
+        RaceState::TimeUp => RaceStatus::MetreLaps,
+        RaceState::Over => RaceStatus::Over,
     }
 }

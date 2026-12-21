@@ -175,6 +175,11 @@ impl App {
                     session.revoke_correction(heat, id)
                 });
             }
+            ClientMessage::EnterMetreLaps { marks } => {
+                return change_run(CommandAction::EnterMetreLaps, &|session| {
+                    session.enter_metre_laps(&marks)
+                });
+            }
             ClientMessage::SelectTrack { id } => {
                 return self.change(|session| session.select_track(&id));
             }
@@ -344,6 +349,7 @@ pub(super) fn required_role(message: &ClientMessage) -> Option<Role> {
         | ClientMessage::RevokePenalty { .. }
         | ClientMessage::Correct { .. }
         | ClientMessage::RevokeCorrection { .. }
+        | ClientMessage::EnterMetreLaps { .. }
         | ClientMessage::ReplayStart { .. }
         | ClientMessage::ReplayControl { .. }
         | ClientMessage::ReplayStop => race_control,

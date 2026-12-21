@@ -77,6 +77,12 @@ pub struct StandingDto {
     #[serde(skip_serializing_if = "is_false")]
     #[schema(required = false)]
     pub in_danger: bool,
+    /// In a race (or heat) ending with the metre lap, how far the driver
+    /// got on the last lap, in marks, once race control entered it: on
+    /// the same laps more come first. Missing before and in any other run.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub metre_lap: Option<u32>,
     /// In practice and qualifying: the sector times of the best lap
     /// (`best_lap_ms`) in ms, by sector (sector 1 first, the last ending
     /// at start/finish), `null` for a sector not timed. Missing when it

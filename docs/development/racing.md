@@ -1179,6 +1179,13 @@ In a race in heats each heat waits in `MeetingState::TimeUp` for its own metre l
 
 `Announcer` announces the time up as in any time race, but no final laps, and no lead change when the metre laps are entered: the race over names the winner.
 
+### In the session
+
+- The snapshot's state is `RaceStatus::MetreLaps` meanwhile. The track power is off in it (`snapshot_of` gives it only in setup, between runs and running), so `check_power` logs `power_off` when the tick notices the time up, and between heats the power comes back with the next state.
+- Race control enters them with the command `enter_metre_laps` (`Session::enter_metre_laps`, by track lane, more than the track's lanes refused as `invalid`; logged in the log of commands as `enter_metre_laps`). It is journaled as `JournalEntry::MetreLaps` and replayed as entered, so a crash after it gives the same result; a heat ended this way is announced as any other (`announce_end_of`).
+- Pause, resume, chaos and a start button do nothing then, a driver change is refused, and sector passes are ignored like passes between heats. `end` ends the race without metre laps, `discard_heat` drops the heat, `discard` and `restart` as ever.
+- The standings carry `metre_lap` per lane once entered (`StandingDto`), the overall standings of a race in heats `metre_laps`, the podium `metre_lap` per entry, and results build `ResultEntry::metre_lap` from them (the sum in the overall result); a heat's standings and result place on the same laps by them.
+
 ## Penalties
 
 Race control gives penalties (time, laps, stop-and-go, disqualification) and takes them back during and after a run, also in saved results.

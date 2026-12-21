@@ -183,6 +183,12 @@ pub struct MeetingStandingDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub place: Option<PlaceDto>,
+    /// In a race ending with the metre lap, the metre laps of the heats
+    /// counted added up, in marks: on the same laps more come first.
+    /// Missing while none was entered, and in any other race.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub metre_laps: Option<u64>,
 }
 
 /// A place from `from` to `to` (both counting from 1 and included), shared

@@ -4247,6 +4247,30 @@
             "type": "object"
           },
           {
+            "description": "Enter the metre laps once the time of a race (or heat) ending with\nthe metre lap ran out (`state` `metre_laps`): for each track lane\nfrom 0, how far its car got on its last lap, in marks along the\ntrack; a lane left out counts 0, more lanes than the track has are\nrefused. The race or heat is over then and its result stands; they\ncannot be changed afterwards.\n\nRole: race control.",
+            "properties": {
+              "marks": {
+                "items": {
+                  "format": "int32",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              "type": {
+                "enum": [
+                  "enter_metre_laps"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "marks",
+              "type"
+            ],
+            "type": "object"
+          },
+          {
             "description": "Play saved result `result` on every race view from its beginning at\n1×, while no run is under way (setup, or a run over; no start lights\ncounting down). Starting a run or the start lights end it at once.\n\nRole: race control.",
             "properties": {
               "result": {
@@ -4340,6 +4364,7 @@
           "revoke_penalty",
           "correct",
           "revoke_correction",
+          "enter_metre_laps",
           "delete_result"
         ],
         "type": "string"
@@ -9781,6 +9806,12 @@
             "minimum": 0,
             "type": "integer"
           },
+          "metre_laps": {
+            "description": "In a race ending with the metre lap, the metre laps of the heats\ncounted added up, in marks: on the same laps more come first.\nMissing while none was entered, and in any other race.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
           "place": {
             "$ref": "#/components/schemas/SharedPlace",
             "description": "In a tournament bracket, the place, shared by everyone out in the\nsame round; missing in any other format."
@@ -10973,6 +11004,12 @@
               "string",
               "null"
             ]
+          },
+          "metre_lap": {
+            "description": "In a race ending with the metre lap, how far the entry got on its\nlast lap, in marks (the heats added up in a race in heats); on the\nsame laps more come first. Missing without one.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
           },
           "position": {
             "description": "Counting from 1.",
@@ -14397,6 +14434,7 @@
           "running",
           "paused",
           "between_runs",
+          "metre_laps",
           "over"
         ],
         "type": "string"
@@ -17680,6 +17718,12 @@
               "integer",
               "null"
             ]
+          },
+          "metre_lap": {
+            "description": "In a race (or heat) ending with the metre lap, how far the driver\ngot on the last lap, in marks, once race control entered it: on\nthe same laps more come first. Missing before and in any other run.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
           },
           "next_change": {
             "oneOf": [

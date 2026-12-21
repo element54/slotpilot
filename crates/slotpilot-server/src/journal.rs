@@ -230,6 +230,15 @@ pub enum JournalEntry {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         by: Option<CommandGiver>,
     },
+    /// Race control entered the metre laps of the race or heat whose time
+    /// ran out, in marks by track lane.
+    MetreLaps {
+        marks: Vec<u32>,
+        at_ms: u64,
+        /// Who gave it, for the event log; `None` without a login.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<CommandGiver>,
+    },
     /// Race control handed the team car of `lane` to `driver`.
     DriverChange {
         lane: usize,

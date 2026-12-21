@@ -33,6 +33,14 @@ export function commandsFor(
       return ['resume', ...early, 'end', 'restart', 'discard'];
     case 'between_runs':
       return ['start', 'end', 'restart', 'discard'];
+    // The metre laps are entered apart; ending leaves them out.
+    case 'metre_laps':
+      return [
+        ...(heats && kind === 'race' ? (['discard_heat'] as const) : []),
+        'end',
+        'restart',
+        'discard',
+      ];
     case 'over':
       return ['back_to_setup', 'restart', 'discard'];
   }

@@ -31,7 +31,7 @@ impl Session {
         match self.snapshot().state {
             RaceStatus::Setup | RaceStatus::BetweenRuns => ButtonPress::Start,
             RaceStatus::Paused => ButtonPress::Resume,
-            RaceStatus::Running => ButtonPress::Ignored,
+            RaceStatus::Running | RaceStatus::MetreLaps => ButtonPress::Ignored,
             RaceStatus::Over => ButtonPress::Refused(CommandAction::Start, StartRefusal::RunOver),
         }
     }

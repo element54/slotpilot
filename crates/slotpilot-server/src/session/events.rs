@@ -393,12 +393,14 @@ impl Session {
                 }
             }
             TrackEvent::Sector { lane, sector, at } => {
-                // Passes between qualifying runs or heats belong to none.
-                if self
-                    .heat
-                    .as_ref()
-                    .is_none_or(|heat| heat.status() == RaceStatus::BetweenRuns)
-                {
+                // Passes between qualifying runs or heats belong to none,
+                // nor those after the time ran out for the metre lap.
+                if self.heat.as_ref().is_none_or(|heat| {
+                    matches!(
+                        heat.status(),
+                        RaceStatus::BetweenRuns | RaceStatus::MetreLaps
+                    )
+                }) {
                     return;
                 }
                 let moment = self.moment(at);

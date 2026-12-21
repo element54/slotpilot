@@ -63,6 +63,9 @@ pub enum CommandAction {
     RevokePenalty,
     Correct,
     RevokeCorrection,
+    /// Race control entered the metre laps of a race or heat whose time
+    /// ran out.
+    EnterMetreLaps,
     /// A saved result was deleted.
     DeleteResult,
 }

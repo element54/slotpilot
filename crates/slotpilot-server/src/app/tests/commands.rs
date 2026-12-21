@@ -140,6 +140,7 @@ fn one_of_each_command() -> Vec<Value> {
         json!({"type": "revoke_penalty", "id": 0}),
         json!({"type": "correct", "lane": 0, "correction": {"kind": "adjust_laps", "laps": 1}}),
         json!({"type": "revoke_correction", "id": 0}),
+        json!({"type": "enter_metre_laps", "marks": [12, 0]}),
         json!({"type": "replay_start", "result": 1}),
         json!({"type": "replay_control", "speed": 2, "paused": false, "at_ms": 0}),
         json!({"type": "replay_stop"}),

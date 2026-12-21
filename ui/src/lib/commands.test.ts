@@ -71,6 +71,16 @@ describe('commandsFor', () => {
     expect(commandsFor('race', 'over', true)).toEqual(['back_to_setup', 'restart', 'discard']);
   });
 
+  it('leaves the metre laps to their entry, but for ending without them', () => {
+    expect(commandsFor('race', 'metre_laps')).toEqual(['end', 'restart', 'discard']);
+    expect(commandsFor('race', 'metre_laps', true)).toEqual([
+      'discard_heat',
+      'end',
+      'restart',
+      'discard',
+    ]);
+  });
+
   it('ignores heats outside a race', () => {
     expect(commandsFor('qualifying', 'running', true)).toEqual(
       commandsFor('qualifying', 'running'),

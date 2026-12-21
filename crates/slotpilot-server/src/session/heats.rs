@@ -344,7 +344,7 @@ pub(super) fn heat_ended(
 pub(super) fn latest_heat(meeting: &Meeting) -> Option<usize> {
     if matches!(
         meeting.state(),
-        MeetingState::Running | MeetingState::Paused
+        MeetingState::Running | MeetingState::Paused | MeetingState::TimeUp
     ) {
         return meeting.current_heat();
     }
@@ -402,7 +402,7 @@ pub(super) fn shown_standings(
 ) -> Vec<StandingDto> {
     if matches!(
         meeting.state(),
-        MeetingState::Running | MeetingState::Paused
+        MeetingState::Running | MeetingState::Paused | MeetingState::TimeUp
     ) {
         return meeting
             .heat_standings()
@@ -433,6 +433,7 @@ pub(super) fn shown_standings(
             result.disqualified,
             ranked.iter().position(|standing| standing.lane == *seat),
             Reverse(result.laps),
+            Reverse(result.metre_lap.unwrap_or(0)),
             result.last_lap_completed,
             *seat,
         )
@@ -463,6 +464,7 @@ pub(super) fn shown_standings(
                 penalty_ms: saturating_millis(result.penalty),
                 laps_deducted: result.laps_deducted,
                 disqualified: result.disqualified,
+                metre_lap: result.metre_lap,
                 ..empty_standing(result.lane)
             };
             let fuel = meeting.fuel_at_start(index, result.lane);

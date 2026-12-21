@@ -31,6 +31,7 @@ mod event_log;
 mod events;
 mod heats;
 mod knockout;
+mod metre_laps;
 mod penalties;
 mod pits;
 mod podium;

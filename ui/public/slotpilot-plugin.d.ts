@@ -1293,6 +1293,13 @@ export type MeetingStanding = {
   /** @description Completed laps, added up over the heats. */
   laps: number;
   /**
+   * Format: int64
+   * @description In a race ending with the metre lap, the metre laps of the heats
+   *     counted added up, in marks: on the same laps more come first.
+   *     Missing while none was entered, and in any other race.
+   */
+  metre_laps?: number;
+  /**
    * @description In a tournament bracket, the place, shared by everyone out in the
    *     same round; missing in any other format.
    */
@@ -1466,6 +1473,13 @@ export type PodiumEntry = {
    *     it instead of the fanfare when the entry wins.
    */
   melody: string | null;
+  /**
+   * Format: int64
+   * @description In a race ending with the metre lap, how far the entry got on its
+   *     last lap, in marks (the heats added up in a race in heats); on the
+   *     same laps more come first. Missing without one.
+   */
+  metre_lap?: number;
   /** @description Counting from 1. */
   position: number;
   /** @description The team's name, if a team drove; `driver` then started. */
@@ -1585,7 +1599,7 @@ export type Qualifying = {
 };
 
 /** @enum {string} */
-export type RaceStatus = 'setup' | 'running' | 'paused' | 'between_runs' | 'over';
+export type RaceStatus = 'setup' | 'running' | 'paused' | 'between_runs' | 'metre_laps' | 'over';
 
 /**
  * @description A track record beaten in a run: the fastest lap of the run and the
@@ -1957,6 +1971,13 @@ export type Standing = {
   laps_deducted: number;
   /** Format: int64 */
   last_lap_ms: number | null;
+  /**
+   * Format: int32
+   * @description In a race (or heat) ending with the metre lap, how far the driver
+   *     got on the last lap, in marks, once race control entered it: on
+   *     the same laps more come first. Missing before and in any other run.
+   */
+  metre_lap?: number;
   next_change: NextChange | null;
   /**
    * Format: int64

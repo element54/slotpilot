@@ -493,6 +493,7 @@ impl Session {
                 from: place.from,
                 to: place.to,
             }),
+            metre_laps: s.metre_laps,
         };
         let heats = meeting.map_or_else(Vec::new, |meeting| {
             // The next heat, between heats whose drivers keep their fuel.

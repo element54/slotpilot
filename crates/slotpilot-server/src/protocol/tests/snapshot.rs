@@ -108,6 +108,7 @@ fn writes_snapshots() {
                 consistency: None,
                 knocked_out: None,
                 in_danger: false,
+                metre_lap: None,
                 best_sectors_ms: vec![Some(1_500), None, Some(1_200)],
                 lap_clock: Some(LapClockDto {
                     running_ms: Some(2_300),
@@ -154,6 +155,7 @@ fn writes_snapshots() {
                     at_ms: 5_000,
                 }),
                 in_danger: true,
+                metre_lap: None,
                 best_sectors_ms: Vec::new(),
                 lap_clock: None,
                 reaction_ms: Some(480),
@@ -238,6 +240,7 @@ fn writes_snapshots() {
                 time_ms: Some(245_312),
                 best_lap_ms: Some(5_874),
                 disqualified: false,
+                metre_lap: None,
             }],
             track_record: Some(RecordBeatenDto {
                 lane: Some(1),
@@ -396,6 +399,7 @@ fn writes_meetings() {
             heats: 1,
             consistency: None,
             place: None,
+            metre_laps: None,
         }],
         rounds: vec![RoundStandingsDto {
             round: RoundDto::Final,

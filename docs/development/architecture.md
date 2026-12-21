@@ -452,7 +452,7 @@ A run under way survives a crash of the service: it is journaled in the database
 While a run is under way the session journals it (`journal.rs`):
 
 - a `Begin` entry with the profiles as JSON, lanes, entrants and start order, in a pursuit race the start gap of each lane in ms (`start_gaps_ms`, worked out from the qualifying when the run began; empty otherwise and in older journals, which then start everyone together), and on a Carrera Control Unit how the run keeps its fuel (`control_unit`, see [Fuel on a Control Unit](racing.md#fuel-on-a-control-unit));
-- then every accepted command and every pass, leave, sector, speed trap and refuel point entry and exit with its device and its time on the race clock, and run ids.
+- then every accepted command and every pass, leave, sector, speed trap and refuel point entry and exit with its device and its time on the race clock, and run ids; the metre laps race control entered (`MetreLaps`, see [The metre lap](racing.md#the-metre-lap)) too.
 
 `app/journal.rs` writes the entries through `slotpilot-store/src/journal.rs`, and the race clock at most once a second. Both are taken from the session in `App::publish` together and written in one transaction (`Database::write_journal`, all or nothing; the journal mode and `synchronous` stay SQLite's defaults). Leaving the run clears the journal. A write that fails (e.g. a full disk) loses nothing: `JournalBacklog` (`journal.rs`) holds its changes, logs once, and writes them first at the next publish, so the journal keeps every entry in order (what came before a clear is dropped, since the clear makes it moot).
 
@@ -469,7 +469,7 @@ So the journal, the results and the messages to the browsers follow the session'
 
 1. On start, `App::new` reads the journal and `Session::offer_recovery` replays it on a scratch session.
 2. A run not over is offered in the status's `recovery`. A run over in the journal is not offered but hands its results over the same way as below.
-3. `recover_run` replays it for real (no announcements), pauses it at the last known time and shifts the new controller clock onto the old race clock (`ClockShift`), since the controller clock may start again from zero.
+3. `recover_run` replays it for real (no announcements), pauses it at the last known time and shifts the new controller clock onto the old race clock (`ClockShift`), since the controller clock may start again from zero. A race whose time ran out for the metre lap by then is not paused: the pause advances it first, so it waits for the metre laps again.
 
 The results the replay rebuilds are handed over as `ResultChange::SaveIfMissing`, last of each kind and heat. `App::missing_results` saves those whose run has none of that kind and heat, and replaces those whose saved one has other penalties or corrections (by id and whether each still counts: the only changes that save a result again), since the service may have stopped after writing the journal and before saving them, or saving them again after a penalty. The journal is written first, so the rebuilt result is never older. Nothing else is compared, since a replay may time events a millisecond apart from the run.
 

@@ -431,6 +431,7 @@ impl MeetingContext {
                             heats: entry.heats.unwrap_or(0),
                             consistency: None,
                             place: None,
+                            metre_laps: entry.metre_lap,
                         })
                     })
                     .collect();
@@ -1763,6 +1764,11 @@ impl Part {
                         consistency: None,
                         knocked_out: None,
                         in_danger: false,
+                        // Entered once the time ran out.
+                        metre_lap: entry
+                            .metre_lap
+                            .filter(|_| over)
+                            .and_then(|marks| u32::try_from(marks).ok()),
                         best_sectors_ms: Vec::new(),
                         lap_clock: None,
                         // A replay shows no reaction times.

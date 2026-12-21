@@ -314,6 +314,11 @@ impl Session {
                     last = last.max(at);
                     let _ = self.acting_as(by.clone(), |s| s.revoke_correction_at(*heat, *id, at));
                 }
+                JournalEntry::MetreLaps { marks, at_ms, by } => {
+                    let at = Timestamp::from_millis(*at_ms);
+                    last = last.max(at);
+                    let _ = self.acting_as(by.clone(), |s| s.enter_metre_laps_at(marks, at));
+                }
                 JournalEntry::DriverChange {
                     lane,
                     driver,

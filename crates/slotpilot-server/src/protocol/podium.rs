@@ -97,6 +97,12 @@ pub struct PodiumEntryDto {
     #[schema(required = true)]
     pub best_lap_ms: Option<u64>,
     pub disqualified: bool,
+    /// In a race ending with the metre lap, how far the entry got on its
+    /// last lap, in marks (the heats added up in a race in heats); on the
+    /// same laps more come first. Missing without one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub metre_lap: Option<u64>,
 }
 
 /// A track record beaten in a run: the fastest lap of the run and the

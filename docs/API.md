@@ -61,6 +61,8 @@ A client may send commands as JSON messages (`{"type": "pause"}`), each at most 
 
 **Commands over HTTP.** `POST /api/commands` takes the same JSON as the WebSocket (component `Command`) and answers 204, or an error with the code the WebSocket would send (`bad_message` is `bad_request` there, and `unauthorized` with a login of too low a role is `forbidden`). The new state reaches every display over the WebSocket.
 
+**The metre lap.** A time race (or heat) whose race profile ends it with the metre lap (`time_end` `metre_lap`) switches the track power off when its time runs out and waits in the snapshot's `state` `metre_laps`: passes count no more, the standings are provisional. Race control then sends `{"type": "enter_metre_laps", "marks": [12, 47]}`, how far each lane's car got on its last lap in marks along the track (by lane from 0; a lane left out counts 0). Only then is the race or heat over. On the same laps more marks come first; the standings, the podium and saved results carry them as `metre_lap` (`metre_laps`, added up, in the overall standings of a race in heats). `end` meanwhile ends it without them.
+
 **Start lights in the snapshot.** The snapshot's `start_lights` (component `StartLights`, `null` while none shows) has:
 
 - `mode`, the start mode: `f1`, `traffic_light`, `drag_sportsman`, `drag_pro`, `race_control`, `le_mans`;

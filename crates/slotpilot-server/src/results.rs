@@ -82,6 +82,9 @@ struct Row {
     reaction: Option<Duration>,
     /// In a pursuit race, the start gap.
     start_gap: Option<Duration>,
+    /// In a race ending with the metre lap, the metre lap entered, in
+    /// marks; the heats added up in the overall result.
+    metre_lap: Option<u64>,
 }
 
 /// What the session measured besides lap times, by driver.
@@ -181,7 +184,7 @@ fn result(
                 ResultEntry {
                     reaction_s: row.reaction.map(seconds),
                     start_gap_s: row.start_gap.map(seconds),
-                    metre_lap: None,
+                    metre_lap: row.metre_lap,
                     shared_place: None,
                     knocked_out: row.knocked_out.map(|out| ResultKnockout {
                         lap: out.laps,
@@ -434,6 +437,7 @@ pub fn practice_result(
                 levels: levels_of(practice.race(), s.lane),
                 reaction: None,
                 start_gap: None,
+                metre_lap: None,
             }
         })
         .collect();
@@ -475,6 +479,7 @@ pub fn qualifying_result(
             levels: None,
             reaction: reaction_of(measured, (None, s.participant.0 as usize)),
             start_gap: None,
+            metre_lap: None,
         })
         .collect();
     result(info, ResultKind::Qualifying, None, Some(length), rows)
@@ -514,6 +519,7 @@ pub fn race_result(
                 levels: levels_of(race, s.lane),
                 reaction: reaction_of(measured, (None, s.lane)),
                 start_gap: measured.start_gaps.get(s.lane).copied(),
+                metre_lap: s.metre_lap.map(u64::from),
             }
         })
         .collect();
@@ -577,6 +583,7 @@ pub fn heat_result(
             r.disqualified,
             places.iter().position(|place| place == seat),
             Reverse(r.laps),
+            Reverse(r.metre_lap.unwrap_or(0)),
             r.last_lap_completed,
             *seat,
         )
@@ -619,6 +626,7 @@ pub fn heat_result(
             levels: race.and_then(|race| levels_of(race, seat)),
             reaction: reaction_of(measured, (Some(index), r.lane)),
             start_gap: None,
+            metre_lap: r.metre_lap.map(u64::from),
         })
         .collect();
     let heat = meeting.heats().get(index).map(|heat| ResultHeat {
@@ -682,6 +690,7 @@ pub fn running_heat_result(
                 levels: levels_of(race, s.lane),
                 reaction: reaction_of(measured, (Some(index), lane)),
                 start_gap: None,
+                metre_lap: s.metre_lap.map(u64::from),
             }
         })
         .collect();
@@ -805,6 +814,7 @@ fn standing_rows(
                 levels: None,
                 reaction: None,
                 start_gap: None,
+                metre_lap: s.metre_laps,
             }
         })
         .collect()

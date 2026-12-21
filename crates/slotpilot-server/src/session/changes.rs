@@ -303,7 +303,8 @@ impl Session {
             }
             Some(Heat::Race { .. } | Heat::Meeting { .. }) => {
                 let (race, _) = self.team_race().ok_or(SessionError::NotAllowed)?;
-                if race.state() == RaceState::Over {
+                // The cars stand once the time ran out for the metre lap.
+                if matches!(race.state(), RaceState::Over | RaceState::TimeUp) {
                     return Err(SessionError::NotAllowed);
                 }
                 let index = self.race_lane(lane).ok_or(SessionError::UnknownLane)?;

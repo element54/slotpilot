@@ -73,6 +73,7 @@ mod devices;
 mod dto;
 mod events;
 mod heats;
+mod metre_laps;
 mod penalties;
 mod pits;
 mod power;
@@ -234,8 +235,8 @@ impl Heat {
                 MeetingState::BetweenHeats => RaceStatus::BetweenRuns,
                 MeetingState::Running => RaceStatus::Running,
                 MeetingState::Paused => RaceStatus::Paused,
-                // No race profile ends a time race with the metre lap yet.
-                MeetingState::Over | MeetingState::TimeUp => RaceStatus::Over,
+                MeetingState::TimeUp => RaceStatus::MetreLaps,
+                MeetingState::Over => RaceStatus::Over,
             },
         }
     }
