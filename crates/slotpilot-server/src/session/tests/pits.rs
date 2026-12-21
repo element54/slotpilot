@@ -696,6 +696,116 @@ fn tires_wear_and_are_changed_in_the_rain_race_control_calls() {
     );
 }
 
+/// Rain without tire wear: tires that only have a type, changed in 5 s,
+/// 1 s for each lap on the wrong type.
+fn rain_profile() -> RaceProfile {
+    let mut profile = tire_profile(None);
+    profile.rules.tires = Some(slotpilot_core::TireRules::without_wear(
+        Duration::from_secs(5),
+        Duration::from_secs(1),
+    ));
+    profile
+}
+
+/// Drives lane 0 of `setup` through rain called at 9 s: laps at 4 s, 8 s
+/// and 12 s (the last on slicks in the rain), a stand at the refuel
+/// point for rain tires from 12 s to 17.5 s, and a lap at 21 s.
+fn drive_into_the_rain(setup: &mut Setup) {
+    setup.command_at(0, Command::Start).unwrap();
+    for at in [4_000, 8_000] {
+        setup.pass(0, at);
+        setup.leave(0, at + 10);
+    }
+    setup
+        .command_at(9_000, Command::Weather { rain: true })
+        .unwrap();
+    tick_at(setup, 11_500);
+    setup.pass(0, 12_000);
+    tick_at(setup, 17_100);
+    setup.leave(0, 17_500);
+    setup.pass(0, 21_000);
+    setup.leave(0, 21_010);
+}
+
+#[test]
+fn rain_without_tire_wear_gives_every_lane_a_tire_type() {
+    let mut setup = Setup::with(vec![track_profile("a", 2)], vec![rain_profile()]);
+    let rules = setup.session.snapshot().tires.unwrap();
+    assert_eq!(
+        (rules.wear, rules.change_ms, rules.worn_level),
+        (false, 5_000, 0)
+    );
+    drive_into_the_rain(&mut setup);
+    let snapshot = setup.session.snapshot();
+    crate::openapi::assert_matches(
+        serde_json::json!({"$ref": "#/components/schemas/Snapshot"}),
+        &serde_json::to_value(&snapshot).unwrap(),
+    );
+    let tires = tires_of(&setup, 0).unwrap();
+    assert_eq!(
+        (tires.percent, tires.rain, tires.worn, tires.changes),
+        (100, true, false, 1)
+    );
+    assert_eq!(tires_of(&setup, 1).map(|t| t.rain), Some(false));
+    let events = setup.session.take_announcements();
+    assert!(events.contains(&AnnouncementDto::TiresChanged {
+        lane: 0,
+        rain: true
+    }));
+    assert!(
+        !events.iter().any(|event| matches!(
+            event,
+            AnnouncementDto::TiresLow { .. } | AnnouncementDto::TiresWorn { .. }
+        )),
+        "{events:?}"
+    );
+    let (_, result) = setup.session.run_result().unwrap();
+    crate::openapi::assert_matches(
+        serde_json::json!({"$ref": "#/components/schemas/RaceResult"}),
+        &serde_json::to_value(&result).unwrap(),
+    );
+    let entry = result.entries.iter().find(|e| e.lane == Some(1)).unwrap();
+    let tires = entry.tires.as_ref().unwrap();
+    assert_eq!(tires.changes.len(), 1);
+    assert_eq!(tires.changes[0].tires, slotpilot_store::TireKind::Rain);
+    assert_eq!((tires.wrong_type_laps, tires.worn_laps), (1, 0));
+    assert_eq!(tires.penalty_s, 1.0);
+    assert_eq!(entry.levels, None);
+    let gauge = result
+        .gauges
+        .as_ref()
+        .and_then(|g| g.tires.as_ref())
+        .unwrap();
+    assert!(!gauge.wear);
+}
+
+#[test]
+fn a_run_with_rain_begun_before_tires_without_wear_goes_on_without_tires() {
+    let mut before = Setup::with(vec![track_profile("a", 2)], vec![rain_profile()]);
+    let mut journal = Vec::new();
+    drive_into_the_rain(&mut before);
+    journal_of(&mut before, &mut journal);
+    // Begun by a version whose rain was only weather.
+    let mut after = Setup::with(vec![track_profile("a", 2)], vec![rain_profile()]);
+    after
+        .session
+        .offer_recovery(raced_by(&journal, 6), Some(22_000));
+    after.session.recover().unwrap();
+    let snapshot = after.session.snapshot();
+    assert_eq!(snapshot.tires, None);
+    assert!(snapshot.weather.unwrap().rain);
+    assert_eq!(tires_of(&after, 0), None);
+    let (_, result) = after.session.run_result().unwrap();
+    let entry = result.entries.iter().find(|e| e.lane == Some(1)).unwrap();
+    assert_eq!(entry.tires, None);
+    assert_eq!(entry.penalty_s, 0.0);
+    // Begun by this version, it goes on with them.
+    let mut now = Setup::with(vec![track_profile("a", 2)], vec![rain_profile()]);
+    now.session.offer_recovery(journal, Some(22_000));
+    now.session.recover().unwrap();
+    assert_eq!(tires_of(&now, 0).map(|t| t.rain), Some(true));
+}
+
 #[test]
 fn a_track_without_a_refuel_point_has_neither_tires_nor_rain() {
     let mut track = track_profile("a", 2);

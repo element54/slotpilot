@@ -24,12 +24,18 @@ impl Session {
         (0..self.track.lanes.len()).any(|lane| self.refuel_place(lane).is_some())
     }
 
-    /// The tire rules for the race views, if races and practice wear tires.
+    /// The tire rules for the race views, if races and practice have tires
+    /// (tire wear, or rain).
     pub(super) fn tire_rules_dto(&self) -> Option<TireRulesDto> {
         let tires = self.profile().rules.tires.as_ref()?;
         self.has_refuel_point().then(|| TireRulesDto {
+            wear: tires.wear,
             reminders: tires.reminders.clone(),
-            worn_level: tires.worn_level.clamp(0.0, 100.0).round() as u8,
+            worn_level: if tires.wear {
+                tires.worn_level.clamp(0.0, 100.0).round() as u8
+            } else {
+                0
+            },
             change_ms: saturating_millis(tires.change_time),
         })
     }

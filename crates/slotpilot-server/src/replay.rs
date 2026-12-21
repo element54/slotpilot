@@ -30,8 +30,8 @@ use std::time::Instant;
 
 use slotpilot_store::{
     LaneRotationFile, MeetingFormatFile, PassStatus, RaceResult, ResultEntry, ResultEvent,
-    ResultEventKind, ResultGauges, ResultKind, ResultLength, ResultPenaltyKind,
-    ResultPenaltyStatus, ResultRanking, ResultRound, SavedResult, TireKind,
+    ResultEventKind, ResultGauges, ResultKind, ResultLength, ResultLevel, ResultLevels,
+    ResultPenaltyKind, ResultPenaltyStatus, ResultRanking, ResultRound, SavedResult, TireKind,
 };
 
 use crate::podium::{self, Known as PodiumKnown};
@@ -786,8 +786,22 @@ impl UseSeen {
 }
 
 impl RowGauges {
+    /// From the levels kept; tires without wear (rain without tire wear)
+    /// keep none, and stay at 100 % with only their changes.
     fn new(entry: &ResultEntry) -> Option<Self> {
-        let levels = entry.levels.as_ref()?;
+        let no_levels = ResultLevels {
+            start: ResultLevel {
+                fuel: None,
+                tires: None,
+            },
+            laps: Vec::new(),
+            refuels: Vec::new(),
+        };
+        let levels = match (&entry.levels, &entry.tires) {
+            (Some(levels), _) => levels,
+            (None, Some(_)) => &no_levels,
+            (None, None) => return None,
+        };
         let mut steps: Vec<(u64, Step)> = Vec::new();
         for refuel in &levels.refuels {
             steps.push((
@@ -820,7 +834,8 @@ impl RowGauges {
         steps.sort_by_key(|(at, step)| (*at, step.order()));
         Some(RowGauges {
             fuel: levels.start.fuel,
-            tires: levels.start.tires,
+            // Tires without levels: tires without wear.
+            tires: levels.start.tires.or(entry.tires.as_ref().map(|_| 100.0)),
             steps,
         })
     }
@@ -894,7 +909,7 @@ impl RowGauges {
         });
         let tires = tires.zip(gauges.tires.as_ref()).map(|(level, rules)| {
             let change_ms = millis(rules.change_s);
-            let worn = level < rules.worn_level - 1e-9;
+            let worn = rules.wear && level < rules.worn_level - 1e-9;
             let per_lap = tire_use.per_lap(rules.per_lap, rules.by_style);
             let laps_left = if worn || per_lap <= 0.0 {
                 0
@@ -1550,8 +1565,13 @@ impl Part {
             tires: gauges
                 .and_then(|gauges| gauges.tires.as_ref())
                 .map(|tires| TireRulesDto {
+                    wear: tires.wear,
                     reminders: tires.reminders.clone(),
-                    worn_level: tires.worn_level.clamp(0.0, 100.0).round() as u8,
+                    worn_level: if tires.wear {
+                        tires.worn_level.clamp(0.0, 100.0).round() as u8
+                    } else {
+                        0
+                    },
                     change_ms: millis(tires.change_s),
                 }),
             weather: self.weather.as_ref().map(|weather| {
@@ -2492,6 +2512,7 @@ mod tests {
         assert_eq!(
             snapshot.tires,
             Some(TireRulesDto {
+                wear: true,
                 reminders: vec![30],
                 worn_level: 20,
                 change_ms: 2_000
@@ -2559,6 +2580,35 @@ mod tests {
             (used.last_lap_permille, used.thirst, used.laps_left),
             (80, ThirstDto::Economical, 8)
         );
+    }
+
+    #[test]
+    fn tires_without_wear_replay_their_type_without_levels() {
+        let mut race = race_with_levels(false);
+        race.gauges = Some(ResultGauges {
+            fuel: None,
+            tires: race.gauges.and_then(|gauges| gauges.tires).map(|tires| {
+                slotpilot_store::ResultTireGauge {
+                    wear: false,
+                    reminders: Vec::new(),
+                    ..tires
+                }
+            }),
+        });
+        race.entries[0].levels = None;
+        if let Some(tires) = &mut race.entries[0].tires {
+            tires.changes[0].tires = TireKind::Rain;
+        }
+        let replay = replay_of(race);
+        let rules = replay.snapshot(0).tires.unwrap();
+        assert!(!rules.wear);
+        assert_eq!(rules.worn_level, 0);
+        let tires = |at| gauges_at(&replay, at).1.unwrap();
+        assert_eq!((tires(6_000).percent, tires(6_000).rain), (100, false));
+        assert_eq!(tires(9_000).changing_ms, Some(1_000));
+        let after = tires(12_000);
+        assert_eq!((after.percent, after.rain, after.worn), (100, true, false));
+        assert_eq!(after.changes, 1);
     }
 
     #[test]

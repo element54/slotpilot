@@ -78,6 +78,9 @@ pub struct TiresDto {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 #[schema(as = TireRules)]
 pub struct TireRulesDto {
+    /// Whether tires wear; false for tires that only have a type (rain
+    /// without tire wear): always at 100 %, never worn, no reminders.
+    pub wear: bool,
     /// The levels (percent) at which drivers are reminded to change tires.
     pub reminders: Vec<u8>,
     /// Below this level (whole percent) tires are worn.

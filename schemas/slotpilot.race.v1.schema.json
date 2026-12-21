@@ -304,7 +304,7 @@
               ]
             },
             "wrong_type_penalty_s": {
-              "description": "Kept only from older files: with rain, the penalty for the wrong tires is rain.wrong_type_penalty_s, which this gives when that is missing. Default: 1.",
+              "description": "The penalty for every lap on the wrong tires for the weather, kept here while rain is off (where it has no effect); with rain, rain.wrong_type_penalty_s applies (older files kept it here also with rain, which is read when rain.wrong_type_penalty_s is missing). Default: 1.",
               "type": "number",
               "minimum": 0
             },

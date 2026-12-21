@@ -37,7 +37,10 @@ use crate::session::Command;
 /// - 6: a car on a lane without a driver is placed after the lanes with
 ///   one, so it never leads nor, with the finish after the leader,
 ///   finishes the others; before, it was placed by its laps.
-pub const RULES_VERSION: u32 = 6;
+/// - 7: with rain and without tire wear every lane has a tire type, which
+///   is changed and costs the penalty for the wrong type; before, rain
+///   alone was only weather, without tires.
+pub const RULES_VERSION: u32 = 7;
 
 /// How a run on a Carrera Control Unit keeps its fuel, fixed when it
 /// begins, so that a switch changed during the run changes nothing of it

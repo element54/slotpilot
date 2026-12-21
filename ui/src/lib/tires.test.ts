@@ -10,7 +10,7 @@ const tires = (fields: Partial<Tires> = {}): Tires => ({
   changes: 0,
   ...fields,
 });
-const rules = { reminders: [30, 20, 10], worn_level: 20, change_ms: 5_000 };
+const rules = { wear: true, reminders: [30, 20, 10], worn_level: 20, change_ms: 5_000 };
 
 describe('tireState', () => {
   it('colours the bar as a tank: low from the highest reminder, empty once worn', () => {

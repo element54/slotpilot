@@ -10162,7 +10162,7 @@ export interface components {
         /** @description How long each participant drives. Default: 120 seconds. */
         length?: components['schemas']['RaceProfileLength'];
       };
-      /** @description Optional: rain in races and practice (not qualifying and mini races), for the whole track; every run and every heat starts dry. Race control may call rain or dry weather at any time; random drawn phases come on top. Each change is announced warning_s before. With tires, laps on the wrong tires for the weather cost a penalty. Missing or null: no rain. */
+      /** @description Optional: rain in races and practice (not qualifying and mini races), for the whole track; every run and every heat starts dry. Race control may call rain or dry weather at any time; random drawn phases come on top. Each change is announced warning_s before. With rain every car has slicks or rain tires, also without tire wear (tires): it starts on slicks and changes them as tires says, to the type for the weather, and laps on the wrong tires for the weather cost a penalty. Missing or null: no rain. */
       rain?: null | {
         /** @description Rain drawn at random: every every_s on the race clock, while it is dry, rain comes with chance percent, after the warning, for shortest_s to longest_s. null: only when race control calls it. Default: every 300 s, 20 %, 120 to 300 s. */
         random?: null | {
@@ -10171,8 +10171,12 @@ export interface components {
           longest_s?: number;
           shortest_s?: number;
         };
+        /** @description How long a car must stand at its refuel point to get new tires, with and without tire wear. Missing: tires.change_s, else 5. */
+        tire_change_s?: number;
         /** @description How long before rain begins or ends it is announced. Default: 30. */
         warning_s?: number;
+        /** @description Added to the driver's total time for every lap on the wrong tires for the weather: slicks in the rain, rain tires on a dry track. Missing: tires.wrong_type_penalty_s, else 1. */
+        wrong_type_penalty_s?: number;
       };
       /**
        * @description Optional: what places the drivers of a race (also of each heat and of a race in heats; not practice, qualifying or mini races). distance: most laps, then who completed them first. consistency: a consistency race, placed by the smallest standard deviation of the lap times, every lap but the first (of each heat), with time penalties added as seconds; on a tie more laps; drivers with fewer than five laps counted come after the others, by laps. The goal and the finish are those of mode and finish either way; a race finished after the leader ends with the leader by laps. Missing: distance.
@@ -10201,11 +10205,11 @@ export interface components {
         /** @description How many seconds after a pause began a car passing start/finish makes no false start while the lights count down to resume, since it may still roll out. 0: every pass on red is one. Default: 2. */
         roll_out_s?: number;
       };
-      /** @description Optional: tire wear for races and practice (not qualifying and mini races; in practice penalties have no effect, as there is no total time). Missing or null: no tire wear. Levels are percent of new tires, the same for every car; every car starts on new slicks, but see carry_between_heats. A car gets new tires by standing at its lane's refuel point for change_s (refuelling goes on meanwhile; the stop counts as a pit stop): rain tires while it rains, slicks while it is dry. Without a refuel point on the track, tires and rain are off. */
+      /** @description Optional: tire wear for races and practice (not qualifying and mini races; in practice penalties have no effect, as there is no total time). Missing or null: no tire wear (with rain, every car still has slicks or rain tires, see rain). Levels are percent of new tires, the same for every car; every car starts on new slicks, but see carry_between_heats. A car gets new tires by standing at its lane's refuel point for the change time (refuelling goes on meanwhile; the stop counts as a pit stop): rain tires while it rains, slicks while it is dry. Without a refuel point on the track, tires and rain are off. */
       tires?: null | {
         /** @description In a race in heats (meeting), whether every driver takes their tires to their next heat, as slicks worn as they were. false: every heat starts on new slicks. The final always does. Default: true. */
         carry_between_heats?: boolean;
-        /** @description How long a car must stand at its refuel point to get new tires. Default: 5. */
+        /** @description How long a car must stand at its refuel point to get new tires, while rain is off; with rain, rain.tire_change_s applies (older files kept it here also with rain, which is read when rain.tire_change_s is missing). Default: 5. */
         change_s?: number;
         /** @description How many times faster rain tires wear on a dry track. Default: 3. */
         rain_tires_dry_factor?: number;
@@ -10232,7 +10236,7 @@ export interface components {
             };
         /** @description Below this percentage the tires are worn: laps driven on them have the consequence of worn. Default: 20. */
         worn_level?: number;
-        /** @description Added to the driver's total time for every lap on the wrong tires for the weather: slicks in the rain, rain tires on a dry track. Default: 1. */
+        /** @description The penalty for every lap on the wrong tires for the weather, kept here while rain is off (where it has no effect); with rain, rain.wrong_type_penalty_s applies (older files kept it here also with rain, which is read when rain.wrong_type_penalty_s is missing). Default: 1. */
         wrong_type_penalty_s?: number;
       };
       /** @constant */
@@ -10348,7 +10352,7 @@ export interface components {
       events: components['schemas']['RaceResultEvent'][];
       /** @constant */
       format: 'slotpilot.result';
-      /** @description What the race views showed of the race profile's fuel and tires, to replay their gauges with each entry's levels: per_lap, the percent a lap uses (wears) normally; low_level, at or below which the tank shows as low; worn_level, below which tires are worn; reminders, the levels (whole percent) drivers are reminded at; change_s, how long a car stands at its refuel point for new tires; by_style, used (worn) by driving style (missing: false). Missing without fuel and tire wear, in the overall result of a race in heats, and in results saved before levels were kept. */
+      /** @description What the race views showed of the race profile's fuel and tires, to replay their gauges with each entry's levels: per_lap, the percent a lap uses (wears) normally; low_level, at or below which the tank shows as low; worn_level, below which tires are worn; reminders, the levels (whole percent) drivers are reminded at; change_s, how long a car stands at its refuel point for new tires; by_style, used (worn) by driving style (missing: false); wear, false for tires that only had a type (rain without tire wear: no levels, the other tire fields mean nothing; missing: true). Missing without fuel, tire wear and rain, in the overall result of a race in heats, and in results saved before levels were kept. */
       gauges?: {
         fuel?: {
           by_style?: boolean;
@@ -10361,6 +10365,7 @@ export interface components {
           change_s: components['schemas']['RaceResultSeconds'];
           per_lap: number;
           reminders?: components['schemas']['RaceResultReminders'];
+          wear?: boolean;
           worn_level: components['schemas']['RaceResultPercent'];
         };
       };
@@ -12828,6 +12833,11 @@ export interface components {
       change_ms: number;
       /** @description The levels (percent) at which drivers are reminded to change tires. */
       reminders: number[];
+      /**
+       * @description Whether tires wear; false for tires that only have a type (rain
+       *     without tire wear): always at 100 %, never worn, no reminders.
+       */
+      wear: boolean;
       /**
        * Format: int32
        * @description Below this level (whole percent) tires are worn.

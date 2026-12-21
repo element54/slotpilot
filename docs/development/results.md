@@ -200,6 +200,7 @@ The server's `replay.rs` builds, purely from a saved result:
   - New tires come at the change, with `changing_ms` counted over the change time before it.
   - By driving style, the last lap's use and the laps left from the last three judged laps.
   - `fuel_low`/`tires_low` are announced again with the reminder level.
+  - Tires without wear (`gauges.tires.wear` false) have no levels: they replay at 100 % with their changes (`RowGauges::new`).
   - Results without `levels` or `gauges` (saved before) replay without bars.
 
 ### Playing

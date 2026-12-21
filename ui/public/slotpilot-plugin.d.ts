@@ -2205,6 +2205,11 @@ export type TireRules = {
   /** @description The levels (percent) at which drivers are reminded to change tires. */
   reminders: number[];
   /**
+   * @description Whether tires wear; false for tires that only have a type (rain
+   *     without tire wear): always at 100 %, never worn, no reminders.
+   */
+  wear: boolean;
+  /**
    * Format: int32
    * @description Below this level (whole percent) tires are worn.
    */

@@ -102,6 +102,16 @@ impl Session {
                 // could not say yet.
                 fuel.carry_between_heats = false;
             }
+            if *rules_version < 7
+                && profile
+                    .rules
+                    .tires
+                    .as_ref()
+                    .is_some_and(|tires| !tires.wear)
+            {
+                // Raced without tires: rain alone was only weather.
+                profile.rules.tires = None;
+            }
             self.race_profile = profile;
         }
         self.rules_version = *rules_version;

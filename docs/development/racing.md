@@ -323,6 +323,8 @@ The session takes the seed from the run's id (`rain_seed`, FNV-1a), which the jo
 
 Changing the draw or the wear means raising `RULES_VERSION`.
 
+Before `RULES_VERSION` 7, rain alone was only weather: `Session::restore` drops the tires without wear from a journal of an older version, so such a run goes on without tires.
+
 ### Heats and tracks without a refuel point
 
 - A heat mixes its number into the seed (`RainRules::for_part`) and starts dry.
@@ -350,15 +352,15 @@ The session logs them at their own moment (`Announcement::at`) as:
 
 ### Snapshot
 
-- `tires` (`TireRulesDto`: reminders, worn level, change time) and `weather` (`rain`, `coming` with `in_ms`), both left out without;
+- `tires` (`TireRulesDto`: `wear`, reminders, worn level, change time; without wear no reminders and worn level 0) and `weather` (`rain`, `coming` with `in_ms`), both left out without;
 - the standings' `tires` (`TiresDto`: percent, rain, worn, `changing_ms`, changes);
 - the heat plan's next seats' `tires` when carried (new slicks for the final), shown in race control's heat plan and beside the next drivers on the heat's finish screen.
 
 ### Results
 
-- Each entry's `tires` (`ResultTires`: changes with lap, race clock and type, penalty, worn and wrong-type laps) and the result's `rain` phases.
+- Each entry's `tires` (`ResultTires`: changes with lap, race clock and type, penalty, worn and wrong-type laps) and the result's `rain` phases, also for tires without wear.
 - With fuel or tires also:
-  - the result's `gauges` (`ResultGauges`: per lap, low or worn level, reminders, change time, by style);
+  - the result's `gauges` (`ResultGauges`: per lap, low or worn level, reminders, change time, by style; for tires also `wear`, false for tires without wear, which keep no levels);
   - each entry's `levels` (`ResultLevels`):
     - `start`;
     - `laps` with race clock `at_s`, fuel and tire percent after each lap, counted or not, and the judged pace factor;
