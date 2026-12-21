@@ -696,7 +696,10 @@ mod tests {
             assert_eq!(watch.see(&tires.gauge(at(0))), []);
         }
         let gauge = tires.gauge(at(0));
-        assert_eq!((gauge.level, gauge.worn, gauge.reminder), (100.0, false, None));
+        assert_eq!(
+            (gauge.level, gauge.worn, gauge.reminder),
+            (100.0, false, None)
+        );
         assert_eq!(gauge.consumption, None);
     }
 

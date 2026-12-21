@@ -262,8 +262,13 @@ Tires wear lap by lap and are changed at the refuel point; rain comes at random 
 
 The race profile's optional `tires` and `rain` sections give core's `TireRules` and `RainRules` in `RaceRules` (also `PracticeRules`; never qualifying, and mini races have neither).
 
-- In the store they are `TiresFile` and `RainFile` in `profile/tires.rs`, every field defaulted.
-- Missing means off, so older profiles race as before and `RULES_VERSION` stayed.
+- In the store they are `TiresFile` and `RainFile` in `profile/tires.rs`, every field defaulted; `tires_and_rain` reads both, `tires_and_rain_files` writes both.
+- Missing means off.
+- With rain, `RaceRules::tires` is always there: tire wear (`tires`) or tires without wear (see [Tires without wear](#tires-without-wear)).
+- The change time and the penalty for the wrong type are the rain section's `tire_change_s` and `wrong_type_penalty_s` while rain is on, with and without wear; without rain the tires section's `change_s` and `wrong_type_penalty_s`.
+  - Profiles of 0.2.0 kept both in the tires section also with rain: missing in the rain section, they are read from there, and written back in the rain section (`tests/installed.rs`, `tests/data/v0.2.0-rain/`).
+  - A profile without rain is written as before.
+- A profile of 0.2.0 with rain and without tires now races with tire types and the penalty for the wrong type; journals of runs begun before keep racing without tires (see [Seed and replay](#seed-and-replay)).
 
 ### Wear
 

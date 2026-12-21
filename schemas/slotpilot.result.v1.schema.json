@@ -130,7 +130,7 @@
       "enum": ["distance", "consistency", "knockout", "bracket"]
     },
     "gauges": {
-      "description": "What the race views showed of the race profile's fuel and tires, to replay their gauges with each entry's levels: per_lap, the percent a lap uses (wears) normally; low_level, at or below which the tank shows as low; worn_level, below which tires are worn; reminders, the levels (whole percent) drivers are reminded at; change_s, how long a car stands at its refuel point for new tires; by_style, used (worn) by driving style (missing: false). Missing without fuel and tire wear, in the overall result of a race in heats, and in results saved before levels were kept.",
+      "description": "What the race views showed of the race profile's fuel and tires, to replay their gauges with each entry's levels: per_lap, the percent a lap uses (wears) normally; low_level, at or below which the tank shows as low; worn_level, below which tires are worn; reminders, the levels (whole percent) drivers are reminded at; change_s, how long a car stands at its refuel point for new tires; by_style, used (worn) by driving style (missing: false); wear, false for tires that only had a type (rain without tire wear: no levels, the other tire fields mean nothing; missing: true). Missing without fuel, tire wear and rain, in the overall result of a race in heats, and in results saved before levels were kept.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -154,7 +154,8 @@
             "worn_level": { "$ref": "#/$defs/percent" },
             "reminders": { "$ref": "#/$defs/reminders" },
             "change_s": { "$ref": "#/$defs/seconds" },
-            "by_style": { "type": "boolean" }
+            "by_style": { "type": "boolean" },
+            "wear": { "type": "boolean" }
           }
         }
       }

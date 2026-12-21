@@ -2429,6 +2429,7 @@ mod tests {
                 reminders: vec![30],
                 change_s: 2.0,
                 by_style,
+                wear: true,
             }),
         });
         let lap = |at_s: f64, fuel: f64, tires: f64, pace: Option<f64>| ResultLapLevel {

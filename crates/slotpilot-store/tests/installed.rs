@@ -10,9 +10,14 @@
 //! `tests/data/before-start-modes/` holds a race profile with start lights
 //! as the versions before start modes wrote it (that of `a9736f8`
 //! included): an occasion's lights on or off as a boolean.
+//!
+//! `tests/data/v0.2.0-rain/` holds race profiles with rain as 0.2.0 wrote
+//! them: the change time and the penalty for the wrong tires in the tires
+//! section, and rain without tires, which had no tires then.
 
 use std::fs;
 use std::path::Path;
+use std::time::Duration;
 
 use serde_json::Value;
 use slotpilot_store::certificates::CertificateChoice;
@@ -25,6 +30,7 @@ use slotpilot_store::{
 const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/a9736f8");
 const BEFORE_START_MODES: &str =
     concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/before-start-modes");
+const RAIN_OF_0_2_0: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/v0.2.0-rain");
 const RESULT_SCHEMA: &str = include_str!("../../../schemas/slotpilot.result.v1.schema.json");
 const TRACK_SCHEMA: &str = include_str!("../../../schemas/slotpilot.track.v2.schema.json");
 const RACE_SCHEMA: &str = include_str!("../../../schemas/slotpilot.race.v1.schema.json");
@@ -175,6 +181,42 @@ fn start_lights_on_or_off_per_occasion_are_f1_or_none() {
     assert_eq!(again["start_lights"]["qualifying"], Value::Bool(false));
     assert!(validator(RACE_SCHEMA).is_valid(&again));
     assert_eq!(RaceProfile::from_json("lights", &written), Ok(profile));
+}
+
+#[test]
+fn rain_profiles_of_0_2_0_keep_their_tires() {
+    let read = |name: &str| {
+        let text = fs::read_to_string(Path::new(RAIN_OF_0_2_0).join(name)).unwrap();
+        let file: Value = serde_json::from_str(&text).unwrap();
+        assert!(validator(RACE_SCHEMA).is_valid(&file), "{name}");
+        RaceProfile::from_json("rain", &text).unwrap()
+    };
+    // Tires and rain: the change time and penalty of the tires section.
+    let profile = read("rain-and-tires.json");
+    let tires = profile.rules.tires.clone().unwrap();
+    assert!(tires.wear);
+    assert_eq!(tires.change_time, Duration::from_millis(7_500));
+    assert_eq!(tires.wrong_type_penalty, Duration::from_secs(2));
+    assert_eq!(tires.wear_per_lap, 2.0);
+    assert!(profile.rules.rain.is_some());
+    // Written again, they are in the rain section and read the same.
+    let written = profile.to_json();
+    let again: Value = serde_json::from_str(&written).unwrap();
+    assert!(validator(RACE_SCHEMA).is_valid(&again));
+    assert_eq!(again["rain"]["tire_change_s"], 7.5);
+    assert_eq!(again["rain"]["wrong_type_penalty_s"], 2.0);
+    assert_eq!(RaceProfile::from_json("rain", &written), Ok(profile));
+    // Rain alone now gives every lane a tire type, without wear.
+    let profile = read("rain-only.json");
+    let tires = profile.rules.tires.clone().unwrap();
+    assert!(!tires.wear);
+    assert_eq!(tires.change_time, Duration::from_secs(5));
+    assert_eq!(tires.wrong_type_penalty, Duration::from_secs(1));
+    let written = profile.to_json();
+    let again: Value = serde_json::from_str(&written).unwrap();
+    assert!(validator(RACE_SCHEMA).is_valid(&again));
+    assert_eq!(again.get("tires"), None);
+    assert_eq!(RaceProfile::from_json("rain", &written), Ok(profile));
 }
 
 #[test]

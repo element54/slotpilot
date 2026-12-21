@@ -1082,6 +1082,7 @@ fn schema_and_parser_agree_on_tires_and_rain() {
         rain(json!({})),
         rain(json!({"random": null, "warning_s": 0})),
         rain(json!({"random": {"every_s": 60, "chance": 100, "shortest_s": 10, "longest_s": 20}})),
+        rain(json!({"tire_change_s": 3, "wrong_type_penalty_s": 0})),
     ] {
         kind.agree(&valid, true);
     }
@@ -1103,6 +1104,8 @@ fn schema_and_parser_agree_on_tires_and_rain() {
         rain(json!({"random": {"chance": 101}})),
         rain(json!({"random": {"shortest_s": 0}})),
         rain(json!({"warning_s": -1})),
+        rain(json!({"tire_change_s": 0})),
+        rain(json!({"wrong_type_penalty_s": -1})),
         rain(json!({"storm": true})),
     ] {
         kind.agree(&invalid, false);
@@ -1827,6 +1830,7 @@ fn written_results_match_the_schema() {
             reminders: Vec::new(),
             change_s: 3.0,
             by_style: false,
+            wear: true,
         }),
     });
     result.entries[0].levels = Some(slotpilot_store::ResultLevels {
@@ -1851,6 +1855,11 @@ fn written_results_match_the_schema() {
     let mut value: Value = serde_json::from_str(&result.to_json()).unwrap();
     value["entries"][0]["levels"]["laps"][0]["fuel"] = json!(101);
     assert!(!validator.is_valid(&value), "a level above 100 %");
+    // Tires that only had a type.
+    if let Some(tires) = result.gauges.as_mut().and_then(|g| g.tires.as_mut()) {
+        tires.wear = false;
+    }
+    check(&result);
     result.gauges = None;
     result.entries[0].levels = None;
     result.ranking = slotpilot_store::ResultRanking::Consistency;

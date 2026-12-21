@@ -1,0 +1,51 @@
+{
+  "format": "slotpilot.race",
+  "version": 1,
+  "name": "Rain and tires",
+  "mode": {
+    "kind": "time",
+    "duration_s": 600.0
+  },
+  "finish": "each_driver",
+  "pause": {
+    "running_lap": "continue",
+    "race_clock": "runs"
+  },
+  "practice": {
+    "ranking": "best_lap"
+  },
+  "qualifying": {
+    "length": {
+      "kind": "time",
+      "duration_s": 120.0
+    },
+    "format": "simultaneous"
+  },
+  "tires": {
+    "wear_per_lap": 2.0,
+    "worn_level": 20.0,
+    "reminders": [
+      30,
+      20,
+      10
+    ],
+    "change_s": 7.5,
+    "worn": {
+      "mode": "rising_penalty",
+      "at_level_s": 0.2,
+      "at_zero_s": 1.0
+    },
+    "wrong_type_penalty_s": 2.0,
+    "rain_tires_dry_factor": 3.0,
+    "carry_between_heats": true
+  },
+  "rain": {
+    "random": {
+      "every_s": 300.0,
+      "chance": 20.0,
+      "shortest_s": 120.0,
+      "longest_s": 300.0
+    },
+    "warning_s": 30.0
+  }
+}

@@ -336,6 +336,7 @@ fn gauges_of(race: &Race) -> Option<ResultGauges> {
             reminders: tires.reminders.clone(),
             change_s: seconds(tires.change_time),
             by_style: style.is_some_and(|style| style.tires),
+            wear: tires.wear,
         }),
     };
     (gauges.fuel.is_some() || gauges.tires.is_some()).then_some(gauges)

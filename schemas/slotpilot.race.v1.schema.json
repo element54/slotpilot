@@ -245,7 +245,7 @@
       ]
     },
     "tires": {
-      "description": "Optional: tire wear for races and practice (not qualifying and mini races; in practice penalties have no effect, as there is no total time). Missing or null: no tire wear. Levels are percent of new tires, the same for every car; every car starts on new slicks, but see carry_between_heats. A car gets new tires by standing at its lane's refuel point for change_s (refuelling goes on meanwhile; the stop counts as a pit stop): rain tires while it rains, slicks while it is dry. Without a refuel point on the track, tires and rain are off.",
+      "description": "Optional: tire wear for races and practice (not qualifying and mini races; in practice penalties have no effect, as there is no total time). Missing or null: no tire wear (with rain, every car still has slicks or rain tires, see rain). Levels are percent of new tires, the same for every car; every car starts on new slicks, but see carry_between_heats. A car gets new tires by standing at its lane's refuel point for the change time (refuelling goes on meanwhile; the stop counts as a pit stop): rain tires while it rains, slicks while it is dry. Without a refuel point on the track, tires and rain are off.",
       "oneOf": [
         { "type": "null" },
         {
@@ -271,7 +271,7 @@
               "items": { "type": "integer", "minimum": 1, "maximum": 99 }
             },
             "change_s": {
-              "description": "How long a car must stand at its refuel point to get new tires. Default: 5.",
+              "description": "How long a car must stand at its refuel point to get new tires, while rain is off; with rain, rain.tire_change_s applies (older files kept it here also with rain, which is read when rain.tire_change_s is missing). Default: 5.",
               "type": "number",
               "exclusiveMinimum": 0
             },
@@ -304,7 +304,7 @@
               ]
             },
             "wrong_type_penalty_s": {
-              "description": "Added to the driver's total time for every lap on the wrong tires for the weather: slicks in the rain, rain tires on a dry track. Default: 1.",
+              "description": "Kept only from older files: with rain, the penalty for the wrong tires is rain.wrong_type_penalty_s, which this gives when that is missing. Default: 1.",
               "type": "number",
               "minimum": 0
             },
@@ -323,7 +323,7 @@
       ]
     },
     "rain": {
-      "description": "Optional: rain in races and practice (not qualifying and mini races), for the whole track; every run and every heat starts dry. Race control may call rain or dry weather at any time; random drawn phases come on top. Each change is announced warning_s before. With tires, laps on the wrong tires for the weather cost a penalty. Missing or null: no rain.",
+      "description": "Optional: rain in races and practice (not qualifying and mini races), for the whole track; every run and every heat starts dry. Race control may call rain or dry weather at any time; random drawn phases come on top. Each change is announced warning_s before. With rain every car has slicks or rain tires, also without tire wear (tires): it starts on slicks and changes them as tires says, to the type for the weather, and laps on the wrong tires for the weather cost a penalty. Missing or null: no rain.",
       "oneOf": [
         { "type": "null" },
         {
@@ -348,6 +348,16 @@
             },
             "warning_s": {
               "description": "How long before rain begins or ends it is announced. Default: 30.",
+              "type": "number",
+              "minimum": 0
+            },
+            "tire_change_s": {
+              "description": "How long a car must stand at its refuel point to get new tires, with and without tire wear. Missing: tires.change_s, else 5.",
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "wrong_type_penalty_s": {
+              "description": "Added to the driver's total time for every lap on the wrong tires for the weather: slicks in the rain, rain tires on a dry track. Missing: tires.wrong_type_penalty_s, else 1.",
               "type": "number",
               "minimum": 0
             }

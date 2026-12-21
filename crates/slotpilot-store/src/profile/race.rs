@@ -16,7 +16,7 @@ use super::race_format::{
     pursuit_rules,
 };
 use super::race_start::{OccasionFile, StartLightSettings, StartLightsFile, start_lights};
-use super::tires::{RainFile, TiresFile, rain_file, rain_rules, tire_rules, tires_file};
+use super::tires::{RainFile, TiresFile, tires_and_rain, tires_and_rain_files};
 use super::{ProfileError, invalid, positive_seconds, read, required_name, write};
 use crate::scale::{SCALES, valid_scale};
 use serde::{Deserialize, Serialize};
@@ -167,8 +167,7 @@ impl RaceProfile {
         };
         let meeting = file.meeting.map(MeetingFormat::try_from).transpose()?;
         let fuel = file.fuel.map(fuel_rules).transpose()?;
-        let tires = file.tires.map(tire_rules).transpose()?;
-        let rain = file.rain.map(rain_rules).transpose()?;
+        let (tires, rain) = tires_and_rain(file.tires, file.rain)?;
         let (stop_and_go, penalties) = penalty_settings(file.penalties)?;
         let pit_stops = pit_stop_settings(file.pit_stops)?;
         let driving_style = file
@@ -280,6 +279,7 @@ impl RaceProfile {
     /// The profile as a JSON file.
     pub fn to_json(&self) -> String {
         let rules = &self.rules;
+        let (tires, rain) = tires_and_rain_files(rules.tires.clone(), rules.rain.clone());
         write(&RaceFile {
             format: RACE_FORMAT.to_owned(),
             version: RACE_FORMAT_VERSION,
@@ -332,8 +332,8 @@ impl RaceProfile {
             },
             meeting: self.meeting.map(MeetingFormatFile::from),
             fuel: rules.fuel.clone().map(fuel_file),
-            tires: rules.tires.clone().map(tires_file),
-            rain: rules.rain.clone().map(rain_file),
+            tires,
+            rain,
             driving_style: rules.driving_style.clone().map(driving_style_file),
             start_lights: self.start_lights.map(|lights| StartLightsFile {
                 race: OccasionFile::of(lights.race),

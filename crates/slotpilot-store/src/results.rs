@@ -440,6 +440,14 @@ fn is_false(value: &bool) -> bool {
     !*value
 }
 
+fn is_true(value: &bool) -> bool {
+    *value
+}
+
+fn yes() -> bool {
+    true
+}
+
 /// What a race event is about, as the analysis lists it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -822,6 +830,11 @@ pub struct ResultTireGauge {
     /// Tires worn by driving style ([`ResultLapLevel::pace`]).
     #[serde(default, skip_serializing_if = "is_false")]
     pub by_style: bool,
+    /// Whether the tires wore; false for tires that only had a type (rain
+    /// without tire wear), whose other fields then mean nothing. Missing:
+    /// true, as in results saved before.
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub wear: bool,
 }
 
 /// What the fuel and tire gauges of an entry showed during the run: the
@@ -2068,6 +2081,24 @@ pub(crate) mod tests {
             lines[1].ends_with(",0.043,2,1.250,4.100,4.000"),
             "{}",
             lines[1]
+        );
+    }
+
+    #[test]
+    fn a_tire_gauge_wears_unless_it_says_otherwise() {
+        let older: ResultTireGauge =
+            serde_json::from_str(r#"{"per_lap":2,"worn_level":20,"change_s":5}"#).unwrap();
+        assert!(older.wear);
+        assert!(!serde_json::to_string(&older).unwrap().contains("wear"));
+        let typed = ResultTireGauge {
+            wear: false,
+            ..older
+        };
+        let json = serde_json::to_string(&typed).unwrap();
+        assert!(json.contains(r#""wear":false"#));
+        assert_eq!(
+            serde_json::from_str::<ResultTireGauge>(&json).unwrap(),
+            typed
         );
     }
 
