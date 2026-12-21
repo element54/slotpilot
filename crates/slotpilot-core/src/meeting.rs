@@ -350,9 +350,6 @@ pub struct Meeting {
     ended: bool,
     /// The tournament bracket, in that format.
     bracket: Option<BracketPlan>,
-    /// Laps of a heat that were all set by hand count as completed at no
-    /// time, and so win ties (see [`Meeting::rank_untimed_heats_first`]).
-    untimed_first: bool,
     /// Laps added by hand count as completed at the last pass before them
     /// (see [`Meeting::rank_added_laps_by_last_pass`]).
     added_laps_at_last_pass: bool,
@@ -426,7 +423,6 @@ impl Meeting {
             finalists: None,
             ended: false,
             bracket,
-            untimed_first: false,
             added_laps_at_last_pass: false,
         };
         meeting.plan(Round::Heats, seats);
@@ -441,16 +437,6 @@ impl Meeting {
             self.races.push(None);
             self.heats.push(Heat { round, seats });
         }
-    }
-
-    /// Takes the laps of a heat that were all set by hand as completed at
-    /// no time, as SlotPilot did before, so that they win a tie on laps in
-    /// the standings, the seeding of the final and a duel. Only for a run
-    /// begun so, whose journal must replay as it was raced: anything else
-    /// places them after the laps driven.
-    pub fn rank_untimed_heats_first(&mut self) {
-        self.untimed_first = true;
-        self.rank_added_laps_by_last_pass();
     }
 
     /// Takes laps added by hand to a participant who completed laps of
@@ -472,7 +458,7 @@ impl Meeting {
     /// Whether `result` holds laps not all completed at a known time, as
     /// when race control added laps by hand.
     fn untimed(&self, result: &HeatResult) -> bool {
-        if self.untimed_first || result.laps == 0 {
+        if result.laps == 0 {
             return false;
         }
         result.last_lap_completed.is_none() || (result.laps_added && !self.added_laps_at_last_pass)
@@ -1840,9 +1826,6 @@ mod tests {
         assert_eq!(meeting.heat_results(0).unwrap()[0].laps, 2);
         assert_eq!(order(&meeting.standings()), [B, A]);
         assert_eq!(order(&meeting.standings_after(0)), [B, A]);
-        // A run begun by a version that took them as driven at no time.
-        meeting.rank_untimed_heats_first();
-        assert_eq!(order(&meeting.standings()), [A, B]);
     }
 
     #[test]

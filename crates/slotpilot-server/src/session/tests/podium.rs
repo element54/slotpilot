@@ -79,16 +79,6 @@ fn laps_set_by_hand_alone_come_after_as_many_laps_driven_overall() {
     // Driver 1 on lane 0 completed no lap at any time.
     correct(&mut setup, 9_000, 0, CorrectionDto::AdjustLaps { laps: 2 });
     assert_eq!(overall_order(&setup), [2, 1]);
-    // Begun by a version that took them as driven at no time, it is
-    // replayed so.
-    let mut journal = Vec::new();
-    journal_of(&mut setup, &mut journal);
-    let mut after = meeting(2, 2, rotation(), &[1, 2]);
-    after
-        .session
-        .offer_recovery(raced_by(&journal, 3), Some(9_000));
-    after.session.recover().unwrap();
-    assert_eq!(overall_order(&after), [1, 2]);
 }
 
 #[test]

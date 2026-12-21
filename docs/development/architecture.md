@@ -467,7 +467,7 @@ So the journal, the results and the messages to the browsers follow the session'
 
 ### Recovering a run
 
-1. On start, `App::new` reads the journal and `Session::offer_recovery` replays it on a scratch session.
+1. On start, `App::new` reads the journal and `Session::offer_recovery` replays it on a scratch session. A journal of a version before 0.1.0 (its `Begin` with a rules version below `OLDEST_RULES_VERSION`, 4, or none) is not replayed: it is cleared with a warning in the log, and its run is not offered.
 2. A run not over is offered in the status's `recovery`. A run over in the journal is not offered but hands its results over the same way as below.
 3. `recover_run` replays it for real (no announcements), pauses it at the last known time and shifts the new controller clock onto the old race clock (`ClockShift`), since the controller clock may start again from zero. A race whose time ran out for the metre lap by then is not paused: the pause advances it first, so it waits for the metre laps again.
 
@@ -480,15 +480,11 @@ Back in setup, `choose_stored_race` takes the stored profile again.
 A race profile missing a setting, or the race logic itself, may mean something else in a later version.
 
 - `Begin` records `RULES_VERSION` (`journal.rs`, 0 in journals without it).
-- Raise it with such a change and have `Session::restore` keep to the old rules for older journals.
+- Raise it with such a change and have `Session::restore` keep to the old rules for older journals, down to `OLDEST_RULES_VERSION` (4, that of 0.1.0); older journals are not continued (see above).
 - `Session::rules_version` holds the journal's version for the run, this version's for a run begun from setup.
 
 So far:
 
-- a race begun before fuel was carried between heats keeps full tanks in every heat;
-- one begun before version 2 waits for every lane, also those without a driver;
-- a qualifying with everyone at once begun before version 3 qualifies every lane;
-- a race in heats begun before version 4 lets laps all set by hand win a tie;
 - a race, mini race or race in heats begun before version 5 counts laps added by hand to a lane that completed laps of its own as completed at its last pass, so they win a tie against a later last pass;
 - a race or mini race begun before version 6 places a car on a lane without a driver by its laps, so it may lead and, with the finish after the leader, finish the others.
 

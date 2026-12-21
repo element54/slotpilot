@@ -249,18 +249,6 @@ pub fn spontaneous_team(crew: &[DriverRef]) -> TeamRef {
     }
 }
 
-/// Has announcements say a team put together on a lane as this version
-/// does: the journal of a run begun by an earlier version says the last
-/// names too. A saved team keeps its name.
-pub fn say_by_first_names(team: &mut Option<TeamRef>, crew: &[DriverRef]) {
-    if let Some(team) = team
-        && team.id.is_none()
-        && !crew.is_empty()
-    {
-        team.spoken_name = spontaneous_team(crew).spoken_name;
-    }
-}
-
 /// Why entrants could not be named.
 #[derive(Debug, PartialEq)]
 pub enum EntrantError {

@@ -280,10 +280,7 @@ impl Session {
         let participants = (0..count).map(|i| ParticipantId(i as u32)).collect();
         let mut meeting =
             Meeting::new(self.track_settings(), rules, lanes, participants).map_err(refused)?;
-        if self.rules_version < 4 {
-            // Begun when laps all set by hand won a tie.
-            meeting.rank_untimed_heats_first();
-        } else if self.rules_version < 5 {
+        if self.rules_version < 5 {
             // Begun when laps added by hand counted at the last pass.
             meeting.rank_added_laps_by_last_pass();
         }

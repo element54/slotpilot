@@ -18,18 +18,13 @@ use crate::session::Command;
 /// How this version reads the rules of a journaled run. Raise it whenever
 /// the same race profile would be raced otherwise than before, e.g. because
 /// a setting missing in the profile now means something else, and have
-/// `Session::restore` keep to the old rules for older journals.
+/// `Session::restore` keep to the old rules for older journals, down to
+/// [`OLDEST_RULES_VERSION`].
 ///
-/// - 0: every heat of a race in heats starts with full tanks; the race
-///   profile does not say so.
-/// - 1: the race profile says whether fuel is carried between heats.
-/// - 2: a race or mini race ends once every lane with a driver has
-///   finished; before, it waited for every lane.
-/// - 3: in a qualifying with everyone at once, only the lanes with a driver
-///   qualify (every lane if none has one); before, every lane did.
-/// - 4: in a race in heats, laps of a heat that were all set by hand come
-///   after as many laps driven, in the standings, the seeding of the final
-///   and a duel; before, they counted as completed at no time and won.
+/// - 4 (0.1.0): in a race in heats, laps of a heat that were all set by
+///   hand come after as many laps driven, in the standings, the seeding of
+///   the final and a duel. Versions 0 to 3 were raced by versions before
+///   0.1.0 only.
 /// - 5: on the same laps, a lane with laps added by hand comes after the
 ///   lanes that drove theirs, also when it completed laps of its own, in
 ///   a race, a race in heats and a duel; before, the laps added counted as
@@ -41,6 +36,10 @@ use crate::session::Command;
 ///   is changed and costs the penalty for the wrong type; before, rain
 ///   alone was only weather, without tires.
 pub const RULES_VERSION: u32 = 7;
+
+/// The oldest `RULES_VERSION` whose runs are continued, that of 0.1.0: the
+/// journal of an older version is cleared instead.
+pub const OLDEST_RULES_VERSION: u32 = 4;
 
 /// How a run on a Carrera Control Unit keeps its fuel, fixed when it
 /// begins, so that a switch changed during the run changes nothing of it
@@ -77,7 +76,8 @@ pub enum JournalEntry {
         #[serde(default)]
         heat_plan: u32,
         /// The `RULES_VERSION` the run is raced by; 0 in journals written
-        /// before it was recorded.
+        /// before it was recorded, by versions before 0.1.0, which are not
+        /// continued.
         #[serde(default)]
         rules_version: u32,
         /// The track record on the track profile when the run began, in ms,
@@ -464,32 +464,24 @@ mod tests {
     }
 
     #[test]
-    fn drivers_journaled_with_one_name_get_a_first_and_a_last_name() {
-        let old = |name: &str| {
-            serde_json::from_value::<LaneEntry>(serde_json::json!({
-                "driver": {"id": 7, "name": name, "short_name": "ABC",
-                           "spoken_name": null, "photo": null},
-                "car": null,
-            }))
-            .unwrap()
-            .driver
-            .unwrap()
-        };
-        let anna = old("Anna  Lena Berg");
-        assert_eq!(anna.name, "Anna Lena Berg");
-        assert_eq!(anna.first_name, "Anna Lena");
-        assert_eq!(anna.last_name.as_deref(), Some("Berg"));
-        assert_eq!(anna.spoken(), "Anna Lena");
-        assert_eq!(old("Bert").last_name, None);
-        // Journaled by this version, a first name of two words stays one.
+    fn a_driver_is_journaled_with_the_first_and_last_name() {
         let lena = DriverRef {
+            id: 7,
             name: "Anna Lena".into(),
             first_name: "Anna Lena".into(),
             last_name: None,
-            ..anna
+            short_name: "ALE".into(),
+            spoken_name: None,
+            photo: None,
+            melody: None,
         };
         let json = serde_json::to_string(&lena).unwrap();
         assert_eq!(serde_json::from_str::<DriverRef>(&json).unwrap(), lena);
+        // One name alone, as versions before 0.1.0 journaled it, is not
+        // read.
+        let old = serde_json::json!({"id": 7, "name": "Anna Berg", "short_name": "ABC",
+                                     "spoken_name": null, "photo": null});
+        assert!(serde_json::from_value::<DriverRef>(old).is_err());
     }
 
     #[test]

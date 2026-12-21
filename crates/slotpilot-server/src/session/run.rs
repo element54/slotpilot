@@ -267,12 +267,10 @@ impl Session {
             SessionKind::Race | SessionKind::Mini => {
                 let rules = self.race_rules();
                 // Lanes nobody drives on are not waited for and take no
-                // part in knock-outs; a run begun by a version that waited
-                // for every lane keeps waiting.
-                let leave_out = self.rules_version >= 2 || rules.knockout.is_some();
+                // part in knock-outs.
                 let mut race = Race::start(track, rules, now);
                 for (lane, entry) in self.lane_entries.iter().enumerate() {
-                    if leave_out && entry.driver.is_none() {
+                    if entry.driver.is_none() {
                         race.leave_out(lane);
                     }
                 }
@@ -301,8 +299,6 @@ impl Session {
     /// Who drives in qualifying. Participants are named by the lane whose
     /// driver they are, the lanes that have a driver (every lane if none
     /// has): everyone at once on their own lane, or one after another.
-    /// A run begun by a version that qualified every lane at once keeps
-    /// doing so.
     pub(super) fn qualifying_format(&self) -> Result<QualifyingFormat, SessionError> {
         let lanes = self.track.lanes.len();
         let participant = |lane: usize| ParticipantId(lane as u32);
@@ -317,7 +313,7 @@ impl Session {
         Ok(match self.profile().qualifying.style {
             QualifyingStyle::Simultaneous => QualifyingFormat::Simultaneous {
                 lanes: (0..lanes)
-                    .map(|lane| (self.rules_version < 3 || driven(lane)).then(|| participant(lane)))
+                    .map(|lane| driven(lane).then(|| participant(lane)))
                     .collect(),
             },
             QualifyingStyle::OneAtATime { lane } => {

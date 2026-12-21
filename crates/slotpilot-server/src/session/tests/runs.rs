@@ -625,38 +625,6 @@ fn a_car_on_a_lane_without_a_driver_never_leads() {
     assert_eq!(standings(&after), [(2, true), (0, true), (1, false)]);
 }
 
-#[test]
-fn a_race_begun_before_waits_for_every_lane_when_recovered() {
-    let mut before = two_of_four_driven(SessionKind::Race);
-    let mut journal = Vec::new();
-    journal_of(&mut before, &mut journal);
-    let old: Vec<JournalEntry> = journal
-        .iter()
-        .map(|entry| {
-            let mut json = serde_json::to_value(entry).unwrap();
-            if json["type"] == "begin" {
-                json["rules_version"] = 1.into();
-            }
-            serde_json::from_value(json).unwrap()
-        })
-        .collect();
-    // As raced now, the run is over and nothing is left to continue.
-    let mut now = Setup::with(
-        vec![track_profile("a", 4)],
-        vec![race_profile("r", RaceMode::Laps(2))],
-    );
-    now.session.offer_recovery(journal, Some(9_000));
-    assert!(now.session.recover().is_err());
-    // Begun by a version that waited for every lane, it goes on so.
-    let mut then = Setup::with(
-        vec![track_profile("a", 4)],
-        vec![race_profile("r", RaceMode::Laps(2))],
-    );
-    then.session.offer_recovery(old, Some(9_000));
-    then.session.recover().unwrap();
-    assert_eq!(then.session.snapshot().state, RaceStatus::Paused);
-}
-
 /// A simultaneous qualifying of 2 laps on four lanes, drivers on lanes
 /// 0 and 1 only, both done.
 fn two_of_four_qualify() -> Setup {
@@ -701,26 +669,6 @@ fn a_simultaneous_qualifying_ends_once_every_lane_with_a_driver_has_finished() {
     assert_eq!(nobody.session.snapshot().state, RaceStatus::Running);
     nobody.pass(1, 4_500);
     assert_eq!(nobody.session.snapshot().state, RaceStatus::Over);
-}
-
-#[test]
-fn a_qualifying_begun_before_waits_for_every_lane_when_recovered() {
-    let mut before = two_of_four_qualify();
-    let mut journal = Vec::new();
-    journal_of(&mut before, &mut journal);
-    let old = raced_by(&journal, 2);
-    let mut now = Setup::new(RaceMode::Laps(10));
-    now.session.offer_recovery(journal, Some(9_000));
-    assert!(
-        now.session.recover().is_err(),
-        "over, nothing to go on with"
-    );
-    let mut then = Setup::new(RaceMode::Laps(10));
-    then.session.offer_recovery(old, Some(9_000));
-    then.session.recover().unwrap();
-    let snapshot = then.session.snapshot();
-    assert_eq!(snapshot.state, RaceStatus::Paused);
-    assert_eq!(snapshot.standings.len(), 4);
 }
 
 #[test]

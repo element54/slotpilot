@@ -55,13 +55,14 @@ use serde::{Deserialize, Serialize};
 use crate::bytes::{hex, random_bytes};
 use crate::command_log::{self, Acting, Concern};
 use crate::crews::{self, Crews, DriverChange, Notice};
-use crate::journal::{ControlUnitRun, JournalChange, JournalEntry, RULES_VERSION};
+use crate::journal::{
+    ControlUnitRun, JournalChange, JournalEntry, OLDEST_RULES_VERSION, RULES_VERSION,
+};
 use crate::lap_timing::{self, LapTiming, Measured};
 use crate::pit_stops::PitStops;
 use crate::podium;
 use crate::reaction_times::{Reaction, ReactionTimes};
 use crate::results::{self, RunInfo};
-use crate::roster;
 use crate::run_log::{Moment, RunLog};
 
 mod announce;

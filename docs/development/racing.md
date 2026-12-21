@@ -148,7 +148,7 @@ The screen:
 The snapshot's `meeting` carries the plan and overall standings. The standings (also those that seed the final) place by laps, then by the sum of the race clocks at each heat's last lap.
 
 - A driver with laps of a heat added by hand (`HeatResult::laps_added`, `MeetingStanding::untimed`), also with laps of their own, comes after those with as many laps driven, as such a lane does in a race.
-  - `Meeting::rank_untimed_heats_first` keeps the earlier rule for a run begun before rules version 4 (laps all set by hand count as completed at no time), `Meeting::rank_added_laps_by_last_pass` the one for a run begun before version 5 (laps added count as completed at the last pass before them).
+  - `Meeting::rank_added_laps_by_last_pass` keeps the earlier rule for a run begun before rules version 5 (laps added count as completed at the last pass before them).
 - Saved results re-place races and heats the same way by `time_s`, which stays empty without a completed lap, and the laps added by the corrections in force.
 
 ### Fuel between heats

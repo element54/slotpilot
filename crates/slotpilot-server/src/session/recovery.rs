@@ -3,6 +3,17 @@
 
 use super::*;
 
+/// The rules version of the journal `entries` if it is older than
+/// [`OLDEST_RULES_VERSION`].
+fn too_old(entries: &[JournalEntry]) -> Option<u32> {
+    entries.iter().find_map(|entry| match entry {
+        JournalEntry::Begin { rules_version, .. } if *rules_version < OLDEST_RULES_VERSION => {
+            Some(*rules_version)
+        }
+        _ => None,
+    })
+}
+
 impl Session {
     /// The changes to the journal since the last call, oldest first.
     pub fn take_journal_changes(&mut self) -> Vec<JournalChange> {
@@ -95,13 +106,6 @@ impl Session {
             self.mini_profile = self.mini.profile().map_err(|_| SessionError::NoProfiles)?;
         } else {
             let mut profile = RaceProfile::from_json(race_id, race).map_err(broken)?;
-            if *rules_version < 1
-                && let Some(fuel) = &mut profile.rules.fuel
-            {
-                // Raced with full tanks in every heat, which the profile
-                // could not say yet.
-                fuel.carry_between_heats = false;
-            }
             if *rules_version < 7
                 && profile
                     .rules
@@ -117,13 +121,7 @@ impl Session {
         self.rules_version = *rules_version;
         self.kind = *kind;
         self.lane_entries = lanes.clone();
-        for entry in &mut self.lane_entries {
-            roster::say_by_first_names(&mut entry.team, &entry.drivers);
-        }
         self.entrants = entrants.clone();
-        for entrant in &mut self.entrants {
-            roster::say_by_first_names(&mut entrant.team, &entrant.drivers);
-        }
         self.order = *order;
         self.draw = draw.clone();
         self.qualifying_result = qualifying_result.clone();
@@ -363,9 +361,18 @@ impl Session {
 
     /// Looks at the journal found on start: if it holds a run that is not
     /// over, race control is asked whether to continue it. Otherwise the
-    /// journal is cleared. Only in setup.
+    /// journal is cleared, also one of a version before 0.1.0, whose run
+    /// is not continued. Only in setup.
     pub fn offer_recovery(&mut self, entries: Vec<JournalEntry>, clock_ms: Option<u64>) {
         if entries.is_empty() || !self.in_setup() {
+            return;
+        }
+        if let Some(version) = too_old(&entries) {
+            tracing::warn!(
+                "the journal of the last run was written by a version before 0.1.0 \
+                 (rules version {version}); its run is not continued"
+            );
+            self.journal_changes.push(JournalChange::Clear);
             return;
         }
         let mut rebuilt = Vec::new();

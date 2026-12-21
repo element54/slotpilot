@@ -27,8 +27,7 @@ A driver has a first name and an optional last name (`DriverName` in the store).
 
 Names from before there were last names are split by one rule, `DriverName::split` (the last of several words is the last name). It is applied:
 
-- by the database's migration,
-- on reading an older journal (`JournaledDriver` in `protocol/refs.rs`).
+- by the database's migration.
 
 ### Photos and car images
 

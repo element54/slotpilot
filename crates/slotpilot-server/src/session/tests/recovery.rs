@@ -72,76 +72,6 @@ fn the_journal_follows_the_run_and_is_cleared_when_it_is_left() {
     assert_eq!(setup.session.journal_clock(), None);
 }
 
-/// `journal` as the version before the first and last names wrote it.
-fn with_one_name_per_driver(journal: &[JournalEntry]) -> Vec<JournalEntry> {
-    fn forget(value: &mut serde_json::Value) {
-        match value {
-            serde_json::Value::Object(object) => {
-                object.remove("first_name");
-                object.remove("last_name");
-                object.values_mut().for_each(forget);
-            }
-            serde_json::Value::Array(items) => items.iter_mut().for_each(forget),
-            _ => {}
-        }
-    }
-    let old = |entry: &JournalEntry| {
-        let mut value = serde_json::to_value(entry).unwrap();
-        forget(&mut value);
-        assert!(!value.to_string().contains("first_name"));
-        serde_json::from_value(value).unwrap()
-    };
-    journal.iter().map(old).collect()
-}
-
-#[test]
-fn a_race_begun_with_one_name_per_driver_continues_with_the_names_split() {
-    let crew = vec![
-        DriverRef::named(1, "Anna Berg", "BER"),
-        DriverRef::named(2, "Bea Lotte Maier", "MAI"),
-    ];
-    let mut team = roster::spontaneous_team(&crew);
-    // As the earlier version had it said.
-    team.spoken_name = Some("Anna Berg, Bea Lotte Maier".into());
-    let mut before = Setup::new(RaceMode::Laps(10));
-    let mut journal = Vec::new();
-    before.session.set_lane_entries(vec![
-        LaneEntry {
-            driver: crew.first().cloned(),
-            team: Some(team),
-            drivers: crew,
-            ..LaneEntry::default()
-        },
-        LaneEntry {
-            driver: Some(DriverRef::named(3, "Cleo", "CLE")),
-            ..LaneEntry::default()
-        },
-    ]);
-    before.command_at(1_000, Command::Start).unwrap();
-    before.pass(0, 5_000);
-    journal_of(&mut before, &mut journal);
-
-    let mut after = Setup::new(RaceMode::Laps(10));
-    after
-        .session
-        .offer_recovery(with_one_name_per_driver(&journal), Some(6_000));
-    after.session.recover().unwrap();
-    assert_eq!(after.laps(), before.laps());
-    let lanes = after.session.snapshot().track.lanes;
-    let name = |driver: &DriverRef| (driver.first_name.clone(), driver.last_name.clone());
-    let starter = lanes[0].driver.as_ref().unwrap();
-    assert_eq!(name(starter), ("Anna".into(), Some("Berg".into())));
-    assert_eq!(
-        name(&lanes[0].drivers[1]),
-        ("Bea Lotte".into(), Some("Maier".into()))
-    );
-    let team = lanes[0].team.as_ref().unwrap();
-    assert_eq!(team.name, "Anna Berg / Bea Lotte Maier");
-    assert_eq!(team.spoken_name.as_deref(), Some("Anna, Bea Lotte"));
-    let cleo = lanes[1].driver.as_ref().unwrap();
-    assert_eq!(name(cleo), ("Cleo".into(), None));
-}
-
 #[test]
 fn an_interrupted_race_continues_paused_where_it_stopped() {
     let mut before = Setup::new(RaceMode::Laps(10));
@@ -342,24 +272,38 @@ fn a_race_whose_heats_were_planned_otherwise_is_not_offered() {
     assert!(after.session.status_now().recovery.is_some());
 }
 
-/// `journal` as a version wrote it that filled every tank for each
-/// heat: neither its profile nor its first entry says anything of it.
-fn from_before_carried_fuel(journal: &[JournalEntry]) -> Vec<JournalEntry> {
-    journal
+#[test]
+fn a_run_of_a_version_before_0_1_0_is_not_offered() {
+    let mut before = Setup::new(RaceMode::Laps(10));
+    before.session.set_lane_entries(vec![driver(0)]);
+    before.command_at(1_000, Command::Start).unwrap();
+    before.pass(0, 5_000);
+    let mut journal = Vec::new();
+    journal_of(&mut before, &mut journal);
+    // Its first entry without a rules version, or with one before 0.1.0's.
+    let without: Vec<JournalEntry> = journal
         .iter()
         .map(|entry| {
             let mut json = serde_json::to_value(entry).unwrap();
-            if json["type"] == "begin" {
-                json.as_object_mut().unwrap().remove("rules_version");
-                let mut race: serde_json::Value =
-                    serde_json::from_str(json["race"].as_str().unwrap()).unwrap();
-                let fuel = race["fuel"].as_object_mut().unwrap();
-                assert!(fuel.remove("carry_between_heats").is_some());
-                json["race"] = race.to_string().into();
-            }
+            json.as_object_mut().unwrap().remove("rules_version");
             serde_json::from_value(json).unwrap()
         })
-        .collect()
+        .collect();
+    for old in [raced_by(&journal, 3), without] {
+        let mut after = Setup::new(RaceMode::Laps(10));
+        after.session.offer_recovery(old, Some(6_000));
+        assert_eq!(after.session.status_now().recovery, None);
+        assert_eq!(after.session.take_journal_changes(), [JournalChange::Clear]);
+        assert!(after.session.recover().is_err());
+    }
+    // That of 0.1.0 is.
+    let mut after = Setup::new(RaceMode::Laps(10));
+    after
+        .session
+        .offer_recovery(raced_by(&journal, 4), Some(6_000));
+    assert!(after.session.status_now().recovery.is_some());
+    after.session.recover().unwrap();
+    assert_eq!(after.laps(), before.laps());
 }
 
 /// Runs a first heat of 3 laps and 4 laps of the second one, and gives
@@ -387,53 +331,6 @@ fn an_interrupted_race_in_heats_keeps_the_fuel_carried() {
     let recovered = after.session.snapshot();
     assert_eq!(laps_by_lane(&recovered), laps_by_lane(&shown));
     assert_eq!(percents(&recovered), percents(&shown));
-}
-
-#[test]
-fn a_race_begun_by_an_earlier_version_keeps_full_tanks_in_every_heat() {
-    // As the earlier version raced it: every tank full at every start.
-    let mut before = thirsty_heats();
-    let fuel = before.session.race_profile.rules.fuel.as_mut().unwrap();
-    fuel.carry_between_heats = false;
-    let (journal, shown) = second_heat_under_way(&mut before);
-    assert_eq!(percents(&shown), [(0, Some(20)), (1, Some(20))]);
-    assert!(shown.standings.iter().all(|s| s.laps == 4));
-    let journal = from_before_carried_fuel(&journal);
-
-    let mut after = thirsty_heats();
-    after.session.offer_recovery(journal.clone(), Some(37_000));
-    after.session.recover().unwrap();
-    let recovered = after.session.snapshot();
-    assert_eq!(laps_by_lane(&recovered), laps_by_lane(&shown));
-    assert_eq!(percents(&recovered), percents(&shown));
-
-    // So does the third heat.
-    after.command_at(100, Command::EndRun).unwrap();
-    after.command_at(5_000, Command::Start).unwrap();
-    let third = after.session.snapshot();
-    assert_eq!(percents(&third), [(0, Some(100)), (1, Some(100))]);
-
-    // Interrupted once more, it is still that version's race.
-    let mut journal = journal;
-    for change in after.session.take_journal_changes() {
-        match change {
-            JournalChange::Append(entry) => journal.push(*entry),
-            JournalChange::Clear => panic!("the journal goes on"),
-        }
-    }
-    let mut again = thirsty_heats();
-    again.session.offer_recovery(journal, Some(60_000));
-    again.session.recover().unwrap();
-    assert_eq!(percents(&again.session.snapshot()), percents(&third));
-
-    // A new race goes by the stored profile and the new rules.
-    after.command_at(6_000, Command::Restart).unwrap();
-    assert!(after.session.in_setup());
-    after.command_at(10_000, Command::Start).unwrap();
-    both_lap(&mut after, 10_000, 3);
-    after.command_at(30_000, Command::EndRun).unwrap();
-    let fuel = planned_fuel(&after.session.snapshot());
-    assert!(fuel.iter().any(|(_, fuel)| *fuel == Some(40)), "{fuel:?}");
 }
 
 #[test]
