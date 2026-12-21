@@ -234,7 +234,8 @@ impl Heat {
                 MeetingState::BetweenHeats => RaceStatus::BetweenRuns,
                 MeetingState::Running => RaceStatus::Running,
                 MeetingState::Paused => RaceStatus::Paused,
-                MeetingState::Over => RaceStatus::Over,
+                // No race profile ends a time race with the metre lap yet.
+                MeetingState::Over | MeetingState::TimeUp => RaceStatus::Over,
             },
         }
     }

@@ -71,7 +71,8 @@ pub use qualifying_announce::{QualifyingAnnouncement, QualifyingAnnouncer};
 pub use race::{
     ClockInflow, ControlError, FinishRule, Gap, LaneLevels, LaneSettings, LapLevel,
     LiveConsistency, PauseRules, Race, RaceClockOnPause, RaceMode, RacePass, RaceRejection,
-    RaceRules, RaceState, Ranking, RefuelPoint, RunningLapOnPause, Standing, TrackSettings,
+    RaceRules, RaceState, Ranking, RefuelPoint, RunningLapOnPause, Standing, TimeEnd,
+    TrackSettings,
 };
 pub use reaction::Reactions;
 pub use start_lights::{LightType, Lights, StartLights, StartMode};

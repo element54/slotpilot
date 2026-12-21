@@ -511,6 +511,7 @@ fn default_races() -> Vec<RaceProfile> {
             knockout: None,
             mode,
             finish_rule: FinishRule::EachDriver,
+            time_end: Default::default(),
             pause: PauseRules {
                 running_lap: RunningLapOnPause::Continue,
                 race_clock: RaceClockOnPause::Runs,

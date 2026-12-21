@@ -341,6 +341,7 @@ impl Qualifying {
             knockout: None,
             mode,
             finish_rule: FinishRule::EachDriver,
+            time_end: Default::default(),
             pause: self.rules.pause,
             fuel: None,
             tires: None,
@@ -698,8 +699,11 @@ fn map_control_error(error: ControlError) -> QualifyingControlError {
     match error {
         ControlError::NotRunning => QualifyingControlError::NotRunning,
         ControlError::NotPaused => QualifyingControlError::NotPaused,
-        // Qualifying runs without rain.
-        ControlError::Over | ControlError::NoRain => QualifyingControlError::Over,
+        // Qualifying runs without rain, and its time never waits for metre
+        // laps.
+        ControlError::Over | ControlError::NoRain | ControlError::NotTimeUp => {
+            QualifyingControlError::Over
+        }
     }
 }
 

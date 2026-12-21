@@ -19,6 +19,7 @@ What runs and how a run goes: race formats, sector times, pit stops, tires and r
 - [Reaction times](#reaction-times)
 - [Track power and chaos buttons](#track-power-and-chaos-buttons), with [start buttons](#start-buttons)
 - [Lane off at the finish](#lane-off-at-the-finish)
+- [The metre lap](#the-metre-lap)
 - [Penalties](#penalties)
 - [Lap corrections](#lap-corrections)
 
@@ -1150,6 +1151,31 @@ Limits:
 - `Session::power_cut` turns each lane's wish into the relays' state by the rule for relays several lanes share (`TrackProfile::relay_power`): such a relay stays on while any of its lanes should have power, so a lane is in `power_cut` only once every lane of its relay is off. The same goes for knock-outs, the unused lane of a bracket and the lanes still waiting for their green in a pursuit race. Lanes share a relay where the track profile gives them the same output (see [Track profiles](profiles.md)).
 - `track_power` and the event log's `power_on`/`power_off` stay about the whole track.
 - A finished driver never becomes unfinished (corrections and penalties leave them finished).
+
+## The metre lap
+
+A time race either has every driver finish the lap under way when the time is up (the finish rule decides how), or ends right then with the power off, and race control enters each lane's metre lap: how far its car got on the last lap, in marks along the track.
+
+### Rules
+
+The race profile's `time_end` (`TimeEnd` in core: `FinishLap`, the default and what a file without it means, or `MetreLap`) chooses it. `RaceRules::ends_with_metre_lap` holds only for a time race that is no knock-out race; practice, qualifying and their inner races always finish the lap. With the metre lap the finish rule has no effect: nobody finishes by a pass (`Race::reached_goal`).
+
+### In the race
+
+- `Race::advance` notices the time running out (`time_up_by`): once the race clock passed the length, the race is sealed where it reached it (`ended_at`, so the race clock stands at the length; tanks, tires and stop-and-gos close as at any end). A pass at exactly the length still counts; one after it is rejected as `Over`, also one reported late. With the race clock stopped in a pause the time cannot run out then; with it running it can, and the pause ends there.
+- The race then waits in `RaceState::TimeUp`: no pause, resume or weather; penalties and corrections still apply, and a disqualification ends nothing.
+- `Race::enter_metre_laps` takes the marks in lane order (missing ones 0) and the race is over. `Race::end` in `TimeUp` ends it without them.
+- `Race::pause`, `resume`, `end` and `enter_metre_laps` advance first, so a replay that reaches them before anything after the time ran out ends the time the same way.
+
+### Ranking
+
+On the same laps the longer metre lap comes first (`Standing::metre_lap`, `None` until entered and on a lane left out), then who completed their last lap first, in a race by distance and a consistency race alike.
+
+In a race in heats each heat waits in `MeetingState::TimeUp` for its own metre laps (`Meeting::enter_metre_laps`, by track lane); `HeatResult::metre_lap` keeps them. The overall standings add up laps, then the metre laps (`MeetingStanding::metre_laps`, `None` while none was entered), then the existing tie-breaks; a duel of a tournament bracket alike (`DuelEntrant::metre_laps`).
+
+### Announcements
+
+`Announcer` announces the time up as in any time race, but no final laps, and no lead change when the metre laps are entered: the race over names the winner.
 
 ## Penalties
 

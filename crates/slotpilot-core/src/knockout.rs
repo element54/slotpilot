@@ -138,6 +138,7 @@ mod tests {
         RaceRules {
             mode: RaceMode::Laps(3),
             finish_rule: FinishRule::EachDriver,
+            time_end: Default::default(),
             pause: PauseRules {
                 running_lap: RunningLapOnPause::Continue,
                 race_clock,

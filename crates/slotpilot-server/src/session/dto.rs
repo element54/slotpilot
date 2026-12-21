@@ -417,6 +417,7 @@ pub(super) fn status(state: RaceState) -> RaceStatus {
     match state {
         RaceState::Running => RaceStatus::Running,
         RaceState::Paused => RaceStatus::Paused,
-        RaceState::Over => RaceStatus::Over,
+        // No race profile ends a time race with the metre lap yet.
+        RaceState::Over | RaceState::TimeUp => RaceStatus::Over,
     }
 }

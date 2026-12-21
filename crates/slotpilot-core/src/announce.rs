@@ -281,6 +281,8 @@ pub struct Announcer {
     finish_rule: FinishRule,
     /// Whether it is a knock-out race.
     knockout: bool,
+    /// Whether it ends with the metre lap: no lap is driven after the time.
+    metre_lap: bool,
     state: RaceState,
     /// What was last seen of each lane, in lane order.
     lanes: Vec<SeenLane>,
@@ -319,6 +321,7 @@ impl Announcer {
             mode: race.rules().mode,
             finish_rule: race.rules().finish_rule,
             knockout: race.rules().knockout.is_some(),
+            metre_lap: race.rules().ends_with_metre_lap(),
             state: race.state(),
             lanes: vec![SeenLane::default(); standings.len()],
             leader: None,
@@ -356,7 +359,10 @@ impl Announcer {
         let standings = race.standings();
         let lanes = by_lane(&standings);
         self.laps(&lanes, &mut events);
-        self.lead(race, &standings, &mut events);
+        // The metre laps entered name the winner, not a new leader.
+        if was != RaceState::TimeUp {
+            self.lead(race, &standings, &mut events);
+        }
         self.finishes(&standings, &lanes, &mut events);
         self.fuel(race, now, &mut events);
         let finished: Vec<bool> = self.lanes.iter().map(|lane| lane.finished).collect();
@@ -478,8 +484,9 @@ impl Announcer {
     }
 
     fn final_laps(&mut self, race: &Race, lanes: &[&Standing], events: &mut Vec<Announcement>) {
-        // A knock-out race has no final lap but the one that ends it.
-        if self.knockout {
+        // A knock-out race has no final lap but the one that ends it, and
+        // one ending with the metre lap none after the time.
+        if self.knockout || self.metre_lap {
             return;
         }
         let someone_finished = lanes.iter().any(|s| s.finished);
@@ -576,6 +583,7 @@ mod tests {
             knockout: None,
             mode,
             finish_rule,
+            time_end: Default::default(),
             pause,
             fuel: None,
         }
@@ -1063,6 +1071,20 @@ mod tests {
     }
 
     // Time race
+
+    #[test]
+    fn a_metre_lap_race_announces_time_up_and_the_winner_once_entered() {
+        let mut rules = rules(RaceMode::Time(MINUTE), FinishRule::EachDriver, CONTINUE);
+        rules.time_end = crate::race::TimeEnd::MetreLap;
+        let (mut f, _) = Fixture::with_rules(2, rules);
+        f.passes(&[(0, 30_000), (1, 31_000)]);
+        f.race.advance(t(60_050));
+        assert_eq!(f.tick(60_050), [TimeUp]);
+        assert_eq!(f.pass(0, 61_000), []);
+        assert_eq!(f.tick(70_000), []);
+        f.race.enter_metre_laps(&[2, 5], t(80_000)).unwrap();
+        assert_eq!(f.tick(80_000), [RaceOver { winner: Some(1) }]);
+    }
 
     #[test]
     fn each_driver_time_race_announces_time_up_and_every_final_lap() {

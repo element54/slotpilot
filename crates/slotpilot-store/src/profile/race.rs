@@ -227,6 +227,7 @@ impl RaceProfile {
                     FinishFile::EachDriver => FinishRule::EachDriver,
                     FinishFile::AfterLeader => FinishRule::AfterLeader,
                 },
+                time_end: Default::default(),
                 pause: PauseRules {
                     running_lap: match file.pause.running_lap {
                         RunningLapFile::Continue => RunningLapOnPause::Continue,
@@ -589,6 +590,7 @@ mod tests {
                 knockout: None,
                 mode: RaceMode::Laps(10),
                 finish_rule: FinishRule::AfterLeader,
+                time_end: Default::default(),
                 pause: PauseRules {
                     running_lap: RunningLapOnPause::Restart,
                     race_clock: RaceClockOnPause::Stops,

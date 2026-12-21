@@ -108,6 +108,7 @@ impl Practice {
             knockout: None,
             mode,
             finish_rule: FinishRule::EachDriver,
+            time_end: Default::default(),
             pause: rules.pause,
             fuel: rules.fuel,
             tires: rules.tires,

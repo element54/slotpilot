@@ -96,6 +96,9 @@ pub enum MeetingState {
     BetweenHeats,
     Running,
     Paused,
+    /// The time of the heat under way ran out, and race control enters its
+    /// metre laps ([`Meeting::enter_metre_laps`]) before it is over.
+    TimeUp,
     /// Every heat has been driven, or race control ended the meeting.
     Over,
 }
@@ -115,6 +118,8 @@ pub enum MeetingControlError {
     Over,
     /// The race has no rain.
     NoRain,
+    /// Metre laps are only entered once the time of the heat ran out.
+    NotTimeUp,
 }
 
 /// What happened to a pass reported during a meeting.
@@ -183,6 +188,9 @@ pub struct HeatResult {
     /// Race control added laps by hand (more than it took off), which
     /// have no time: `last_lap_completed` is the last pass before them.
     pub laps_added: bool,
+    /// In a race ending with the metre lap, the participant's metre lap in
+    /// marks, once race control entered it.
+    pub metre_lap: Option<u32>,
 }
 
 /// One row of the live standings of the heat under way.
@@ -223,6 +231,10 @@ pub struct MeetingStanding {
     /// they were completed: on the same laps, those whose laps were all
     /// driven come first.
     pub untimed: bool,
+    /// In a race ending with the metre lap, the metre laps of the heats
+    /// counted added up, in marks, which place participants on the same
+    /// laps; `None` while none of them was entered.
+    pub metre_laps: Option<u64>,
 }
 
 /// A duel of a tournament bracket as it stands.
@@ -266,6 +278,9 @@ pub struct DuelEntrant {
     /// In either run, laps were added by hand, so `time` lacks when they
     /// were completed: on the same laps, that loses the duel.
     pub untimed: bool,
+    /// The metre laps of both runs added up, in marks, but a run
+    /// disqualified in: on the same laps, more win.
+    pub metre_laps: u64,
 }
 
 /// A tournament bracket as it stands.
@@ -505,6 +520,7 @@ impl Meeting {
         match self.current.as_ref().map(Race::state) {
             None => MeetingState::BetweenHeats,
             Some(RaceState::Paused) => MeetingState::Paused,
+            Some(RaceState::TimeUp) => MeetingState::TimeUp,
             Some(_) => MeetingState::Running,
         }
     }
@@ -519,7 +535,7 @@ impl Meeting {
     pub fn start_heat(&mut self, at: Timestamp) -> Result<(), MeetingControlError> {
         match self.state() {
             MeetingState::Over => return Err(MeetingControlError::Over),
-            MeetingState::Running | MeetingState::Paused => {
+            MeetingState::Running | MeetingState::Paused | MeetingState::TimeUp => {
                 return Err(MeetingControlError::HeatInProgress);
             }
             MeetingState::BetweenHeats => {}
@@ -677,6 +693,28 @@ impl Meeting {
     pub fn end_heat(&mut self, at: Timestamp) -> Result<(), MeetingControlError> {
         let race = self.race_mut(MeetingControlError::NoHeat)?;
         race.end(at).map_err(map_control_error)?;
+        self.sync(self.next_heat);
+        self.finish_heat();
+        Ok(())
+    }
+
+    /// Race control enters the metre laps of the heat under way, whose time
+    /// ran out, in marks by track lane (a lane missing has 0), at `at`:
+    /// the heat is over then, as if its last driver had finished.
+    pub fn enter_metre_laps(
+        &mut self,
+        marks: &[u32],
+        at: Timestamp,
+    ) -> Result<(), MeetingControlError> {
+        self.race_mut(MeetingControlError::NoHeat)?;
+        let seats: Vec<u32> = self.heats[self.next_heat]
+            .seats
+            .iter()
+            .map(|seat| marks.get(seat.lane).copied().unwrap_or(0))
+            .collect();
+        let race = self.race_mut(MeetingControlError::NoHeat)?;
+        race.enter_metre_laps(&seats, at)
+            .map_err(map_control_error)?;
         self.sync(self.next_heat);
         self.finish_heat();
         Ok(())
@@ -917,6 +955,7 @@ impl Meeting {
             result.laps_deducted = standing.laps_deducted;
             result.disqualified = standing.disqualified;
             result.laps_added = added[standing.lane];
+            result.metre_lap = standing.metre_lap;
         }
     }
 
@@ -1094,6 +1133,7 @@ impl Meeting {
             penalty: Duration::ZERO,
             place: None,
             untimed: false,
+            metre_laps: None,
         };
         let heats = self
             .heats
@@ -1115,6 +1155,9 @@ impl Meeting {
                 total.time += result.last_lap_completed.unwrap_or_default();
                 total.untimed |= self.untimed(result);
                 total.penalty += result.penalty;
+                if let Some(marks) = result.metre_lap {
+                    total.metre_laps = Some(total.metre_laps.unwrap_or(0) + u64::from(marks));
+                }
                 if let Some(race) = self.heat_race_of(index) {
                     laps.push(race.laps(seat));
                 }
@@ -1153,6 +1196,7 @@ impl Meeting {
                 unrated,
                 score,
                 Reverse(total.laps),
+                Reverse(total.metre_laps.unwrap_or(0)),
                 total.untimed,
                 total.time,
                 position,
@@ -1363,7 +1407,16 @@ impl Meeting {
             return None;
         }
         let [a, b] = self.duel_entrants(duel)?;
-        let key = |e: &DuelEntrant| (e.disqualified, Reverse(e.laps), e.untimed, e.time, e.seed);
+        let key = |e: &DuelEntrant| {
+            (
+                e.disqualified,
+                Reverse(e.laps),
+                Reverse(e.metre_laps),
+                e.untimed,
+                e.time,
+                e.seed,
+            )
+        };
         Some(usize::from(key(&b) < key(&a)))
     }
 
@@ -1390,6 +1443,7 @@ impl Meeting {
             time: Duration::ZERO,
             disqualified: false,
             untimed: false,
+            metre_laps: 0,
         };
         let runs = self.bracket.as_ref().and_then(|plan| plan.runs[duel]);
         for heat in runs.into_iter().flatten() {
@@ -1406,6 +1460,7 @@ impl Meeting {
             entrant.laps += result.laps;
             entrant.time += result.last_lap_completed.unwrap_or_default();
             entrant.untimed |= self.untimed(result);
+            entrant.metre_laps += u64::from(result.metre_lap.unwrap_or(0));
         }
         entrant
     }
@@ -1482,6 +1537,7 @@ fn empty_result(seat: &Seat) -> HeatResult {
         laps_deducted: 0,
         disqualified: false,
         laps_added: false,
+        metre_lap: None,
     }
 }
 
@@ -1491,6 +1547,7 @@ fn map_control_error(error: ControlError) -> MeetingControlError {
         ControlError::NotPaused => MeetingControlError::NotPaused,
         ControlError::Over => MeetingControlError::Over,
         ControlError::NoRain => MeetingControlError::NoRain,
+        ControlError::NotTimeUp => MeetingControlError::NotTimeUp,
     }
 }
 
@@ -1554,6 +1611,7 @@ mod tests {
                 knockout: None,
                 mode: RaceMode::Laps(laps),
                 finish_rule: FinishRule::EachDriver,
+                time_end: Default::default(),
                 pause: PauseRules {
                     running_lap: RunningLapOnPause::Continue,
                     race_clock: RaceClockOnPause::Runs,
@@ -1997,8 +2055,96 @@ mod tests {
                 laps_deducted: 0,
                 disqualified: false,
                 laps_added: false,
+                metre_lap: None,
             }
         );
+    }
+
+    fn metre_rules(format: MeetingFormat) -> MeetingRules {
+        let mut rules = rules(1, format);
+        rules.race.mode = RaceMode::Time(ms(60_000));
+        rules.race.time_end = crate::race::TimeEnd::MetreLap;
+        rules
+    }
+
+    /// Drives a heat of a race ending with the metre lap: a lap on each of
+    /// `lanes` at the times given, then the time runs out.
+    fn drive_to_time_up(meeting: &mut Meeting, lanes: &[(usize, u64)]) {
+        meeting.start_heat(t(0)).unwrap();
+        for &(lane, at) in lanes {
+            meeting.record(lane, t(at));
+        }
+        meeting.advance(t(60_500));
+    }
+
+    #[test]
+    fn heats_ending_with_the_metre_lap_add_up_laps_then_metre_laps() {
+        let mut meeting =
+            Meeting::new(track(2), metre_rules(ROTATION), vec![0, 1], vec![A, B]).unwrap();
+        assert_eq!(seats(&meeting.heats()[0]), [(0, A), (1, B)]);
+        assert_eq!(seats(&meeting.heats()[1]), [(0, B), (1, A)]);
+        drive_to_time_up(&mut meeting, &[(0, 20_000), (1, 19_000)]);
+        assert_eq!(meeting.state(), MeetingState::TimeUp);
+        assert_eq!(
+            meeting.record(0, t(61_000)),
+            MeetingPass::Rejected(MeetingRejection::Over)
+        );
+        assert_eq!(
+            meeting.start_heat(t(61_000)),
+            Err(MeetingControlError::HeatInProgress)
+        );
+        meeting.enter_metre_laps(&[10, 3], t(65_000)).unwrap();
+        assert_eq!(meeting.state(), MeetingState::BetweenHeats);
+        assert_eq!(meeting.heat_results(0).unwrap()[0].metre_lap, Some(10));
+        // B completed the lap first, but A got further on the last one.
+        assert_eq!(order(&meeting.standings()), [A, B]);
+        drive_to_time_up(&mut meeting, &[(0, 20_000), (1, 20_000)]);
+        assert_eq!(
+            meeting.enter_metre_laps(&[4, 3], t(10_000)),
+            Ok(()),
+            "entered once the time ran out"
+        );
+        assert!(meeting.is_over());
+        let standings = meeting.standings();
+        assert_eq!(order(&standings), [A, B]);
+        assert_eq!(standings[0].metre_laps, Some(13));
+        assert_eq!(standings[1].metre_laps, Some(7));
+    }
+
+    #[test]
+    fn metre_laps_decide_a_duel_on_the_same_laps() {
+        let mut meeting = Meeting::new(
+            track(2),
+            metre_rules(MeetingFormat::Bracket),
+            vec![0, 1],
+            vec![A, B],
+        )
+        .unwrap();
+        // A is the better seed and completes its laps first in both runs.
+        drive_to_time_up(&mut meeting, &[(0, 20_000), (1, 21_000)]);
+        meeting.enter_metre_laps(&[2, 5], t(61_000)).unwrap();
+        drive_to_time_up(&mut meeting, &[(1, 20_000), (0, 21_000)]);
+        meeting.enter_metre_laps(&[5, 2], t(61_000)).unwrap();
+        assert!(meeting.is_over());
+        assert_eq!(meeting.bracket().unwrap().duels[0].winner, Some(1));
+    }
+
+    #[test]
+    fn a_heat_ended_while_its_metre_laps_are_entered_counts_without_them() {
+        let mut meeting =
+            Meeting::new(track(2), metre_rules(ROTATION), vec![0, 1], vec![A, B]).unwrap();
+        meeting.start_heat(t(0)).unwrap();
+        assert_eq!(
+            meeting.enter_metre_laps(&[1, 1], t(1_000)),
+            Err(MeetingControlError::NotTimeUp)
+        );
+        meeting.record(1, t(19_000));
+        meeting.advance(t(60_500));
+        meeting.end_heat(t(62_000)).unwrap();
+        assert_eq!(meeting.state(), MeetingState::BetweenHeats);
+        let standings = meeting.standings();
+        assert_eq!(order(&standings), [B, A]);
+        assert_eq!(standings[0].metre_laps, None);
     }
 
     #[test]
@@ -2039,6 +2185,7 @@ mod tests {
                 penalty: Duration::ZERO,
                 place: None,
                 untimed: false,
+                metre_laps: None,
             }
         );
         assert_eq!(standings[2].time, ms(14_000));
