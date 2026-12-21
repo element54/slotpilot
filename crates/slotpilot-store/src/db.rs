@@ -1,14 +1,12 @@
 //! The SQLite database in the data folder: everything that is not a profile
-//! file. The tables are those of `SCHEMA`; later changes go into further
-//! migrations after it.
+//! file. A new database gets the tables of `BASE_SCHEMA`, those of
+//! SlotPilot 0.1.0; later changes go into further migrations after it.
 
 use std::fmt;
 use std::path::Path;
 use std::time::Duration;
 
 use rusqlite::{Connection, OpenFlags};
-
-use crate::drivers::DriverName;
 
 /// The SQLite database in the data folder (`slotpilot.db`).
 pub struct Database {
@@ -18,10 +16,22 @@ pub struct Database {
 /// The file name of the database in the data folder.
 pub const FILE_NAME: &str = "slotpilot.db";
 
-/// The tables of a new database. AUTOINCREMENT keeps ids of deleted
-/// drivers, cars, teams and results from coming back, so a stale photo file
-/// or a cached id never points at someone else.
-const SCHEMA: &str = "
+/// The schema version of the databases of SlotPilot 0.1.0, the oldest this
+/// version brings up to date: that of [`BASE_SCHEMA`]. A database of a
+/// version before (schema versions 1 to 8) is refused
+/// ([`DbError::TooOld`]); SlotPilot 0.2.0 still updates it.
+pub const OLDEST_VERSION: usize = 9;
+
+/// The schema version of a database brought up to date.
+const LATEST_VERSION: usize = OLDEST_VERSION + MIGRATIONS.len();
+
+/// The tables of a new database, as SlotPilot 0.1.0 left them (schema
+/// version [`OLDEST_VERSION`]), with the rows it put in. The columns are in
+/// the order its migrations gave them, so that a database it wrote and a
+/// new one are alike (`tests/installed.rs` compares them). AUTOINCREMENT
+/// keeps ids of deleted drivers, cars, teams and results from coming back,
+/// so a stale photo file or a cached id never points at someone else.
+const BASE_SCHEMA: &str = "
 CREATE TABLE users (
     id INTEGER PRIMARY KEY,
     name TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -52,11 +62,15 @@ CREATE TABLE api_tokens (
     expires_at INTEGER
 );
 
+-- A driver's name in two parts, the last name being optional, and the car
+-- they usually drive, which lane assignment suggests.
 CREATE TABLE drivers (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL,
+    first_name TEXT NOT NULL,
     short_name TEXT NOT NULL,
-    spoken_name TEXT
+    spoken_name TEXT,
+    last_name TEXT,
+    preferred_car_id INTEGER REFERENCES cars (id) ON DELETE SET NULL
 ) STRICT;
 -- A car's scale is the denominator of 1:n.
 CREATE TABLE cars (
@@ -101,12 +115,15 @@ CREATE TABLE view_presets (
     settings TEXT NOT NULL
 ) STRICT;
 
--- Results of finished runs, with the texts of their certificates.
+-- Results of finished runs, with the texts of their certificates, and
+-- whether they came from another installation (they count for no
+-- records).
 CREATE TABLE results (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     run TEXT NOT NULL,
     document TEXT NOT NULL,
-    certificate TEXT
+    certificate TEXT,
+    imported INTEGER NOT NULL DEFAULT 0
 ) STRICT;
 CREATE INDEX results_run ON results (run);
 
@@ -120,7 +137,8 @@ CREATE TABLE journal_clock (
     at_ms INTEGER NOT NULL
 ) STRICT;
 
--- The pins of devices seen, and each track's device.
+-- The pins of devices seen, each track's device, and which device each
+-- device of a track profile connected to last.
 CREATE TABLE device_pins (
     device_id TEXT PRIMARY KEY,
     pins TEXT NOT NULL,
@@ -130,93 +148,24 @@ CREATE TABLE track_devices (
     track_id TEXT PRIMARY KEY,
     device_id TEXT NOT NULL
 ) STRICT;
-
--- The keys of OSRP devices, and keys on their way to a device.
-CREATE TABLE device_keys (
-    uid TEXT PRIMARY KEY,
-    key TEXT NOT NULL,
-    stored_at INTEGER NOT NULL
-) STRICT;
-CREATE TABLE device_keys_pending (
-    uid TEXT NOT NULL,
-    key TEXT NOT NULL,
-    stored_at INTEGER NOT NULL,
-    PRIMARY KEY (uid, key)
-) STRICT;
-";
-
-/// One change of the schema: an SQL batch, and what SQL cannot say about
-/// the rows there are, run after it.
-struct Migration {
-    sql: &'static str,
-    rows: Option<fn(&Connection) -> rusqlite::Result<()>>,
-}
-
-impl Migration {
-    const fn sql(sql: &'static str) -> Self {
-        Migration { sql, rows: None }
-    }
-}
-
-/// Schema changes in order, the first making the tables. Each is applied
-/// once and counted in `PRAGMA user_version`. Only ever append to this
-/// list.
-const MIGRATIONS: &[Migration] = &[
-    Migration::sql(SCHEMA),
-    Migration::sql(TRACK_DEVICE_PINS),
-    Migration::sql(COMMAND_LOG),
-    Migration {
-        sql: DRIVER_NAMES,
-        rows: Some(split_driver_names),
-    },
-    Migration::sql(OSRP_WITHOUT_SESSIONS),
-    Migration::sql(AUTO_BACKUP_STATE),
-    Migration::sql(SERIES),
-    Migration::sql(EVENINGS),
-    Migration::sql(SIGNUPS),
-    Migration::sql(EXTENSION_STATE),
-    Migration::sql(PRESETS_IN_MENU),
-    Migration::sql(RUN_NAMES),
-];
-
-/// Which device each device of a track profile connected to last.
-const TRACK_DEVICE_PINS: &str = "
 CREATE TABLE track_device_pins (
     track_id TEXT NOT NULL,
     device TEXT NOT NULL,
     device_id TEXT NOT NULL,
     PRIMARY KEY (track_id, device)
 ) STRICT;
-";
 
-/// Who gave which command of race control when; `command` is JSON.
-const COMMAND_LOG: &str = "
+-- Who gave which command of race control when; `command` is JSON.
 CREATE TABLE command_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     at INTEGER NOT NULL,
     command TEXT NOT NULL
 ) STRICT;
 CREATE INDEX command_log_at ON command_log (at);
-";
 
-/// A driver's name in two parts, the last name being optional.
-const DRIVER_NAMES: &str = "
-ALTER TABLE drivers RENAME COLUMN name TO first_name;
-ALTER TABLE drivers ADD COLUMN last_name TEXT;
-";
-
-/// OSRP devices have neither keys nor sessions any more: the keys, the
-/// sessions kept and a firmware update kept in the form of before go.
-const OSRP_WITHOUT_SESSIONS: &str = "
-DROP TABLE device_keys;
-DROP TABLE device_keys_pending;
-DELETE FROM settings WHERE key IN ('osrp_sessions', 'osrp_session', 'firmware_update');
-";
-
-/// What automatic backups did: since when they count (the update that
-/// brought them, so a backup planned before is not due at once), the last
-/// that worked and the last that failed.
-const AUTO_BACKUP_STATE: &str = "
+-- What automatic backups did: since when they count (the making of the
+-- database, so a backup planned before is not due at once), the last that
+-- worked and the last that failed.
 CREATE TABLE auto_backup_state (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     since INTEGER NOT NULL,
@@ -228,11 +177,8 @@ CREATE TABLE auto_backup_state (
 ) STRICT;
 INSERT INTO auto_backup_state (id, since)
     VALUES (1, CAST(strftime('%s', 'now') AS INTEGER));
-";
 
-/// Race series with their rounds, saved points schemes, and which
-/// results came from another installation (they count for no records).
-const SERIES: &str = "
+-- Race series with their rounds, and saved points schemes.
 CREATE TABLE points_schemes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
@@ -259,12 +205,9 @@ CREATE TABLE series_rounds (
 CREATE INDEX series_rounds_series ON series_rounds (series_id);
 CREATE INDEX series_rounds_race ON series_rounds (race_result);
 CREATE INDEX series_rounds_qualifying ON series_rounds (qualifying_result);
-ALTER TABLE results ADD COLUMN imported INTEGER NOT NULL DEFAULT 0;
-";
 
-/// Race evenings: templates of their sections, and the evenings driven
-/// or under way with where each stands (`state` is JSON).
-const EVENINGS: &str = "
+-- Race evenings: templates of their sections, and the evenings driven or
+-- under way with where each stands (`state` is JSON).
 CREATE TABLE evening_templates (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
@@ -277,13 +220,10 @@ CREATE TABLE evenings (
     finished_at TEXT,
     state TEXT NOT NULL
 ) STRICT;
-";
 
-/// Guests signing themselves up by QR code: the desk (open until when,
-/// with which key, the Wi-Fi shown beside the link) and the sign-ups with
-/// what became of them; and the car a driver usually drives, which lane
-/// assignment suggests.
-const SIGNUPS: &str = "
+-- Guests signing themselves up by QR code: the desk (open until when,
+-- with which key, the Wi-Fi shown beside the link) and the sign-ups with
+-- what became of them.
 CREATE TABLE signup_desk (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     open_until INTEGER,
@@ -309,8 +249,13 @@ CREATE TABLE signups (
     decided_at INTEGER
 ) STRICT;
 CREATE INDEX signups_state ON signups (state);
-ALTER TABLE drivers ADD COLUMN preferred_car_id INTEGER REFERENCES cars (id) ON DELETE SET NULL;
 ";
+
+/// Schema changes since 0.1.0 in order, after [`BASE_SCHEMA`]: the first
+/// brings a database to schema version `OLDEST_VERSION + 1`, and so on.
+/// Each is applied once and counted in `PRAGMA user_version`. Only ever
+/// append to this list.
+const MIGRATIONS: &[&str] = &[EXTENSION_STATE, PRESETS_IN_MENU, RUN_NAMES];
 
 /// What the service keeps of an extension package beside its files: on or
 /// off, and what else its kind needs (`data`, JSON). A package without a
@@ -339,22 +284,6 @@ CREATE TABLE run_names (
     name TEXT NOT NULL
 ) STRICT;
 ";
-
-/// Splits the names that were one text.
-fn split_driver_names(conn: &Connection) -> rusqlite::Result<()> {
-    let names: Vec<(i64, String)> = conn
-        .prepare("SELECT id, first_name FROM drivers")?
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
-        .collect::<Result<_, _>>()?;
-    for (id, name) in names {
-        let name = DriverName::split(&name);
-        conn.execute(
-            "UPDATE drivers SET first_name = ?2, last_name = ?3 WHERE id = ?1",
-            rusqlite::params![id, name.first, name.last],
-        )?;
-    }
-    Ok(())
-}
 
 /// How long to wait for another process (e.g. the command line next to the
 /// running service) that holds a lock.
@@ -402,21 +331,25 @@ impl Database {
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let version: i64 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
         let version = usize::try_from(version).unwrap_or(usize::MAX);
-        if version > MIGRATIONS.len() {
-            return Err(DbError::TooNew { version });
-        }
-        for migration in &MIGRATIONS[version..] {
-            tx.execute_batch(migration.sql)?;
-            if let Some(rows) = migration.rows {
-                rows(&tx)?;
+        let pending = match version {
+            0 => {
+                tx.execute_batch(BASE_SCHEMA)?;
+                MIGRATIONS
             }
+            _ if version < OLDEST_VERSION => return Err(DbError::TooOld { version }),
+            _ if version > LATEST_VERSION => return Err(DbError::TooNew { version }),
+            _ => &MIGRATIONS[version - OLDEST_VERSION..],
+        };
+        for sql in pending {
+            tx.execute_batch(sql)?;
         }
-        tx.pragma_update(None, "user_version", MIGRATIONS.len() as i64)?;
+        tx.pragma_update(None, "user_version", LATEST_VERSION as i64)?;
         tx.commit()?;
         Ok(())
     }
 
-    /// The schema version: the number of migrations applied.
+    /// The schema version: [`OLDEST_VERSION`] and the number of migrations
+    /// applied since.
     #[cfg(test)]
     pub fn schema_version(&self) -> Result<i64, DbError> {
         Ok(self
@@ -466,7 +399,7 @@ pub struct PendingMigrations {
 /// Which migrations [`Database::open`] would apply to the database file at
 /// `path`, found without changing it: `None` if there is no file, if it is
 /// new (schema version 0, nothing in it yet), up to date, or from a newer
-/// SlotPilot (which `open` refuses).
+/// SlotPilot or one before 0.1.0 (which `open` refuses).
 pub fn pending_migrations(path: &Path) -> Result<Option<PendingMigrations>, DbError> {
     if !path.exists() {
         return Ok(None);
@@ -476,12 +409,12 @@ pub fn pending_migrations(path: &Path) -> Result<Option<PendingMigrations>, DbEr
         .conn
         .pragma_query_value(None, "user_version", |row| row.get(0))?;
     let from = usize::try_from(version).unwrap_or(usize::MAX);
-    Ok(
-        (from > 0 && from < MIGRATIONS.len()).then_some(PendingMigrations {
+    Ok((OLDEST_VERSION..LATEST_VERSION)
+        .contains(&from)
+        .then_some(PendingMigrations {
             from,
-            to: MIGRATIONS.len(),
-        }),
-    )
+            to: LATEST_VERSION,
+        }))
 }
 
 /// Checks the database file at `path` for damage with SQLite's
@@ -528,6 +461,12 @@ pub enum DbError {
     TooNew {
         version: usize,
     },
+    /// The file was written by a SlotPilot before 0.1.0 (a schema version
+    /// below [`OLDEST_VERSION`]), which this version no longer brings up
+    /// to date.
+    TooOld {
+        version: usize,
+    },
 }
 
 impl fmt::Display for DbError {
@@ -537,6 +476,12 @@ impl fmt::Display for DbError {
             DbError::TooNew { version } => write!(
                 f,
                 "the database has schema version {version}, newer than this SlotPilot knows"
+            ),
+            DbError::TooOld { version } => write!(
+                f,
+                "the database has schema version {version}, from a SlotPilot before 0.1.0, \
+                 which this version no longer brings up to date: start SlotPilot 0.2.0 on it \
+                 once first, or restore a backup of 0.1.0 or later"
             ),
         }
     }
@@ -550,23 +495,25 @@ impl From<rusqlite::Error> for DbError {
     }
 }
 
-/// A database file as the version before the first and last names wrote it
-/// (`user_version` 3), with `fill` run on it, for tests.
+/// A database file of the schema version `version`, from
+/// [`OLDEST_VERSION`] (as 0.1.0 wrote it) on, with `fill` run on it, for
+/// tests.
 #[cfg(test)]
-pub(crate) fn write_version_3(path: &Path, fill: &str) {
+pub(crate) fn write_version(path: &Path, version: usize, fill: &str) {
     let conn = Connection::open(path).unwrap();
-    for migration in &MIGRATIONS[..3] {
-        conn.execute_batch(migration.sql).unwrap();
+    conn.execute_batch(BASE_SCHEMA).unwrap();
+    for sql in &MIGRATIONS[..version - OLDEST_VERSION] {
+        conn.execute_batch(sql).unwrap();
     }
-    conn.pragma_update(None, "user_version", 3).unwrap();
+    conn.pragma_update(None, "user_version", version as i64)
+        .unwrap();
     conn.execute_batch(fill).unwrap();
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::drivers::DriverId;
-    use crate::{DriverInput, LaneAssignment, RecordError, TeamId};
+    use crate::{DriverInput, LaneAssignment, RecordError};
 
     #[test]
     fn what_fails_atomically_leaves_nothing_behind() {
@@ -668,155 +615,16 @@ mod tests {
     }
 
     #[test]
-    fn names_of_one_text_become_first_and_last_names() {
-        let folder = tempfile::tempdir().unwrap();
-        let path = folder.path().join(FILE_NAME);
-        write_version_3(
-            &path,
-            "INSERT INTO drivers (id, name, short_name, spoken_name) VALUES
-                (1, 'Anna Schmidt', 'SMI', 'Anna Schmitt'),
-                (2, 'Bert', 'BER', NULL),
-                (4, 'Jan  Peter van der Berg', 'JPB', NULL);
-             INSERT INTO teams (id, name, short_name, spoken_name)
-                VALUES (1, 'Team Blue Sky', 'TBS', NULL);
-             INSERT INTO team_members VALUES (1, 0, 4), (1, 1, 1);
-             INSERT INTO lane_assignments (lane, driver_id) VALUES (0, 1);
-             INSERT INTO lane_drivers VALUES (0, 0, 2);
-             INSERT INTO settings (key, value) VALUES ('x', '1');",
-        );
-        // Opened twice: the names are split only once.
-        drop(Database::open(&path).unwrap());
-        let db = Database::open(&path).unwrap();
-        assert_eq!(db.schema_version().unwrap(), MIGRATIONS.len() as i64);
-        let drivers: Vec<_> = db
-            .drivers()
-            .unwrap()
-            .into_iter()
-            .map(|d| (d.id.0, d.name.first, d.name.last, d.short_name))
-            .collect();
-        let row = |id, first: &str, last: Option<&str>, short: &str| {
-            let last = last.map(str::to_owned);
-            (id, first.to_owned(), last, short.to_owned())
-        };
-        assert_eq!(
-            drivers,
-            [
-                row(1, "Anna", Some("Schmidt"), "SMI"),
-                row(2, "Bert", None, "BER"),
-                row(4, "Jan Peter van der", Some("Berg"), "JPB"),
-            ]
-        );
-        let anna = db.driver(DriverId(1)).unwrap().unwrap();
-        assert_eq!(anna.spoken_name.as_deref(), Some("Anna Schmitt"));
-        let team = db.team(TeamId(1)).unwrap().unwrap();
-        assert_eq!(team.name, "Team Blue Sky", "teams keep one name");
-        assert_eq!(team.members, [DriverId(4), DriverId(1)]);
-        assert_eq!(
-            db.lane_assignments().unwrap()[0],
-            LaneAssignment {
-                driver: Some(DriverId(1)),
-                co_drivers: vec![DriverId(2)],
-                ..LaneAssignment::default()
-            }
-        );
-    }
-
-    #[test]
-    fn osrp_keys_sessions_and_old_updates_go() {
-        let folder = tempfile::tempdir().unwrap();
-        let path = folder.path().join(FILE_NAME);
-        {
-            let conn = Connection::open(&path).unwrap();
-            for migration in &MIGRATIONS[..4] {
-                conn.execute_batch(migration.sql).unwrap();
-            }
-            conn.pragma_update(None, "user_version", 4).unwrap();
-            conn.execute_batch(
-                "INSERT INTO device_keys VALUES ('F00D', 'AB', 1);
-                 INSERT INTO device_keys_pending VALUES ('F00D', 'CD', 2);
-                 INSERT INTO settings (key, value) VALUES
-                    ('osrp_sessions', '{}'),
-                    ('osrp_session', '{}'),
-                    ('firmware_update', '{\"phase\":\"trial\"}'),
-                    ('x', '1');",
-            )
-            .unwrap();
-        }
-        let db = Database::open(&path).unwrap();
-        let tables: i64 = db
-            .conn()
-            .query_row(
-                "SELECT count(*) FROM sqlite_master WHERE name LIKE 'device_keys%'",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap();
-        assert_eq!(tables, 0);
-        let keys: Vec<String> = db
-            .conn()
-            .prepare("SELECT key FROM settings WHERE key NOT LIKE 'session%' ORDER BY key")
-            .unwrap()
-            .query_map([], |row| row.get(0))
-            .unwrap()
-            .collect::<Result<_, _>>()
-            .unwrap();
-        assert_eq!(keys, ["x"]);
-    }
-
-    #[test]
-    fn results_saved_before_series_stay_and_may_be_assigned() {
-        let folder = tempfile::tempdir().unwrap();
-        let path = folder.path().join(FILE_NAME);
-        let document = serde_json::to_string(&crate::results::tests::sample()).unwrap();
-        {
-            let conn = Connection::open(&path).unwrap();
-            for migration in &MIGRATIONS[..6] {
-                conn.execute_batch(migration.sql).unwrap();
-            }
-            conn.pragma_update(None, "user_version", 6).unwrap();
-            conn.execute(
-                "INSERT INTO results (run, document) VALUES ('old', ?1)",
-                [&document],
-            )
-            .unwrap();
-        }
-        let db = Database::open(&path).unwrap();
-        let saved = db.results().unwrap();
-        assert_eq!(saved.len(), 1);
-        assert!(!saved[0].imported);
-        let series = db
-            .create_series(&crate::SeriesInput {
-                name: "Cup".to_owned(),
-                scheme: crate::PointsScheme::f1(),
-                ..crate::SeriesInput::default()
-            })
-            .unwrap();
-        db.assign_result(crate::SeriesId(series.id), None, saved[0].id)
-            .unwrap();
-        let series = db.series(crate::SeriesId(series.id)).unwrap().unwrap();
-        assert_eq!(db.table_of(&series).unwrap().rows[0].total, 25);
-    }
-
-    #[test]
     fn a_database_of_before_the_state_of_extensions_keeps_its_data() {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join(FILE_NAME);
-        let before = migration_of(EXTENSION_STATE);
-        {
-            let conn = Connection::open(&path).unwrap();
-            for migration in &MIGRATIONS[..before] {
-                conn.execute_batch(migration.sql).unwrap();
-            }
-            conn.pragma_update(None, "user_version", before as i64)
-                .unwrap();
-            conn.execute(
-                "INSERT INTO view_presets (slug, name, settings) VALUES ('tv', 'TV', '{}')",
-                [],
-            )
-            .unwrap();
-        }
+        write_version(
+            &path,
+            version_before(EXTENSION_STATE),
+            "INSERT INTO view_presets (slug, name, settings) VALUES ('tv', 'TV', '{}')",
+        );
         let db = Database::open(&path).unwrap();
-        assert_eq!(db.schema_version().unwrap(), MIGRATIONS.len() as i64);
+        assert_eq!(db.schema_version().unwrap(), LATEST_VERSION as i64);
         assert_eq!(db.presets().unwrap()[0].name, "TV");
         assert!(db.extension_states().unwrap().is_empty());
         assert!(
@@ -825,29 +633,20 @@ mod tests {
         );
     }
 
-    /// The place of the migration `sql` in the list.
-    fn migration_of(sql: &str) -> usize {
-        MIGRATIONS.iter().position(|m| m.sql == sql).unwrap()
+    /// The schema version of a database before the migration `sql`.
+    fn version_before(sql: &str) -> usize {
+        OLDEST_VERSION + MIGRATIONS.iter().position(|m| *m == sql).unwrap()
     }
 
     #[test]
     fn presets_of_before_the_menu_do_not_show_in_it() {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join(FILE_NAME);
-        let before = migration_of(PRESETS_IN_MENU);
-        {
-            let conn = Connection::open(&path).unwrap();
-            for migration in &MIGRATIONS[..before] {
-                conn.execute_batch(migration.sql).unwrap();
-            }
-            conn.pragma_update(None, "user_version", before as i64)
-                .unwrap();
-            conn.execute(
-                "INSERT INTO view_presets (slug, name, settings) VALUES ('tv', 'TV', '{}')",
-                [],
-            )
-            .unwrap();
-        }
+        write_version(
+            &path,
+            version_before(PRESETS_IN_MENU),
+            "INSERT INTO view_presets (slug, name, settings) VALUES ('tv', 'TV', '{}')",
+        );
         let db = Database::open(&path).unwrap();
         let presets = db.presets().unwrap();
         assert_eq!(presets[0].name, "TV");
@@ -858,21 +657,15 @@ mod tests {
     fn results_of_before_the_names_of_runs_have_none() {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join(FILE_NAME);
-        let before = migration_of(RUN_NAMES);
-        {
-            let conn = Connection::open(&path).unwrap();
-            for migration in &MIGRATIONS[..before] {
-                conn.execute_batch(migration.sql).unwrap();
-            }
-            conn.pragma_update(None, "user_version", before as i64)
-                .unwrap();
-            let document = serde_json::to_string(&crate::results::tests::sample()).unwrap();
-            conn.execute(
+        write_version(&path, version_before(RUN_NAMES), "");
+        let document = serde_json::to_string(&crate::results::tests::sample()).unwrap();
+        Connection::open(&path)
+            .unwrap()
+            .execute(
                 "INSERT INTO results (run, document) VALUES ('r1', ?1)",
                 [document],
             )
             .unwrap();
-        }
         let db = Database::open(&path).unwrap();
         let saved = db.results().unwrap();
         assert_eq!(saved.len(), 1);
@@ -884,7 +677,68 @@ mod tests {
     #[test]
     fn a_new_database_gets_every_migration() {
         let db = Database::open_in_memory().unwrap();
-        assert_eq!(db.schema_version().unwrap(), MIGRATIONS.len() as i64);
+        assert_eq!(db.schema_version().unwrap(), LATEST_VERSION as i64);
+        assert_eq!(LATEST_VERSION, 12, "the schema version of 0.2.0 too");
+    }
+
+    #[test]
+    fn a_new_database_has_the_rows_of_0_1_0() {
+        let db = Database::open_in_memory().unwrap();
+        let lifetime: String = db
+            .conn()
+            .query_row(
+                "SELECT value FROM settings WHERE key = 'session_lifetime_s'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(lifetime, "43200");
+        let desk: (Option<i64>, i64) = db
+            .conn()
+            .query_row(
+                "SELECT open_until, hours FROM signup_desk WHERE id = 1",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(desk, (None, 4));
+        let since: i64 = db
+            .conn()
+            .query_row(
+                "SELECT since FROM auto_backup_state WHERE id = 1",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs() as i64;
+        assert!((now - since).abs() < 60, "{since}");
+    }
+
+    #[test]
+    fn a_database_of_a_version_before_0_1_0_is_refused_as_it_is() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join(FILE_NAME);
+        for version in 1..OLDEST_VERSION {
+            Connection::open(&path)
+                .unwrap()
+                .execute_batch(&format!(
+                    "CREATE TABLE IF NOT EXISTS drivers (name TEXT);
+                     PRAGMA user_version = {version};"
+                ))
+                .unwrap();
+            let before = std::fs::read(&path).unwrap();
+            let error = Database::open(&path).err().unwrap();
+            assert!(
+                matches!(error, DbError::TooOld { version: v } if v == version),
+                "{error:?}"
+            );
+            assert!(error.to_string().contains("0.2.0"), "{error}");
+            assert_eq!(std::fs::read(&path).unwrap(), before);
+            assert_eq!(pending_migrations(&path).unwrap(), None);
+        }
     }
 
     #[test]
@@ -908,7 +762,7 @@ mod tests {
                 .unwrap();
         }
         let db = Database::open(&path).unwrap();
-        assert_eq!(db.schema_version().unwrap(), MIGRATIONS.len() as i64);
+        assert_eq!(db.schema_version().unwrap(), LATEST_VERSION as i64);
         let value: String = db
             .conn()
             .query_row("SELECT value FROM settings WHERE key = 'x'", [], |row| {
@@ -924,7 +778,7 @@ mod tests {
         let path = folder.path().join(FILE_NAME);
         {
             let conn = Connection::open(&path).unwrap();
-            conn.pragma_update(None, "user_version", MIGRATIONS.len() as i64 + 1)
+            conn.pragma_update(None, "user_version", LATEST_VERSION as i64 + 1)
                 .unwrap();
         }
         assert!(matches!(Database::open(&path), Err(DbError::TooNew { .. })));

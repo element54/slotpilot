@@ -102,6 +102,7 @@ const knownCodes: Record<ApiErrorCode, true> = {
   image_too_large: true,
   invalid_backup: true,
   backup_too_new: true,
+  backup_too_old: true,
   backup_too_large: true,
   invalid_backup_settings: true,
   unknown_backup: true,

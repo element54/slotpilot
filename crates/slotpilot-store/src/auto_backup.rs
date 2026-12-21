@@ -1128,21 +1128,16 @@ mod tests {
     }
 
     #[test]
-    fn a_database_of_before_automatic_backups_counts_them_from_its_update() {
+    fn a_new_database_counts_automatic_backups_from_its_making() {
         let folder = tempfile::tempdir().unwrap();
-        let path = folder.path().join(db::FILE_NAME);
-        db::write_version_3(
-            &path,
-            "INSERT INTO settings (key, value) VALUES ('x', '1');",
-        );
-        let db = Database::open(&path).unwrap();
+        let db = Database::open(&folder.path().join(db::FILE_NAME)).unwrap();
         let state = db.auto_backup_state().unwrap();
         let now = unix_seconds(SystemTime::now());
         assert!((now - state.since).abs() < 60);
         assert_eq!(
             db.auto_backup_settings().unwrap(),
             AutoBackupSettings::default(),
-            "daily at 3:00 after the update too"
+            "daily at 3:00"
         );
     }
 

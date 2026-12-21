@@ -612,7 +612,7 @@ It runs the update as a job in memory (`FirmwareUpdates`, `UpdateJob` with an `o
 3. Then (state `confirming`, `keep_in_s`) it waits for its `KEPT`, which a device sends for the first valid line at least 60 s after `HELLO`. A restart meanwhile or the firmware before is `rolled_back`; no `KEPT` within `TRIAL_LIMIT` is `not_kept`.
 4. Then the image's own version (else the one `?version=` gives, which only ever warns) is done, else done with a `warning`.
 
-While it runs `App::firmware_updating` refuses start and resume with `update_running`. It is followed with `GET /api/controller/firmware` (`FirmwareUpdate`). The update is not kept over a restart of the service (a job kept by an older SlotPilot is dropped by a migration).
+While it runs `App::firmware_updating` refuses start and resume with `update_running`. It is followed with `GET /api/controller/firmware` (`FirmwareUpdate`). The update is not kept over a restart of the service.
 
 ### Devices found
 

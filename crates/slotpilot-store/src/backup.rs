@@ -1529,14 +1529,17 @@ mod tests {
     }
 
     #[test]
-    fn a_backup_made_before_last_names_restores_with_the_names_split() {
+    fn a_backup_of_a_version_before_0_1_0_is_too_old() {
         let old = tempfile::tempdir().unwrap();
         let path = old.path().join("old.db");
-        db::write_version_3(
-            &path,
-            "INSERT INTO drivers (name, short_name) VALUES ('Anna Schmidt', 'SMI'), ('Bert', 'BER');
-             INSERT INTO results (run, document) VALUES ('r', '{}');",
-        );
+        rusqlite::Connection::open(&path)
+            .unwrap()
+            .execute_batch(
+                "CREATE TABLE drivers (name TEXT NOT NULL);
+                 INSERT INTO drivers (name) VALUES ('Anna Schmidt');
+                 PRAGMA user_version = 3;",
+            )
+            .unwrap();
         let (source, _db) = data_folder("Cleo");
         let file = |name: &str| {
             let path = fs::read_dir(source.path().join(name)).unwrap().next();
@@ -1556,19 +1559,44 @@ mod tests {
             (&race.0, &race.1),
         ]);
         let target = tempfile::tempdir().unwrap();
+        assert!(matches!(
+            stage(target.path(), &zip),
+            Err(BackupError::Database(DbError::TooOld { version: 3 }))
+        ));
+        assert_eq!(hidden_in(target.path()), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_backup_of_0_1_0_restores() {
+        let old = tempfile::tempdir().unwrap();
+        let path = old.path().join("old.db");
+        db::write_version(
+            &path,
+            db::OLDEST_VERSION,
+            "INSERT INTO drivers (first_name, last_name, short_name)
+                 VALUES ('Anna', 'Schmidt', 'SMI');",
+        );
+        let (source, _db) = data_folder("Cleo");
+        let race = fs::read_dir(source.path().join("races")).unwrap().next();
+        let race = race.unwrap().unwrap().path();
+        let race_name = format!("races/{}", race.file_name().unwrap().to_str().unwrap());
+        let zip = zip_of(&[
+            ("manifest.json", &manifest_json(BACKUP_FORMAT, 1)),
+            ("slotpilot.db", &fs::read(&path).unwrap()),
+            (
+                "tracks/standard.json",
+                &fs::read(source.path().join("tracks/standard.json")).unwrap(),
+            ),
+            (&race_name, &fs::read(&race).unwrap()),
+        ]);
+        let target = tempfile::tempdir().unwrap();
         stage(target.path(), &zip)
             .unwrap()
             .apply(target.path())
             .unwrap();
         let db = Database::open(&target.path().join(db::FILE_NAME)).unwrap();
         let names: Vec<_> = db.drivers().unwrap().into_iter().map(|d| d.name).collect();
-        assert_eq!(
-            names,
-            [
-                crate::DriverName::new("Anna", Some("Schmidt")),
-                crate::DriverName::new("Bert", None),
-            ]
-        );
+        assert_eq!(names, [crate::DriverName::new("Anna", Some("Schmidt"))]);
     }
 
     #[test]

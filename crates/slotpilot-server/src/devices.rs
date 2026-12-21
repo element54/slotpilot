@@ -1346,7 +1346,7 @@ mod tests {
         // neither with a type.
         let track = TrackProfile::from_json(
             "club",
-            include_str!("../../slotpilot-store/tests/data/a9736f8/tracks/club.json"),
+            include_str!("../../slotpilot-store/tests/data/v0.1.0/tracks/club.json"),
         )
         .unwrap();
         let group = DeviceGroup::single(main_id(), Fake::at(0));

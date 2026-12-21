@@ -104,7 +104,7 @@ To restore one of the service's own backups, find it in the list **Backups** on 
 
 What happens:
 
-1. The service checks the whole backup before it changes anything. It refuses a file that is no SlotPilot backup, is damaged or holds no usable track and race profile, and a backup made by a newer SlotPilot. Backups of older versions are taken over. A backup may be up to 2 GiB.
+1. The service checks the whole backup before it changes anything. It refuses a file that is no SlotPilot backup, is damaged or holds no usable track and race profile, and a backup made by a newer SlotPilot. Backups of SlotPilot 0.1.0 and later are taken over; one made before 0.1.0 is refused (see [Updating from a version before 0.1.0](updates.md#updating-from-a-version-before-010)). A backup may be up to 2 GiB.
 2. Before replacing anything, the service saves the current state as `backups/before-restore-<time>.zip` in the data folder. These copies are never deleted by the service; delete old ones yourself.
 3. Afterwards the page says which backup was restored and where the previous state is kept.
 4. Users and logins come from the backup. If your login is not part of it, the page asks you to log in again (**Log in**).

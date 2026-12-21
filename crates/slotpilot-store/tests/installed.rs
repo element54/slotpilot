@@ -1,15 +1,19 @@
-//! Reads files as the installed version (commit `a9736f8`) wrote them, so
-//! an update keeps them. `tests/data/a9736f8/` holds what that version's
-//! own code wrote: the default profiles and the full example track profile
-//! as its profile writer saves them, a result (its test sample with a
-//! penalty and a correction) as exported, and a database with users,
-//! drivers, a car, a team, a lane, a preset, results and the command log.
-//! That version had no race evenings, series, sign-ups or state of
-//! extension packages; their tables come with the migrations.
+//! Reads files as SlotPilot 0.1.0, the oldest version this one updates,
+//! wrote them, so an update keeps them. `tests/data/v0.1.0/` is a data
+//! folder of 0.1.0 (how it was made: `docs/development/testing.md`): the
+//! default profiles and the full example track profile as its profile
+//! writer saves them, a result (a sample with a penalty and a correction)
+//! as exported, and a database (schema version 9) with users, drivers, a
+//! car, a team, a lane, a preset, results, the command log and the setup
+//! choices. That version had no state of extension packages, presets in
+//! the menu or names of runs; they come with the migrations.
+//!
+//! `tests/data/v0.2.0/schema.sql` is the schema of a new database of 0.2.0
+//! (schema version 12), as its `sqlite_master` holds it.
 //!
 //! `tests/data/before-start-modes/` holds a race profile with start lights
-//! as the versions before start modes wrote it (that of `a9736f8`
-//! included): an occasion's lights on or off as a boolean.
+//! as the versions before start modes wrote it (0.1.0 included): an
+//! occasion's lights on or off as a boolean.
 //!
 //! `tests/data/v0.2.0-rain/` holds race profiles with rain as 0.2.0 wrote
 //! them: the change time and the penalty for the wrong tires in the tires
@@ -28,7 +32,8 @@ use slotpilot_store::{
     TrackButton, TrackProfile, pending_migrations, write_update_backup,
 };
 
-const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/a9736f8");
+const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/v0.1.0");
+const SCHEMA_OF_0_2_0: &str = include_str!("data/v0.2.0/schema.sql");
 const BEFORE_START_MODES: &str =
     concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/before-start-modes");
 const RAIN_OF_0_2_0: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/v0.2.0-rain");
@@ -50,7 +55,7 @@ fn copy_folder(from: &Path, to: &Path) {
 }
 
 #[test]
-fn profiles_of_the_installed_version_load_and_stay_as_they_are() {
+fn profiles_of_version_0_1_0_load_and_stay_as_they_are() {
     let root = tempfile::tempdir().unwrap();
     for folder in ["tracks", "races"] {
         copy_folder(&Path::new(DATA).join(folder), &root.path().join(folder));
@@ -90,7 +95,7 @@ fn profiles_of_the_installed_version_load_and_stay_as_they_are() {
 }
 
 #[test]
-fn a_time_race_of_the_installed_version_still_finishes_the_lap() {
+fn a_time_race_of_version_0_1_0_still_finishes_the_lap() {
     let path = Path::new(DATA).join("races/time-5min.json");
     let text = fs::read_to_string(&path).unwrap();
     assert!(!text.contains("time_end"));
@@ -102,7 +107,7 @@ fn a_time_race_of_the_installed_version_still_finishes_the_lap() {
 }
 
 #[test]
-fn start_lights_of_the_installed_version_are_f1_lights_written_as_they_were() {
+fn start_lights_of_version_0_1_0_are_f1_lights_written_as_they_were() {
     // Its club track has a light on the main device's outputs and an LED
     // light, both without a type.
     let path = Path::new(DATA).join("tracks/club.json");
@@ -135,7 +140,7 @@ fn start_lights_of_the_installed_version_are_f1_lights_written_as_they_were() {
 }
 
 #[test]
-fn chaos_buttons_of_the_installed_version_become_buttons() {
+fn chaos_buttons_of_version_0_1_0_become_buttons() {
     // Its club track has a chaos button on lane 1, a chaos switch on lane
     // 2 and a chaos button of no lane on another device.
     let text = fs::read_to_string(Path::new(DATA).join("tracks/club.json")).unwrap();
@@ -233,7 +238,7 @@ fn rain_profiles_of_0_2_0_keep_their_tires() {
 }
 
 #[test]
-fn a_result_exported_by_the_installed_version_reads() {
+fn a_result_exported_by_version_0_1_0_reads() {
     let json = fs::read_to_string(Path::new(DATA).join("result.json")).unwrap();
     let file: Value = serde_json::from_str(&json).unwrap();
     assert!(validator(RESULT_SCHEMA).is_valid(&file));
@@ -265,7 +270,7 @@ fn a_result_exported_by_the_installed_version_reads() {
 }
 
 #[test]
-fn the_database_of_the_installed_version_migrates_and_reads() {
+fn the_database_of_version_0_1_0_migrates_and_reads() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("slotpilot.db");
     fs::copy(Path::new(DATA).join("slotpilot.db"), &path).unwrap();
@@ -317,7 +322,7 @@ fn the_database_of_the_installed_version_migrates_and_reads() {
     assert_eq!(log.entries[1].command.run.result, Some(saved.id.0));
     assert_eq!(db.command_log_days().unwrap(), Some(30));
 
-    // What came later starts empty.
+    // What it had not used and what came later starts empty.
     assert_eq!(db.open_evening().unwrap(), None);
     assert!(db.series_list().unwrap().is_empty());
     assert_eq!(db.pending_signups().unwrap(), 0);
@@ -340,10 +345,10 @@ fn the_database_of_the_installed_version_migrates_and_reads() {
     assert_eq!(db.drivers().unwrap().len(), 2);
 }
 
-/// Before the new version brings the installed version's database up to
+/// Before the new version brings the database of 0.1.0 up to
 /// date, it backs it up as it is.
 #[test]
-fn the_database_of_the_installed_version_is_backed_up_before_it_migrates() {
+fn the_database_of_version_0_1_0_is_backed_up_before_it_migrates() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("slotpilot.db");
     fs::copy(Path::new(DATA).join("slotpilot.db"), &path).unwrap();
@@ -365,11 +370,85 @@ fn the_database_of_the_installed_version_is_backed_up_before_it_migrates() {
     assert_eq!(pending_migrations(&path).unwrap(), None);
 }
 
-/// The design of the certificates printed last, as the installed version
+/// The schema of the database at `path`, as `sqlite_master` holds it:
+/// every table, index and other entry by kind and name, its SQL without
+/// white space, which differs where a migration added columns.
+fn schema_of(path: &Path) -> Vec<(String, String, String, Option<String>)> {
+    let conn = rusqlite::Connection::open(path).unwrap();
+    let rows = conn
+        .prepare("SELECT type, name, tbl_name, sql FROM sqlite_master ORDER BY type, name")
+        .unwrap()
+        .query_map([], |row| {
+            let sql: Option<String> = row.get(3)?;
+            Ok((
+                row.get(0)?,
+                row.get(1)?,
+                row.get(2)?,
+                sql.map(|sql| sql.split_whitespace().collect()),
+            ))
+        })
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert!(rows.len() > 40, "{rows:?}");
+    rows
+}
+
+/// The schema of a new database of this version.
+fn new_schema() -> Vec<(String, String, String, Option<String>)> {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("slotpilot.db");
+    drop(Database::open(&path).unwrap());
+    schema_of(&path)
+}
+
+/// A new database begins where 0.1.0 left off: the database of 0.1.0
+/// brought up to date has the very schema of a new one.
+#[test]
+fn the_database_of_version_0_1_0_gets_the_schema_of_a_new_one() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("slotpilot.db");
+    fs::copy(Path::new(DATA).join("slotpilot.db"), &path).unwrap();
+    let version: i64 = rusqlite::Connection::open(&path)
+        .unwrap()
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, 9);
+    drop(Database::open(&path).unwrap());
+    assert_eq!(schema_of(&path), new_schema());
+}
+
+/// A database of 0.2.0 has the schema of a new one, and opens as it is.
+#[test]
+fn a_database_of_version_0_2_0_has_the_schema_of_a_new_one() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("slotpilot.db");
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    conn.execute_batch(SCHEMA_OF_0_2_0).unwrap();
+    conn.execute_batch(
+        "INSERT INTO settings (key, value) VALUES ('session_lifetime_s', '43200');
+         INSERT INTO auto_backup_state (id, since) VALUES (1, 1797000000);
+         INSERT INTO signup_desk (id) VALUES (1);
+         INSERT INTO view_presets (slug, name, settings, in_menu)
+             VALUES ('tv', 'TV', '{}', 1);
+         PRAGMA user_version = 12;",
+    )
+    .unwrap();
+    drop(conn);
+    let made = schema_of(&path);
+    assert_eq!(made, new_schema());
+    assert_eq!(pending_migrations(&path).unwrap(), None);
+    let db = Database::open(&path).unwrap();
+    assert!(db.presets().unwrap()[0].in_menu);
+    drop(db);
+    assert_eq!(schema_of(&path), made);
+}
+
+/// The design of the certificates printed last, as 0.1.0
 /// keeps it: the design's name in the `certificate_design` setting. Each
 /// stays the design chosen, and the value stays as it was.
 #[test]
-fn the_certificate_design_the_installed_version_kept_stays_chosen() {
+fn the_certificate_design_version_0_1_0_kept_stays_chosen() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("slotpilot.db");
     fs::copy(Path::new(DATA).join("slotpilot.db"), &path).unwrap();

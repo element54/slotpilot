@@ -7352,6 +7352,7 @@ export interface components {
      *     - `image_too_large` (413): The firmware image is larger than the service or the device takes.
      *     - `invalid_backup` (400): The file is not a SlotPilot backup, or a broken one.
      *     - `backup_too_new` (409): The backup was made by a newer SlotPilot.
+     *     - `backup_too_old` (409): The backup was made by a SlotPilot before 0.1.0, whose database this version no longer brings up to date.
      *     - `backup_too_large` (413): The backup is larger than the service accepts.
      *     - `invalid_backup_settings` (400): The settings of automatic backups are not usable: a time that is not `HH:MM`, fewer than 1 or more than 1000 to keep, or a folder that is not an absolute path.
      *     - `unknown_backup` (404): No backup file of the service has this name.
@@ -7503,6 +7504,7 @@ export interface components {
       | 'image_too_large'
       | 'invalid_backup'
       | 'backup_too_new'
+      | 'backup_too_old'
       | 'backup_too_large'
       | 'invalid_backup_settings'
       | 'unknown_backup'
@@ -9843,6 +9845,7 @@ export interface components {
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#image_too_large'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_backup'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#backup_too_new'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#backup_too_old'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#backup_too_large'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_backup_settings'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_backup'
@@ -13967,7 +13970,7 @@ export interface operations {
           };
         };
       };
-      /** @description Not in setup (`not_in_setup`), or the backup was made by a newer SlotPilot (`backup_too_new`) */
+      /** @description Not in setup (`not_in_setup`), or the backup was made by a newer SlotPilot (`backup_too_new`) or one before 0.1.0 (`backup_too_old`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -13977,7 +13980,8 @@ export interface operations {
             /** @enum {string} */
             type?:
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_in_setup'
-              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#backup_too_new';
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#backup_too_new'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#backup_too_old';
           };
         };
       };
@@ -14059,7 +14063,7 @@ export interface operations {
           };
         };
       };
-      /** @description Not in setup (`not_in_setup`), or the backup was made by a newer SlotPilot (`backup_too_new`) */
+      /** @description Not in setup (`not_in_setup`), or the backup was made by a newer SlotPilot (`backup_too_new`) or one before 0.1.0 (`backup_too_old`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -14069,7 +14073,8 @@ export interface operations {
             /** @enum {string} */
             type?:
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_in_setup'
-              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#backup_too_new';
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#backup_too_new'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#backup_too_old';
           };
         };
       };

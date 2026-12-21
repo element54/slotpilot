@@ -182,7 +182,8 @@ struct Restored {
                                               file is no SlotPilot backup or a broken one \
                                               (`invalid_backup`)"),
         (status = CONFLICT, description = "Not in setup (`not_in_setup`), or the backup was \
-                                           made by a newer SlotPilot (`backup_too_new`)"),
+                                           made by a newer SlotPilot (`backup_too_new`) or \
+                                           one before 0.1.0 (`backup_too_old`)"),
         (status = PAYLOAD_TOO_LARGE, description = "Larger than the service accepts \
                                                     (`backup_too_large`)"),
         NeedsLogin,
@@ -472,7 +473,8 @@ async fn download_file(
                                               (`invalid_backup`)"),
         (status = NOT_FOUND, description = "No such backup file (`unknown_backup`)"),
         (status = CONFLICT, description = "Not in setup (`not_in_setup`), or the backup was \
-                                           made by a newer SlotPilot (`backup_too_new`)"),
+                                           made by a newer SlotPilot (`backup_too_new`) or \
+                                           one before 0.1.0 (`backup_too_old`)"),
         (status = PAYLOAD_TOO_LARGE, description = "Larger than the service accepts \
                                                     (`backup_too_large`)"),
         NeedsLogin,
@@ -545,6 +547,7 @@ fn backup_error(error: BackupError) -> ApiError {
         BackupError::UnsupportedVersion(_) | BackupError::Database(DbError::TooNew { .. }) => {
             ErrorCode::BackupTooNew
         }
+        BackupError::Database(DbError::TooOld { .. }) => ErrorCode::BackupTooOld,
         BackupError::Io(error) => return internal(error),
         error => {
             tracing::warn!("backup refused: {error}");
@@ -776,6 +779,38 @@ mod tests {
         let reply = f.restore(zip).await;
         assert_eq!(reply.status, StatusCode::CONFLICT);
         assert_eq!(test_support::code_of(&reply.json()), "backup_too_new");
+    }
+
+    #[tokio::test]
+    async fn backups_of_a_version_before_0_1_0_are_refused() {
+        let f = fixture();
+        f.add_driver("Anna");
+        let current = f.backup().await;
+        // The same backup with a database of schema version 3.
+        let old_db = tempfile::tempdir().unwrap();
+        let old_db = old_db.path().join("old.db");
+        rusqlite::Connection::open(&old_db)
+            .unwrap()
+            .execute_batch("CREATE TABLE drivers (name TEXT); PRAGMA user_version = 3;")
+            .unwrap();
+        let mut archive = zip::ZipArchive::new(Cursor::new(current)).unwrap();
+        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        for index in 0..archive.len() {
+            let mut entry = archive.by_index(index).unwrap();
+            let name = entry.name().unwrap().into_owned();
+            zip.start_file(&name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            if name == "slotpilot.db" {
+                zip.write_all(&std::fs::read(&old_db).unwrap()).unwrap();
+            } else {
+                std::io::copy(&mut entry, &mut zip).unwrap();
+            }
+        }
+        let zip = zip.finish().unwrap().into_inner();
+        let reply = f.restore(zip).await;
+        assert_eq!(reply.status, StatusCode::CONFLICT);
+        assert_eq!(test_support::code_of(&reply.json()), "backup_too_old");
+        assert_eq!(f.drivers(), ["Anna"]);
     }
 
     #[tokio::test]

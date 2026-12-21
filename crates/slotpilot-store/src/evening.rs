@@ -1261,25 +1261,6 @@ mod tests {
     }
 
     #[test]
-    fn a_database_of_an_older_version_gets_evenings() {
-        let folder = tempfile::tempdir().unwrap();
-        let path = folder.path().join("slotpilot.db");
-        crate::db::write_version_3(
-            &path,
-            "INSERT INTO settings (key, value) VALUES ('x', '1');",
-        );
-        let db = Database::open(&path).unwrap();
-        assert_eq!(db.evenings().unwrap(), []);
-        let mut first = evening();
-        db.create_evening(&mut first).unwrap();
-        drive(&mut first, "p");
-        db.save_evening(&first).unwrap();
-        drop(db);
-        let db = Database::open(&path).unwrap();
-        assert_eq!(db.open_evening().unwrap(), Some(first));
-    }
-
-    #[test]
     fn a_run_belongs_to_the_evening_that_counts_it() {
         let db = Database::open_in_memory().unwrap();
         let mut evening = evening();

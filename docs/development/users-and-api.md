@@ -25,15 +25,15 @@ Users log in with a password; what they may do depends on their role. Programs u
 
 `slotpilot-store` keeps the SQLite database (`db.rs`: `Database`):
 
-- One initial `SCHEMA` and migrations after it by `PRAGMA user_version`, only ever append.
-- A database of a version this SlotPilot does not know is refused (`TooNew`).
+- A new database gets `BASE_SCHEMA`, the tables as SlotPilot 0.1.0 left them (schema version `OLDEST_VERSION`, 9), with the rows 0.1.0 put in; then the `MIGRATIONS` since, by `PRAGMA user_version`, only ever appended.
+- The migrations of the versions before 0.1.0 were folded into `BASE_SCHEMA`: a database of schema version 1 to 8 is refused (`DbError::TooOld`, with the hint to start 0.2.0 on it once first; a backup holding one is `backup_too_old`), and so is one of a version this SlotPilot does not know (`TooNew`).
 - Code per module, e.g. `users.rs`, `settings.rs`.
-- `tests/installed.rs` reads what the installed version, commit `a9736f8`, wrote. Its data in `tests/data/a9736f8/`:
+- `tests/installed.rs` reads what SlotPilot 0.1.0 wrote. Its data in `tests/data/v0.1.0/` (made as [testing.md](testing.md#store-files-and-databases-of-installed-versions) describes):
   - its default profiles and the full example track profile as its writer saved them;
   - an exported result with a penalty and a correction;
-  - a database with users, drivers, a car, a team, a lane, a preset, results and the command log, made by that version's own code.
+  - a database at schema version 9 with users, drivers, a car, a team, a lane, a preset, results and the command log.
 
-  The profiles load and stay as they are, the result reads and matches its schema, the database migrates and reads. That version had no race evenings, series or sign-ups.
+  The profiles load and stay as they are, the result reads and matches its schema, the database migrates and reads, and gets the schema of a new database, which is also that of 0.2.0 (`tests/data/v0.2.0/schema.sql`).
 
 ### Passwords, sessions and refused logins
 

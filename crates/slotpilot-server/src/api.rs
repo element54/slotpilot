@@ -547,6 +547,9 @@ error_codes! {
     InvalidBackup = (BAD_REQUEST, "Invalid backup"),
     /// The backup was made by a newer SlotPilot.
     BackupTooNew = (CONFLICT, "Backup too new"),
+    /// The backup was made by a SlotPilot before 0.1.0, whose database
+    /// this version no longer brings up to date.
+    BackupTooOld = (CONFLICT, "Backup too old"),
     /// The backup is larger than the service accepts.
     BackupTooLarge = (PAYLOAD_TOO_LARGE, "Backup too large"),
     /// The settings of automatic backups are not usable: a time that is

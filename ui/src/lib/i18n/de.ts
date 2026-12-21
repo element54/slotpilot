@@ -3498,6 +3498,8 @@ const de = {
   'api_error.speech_busy': 'Die Sprachausgabe ist gerade ausgelastet.',
   'api_error.invalid_backup': 'Diese Datei ist keine brauchbare SlotPilot-Sicherung.',
   'api_error.backup_too_new': 'Diese Sicherung stammt von einem neueren SlotPilot.',
+  'api_error.backup_too_old':
+    'Diese Sicherung stammt von einem SlotPilot vor 0.1.0. Stelle sie zuerst in SlotPilot 0.2.0 wieder her und erstelle dort eine neue Sicherung.',
   'api_error.backup_too_large': 'Die Sicherung ist größer, als der Dienst annimmt.',
   'api_error.invalid_backup_settings':
     'Diese Einstellungen gehen nicht: Uhrzeit als HH:MM, 1 bis {auto_backups_kept} Sicherungen aufheben, der Ordner als vollständiger Pfad.',

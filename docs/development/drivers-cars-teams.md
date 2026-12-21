@@ -25,9 +25,7 @@ Drivers, cars and lane assignments are in the same database (`drivers.rs`, `cars
 
 A driver has a first name and an optional last name (`DriverName` in the store). The API takes `first_name` and `last_name` and gives `name`, both on one line, with them, for lists, race control, results (which keep only `name`), certificates and logs.
 
-Names from before there were last names are split by one rule, `DriverName::split` (the last of several words is the last name). It is applied:
-
-- by the database's migration.
+A name on one line is split by one rule, `DriverName::split` (the last of several words is the last name), where only such a name is known, as in results and series, which keep only `name`.
 
 ### Photos and car images
 

@@ -3452,6 +3452,8 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.speech_busy': 'Speech output is busy right now.',
   'api_error.invalid_backup': 'This file is not a usable SlotPilot backup.',
   'api_error.backup_too_new': 'This backup was made by a newer SlotPilot.',
+  'api_error.backup_too_old':
+    'This backup was made by a SlotPilot before 0.1.0. Restore it into SlotPilot 0.2.0 first and make a new backup there.',
   'api_error.backup_too_large': 'The backup is larger than the service accepts.',
   'api_error.invalid_backup_settings':
     'These settings cannot be used: the time must be HH:MM, 1 to {auto_backups_kept} backups kept, and the folder an absolute path.',

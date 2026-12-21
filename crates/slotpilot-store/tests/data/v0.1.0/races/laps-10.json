@@ -36,6 +36,7 @@
     "delay_s": 2.0,
     "empty_tank": {
       "mode": "laps_do_not_count"
-    }
+    },
+    "carry_between_heats": true
   }
 }

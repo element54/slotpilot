@@ -35,6 +35,10 @@ Each code with its HTTP status and what it means, in alphabetical order. Each op
 
 **409 Conflict.** The backup was made by a newer SlotPilot.
 
+### backup_too_old
+
+**409 Conflict.** The backup was made by a SlotPilot before 0.1.0, whose database this version no longer brings up to date. Restore it into SlotPilot 0.2.0 first and make a new backup there, or restore a backup of 0.1.0 or later (see [Updating from a version before 0.1.0](../operations/updates.md#updating-from-a-version-before-010)).
+
 ### bad_request
 
 **400 Bad Request.** The request is not as expected: its body (e.g. not the expected JSON), a path or a query parameter.

@@ -4,6 +4,8 @@ This page shows how to update SlotPilot to a new version and what happens to you
 
 In short: make a backup, install the new version as you installed the old one, and restart SlotPilot between races. Before the new version changes the database, it backs up everything by itself.
 
+SlotPilot updates from version 0.1.0 on. An installation of a version before 0.1.0 updates through 0.2.0 first (see [Updating from a version before 0.1.0](#updating-from-a-version-before-010)).
+
 New versions are on the [releases](https://github.com/element54/slotpilot/releases) page. Download the same kind of file you installed from. On macOS you build the new version yourself.
 
 ## Before you update
@@ -71,7 +73,7 @@ If **Start at login** is on, delete the old folder before you start the new one:
 
 ## What carries over
 
-You don't need to do anything for your data. When the new version starts, it takes over what the old one left:
+You don't need to do anything for your data. When the new version starts, it takes over what the old one left, from 0.1.0 on:
 
 - **The database** (users, drivers, cars, teams, results, settings) is brought up to the new version at the first start, in one step, after a backup of everything (see [The backup before an update](#the-backup-before-an-update)). If that fails, the database stays as it was.
 - **Track and race profiles**, photos, melodies and voices are read as they are.
@@ -110,6 +112,24 @@ An older version cannot open the database of a newer one: it does not start and 
 4. Restore the copied file on the **Restore** tab with **Choose backup file (ZIP) …** (see [Restoring a backup](backup-and-restore.md#restoring-a-backup)).
 
 Everything entered since the update is then gone from SlotPilot.
+
+## Updating from a version before 0.1.0
+
+SlotPilot takes over the data of 0.1.0 and every later version. What versions before 0.1.0 left (development builds that were never released) is no longer read:
+
+- **The database**: the new version does not start, and the log and the tray say the database is "from a SlotPilot before 0.1.0". Nothing is changed.
+- **Backups** made by such a version are refused with "This backup was made by a SlotPilot before 0.1.0." ([`backup_too_old`](../reference/errors.md#backup_too_old)).
+- **Drivers files** of such a version are refused on import.
+- **A run that was interrupted** under such a version is not offered for recovery.
+- **Track profiles** that give an OSRP device a watchdog time (`watchdog_s`) are listed with a problem.
+
+To update such an installation:
+
+1. Install SlotPilot 0.2.0 and start it once. It brings the database up to date, after its [backup before an update](#the-backup-before-an-update).
+2. In 0.2.0, open each track profile with an OSRP device and save it again, and export the drivers once more if you keep drivers files from before.
+3. Install the new version as described above.
+
+A backup from before 0.1.0 is restored the same way: restore it into 0.2.0 and make a new backup there, which the new version takes.
 
 ## Updating from 0.1.0 to 0.2.0
 

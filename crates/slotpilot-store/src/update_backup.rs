@@ -141,11 +141,12 @@ mod tests {
             .unwrap() as usize
     }
 
-    /// A data folder whose database an older version wrote (schema version
-    /// 3), with `fill` run on it, a track profile, a photo and a voice.
+    /// A data folder whose database 0.1.0 wrote (schema version
+    /// [`db::OLDEST_VERSION`]), with `fill` run on it, a track profile, a
+    /// photo and a voice.
     fn old_data_folder(fill: &str) -> tempfile::TempDir {
         let data = tempfile::tempdir().unwrap();
-        db::write_version_3(&data.path().join(db::FILE_NAME), fill);
+        db::write_version(&data.path().join(db::FILE_NAME), db::OLDEST_VERSION, fill);
         for (folder, file) in [
             ("tracks", "home.json"),
             ("photos", "driver-1.jpg"),
@@ -184,12 +185,20 @@ mod tests {
         assert_eq!(pending_migrations(&path).unwrap(), None);
         fs::remove_file(&path).unwrap();
 
-        db::write_version_3(&path, "");
+        // Of a version before 0.1.0: `open` refuses it, nothing to back up.
+        Connection::open(&path)
+            .unwrap()
+            .pragma_update(None, "user_version", 3)
+            .unwrap();
+        assert_eq!(pending_migrations(&path).unwrap(), None);
+        fs::remove_file(&path).unwrap();
+
+        db::write_version(&path, db::OLDEST_VERSION, "");
         let before = fs::read(&path).unwrap();
         assert_eq!(
             pending_migrations(&path).unwrap(),
             Some(PendingMigrations {
-                from: 3,
+                from: db::OLDEST_VERSION,
                 to: latest()
             })
         );
@@ -246,7 +255,7 @@ mod tests {
         let copy = tempfile::tempdir().unwrap();
         let copy = copy.path().join("copy.db");
         fs::write(&copy, bytes).unwrap();
-        assert_eq!(version_of(&copy), 3);
+        assert_eq!(version_of(&copy), db::OLDEST_VERSION as i64);
         let value: String = Connection::open(&copy)
             .unwrap()
             .query_row("SELECT value FROM settings WHERE key = 'x'", [], |row| {
@@ -255,7 +264,7 @@ mod tests {
             .unwrap();
         assert_eq!(value, "1");
         // And so is the database itself.
-        assert_eq!(version_of(&db_path), 3);
+        assert_eq!(version_of(&db_path), db::OLDEST_VERSION as i64);
         // No hidden copy is left in the data folder.
         let left: Vec<_> = fs::read_dir(data.path())
             .unwrap()

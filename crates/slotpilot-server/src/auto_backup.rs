@@ -417,13 +417,14 @@ mod tests {
         assert!(names.contains(&done.file));
     }
 
-    /// A data folder with the database of an older version, as installed.
+    /// A data folder with the database of 0.1.0, the oldest version this
+    /// one brings up to date.
     fn installed() -> TempDir {
         let folder = tempfile::tempdir().unwrap();
         fs::copy(
             concat!(
                 env!("CARGO_MANIFEST_DIR"),
-                "/../slotpilot-store/tests/data/a9736f8/slotpilot.db"
+                "/../slotpilot-store/tests/data/v0.1.0/slotpilot.db"
             ),
             folder.path().join(db::FILE_NAME),
         )
@@ -446,6 +447,26 @@ mod tests {
         drop(Database::open(&folder.path().join(db::FILE_NAME)).unwrap());
         before_update(folder.path(), false, SystemTime::now()).unwrap();
         assert!(!folder.path().join("backups").exists());
+    }
+
+    /// What the start does with a database of a version before 0.1.0: no
+    /// backup, as nothing is changed, and opening it ends the start with
+    /// the way to update it.
+    #[test]
+    fn a_database_of_a_version_before_0_1_0_is_neither_backed_up_nor_opened() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join(db::FILE_NAME);
+        rusqlite::Connection::open(&path)
+            .unwrap()
+            .execute_batch("CREATE TABLE drivers (name TEXT); PRAGMA user_version = 3;")
+            .unwrap();
+        let before = fs::read(&path).unwrap();
+        before_update(folder.path(), false, SystemTime::now()).unwrap();
+        assert!(!folder.path().join("backups").exists());
+        let error = Database::open(&path).err().unwrap().to_string();
+        assert!(error.contains("before 0.1.0"), "{error}");
+        assert!(error.contains("0.2.0"), "{error}");
+        assert_eq!(fs::read(&path).unwrap(), before);
     }
 
     #[test]

@@ -111,9 +111,9 @@ The settings are `checked` before saving.
 
 ### State
 
-What the backups did is in the table `auto_backup_state` (from a migration):
+What the backups did is in the table `auto_backup_state`:
 
-- `since`: the time of the update or of the database's making, so a backup planned before is not due at once;
+- `since`: the time of the database's making (or of the update that brought the table, before 0.1.0), so a backup planned before is not due at once;
 - the last success with its file;
 - the last failure with `target_missing` or `write_failed` and the system's words.
 
@@ -150,12 +150,12 @@ A race ended is a `Save` of a race or the overall result of a race in heats (`Ap
 
 Before a new version brings the database of an older one up to date, it backs up everything. The store's `update_backup.rs` and the server's `auto_backup::before_update` do it; `main.rs` `open_database` calls it after `recover_restore` and before `Database::open`, at the start of the service and of `reset-password`.
 
-- **Whether**: `db::pending_migrations` opens the file as it is (`Database::open_as_it_is`: read-write so a journal left by a crash is rolled back, no migration, no new file) and reads `PRAGMA user_version`. Migrations are pending for a version above 0 and below the length of `MIGRATIONS`. No file, an empty one (version 0), one up to date and one from a newer version (which `open` refuses with `TooNew`) need no backup.
+- **Whether**: `db::pending_migrations` opens the file as it is (`Database::open_as_it_is`: read-write so a journal left by a crash is rolled back, no migration, no new file) and reads `PRAGMA user_version`. Migrations are pending for a version from `OLDEST_VERSION` (9, 0.1.0) up to the latest. No file, an empty one (version 0), one up to date, one from a newer version (which `open` refuses with `TooNew`) and one from before 0.1.0 (versions 1 to 8, which `open` refuses with `TooOld`, so the start ends with its message and the file stays as it is) need no backup.
 - **What**: `write_update_backup` reads the automatic backups' settings from that database (only the `settings` table, which every schema has), takes the `DatabaseCopy` from it with `VACUUM INTO` (no new schema needed) and writes a backup with the voices as `AutoBackupSettings::voices` says, into `AutoBackupSettings::folder` (a `target` that is missing is never made: `TargetMissing`). It is written like an automatic backup (`AutoBackupJob::write_named`), under a hidden `.slotpilot-before-update-*.tmp` name, then `slotpilot-before-update-<UTC time>.zip` (`UPDATE_BACKUP_PREFIX`, `-2`, … within one second).
 - **Pruning**: `prune_update_backups` keeps `UPDATE_BACKUPS_KEPT` (3) of them by the rules of `prune_auto_backups` (both use `prune_backups` for their own kind), whatever `keep` says; pruning automatic backups never touches them.
 - **Failure**: `before_update` returns the message and `main.rs` ends the service with it (`fail`, so the tray hears it too); the database is unchanged, since nothing has opened it for writing. `--skip-update-backup` (`cli.rs`, for the service and `reset-password`) leaves the backup out with a warning in the log; a database that cannot be read then fails in `Database::open` as before.
 - **Restores**: a restore opens and migrates the backup's database in `stage_restore` with `Database::open`, which makes no backup before an update: `App::restore` writes its `before-restore-*` safety backup of the current data instead, and the backup restored is still there.
-- **Tests**: `update_backup.rs` (pending, the old database in the backup, folder and voices, numbering, failure, pruning), `tests/installed.rs` (the installed version's database) and the server's `auto_backup.rs` (`before_update`: three kept, failure stops the start, the switch).
+- **Tests**: `update_backup.rs` (pending, the old database in the backup, folder and voices, numbering, failure, pruning), `tests/installed.rs` (the database of 0.1.0) and the server's `auto_backup.rs` (`before_update`: three kept, failure stops the start, the switch, a database from before 0.1.0).
 
 ### API
 
