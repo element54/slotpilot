@@ -93,6 +93,7 @@ export {
   chooseRaceClock,
   chooseRaceFormat,
   knockoutRace,
+  endsWithMetreLap,
   knocksOut,
   LANE_OFF_DELAY_MAX_S,
   newRaceForm,

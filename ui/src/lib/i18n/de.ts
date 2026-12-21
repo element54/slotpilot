@@ -1280,6 +1280,13 @@ const de = {
   'profiles.finish': 'Zieleinlauf',
   'profiles.finish.each_driver': 'Jeder fährt seine Distanz zu Ende',
   'profiles.finish.after_leader': 'Nach dem Führenden: Ziel bei der nächsten Durchfahrt',
+  'profiles.time_end': 'Bei Zeitende',
+  'profiles.time_end.finish_lap': 'Laufende Runde zu Ende fahren',
+  'profiles.time_end.metre_lap': 'Strom aus, Meterrunde erfassen',
+  'profiles.time_end.hint':
+    'Runde zu Ende fahren: Jeder beendet die laufende Runde, wie es der Zieleinlauf sagt. Meterrunde: Bei Zeitende geht der Bahnstrom sofort aus, Durchfahrten zählen nicht mehr; die Rennleitung erfasst dann je Spur, wie weit das Auto in der letzten Runde kam, in Teilstrichen entlang der Bahn, und erst dann ist das Rennen (oder der Lauf) zu Ende. Bei gleicher Rundenzahl gewinnen mehr Teilstriche, dann wer die letzte Runde früher beendet hat; Läufe zählen erst die Runden zusammen, dann die Teilstriche.',
+  'profiles.time_end.no_finish':
+    'Das Rennen endet sofort bei Zeitende, der Zieleinlauf gilt daher nicht.',
   'profiles.lane_off': 'Spur abschalten, wenn der Fahrer im Ziel ist',
   'profiles.lane_off_hint':
     'Braucht ein Fahrstrom-Relais je Spur, sonst ohne Wirkung. Gilt auch im Qualifying und im Training mit Zeitlimit.',

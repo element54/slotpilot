@@ -53,6 +53,8 @@ import {
 type LengthFile = Schemas['RaceProfileLength'];
 
 export type Finish = RaceFile['finish'];
+/** What a time race does when its time runs out. */
+export type TimeEnd = NonNullable<RaceFile['time_end']>;
 /** How a race places its drivers: by distance, or by the smallest spread
  * of their lap times (a consistency race). */
 export type RaceRanking = NonNullable<RaceFile['ranking']>;
@@ -114,6 +116,9 @@ export interface RaceForm {
   laps: NumberField;
   durationMin: NumberField;
   finish: Finish;
+  /** How a time race ends: finishing the lap, or the metre lap. Kept, but
+   * only written for the metre lap, whatever the length. */
+  timeEnd: TimeEnd;
   ranking: RaceRanking;
   /** A knock-out race; with heats and a final, a knock-out final. Kept,
    * but not written, under a race format that cannot knock out. */
@@ -288,6 +293,14 @@ export function knockoutRace(form: Pick<RaceForm, 'knockout' | 'meeting'>): bool
   return form.knockout && form.meeting === 'none';
 }
 
+/** Whether the form's race ends with the metre lap: a time race, not a
+ * knock-out race, whose time end says so. Its finish has no effect then. */
+export function endsWithMetreLap(
+  form: Pick<RaceForm, 'mode' | 'knockout' | 'meeting' | 'timeEnd'>,
+): boolean {
+  return form.mode === 'time' && !knockoutRace(form) && form.timeEnd === 'metre_lap';
+}
+
 /** Whether the form knocks drivers out: a knock-out race, or a knock-out
  * final of a race in heats. A rotation or a tournament bracket never does. */
 export function knocksOut(form: Pick<RaceForm, 'knockout' | 'meeting'>): boolean {
@@ -417,6 +430,8 @@ export function newRaceForm(): RaceForm {
     laps: RACE_LAPS,
     durationMin: RACE_MIN,
     finish: 'each_driver',
+    // A race profile made anew ends a time race with the metre lap.
+    timeEnd: 'metre_lap',
     ranking: 'distance',
     knockout: false,
     knockoutEvery: 'laps',
@@ -639,6 +654,8 @@ export function raceFormFrom(file: RaceFile): RaceForm {
     laps: file.mode.kind === 'laps' ? file.mode.laps : form.laps,
     durationMin: file.mode.kind === 'time' ? minutes(file.mode.duration_s) : form.durationMin,
     finish: file.finish,
+    // Profiles from before the choice finish the lap.
+    timeEnd: file.time_end ?? 'finish_lap',
     ranking: file.ranking ?? 'distance',
     laneOffOn: laneOff != null,
     laneOffDelayS: laneOff?.delay_s ?? LANE_OFF_DELAY_S,
@@ -706,6 +723,7 @@ export function raceFileFrom(form: RaceForm): RaceFile {
     name: form.name.trim(),
     mode: raceLength(form),
     finish: form.finish,
+    ...(form.timeEnd === 'metre_lap' ? { time_end: form.timeEnd } : {}),
     // A knock-out race places by going out and a bracket by its duels, so
     // both by distance in their file.
     ...(form.ranking === 'consistency' && !placesByDistance(form) ? { ranking: form.ranking } : {}),

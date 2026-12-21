@@ -18,6 +18,7 @@
     chooseMeeting,
     chooseRaceFormat,
     knockoutRace,
+    endsWithMetreLap,
     knocksOut,
     PURSUIT_MAX_GAP_S,
     pursuitAllowed,
@@ -308,7 +309,22 @@
               </select>
             </div>
           {/if}
-          {#if !knockoutRace(race)}
+          {#if race.mode === 'time' && !knockoutRace(race)}
+            <div class="labelled">
+              <span class="with-help">
+                <label for="race-time-end">{t('profiles.time_end')}</label>
+                <HelpTip {t} topic={t('profiles.time_end')} text={t('profiles.time_end.hint')} />
+              </span>
+              <select id="race-time-end" bind:value={race.timeEnd}>
+                <option value="finish_lap">{t('profiles.time_end.finish_lap')}</option>
+                <option value="metre_lap">{t('profiles.time_end.metre_lap')}</option>
+              </select>
+            </div>
+          {/if}
+          {#if endsWithMetreLap(race)}
+            <!-- The finish is kept, but has no effect. -->
+            <p class="hint">{t('profiles.time_end.no_finish')}</p>
+          {:else if !knockoutRace(race)}
             <label>
               <span>{t('profiles.finish')}</span>
               <select bind:value={race.finish}>

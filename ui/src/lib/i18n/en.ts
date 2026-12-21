@@ -1257,6 +1257,13 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.finish': 'Finish',
   'profiles.finish.each_driver': 'Everyone completes their own distance',
   'profiles.finish.after_leader': 'After the leader: finish at the next pass',
+  'profiles.time_end': 'At time end',
+  'profiles.time_end.finish_lap': 'Finish the lap under way',
+  'profiles.time_end.metre_lap': 'Power off, enter the metre lap',
+  'profiles.time_end.hint':
+    'Finish the lap: every driver completes the lap under way, as the finish says. Metre lap: when the time is up the track power goes off at once and passes no longer count; race control then enters for each lane how far its car got on the last lap, in marks along the track, and only then the race (or heat) is over. On the same laps more marks win, then who completed the last lap first; heats add up the laps, then the marks.',
+  'profiles.time_end.no_finish':
+    'The race ends the moment its time is up, so the finish does not apply.',
   'profiles.lane_off': 'Switch a lane off once its driver has finished',
   'profiles.lane_off_hint':
     'Needs a track power relay for each lane, otherwise it does nothing. Also applies in qualifying and in practice with a time limit.',

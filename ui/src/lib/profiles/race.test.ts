@@ -3,6 +3,7 @@ import {
   chooseMeeting,
   chooseRaceClock,
   chooseRaceFormat,
+  endsWithMetreLap,
   knocksOut,
   newRaceForm,
   pausesCostLaps,
@@ -575,6 +576,36 @@ describe('a tournament bracket', () => {
     expect(file).not.toHaveProperty('ranking');
     expect(raceFormFrom(file).meeting).toBe('bracket');
     expect(raceProblems(form)).toEqual([]);
+  });
+});
+
+describe('the end of a time race', () => {
+  it('finishes the lap in a profile that does not say', () => {
+    const form = raceFormFrom(raceFile);
+    expect(form.timeEnd).toBe('finish_lap');
+    expect(raceFileFrom(form)).not.toHaveProperty('time_end');
+  });
+
+  it('is the metre lap in a new profile', () => {
+    const form = newRaceForm();
+    expect(form.timeEnd).toBe('metre_lap');
+    expect(raceFileFrom({ ...form, name: 'New' }).time_end).toBe('metre_lap');
+  });
+
+  it('survives the form unchanged', () => {
+    const file: RaceFile = { ...raceFile, time_end: 'metre_lap' };
+    const form = raceFormFrom(file);
+    expect(form.timeEnd).toBe('metre_lap');
+    expect(raceFileFrom(form)).toEqual(file);
+  });
+
+  it('applies to a time race that knocks nobody out', () => {
+    const form = raceFormFrom({ ...raceFile, time_end: 'metre_lap' });
+    expect(endsWithMetreLap(form)).toBe(true);
+    expect(endsWithMetreLap({ ...form, timeEnd: 'finish_lap' })).toBe(false);
+    expect(endsWithMetreLap({ ...form, mode: 'laps' })).toBe(false);
+    expect(endsWithMetreLap({ ...form, knockout: true })).toBe(false);
+    expect(endsWithMetreLap({ ...form, meeting: 'rotation' })).toBe(true);
   });
 });
 
