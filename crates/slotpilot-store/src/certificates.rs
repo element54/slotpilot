@@ -140,7 +140,7 @@ impl CertificateChoice {
     /// The choice `value` names: a design built in for one of
     /// [`CertificateDesign::NAMES`], one of a package for anything else of
     /// the form of a part's id ([`is_part_id`]); `None` for anything else,
-    /// such as the bare package id an older version kept.
+    /// such as a package's id alone.
     pub fn parse(value: &str) -> Option<Self> {
         if let Some(design) = CertificateDesign::from_str(value) {
             Some(CertificateChoice::Builtin(design))
@@ -373,7 +373,7 @@ mod tests {
             "-frame",
             "ünicode",
             &"x".repeat(41),
-            // A package's id alone, as older versions kept it.
+            // A package's id alone.
             "club-frame",
             "club/",
             "club/frame/x",

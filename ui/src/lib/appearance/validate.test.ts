@@ -140,14 +140,6 @@ describe('a manifest', () => {
     ]);
   });
 
-  it('is of the format of lists, not the older one of a kind and a part', () => {
-    const { themes, ...common } = manifest;
-    const { id: _id, name: _name, ...theme } = (themes as Record<string, unknown>[])[0]!;
-    expect(manifestProblems({ ...common, kind: 'theme', theme })).toEqual([
-      expect.objectContaining({ reason: 'bad_manifest', field: 'kind' }),
-    ]);
-  });
-
   it('holds at least one part, each with an id of its own and a name', () => {
     const { themes: _, ...common } = manifest;
     expect(manifestProblems(common)).toEqual([

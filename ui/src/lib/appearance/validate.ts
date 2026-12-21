@@ -389,10 +389,6 @@ export function manifestProblems(
     problems.add('api_too_new', 'api', 'made for a newer SlotPilot');
     return problems.list;
   }
-  if ('kind' in map) {
-    problems.add('bad_manifest', 'kind', 'a manifest of an older format: parts are listed by kind');
-    return problems.list;
-  }
   const taken = Object.keys(parts);
   for (const [key, value] of Object.entries(map)) {
     if (MANIFEST_KEYS.includes(key) || taken.includes(key)) continue;

@@ -2844,27 +2844,6 @@ fn a_package_lists_at_least_one_part_each_with_an_id_of_its_own() {
 }
 
 #[test]
-fn a_manifest_of_the_older_format_is_told_so() {
-    let mut old = manifest_value("club");
-    let theme = old["themes"][0].clone();
-    let map = old.as_object_mut().unwrap();
-    map.remove("themes");
-    map.insert("kind".into(), json!("theme"));
-    map.insert("theme".into(), theme);
-    let (reason, field) = manifest_error(&old);
-    assert_eq!(
-        (reason, field.as_deref()),
-        (Reason::BadManifest, Some("kind"))
-    );
-    assert!(
-        Manifest::from_value(old)
-            .unwrap_err()
-            .detail
-            .contains("older format")
-    );
-}
-
-#[test]
 fn parts_of_a_kind_not_known_are_told_apart_from_other_values() {
     let mut later = manifest_value("club");
     later["sounds"] = json!([{"id": "horn", "name": "Horn"}]);
@@ -3138,8 +3117,7 @@ fn only_the_plugins_approved_run() {
         assert_eq!(states.plugin_runs(id), runs, "{id}");
         assert_eq!(states.plugin_approved(id), runs, "{id}");
     }
-    // An approval kept by an older version names no plugins: it holds
-    // for every plugin of the package.
+    // An approval that names no plugins approves none.
     db.conn()
         .execute(
             "UPDATE extension_state SET data = '{\"own\":false}' WHERE id = 'lap-board'",
@@ -3148,8 +3126,8 @@ fn only_the_plugins_approved_run() {
         .unwrap();
     let states = db.extension_states().unwrap();
     for id in ["lap-board/board", "lap-board/clock"] {
-        assert!(db.plugin_runs(id).unwrap(), "{id}");
-        assert!(states.plugin_runs(id), "{id}");
+        assert!(!db.plugin_runs(id).unwrap(), "{id}");
+        assert!(!states.plugin_runs(id), "{id}");
     }
 }
 
@@ -3217,50 +3195,6 @@ fn an_upload_whose_approval_cannot_be_kept_changes_nothing() {
         "{:?}",
         names_in(&extensions)
     );
-}
-
-#[test]
-fn an_approval_kept_before_counts_for_the_package_as_it_is() {
-    let (_dir, extensions) = data_folder();
-    let db = db();
-    copy_in(&extensions, "lap-board", &plugin_files("lap-board"));
-    // As an older version kept the approval: without its plugins.
-    db.conn()
-        .execute(
-            "INSERT INTO extension_state (id, kind, enabled, data)
-             VALUES ('lap-board', 'package', 1, '{\"own\":false}')",
-            [],
-        )
-        .unwrap();
-    assert_eq!(db.approved_plugins("lap-board").unwrap(), None);
-    let uploaded = extensions
-        .upload(
-            &db,
-            &zip_of(&plugin_files_with(
-                "lap-board",
-                "export function mount() { return 2; }",
-                |_| {},
-            )),
-            true,
-        )
-        .unwrap();
-    assert_eq!(uploaded.approval, Some(ApprovalOnReplace::Kept));
-    assert_eq!(db.approved_plugins("lap-board").unwrap(), Some(read_only()));
-    let uploaded = extensions
-        .upload(
-            &db,
-            &zip_of(&plugin_files_with(
-                "lap-board",
-                "export function mount() {}",
-                add_clock,
-            )),
-            true,
-        )
-        .unwrap();
-    assert!(matches!(
-        uploaded.approval,
-        Some(ApprovalOnReplace::Withdrawn(_))
-    ));
 }
 
 #[test]

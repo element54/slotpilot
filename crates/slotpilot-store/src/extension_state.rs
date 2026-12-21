@@ -12,9 +12,8 @@
 //!   [`PackageState`]): whether its plugins are approved (`enabled`), the
 //!   plugins approved with the rights each asked for then
 //!   (`data.approved_plugins`, [`ApprovedPlugins`]), and whether an editor
-//!   made it (`data.own`). A package without a row is neither. An approval
-//!   kept by an older version names no plugins; it counts for the package
-//!   as it is when it is next replaced ([`crate::Extensions::upload`]).
+//!   made it (`data.own`). A package without a row is neither. An
+//!   approval without readable `approved_plugins` approves no plugin.
 //!
 //! The rows are removed only when their package is deleted through the
 //! service ([`crate::Extensions::delete`]), or a part's when the part is
@@ -75,8 +74,7 @@ pub struct PackageState {
 pub struct ExtensionStates {
     parts: BTreeMap<String, ExtensionState>,
     packages: BTreeMap<String, PackageState>,
-    /// The ids within their package of the plugins approved, of packages
-    /// whose approval names them.
+    /// The ids within their package of the plugins approved, by package.
     approved_plugins: BTreeMap<String, BTreeSet<String>>,
 }
 
@@ -103,15 +101,14 @@ impl ExtensionStates {
     }
 
     /// Whether the plugin `id` (`<package>/<part>`) is approved: its
-    /// package's plugins are approved, and it is one of those approved (or
-    /// the approval, kept by an older version, names none).
+    /// package's plugins are approved, and it is one of those approved.
     pub fn plugin_approved(&self, id: &str) -> bool {
         split_part_id(id).is_some_and(|(package, part)| {
             self.package(package).approved
                 && self
                     .approved_plugins
                     .get(package)
-                    .is_none_or(|approved| approved.contains(part))
+                    .is_some_and(|approved| approved.contains(part))
         })
     }
 
@@ -147,8 +144,8 @@ impl ExtensionStates {
 /// not know (which it cannot have written).
 enum Read {
     Part(ExtensionState),
-    /// With the ids of the plugins approved, if the approval names them.
-    Package(String, PackageState, Option<BTreeSet<String>>),
+    /// With the ids of the plugins approved.
+    Package(String, PackageState, BTreeSet<String>),
     Unknown,
 }
 
@@ -168,8 +165,8 @@ fn read_row(row: &Row<'_>) -> rusqlite::Result<Read> {
     if kind == PACKAGE {
         let own = data.get(OWN).and_then(Value::as_bool).unwrap_or(false);
         let approved = match data.get(APPROVED_PLUGINS) {
-            Some(Value::Object(plugins)) => Some(plugins.keys().cloned().collect()),
-            _ => None,
+            Some(Value::Object(plugins)) => plugins.keys().cloned().collect(),
+            _ => BTreeSet::new(),
         };
         return Ok(Read::Package(
             id,
@@ -206,9 +203,7 @@ impl Database {
                     states.parts.insert(state.id.clone(), state);
                 }
                 Read::Package(id, state, approved) => {
-                    if let Some(approved) = approved {
-                        states.approved_plugins.insert(id.clone(), approved);
-                    }
+                    states.approved_plugins.insert(id.clone(), approved);
                     states.packages.insert(id, state);
                 }
                 Read::Unknown => {}
@@ -259,13 +254,9 @@ impl Database {
         let Some((package, part)) = split_part_id(id) else {
             return Ok(false);
         };
-        if !self.package_state(package)?.approved {
-            return Ok(false);
-        }
-        let approved = match self.approved_plugins(package)? {
-            Some(approved) => approved.contains_key(part),
-            None => true,
-        };
+        let approved = self
+            .approved_plugins(package)?
+            .is_some_and(|approved| approved.contains_key(part));
         Ok(approved && self.extension_enabled(id, Kind::Plugin)?)
     }
 
@@ -322,16 +313,15 @@ impl Database {
     }
 
     /// The plugins approved of the package `id`, with the rights each
-    /// asked for then; `None` if its plugins are not approved, or approved
-    /// by an older version that kept no plugins (or kept them
-    /// unreadably).
+    /// asked for then; `None` if its plugins are not approved, none if
+    /// the approval keeps them unreadably.
     pub fn approved_plugins(&self, id: &str) -> Result<Option<ApprovedPlugins>, DbError> {
         if !self.package_state(id)?.approved {
             return Ok(None);
         }
         let data = self.package_data(id)?;
         let Some(Value::Object(plugins)) = data.get(APPROVED_PLUGINS) else {
-            return Ok(None);
+            return Ok(Some(ApprovedPlugins::new()));
         };
         Ok(Some(
             plugins
@@ -757,15 +747,22 @@ mod tests {
     }
 
     #[test]
-    fn an_approval_kept_before_names_no_plugins() {
+    fn an_approval_without_readable_plugins_approves_none() {
         let db = db();
-        // As an older version kept an approval.
         put_row(&db, "club", "package", true, r#"{"own":false}"#);
         assert!(db.package_state("club").unwrap().approved);
-        assert_eq!(db.approved_plugins("club").unwrap(), None);
+        assert_eq!(
+            db.approved_plugins("club").unwrap(),
+            Some(ApprovedPlugins::new())
+        );
+        assert!(!db.plugin_runs("club/wind").unwrap());
+        assert!(!db.extension_states().unwrap().plugin_approved("club/wind"));
         // Unreadable ones count as none; a role not known as the most.
         put_row(&db, "other", "package", true, r#"{"approved_plugins":[1]}"#);
-        assert_eq!(db.approved_plugins("other").unwrap(), None);
+        assert_eq!(
+            db.approved_plugins("other").unwrap(),
+            Some(ApprovedPlugins::new())
+        );
         put_row(
             &db,
             "third",

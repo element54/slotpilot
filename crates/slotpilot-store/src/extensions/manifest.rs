@@ -501,13 +501,6 @@ impl Manifest {
             )
             .with_field("api"));
         }
-        if map.contains_key("kind") {
-            return Err(bad_manifest(
-                "kind",
-                "a manifest of an older format: a package lists its parts by kind (themes, \
-                 layouts, certificates, plugins), each with its id and name",
-            ));
-        }
         for (key, value) in &map {
             if MANIFEST_KEYS.contains(&key.as_str())
                 || Kind::ALL.iter().any(|kind| kind.list() == key)

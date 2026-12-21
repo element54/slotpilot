@@ -21,7 +21,7 @@ use super::files::{
 };
 use super::listing::{Extensions, Package, is_folder_name, plain_files};
 use super::lock::{holding_write_lock, write_lock};
-use super::manifest::{Manifest, manifest_value};
+use super::manifest::Manifest;
 use super::{
     MANIFEST_FILE, MAX_ARCHIVE_BYTES, MAX_FILES, MAX_MANIFEST_BYTES, MAX_UNPACKED_BYTES,
     STANDARD_THEME,
@@ -128,9 +128,7 @@ impl Extensions {
     /// and none asks for more rights than approved (a higher role, an HTTP
     /// target not approved): a change of its code only. Else the approval
     /// is taken back ([`ApprovalOnReplace::Withdrawn`]), and its plugins do
-    /// not run until an administrator approves them again. An approval
-    /// kept by an older version, which names no plugins, counts for the
-    /// package as it was before the upload, and is kept so from then on.
+    /// not run until an administrator approves them again.
     pub fn upload(
         &self,
         db: &Database,
@@ -240,13 +238,8 @@ impl Extensions {
             return Err(ExtensionError::Exists(id));
         }
         // What was approved of the package there, before it goes.
-        let approved = if there && db.package_state(&id)?.approved {
-            Some(match db.approved_plugins(&id)? {
-                Some(approved) => approved,
-                None => manifest_value(&target)
-                    .map(|value| plugin_rights(&value))
-                    .unwrap_or_default(),
-            })
+        let approved = if there {
+            db.approved_plugins(&id)?
         } else {
             None
         };
