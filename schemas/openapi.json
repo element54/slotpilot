@@ -4583,7 +4583,7 @@
       },
       "ConnectorTestStart": {
         "additionalProperties": false,
-        "description": "The connector to test, as a page sends it: the connection as a track\nprofile's device names it, optionally which device of the track profile\nit is, and whether raw bytes are logged. An OSRP device's\nwatchdog time is used as the race's connection uses it, and the\nsimulator plays what its options say. An OSRP device's pins are set up\nat first as what each can be, then as chosen\n(`PUT /api/diagnostics/connector/pins`).",
+        "description": "The connector to test, as a page sends it: the connection as a track\nprofile's device names it, optionally which device of the track profile\nit is, and whether raw bytes are logged. The simulator plays what its\noptions say. An OSRP device's pins are set up\nat first as what each can be, then as chosen\n(`PUT /api/diagnostics/connector/pins`).",
         "properties": {
           "connection": {
             "$ref": "#/components/schemas/TrackProfileController",
@@ -5969,7 +5969,7 @@
       },
       "DriversFile": {
         "additionalProperties": false,
-        "description": "Drivers with their photos and winner melodies, to move them to another SlotPilot. Ids are not part of the file. On import, drivers are matched by first and last name together, ignoring case and extra spaces. Texts are trimmed on import; empty optional texts count as not given. Files of versions 1 and 2 are still imported; they hold no melodies, so replacing a driver from one keeps the driver's melody. In version 1 a driver has one name: the last of several words becomes the last name.",
+        "description": "Drivers with their photos and winner melodies, to move them to another SlotPilot. Ids are not part of the file. On import, drivers are matched by first and last name together, ignoring case and extra spaces. Texts are trimmed on import; empty optional texts count as not given. Files of versions 1 and 2, written only before SlotPilot 0.1.0, are refused.",
         "properties": {
           "drivers": {
             "items": {
@@ -20113,9 +20113,6 @@
                 "description": "The serial port, e.g. /dev/ttyACM0 or COM3. Must not be blank.",
                 "pattern": "\\S",
                 "type": "string"
-              },
-              "watchdog_s": {
-                "$ref": "#/components/schemas/TrackProfileOsrpWatchdog"
               }
             },
             "required": [
@@ -20142,9 +20139,6 @@
                 "maximum": 65535,
                 "minimum": 1,
                 "type": "integer"
-              },
-              "watchdog_s": {
-                "$ref": "#/components/schemas/TrackProfileOsrpWatchdog"
               }
             },
             "required": [
@@ -20164,9 +20158,6 @@
                 "description": "The device's uid (2 to 16 hex digits, an even number of them).",
                 "pattern": "^\\s*([0-9A-Fa-f]{2}){1,8}\\s*$",
                 "type": "string"
-              },
-              "watchdog_s": {
-                "$ref": "#/components/schemas/TrackProfileOsrpWatchdog"
               }
             },
             "required": [
@@ -20186,9 +20177,6 @@
                 "description": "The device's uid (2 to 16 hex digits, an even number of them), as it answers HELLO.",
                 "pattern": "^\\s*([0-9A-Fa-f]{2}){1,8}\\s*$",
                 "type": "string"
-              },
-              "watchdog_s": {
-                "$ref": "#/components/schemas/TrackProfileOsrpWatchdog"
               }
             },
             "required": [
@@ -20647,11 +20635,6 @@
           "data"
         ],
         "type": "object"
-      },
-      "TrackProfileOsrpWatchdog": {
-        "deprecated": true,
-        "description": "No longer used: an OSRP device has no watchdog. Still taken, so profiles that set it load, and left out when the profile is written again.",
-        "type": "number"
       },
       "TrackProfileOutput": {
         "additionalProperties": false,
@@ -28534,7 +28517,7 @@
     },
     "/api/drivers/import": {
       "post": {
-        "description": "Adds the drivers of a `slotpilot.drivers` file; a name that exists\nalready is replaced if listed in `replace`, else skipped. A file of\nversion 1, with one `name` per driver, is taken too: the last of\nseveral words becomes the last name.\n\nRole: race control.",
+        "description": "Adds the drivers of a `slotpilot.drivers` file; a name that exists\nalready is replaced if listed in `replace`, else skipped. Files of the\nversions 1 and 2, from before SlotPilot 0.1.0, are refused.\n\nRole: race control.",
         "operationId": "importDrivers",
         "requestBody": {
           "content": {

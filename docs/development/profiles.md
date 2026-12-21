@@ -43,7 +43,7 @@ Profiles take effect only in setup: a profile is chosen or reloaded only there, 
 
   Format and version are checked before the rest.
 - Unknown fields are rejected to catch typos.
-- A track profile of version 1 (one `controller` instead of a list of devices) is refused with a message to create it anew (`ProfileError::RetiredTrackVersion`). It is never converted.
+- A track profile of version 1 (one `controller` instead of a list of devices, only before 0.1.0) is refused as any version not supported (`ProfileError::UnsupportedVersion`). It is never converted.
 - Times are in seconds (`min_lap_s`, `duration_s`), since people edit these files by hand for now.
 - A race profile may set `scale` (the denominator of 1:n) for every car. The snapshot's track lanes carry the scale that applies (`scale`: the race profile's, else the car's own).
 - A race profile's `time_end` says what a time race does when its time runs out: `finish_lap` or `metre_lap` ([The metre lap](racing.md#the-metre-lap)). It is written only for `metre_lap`, so a file without it, as every file before it existed, finishes the lap as before, and the file stays readable by older versions where it can.

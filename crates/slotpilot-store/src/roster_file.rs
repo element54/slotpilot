@@ -4,11 +4,9 @@
 //! (described by `schemas/slotpilot.drivers.v3.schema.json` and
 //! `schemas/slotpilot.cars.v1.schema.json`), plus a CSV each without
 //! photos for spreadsheets. Ids are not part of them: they mean nothing
-//! elsewhere. Drivers files of version 2
-//! (`schemas/slotpilot.drivers.v2.schema.json`), without melodies, and of
-//! version 1 (`schemas/slotpilot.drivers.v1.schema.json`), with one name
-//! per driver, are still read, the name split as [`DriverName::split`]
-//! does.
+//! elsewhere. Drivers files of versions 1 and 2, which only versions
+//! before 0.1.0 wrote, are refused as too old
+//! ([`RosterFileError::TooOld`]).
 //!
 //! Importing matches drivers (by "First Last") and cars by name, ignoring
 //! case and extra spaces. A name that exists already is skipped, unless the importer asks
@@ -24,7 +22,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::cars::CarInput;
 use crate::db::{Database, DbError};
-use crate::drivers::{DriverId, DriverInput, DriverName};
+use crate::drivers::{DriverId, DriverInput};
 use crate::melodies::{AudioType, MAX_MELODY_BYTES, Melodies, check_melody};
 use crate::photos::{CarPhotos, ImageType, MAX_PHOTO_BYTES, PhotoOwner, Photos};
 use crate::record::RecordError;
@@ -33,11 +31,9 @@ use crate::record::RecordError;
 pub const DRIVERS_FORMAT: &str = "slotpilot.drivers";
 /// The `format` of a cars file.
 pub const CARS_FORMAT: &str = "slotpilot.cars";
-/// The version of drivers files that this SlotPilot writes; it also reads
-/// versions 1 and 2.
+/// The version of drivers files that this SlotPilot writes and reads; the
+/// one 0.1.0 wrote too.
 pub const DRIVERS_VERSION: u32 = 3;
-/// The first version of drivers files with winner melodies.
-const MELODIES_SINCE: u32 = 3;
 /// The version of cars files that this SlotPilot writes and reads.
 pub const CARS_VERSION: u32 = 1;
 
@@ -46,8 +42,7 @@ pub const CARS_VERSION: u32 = 1;
 #[serde(deny_unknown_fields)]
 pub struct DriversFile {
     pub format: String,
-    /// [`DRIVERS_VERSION`] when written; as read for a file read, so an
-    /// older one is known not to speak of melodies.
+    /// [`DRIVERS_VERSION`].
     pub version: u32,
     /// When the file was written, in UTC.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -78,56 +73,9 @@ pub struct RosterDriver {
     pub spoken_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub photo: Option<RosterPhoto>,
-    /// The winner melody, since version 3.
+    /// The winner melody.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub melody: Option<RosterMelody>,
-}
-
-/// A drivers file of version 1: one name per driver.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct DriversFileV1 {
-    format: String,
-    version: u32,
-    #[serde(default)]
-    exported_at: Option<String>,
-    drivers: Vec<RosterDriverV1>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RosterDriverV1 {
-    name: String,
-    short_name: String,
-    #[serde(default)]
-    spoken_name: Option<String>,
-    #[serde(default)]
-    photo: Option<RosterPhoto>,
-}
-
-impl From<DriversFileV1> for DriversFile {
-    fn from(file: DriversFileV1) -> Self {
-        DriversFile {
-            format: file.format,
-            version: file.version,
-            exported_at: file.exported_at,
-            drivers: file.drivers.into_iter().map(RosterDriver::from).collect(),
-        }
-    }
-}
-
-impl From<RosterDriverV1> for RosterDriver {
-    fn from(driver: RosterDriverV1) -> Self {
-        let name = DriverName::split(&driver.name);
-        RosterDriver {
-            first_name: name.first,
-            last_name: name.last,
-            short_name: driver.short_name,
-            spoken_name: driver.spoken_name,
-            photo: driver.photo,
-            melody: None,
-        }
-    }
 }
 
 /// A car in a cars file: its fields as entered, and its image.
@@ -204,6 +152,8 @@ pub enum RosterFileError {
     WrongFormat,
     /// A version of the format this SlotPilot does not know.
     UnsupportedVersion(u64),
+    /// A version of the format only versions before 0.1.0 wrote.
+    TooOld(u64),
     /// A driver or car breaks a rule: its index in the file and why.
     Entry(usize, String),
 }
@@ -216,6 +166,11 @@ impl fmt::Display for RosterFileError {
             RosterFileError::UnsupportedVersion(version) => {
                 write!(f, "format version {version} is not supported")
             }
+            RosterFileError::TooOld(version) => write!(
+                f,
+                "format version {version} is from before SlotPilot 0.1.0 and no longer \
+                 read: import it into SlotPilot 0.2.0 and export it again"
+            ),
             RosterFileError::Entry(index, why) => write!(f, "entry {}: {why}", index + 1),
         }
     }
@@ -336,26 +291,28 @@ impl RosterCar {
     }
 }
 
-/// Reads a file of `format` and its version: the format is checked first
-/// and the version has to be one up to `newest`, so a newer file is told
-/// apart from a broken one.
+/// Reads a file of `format` of the version `version`: the format is
+/// checked first, then the version, so a newer or a too old file is told
+/// apart from a broken one. Versions from 1 below `version` are
+/// [`RosterFileError::TooOld`].
 fn read_version(
     json: &str,
     format: &str,
-    newest: u32,
-) -> Result<(u32, serde_json::Value), RosterFileError> {
+    version: u32,
+) -> Result<serde_json::Value, RosterFileError> {
     let value: serde_json::Value = serde_json::from_str(json)
         .map_err(|error| RosterFileError::Malformed(error.to_string()))?;
     if value.get("format").and_then(|f| f.as_str()) != Some(format) {
         return Err(RosterFileError::WrongFormat);
     }
-    let version = value
+    let read = value
         .get("version")
         .and_then(|v| v.as_u64())
         .ok_or_else(|| RosterFileError::Malformed("no version".to_owned()))?;
-    match u32::try_from(version) {
-        Ok(known) if (1..=newest).contains(&known) => Ok((known, value)),
-        _ => Err(RosterFileError::UnsupportedVersion(version)),
+    match read {
+        _ if read == u64::from(version) => Ok(value),
+        1.. if read < u64::from(version) => Err(RosterFileError::TooOld(read)),
+        _ => Err(RosterFileError::UnsupportedVersion(read)),
     }
 }
 
@@ -377,19 +334,8 @@ fn check_entries<T>(
 
 impl DriversFile {
     /// Reads a drivers file and checks every driver, photo and melody.
-    /// One of version 1 has its names split; one before version 3 may not
-    /// hold melodies.
     pub fn from_json(json: &str) -> Result<Self, RosterFileError> {
-        let file = match read_version(json, DRIVERS_FORMAT, DRIVERS_VERSION)? {
-            (1, value) => parse::<DriversFileV1>(value)?.into(),
-            (_, value) => parse::<DriversFile>(value)?,
-        };
-        if file.version < MELODIES_SINCE && file.drivers.iter().any(|d| d.melody.is_some()) {
-            return Err(RosterFileError::Malformed(format!(
-                "unknown field `melody` in a file of version {}",
-                file.version
-            )));
-        }
+        let file: DriversFile = parse(read_version(json, DRIVERS_FORMAT, DRIVERS_VERSION)?)?;
         check_entries(&file.drivers, RosterDriver::check)?;
         Ok(file)
     }
@@ -419,8 +365,7 @@ impl DriversFile {
 impl CarsFile {
     /// Reads a cars file and checks every car and image.
     pub fn from_json(json: &str) -> Result<Self, RosterFileError> {
-        let (_, value) = read_version(json, CARS_FORMAT, CARS_VERSION)?;
-        let file: CarsFile = parse(value)?;
+        let file: CarsFile = parse(read_version(json, CARS_FORMAT, CARS_VERSION)?)?;
         check_entries(&file.cars, RosterCar::check)?;
         Ok(file)
     }
@@ -551,10 +496,9 @@ impl Database {
 
     /// Adds the drivers of `file`, checked by [`DriversFile::from_json`].
     /// One whose name exists already is replaced if `replace` names it,
-    /// else skipped. A replaced driver gets the photo of the file, or none,
-    /// and so the melody, unless the file is of a version before melodies,
-    /// which leaves the melody as it is. The database changes all at once
-    /// or not at all; photos and melodies are written afterwards.
+    /// else skipped. A replaced driver gets the photo and the melody of
+    /// the file, or none. The database changes all at once or not at all;
+    /// photos and melodies are written afterwards.
     pub fn import_drivers(
         &self,
         file: &DriversFile,
@@ -598,9 +542,7 @@ impl Database {
                     }
                 };
                 new_photos.push((id, photo));
-                if file.version >= MELODIES_SINCE {
-                    new_melodies.push((id, melody));
-                }
+                new_melodies.push((id, melody));
             }
             Ok(())
         })?;
@@ -735,16 +677,6 @@ mod tests {
         json!({"format": "slotpilot.drivers", "version": 3, "drivers": drivers}).to_string()
     }
 
-    /// A file as versions before melodies wrote it.
-    fn v2_drivers_json(drivers: serde_json::Value) -> String {
-        json!({"format": "slotpilot.drivers", "version": 2, "drivers": drivers}).to_string()
-    }
-
-    /// A file as versions before the first and last names wrote it.
-    fn old_drivers_json(drivers: serde_json::Value) -> String {
-        json!({"format": "slotpilot.drivers", "version": 1, "drivers": drivers}).to_string()
-    }
-
     fn cars_json(cars: serde_json::Value) -> String {
         json!({"format": "slotpilot.cars", "version": 1, "cars": cars}).to_string()
     }
@@ -868,6 +800,13 @@ mod tests {
             DriversFile::from_json(newer),
             Err(RosterFileError::UnsupportedVersion(4))
         );
+        for version in [0, 5] {
+            let cars = json!({"format": "slotpilot.cars", "version": version, "cars": []});
+            assert_eq!(
+                CarsFile::from_json(&cars.to_string()),
+                Err(RosterFileError::UnsupportedVersion(version))
+            );
+        }
         assert!(matches!(
             DriversFile::from_json("not json"),
             Err(RosterFileError::Malformed(_))
@@ -881,20 +820,13 @@ mod tests {
             DriversFile::from_json(&json),
             Err(RosterFileError::Malformed(_))
         ));
-        for json in [
-            drivers_json(json!([{"first_name": "Anna", "name": "Anna", "short_name": "ANN"}])),
-            old_drivers_json(json!([{"name": "Anna", "last_name": "Berg", "short_name": "ANN"}])),
-            old_drivers_json(json!([{"name": "Anna", "short_name": "ANN", "nick": "x"}])),
-        ] {
-            assert!(
-                matches!(
-                    DriversFile::from_json(&json),
-                    Err(RosterFileError::Malformed(_))
-                ),
-                "{json}"
-            );
-        }
-        let json = json!({"format": "slotpilot.drivers", "version": 2, "drivers": [], "cars": []});
+        let json =
+            drivers_json(json!([{"first_name": "Anna", "name": "Anna", "short_name": "ANN"}]));
+        assert!(matches!(
+            DriversFile::from_json(&json),
+            Err(RosterFileError::Malformed(_))
+        ));
+        let json = json!({"format": "slotpilot.drivers", "version": 3, "drivers": [], "cars": []});
         assert!(matches!(
             DriversFile::from_json(&json.to_string()),
             Err(RosterFileError::Malformed(_))
@@ -1089,43 +1021,17 @@ mod tests {
     }
 
     #[test]
-    fn a_file_of_version_1_is_still_read_and_its_names_split() {
-        let (_folder, photos, melodies, db) = sample();
-        let file = DriversFile::from_json(&old_drivers_json(json!([
-            {"name": " anna  SCHMIDT ", "short_name": "ANS", "spoken_name": "Anna",
-             "photo": {"type": "image/png", "data": BASE64.encode(png())}},
-            {"name": "Jan van der Berg", "short_name": "JVB", "spoken_name": null, "photo": null},
-            {"name": "Cleo", "short_name": "CLE"},
-        ])))
-        .unwrap();
-        assert_eq!(file.version, 1);
-        let names: Vec<_> = file
-            .drivers
-            .iter()
-            .map(|d| (d.first_name.as_str(), d.last_name.as_deref()))
-            .collect();
-        assert_eq!(
-            names,
-            [
-                ("anna", Some("SCHMIDT")),
-                ("Jan van der", Some("Berg")),
-                ("Cleo", None),
-            ]
-        );
-        // The name to replace as the old file writes it.
-        let counts = db
-            .import_drivers(
-                &file,
-                &Replace::new([" anna  SCHMIDT "]),
-                &photos,
-                &melodies,
-            )
-            .unwrap();
-        assert_eq!((counts.created, counts.replaced, counts.skipped), (2, 1, 0));
-        let drivers = db.drivers().unwrap();
-        let anna = drivers.iter().find(|d| d.short_name == "ANS").unwrap();
-        assert_eq!(anna.spoken_name.as_deref(), Some("Anna"));
-        assert_eq!(photos.read(anna.id).unwrap().unwrap().bytes, png());
+    fn drivers_files_from_before_0_1_0_are_too_old() {
+        for (version, drivers) in [
+            (1, json!([{"name": "Anna Schmidt", "short_name": "ANS"}])),
+            (2, json!([{"first_name": "Anna", "short_name": "ANS"}])),
+        ] {
+            let json =
+                json!({"format": "slotpilot.drivers", "version": version, "drivers": drivers});
+            let error = DriversFile::from_json(&json.to_string()).unwrap_err();
+            assert_eq!(error, RosterFileError::TooOld(version));
+            assert!(error.to_string().contains("0.2.0"), "{error}");
+        }
     }
 
     fn with_melody(melody: serde_json::Value) -> serde_json::Value {
@@ -1166,35 +1072,11 @@ mod tests {
     }
 
     #[test]
-    fn a_file_of_version_2_is_still_read_but_holds_no_melodies() {
-        let json = v2_drivers_json(json!([{"first_name": "Anna", "short_name": "ANS"}]));
-        let file = DriversFile::from_json(&json).unwrap();
-        assert_eq!(file.version, 2);
-        let json = v2_drivers_json(with_melody(
-            json!({"type": "audio/mpeg", "data": BASE64.encode(MP3)}),
-        ));
-        assert!(matches!(
-            DriversFile::from_json(&json),
-            Err(RosterFileError::Malformed(_))
-        ));
-    }
-
-    #[test]
-    fn a_replaced_driver_gets_the_files_melody_unless_the_file_is_older() {
+    fn a_replaced_driver_gets_the_files_melody() {
         let (_folder, photos, melodies, db) = sample();
         let anna = db.drivers().unwrap()[0].id;
         let replace = Replace::new(["Anna Schmidt"]);
-        let old = DriversFile::from_json(&v2_drivers_json(json!([
-            {"first_name": "Anna", "last_name": "Schmidt", "short_name": "ANS"},
-        ])))
-        .unwrap();
-        db.import_drivers(&old, &replace, &photos, &melodies)
-            .unwrap();
-        assert_eq!(
-            melodies.read(anna).unwrap().unwrap().bytes,
-            MP3,
-            "a file of version 2 says nothing about melodies"
-        );
+        assert_eq!(melodies.read(anna).unwrap().unwrap().bytes, MP3);
         let ogg = DriversFile::from_json(&drivers_json(with_melody(
             json!({"type": "audio/ogg", "data": BASE64.encode(OGG)}),
         )))

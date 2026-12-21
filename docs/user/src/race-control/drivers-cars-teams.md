@@ -83,7 +83,7 @@ To import:
 2. Names that are there already are listed under **Already there** (case and extra spaces do not count). Choose **Skip** or **Replace** for each, or **Skip all** or **Replace all**.
 3. Click **Import**. The page then says how many were new, replaced and skipped.
 
-> **Note:** Drivers files, backups and data of older SlotPilot versions, with one name per driver, are taken over: the last word becomes the last name.
+> **Note:** Drivers files of SlotPilot versions before 0.1.0 are refused. Import such a file into SlotPilot 0.2.0 and export it again there.
 
 ## Putting drivers on the lanes
 

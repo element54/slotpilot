@@ -674,9 +674,8 @@ async fn test_status(
 
 /// The connector to test, as a page sends it: the connection as a track
 /// profile's device names it, optionally which device of the track profile
-/// it is, and whether raw bytes are logged. An OSRP device's
-/// watchdog time is used as the race's connection uses it, and the
-/// simulator plays what its options say. An OSRP device's pins are set up
+/// it is, and whether raw bytes are logged. The simulator plays what its
+/// options say. An OSRP device's pins are set up
 /// at first as what each can be, then as chosen
 /// (`PUT /api/diagnostics/connector/pins`).
 #[derive(Debug, Deserialize, ToSchema)]
@@ -1565,7 +1564,7 @@ mod tests {
         let admin = Some(f.admin.as_str());
         let path = "/api/diagnostics/connector";
         let osrp = json!({
-            "connection": {"kind": "osrp_serial", "port": "COM3", "watchdog_s": 3},
+            "connection": {"kind": "osrp_serial", "port": "COM3"},
             "raw": true,
         });
         crate::openapi::assert_matches(
@@ -1591,7 +1590,7 @@ mod tests {
             json!({"connection": {"kind": "simulator"}, "lanes": 9}),
             json!({"connection": {"kind": "legacy_usb_box"}, "lanes": 2}),
             // Checked as in a track profile.
-            json!({"connection": {"kind": "osrp_serial", "port": "COM3", "watchdog_s": "1"}}),
+            json!({"connection": {"kind": "osrp_serial", "port": "COM3", "watchdog_s": 1}}),
             json!({"connection": {"kind": "osrp_serial", "port": "COM3", "raw": true}}),
             json!({"connection": {"kind": "legacy_usb_box"}, "kind": "legacy_usb_box"}),
             json!({"kind": "osrp_serial", "port": "COM3"}),

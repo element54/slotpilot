@@ -1238,9 +1238,8 @@ export interface paths {
     /**
      * Import drivers
      * @description Adds the drivers of a `slotpilot.drivers` file; a name that exists
-     *     already is replaced if listed in `replace`, else skipped. A file of
-     *     version 1, with one `name` per driver, is taken too: the last of
-     *     several words becomes the last name.
+     *     already is replaced if listed in `replace`, else skipped. Files of the
+     *     versions 1 and 2, from before SlotPilot 0.1.0, are refused.
      *
      *     Role: race control.
      */
@@ -6524,9 +6523,8 @@ export interface components {
     /**
      * @description The connector to test, as a page sends it: the connection as a track
      *     profile's device names it, optionally which device of the track profile
-     *     it is, and whether raw bytes are logged. An OSRP device's
-     *     watchdog time is used as the race's connection uses it, and the
-     *     simulator plays what its options say. An OSRP device's pins are set up
+     *     it is, and whether raw bytes are logged. The simulator plays what its
+     *     options say. An OSRP device's pins are set up
      *     at first as what each can be, then as chosen
      *     (`PUT /api/diagnostics/connector/pins`).
      */
@@ -7144,7 +7142,7 @@ export interface components {
     };
     /**
      * SlotPilot drivers, format version 3
-     * @description Drivers with their photos and winner melodies, to move them to another SlotPilot. Ids are not part of the file. On import, drivers are matched by first and last name together, ignoring case and extra spaces. Texts are trimmed on import; empty optional texts count as not given. Files of versions 1 and 2 are still imported; they hold no melodies, so replacing a driver from one keeps the driver's melody. In version 1 a driver has one name: the last of several words becomes the last name.
+     * @description Drivers with their photos and winner melodies, to move them to another SlotPilot. Ids are not part of the file. On import, drivers are matched by first and last name together, ignoring case and extra spaces. Texts are trimmed on import; empty optional texts count as not given. Files of versions 1 and 2, written only before SlotPilot 0.1.0, are refused.
      */
     DriversFile: {
       drivers: components['schemas']['DriversFileDriver'][];
@@ -13047,7 +13045,6 @@ export interface components {
           kind: 'osrp_serial';
           /** @description The serial port, e.g. /dev/ttyACM0 or COM3. Must not be blank. */
           port: string;
-          watchdog_s?: components['schemas']['TrackProfileOsrpWatchdog'];
         }
       | {
           /** @description Host name or address, e.g. 192.168.1.20 or osrp-7c1f0a93d2e4.local. */
@@ -13059,21 +13056,18 @@ export interface components {
            * @default 7350
            */
           port?: number;
-          watchdog_s?: components['schemas']['TrackProfileOsrpWatchdog'];
         }
       | {
           /** @constant */
           kind: 'osrp_tcp';
           /** @description The device's uid (2 to 16 hex digits, an even number of them). */
           uid: string;
-          watchdog_s?: components['schemas']['TrackProfileOsrpWatchdog'];
         }
       | {
           /** @constant */
           kind: 'osrp_ble';
           /** @description The device's uid (2 to 16 hex digits, an even number of them), as it answers HELLO. */
           uid: string;
-          watchdog_s?: components['schemas']['TrackProfileOsrpWatchdog'];
         }
       | {
           /** @constant */
@@ -13228,11 +13222,6 @@ export interface components {
       /** @enum {unknown} */
       type: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/svg+xml';
     };
-    /**
-     * @deprecated
-     * @description No longer used: an OSRP device has no watchdog. Still taken, so profiles that set it load, and left out when the profile is written again.
-     */
-    TrackProfileOsrpWatchdog: number;
     TrackProfileOutput: {
       /** @description The id of the device the output is on; it must be one of the profile's devices (checked by the service). */
       device: components['schemas']['TrackProfileDeviceId'];

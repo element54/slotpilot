@@ -85,11 +85,10 @@ pub enum ProfileError {
         expected: &'static str,
         found: String,
     },
-    /// The file was written by a newer or unknown version.
+    /// The file was written by a newer or unknown version, or of a format
+    /// version no longer read (track profiles of version 1, from before
+    /// 0.1.0).
     UnsupportedVersion(u32),
-    /// A track profile of a format version that is no longer read: it has
-    /// to be created anew.
-    RetiredTrackVersion(u32),
     /// The content breaks a rule, e.g. no lanes.
     Invalid(String),
 }
@@ -104,12 +103,6 @@ impl fmt::Display for ProfileError {
             ProfileError::UnsupportedVersion(version) => {
                 write!(f, "format version {version} is not supported")
             }
-            ProfileError::RetiredTrackVersion(version) => write!(
-                f,
-                "track profiles of format version {version} are no longer read \
-                 (format {TRACK_FORMAT_VERSION} has a list of devices); \
-                 create the profile anew"
-            ),
             ProfileError::Invalid(message) => write!(f, "{message}"),
         }
     }

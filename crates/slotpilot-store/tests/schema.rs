@@ -421,28 +421,7 @@ fn schema_and_parser_agree_on_track_profiles() {
         set(
             &wired,
             "devices/0/connection",
-            json!({"kind": "osrp_tcp", "uid": "7C1F", "watchdog_s": 1.5}),
-        ),
-        set(
-            &wired,
-            "devices/0/connection",
-            json!({"kind": "osrp_serial", "port": "COM3", "watchdog_s": 60}),
-        ),
-        // A watchdog time of before is taken whatever it is.
-        set(
-            &wired,
-            "devices/0/connection",
-            json!({"kind": "osrp_serial", "port": "COM3", "watchdog_s": 0}),
-        ),
-        set(
-            &wired,
-            "devices/0/connection",
             json!({"kind": "osrp_ble", "uid": "7c1f0a93d2e4"}),
-        ),
-        set(
-            &wired,
-            "devices/0/connection",
-            json!({"kind": "osrp_ble", "uid": "7C1F", "watchdog_s": 5}),
         ),
     ] {
         kind.agree(&valid, true);
@@ -554,10 +533,16 @@ fn schema_and_parser_agree_on_track_profiles() {
             "devices/0/connection",
             json!({"kind": "osrp_tcp", "uid": "not hex"}),
         ),
+        // A watchdog time of the OSRP before 0.1.0.
         set(
             &wired,
             "devices/0/connection",
-            json!({"kind": "osrp_serial", "port": "COM3", "watchdog_s": "2"}),
+            json!({"kind": "osrp_serial", "port": "COM3", "watchdog_s": 2}),
+        ),
+        set(
+            &wired,
+            "devices/0/connection",
+            json!({"kind": "osrp_tcp", "uid": "7C1F", "watchdog_s": 1.5}),
         ),
         set(
             &wired,
@@ -2197,10 +2182,6 @@ fn the_result_schema_refuses_what_the_reader_refuses() {
 }
 
 const DRIVERS_SCHEMA: &str = include_str!("../../../schemas/slotpilot.drivers.v3.schema.json");
-/// Files written before the winner melodies, still imported.
-const DRIVERS_V2_SCHEMA: &str = include_str!("../../../schemas/slotpilot.drivers.v2.schema.json");
-/// Files written before the first and last names, still imported.
-const DRIVERS_V1_SCHEMA: &str = include_str!("../../../schemas/slotpilot.drivers.v1.schema.json");
 const CARS_SCHEMA: &str = include_str!("../../../schemas/slotpilot.cars.v1.schema.json");
 
 /// A PNG's first bytes, Base64-encoded: enough to count as a PNG.
@@ -2216,22 +2197,6 @@ fn drivers() -> Kind {
     Kind {
         validator: validator(DRIVERS_SCHEMA),
         parse: |json| slotpilot_store::DriversFile::from_json(json).is_ok(),
-    }
-}
-
-/// Files of version 2 in the schema; the parser reads every version.
-fn drivers_v2() -> Kind {
-    Kind {
-        validator: validator(DRIVERS_V2_SCHEMA),
-        ..drivers()
-    }
-}
-
-/// Files of version 1 in the schema; the parser reads every version.
-fn drivers_v1() -> Kind {
-    Kind {
-        validator: validator(DRIVERS_V1_SCHEMA),
-        ..drivers()
     }
 }
 
@@ -2254,34 +2219,6 @@ fn drivers_sample() -> Value {
              "melody": {"type": "audio/mpeg", "data": MP3_BASE64}},
             {"first_name": "Bert", "last_name": null, "short_name": " ber ",
              "spoken_name": null, "photo": null, "melody": null},
-        ],
-    })
-}
-
-fn drivers_v2_sample() -> Value {
-    json!({
-        "format": "slotpilot.drivers",
-        "version": 2,
-        "exported_at": "2026-12-06T18:30:00Z",
-        "drivers": [
-            {"first_name": "Anna", "last_name": "Schmidt", "short_name": "SMI",
-             "spoken_name": "Anna Schmitt",
-             "photo": {"type": "image/png", "data": PNG_BASE64}},
-            {"first_name": "Bert", "last_name": null, "short_name": " ber ",
-             "spoken_name": null, "photo": null},
-        ],
-    })
-}
-
-fn drivers_v1_sample() -> Value {
-    json!({
-        "format": "slotpilot.drivers",
-        "version": 1,
-        "exported_at": "2026-12-06T18:30:00Z",
-        "drivers": [
-            {"name": "Anna Schmidt", "short_name": "SMI", "spoken_name": "Anna Schmitt",
-             "photo": {"type": "image/png", "data": PNG_BASE64}},
-            {"name": "Bert", "short_name": " ber ", "spoken_name": null, "photo": null},
         ],
     })
 }
@@ -2341,6 +2278,9 @@ fn the_drivers_schema_and_parser_agree() {
         set(&base, "format", json!("slotpilot.cars")),
         set(&base, "format", json!("slotpilot.roster")),
         set(&base, "version", json!(4)),
+        // Files of versions before 0.1.0.
+        set(&base, "version", json!(2)),
+        set(&base, "version", json!(1)),
         without(&base, "drivers"),
         set(&base, "cars", json!([])),
         set(&base, "extra", json!(1)),
@@ -2360,44 +2300,6 @@ fn the_drivers_schema_and_parser_agree() {
         set(&base, "drivers/0/melody/data", json!("not base64!")),
         without(&base, "drivers/0/melody/type"),
         set(&base, "drivers/0/melody/extra", json!(1)),
-    ] {
-        kind.agree(&invalid, false);
-    }
-}
-
-#[test]
-fn the_schema_of_drivers_files_before_melodies_and_the_parser_agree() {
-    let kind = drivers_v2();
-    let base = drivers_v2_sample();
-    kind.agree(&base, true);
-    kind.agree(&without(&base, "exported_at"), true);
-    for invalid in [
-        set(
-            &base,
-            "drivers/0/melody",
-            json!({"type": "audio/mpeg", "data": MP3_BASE64}),
-        ),
-        set(&base, "drivers/0/photo/type", json!("image/gif")),
-    ] {
-        kind.agree(&invalid, false);
-    }
-}
-
-#[test]
-fn the_schema_of_old_drivers_files_and_the_parser_agree() {
-    let kind = drivers_v1();
-    let base = drivers_v1_sample();
-    kind.agree(&base, true);
-    kind.agree(&without(&base, "exported_at"), true);
-    kind.agree(&set(&base, "drivers", json!([])), true);
-    for invalid in [
-        without(&base, "drivers"),
-        set(&base, "extra", json!(1)),
-        set(&base, "drivers/0/name", json!("  ")),
-        without(&base, "drivers/0/name"),
-        set(&base, "drivers/0/last_name", json!("Schmidt")),
-        set(&base, "drivers/0/short_name", json!("ABCD")),
-        set(&base, "drivers/0/photo/type", json!("image/gif")),
     ] {
         kind.agree(&invalid, false);
     }

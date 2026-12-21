@@ -76,12 +76,7 @@ pub enum Grid {
 impl TrackProfile {
     /// Reads a track profile with the identifier `id` from JSON.
     pub fn from_json(id: &str, json: &str) -> Result<Self, ProfileError> {
-        let file: TrackFile = match read(json, TRACK_FORMAT, TRACK_FORMAT_VERSION) {
-            Err(ProfileError::UnsupportedVersion(1)) => {
-                return Err(ProfileError::RetiredTrackVersion(1));
-            }
-            other => other?,
-        };
+        let file: TrackFile = read(json, TRACK_FORMAT, TRACK_FORMAT_VERSION)?;
         let name = required_name(&file.name)?;
         // Only exported files carry a logo; it is checked, not kept.
         if let Some(logo) = &file.logo {
@@ -638,13 +633,7 @@ mod tests {
             "lanes": [{"color": "#3b82f6", "min_lap_s": 1.5}],
             "controller": {"kind": "simulator"},
         });
-        let refused = track(old);
-        assert_eq!(refused, Err(ProfileError::RetiredTrackVersion(1)));
-        assert_eq!(
-            refused.unwrap_err().to_string(),
-            "track profiles of format version 1 are no longer read (format 2 has a list of \
-             devices); create the profile anew"
-        );
+        assert_eq!(track(old), Err(ProfileError::UnsupportedVersion(1)));
     }
 
     #[test]

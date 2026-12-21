@@ -376,15 +376,8 @@ describe('track wiring', () => {
     expect(trackSchema.$defs.startLightOutputs.properties.red.maxItems).toBe(RED_LIGHTS);
   });
 
-  it('leaves out the watchdog time an older profile gives an OSRP device', () => {
-    const osrp = on({ kind: 'osrp_tcp', uid: '7C1F', watchdog_s: 3.25 });
-    const form = trackFormFrom(osrp);
-    expect(trackProblems(form)).toEqual([]);
-    expect(trackFileFrom(form).devices[0].connection).toEqual({ kind: 'osrp_tcp', uid: '7C1F' });
-  });
-
   it('reads and writes an OSRP device over Bluetooth LE by its uid', () => {
-    const ble = on({ kind: 'osrp_ble', uid: '7C1F', watchdog_s: 3 });
+    const ble = on({ kind: 'osrp_ble', uid: '7C1F' });
     const form = trackFormFrom(ble);
     const device = form.devices[0];
     expect([device.kind, device.uid]).toEqual(['osrp_ble', '7C1F']);

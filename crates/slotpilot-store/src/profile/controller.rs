@@ -138,16 +138,6 @@ pub enum ControllerKind {
 /// against it.
 pub const OSRP_TCP_PORT: u16 = 7350;
 
-/// A track profile's `watchdog_s` of an OSRP device: from a version of
-/// the protocol that had a watchdog, still taken (any number) and ignored,
-/// so profiles written then still load; never written.
-fn ignored_watchdog(seconds: Option<f64>) -> Result<(), String> {
-    match seconds {
-        Some(seconds) if !seconds.is_finite() => Err("watchdog_s must be a number".into()),
-        _ => Ok(()),
-    }
-}
-
 /// Where to reach an OSRP device on the network.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OsrpTarget {
@@ -269,33 +259,21 @@ impl TryFrom<ControllerFile> for ControllerChoice {
                 }
                 ControllerChoice::LegacyUsbBox { box_number }
             }
-            ControllerFile::OsrpSerial { port, watchdog_s } => {
+            ControllerFile::OsrpSerial { port } => {
                 let port = port.trim();
                 if port.is_empty() {
                     return Err("an OSRP device needs a port".into());
                 }
-                ignored_watchdog(watchdog_s)?;
                 ControllerChoice::OsrpSerial {
                     port: port.to_owned(),
                 }
             }
-            ControllerFile::OsrpTcp {
-                host,
-                port,
-                uid,
-                watchdog_s,
-            } => {
-                ignored_watchdog(watchdog_s)?;
-                ControllerChoice::OsrpTcp {
-                    target: OsrpTarget::new(host.as_deref(), port, uid.as_deref())?,
-                }
-            }
-            ControllerFile::OsrpBle { uid, watchdog_s } => {
-                ignored_watchdog(watchdog_s)?;
-                ControllerChoice::OsrpBle {
-                    uid: normalize_uid(&uid).ok_or_else(|| UID_RULE.to_owned())?,
-                }
-            }
+            ControllerFile::OsrpTcp { host, port, uid } => ControllerChoice::OsrpTcp {
+                target: OsrpTarget::new(host.as_deref(), port, uid.as_deref())?,
+            },
+            ControllerFile::OsrpBle { uid } => ControllerChoice::OsrpBle {
+                uid: normalize_uid(&uid).ok_or_else(|| UID_RULE.to_owned())?,
+            },
             ControllerFile::RpiGpio {} => ControllerChoice::RpiGpio,
             ControllerFile::Adalight {
                 port,
@@ -455,9 +433,6 @@ pub(super) enum ControllerFile {
     },
     OsrpSerial {
         port: String,
-        /// Taken and ignored (see [`ignored_watchdog`]).
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        watchdog_s: Option<f64>,
     },
     OsrpTcp {
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -466,13 +441,9 @@ pub(super) enum ControllerFile {
         port: Option<u16>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         uid: Option<String>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        watchdog_s: Option<f64>,
     },
     OsrpBle {
         uid: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        watchdog_s: Option<f64>,
     },
     RpiGpio {},
     Adalight {
@@ -508,17 +479,15 @@ impl ControllerFile {
             ControllerChoice::LegacyUsbBox { box_number } => ControllerFile::LegacyUsbBox {
                 box_number: *box_number,
             },
-            ControllerChoice::OsrpSerial { port } => ControllerFile::OsrpSerial {
-                port: port.clone(),
-                watchdog_s: None,
-            },
+            ControllerChoice::OsrpSerial { port } => {
+                ControllerFile::OsrpSerial { port: port.clone() }
+            }
             ControllerChoice::OsrpTcp {
                 target: OsrpTarget::Address { host, port },
             } => ControllerFile::OsrpTcp {
                 host: Some(host.clone()),
                 port: (*port != OSRP_TCP_PORT).then_some(*port),
                 uid: None,
-                watchdog_s: None,
             },
             ControllerChoice::OsrpTcp {
                 target: OsrpTarget::Uid(uid),
@@ -526,12 +495,8 @@ impl ControllerFile {
                 host: None,
                 port: None,
                 uid: Some(uid.clone()),
-                watchdog_s: None,
             },
-            ControllerChoice::OsrpBle { uid } => ControllerFile::OsrpBle {
-                uid: uid.clone(),
-                watchdog_s: None,
-            },
+            ControllerChoice::OsrpBle { uid } => ControllerFile::OsrpBle { uid: uid.clone() },
             ControllerChoice::RpiGpio => ControllerFile::RpiGpio {},
             ControllerChoice::Adalight {
                 port,
@@ -689,7 +654,7 @@ mod tests {
     fn a_controller_reads_on_its_own_as_in_a_track_profile() {
         let read = |value: Value| serde_json::from_value::<ControllerChoice>(value);
         assert_eq!(
-            read(json!({"kind": "osrp_serial", "port": " COM3 ", "watchdog_s": 3})).unwrap(),
+            read(json!({"kind": "osrp_serial", "port": " COM3 "})).unwrap(),
             ControllerChoice::OsrpSerial {
                 port: "COM3".into(),
             }
@@ -705,42 +670,13 @@ mod tests {
             json!({"kind": "legacy_arduino_due", "port": " "}),
             json!({"kind": "legacy_usb_box", "box_number": 0}),
             json!({"kind": "osrp_tcp", "host": "a", "uid": "AB"}),
-            json!({"kind": "osrp_ble", "uid": "AB", "watchdog_s": "1"}),
+            // A watchdog time of the OSRP before 0.1.0.
+            json!({"kind": "osrp_ble", "uid": "AB", "watchdog_s": 1}),
             json!({"kind": "osrp_ble", "uid": "AB", "lanes": 2}),
             json!({"kind": "sim"}),
         ] {
             assert!(read(wrong.clone()).is_err(), "{wrong}");
         }
-    }
-
-    #[test]
-    fn the_watchdog_time_of_older_profiles_is_taken_and_ignored() {
-        let with = |controller: Value| {
-            let mut file = wired_track_json();
-            file["devices"][0]["connection"] = controller;
-            track(file)
-        };
-        let written = |profile: &TrackProfile| {
-            serde_json::from_str::<Value>(&profile.to_json()).unwrap()["devices"][0]["connection"]
-                .clone()
-        };
-        for watchdog in [3.25, 0.5, 100.0] {
-            let serial =
-                with(json!({"kind": "osrp_serial", "port": "COM3", "watchdog_s": watchdog}))
-                    .unwrap();
-            assert_eq!(
-                serial.main_device().connection,
-                ControllerChoice::OsrpSerial {
-                    port: "COM3".into(),
-                }
-            );
-            assert_eq!(
-                written(&serial),
-                json!({"kind": "osrp_serial", "port": "COM3"})
-            );
-        }
-        let tcp = with(json!({"kind": "osrp_tcp", "uid": "AB", "watchdog_s": 2})).unwrap();
-        assert_eq!(written(&tcp), json!({"kind": "osrp_tcp", "uid": "AB"}));
     }
 
     #[test]
@@ -750,7 +686,7 @@ mod tests {
             file["devices"][0]["connection"] = controller;
             track(file)
         };
-        let found = with(json!({"kind": "osrp_ble", "uid": " 7c1f0a93d2e4 ", "watchdog_s": 3}));
+        let found = with(json!({"kind": "osrp_ble", "uid": " 7c1f0a93d2e4 "}));
         let found = found.unwrap();
         assert_eq!(
             found.main_device().connection,

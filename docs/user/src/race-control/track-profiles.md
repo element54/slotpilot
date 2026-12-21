@@ -244,4 +244,4 @@ To import:
 
 A replaced profile keeps its file name. Replacing it with a file without a logo removes its logo.
 
-> **Note:** Track profiles of the first format, with one controller instead of a list of devices, are no longer read. Create them anew.
+> **Note:** Track profiles of the first format, from before SlotPilot 0.1.0, with one controller instead of a list of devices, are not read ("format version 1 is not supported"). Create them anew.

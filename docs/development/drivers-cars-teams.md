@@ -28,7 +28,6 @@ A driver has a first name and an optional last name (`DriverName` in the store).
 Names from before there were last names are split by one rule, `DriverName::split` (the last of several words is the last name). It is applied:
 
 - by the database's migration,
-- on importing a version 1 drivers file,
 - on reading an older journal (`JournaledDriver` in `protocol/refs.rs`).
 
 ### Photos and car images
@@ -124,10 +123,7 @@ A click on a row opens the driver's or car's form (`rowOpen` of `DataTable.svelt
 
 Both file formats are in `roster_file.rs` in the store, with `schemas/slotpilot.drivers.v3.schema.json` and `slotpilot.cars.v1.schema.json`, kept in step by `tests/schema.rs`.
 
-Older drivers files:
-
-- Drivers files of versions 1 (with one `name`) and 2 (without melodies) are still imported, each kept with its schema.
-- A melody in a file before version 3 is refused, and replacing a driver from such a file keeps their melody, while a version 3 file without one removes it.
+Drivers files of versions 1 (with one `name`) and 2 (without melodies) were written only before 0.1.0; they are refused as too old (`RosterFileError::TooOld`, logged with a hint to import them into 0.2.0 and export them again; the API answers `invalid_roster`). Replacing a driver from a file without a melody removes theirs.
 
 Routes:
 

@@ -441,8 +441,7 @@
               "description": "The serial port, e.g. /dev/ttyACM0 or COM3. Must not be blank.",
               "type": "string",
               "pattern": "\\S"
-            },
-            "watchdog_s": { "$ref": "#/$defs/osrpWatchdog" }
+            }
           }
         },
         {
@@ -463,8 +462,7 @@
               "default": 7350,
               "minimum": 1,
               "maximum": 65535
-            },
-            "watchdog_s": { "$ref": "#/$defs/osrpWatchdog" }
+            }
           }
         },
         {
@@ -478,8 +476,7 @@
               "description": "The device's uid (2 to 16 hex digits, an even number of them).",
               "type": "string",
               "pattern": "^\\s*([0-9A-Fa-f]{2}){1,8}\\s*$"
-            },
-            "watchdog_s": { "$ref": "#/$defs/osrpWatchdog" }
+            }
           }
         },
         {
@@ -493,8 +490,7 @@
               "description": "The device's uid (2 to 16 hex digits, an even number of them), as it answers HELLO.",
               "type": "string",
               "pattern": "^\\s*([0-9A-Fa-f]{2}){1,8}\\s*$"
-            },
-            "watchdog_s": { "$ref": "#/$defs/osrpWatchdog" }
+            }
           }
         },
         {
@@ -572,11 +568,6 @@
           }
         }
       ]
-    },
-    "osrpWatchdog": {
-      "description": "No longer used: an OSRP device has no watchdog. Still taken, so profiles that set it load, and left out when the profile is written again.",
-      "type": "number",
-      "deprecated": true
     },
     "lane": {
       "type": "object",

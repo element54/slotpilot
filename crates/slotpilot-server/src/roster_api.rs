@@ -1506,9 +1506,8 @@ async fn export_drivers_csv(state: State<RosterState>, headers: HeaderMap) -> Ap
 /// Import drivers
 ///
 /// Adds the drivers of a `slotpilot.drivers` file; a name that exists
-/// already is replaced if listed in `replace`, else skipped. A file of
-/// version 1, with one `name` per driver, is taken too: the last of
-/// several words becomes the last name.
+/// already is replaced if listed in `replace`, else skipped. Files of the
+/// versions 1 and 2, from before SlotPilot 0.1.0, are refused.
 ///
 /// Role: race control.
 #[utoipa::path(
@@ -2422,9 +2421,12 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_import_refuses_a_file_of_the_other_kind() {
+    async fn an_import_refuses_a_file_of_the_other_kind_or_too_old() {
         let f = fixture();
-        let drivers = json!({"format": "slotpilot.drivers", "version": 2,
+        let drivers = json!({"format": "slotpilot.drivers", "version": 3,
+            "drivers": [{"first_name": "Anna", "short_name": "ANN"}]});
+        // Written only before 0.1.0.
+        let old = json!({"format": "slotpilot.drivers", "version": 2,
             "drivers": [{"first_name": "Anna", "short_name": "ANN"}]});
         let cars = json!({"format": "slotpilot.cars", "version": 1, "cars": [{"name": "GT3"}]});
         let both = json!({"format": "slotpilot.roster", "version": 1,
@@ -2434,6 +2436,7 @@ mod tests {
             ("/api/cars/import", &drivers),
             ("/api/drivers/import", &both),
             ("/api/cars/import", &both),
+            ("/api/drivers/import", &old),
         ] {
             let reply = f
                 .call(Method::POST, path, Some(json!({"file": file})))
@@ -2464,13 +2467,12 @@ mod tests {
         .await;
         f.call(Method::POST, "/api/cars", Some(json!({"name": "GT3"})))
             .await;
-        // A file of an earlier version, with one name per driver.
         let drivers = json!({
-            "format": "slotpilot.drivers", "version": 1,
+            "format": "slotpilot.drivers", "version": 3,
             "drivers": [
-                {"name": "anna", "short_name": "ANA"},
-                {"name": "Bert", "short_name": "BEE"},
-                {"name": "Cleo Berg", "short_name": "CLE"},
+                {"first_name": "anna", "short_name": "ANA"},
+                {"first_name": "Bert", "short_name": "BEE"},
+                {"first_name": "Cleo", "last_name": "Berg", "short_name": "CLE"},
             ],
         });
         let body = json!({"file": drivers, "replace": ["Anna"]});

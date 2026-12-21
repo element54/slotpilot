@@ -328,8 +328,7 @@ function tcpForm(
 }
 
 /** A device's connection, with what only a track profile sets: the
- * simulator's options and an LED light's speed unless the usual. An OSRP
- * device's `watchdog_s` of older profiles is left out. */
+ * simulator's options and an LED light's speed unless the usual. */
 export function connectionFile(device: DeviceForm): ControllerFile {
   if (device.kind === 'simulator') {
     return {
