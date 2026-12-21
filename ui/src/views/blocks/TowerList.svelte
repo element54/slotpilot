@@ -22,7 +22,7 @@
   import { denseRows } from '../../lib/views/layout';
   import { laneViewName } from '../../lib/views/names';
   import { formatSpeed, lapSpeeds, showsSpeed } from '../../lib/views/speed';
-  import { offMeanText, spreadText, viewRows } from '../../lib/views/standings';
+  import { offMeanText, rowLaps, spreadText, viewRows } from '../../lib/views/standings';
   import { draftWidth, nameLines, towerColumns } from '../../lib/views/tower';
   import DriverName from '../DriverName.svelte';
   import FinishMark from '../FinishMark.svelte';
@@ -131,7 +131,7 @@
             <span class="mark"><LaneStartMark {start} {t} /></span>
           {/if}
         </span>
-        <span class="mono">{entry.laps}</span>
+        <span class="mono">{rowLaps(entry)}</span>
         <span
           class="mono"
           class:fastest={entry.newBest && entry.fastest}

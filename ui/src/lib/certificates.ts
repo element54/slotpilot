@@ -4,6 +4,7 @@
 // view offers; the designs are in `src/certificates/`, the print view is
 // `src/CertificatePrint.svelte`.
 
+import { lapsWithMetreLap } from './metreLaps';
 import type {
   CertificateDesignSummary,
   CertificatePage,
@@ -147,7 +148,7 @@ export function statsOf(
   language: Language,
 ): Stat[] {
   const stats: Stat[] = [];
-  const laps: Stat = { id: 'laps', value: String(entry.laps) };
+  const laps: Stat = { id: 'laps', value: lapsWithMetreLap(entry.laps, entry.metre_lap) };
   const best: Stat | null =
     entry.best_lap_s === null
       ? null

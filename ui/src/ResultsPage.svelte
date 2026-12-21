@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { lapsWithMetreLap } from './lib/metreLaps';
   import HelpTip from './HelpTip.svelte';
   import { untrack } from 'svelte';
   import { confirmDialog } from './lib/confirm';
@@ -732,7 +733,7 @@
                 <td>{entry.car?.name ?? ''}</td>
                 {#if overall}<td class="num">{entry.heats ?? ''}</td>{/if}
                 <td class="num">
-                  {entry.laps}
+                  {lapsWithMetreLap(entry.laps, entry.metre_lap)}
                   {#if entry.laps_deducted}
                     <span class="muted">
                       ({t('penalty.badge.laps', { count: entry.laps_deducted })})
@@ -795,7 +796,7 @@
                   <td class="num">{standing.position}</td>
                   <td>{entryName(standing) ?? ''}</td>
                   <td class="num">{standing.heats ?? ''}</td>
-                  <td class="num">{standing.laps}</td>
+                  <td class="num">{lapsWithMetreLap(standing.laps, standing.metre_lap)}</td>
                   <td class="num">
                     {standing.time_s === null ? '–' : formatSeconds(standing.time_s)}
                   </td>

@@ -4,6 +4,7 @@
   // to setup. Up to three drivers stand on a podium (second, first, third);
   // with more, the winner gets a large card beside the list of all. The
   // finish screen of a heat (HeatScreen) looks the same.
+  import { lapsWithMetreLap } from '../lib/metreLaps';
   import type { Snippet } from 'svelte';
   import Trophy from '@lucide/svelte/icons/trophy';
   import Confetti from './Confetti.svelte';
@@ -213,7 +214,7 @@
           {/if}
           <div class="tile">
             <div class="label">{t('winner.laps')}</div>
-            <div class="value mono">{winner.laps}</div>
+            <div class="value mono">{lapsWithMetreLap(winner.laps, winner.metre_lap)}</div>
           </div>
           {#if !qualifying}
             <div class="tile">
@@ -268,7 +269,7 @@
                 <img class="car-image" src={entry.car.photo} alt="" />
               {/if}
             </span>
-            <span class="mono">{entry.laps}</span>
+            <span class="mono">{lapsWithMetreLap(entry.laps, entry.metre_lap)}</span>
             <span class="right">
               <span class="mono">{listGap(entry)}</span>
               <span class="row-best">

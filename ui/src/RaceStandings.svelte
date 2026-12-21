@@ -4,6 +4,7 @@
   // penalties and pit stops, and the tanks and tires; a team car is handed
   // to another driver here.
 
+  import { lapsWithMetreLap } from './lib/metreLaps';
   import FuelBar from './FuelBar.svelte';
   import PickBox from './PickBox.svelte';
   import TireBar from './TireBar.svelte';
@@ -131,7 +132,7 @@
               </div>
             </div>
           </td>
-          <td class="number laps">{standing.laps}</td>
+          <td class="number laps">{lapsWithMetreLap(standing.laps, standing.metre_lap)}</td>
           <td class="number">{formatLapTime(standing.last_lap_ms)}</td>
           <td class="number">{formatLapTime(standing.best_lap_ms)}</td>
           <td class="number">

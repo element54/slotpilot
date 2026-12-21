@@ -37,6 +37,7 @@ function row(lane: number, fuel: Fuel | null): ViewRow {
     consistency: null,
     knocked_out: null,
     in_danger: false,
+    metre_lap: null,
   };
 }
 

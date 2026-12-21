@@ -11,7 +11,7 @@
   import { columnHeading, listColumns, shownColumns } from '../../lib/blocks/standings';
   import { laneViewName } from '../../lib/views/names';
   import type { ViewProps } from '../../lib/views/props';
-  import { raceGapText, viewRows } from '../../lib/views/standings';
+  import { raceGapText, rowLaps, viewRows } from '../../lib/views/standings';
   import DriverName from '../DriverName.svelte';
   import FinishMark from '../FinishMark.svelte';
   import BlockList from './BlockList.svelte';
@@ -46,7 +46,7 @@
       </span>
       {#each columns as column (column)}
         {#if column === 'laps'}
-          <span class="number mono">{row.laps}</span>
+          <span class="number mono">{rowLaps(row)}</span>
         {:else if column === 'last'}
           <span class="number mono">{formatLapTime(row.last_lap_ms)}</span>
         {:else if column === 'best'}

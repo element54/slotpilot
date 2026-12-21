@@ -28,6 +28,7 @@ const en: Record<keyof typeof de, Message> = {
   'standing.penalty': '+{time} penalty',
   'lane.name': 'Lane {number}',
   'gap.laps': { one: '+{count} lap', other: '+{count} laps' },
+  'gap.marks': { one: '+{count} mark', other: '+{count} marks' },
   'standing.finished': 'Finished',
   'action.start': 'Start',
   'action.pause': 'Pause',
@@ -321,6 +322,14 @@ const en: Record<keyof typeof de, Message> = {
   'correction.laps_added': { one: '{count} lap added', other: '{count} laps added' },
   'correction.laps_taken_off': { one: '{count} lap taken off', other: '{count} laps taken off' },
   'corrections.title': 'Lap corrections',
+  'metre_lap.title': 'Metre lap',
+  'metre_lap.field': 'Metre lap (marks)',
+  'metre_lap.enter':
+    'The time is up and the power is off. Enter for each lane how far its car got on the last lap, in marks along the track; an empty field counts 0.',
+  'metre_lap.hint':
+    'On the same laps more marks win, then who completed the last lap first. Only once you confirm is the race (or heat) over, and the values cannot be changed afterwards. Ending the race now leaves them out.',
+  'metre_lap.confirm': 'Confirm',
+  'metre_lap.invalid': 'Enter whole numbers from 0.',
   'corrections.title_heat': 'Lap corrections · heat {heat}',
   'corrections.driver': 'Driver',
   'corrections.kind': 'Correction',
@@ -1981,6 +1990,10 @@ const en: Record<keyof typeof de, Message> = {
   'winner.best': 'Best',
   'winner.laps_time': { one: '{count} lap · {time}', other: '{count} laps · {time}' },
   'winner.laps_only': { one: '{count} lap', other: '{count} laps' },
+  'winner.laps_metre_lap': {
+    one: '{count} lap · metre lap {marks}',
+    other: '{count} laps · metre lap {marks}',
+  },
   'winner.disqualified': 'DSQ',
   'winner.fastest_lap': 'Fastest lap',
   'winner.track_record': 'New track record',

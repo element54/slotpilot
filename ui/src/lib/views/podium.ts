@@ -58,12 +58,15 @@ export function entryColor(entry: PodiumEntry, lanes: readonly Lane[]): string {
 export function entryResult(entry: PodiumEntry, podium: Podium, t: Translate): string {
   if (podium.ranking === 'qualifying') return formatLapTime(entry.best_lap_ms);
   if (entry !== podium.entries[0]) return gapText(entry, podium, t);
+  if (entry.metre_lap != null) {
+    return t('winner.laps_metre_lap', { count: entry.laps, marks: entry.metre_lap });
+  }
   return entry.time_ms === null
     ? t('winner.laps_only', { count: entry.laps })
     : t('winner.laps_time', { count: entry.laps, time: formatLapTime(entry.time_ms) });
 }
 
-/** How far `entry` is behind the winner: laps or time in a race, the best
+/** How far `entry` is behind the winner: laps, metre lap marks or time in a race, the best
  * lap after a qualifying, the time after a consistency race; empty for the winner, `–` when it cannot be
  * told. */
 export function gapText(entry: PodiumEntry, podium: Podium, t: Translate): string {
@@ -78,6 +81,9 @@ export function gapText(entry: PodiumEntry, podium: Podium, t: Translate): strin
       : '–';
   }
   if (entry.laps < leader.laps) return t('gap.laps', { count: leader.laps - entry.laps });
+  // On the same laps the metre lap decides first.
+  const marks = (leader.metre_lap ?? 0) - (entry.metre_lap ?? 0);
+  if (marks > 0) return t('gap.marks', { count: marks });
   return entry.time_ms !== null && leader.time_ms !== null
     ? `+${formatLapTime(entry.time_ms - leader.time_ms)}`
     : '–';

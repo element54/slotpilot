@@ -66,7 +66,11 @@
           </div>
           <div class="caption">{t('view.lap')}</div>
           <div class="lap mono">
-            {entry?.laps ?? 0}{#if target !== null}<span class="total">&nbsp;/ {target}</span>{/if}
+            {entry?.laps ?? 0}{#if target !== null}<span class="total">
+                &nbsp;/ {target}
+              </span>{/if}{#if entry?.metre_lap != null}<span class="total">
+                &nbsp;+ {entry.metre_lap}
+              </span>{/if}
           </div>
           {#if ranked && entry}
             <div class="position mono" class:leader={entry.position === 1}>P{entry.position}</div>

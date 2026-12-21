@@ -125,6 +125,15 @@ describe('roundSoFar', () => {
     expect(roundSoFar(meeting([heat('heats', [], true)], 0, [prelims]), 0).ranking).toBe('race');
   });
 
+  it('carries the metre laps added up, once entered', () => {
+    const entered = {
+      ...prelims,
+      standings: prelims.standings.map((s, index) => (index === 0 ? { ...s, metre_laps: 47 } : s)),
+    };
+    const { entries } = roundSoFar(meeting([heat('heats', [], true)], 0, [entered]), 0);
+    expect(entries.map((e) => e.metre_lap)).toEqual([47, undefined, undefined]);
+  });
+
   it('is a consistency race when the standings carry a spread', () => {
     const consistency = { spread_ms: 49, laps: 6, rated: true, last_off_mean_ms: null };
     const spread = {

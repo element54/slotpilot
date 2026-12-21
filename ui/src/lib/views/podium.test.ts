@@ -3,6 +3,7 @@ import type { Params } from '../i18n';
 import type { Lane, Podium, PodiumEntry } from '../protocol';
 import {
   averageLapMs,
+  entryResult,
   fastestEntry,
   gapText,
   initials,
@@ -90,6 +91,21 @@ describe('gapText', () => {
       'gap.laps({"count":1})',
       'gap.laps({"count":3})',
       '–',
+    ]);
+  });
+
+  it('gives the marks behind on the same laps after a metre lap', () => {
+    const race = podium([
+      entry(1, { metre_lap: 47, time_ms: 250_000 }),
+      entry(2, { metre_lap: 12, time_ms: 240_000 }),
+      entry(3, { metre_lap: 47, time_ms: 255_000 }),
+      entry(4, { laps: 39, metre_lap: 80 }),
+    ]);
+    expect(race.entries.map((e) => gapText(e, race, t))).toEqual([
+      '',
+      'gap.marks({"count":35})',
+      '+5.000',
+      'gap.laps({"count":1})',
     ]);
   });
 
@@ -198,5 +214,18 @@ describe('ownCompetitors', () => {
     expect(ownCompetitors(null, lanes, 'teams')).toEqual([]);
     expect(ownCompetitors([0], lanes, 'teams')).toEqual([3]);
     expect(ownCompetitors([1], lanes, 'teams')).toEqual([]);
+  });
+});
+
+describe('entryResult', () => {
+  it('gives the winner laps and time, or laps and metre lap', () => {
+    const race = podium([entry(1), entry(2)]);
+    expect(entryResult(race.entries[0], race, t)).toBe(
+      'winner.laps_time({"count":40,"time":"4:05.312"})',
+    );
+    const metre = podium([entry(1, { metre_lap: 47 }), entry(2, { metre_lap: 3 })]);
+    expect(entryResult(metre.entries[0], metre, t)).toBe(
+      'winner.laps_metre_lap({"count":40,"marks":47})',
+    );
   });
 });

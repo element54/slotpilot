@@ -30,7 +30,7 @@ A fresh installation comes with one track profile and three race profiles, so yo
 | Track profile **2 lanes** | Two lanes (blue and red) on the simulator, a minimum lap time of 1.5 s per lane, cars on the grid past the line. |
 | Race profile **10 laps** | A lap race over 10 laps. |
 | Race profile **50 laps** | A lap race over 50 laps. |
-| Race profile **5 minutes** | A time race over 5 minutes. |
+| Race profile **5 minutes** | A time race over 5 minutes, ending with the power off and the [metre lap](../race-control/practice-qualifying-race.md#the-metre-lap). |
 
 All three race profiles use fuel (2.5 % of the tank per lap) and the five-light start before races and qualifying; the race profile's **Start lights** tab chooses another start mode for each, such as a traffic light, a drag tree or a Le Mans start (see [Start modes](../race-control/start-lights.md#start-modes)). What profiles are and how you change them: [Track profiles](../race-control/track-profiles.md) and [Race profiles](../race-control/race-profiles.md).
 

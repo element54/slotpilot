@@ -1,6 +1,7 @@
 // The standings as a race view shows them: only the chosen lanes, in the
 // order of the race, with values derived from the snapshot.
 
+import { lapsWithMetreLap } from '../metreLaps';
 import {
   isRace,
   usesFuel,
@@ -61,6 +62,9 @@ export interface ViewRow {
   knocked_out: KnockedOut | null;
   /** In a knock-out race, the driver is warned to go out next. */
   in_danger: boolean;
+  /** In a race ending with the metre lap, how far the driver got on the
+   * last lap, in marks, once race control entered it; `null` before. */
+  metre_lap: number | null;
 }
 
 /** The lanes a view shows: the chosen ones the track has, else all. */
@@ -80,6 +84,12 @@ export function gapBetween(ahead: Standing, behind: Standing): Gap | null {
   const other = leaderTime(ahead.gap);
   if (own === null || other === null || own < other) return null;
   return { kind: 'time', ms: own - other };
+}
+
+/** The laps of `row` as the standings show them: with the metre lap once
+ * entered, e.g. "123 + 47". */
+export function rowLaps(row: Pick<ViewRow, 'laps' | 'metre_lap'>): string {
+  return lapsWithMetreLap(row.laps, row.metre_lap);
 }
 
 /** The fastest lap of all lanes, or `null` before the first lap time. */
@@ -126,6 +136,7 @@ export function viewRows(
       consistency: race ? (standing.consistency ?? null) : null,
       knocked_out: standing.knocked_out ?? null,
       in_danger: standing.in_danger ?? false,
+      metre_lap: standing.metre_lap ?? null,
     });
     above = standing;
   });

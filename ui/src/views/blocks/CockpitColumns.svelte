@@ -70,6 +70,8 @@
             <span class="lap mono">
               {entry?.laps ?? 0}{#if target !== null}<span class="total">
                   &nbsp;/ {target}
+                </span>{/if}{#if entry?.metre_lap != null}<span class="total">
+                  &nbsp;+ {entry.metre_lap}
                 </span>{/if}
             </span>
           </div>

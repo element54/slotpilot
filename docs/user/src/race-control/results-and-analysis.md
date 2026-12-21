@@ -153,7 +153,7 @@ The logo for printouts is part of backups. Restoring a backup made before it exi
 A result downloads in three files:
 
 - **JSON**: the whole result, as SlotPilot keeps it. Another SlotPilot can import it into a race series (see [Importing a result of another installation](series.md#importing-a-result-of-another-installation)).
-- **CSV**: one row per driver, best first, with the place, lane, driver, car, laps, time, best lap, penalties, pit stops, team and its drivers, the consistency rating and one column per lap. Knock-out races, brackets and races with tires add their own columns, a run with reaction times the column `reaction_s`, and a [pursuit race](race-formats.md#racing-it) the column `start_gap_s`.
+- **CSV**: one row per driver, best first, with the place, lane, driver, car, laps, time, best lap, penalties, pit stops, team and its drivers, the consistency rating and one column per lap. Knock-out races, brackets and races with tires add their own columns, a run with reaction times the column `reaction_s`, a [pursuit race](race-formats.md#racing-it) the column `start_gap_s`, and a race ending with the [metre lap](practice-qualifying-race.md#the-metre-lap) the column `metre_lap`.
 - **Sectors as CSV**: only when the run measured sector times or top speeds. One row per lap with a column per sector, the top speed in metres per second as the model drove it, and in km/h scaled up by the car's scale.
 
 The event log of a run downloads as CSV on its own page (see [Event log of a run](#event-log-of-a-run)). Every CSV uses times in seconds with a decimal point, for spreadsheets.

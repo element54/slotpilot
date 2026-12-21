@@ -86,14 +86,33 @@ Qualifying has no fuel, tires or rain. Penalties are limited to laps deducted, w
 A race is a **Lap race** or a **Time race**, as the race profile's **Race type** says:
 
 - **Lap race**: the goal is the number of laps.
-- **Time race**: the goal is the first pass after the time has run out. The lap under way is always driven to the end. "Time is up" is announced.
+- **Time race**: "Time is up" is announced when the time has run out. What happens then, the race profile's **At time end** says:
+  - **Finish the lap under way**: the goal is the first pass after the time has run out, so the lap under way is driven to the end;
+  - **Power off, enter the metre lap**: the race ends at once, see [The metre lap](#the-metre-lap).
 
-The race profile's **Finish** setting says when the others finish:
+The race profile's **Finish** setting says when the others finish (not with the metre lap):
 
 - **Everyone completes their own distance**: each driver finishes on reaching the goal.
 - **After the leader: finish at the next pass**: once the leader has finished, everyone else finishes at their next pass.
 
 With a [pursuit start](race-formats.md#pursuit-start), the setup lists the **Start gaps** each lane would get from the qualifying, below the drivers and cars, and once the race runs, the standings count down under each lane's name until its own green, e.g. "Start in 3.2" (see [Racing it](race-formats.md#racing-it)).
+
+#### The metre lap
+
+With **At time end** set to **Power off, enter the metre lap**, a time race stops the moment its time is up:
+
+1. The track power goes off on every lane, and passes after that no longer count. Without relays, the drivers stop at the "Time is up" announcement.
+2. The race views show **Entering metre laps** with the standings so far. Pause, chaos and the start buttons do nothing now.
+3. On the **Race** page, the **Metre lap** box lists every lane with a driver. Enter in **Metre lap (marks)** how far each car got on its last lap, in marks along the track: a whole number from 0, without an upper limit. An empty field counts 0.
+4. Choose **Confirm**. Only now is the race over, and the winner announced. The values cannot be changed afterwards.
+
+On the same laps, more marks win; on the same marks too, whoever completed the last lap first. The standings, the finish screen, the saved result, its printout and CSV (column `metre_lap`) and the certificates show the metre lap next to the laps, e.g. "123 + 47".
+
+- **End** meanwhile ends the race without metre laps; **Discard** and **Restart** work as ever.
+- In a [race in heats](heats.md) each heat waits for its own metre laps; the power comes back on between the heats once you confirm. The overall standings add up the laps, then the marks of all heats.
+- If the service stops while the metre laps are entered, continuing the race after the restart brings you back to the entry. Metre laps confirmed before are kept.
+
+A new race profile ends a time race with the metre lap; race profiles made before this choice existed keep finishing the lap. A knock-out race always finishes the lap, and practice, qualifying and mini races have no metre lap.
 
 A race can also be a [knock-out race](race-formats.md#knock-out-races) or a [consistency race](race-formats.md#consistency-races), and it can run in heats or as a tournament bracket when there are more drivers than lanes (see [Races in heats](heats.md) and [Tournament brackets](brackets.md)).
 

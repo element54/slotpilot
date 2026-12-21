@@ -27,6 +27,7 @@ const de = {
   'standing.penalty': '+{time} Strafe',
   'lane.name': 'Spur {number}',
   'gap.laps': { one: '+{count} Runde', other: '+{count} Runden' },
+  'gap.marks': { one: '+{count} Teilstrich', other: '+{count} Teilstriche' },
   'standing.finished': 'Im Ziel',
   'action.start': 'Start',
   'action.pause': 'Pause',
@@ -327,6 +328,14 @@ const de = {
     other: '{count} Runden abgezogen',
   },
   'corrections.title': 'Rundenkorrekturen',
+  'metre_lap.title': 'Meterrunde',
+  'metre_lap.field': 'Meterrunde (Teilstriche)',
+  'metre_lap.enter':
+    'Die Zeit ist um, der Strom ist aus. Erfasse je Spur, wie weit das Auto in der letzten Runde kam, in Teilstrichen entlang der Bahn; ein leeres Feld zählt 0.',
+  'metre_lap.hint':
+    'Bei gleicher Rundenzahl gewinnen mehr Teilstriche, dann wer die letzte Runde früher beendet hat. Erst mit dem Bestätigen ist das Rennen (oder der Lauf) zu Ende, danach lassen sich die Werte nicht mehr ändern. Beenden lässt sie jetzt weg.',
+  'metre_lap.confirm': 'Bestätigen',
+  'metre_lap.invalid': 'Bitte ganze Zahlen ab 0 eingeben.',
   'corrections.title_heat': 'Rundenkorrekturen · Lauf {heat}',
   'corrections.driver': 'Fahrer',
   'corrections.kind': 'Korrektur',
@@ -2010,6 +2019,10 @@ const de = {
   'winner.best': 'Beste',
   'winner.laps_time': { one: '{count} Runde · {time}', other: '{count} Runden · {time}' },
   'winner.laps_only': { one: '{count} Runde', other: '{count} Runden' },
+  'winner.laps_metre_lap': {
+    one: '{count} Runde · Meterrunde {marks}',
+    other: '{count} Runden · Meterrunde {marks}',
+  },
   'winner.disqualified': 'DSQ',
   'winner.fastest_lap': 'Schnellste Runde',
   'winner.track_record': 'Neuer Streckenrekord',

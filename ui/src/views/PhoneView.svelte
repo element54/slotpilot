@@ -22,7 +22,7 @@
   import { fuelWarningKey, fuelWarnings } from '../lib/views/phone';
   import { laneViewName } from '../lib/views/names';
   import { formatSpeed, lapSpeeds } from '../lib/views/speed';
-  import { offMeanText, spreadText, viewRows } from '../lib/views/standings';
+  import { offMeanText, rowLaps, spreadText, viewRows } from '../lib/views/standings';
   import DriverName from './DriverName.svelte';
   import FinishMark from './FinishMark.svelte';
   import LaneStartMark from './LaneStartMark.svelte';
@@ -136,7 +136,7 @@
         </div>
         <div class="lap">
           <div class="caption">{t('phone.lap')}</div>
-          <div class="mono">{entry.laps}</div>
+          <div class="mono">{rowLaps(entry)}</div>
         </div>
       </div>
       <div class="times">

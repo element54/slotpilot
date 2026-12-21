@@ -12,6 +12,7 @@
   import LaneAssign from './LaneAssign.svelte';
   import MeetingSetup from './MeetingSetup.svelte';
   import MeetingStandings from './MeetingStandings.svelte';
+  import MetreLapPanel from './MetreLapPanel.svelte';
   import MiniSetup from './MiniSetup.svelte';
   import Modal from './Modal.svelte';
   import PenaltyPanel from './PenaltyPanel.svelte';
@@ -275,6 +276,9 @@
   {/if}
   {#if knockout}
     <p class="knockout">{knockout}</p>
+  {/if}
+  {#if snapshot.state === 'metre_laps' && can(role, 'control_race')}
+    <MetreLapPanel {snapshot} send={(message) => connection.send(message)} {t} />
   {/if}
   <RaceStandings {snapshot} {role} {countingDown} {lane} {connection} {t} />
 

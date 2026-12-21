@@ -1,6 +1,7 @@
 <script lang="ts">
   // A race in heats for race control: the standings over all heats and per
   // round, once there are any.
+  import { lapsWithMetreLap } from './lib/metreLaps';
   import { placeText } from './lib/bracket';
   import { formatLapTime } from './lib/format';
   import type { MessageKey, Params } from './lib/i18n';
@@ -50,7 +51,7 @@
               {name(standing.driver)}
               {#if standing.finalist}<span class="badge">{t('meeting.finalist')}</span>{/if}
             </td>
-            <td class="num">{standing.laps}</td>
+            <td class="num">{lapsWithMetreLap(standing.laps, standing.metre_laps)}</td>
             <td class="num">{formatLapTime(standing.time_ms)}</td>
             <td class="num">{formatLapTime(standing.best_lap_ms)}</td>
             <td class="num">{standing.heats}</td>

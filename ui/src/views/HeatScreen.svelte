@@ -6,6 +6,7 @@
   // they start with, and below, in the room left, the standings of the
   // round so far. After the last heat the winner screen shows the overall
   // result.
+  import { lapsWithMetreLap } from '../lib/metreLaps';
   import type { Snippet } from 'svelte';
   import Trophy from '@lucide/svelte/icons/trophy';
   import FuelBar from '../FuelBar.svelte';
@@ -121,7 +122,7 @@
                 <span class="name"><DriverName name={entryViewName(entry, drivers, t)} /></span>
                 {#if entry.car?.photo}<img class="car-image" src={entry.car.photo} alt="" />{/if}
               </span>
-              <span class="mono right">{entry.laps}</span>
+              <span class="mono right">{lapsWithMetreLap(entry.laps, entry.metre_lap)}</span>
               <span class="mono right" class:fastest={entry === fastest}>
                 {formatLapTime(entry.best_lap_ms)}
               </span>
@@ -195,7 +196,7 @@
             <span class="pos">{entry.position}</span>
             <span class="name"><DriverName name={entryViewName(entry, drivers, t)} /></span>
             <span class="mono right">{driven(index)}</span>
-            <span class="mono right">{entry.laps}</span>
+            <span class="mono right">{lapsWithMetreLap(entry.laps, entry.metre_lap)}</span>
             <span class="mono right">{gap(entry, standings)}</span>
           </div>
         {/each}

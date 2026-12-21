@@ -1186,6 +1186,12 @@ In a race in heats each heat waits in `MeetingState::TimeUp` for its own metre l
 - Pause, resume, chaos and a start button do nothing then, a driver change is refused, and sector passes are ignored like passes between heats. `end` ends the race without metre laps, `discard_heat` drops the heat, `discard` and `restart` as ever.
 - The standings carry `metre_lap` per lane once entered (`StandingDto`), the overall standings of a race in heats `metre_laps`, the podium `metre_lap` per entry, and results build `ResultEntry::metre_lap` from them (the sum in the overall result); a heat's standings and result place on the same laps by them.
 
+### In the UI
+
+- The race profile editor offers **At time end** for a time race that knocks nobody out (`timeEnd`, `endsWithMetreLap` in `ui/src/lib/profiles/race.ts`) and hides the finish with the metre lap.
+- In `metre_laps`, the race page shows `MetreLapPanel.svelte` to race control: a field per lane with a driver (`metreLapLanes`), whole numbers from 0 without a bound, empty 0 (`metreLapMarks`, `ui/src/lib/metreLaps.ts`); race control's buttons offer only ending without them, discarding (the heat) and restarting (`commandsFor`).
+- Wherever laps are shown as a number (the race views' standings and lane cards, the finish and heat screens, race control's tables, results and their printout, certificates), the metre lap follows them once entered, as `lapsWithMetreLap` writes it: "123 + 47". The podium's gap on the same laps counts the marks (`gap.marks`) before the time. Dials and digit boards (Sport, Chrono, Vintage) show the laps alone.
+
 ## Penalties
 
 Race control gives penalties (time, laps, stop-and-go, disqualification) and takes them back during and after a run, also in saved results.

@@ -37,6 +37,7 @@ export function roundSoFar(meeting: Meeting, heat: number): Podium {
       time_ms: standing.laps > 0 ? standing.time_ms : null,
       best_lap_ms: standing.best_lap_ms,
       disqualified: false,
+      ...(standing.metre_laps != null ? { metre_lap: standing.metre_laps } : {}),
     };
   });
   // A consistency race places by the spread, which only it carries.

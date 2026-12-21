@@ -161,6 +161,13 @@ describe('certificates', () => {
     ]);
   });
 
+  it('shows the metre lap next to the laps', () => {
+    expect(statsOf(entry({ metre_lap: 47 }), { kind: 'race' }, 'en')[0]).toEqual({
+      id: 'laps',
+      value: '42 + 47',
+    });
+  });
+
   it('shows the heats driven instead of a lane in the overall result of heats', () => {
     const overall = entry({ lane: null, heats: 4 });
     expect(statsOf(overall, { kind: 'meeting' }, 'en').map((stat) => stat.id)).toEqual([
