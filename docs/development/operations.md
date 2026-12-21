@@ -333,9 +333,7 @@ The tray starts `slotpilot-server` as its child with the hidden flag `--control-
   - busy;
   - how a log is;
   - the display address (`DisplayAddress` with a `lan::Reach`), before `Listening` and on every change: the setting changed (`display_address::follow`), or the network, looked at every 10 s;
-  - stopping (`Stopping`, with `restart` when it is to be started again; `shutdown::stopping`):
-    - `restart` is written only when true, so a tray of an earlier version reads it as a stop;
-    - and a service of an earlier version's plain line reads as `restart: false`;
+  - stopping (`Stopping`, with `restart` only when it is to be started again, as since 0.1.0; a line without it reads as `restart: false`; `shutdown::stopping`);
   - failed, with a reason.
 - Unknown lines are ignored on both sides.
 

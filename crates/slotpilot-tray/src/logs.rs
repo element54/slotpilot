@@ -253,7 +253,7 @@ mod tests {
             (entry.enabled, entry.on)
         };
         assert_eq!(entry(&logs, &State::Starting), (true, true));
-        // An earlier version says nothing.
+        // It said nothing about the log.
         assert_eq!(entry(&logs, &running()), (false, true));
         // It could not open the file.
         logs.told(Log::Server, false);

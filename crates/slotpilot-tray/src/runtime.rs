@@ -91,8 +91,8 @@ pub struct Runtime<D> {
 /// Where phones reach the service: where its own service said they do
 /// (the address administrators fixed, or the one it worked out), else
 /// worked out here from where it listens with `work_out`: for a service of
-/// another start, or one too old to say it. `listen` is where the service
-/// is set to listen.
+/// another start, or should its own not have said it. `listen` is where the
+/// service is set to listen.
 fn phone_reach(
     told: Option<&Reach>,
     state: &State,
@@ -751,7 +751,7 @@ mod tests {
         let listen: SocketAddr = "0.0.0.0:9000".parse().unwrap();
         let fixed = Reach::At("http://slotpilot.local:8080".into());
         let own = |at: SocketAddr| Reach::At(format!("http://192.168.1.20:{}", at.port()));
-        // An older service says nothing.
+        // Its service said nothing.
         assert_eq!(
             phone_reach(None, &running, listen, own),
             Reach::At("http://192.168.1.20:8080".into())

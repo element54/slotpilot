@@ -124,16 +124,14 @@ pub enum Event {
     /// Where displays and phones reach the service: the address
     /// administrators fixed, else the one it works out from where it
     /// listens and the network. Sent before `Listening`, then whenever it
-    /// changes. A supervisor that hears none (an older service) works it
-    /// out itself.
+    /// changes.
     DisplayAddress { reach: lan::Reach },
     /// It shuts down, whoever asked for it.
     Stopping {
         /// It is to be started again: ended with [`EXIT_RESTART`] for a
         /// supervisor, which starts it again also when it hangs or fails on
-        /// its way out. Written only when true, so a stop's line is as it
-        /// always was; earlier supervisors ignore it and read a stop, and
-        /// an earlier service's line, without it, reads as a stop.
+        /// its way out. Written only when true, as every version since
+        /// 0.1.0 writes it, so a line without it is a stop.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         restart: bool,
     },
@@ -240,17 +238,8 @@ mod tests {
         );
     }
 
-    /// `Event` as services and trays read and wrote it before `Stopping`
-    /// told a restart apart.
-    #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
-    #[serde(tag = "event", rename_all = "snake_case")]
-    enum EarlierEvent {
-        Busy { busy: bool },
-        Stopping,
-    }
-
     #[test]
-    fn stopping_says_a_restart_so_that_earlier_versions_still_read_it() {
+    fn stopping_says_a_restart_only() {
         let stop = Event::Stopping { restart: false };
         assert_eq!(stop.line(), r#"slotpilot-control: {"event":"stopping"}"#);
         let restart = Event::Stopping { restart: true };
@@ -258,19 +247,9 @@ mod tests {
             restart.line(),
             r#"slotpilot-control: {"event":"stopping","restart":true}"#
         );
-        // An earlier tray reads both as the stop it knows.
         for event in [stop, restart] {
-            let json = event.line();
-            let json = json.strip_prefix(EVENT_PREFIX).unwrap();
-            let earlier: EarlierEvent = serde_json::from_str(json).unwrap();
-            assert_eq!(earlier, EarlierEvent::Stopping);
+            assert_eq!(Event::parse(&event.line()), Some(event));
         }
-        // An earlier service's stop is read as a stop.
-        let earlier = serde_json::to_string(&EarlierEvent::Stopping).unwrap();
-        assert_eq!(
-            Event::parse(&format!("{EVENT_PREFIX}{earlier}")),
-            Some(Event::Stopping { restart: false })
-        );
     }
 
     #[test]
