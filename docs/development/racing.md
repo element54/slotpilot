@@ -273,6 +273,14 @@ Core's `tires.rs` has `Tires` per lane beside the `Tank`, arriving, leaving, pau
 - Both take the factor of the driving style (see [Consumption by driving style](#consumption-by-driving-style)).
 - Rain tires on a dry track wear `rain_tires_dry_factor` times faster.
 
+### Tires without wear
+
+With rain on and tire wear off, every lane still has a tire type: `TireRules::without_wear` (`wear` false) with the rain section's change time and wrong-type penalty.
+
+- Such tires stay at 100 %: `lap_wear` is 0, they are never worn (`is_worn`), reach no reminder and have no consumption by driving style.
+- They change, are judged for the wrong type and are recorded (`tire_changes`, `TireTally`) as tires that wear; `Tires::wear_level` is `None`, so `Race::levels` keeps no tire levels and is `None` without fuel.
+- `SimWatch` announces their changes, never `tires_low` or `tires_worn`.
+
 ### Tire changes
 
 A stand at the refuel point of `change_time` changes the tires once per stop to the type for the weather (`TireType::for_weather`).

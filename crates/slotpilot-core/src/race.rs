@@ -456,7 +456,7 @@ impl Race {
                     finished_at: None,
                     start_levels: (
                         tank.as_ref().map(|tank| tank.level(start)),
-                        tires.as_ref().map(Tires::level),
+                        tires.as_ref().and_then(Tires::wear_level),
                     ),
                     lap_levels: Vec::new(),
                     tank,
@@ -922,7 +922,7 @@ impl Race {
     /// wear.
     pub fn levels(&self, lane: usize) -> Option<LaneLevels> {
         let state = self.lanes.get(lane)?;
-        if state.tank.is_none() && state.tires.is_none() {
+        if state.tank.is_none() && state.tires.as_ref().is_none_or(|tires| !tires.wears()) {
             return None;
         }
         Some(LaneLevels {
@@ -1024,7 +1024,7 @@ impl Race {
         state.lap_levels.push(LapLevel {
             clock,
             fuel: state.tank.as_ref().map(|tank| tank.level(at)),
-            tires: state.tires.as_ref().map(Tires::level),
+            tires: state.tires.as_ref().and_then(Tires::wear_level),
             pace: pace.filter(|pace| pace.judged).map(|pace| pace.factor),
         });
         if let Some(lap) = tire_lap {
@@ -3475,6 +3475,7 @@ mod tests {
 
     fn tire_rules(worn: WornTires) -> TireRules {
         TireRules {
+            wear: true,
             wear_per_lap: 30.0,
             worn_level: 20.0,
             reminders: vec![30],
@@ -3654,6 +3655,31 @@ mod tests {
                 (t(37_000), WeatherChange::Changed { rain: false }),
             ]
         );
+    }
+
+    #[test]
+    fn without_tire_wear_rain_still_asks_for_the_right_tires() {
+        let mut rules = race(1, RaceMode::Laps(100), FinishRule::EachDriver).rules;
+        rules.tires = Some(TireRules::without_wear(ms(5_000), ms(1_000)));
+        rules.rain = Some(manual_rain());
+        let mut race = Race::start(track(1), rules, START);
+        race.call_weather(true, t(1_000)).unwrap();
+        laps(&mut race, 4_000, 2); // dry
+        laps(&mut race, 12_000, 1); // wet on slicks
+        assert_eq!(race.penalty(0), ms(1_000));
+        assert_eq!(race.tire_tally(0).wrong_type_laps, 1);
+        // The car stops for rain tires; the lap that brings it there was
+        // still on slicks.
+        assert!(matches!(race.record(0, t(16_000)), RacePass::Lap(_)));
+        race.leave(0, t(22_000));
+        assert_eq!(race.tire_changes(0).len(), 1);
+        let gauge = race.tires(0, t(22_000)).unwrap();
+        assert_eq!((gauge.tire_type, gauge.level), (TireType::Rain, 100.0));
+        laps(&mut race, 26_000, 1);
+        assert_eq!(race.penalty(0), ms(2_000));
+        assert_eq!(race.tire_tally(0).worn_laps, 0);
+        // No levels to keep without wear or fuel.
+        assert_eq!(race.levels(0), None);
     }
 
     #[test]

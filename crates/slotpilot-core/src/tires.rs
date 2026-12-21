@@ -51,8 +51,15 @@ pub enum WornTires {
 }
 
 /// The tire rules of races and practice, from the race profile.
+///
+/// Without wear ([`TireRules::without_wear`], for a race with rain but
+/// without tire wear) tires only have a type: they stay new, are never
+/// worn and remind no one, yet they are changed as with wear and the
+/// wrong type for the weather costs its penalty.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TireRules {
+    /// Whether tires wear; the fields about wear mean nothing without.
+    pub wear: bool,
     /// Percent of new tires worn per lap; above 0.
     pub wear_per_lap: f64,
     /// Below this level (percent) tires are worn.
@@ -76,6 +83,7 @@ pub struct TireRules {
 impl Default for TireRules {
     fn default() -> Self {
         Self {
+            wear: true,
             wear_per_lap: 2.0,
             worn_level: 20.0,
             reminders: vec![30, 20, 10],
@@ -92,12 +100,28 @@ impl Default for TireRules {
 }
 
 impl TireRules {
+    /// Tires that only have a type, for rain without tire wear: changed
+    /// in `change_time`, and `wrong_type_penalty` for every lap on the
+    /// wrong type for the weather.
+    pub fn without_wear(change_time: Duration, wrong_type_penalty: Duration) -> Self {
+        Self {
+            wear: false,
+            reminders: Vec::new(),
+            change_time,
+            wrong_type_penalty,
+            ..Self::default()
+        }
+    }
+
     /// Percent of new tires one lap wears off tires of `tire_type` on a
     /// track that is `wet` or not, at `pace` times the normal wear (1
     /// without driving style). The one place the wear of a lap is worked
     /// out, beside the fuel a lap uses
     /// ([`FuelRules::lap_consumption`](crate::fuel::FuelRules::lap_consumption)).
     pub fn lap_wear(&self, tire_type: TireType, wet: bool, pace: f64) -> f64 {
+        if !self.wear {
+            return 0.0;
+        }
         let factor = match (tire_type, wet) {
             (TireType::Rain, false) => self.rain_tires_dry_factor,
             _ => 1.0,
@@ -120,7 +144,7 @@ impl TireRules {
     /// Whether tires at `level` are worn.
     pub fn is_worn(&self, level: f64) -> bool {
         // A hair below, so that 100 % less 40 laps of 2 % is not worn at 20 %.
-        level < self.worn_level - 1e-9
+        self.wear && level < self.worn_level - 1e-9
     }
 
     /// The penalty of a lap driven on tires at `level`, if they are worn
@@ -298,6 +322,17 @@ impl Tires {
         self.level
     }
 
+    /// Whether these tires wear.
+    pub fn wears(&self) -> bool {
+        self.rules.wear
+    }
+
+    /// The level, if the tires wear; `None` for tires that only have a
+    /// type.
+    pub fn wear_level(&self) -> Option<f64> {
+        self.wears().then_some(self.level)
+    }
+
     pub fn tire_type(&self) -> TireType {
         self.tire_type
     }
@@ -327,7 +362,7 @@ impl Tires {
                 .reminders
                 .iter()
                 .copied()
-                .filter(|reminder| self.level <= f64::from(*reminder))
+                .filter(|reminder| self.rules.wear && self.level <= f64::from(*reminder))
                 .min(),
             changes: self.changes,
             consumption: self.log.as_ref().and_then(|log| {
@@ -378,7 +413,7 @@ impl Tires {
         let factor = pace.map_or(1.0, |pace| pace.factor);
         let worn = self.rules.lap_wear(self.tire_type, wet, factor);
         self.level = (self.level - worn).max(0.0);
-        if let Some(pace) = pace {
+        if let Some(pace) = pace.filter(|_| self.rules.wear) {
             self.log
                 .get_or_insert_with(UseLog::default)
                 .push(worn, pace);
@@ -435,6 +470,7 @@ mod tests {
 
     fn rules() -> TireRules {
         TireRules {
+            wear: true,
             wear_per_lap: 10.0,
             worn_level: 20.0,
             reminders: vec![30, 20, 10],
@@ -638,6 +674,50 @@ mod tests {
             watch.see(&tires.gauge(at(0))),
             [TireNotice::Reminder(10), TireNotice::Worn]
         );
+    }
+
+    #[test]
+    fn tires_without_wear_keep_their_level_and_are_never_worn() {
+        let rules = TireRules::without_wear(Duration::from_secs(4), Duration::from_secs(2));
+        assert!(!rules.wear);
+        assert_eq!(rules.change_time, Duration::from_secs(4));
+        assert_eq!(rules.wrong_type_penalty, Duration::from_secs(2));
+        assert_eq!(rules.lap_wear(TireType::Rain, false, 1.5), 0.0);
+        assert_eq!(rules.worn_penalty(0.0), None);
+        let mut tires = Tires::new(rules);
+        let mut watch = TireWatch::default();
+        let judged = Pace {
+            factor: 2.0,
+            judged: true,
+        };
+        for _ in 0..60 {
+            let lap = tires.complete_lap(false, false, Some(judged));
+            assert!(!lap.worn && !lap.wrong_type);
+            assert_eq!(watch.see(&tires.gauge(at(0))), []);
+        }
+        let gauge = tires.gauge(at(0));
+        assert_eq!((gauge.level, gauge.worn, gauge.reminder), (100.0, false, None));
+        assert_eq!(gauge.consumption, None);
+    }
+
+    #[test]
+    fn tires_without_wear_change_to_suit_the_weather_and_can_be_the_wrong_type() {
+        let mut tires = Tires::new(TireRules::without_wear(
+            Duration::from_secs(5),
+            Duration::from_secs(1),
+        ));
+        assert!(tires.complete_lap(true, false, None).wrong_type);
+        tires.arrive(at(10_000));
+        assert_eq!(
+            tires.gauge(at(12_000)).changing,
+            Some(Duration::from_secs(2))
+        );
+        let change = tires.settle(at(15_000), true).unwrap();
+        assert_eq!(change.tire_type, TireType::Rain);
+        tires.leave();
+        assert!(!tires.complete_lap(true, false, None).wrong_type);
+        assert!(tires.complete_lap(false, false, None).wrong_type);
+        assert_eq!(tires.level(), 100.0);
     }
 
     #[test]

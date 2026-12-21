@@ -1454,6 +1454,44 @@ mod tests {
     }
 
     #[test]
+    fn tires_without_wear_announce_their_changes_only() {
+        let mut rules = rules(RaceMode::Laps(100), FinishRule::EachDriver, CONTINUE);
+        rules.tires = Some(crate::tires::TireRules::without_wear(ms(5_000), ms(1_000)));
+        let mut race = Race::start(track(1), rules, START);
+        let (mut a, _) = Announcer::start(&race);
+        for lap in 1..=60 {
+            race.record(0, t(lap * 4_000));
+            race.leave(0, t(lap * 4_000 + 10));
+            let events = a.observe(&race, t(lap * 4_000 + 10));
+            assert!(
+                !events.iter().any(|e| matches!(
+                    e,
+                    Announcement::TiresLow { .. } | Announcement::TiresWorn { .. }
+                )),
+                "{events:?}"
+            );
+        }
+        race.record(0, t(250_000));
+        race.advance(t(300_000));
+        let changes: Vec<_> = a
+            .observe(&race, t(300_000))
+            .into_iter()
+            .filter(|e| matches!(e, Announcement::TiresChanged { .. }))
+            .collect();
+        assert!(
+            matches!(
+                changes[..],
+                [Announcement::TiresChanged {
+                    lane: 0,
+                    rain: false,
+                    ..
+                }]
+            ),
+            "{changes:?}"
+        );
+    }
+
+    #[test]
     fn knockouts_are_announced_without_final_laps_or_time_up() {
         use crate::knockout::{KnockoutInterval, KnockoutRules};
         let mut rules = rules(RaceMode::Time(ms(1_000)), FinishRule::EachDriver, CONTINUE);
