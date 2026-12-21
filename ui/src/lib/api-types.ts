@@ -10205,6 +10205,11 @@ export interface components {
         /** @description How many seconds after a pause began a car passing start/finish makes no false start while the lights count down to resume, since it may still roll out. 0: every pass on red is one. Default: 2. */
         roll_out_s?: number;
       };
+      /**
+       * @description Optional: what a time race does when its time runs out (not a lap race, a knock-out race, practice, qualifying or a mini race). finish_lap: every driver drives the lap under way to the end, as finish says. metre_lap: the track power goes off at once and passes count no more; race control enters for each lane how far its car got on the last lap, in marks along the track (a whole number from 0), and only then the race (or heat) is over. On the same laps more marks come first, then who completed the last lap first; a race in heats adds up the laps, then the marks of its heats. finish then has no effect. Missing: finish_lap, as files written before it existed.
+       * @enum {unknown}
+       */
+      time_end?: 'finish_lap' | 'metre_lap';
       /** @description Optional: tire wear for races and practice (not qualifying and mini races; in practice penalties have no effect, as there is no total time). Missing or null: no tire wear (with rain, every car still has slicks or rain tires, see rain). Levels are percent of new tires, the same for every car; every car starts on new slicks, but see carry_between_heats. A car gets new tires by standing at its lane's refuel point for the change time (refuelling goes on meanwhile; the stop counts as a pit stop): rain tires while it rains, slicks while it is dry. Without a refuel point on the track, tires and rain are off. */
       tires?: null | {
         /** @description In a race in heats (meeting), whether every driver takes their tires to their next heat, as slicks worn as they were. false: every heat starts on new slicks. The final always does. Default: true. */
@@ -10532,6 +10537,8 @@ export interface components {
           tires?: components['schemas']['RaceResultPercent'];
         };
       };
+      /** @description In a race ending with the metre lap, how far the entry got on its last lap, in marks along the track, as race control entered it when the time had run out; in the overall result of a race in heats those of its heats added up. On the same laps more marks come first. Missing in any other run, if race control ended the run without entering them, and in results saved before. */
+      metre_lap?: number;
       /** @description Penalty time included in time_s, e.g. for laps on an empty tank. */
       penalty_s: components['schemas']['RaceResultSeconds'];
       /** @description The pit stops, in order: stops at the lane's refuel point long enough to count. Missing when none and in the overall result of a race in heats. */

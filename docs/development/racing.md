@@ -1171,6 +1171,8 @@ The race profile's `time_end` (`TimeEnd` in core: `FinishLap`, the default and w
 
 On the same laps the longer metre lap comes first (`Standing::metre_lap`, `None` until entered and on a lane left out), then who completed their last lap first, in a race by distance and a consistency race alike.
 
+Saved results keep it per entry (`ResultEntry::metre_lap`, in the overall result of a race in heats the sum; optional, so results saved before read without it), and placing them again after a penalty or correction (`RaceResult::classify`) puts the longer metre lap first on the same laps, before the laps added by hand and `time_s`.
+
 In a race in heats each heat waits in `MeetingState::TimeUp` for its own metre laps (`Meeting::enter_metre_laps`, by track lane); `HeatResult::metre_lap` keeps them. The overall standings add up laps, then the metre laps (`MeetingStanding::metre_laps`, `None` while none was entered), then the existing tie-breaks; a duel of a tournament bracket alike (`DuelEntrant::metre_laps`).
 
 ### Announcements

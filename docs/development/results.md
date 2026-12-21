@@ -89,7 +89,7 @@ The name travels as follows:
 
 Every CSV export (results, events, timing, drivers, cars, series, evenings) writes its fields through the store's `csv.rs` (`csv_field`, `csv_row`).
 
-The results CSV (`RaceResult::to_csv`) has columns only some results need only where they are used: `race_spread_s` in a consistency race, the tire columns with tires (tire wear, or rain without it), the knock-out and bracket columns, `reaction_s` once an entry has a reaction time, and `start_gap_s` once an entry has a start gap (a pursuit race). The events CSV has a row per event, a `reaction` with its time in `time_s`.
+The results CSV (`RaceResult::to_csv`) has columns only some results need only where they are used: `race_spread_s` in a consistency race, the tire columns with tires (tire wear, or rain without it), the knock-out and bracket columns, `reaction_s` once an entry has a reaction time, `start_gap_s` once an entry has a start gap (a pursuit race), and `metre_lap` once an entry has a metre lap ([The metre lap](racing.md#the-metre-lap)). The events CSV has a row per event, a `reaction` with its time in `time_s`.
 
 - Fields are quoted per RFC 4180.
 - A field beginning with `=`, `+`, `-`, `@`, a tab or a carriage return gets a `'` in front unless it is a plain number such as `-1.5`, since names may come from guests without a login.

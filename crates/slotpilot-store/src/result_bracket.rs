@@ -121,6 +121,7 @@ mod tests {
             .map(|(index, &id)| ResultEntry {
                 reaction_s: None,
                 start_gap_s: None,
+                metre_lap: None,
                 position: index + 1,
                 lane: None,
                 driver: Some(ResultDriver {

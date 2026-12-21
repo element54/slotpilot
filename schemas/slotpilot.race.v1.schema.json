@@ -21,6 +21,10 @@
       "description": "each_driver: every driver finishes on reaching the goal themselves. after_leader: the leader finishes on reaching the goal; from then on, every other driver finishes at their next pass.",
       "enum": ["each_driver", "after_leader"]
     },
+    "time_end": {
+      "description": "Optional: what a time race does when its time runs out (not a lap race, a knock-out race, practice, qualifying or a mini race). finish_lap: every driver drives the lap under way to the end, as finish says. metre_lap: the track power goes off at once and passes count no more; race control enters for each lane how far its car got on the last lap, in marks along the track (a whole number from 0), and only then the race (or heat) is over. On the same laps more marks come first, then who completed the last lap first; a race in heats adds up the laps, then the marks of its heats. finish then has no effect. Missing: finish_lap, as files written before it existed.",
+      "enum": ["finish_lap", "metre_lap"]
+    },
     "lane_off_at_finish": {
       "description": "Optional: switches a lane's power off once its driver has finished while others still drive, in a race, each heat, a qualifying with everyone at once and a practice with a time limit. Only where each lane has a power relay of its own; elsewhere it does nothing. Missing or null: the lane keeps its power.",
       "oneOf": [

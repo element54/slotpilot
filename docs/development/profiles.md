@@ -46,6 +46,7 @@ Profiles take effect only in setup: a profile is chosen or reloaded only there, 
 - A track profile of version 1 (one `controller` instead of a list of devices) is refused with a message to create it anew (`ProfileError::RetiredTrackVersion`). It is never converted.
 - Times are in seconds (`min_lap_s`, `duration_s`), since people edit these files by hand for now.
 - A race profile may set `scale` (the denominator of 1:n) for every car. The snapshot's track lanes carry the scale that applies (`scale`: the race profile's, else the car's own).
+- A race profile's `time_end` says what a time race does when its time runs out: `finish_lap` or `metre_lap` ([The metre lap](racing.md#the-metre-lap)). It is written only for `metre_lap`, so a file without it, as every file before it existed, finishes the lap as before, and the file stays readable by older versions where it can.
 
 ### Devices
 
@@ -250,6 +251,7 @@ At the start `ProfileDir::create_defaults` gives `tracks/` and `races/` the defa
 - A missing folder is written under a hidden name and renamed, so a crash never leaves it half made.
 - The hidden `.tracks-*` and `.races-*` folders such a crash leaves are removed at the next start once `STALE_AFTER` old (`ProfileDir::remove_left_behind`).
 - An empty folder, e.g. after such a crash in an older version, gets them file by file.
+- The default race profiles end a time race with the metre lap (`time_end` in each, also the lap races, so it stays when one is made a time race in the editor). Profiles already there are never touched.
 
 The loader skips hidden `.json` files and reports files whose name is no `is_safe_id` as problems instead of loading them.
 

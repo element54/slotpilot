@@ -329,6 +329,11 @@
           "description": "In a pursuit race, how long after the first green the driver got their own, in running time (pauses not counted): time_s counts from the first green, so it includes the gap, while the lap times do not. Every entry of a pursuit race has it, 0 for those who started with the first green (everyone, without qualifying times). Missing in any other run and in results saved before.",
           "$ref": "#/$defs/seconds"
         },
+        "metre_lap": {
+          "description": "In a race ending with the metre lap, how far the entry got on its last lap, in marks along the track, as race control entered it when the time had run out; in the overall result of a race in heats those of its heats added up. On the same laps more marks come first. Missing in any other run, if race control ended the run without entering them, and in results saved before.",
+          "type": "integer",
+          "minimum": 0
+        },
         "penalty_s": {
           "description": "Penalty time included in time_s, e.g. for laps on an empty tank.",
           "$ref": "#/$defs/seconds"

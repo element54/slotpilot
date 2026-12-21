@@ -459,6 +459,7 @@ mod tests {
             .map(|(index, &(id, best))| ResultEntry {
                 reaction_s: None,
                 start_gap_s: None,
+                metre_lap: None,
                 position: index + 1,
                 driver: Some(ResultDriver {
                     id,

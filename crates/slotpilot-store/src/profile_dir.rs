@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use slotpilot_core::{
     FinishRule, FuelRules, PauseRules, RaceClockOnPause, RaceMode, RaceRules, RunningLapOnPause,
-    StartMode,
+    StartMode, TimeEnd,
 };
 
 use crate::atomic_file::{write_atomic, write_atomic_new};
@@ -511,7 +511,8 @@ fn default_races() -> Vec<RaceProfile> {
             knockout: None,
             mode,
             finish_rule: FinishRule::EachDriver,
-            time_end: Default::default(),
+            // A time race made anew ends with the metre lap.
+            time_end: TimeEnd::MetreLap,
             pause: PauseRules {
                 running_lap: RunningLapOnPause::Continue,
                 race_clock: RaceClockOnPause::Runs,
@@ -726,6 +727,18 @@ mod tests {
         assert_eq!(ids, ["standard"]);
         // Hidden files are passed over in silence, the others reported.
         assert_eq!(profiles.problems.len(), 2, "{:?}", profiles.problems);
+    }
+
+    #[test]
+    fn default_time_races_end_with_the_metre_lap() {
+        let races = default_races();
+        let time = races.iter().find(|race| race.id == "time-5min").unwrap();
+        assert!(time.rules.ends_with_metre_lap());
+        assert!(
+            races
+                .iter()
+                .all(|race| race.rules.time_end == TimeEnd::MetreLap)
+        );
     }
 
     #[test]

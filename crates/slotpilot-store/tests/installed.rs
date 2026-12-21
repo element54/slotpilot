@@ -20,6 +20,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use serde_json::Value;
+use slotpilot_core::TimeEnd;
 use slotpilot_store::certificates::CertificateChoice;
 use slotpilot_store::{
     Appearance, ButtonKind, CertificateDesign, CommandAction, Database, DeviceId, ExtensionKind,
@@ -86,6 +87,18 @@ fn profiles_of_the_installed_version_load_and_stay_as_they_are() {
     let again = dir.load();
     assert_eq!(again.tracks, profiles.tracks);
     assert_eq!(again.races, profiles.races);
+}
+
+#[test]
+fn a_time_race_of_the_installed_version_still_finishes_the_lap() {
+    let path = Path::new(DATA).join("races/time-5min.json");
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(!text.contains("time_end"));
+    let race = RaceProfile::from_json("time-5min", &text).unwrap();
+    assert_eq!(race.rules.time_end, TimeEnd::FinishLap);
+    assert!(!race.rules.ends_with_metre_lap());
+    // Written again, it still says nothing of it.
+    assert!(!race.to_json().contains("time_end"));
 }
 
 #[test]

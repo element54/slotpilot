@@ -155,6 +155,13 @@ pub struct ResultEntry {
     /// do not. Missing in any other run and in results saved before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub start_gap_s: Option<f64>,
+    /// In a race ending with the metre lap, how far the entry got on its
+    /// last lap, in marks, as race control entered it; in the overall
+    /// result of a race in heats those of its heats added up. On the same
+    /// laps more come first. Missing in any other run, if race control
+    /// ended the run without them, and in results saved before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metre_lap: Option<u64>,
     /// Penalty time included in `time_s`.
     pub penalty_s: f64,
     /// Reached the end of the run, rather than being classified when race
@@ -1266,6 +1273,10 @@ impl RaceResult {
         if pursuit {
             header.push("start_gap_s".to_owned());
         }
+        let metre_laps = self.entries.iter().any(|entry| entry.metre_lap.is_some());
+        if metre_laps {
+            header.push("metre_lap".to_owned());
+        }
         header.extend((1..=laps).map(|lap| format!("lap_{lap}")));
         let mut csv = csv_row(&header);
         for (index, entry) in self.entries.iter().enumerate() {
@@ -1340,6 +1351,9 @@ impl RaceResult {
             }
             if pursuit {
                 row.push(optional(entry.start_gap_s.map(seconds)));
+            }
+            if metre_laps {
+                row.push(optional(entry.metre_lap));
             }
             row.extend(entry.lap_times_s.iter().map(|&lap| seconds(lap)));
             row.resize(header.len(), String::new());
@@ -1546,6 +1560,7 @@ pub(crate) mod tests {
                 ResultEntry {
                     reaction_s: None,
                     start_gap_s: None,
+                    metre_lap: None,
                     levels: None,
                     shared_place: None,
                     knocked_out: None,
@@ -1582,6 +1597,7 @@ pub(crate) mod tests {
                 ResultEntry {
                     reaction_s: None,
                     start_gap_s: None,
+                    metre_lap: None,
                     levels: None,
                     shared_place: None,
                     knocked_out: None,
@@ -2178,6 +2194,29 @@ pub(crate) mod tests {
         assert!(lines[2].contains(",,,2.500,4.500"), "{}", lines[2]);
         let json = result.to_json();
         assert!(json.contains("\"start_gap_s\": 2.5"));
+        let back: RaceResult = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, result);
+    }
+
+    #[test]
+    fn metre_laps_go_into_the_csv_and_the_file() {
+        let mut result = sample();
+        assert!(!result.to_csv(&[]).contains("metre_lap"));
+        let json: serde_json::Value = serde_json::from_str(&result.to_json()).unwrap();
+        assert!(json["entries"][0].get("metre_lap").is_none());
+        result.entries[0].metre_lap = Some(47);
+        result.entries[1].metre_lap = Some(0);
+        let csv = result.to_csv(&[]);
+        let lines: Vec<&str> = csv.split("\r\n").collect();
+        assert!(
+            lines[0].contains(",consistency_left_out,metre_lap,lap_1,"),
+            "{}",
+            lines[0]
+        );
+        assert!(lines[1].contains(",,,47,4.100,"), "{}", lines[1]);
+        assert!(lines[2].contains(",,,0,4.500"), "{}", lines[2]);
+        let json = result.to_json();
+        assert!(json.contains("\"metre_lap\": 47"));
         let back: RaceResult = serde_json::from_str(&json).unwrap();
         assert_eq!(back, result);
     }

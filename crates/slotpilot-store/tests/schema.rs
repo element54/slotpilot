@@ -789,6 +789,8 @@ fn schema_and_parser_agree_on_race_profiles() {
         set(&base, "mode", json!({"kind": "time", "duration_s": 300})),
         set(&base, "mode", json!({"kind": "time", "duration_s": 0.5})),
         set(&base, "finish", json!("each_driver")),
+        set(&base, "time_end", json!("finish_lap")),
+        set(&base, "time_end", json!("metre_lap")),
         set(
             &base,
             "pause",
@@ -845,6 +847,8 @@ fn schema_and_parser_agree_on_race_profiles() {
         set(&base, "mode", json!({"kind": "distance", "laps": 10})),
         set(&base, "mode", json!({"laps": 10})),
         set(&base, "finish", json!("first")),
+        set(&base, "time_end", json!("stop")),
+        set(&base, "time_end", Value::Null),
         without(&base, "pause/race_clock"),
         set(&base, "pause/running_lap", json!("stops")),
         set(&base, "pause/extra", json!(true)),
@@ -1516,6 +1520,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
             ResultEntry {
                 reaction_s: Some(0.312),
                 start_gap_s: Some(2.5),
+                metre_lap: Some(47),
                 levels: None,
                 shared_place: None,
                 knocked_out: None,
@@ -1552,6 +1557,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
             ResultEntry {
                 reaction_s: None,
                 start_gap_s: None,
+                metre_lap: None,
                 levels: None,
                 shared_place: None,
                 knocked_out: None,

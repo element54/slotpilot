@@ -350,6 +350,7 @@ impl RaceResult {
                 ResultKind::Meeting => std::cmp::Ordering::Equal,
                 _ => Reverse(a.laps)
                     .cmp(&Reverse(b.laps))
+                    .then(Reverse(a.metre_lap.unwrap_or(0)).cmp(&Reverse(b.metre_lap.unwrap_or(0))))
                     .then(added[*a_position].cmp(&added[*b_position]))
                     .then(a.time_s.is_none().cmp(&b.time_s.is_none()))
                     .then(
@@ -471,6 +472,28 @@ mod tests {
             (event.kind, event.lane, event.penalty),
             (ResultEventKind::Penalty, Some(2), Some(0))
         );
+    }
+
+    #[test]
+    fn on_the_same_laps_the_longer_metre_lap_comes_first() {
+        let mut result = sample();
+        let marks = |result: &mut RaceResult, lane: usize, marks: u64| {
+            for entry in &mut result.entries {
+                if entry.lane == Some(lane) {
+                    entry.metre_lap = Some(marks);
+                }
+            }
+        };
+        marks(&mut result, 1, 40);
+        marks(&mut result, 2, 3);
+        result
+            .give_penalty(WINNER, ResultPenaltyKind::Laps { laps: 1 }, None)
+            .unwrap();
+        // Both have one lap now; 40 marks beat 3, though 8.1 s beats 9.5 s.
+        assert_eq!(lanes(&result), [Some(1), Some(2)]);
+        marks(&mut result, 1, 3);
+        result.classify(0);
+        assert_eq!(lanes(&result), [Some(2), Some(1)]);
     }
 
     #[test]

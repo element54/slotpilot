@@ -2092,6 +2092,7 @@ mod tests {
         ResultEntry {
             reaction_s: None,
             start_gap_s: None,
+            metre_lap: None,
             levels: None,
             shared_place: None,
             knocked_out: None,
@@ -2776,6 +2777,7 @@ mod tests {
                 .map(|entry| ResultEntry {
                     reaction_s: None,
                     start_gap_s: None,
+                    metre_lap: None,
                     lane: None,
                     heats: Some(number),
                     ..entry.clone()

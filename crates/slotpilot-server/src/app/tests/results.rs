@@ -138,6 +138,7 @@ fn the_session_learns_the_track_record_from_the_saved_results() {
     saved.result.entries.push(slotpilot_store::ResultEntry {
         reaction_s: None,
         start_gap_s: None,
+        metre_lap: None,
         levels: None,
         shared_place: None,
         knocked_out: None,

@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use slotpilot_core::{
     FinishRule, MAX_LANES, MeetingFormat, MeetingRules, PauseRules, PracticeEnd, PracticeRanking,
     PracticeRules, PursuitOrder, PursuitRules, QualifyingLength, QualifyingRules, RaceClockOnPause,
-    RaceMode, RaceRules, Ranking, RunningLapOnPause,
+    RaceMode, RaceRules, Ranking, RunningLapOnPause, TimeEnd,
 };
 
 pub const RACE_FORMAT: &str = "slotpilot.race";
@@ -227,7 +227,10 @@ impl RaceProfile {
                     FinishFile::EachDriver => FinishRule::EachDriver,
                     FinishFile::AfterLeader => FinishRule::AfterLeader,
                 },
-                time_end: Default::default(),
+                time_end: match file.time_end {
+                    TimeEndFile::FinishLap => TimeEnd::FinishLap,
+                    TimeEndFile::MetreLap => TimeEnd::MetreLap,
+                },
                 pause: PauseRules {
                     running_lap: match file.pause.running_lap {
                         RunningLapFile::Continue => RunningLapOnPause::Continue,
@@ -294,6 +297,10 @@ impl RaceProfile {
             finish: match rules.finish_rule {
                 FinishRule::EachDriver => FinishFile::EachDriver,
                 FinishRule::AfterLeader => FinishFile::AfterLeader,
+            },
+            time_end: match rules.time_end {
+                TimeEnd::FinishLap => TimeEndFile::FinishLap,
+                TimeEnd::MetreLap => TimeEndFile::MetreLap,
             },
             pause: PauseFile {
                 running_lap: match rules.pause.running_lap {
@@ -376,6 +383,10 @@ struct RaceFile {
     name: String,
     mode: ModeFile,
     finish: FinishFile,
+    /// Written only for the metre lap, so that a file without it (from
+    /// before it existed) finishes the lap as it always did.
+    #[serde(default, skip_serializing_if = "TimeEndFile::is_finish_lap")]
+    time_end: TimeEndFile,
     pause: PauseFile,
     #[serde(default)]
     practice: PracticeFile,
@@ -415,6 +426,21 @@ struct RaceFile {
     /// Left out while everyone starts together.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pursuit: Option<PursuitFile>,
+}
+
+/// What a time race does when its time runs out.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum TimeEndFile {
+    #[default]
+    FinishLap,
+    MetreLap,
+}
+
+impl TimeEndFile {
+    fn is_finish_lap(&self) -> bool {
+        *self == TimeEndFile::FinishLap
+    }
 }
 
 /// What places the drivers of a race.
@@ -611,6 +637,36 @@ mod tests {
         assert_eq!(rules.finish_rule, FinishRule::EachDriver);
         assert_eq!(rules.pause.running_lap, RunningLapOnPause::Continue);
         assert_eq!(rules.pause.race_clock, RaceClockOnPause::Runs);
+    }
+
+    #[test]
+    fn a_time_race_finishes_the_lap_unless_it_ends_with_the_metre_lap() {
+        let mut value = race_json();
+        value["mode"] = json!({"kind": "time", "duration_s": 300});
+        let profile = race(value.clone()).unwrap();
+        assert_eq!(profile.rules.time_end, TimeEnd::FinishLap);
+        assert!(!profile.to_json().contains("time_end"));
+        value["time_end"] = json!("finish_lap");
+        assert_eq!(race(value.clone()).unwrap(), profile);
+        value["time_end"] = json!("metre_lap");
+        let profile = race(value.clone()).unwrap();
+        assert_eq!(profile.rules.time_end, TimeEnd::MetreLap);
+        assert!(profile.rules.ends_with_metre_lap());
+        let written = profile.to_json();
+        assert!(written.contains("\"time_end\": \"metre_lap\""), "{written}");
+        assert_eq!(RaceProfile::from_json("short", &written), Ok(profile));
+        value["time_end"] = json!("stop");
+        assert!(race(value).is_err());
+        // A lap race takes it and has no use for it.
+        let mut value = race_json();
+        value["time_end"] = json!("metre_lap");
+        assert!(!race(value).unwrap().rules.ends_with_metre_lap());
+        // Mini races finish the lap.
+        let mini = MiniRace {
+            length: crate::profile::MiniLength::Time { duration_s: 60.0 },
+            ..MiniRace::default()
+        };
+        assert_eq!(mini.profile().unwrap().rules.time_end, TimeEnd::FinishLap);
     }
 
     #[test]

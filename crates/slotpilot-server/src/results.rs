@@ -181,6 +181,7 @@ fn result(
                 ResultEntry {
                     reaction_s: row.reaction.map(seconds),
                     start_gap_s: row.start_gap.map(seconds),
+                    metre_lap: None,
                     shared_place: None,
                     knocked_out: row.knocked_out.map(|out| ResultKnockout {
                         lap: out.laps,
