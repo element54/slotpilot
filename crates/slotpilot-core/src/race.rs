@@ -686,12 +686,12 @@ impl Race {
     /// Pauses the race at `at`, e.g. for chaos. Passes are rejected until
     /// the race is resumed.
     pub fn pause(&mut self, at: Timestamp) -> Result<(), ControlError> {
-        // The time may have run out first.
-        self.advance(at);
+        self.advance_if_time_up(at);
         match self.state() {
             RaceState::Over => Err(ControlError::Over),
             RaceState::Paused | RaceState::TimeUp => Err(ControlError::NotRunning),
             RaceState::Running => {
+                self.advance(at);
                 self.paused_since = Some(at);
                 for lane in &mut self.lanes {
                     lane.stand_since = None;
@@ -710,11 +710,12 @@ impl Race {
 
     pub fn resume(&mut self, at: Timestamp) -> Result<(), ControlError> {
         // With the race clock running in pauses, the time may have run out.
-        self.advance(at);
+        self.advance_if_time_up(at);
         match self.state() {
             RaceState::Over => Err(ControlError::Over),
             RaceState::Running | RaceState::TimeUp => Err(ControlError::NotPaused),
             RaceState::Paused => {
+                self.advance(at);
                 self.close_pause(at);
                 let refuels: Vec<bool> = (0..self.lanes.len())
                     .map(|lane| self.refuels(lane))
@@ -761,7 +762,7 @@ impl Race {
     /// are classified with the laps they have. A race waiting for its
     /// metre laps ends without them, where its time ran out.
     pub fn end(&mut self, at: Timestamp) -> Result<(), ControlError> {
-        self.advance(at);
+        self.advance_if_time_up(at);
         match self.state() {
             RaceState::Over => Err(ControlError::Over),
             RaceState::TimeUp => {
@@ -812,6 +813,17 @@ impl Race {
     /// The metre lap of `lane` as it places drivers: 0 until entered.
     fn marks(&self, lane: usize) -> u32 {
         self.metre_lap(lane).unwrap_or(0)
+    }
+
+    /// Works the race out up to `at` if the time of a race ending with the
+    /// metre lap ran out by then, so that a command of race control meets
+    /// it waiting for the metre laps ([`RaceState::TimeUp`]). Every other
+    /// command is judged by the race as it stood before `at`: one that
+    /// comes just after the last knock-out fell due is still taken.
+    fn advance_if_time_up(&mut self, at: Timestamp) {
+        if self.time_up_by(at).is_some() {
+            self.advance(at);
+        }
     }
 
     /// When the time of a race ending with the metre lap runs out, if it
@@ -914,13 +926,14 @@ impl Race {
     /// after the warning time of the rules. Refused in a race without
     /// rain and once it is over.
     pub fn call_weather(&mut self, rain: bool, at: Timestamp) -> Result<(), ControlError> {
-        self.advance(at);
+        self.advance_if_time_up(at);
         if self.ended_at.is_some() {
             return Err(ControlError::Over);
         }
         if self.weather.is_none() {
             return Err(ControlError::NoRain);
         }
+        self.advance(at);
         let clock = self.elapsed(at);
         let events = match &mut self.weather {
             Some(weather) => weather.call(rain, clock),
@@ -3008,6 +3021,51 @@ mod tests {
         rules.knockout = None;
         rules.mode = RaceMode::Laps(10);
         assert!(!rules.ends_with_metre_lap());
+    }
+
+    /// A knock-out race of two with rain, a section every 60 s: the
+    /// knock-out at 60 s leaves one and ends it. Lane 0 leads, and the race
+    /// was last worked out just before the knock-out fell due.
+    fn race_before_its_last_knock_out() -> Race {
+        let mut rules = race(2, RaceMode::Laps(100), FinishRule::EachDriver).rules;
+        rules.knockout = Some(KnockoutRules::new(KnockoutInterval::Time(ms(60_000))));
+        rules.rain = Some(manual_rain());
+        let mut race = Race::start(track(2), rules, START);
+        race.record(0, t(3_000));
+        race.advance(t(59_900));
+        assert_eq!(race.state(), RaceState::Running);
+        race
+    }
+
+    // A command of race control that comes after the last knock-out fell
+    // due, before anything worked it out, is judged by the race as it
+    // stood: it is taken, and the knock-out ends the race.
+
+    #[test]
+    fn a_pause_after_the_last_knock_out_fell_due_is_taken() {
+        let mut race = race_before_its_last_knock_out();
+        assert_eq!(race.pause(t(60_500)), Ok(()));
+        assert!(race.is_over());
+        assert_eq!(race.knocked_out(1).map(|k| k.at), Some(t(60_000)));
+    }
+
+    #[test]
+    fn ending_a_race_after_its_last_knock_out_fell_due_is_taken() {
+        let mut race = race_before_its_last_knock_out();
+        assert_eq!(race.end(t(60_500)), Ok(()));
+        assert!(race.is_over());
+        assert_eq!(order(&race), [0, 1]);
+    }
+
+    #[test]
+    fn a_weather_call_after_the_last_knock_out_fell_due_is_taken() {
+        let mut race = race_before_its_last_knock_out();
+        assert_eq!(race.call_weather(true, t(60_500)), Ok(()));
+        assert!(race.is_over());
+        assert_eq!(
+            race.weather_log().iter().map(|r| r.at).collect::<Vec<_>>(),
+            [t(60_500)]
+        );
     }
 
     #[test]

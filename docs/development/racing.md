@@ -1165,7 +1165,7 @@ The race profile's `time_end` (`TimeEnd` in core: `FinishLap`, the default and w
 - `Race::advance` notices the time running out (`time_up_by`): once the race clock passed the length, the race is sealed where it reached it (`ended_at`, so the race clock stands at the length; tanks, tires and stop-and-gos close as at any end). A pass at exactly the length still counts; one after it is rejected as `Over`, also one reported late. With the race clock stopped in a pause the time cannot run out then; with it running it can, and the pause ends there.
 - The race then waits in `RaceState::TimeUp`: no pause, resume or weather; penalties and corrections still apply, and a disqualification ends nothing.
 - `Race::enter_metre_laps` takes the marks in lane order (missing ones 0) and the race is over. `Race::end` in `TimeUp` ends it without them.
-- `Race::pause`, `resume`, `end` and `enter_metre_laps` advance first, so a replay that reaches them before anything after the time ran out ends the time the same way.
+- `Race::pause`, `resume`, `end` and `call_weather` advance first only when the time ran out by then (`advance_if_time_up`), so a replay that reaches them before anything after the time ran out ends the time the same way; `enter_metre_laps` always does. Otherwise they judge the race as it stood, as before: a command just after the last knock-out of a knock-out race fell due, before a tick worked it out, is still taken, and applying it works out the knock-out, which ends the race.
 
 ### Ranking
 

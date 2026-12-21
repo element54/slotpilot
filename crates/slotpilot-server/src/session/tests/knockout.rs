@@ -228,6 +228,22 @@ fn a_recovered_knockout_race_keeps_its_knockouts() {
 /// final `every` section, its heats driven: drivers 4 and 1 reach the
 /// final, on lanes 0 and 1.
 fn knockout_final(every: KnockoutInterval) -> Setup {
+    let mut setup = knockout_heats(every);
+    // The heats end after their lap, as without knock-outs.
+    setup.command_at(0, Command::Start).unwrap();
+    setup.pass(0, 3_000);
+    setup.pass(1, 4_000);
+    setup.command_at(10_000, Command::Start).unwrap();
+    setup.pass(1, 12_500);
+    setup.pass(0, 13_500);
+    let snapshot = setup.session.snapshot();
+    assert_eq!(plan(&snapshot)[2], [(0, 4), (1, 1)]);
+    results(&mut setup);
+    setup
+}
+
+/// The race in heats of [`knockout_final`] before its start.
+fn knockout_heats(every: KnockoutInterval) -> Setup {
     let mut profile = race_profile("r", RaceMode::Laps(1));
     profile.rules.knockout = Some(slotpilot_core::KnockoutRules::new(every));
     profile.meeting = Some(MeetingFormat::HeatsAndFinal {
@@ -242,16 +258,6 @@ fn knockout_final(every: KnockoutInterval) -> Setup {
         .set_entrants([1, 2, 3, 4].into_iter().map(entrant).collect())
         .unwrap();
     setup.session.set_start_order(StartOrder::Manual).unwrap();
-    // The heats end after their lap, as without knock-outs.
-    setup.command_at(0, Command::Start).unwrap();
-    setup.pass(0, 3_000);
-    setup.pass(1, 4_000);
-    setup.command_at(10_000, Command::Start).unwrap();
-    setup.pass(1, 12_500);
-    setup.pass(0, 13_500);
-    let snapshot = setup.session.snapshot();
-    assert_eq!(plan(&snapshot)[2], [(0, 4), (1, 1)]);
-    results(&mut setup);
     setup
 }
 
@@ -321,4 +327,62 @@ fn a_knockout_due_in_a_pause_ends_the_final_once_resumed() {
     assert_eq!(setup.session.snapshot().state, RaceStatus::Over);
     let (saved, _) = results(&mut setup);
     assert_eq!(saved.len(), 2, "the final and the overall result");
+}
+
+/// Race control ends `setup`'s race or heat at `end` ms, after its last
+/// knock-out fell due and before a tick worked it out; the journal of the
+/// run replayed then hands its results over instead of offering it again.
+fn end_after_the_last_knockout_fell_due(mut setup: Setup, fresh: Setup, end: u64) {
+    let mut journal = Vec::new();
+    setup.command_at(end, Command::End).unwrap();
+    assert_eq!(setup.session.snapshot().state, RaceStatus::Over);
+    let (saved, _) = results(&mut setup);
+    assert!(!saved.is_empty());
+    assert!(
+        saved[0]
+            .events
+            .iter()
+            .any(|e| e.kind == ResultEventKind::End),
+        "{:?}",
+        saved[0].events
+    );
+    journal_of(&mut setup, &mut journal);
+
+    let mut after = fresh;
+    after.session.take_journal_changes();
+    after.session.offer_recovery(journal, Some(end));
+    assert_eq!(after.session.status_now().recovery, None);
+    assert_eq!(after.session.take_journal_changes(), [JournalChange::Clear]);
+    let rebuilt: Vec<_> = after
+        .session
+        .take_result_changes()
+        .into_iter()
+        .filter_map(|change| match change {
+            ResultChange::SaveIfMissing { result, .. } => Some(result.entries),
+            _ => None,
+        })
+        .collect();
+    assert!(rebuilt.contains(&saved[0].entries));
+}
+
+#[test]
+fn a_race_ended_after_its_last_knockout_fell_due_replays_as_over() {
+    let every = KnockoutInterval::Time(Duration::from_secs(60));
+    let mut setup = knockout(2, &[0, 1], every);
+    setup.command_at(0, Command::Start).unwrap();
+    setup.pass(0, 3_000);
+    tick_at(&mut setup, 59_900);
+    assert_eq!(setup.session.snapshot().state, RaceStatus::Running);
+    end_after_the_last_knockout_fell_due(setup, knockout(2, &[0, 1], every), 60_500);
+}
+
+#[test]
+fn a_knockout_final_ended_after_its_last_knockout_fell_due_replays_as_over() {
+    let every = KnockoutInterval::Time(Duration::from_secs(5));
+    let mut setup = knockout_final(every);
+    setup.command_at(20_000, Command::Start).unwrap();
+    setup.pass(1, 22_500);
+    tick_at(&mut setup, 24_900);
+    assert_eq!(setup.session.snapshot().state, RaceStatus::Running);
+    end_after_the_last_knockout_fell_due(setup, knockout_heats(every), 25_500);
 }

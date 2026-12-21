@@ -2772,6 +2772,52 @@ mod tests {
         assert_eq!(order(&meeting.standings()), [D, A, B, C]);
     }
 
+    /// A meeting of two in its knock-out final with a section every 60 s:
+    /// the knock-out at 60 s leaves one and ends it. B leads, and the final
+    /// was last worked out just before the knock-out fell due.
+    fn meeting_before_the_last_knock_out_of_its_final() -> Meeting {
+        use crate::knockout::{KnockoutInterval, KnockoutRules};
+        let mut rules = rules(9, heats_and_final(None));
+        rules.race.knockout = Some(KnockoutRules::new(KnockoutInterval::Time(ms(60_000))));
+        let mut meeting = Meeting::new(track(2), rules, vec![0, 1], vec![A, B]).unwrap();
+        drive_each(&mut meeting, 0, &[(A, &[3_000; 2]), (B, &[3_000; 3])]);
+        meeting.end_heat(t(10_000)).unwrap();
+        assert_eq!(meeting.heats()[1].round, Round::Final);
+        let lane_of_b = meeting.heats()[1]
+            .seats
+            .iter()
+            .find(|seat| seat.participant == B)
+            .unwrap()
+            .lane;
+        meeting.start_heat(t(0)).unwrap();
+        meeting.record(lane_of_b, t(3_000));
+        meeting.advance(t(59_900));
+        assert_eq!(meeting.state(), MeetingState::Running);
+        meeting
+    }
+
+    #[test]
+    fn ending_a_final_after_its_last_knock_out_fell_due_hands_over_its_result() {
+        let mut meeting = meeting_before_the_last_knock_out_of_its_final();
+        assert_eq!(meeting.end_heat(t(60_500)), Ok(()));
+        assert!(meeting.is_over());
+        assert_eq!(order(&meeting.round_standings(Round::Final)), [B, A]);
+
+        let mut meeting = meeting_before_the_last_knock_out_of_its_final();
+        assert_eq!(meeting.end(t(60_500)), Ok(()));
+        assert!(meeting.is_over());
+        assert_eq!(order(&meeting.round_standings(Round::Final)), [B, A]);
+    }
+
+    #[test]
+    fn a_pause_after_the_last_knock_out_of_a_final_fell_due_is_taken() {
+        let mut meeting = meeting_before_the_last_knock_out_of_its_final();
+        assert_eq!(meeting.pause(t(60_500)), Ok(()));
+        // The next tick hands the final over.
+        meeting.advance(t(61_000));
+        assert!(meeting.is_over());
+    }
+
     // Tournament brackets.
 
     const F: ParticipantId = ParticipantId(60);
