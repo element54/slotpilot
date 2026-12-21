@@ -4,6 +4,7 @@
   // size, so that 1 to 16 lanes fit. As the block `lane-cards`, its
   // settings may leave out parts of a card (`parts`); the TV big screen
   // shows them all.
+  import { tireWeather } from '../../lib/tires';
   import { isRace } from '../../lib/protocol';
   import ConsumptionLine from '../../ConsumptionLine.svelte';
   import FuelBar from '../../FuelBar.svelte';
@@ -162,7 +163,13 @@
         {/if}
         {#if parts.gauges && entry?.tires}
           <div class="fuel">
-            <TireBar tires={entry.tires} rules={snapshot.tires} {t} label />
+            <TireBar
+              tires={entry.tires}
+              rules={snapshot.tires}
+              weather={tireWeather(snapshot)}
+              {t}
+              label
+            />
           </div>
           {#if entry.tires.consumption}
             <div class="fuel-use">

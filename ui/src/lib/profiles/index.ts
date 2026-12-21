@@ -126,7 +126,7 @@ export type {
 export {
   fuelTireRows,
   MAX_STYLE_FACTOR,
-  rainTiresShown,
+  rainDryFactorShown,
   remindersFromText,
   remindersText,
   styleShown,

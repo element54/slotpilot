@@ -1,8 +1,10 @@
 <script lang="ts">
   // The board of the analog vintage board: its badge with the session and
   // the state, the weather and the logo on top, and per lane a panel
-  // with the driver, place and gap, a meter of the last lap against the
-  // driver's own average, a tank meter and the laps on flip digits. The
+  // with the driver, place and gap (while the run has rain, the type of
+  // the tires on a small plate beside the lane), a meter of the last lap
+  // against the driver's own average, a tank meter and the laps on flip
+  // digits. The
   // block `vintage-board`, the first part of the vintage board; the race
   // clock beside it is `vintage-clock` (VintageClock.svelte). Sizes count
   // in pixels of the 1600 × 900 draft (`--v`, set by the view around it);
@@ -26,7 +28,8 @@
   import LaneStartMark from '../LaneStartMark.svelte';
   import { raceMark } from '../../lib/knockout';
   import { laneStart } from '../../lib/startLights';
-  import { weatherBanner } from '../../lib/tires';
+  import { tireWeather, typeShown, weatherBanner } from '../../lib/tires';
+  import TireType from '../../TireType.svelte';
   import { laneViewName } from '../../lib/views/names';
   import {
     METER_END,
@@ -100,6 +103,7 @@
       {@const delta = standing ? deltaToAverage(standing) : null}
       {@const fuel = entry?.fuel ?? null}
       {@const speeds = lapSpeeds(snapshot, lane, entry, speed)}
+      {@const tires = entry?.tires}
       <div class="slot">
         <section class="lane-panel" style:--lane-color={info?.color}>
           {#if entry && raceMark(entry)}
@@ -114,7 +118,12 @@
             <div class="finish"><LaneStartMark {start} {t} /></div>
           {/if}
           <div class="who">
-            <div class="lane">{laneNumber(t, lane + 1)}</div>
+            <div class="lane">
+              <span>{laneNumber(t, lane + 1)}</span>
+              {#if typeShown(tires, snapshot.weather)}
+                <span class="tire"><TireType {tires} weather={tireWeather(snapshot)} {t} /></span>
+              {/if}
+            </div>
             <div class="name"><DriverName name={laneViewName(snapshot, lane, t)} /></div>
             <div class="bar"></div>
             <div class="place">
@@ -325,10 +334,26 @@
   }
 
   .lane {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: calc(8 * var(--u));
     font-size: calc(18 * var(--u));
     letter-spacing: calc(2 * var(--u));
     text-transform: uppercase;
     color: var(--vintage-muted);
+  }
+
+  /* The type of the tires on a small plate of the board, ringed in brass. */
+  .tire {
+    flex: none;
+    display: flex;
+    padding: calc(6 * var(--u));
+    border-radius: 50%;
+    border: calc(2 * var(--u)) solid var(--vintage-brass);
+    background: var(--vintage-board);
+    font-size: calc(24 * var(--u));
+    --tire-type: var(--vintage-board-fg);
   }
 
   .name {

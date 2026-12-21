@@ -24,7 +24,6 @@
     raceFormat,
     chooseRaceClock,
     pausesCostLaps,
-    rainTiresShown,
     type RaceTab,
     type StartModeChoice,
     type Problem,
@@ -631,26 +630,24 @@
               </div>
             {/if}
           {/if}
-          {#if rainTiresShown(race)}
+          {#if race.rain}
+            <!-- Every lane has a tire type with rain, with and without
+                 tire wear (whose fields are in the fuel tab). -->
             <h4>
               {t('profiles.rain_tires')}<HelpTip {t} text={t('profiles.rain_tires_hint')} />
             </h4>
             <div class="pair">
               {@render simField(
+                t('profiles.tire_change'),
+                race.tireChangeS,
+                (v) => (race.tireChangeS = v),
+              )}
+              {@render simField(
                 t('profiles.tire_wrong_type'),
                 race.tireWrongTypeS,
                 (v) => (race.tireWrongTypeS = v),
               )}
-              {@render simField(
-                t('profiles.tire_rain_dry_factor'),
-                race.tireRainDryFactor,
-                (v) => (race.tireRainDryFactor = v),
-                1,
-                10,
-              )}
             </div>
-          {:else if race.rain && !race.tires}
-            <p class="hint">{t('profiles.rain_tires_off')}</p>
           {/if}
         </fieldset>
       {:else if raceTab === 'lights'}

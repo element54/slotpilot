@@ -6,6 +6,7 @@
   // tower.ts), in the tower the window, as the tower's root fills it. Rows
   // shrink to fit 8 lanes, and more than 8 get dense rows (`denseRows`).
   // The block `tower-list`.
+  import { tireWeather } from '../../lib/tires';
   import RaceLogo from '../RaceLogo.svelte';
   import { isRace, usesFuel } from '../../lib/protocol';
   import FuelBar from '../../FuelBar.svelte';
@@ -182,7 +183,12 @@
               <LaneStartMark {start} {t} />
             {:else}
               {#if entry.fuel}<FuelBar fuel={entry.fuel} {t} />{/if}
-              {#if entry.tires}<TireBar tires={entry.tires} rules={snapshot.tires} {t} />{/if}
+              {#if entry.tires}<TireBar
+                  tires={entry.tires}
+                  rules={snapshot.tires}
+                  weather={tireWeather(snapshot)}
+                  {t}
+                />{/if}
             {/if}
           </span>
         {/if}

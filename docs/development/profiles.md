@@ -327,7 +327,7 @@ It has nine tabs (`RACE_TABS`); the rules each sets are described in their secti
 | `practice` | **Practice & qualifying** | practice limit and ranking, qualifying format, length and lane | [What runs](racing.md#what-runs) |
 | `meeting` | **Heats** | races in heats or a bracket: rotation, seeding, finalists, final | [Races in heats](racing.md#races-in-heats), [Tournament brackets](racing.md#tournament-brackets) |
 | `fuel` | **Fuel, tires & pits** | fuel and tires, pit stop rules, driving style | [Pit stops](racing.md#pit-stops), [Tires and rain](racing.md#tires-and-rain), [Consumption by driving style](racing.md#consumption-by-driving-style) |
-| `rain` | **Rain** | rain phases and their warning, rain tires | [Tires and rain](racing.md#tires-and-rain) |
+| `rain` | **Rain** | rain phases and their warning, tires in the rain (change time, penalty for the wrong type), with and without tire wear | [Tires and rain](racing.md#tires-and-rain) |
 | `lights` | **Start lights** | start mode per occasion, false starts, track power during the countdown, grace time after a pause | [Start modes in race profiles](#start-modes-in-race-profiles), [Start lights](racing.md#start-lights) |
 | `penalties` | **Penalties** | the penalty catalogue and automatic penalties | [Penalties](racing.md#penalties) |
 | `changes` | **Driver changes** | the change plan, procedure and rules of team lanes | [Change plan](drivers-cars-teams.md#change-plan), [Change rules](drivers-cars-teams.md#change-rules) |

@@ -1297,6 +1297,34 @@ dl.facts .state-badge {
   background: var(--fuel-empty);
 }
 
+/* The type of a car's tires (TireType.svelte), in every view and page
+   that shows it: muted, or red and pulsing while it is the wrong type for
+   the weather (only red with less motion). A design may give the right
+   type a colour of its own with --tire-type. */
+.tire-type {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  color: var(--tire-type, var(--muted));
+}
+
+.tire-type-wrong {
+  color: var(--fuel-empty);
+  animation: tire-type-wrong 1s ease-in-out infinite;
+}
+
+@keyframes tire-type-wrong {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tire-type-wrong {
+    animation: none;
+  }
+}
+
 /* The head of the race views TV, sport, chronograph and the winner
    screen: logo and session on the left, state and race clock on the right.
    Sizes in the view's draft pixel, --v. */

@@ -371,18 +371,24 @@ The session logs them at their own moment (`Announcement::at`) as:
 
 ### UI
 
-- `ui/src/TireBar.svelte`, drawn as `FuelBar.svelte` (the same variables, with a sun or rain cloud for the type; logic in `ui/src/lib/tires.ts`):
+- `ui/src/TireType.svelte`, the type of tires wherever it shows: a sun for slicks, a rain cloud for rain tires (logic in `ui/src/lib/tires.ts`).
+  - With the run's weather (`tireWeather`: `Snapshot.weather` while the run runs or is paused, as the weather is dry again once it is over), it is red and pulsing while the type is wrong for it (`wrongTires`); with `prefers-reduced-motion` only red.
+  - Its look is the global `.tire-type` and `.tire-type-wrong` of `app.css` (red as an empty tank, `--fuel-empty`; a design may colour the right type with `--tire-type`).
+  - Tires planned for a heat get no weather, as every heat starts dry.
+- `ui/src/TireBar.svelte`, drawn as `FuelBar.svelte` (the same variables, with `TireType` in front):
   - in the TV, tower (in the tank column), phone, cockpit and columns cards (`DriverCards.svelte`, also a weather card);
   - in race control's standings and the heat plan, and on a heat's finish screen beside the next drivers;
   - everywhere with the run's rules (`Snapshot.tires` as `rules`), so the same tires look the same: low from the highest reminder level on, empty once worn (`tireState`);
-  - never in sport, chronograph or vintage.
+  - without wear (`tiresWear`, the rules' `wear` false) only the type, with `changing` while a change is under way; the cockpit and columns cards then show the type in large.
+- In sport, chronograph and vintage only `TireType` per lane, while the run has rain (`typeShown`), never a bar; the chaos view shows no tires.
 - `ui/src/WeatherBanner.svelte` (a `.state-badge`) on top (TV, tower, phone, sport, chronograph). The vintage design says it on a board of its own beside its badge.
 - Rain falling over the TV, cockpit, columns, sport, chronograph and vintage designs while it rains (see [Rain overlay](#rain-overlay)).
 - Race control's rain button in `RaceCommands.svelte` (`weatherCall` in `ui/src/lib/raceControl.ts`).
 - The editor (`profiles/raceFuel.ts`):
   - the tire fields in the fuel, tires and pits tab: a table with a column each for fuel and tires, whose headings switch them on, stacked on narrow screens (`fuelTireRows`, `styleShown`); reminders typed as one list (`remindersFromText`);
-  - the rain fields in a rain tab, which also holds the tire fields about rain (`wrong_type_penalty_s`, `rain_tires_dry_factor`; shown while tires and rain are on, `rainTiresShown`).
-- The event log's group `tires`, the analysis, and the results page's section of rain phases and tires.
+  - the rain fields in a rain tab, which also holds the tires in the rain while rain is on, with and without wear: the change time and the penalty for the wrong type (`tireChangeS`, `tireWrongTypeS`, written to the rain section and checked by `rainProblems`); without rain the change time is in the tires column and both are written to the tires section (the penalty left out when it is no time, as it has no field there);
+  - the wear of rain tires on a dry track in the tires column's first row, while tires and rain are on (`rainDryFactorShown`).
+- The event log's group `tires`, the analysis, and the results page's section of rain phases and tires (without the column of worn laps when `gauges.tires.wear` is false).
 
 ### Rain overlay
 

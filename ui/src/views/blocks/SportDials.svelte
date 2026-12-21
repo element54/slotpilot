@@ -6,7 +6,8 @@
   // 1600 × 900 draft; the cards scale with their own size, so that 1 to
   // 16 lanes fit: beside the dial in a wide card, in the corners below it
   // in one about as high as wide, in a row below it in a tall one. All
-  // dials share one scale, so that their needles compare. The block
+  // dials share one scale, so that their needles compare. While the run has
+  // rain, the type of the tires beside the position. The block
   // `sport-dials`, the second part of the sports gauges; their head is
   // `sport-header` (SportHeader.svelte).
   import { formatLapTime } from '../../lib/format';
@@ -31,6 +32,8 @@
   import { laneViewName } from '../../lib/views/names';
   import { formatSpeed, lapSpeeds } from '../../lib/views/speed';
   import { fastestLap, raceGapText, viewRows } from '../../lib/views/standings';
+  import TireType from '../../TireType.svelte';
+  import { tireWeather, typeShown } from '../../lib/tires';
   import DriverName from '../DriverName.svelte';
   import FinishMark from '../FinishMark.svelte';
   import LaneStartMark from '../LaneStartMark.svelte';
@@ -82,6 +85,7 @@
     {@const digits = lapDigits(entry?.laps ?? 0, target)}
     {@const speeds = lapSpeeds(snapshot, lane, entry, speed)}
     {@const start = laneStart(snapshot, lane)}
+    {@const tires = entry?.tires}
     <div class="slot">
       <section class="card" style:--lane-color={info.color}>
         {#if entry && raceMark(entry)}<div class="finish">
@@ -97,11 +101,16 @@
               <span class="lane">{laneName(snapshot.track.lanes, lane, t)}</span>
             {/if}
           </div>
-          {#if ranked && entry}
-            <span class="position mono" class:leader={entry.position === 1}>
-              P{entry.position}
-            </span>
-          {/if}
+          <div class="marks">
+            {#if typeShown(tires, snapshot.weather)}
+              <span class="tire"><TireType {tires} weather={tireWeather(snapshot)} {t} /></span>
+            {/if}
+            {#if ranked && entry}
+              <span class="position mono" class:leader={entry.position === 1}>
+                P{entry.position}
+              </span>
+            {/if}
+          </div>
         </div>
 
         <div class="instruments">
@@ -282,6 +291,18 @@
     font-size: calc(18 * var(--u));
     color: var(--muted);
     white-space: nowrap;
+  }
+
+  .marks {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: calc(16 * var(--u));
+  }
+
+  .tire {
+    display: flex;
+    font-size: calc(40 * var(--u));
   }
 
   .position {

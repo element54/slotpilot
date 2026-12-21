@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { Tires } from './protocol';
-import { tireState, tireTypeKey, weatherBanner } from './tires';
+import {
+  tireState,
+  tireTypeKey,
+  tireWeather,
+  tiresWear,
+  typeShown,
+  weatherBanner,
+  wrongTires,
+} from './tires';
 
 const tires = (fields: Partial<Tires> = {}): Tires => ({
   percent: 80,
@@ -29,6 +37,52 @@ describe('tireState', () => {
   it('names the type', () => {
     expect(tireTypeKey(tires())).toBe('tires.slick');
     expect(tireTypeKey(tires({ rain: true }))).toBe('tires.rain');
+  });
+});
+
+describe('tiresWear', () => {
+  it('is true for tire wear, false for tires that only have a type', () => {
+    expect(tiresWear(rules)).toBe(true);
+    expect(tiresWear({ ...rules, wear: false })).toBe(false);
+    expect(tiresWear(undefined)).toBe(true);
+  });
+});
+
+describe('wrongTires', () => {
+  it('finds slicks in the rain and rain tires on a dry track', () => {
+    expect(wrongTires(tires(), { rain: false, coming: null })).toBe(false);
+    expect(wrongTires(tires(), { rain: true, coming: null })).toBe(true);
+    expect(wrongTires(tires({ rain: true }), { rain: false, coming: null })).toBe(true);
+    expect(wrongTires(tires({ rain: true }), { rain: true, coming: null })).toBe(false);
+    // Rain coming does not make them wrong yet.
+    expect(wrongTires(tires(), { rain: false, coming: { rain: true, in_ms: 3_000 } })).toBe(false);
+  });
+
+  it('finds nothing wrong without weather', () => {
+    expect(wrongTires(tires({ rain: true }), undefined)).toBe(false);
+    expect(wrongTires(tires({ rain: true }), null)).toBe(false);
+  });
+});
+
+describe('tireWeather', () => {
+  it('is the weather the tires are judged by while the run runs or is paused', () => {
+    const wet = { rain: true, coming: null };
+    expect(tireWeather({ state: 'running', weather: wet })).toBe(wet);
+    expect(tireWeather({ state: 'paused', weather: wet })).toBe(wet);
+    // Once it is over the weather is dry again: the tires are not wrong.
+    expect(tireWeather({ state: 'over', weather: wet })).toBeUndefined();
+    expect(tireWeather({ state: 'between_runs', weather: wet })).toBeUndefined();
+    expect(tireWeather({ state: 'setup', weather: wet })).toBeUndefined();
+    expect(tireWeather({ state: 'running', weather: undefined })).toBeUndefined();
+  });
+});
+
+describe('typeShown', () => {
+  it('shows the type while the run has rain, dry or wet', () => {
+    expect(typeShown(tires(), { rain: false, coming: null })).toBe(true);
+    expect(typeShown(tires(), undefined)).toBe(false);
+    expect(typeShown(null, { rain: true, coming: null })).toBe(false);
+    expect(typeShown(undefined, { rain: true, coming: null })).toBe(false);
   });
 });
 

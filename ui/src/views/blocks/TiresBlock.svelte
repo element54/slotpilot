@@ -3,14 +3,15 @@
   // order of the race, as the lane cards show them (TireBar.svelte), and
   // above them, if wished, the weather as the TV's head shows it
   // (WeatherBanner.svelte), as a list of a block (BlockList.svelte;
-  // lib/blocks/tires.ts). A run without tire wear says so.
+  // lib/blocks/tires.ts). A run without tires (neither tire wear nor rain)
+  // says so.
   import TireBar from '../../TireBar.svelte';
   import WeatherBanner from '../../WeatherBanner.svelte';
   import type { FormValues } from '../../lib/form/described';
   import { LANE_EM, type ListColumn } from '../../lib/blocks/list';
   import { isOn } from '../../lib/blocks/settings';
   import { tireRows } from '../../lib/blocks/tires';
-  import { weatherBanner } from '../../lib/tires';
+  import { tireWeather, weatherBanner } from '../../lib/tires';
   import { laneViewName } from '../../lib/views/names';
   import type { ViewProps } from '../../lib/views/props';
   import DriverName from '../DriverName.svelte';
@@ -49,7 +50,12 @@
           <DriverName name={laneViewName(snapshot, row.lane, t)} lines={1} />
         </span>
         <span class="tires">
-          {#if row.tires}<TireBar tires={row.tires} rules={snapshot.tires} {t} />{/if}
+          {#if row.tires}<TireBar
+              tires={row.tires}
+              rules={snapshot.tires}
+              weather={tireWeather(snapshot)}
+              {t}
+            />{/if}
         </span>
       </div>
     {/each}

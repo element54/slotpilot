@@ -493,6 +493,7 @@
     {@const overall = result.kind === 'meeting'}
     {@const withPits = !overall && result.entries.some((e) => (e.pit_stops ?? []).length > 0)}
     {@const withTires = result.entries.some((e) => e.tires !== undefined)}
+    {@const tireWear = result.gauges?.tires?.wear !== false}
     {@const rain = result.rain ?? []}
     {@const consistency = open.consistency}
     {@const raceSpread = consistency.some((c) => c.race_spread_s !== null)}
@@ -968,7 +969,7 @@
                   <th>{t('results.column.driver')}</th>
                   <th class="num">{t('results.tire_changes')}</th>
                   <th class="num">{t('results.tire_penalty')}</th>
-                  <th class="num">{t('results.worn_laps')}</th>
+                  {#if tireWear}<th class="num">{t('results.worn_laps')}</th>{/if}
                   <th class="num">{t('results.wrong_tire_laps')}</th>
                 </tr>
               </thead>
@@ -991,7 +992,7 @@
                       <td class="num">
                         {entry.tires.penalty_s > 0 ? formatSeconds(entry.tires.penalty_s) : ''}
                       </td>
-                      <td class="num">{entry.tires.worn_laps || ''}</td>
+                      {#if tireWear}<td class="num">{entry.tires.worn_laps || ''}</td>{/if}
                       <td class="num">{entry.tires.wrong_type_laps || ''}</td>
                     </tr>
                   {/if}

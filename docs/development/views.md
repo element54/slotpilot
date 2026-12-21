@@ -490,7 +490,7 @@ The blocks of times and analysis (group `times`) and the extras of the kinds of 
 | `ghost` | times | the ghost bar of the driver views (`GhostBar`) of each lane shown, in lane order; says so when the display has the ghost off or the run is no practice or qualifying (`ghostNote`) | yes | none | snapshot, lanes, ghost, `t` |
 | `best-notice` | times | a new track record, fastest lap or (if wished) personal best, large, for ten seconds after its race event came (`heardNotice`; a lesser notice does not take the place of a greater one shown); in between the fastest lap of the run, muted | no | `personal` off, `fastest` on | snapshot, options, `t`, `heard` |
 | `fuel` | extras | the tank of each lane shown (`FuelBar`), the pit stops (`pitBadge`) and below, smaller, what the cockpit says (`fuelHint`, where the lane refuels); a run without fuel says so | yes | `hint` on, `pits` on | snapshot, lanes, options, `t` |
-| `tires` | extras | the tires of each lane shown (`TireBar`) and above them the weather as the TV's head shows it (`WeatherBanner`); a run without tire wear says so | yes | `weather` on | snapshot, lanes, options, `t` |
+| `tires` | extras | the tires of each lane shown (`TireBar`, the type alone without wear) and above them the weather as the TV's head shows it (`WeatherBanner`); a run without tires (neither tire wear nor rain) says so | yes | `weather` on | snapshot, lanes, options, `t` |
 | `heat-plan` | extras | the heats of a race in heats, a line each, as race control's heat plan has them (`heatTitle`, `heatStatus`, `entrantName`): title, state, the drivers beside their lanes' colours; the heat under way or next stands out | no | `driven` on (the heats driven) | snapshot, options, `t` |
 | `bracket` | extras | the tournament bracket (`BracketTree` in its display look, the columns `bracketOf` gives, which the view `bracket` uses too), its design pixels those of a field of 1200 × 700 (`--v` from the field's size) | no | none | snapshot, `t` |
 | `evening` | extras | the race evening under way as the screen between its sections shows it (`nextSectionText`, `planOf`): what comes next, then each section with its state | no | `next` on, `done` on (the sections driven) | snapshot, options, `t` |
@@ -641,6 +641,7 @@ The sports gauges are made of their old root's two children ([Views built in mad
 
 - `sport-header` (`ui/src/views/blocks/SportHeader.svelte`): the view's head (`header.view-head`), the logo and the session's title on the left, the weather, the state while the run is not running and the race clock on the right (snapshot, track logo, whether the logo shows, `t`). It is the TV's head in a smaller size (the logo 44 design pixels high instead of 56) with the plain state pill of `app.css`, so it stays a block of its own rather than the block `header` with settings.
 - `sport-dials` (`ui/src/views/blocks/SportDials.svelte`), with lanes: a card per lane shown with the lap time dial, the fuel gauge and the lap count on flip digits (snapshot, lanes, speed, `t`).
+  - While the run has rain, the type of the tires (`TireType.svelte`, `typeShown` in `lib/tires.ts`) stands beside the position, without a wear bar.
   - The cards are in a grid of its own (`.cards`) of as many columns as `gridColumns` gives for their number, all dials on one scale around the fastest lap (`lib/views/sport.ts`).
   - Each card scales with its own size (`--u` from its container) and has three forms by its shape, as before.
   - The grid takes the room left in a column (`flex: 1; min-height: 0`), so it fills what the head leaves of the root in the view and its field in a grid.
@@ -653,6 +654,7 @@ The chronograph is made of its old root's two children ([Views built in made of 
   - It is smaller than the TV's head (the logo 36 design pixels high, the state and the weather's pill at 16) and has a legend instead of the race clock, so it is a block of its own rather than the block `header` with settings.
   - The smaller pills are a rule of the block now, no longer of the root.
 - `chrono-watches` (`ui/src/views/blocks/ChronoWatches.svelte`), with lanes: a stopwatch per lane shown (snapshot, lanes, speed, `t`).
+  - While the run has rain, the type of the tires (`TireType.svelte`) follows the driver's name.
   - The watches are in a grid of its own (`.watches`) of as many columns as `gridColumns` gives for their number, all at the same pace (`lib/views/chrono.ts`, which also times the lap under way in the browser, `RunningLaps`). The hands move every `TICK_MS` (50 ms) only while the run is under way (`watchesTick`); at rest they stand, drawn anew by the next snapshot.
   - The grid takes the room left in a column (`flex: 1; min-height: 0`), so it fills what the head leaves of the root in the view and its field in a grid.
 
@@ -662,6 +664,7 @@ The vintage board is made of its old root's two children ([Views built in made o
 
 - `vintage-board` (`ui/src/views/blocks/VintageBoard.svelte`), with lanes: the board (`.main`) with its badge on top (the session and the state while the run is not running, no lettering of the program's own), the weather and the logo (snapshot, lanes, speed, track logo, whether the logo shows, `t`).
   - Below it is a panel per lane shown with the driver, the place and the gap, a meter of the last lap against the driver's own average, the tank meter and the laps on flip digits, in a grid of its own (`.panels`) of the columns `panelColumns` gives for their number. Each panel scales with its own size (`--u` from its container), as before.
+  - While the run has rain, the type of the tires (`TireType.svelte`) stands on a small plate of the board, ringed in brass, beside the lane's number (`--tire-type` the board's ink).
   - The board takes the room left in the root's row (`flex: 1`) and fills its field in a grid, as a column.
   - It sets the board's ink (`--vintage-ink`) itself, the colour it has from the root in the view, so that a copy keeps it.
 - `vintage-clock` (`ui/src/views/blocks/VintageClock.svelte`): the race clock beside it (`aside.board`), its dial of the time or laps done (`clockFace` in `lib/views/vintage.ts`), the time or laps as numbers and the fastest lap (snapshot, `t`). It is at least as high as its field (`min-height: 100%`), which changes nothing in the view, where it stretches to the row anyway, and fills its field in a grid.

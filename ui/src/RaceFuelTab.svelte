@@ -9,6 +9,7 @@
     PENALTY_KINDS,
     MAX_STYLE_FACTOR,
     fuelTireRows,
+    rainDryFactorShown,
     styleShown,
     type FuelTireRow,
     remindersFromText,
@@ -248,6 +249,20 @@
       0,
       100,
     )}
+    {#if rainDryFactorShown(race)}
+      <!-- Rain tires on a dry track wear faster: with rain only. -->
+      <span class="group">
+        <span>{t('profiles.supply.rain_dry')}</span>
+        {@render shortNumber(
+          t('profiles.tire_rain_dry_factor'),
+          race.tireRainDryFactor,
+          (v) => (race.tireRainDryFactor = v),
+          1,
+          10,
+        )}
+        <span class="muted">×</span>
+      </span>
+    {/if}
   {:else if row === 'reminders'}
     {@render remindersField(
       'tire-reminders',
@@ -268,13 +283,18 @@
     )}
     <span class="muted">%</span>
   {:else if row === 'pit'}
-    <span>{t('profiles.supply.change_takes')}</span>
-    {@render shortNumber(
-      t('profiles.tire_change'),
-      race.tireChangeS,
-      (v) => (race.tireChangeS = v),
-    )}
-    <span class="muted">{t('penalties.unit_seconds')}</span>
+    {#if race.rain}
+      <!-- With rain the change time is the rain tab's, with or without wear. -->
+      <span class="muted">{t('profiles.supply.change_in_rain')}</span>
+    {:else}
+      <span>{t('profiles.supply.change_takes')}</span>
+      {@render shortNumber(
+        t('profiles.tire_change'),
+        race.tireChangeS,
+        (v) => (race.tireChangeS = v),
+      )}
+      <span class="muted">{t('penalties.unit_seconds')}</span>
+    {/if}
   {:else if row === 'consequence'}
     <select bind:value={race.tireWorn} aria-label={t('profiles.tire_worn')}>
       <option value="rising_penalty">{t('profiles.tire_worn.rising_penalty')}</option>

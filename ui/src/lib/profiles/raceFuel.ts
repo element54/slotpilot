@@ -148,6 +148,7 @@ export function tiresForm(file: TiresFile | null | undefined, form: RaceForm): P
     tireWear: file.wear_per_lap ?? form.tireWear,
     tireWornLevel: file.worn_level ?? form.tireWornLevel,
     tireReminders: file.reminders ? remindersText(file.reminders) : form.tireReminders,
+    // With rain, the rain section's (`rainForm`) take their place.
     tireChangeS: file.change_s ?? form.tireChangeS,
     tireWorn: worn?.mode ?? form.tireWorn,
     tirePenaltyS: worn?.mode === 'penalty' ? worn.penalty_s : form.tirePenaltyS,
@@ -159,6 +160,10 @@ export function tiresForm(file: TiresFile | null | undefined, form: RaceForm): P
   };
 }
 
+/** The tires section: tire wear. With rain, the change time and the
+ * penalty for the wrong type are the rain section's; without, they stay
+ * here, the penalty (which has no effect then, and no field) left out
+ * rather than refused when it is no time. */
 export function tiresFile(form: RaceForm): TiresFile | null {
   if (!form.tires) return null;
   const worn: WornFile =
@@ -175,9 +180,11 @@ export function tiresFile(form: RaceForm): TiresFile | null {
     wear_per_lap: form.tireWear ?? 0,
     worn_level: form.tireWornLevel ?? 0,
     reminders: remindersFile(form.tireReminders),
-    change_s: roundSeconds(form.tireChangeS ?? 0),
+    ...(form.rain ? {} : { change_s: roundSeconds(form.tireChangeS ?? 0) }),
     worn,
-    wrong_type_penalty_s: roundSeconds(form.tireWrongTypeS ?? 0),
+    ...(form.rain || !zeroOrMoreSeconds(form.tireWrongTypeS)
+      ? {}
+      : { wrong_type_penalty_s: roundSeconds(form.tireWrongTypeS ?? 0) }),
     rain_tires_dry_factor: form.tireRainDryFactor ?? 1,
     carry_between_heats: form.tireCarried,
   };
@@ -272,6 +279,9 @@ export function rainForm(file: RainFile | null | undefined, form: RaceForm): Par
     rainShortestMin: random?.shortest_s != null ? minutes(random.shortest_s) : form.rainShortestMin,
     rainLongestMin: random?.longest_s != null ? minutes(random.longest_s) : form.rainLongestMin,
     rainWarningS: file.warning_s ?? form.rainWarningS,
+    // Missing in older files, which kept them in the tires section.
+    ...(file.tire_change_s != null ? { tireChangeS: file.tire_change_s } : {}),
+    ...(file.wrong_type_penalty_s != null ? { tireWrongTypeS: file.wrong_type_penalty_s } : {}),
   };
 }
 
@@ -287,6 +297,9 @@ export function rainFile(form: RaceForm): RainFile | null {
         }
       : null,
     warning_s: roundSeconds(form.rainWarningS ?? 0),
+    // Every lane has a tire type with rain, also without tire wear.
+    tire_change_s: roundSeconds(form.tireChangeS ?? 0),
+    wrong_type_penalty_s: roundSeconds(form.tireWrongTypeS ?? 0),
   };
 }
 
@@ -302,7 +315,10 @@ export function tireProblems(form: RaceForm): Problem[] {
   if (remindersFromText(form.tireReminders) === null) {
     problems.push({ key: 'profiles.problem.tire_reminders' });
   }
-  if (!positiveSeconds(form.tireChangeS)) problems.push({ key: 'profiles.problem.tire_change' });
+  // With rain the change time is the rain tab's (`rainProblems`).
+  if (!form.rain && !positiveSeconds(form.tireChangeS)) {
+    problems.push({ key: 'profiles.problem.tire_change' });
+  }
   const wornOk =
     form.tireWorn === 'penalty'
       ? positiveSeconds(form.tirePenaltyS)
@@ -310,17 +326,14 @@ export function tireProblems(form: RaceForm): Problem[] {
         ? zeroOrMoreSeconds(form.tireRisingAtLevelS) && zeroOrMoreSeconds(form.tireRisingAtZeroS)
         : true;
   if (!wornOk) problems.push({ key: 'profiles.problem.tire_penalty' });
-  problems.push(...rainTireProblems(form));
+  problems.push(...rainDryFactorProblems(form));
   return problems;
 }
 
-/** The problems of the tire fields about rain (in the rain tab). */
-function rainTireProblems(form: RaceForm): Problem[] {
+/** The problem of the wear of rain tires on a dry track, written with tire
+ * wear whether rain is on or not. */
+function rainDryFactorProblems(form: RaceForm): Problem[] {
   if (!form.tires) return [];
-  const problems: Problem[] = [];
-  if (!zeroOrMoreSeconds(form.tireWrongTypeS)) {
-    problems.push({ key: 'profiles.problem.tire_wrong_type' });
-  }
   const factor = form.tireRainDryFactor;
   if (
     factor === null ||
@@ -328,18 +341,17 @@ function rainTireProblems(form: RaceForm): Problem[] {
     factor < RAIN_DRY_FACTOR.min ||
     factor > RAIN_DRY_FACTOR.max
   ) {
-    problems.push({ key: 'profiles.problem.tire_factor', params: { ...RAIN_DRY_FACTOR } });
+    return [{ key: 'profiles.problem.tire_factor', params: { ...RAIN_DRY_FACTOR } }];
   }
-  return problems;
+  return [];
 }
 
-/** Whether the rain tab shows the tire fields about rain (the penalty on
- * the wrong tires, the wear of rain tires on a dry track): while tires
- * and rain are on, or while those fields have a problem (which keeps the
- * form from being saved, so it must stay in reach). They are part of the
- * tires section all the same. */
-export function rainTiresShown(form: RaceForm): boolean {
-  return form.tires && (form.rain || rainTireProblems(form).length > 0);
+/** Whether the tires column of the fuel tab shows the wear of rain tires
+ * on a dry track: while tire wear and rain are on, or while it has a
+ * problem (which keeps the form from being saved, so it must stay in
+ * reach). */
+export function rainDryFactorShown(form: RaceForm): boolean {
+  return form.tires && (form.rain || rainDryFactorProblems(form).length > 0);
 }
 
 export function rainProblems(form: RaceForm): Problem[] {
@@ -365,5 +377,10 @@ export function rainProblems(form: RaceForm): Problem[] {
   }
   if (!zeroOrMoreSeconds(form.rainWarningS))
     problems.push({ key: 'profiles.problem.rain_warning' });
+  // The tires in the rain, with and without tire wear.
+  if (!positiveSeconds(form.tireChangeS)) problems.push({ key: 'profiles.problem.tire_change' });
+  if (!zeroOrMoreSeconds(form.tireWrongTypeS)) {
+    problems.push({ key: 'profiles.problem.tire_wrong_type' });
+  }
   return problems;
 }

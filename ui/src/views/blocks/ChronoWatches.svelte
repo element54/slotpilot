@@ -6,7 +6,8 @@
   // on the rim; small dials count the laps and show the tank. All watches
   // turn at the same pace, so that they compare. Sizes follow the
   // 1600 × 900 draft; each watch fills its share of the field, so that 1
-  // to 16 lanes fit. The block `chrono-watches`, the second part of the
+  // to 16 lanes fit. While the run has rain, the type of the tires follows
+  // the driver's name. The block `chrono-watches`, the second part of the
   // chronograph; its head is `chrono-header` (ChronoHeader.svelte).
   import { isRace } from '../../lib/protocol';
   import { formatLapTime } from '../../lib/format';
@@ -29,6 +30,8 @@
   import { anyLastName, laneViewName } from '../../lib/views/names';
   import { formatSpeed, lapSpeeds } from '../../lib/views/speed';
   import { fastestLap, viewRows } from '../../lib/views/standings';
+  import TireType from '../../TireType.svelte';
+  import { tireWeather, typeShown } from '../../lib/tires';
   import DriverName from '../DriverName.svelte';
   import FinishMark from '../FinishMark.svelte';
   import LaneStartMark from '../LaneStartMark.svelte';
@@ -91,12 +94,16 @@
     {@const reading = entry ? running.reading(entry, now) : { last: false, ms: null }}
     {@const caption = t(reading.last ? 'view.last_lap' : 'chrono.running_lap')}
     {@const speeds = lapSpeeds(snapshot, lane, entry, speed)}
+    {@const tires = entry?.tires}
     <section class="slot" style:--lane-color={info?.color}>
       <div class="who">
         {#if ranked && entry}<span class="position mono" class:leader={entry.position === 1}>
             P{entry.position}
           </span>{/if}
         <span class="name"><DriverName name={laneViewName(snapshot, lane, t)} {hold} /></span>
+        {#if typeShown(tires, snapshot.weather)}
+          <span class="tire"><TireType {tires} weather={tireWeather(snapshot)} {t} /></span>
+        {/if}
         <span class="details">
           {#if info?.driver}{laneName(snapshot.track.lanes, lane, t)} ·{/if}
           {t('chrono.last')} <b class="mono">{formatLapTime(last)}</b> ·
@@ -252,6 +259,12 @@
     font-weight: 800;
     color: var(--lane-color);
     min-width: 0;
+  }
+
+  .tire {
+    display: flex;
+    align-self: center;
+    font-size: calc(30 * var(--u));
   }
 
   .details {

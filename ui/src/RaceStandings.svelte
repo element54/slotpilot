@@ -7,6 +7,7 @@
   import FuelBar from './FuelBar.svelte';
   import PickBox from './PickBox.svelte';
   import TireBar from './TireBar.svelte';
+  import { tireWeather } from './lib/tires';
   import LaneStartMark from './views/LaneStartMark.svelte';
   import type { Role } from './lib/api';
   import type { Connection } from './lib/connection.svelte';
@@ -172,7 +173,12 @@
           {#if withTires}
             <td class="fuel">
               {#if standing.tires}
-                <TireBar tires={standing.tires} rules={snapshot.tires} {t} />
+                <TireBar
+                  tires={standing.tires}
+                  rules={snapshot.tires}
+                  weather={tireWeather(snapshot)}
+                  {t}
+                />
               {/if}
             </td>
           {/if}

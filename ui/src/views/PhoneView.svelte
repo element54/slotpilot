@@ -4,6 +4,7 @@
   // chaos for everyone, pause and resume for race control. Sizes follow the
   // 390 × 844 draft; more lanes than fit scroll. As the block `phone`
   // (`block`) it fills its field and scrolls there.
+  import { tireWeather } from '../lib/tires';
   import { isRace, type ErrorCode } from '../lib/protocol';
   import RaceLogo from './RaceLogo.svelte';
   import ConsumptionLine from '../ConsumptionLine.svelte';
@@ -179,7 +180,13 @@
       {/if}
       {#if entry.tires}
         <div class="tank">
-          <TireBar tires={entry.tires} rules={snapshot.tires} {t} label />
+          <TireBar
+            tires={entry.tires}
+            rules={snapshot.tires}
+            weather={tireWeather(snapshot)}
+            {t}
+            label
+          />
         </div>
         {#if entry.tires.consumption}
           <div class="tank-use">

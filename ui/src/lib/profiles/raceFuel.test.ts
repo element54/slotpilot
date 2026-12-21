@@ -11,7 +11,7 @@ import {
 import {
   fuelTireRows,
   RAIN_DRY_FACTOR,
-  rainTiresShown,
+  rainDryFactorShown,
   remindersFromText,
   remindersText,
   styleShown,
@@ -41,15 +41,15 @@ describe('tires and rain', () => {
           wear_per_lap: 2,
           worn_level: 20,
           reminders: [30, 20, 10],
-          change_s: 5,
           worn: { mode: 'rising_penalty', at_level_s: 0.2, at_zero_s: 1 },
-          wrong_type_penalty_s: 1,
           rain_tires_dry_factor: 3,
           carry_between_heats: true,
         },
         rain: {
           random: { every_s: 300, chance: 20, shortest_s: 120, longest_s: 300 },
           warning_s: 30,
+          tire_change_s: 5,
+          wrong_type_penalty_s: 1,
         },
       },
       {
@@ -57,13 +57,15 @@ describe('tires and rain', () => {
           wear_per_lap: 3.5,
           worn_level: 0,
           reminders: [],
-          change_s: 7.5,
           worn: { mode: 'penalty', penalty_s: 2 },
-          wrong_type_penalty_s: 0,
           rain_tires_dry_factor: 1,
           carry_between_heats: false,
         },
-        rain: { random: null, warning_s: 0 },
+        rain: { random: null, warning_s: 0, tire_change_s: 7.5, wrong_type_penalty_s: 0 },
+      },
+      {
+        // Rain without tire wear: every lane has a tire type all the same.
+        rain: { random: null, warning_s: 10, tire_change_s: 8, wrong_type_penalty_s: 0.5 },
       },
       {
         tires: {
@@ -113,27 +115,73 @@ describe('tires and rain', () => {
   });
 });
 
-describe('tires in the rain tab', () => {
-  it('are shown while tires and rain are both on', () => {
-    const form = raceFormFrom(raceFile);
-    expect(rainTiresShown(form)).toBe(false);
-    form.rain = true;
-    expect(rainTiresShown(form)).toBe(false);
-    form.tires = true;
-    expect(rainTiresShown(form)).toBe(true);
-    form.rain = false;
-    expect(rainTiresShown(form)).toBe(false);
+describe('tires in the rain', () => {
+  it('move the change time and penalty of an older file to the rain section', () => {
+    const file = raceFileFrom(
+      raceFormFrom({
+        ...raceFile,
+        tires: { change_s: 7.5, wrong_type_penalty_s: 2 },
+        rain: { warning_s: 10 },
+      }),
+    );
+    expect(file.tires?.change_s).toBeUndefined();
+    expect(file.tires?.wrong_type_penalty_s).toBeUndefined();
+    expect(file.rain?.tire_change_s).toBe(7.5);
+    expect(file.rain?.wrong_type_penalty_s).toBe(2);
   });
 
-  it('are shown without rain while they have a problem, which would keep the form from saving', () => {
+  it("take the rain section's change time and penalty over the tires section's", () => {
+    const form = raceFormFrom({
+      ...raceFile,
+      tires: { change_s: 7.5, wrong_type_penalty_s: 2 },
+      rain: { tire_change_s: 3, wrong_type_penalty_s: 0 },
+    });
+    expect([form.tireChangeS, form.tireWrongTypeS]).toEqual([3, 0]);
+  });
+
+  it('keep the change time and penalty in the tires section once rain is off', () => {
+    const form = raceFormFrom({ ...raceFile, tires: {}, rain: { tire_change_s: 3 } });
+    form.rain = false;
+    const file = raceFileFrom(form);
+    expect(file.tires?.change_s).toBe(3);
+    expect(file.tires?.wrong_type_penalty_s).toBe(1);
+    expect(file.rain).toBeUndefined();
+  });
+
+  it('check the change time and penalty with rain, also without tire wear', () => {
+    const form = raceFormFrom({ ...raceFile, rain: {} });
+    form.tireChangeS = 0;
+    form.tireWrongTypeS = -1;
+    const keys = raceProblems(form).map((problem) => problem.key);
+    expect(keys).toEqual(
+      expect.arrayContaining(['profiles.problem.tire_change', 'profiles.problem.tire_wrong_type']),
+    );
+  });
+
+  it('leave a hidden penalty without rain to the default rather than refuse the form', () => {
     const form = raceFormFrom({ ...raceFile, tires: {} });
     form.tireWrongTypeS = -1;
-    expect(rainTiresShown(form)).toBe(true);
-    form.tireWrongTypeS = 1;
+    expect(raceProblems(form).map((problem) => problem.key)).not.toContain(
+      'profiles.problem.tire_wrong_type',
+    );
+    expect(raceFileFrom(form).tires?.wrong_type_penalty_s).toBeUndefined();
+  });
+
+  it('show the wear of rain tires on a dry track while tire wear and rain are on', () => {
+    const form = raceFormFrom(raceFile);
+    expect(rainDryFactorShown(form)).toBe(false);
+    form.rain = true;
+    expect(rainDryFactorShown(form)).toBe(false);
+    form.tires = true;
+    expect(rainDryFactorShown(form)).toBe(true);
+    form.rain = false;
+    expect(rainDryFactorShown(form)).toBe(false);
+    // Without rain while it has a problem, which would keep the form from
+    // saving.
     form.tireRainDryFactor = 0.5;
-    expect(rainTiresShown(form)).toBe(true);
+    expect(rainDryFactorShown(form)).toBe(true);
     form.tires = false;
-    expect(rainTiresShown(form)).toBe(false);
+    expect(rainDryFactorShown(form)).toBe(false);
   });
 });
 

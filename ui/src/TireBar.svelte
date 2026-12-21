@@ -1,22 +1,26 @@
 <script lang="ts">
   // A car's tires drawn as the tank is (`FuelBar.svelte`, the same colours
-  // and sizes), with an icon of their type in front: a sun for slicks, a
-  // cloud with rain for rain tires.
-  import CloudRain from '@lucide/svelte/icons/cloud-rain';
-  import Sun from '@lucide/svelte/icons/sun';
+  // and sizes), with their type in front (`TireType.svelte`: a sun for
+  // slicks, a cloud with rain for rain tires, red while wrong for the
+  // weather). Tires without wear show only their type.
+  import TireType from './TireType.svelte';
   import type { MessageKey, Params } from './lib/i18n';
-  import type { TireRules, Tires } from './lib/protocol';
-  import { tireState, tireTypeKey } from './lib/tires';
+  import type { TireRules, Tires, Weather } from './lib/protocol';
+  import { tireState, tiresWear } from './lib/tires';
 
   let {
     tires,
     rules,
+    weather,
     t,
     label = false,
     bare = false,
   }: {
     tires: Tires;
     rules: TireRules | null | undefined;
+    /** The weather of the run, to mark the wrong type; none for tires
+     * planned for a heat. */
+    weather?: Weather | null;
     t: (key: MessageKey, params?: Params) => string;
     /** Writes "Tires" in front of the bar. */
     label?: boolean;
@@ -25,26 +29,30 @@
   } = $props();
 
   const state = $derived(tireState(tires, rules));
-  const type = $derived(t(tireTypeKey(tires)));
+  const wear = $derived(tiresWear(rules));
 </script>
 
-<div class="tires tires-{state.level}" class:changing={tires.changing_ms !== null}>
+<div
+  class="tires tires-{state.level}"
+  class:changing={tires.changing_ms !== null}
+  class:type-only={!wear}
+>
   {#if label}<span class="label">{t('tires.label')}</span>{/if}
-  <span class="type" title={type} aria-label={type} role="img">
-    {#if tires.rain}<CloudRain size="1em" />{:else}<Sun size="1em" />{/if}
-  </span>
-  <span
-    class="bar"
-    role="meter"
-    aria-valuemin="0"
-    aria-valuemax="100"
-    aria-valuenow={tires.percent}
-    aria-label={t('tires.label')}
-  >
-    <span class="level" style:width="{tires.percent}%"></span>
-  </span>
+  <TireType {tires} {weather} {t} />
+  {#if wear}
+    <span
+      class="bar"
+      role="meter"
+      aria-valuemin="0"
+      aria-valuemax="100"
+      aria-valuenow={tires.percent}
+      aria-label={t('tires.label')}
+    >
+      <span class="level" style:width="{tires.percent}%"></span>
+    </span>
+  {/if}
   {#if !bare}
-    <span class="percent">{tires.percent} %</span>
+    {#if wear}<span class="percent">{tires.percent} %</span>{/if}
     {#if state.note}<span class="note">{t(state.note)}</span>{/if}
   {/if}
 </div>
@@ -66,11 +74,6 @@
   }
 
   .label {
-    color: var(--muted);
-  }
-
-  .type {
-    display: inline-flex;
     color: var(--muted);
   }
 

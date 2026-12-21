@@ -8,7 +8,15 @@
   import ConsumptionLine from '../ConsumptionLine.svelte';
   import FuelBar from '../FuelBar.svelte';
   import TireBar from '../TireBar.svelte';
-  import { tireState, tireTypeKey, weatherBanner } from '../lib/tires';
+  import TireType from '../TireType.svelte';
+  import {
+    tireState,
+    tiresWear,
+    tireTypeKey,
+    tireWeather,
+    weatherBanner,
+    wrongTires,
+  } from '../lib/tires';
   import CloudRain from '@lucide/svelte/icons/cloud-rain';
   import Sun from '@lucide/svelte/icons/sun';
   import { isRace } from '../lib/protocol';
@@ -17,6 +25,8 @@
   import { laneLabel, laneNumber } from '../lib/lanes';
   import { penaltyBadges } from '../lib/penalties';
   import { pitOpenHint } from '../lib/pits';
+  import type { MessageKey } from '../lib/i18n';
+  import type { Tires } from '../lib/protocol';
   import type { ViewProps } from '../lib/views/props';
   import { gapLabel } from '../lib/session';
   import { carAhead, fuelHint } from '../lib/views/cockpit';
@@ -132,24 +142,45 @@
   </div>
 {/if}
 
+{#snippet tireHint(tires: Tires, note: MessageKey | null)}
+  <div class="hint">
+    {t(tireTypeKey(tires))}{#if wrongTires(tires, tireWeather(snapshot))}&nbsp;· {t(
+        'tires.wrong',
+      )}{/if}{#if note}&nbsp;· {t(note)}{/if}
+  </div>
+{/snippet}
+
 {#if entry?.tires}
   {@const state = tireState(entry.tires, snapshot.tires)}
-  <!-- The tires as the tank: the same card, bar and colours. -->
-  <div class="driver-card tank fuel-{state.level}">
-    <div class="tank-top">
-      <div class="driver-card-label">{t('tires.label')}</div>
-      <div class="percent mono">{entry.tires.percent} %</div>
-    </div>
-    <TireBar tires={entry.tires} rules={snapshot.tires} {t} bare />
-    {#if entry.tires.consumption}
-      <div class="hint">
-        <ConsumptionLine consumption={entry.tires.consumption} kind="tires" {t} />
+  {#if tiresWear(snapshot.tires)}
+    <!-- The tires as the tank: the same card, bar and colours. -->
+    <div class="driver-card tank fuel-{state.level}">
+      <div class="tank-top">
+        <div class="driver-card-label">{t('tires.label')}</div>
+        <div class="percent mono">{entry.tires.percent} %</div>
       </div>
-    {/if}
-    <div class="hint">
-      {t(tireTypeKey(entry.tires))}{#if state.note}&nbsp;· {t(state.note)}{/if}
+      <TireBar
+        tires={entry.tires}
+        rules={snapshot.tires}
+        weather={tireWeather(snapshot)}
+        {t}
+        bare
+      />
+      {#if entry.tires.consumption}
+        <div class="hint">
+          <ConsumptionLine consumption={entry.tires.consumption} kind="tires" {t} />
+        </div>
+      {/if}
+      {@render tireHint(entry.tires, state.note)}
     </div>
-  </div>
+  {:else}
+    <!-- Tires without wear: their type alone. -->
+    <div class="driver-card">
+      <div class="driver-card-label">{t('tires.label')}</div>
+      <div class="big"><TireType tires={entry.tires} weather={tireWeather(snapshot)} {t} /></div>
+      {@render tireHint(entry.tires, state.note)}
+    </div>
+  {/if}
 {/if}
 
 {#if entry && (entry.penalty_ms > 0 || badges.length > 0)}
