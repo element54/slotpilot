@@ -1995,6 +1995,7 @@ const en: Record<keyof typeof de, Message> = {
     one: '{count} lap · metre lap {marks}',
     other: '{count} laps · metre lap {marks}',
   },
+  'winner.gap_metre_lap': '{gap} · metre lap {marks}',
   'winner.disqualified': 'DSQ',
   'winner.fastest_lap': 'Fastest lap',
   'winner.track_record': 'New track record',

@@ -54,10 +54,16 @@ export function entryColor(entry: PodiumEntry, lanes: readonly Lane[]): string {
 }
 
 /** What stands under a name on the podium: the first one's laps and time,
- * the others' gap; in qualifying the best lap. */
+ * the others' gap; each with the metre lap once entered instead of the
+ * time; in qualifying the best lap. */
 export function entryResult(entry: PodiumEntry, podium: Podium, t: Translate): string {
   if (podium.ranking === 'qualifying') return formatLapTime(entry.best_lap_ms);
-  if (entry !== podium.entries[0]) return gapText(entry, podium, t);
+  if (entry !== podium.entries[0]) {
+    const gap = gapText(entry, podium, t);
+    return entry.metre_lap != null && !entry.disqualified
+      ? t('winner.gap_metre_lap', { gap, marks: entry.metre_lap })
+      : gap;
+  }
   if (entry.metre_lap != null) {
     return t('winner.laps_metre_lap', { count: entry.laps, marks: entry.metre_lap });
   }

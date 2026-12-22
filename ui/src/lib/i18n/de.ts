@@ -2024,6 +2024,7 @@ const de = {
     one: '{count} Runde · Meterrunde {marks}',
     other: '{count} Runden · Meterrunde {marks}',
   },
+  'winner.gap_metre_lap': '{gap} · Meterrunde {marks}',
   'winner.disqualified': 'DSQ',
   'winner.fastest_lap': 'Schnellste Runde',
   'winner.track_record': 'Neuer Streckenrekord',

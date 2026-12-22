@@ -228,4 +228,18 @@ describe('entryResult', () => {
       'winner.laps_metre_lap({"count":40,"marks":47})',
     );
   });
+
+  it('gives the others their gap, with their metre lap once entered', () => {
+    const race = podium([entry(1), entry(2, { laps: 38 })]);
+    expect(entryResult(race.entries[1], race, t)).toBe('gap.laps({"count":2})');
+    const metre = podium([
+      entry(1, { metre_lap: 47 }),
+      entry(2, { laps: 38, metre_lap: 3 }),
+      entry(3, { laps: 38, metre_lap: 0, disqualified: true }),
+    ]);
+    expect(entryResult(metre.entries[1], metre, t)).toBe(
+      'winner.gap_metre_lap({"gap":"gap.laps({\\"count\\":2})","marks":3})',
+    );
+    expect(entryResult(metre.entries[2], metre, t)).toBe('winner.disqualified');
+  });
 });

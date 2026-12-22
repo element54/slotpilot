@@ -1190,7 +1190,7 @@ In a race in heats each heat waits in `MeetingState::TimeUp` for its own metre l
 
 - The race profile editor offers **At time end** for a time race that knocks nobody out (`timeEnd`, `endsWithMetreLap` in `ui/src/lib/profiles/race.ts`) and hides the finish with the metre lap.
 - In `metre_laps`, the race page shows `MetreLapPanel.svelte` to race control: a field per lane with a driver (`metreLapLanes`), whole numbers from 0 without a bound, empty 0 (`metreLapMarks`, `ui/src/lib/metreLaps.ts`); race control's buttons offer only ending without them, discarding (the heat) and restarting (`commandsFor`).
-- Wherever laps are shown as a number (the race views' standings and lane cards, the finish and heat screens, race control's tables, results and their printout, certificates), the metre lap follows them once entered, as `lapsWithMetreLap` writes it: "123 + 47". The podium's gap on the same laps counts the marks (`gap.marks`) before the time. Dials and digit boards (Sport, Chrono, Vintage) show the laps alone.
+- Wherever laps are shown as a number (the race views' standings and lane cards, the finish and heat screens, race control's tables, results and their printout, certificates), the metre lap follows them once entered, as `lapsWithMetreLap` writes it: "123 + 47". The podium writes the winner's laps with the metre lap and the others' gap followed by theirs (`entryResult`, `winner.gap_metre_lap`: "+2 laps · metre lap 12"); its gap on the same laps counts the marks (`gap.marks`) before the time. Dials and digit boards (Sport, Chrono, Vintage) show the laps alone.
 
 ## Penalties
 

@@ -106,7 +106,7 @@ With **At time end** set to **Power off, enter the metre lap**, a time race stop
 3. On the **Race** page, the **Metre lap** box lists every lane with a driver. Enter in **Metre lap (marks)** how far each car got on its last lap, in marks along the track: a whole number from 0, without an upper limit. An empty field counts 0.
 4. Choose **Confirm**. Only now is the race over, and the winner announced. The values cannot be changed afterwards.
 
-On the same laps, more marks win; on the same marks too, whoever completed the last lap first. The standings, the finish screen, the saved result, its printout and CSV (column `metre_lap`) and the certificates show the metre lap next to the laps, e.g. "123 + 47".
+On the same laps, more marks win; on the same marks too, whoever completed the last lap first. The standings, the finish screen, the saved result, its printout and CSV (column `metre_lap`) and the certificates show the metre lap next to the laps, e.g. "123 + 47"; on the podium every driver's metre lap follows their laps or gap, e.g. "+2 laps · metre lap 12".
 
 - **End** meanwhile ends the race without metre laps; **Discard** and **Restart** work as ever.
 - In a [race in heats](heats.md) each heat waits for its own metre laps; the power comes back on between the heats once you confirm. The overall standings add up the laps, then the marks of all heats.
