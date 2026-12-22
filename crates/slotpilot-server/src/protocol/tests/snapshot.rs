@@ -215,6 +215,7 @@ fn writes_snapshots() {
                 source: PenaltySource::Chaos,
             },
         ],
+        ready: None,
         chaos_switches: vec![Some(1), None],
         sensor_bounce: vec![0],
         corrections: vec![CorrectionEntryDto {

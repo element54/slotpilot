@@ -219,6 +219,7 @@ impl Session {
                         RaceStatus::Setup | RaceStatus::BetweenRuns | RaceStatus::Running
                     )
                 },
+            ready: self.ready_dto(),
             chaos_switches: {
                 let mut on: Vec<_> = self.chaos_switches.iter().map(|&(_, lane)| lane).collect();
                 on.sort();

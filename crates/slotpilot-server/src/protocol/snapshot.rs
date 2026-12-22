@@ -78,6 +78,13 @@ pub struct Snapshot {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[schema(required = false)]
     pub pursuit_preview: Vec<PursuitGapDto>,
+    /// Before a race (in setup) or the next heat of a race in heats, on a
+    /// track with ready buttons: which lanes are ready to start. Missing
+    /// at any other time, also while the start lights count down, and
+    /// when no lane with a driver has a ready button.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub ready: Option<ReadyDto>,
     /// The chaos switches that are on, by lane (`null`: one without a
     /// lane): nothing starts or resumes until they are off.
     pub chaos_switches: Vec<Option<usize>>,
@@ -125,6 +132,20 @@ pub struct Snapshot {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub evening: Option<EveningDto>,
+}
+
+/// Who is ready to start the race or the next heat.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = Ready)]
+pub struct ReadyDto {
+    /// The track lanes that must be ready, in lane order: those with a
+    /// driver (all, for a race without any) that have a ready button.
+    pub lanes: Vec<usize>,
+    /// Those of `lanes` that are ready; the others wait.
+    pub ready: Vec<usize>,
+    /// The race profile lets the start buttons start only once every lane
+    /// of `lanes` is ready; race control may start all the same.
+    pub required: bool,
 }
 
 /// The race evening under way.

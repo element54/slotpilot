@@ -351,6 +351,10 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 **409 Conflict.** Only the latest correction of an entry still in force can be taken back.
 
+### not_ready
+
+**409 Conflict.** The race profile starts a race or heat only once every lane with a driver is ready, and some are not: race control starts all the same with `anyway`.
+
 ### not_simulated
 
 **409 Conflict.** The simulator is not the track's controller.
@@ -687,6 +691,10 @@ The command does not fit the current race state.
 ### not_connected
 
 The track controller is not connected, so nothing can start.
+
+### not_ready
+
+The race profile starts a race or heat only once every lane with a driver is ready, and some are not; `start` with `anyway` starts all the same.
 
 ### not_simulated
 

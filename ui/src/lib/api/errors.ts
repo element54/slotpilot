@@ -78,6 +78,7 @@ const knownCodes: Record<ApiErrorCode, true> = {
   no_entrants: true,
   not_simulated: true,
   chaos_switch_on: true,
+  not_ready: true,
   invalid: true,
   websocket_only: true,
   unknown_lane: true,

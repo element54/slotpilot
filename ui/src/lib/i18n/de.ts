@@ -357,6 +357,8 @@ const de = {
   'corrections.confirm_revoke': 'Diese Korrektur zurücknehmen?',
   'view.say.connection_lost': 'Verbindung zur Zentrale verloren',
   'announce.start_refused': 'Kein Start: {reason}',
+  'announce.all_ready': 'Alle sind bereit',
+  'view.say.all_ready': 'Alle startbereit',
   'view.say.start_refused': 'Start-Taster: kein Start',
   'start_refused.not_connected': 'ein Gerät ist nicht bereit',
   'start_refused.update_running': 'ein Firmware-Update läuft',
@@ -406,6 +408,7 @@ const de = {
   'error.too_late':
     'Die Verbindung hat gestockt, der Befehl kam zu spät und wurde nicht ausgeführt: bitte nochmal.',
   'error.chaos_switch_on': 'Ein Chaos-Schalter ist an: erst ausschalten.',
+  'error.not_ready': 'Nicht alle Fahrer sind bereit.',
   'error.update_running':
     'Die Firmware der Zentrale wird gerade aktualisiert: Bis dahin startet nichts.',
   'error.invalid': 'Diese Einstellungen ergeben kein gültiges Rennen.',
@@ -1185,6 +1188,7 @@ const de = {
   'api_error.no_entrants': 'Für ein Rennen in Läufen fehlen die Fahrer.',
   'api_error.not_simulated': 'Die Bahn hängt an der Zentrale, nicht am Simulator.',
   'api_error.chaos_switch_on': 'Ein Chaos-Schalter ist an: erst ausschalten.',
+  'api_error.not_ready': 'Nicht alle Fahrer sind bereit.',
   'api_error.invalid': 'Diese Einstellungen ergeben kein gültiges Rennen.',
   'api_error.websocket_only': 'Diese Nachricht nimmt der Dienst nur über die Live-Verbindung an.',
   'api_error.network': 'Der Dienst ist nicht erreichbar.',

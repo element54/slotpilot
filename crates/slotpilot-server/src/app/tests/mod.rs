@@ -25,6 +25,7 @@ mod lights;
 mod power;
 mod profiles;
 mod publish;
+mod ready;
 mod replay;
 mod results;
 mod settings;

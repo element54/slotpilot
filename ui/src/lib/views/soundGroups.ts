@@ -17,6 +17,7 @@ export const soundGroups = [
     id: 'start',
     events: [
       'start_lights',
+      'all_ready',
       'to_start_positions',
       'false_start',
       'false_start_restart',

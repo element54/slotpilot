@@ -20,7 +20,9 @@ pub enum ButtonPress {
 impl Session {
     /// What a start button does now: in setup and between heats or
     /// qualifying runs it starts, in a pause it resumes. It never restarts
-    /// a run that is over, nor throws away a run waiting to be recovered.
+    /// a run that is over, nor throws away a run waiting to be recovered,
+    /// and it starts a race or heat only once everyone is ready if the
+    /// race profile says so.
     pub fn button_press(&self) -> ButtonPress {
         if self.countdown.is_some() {
             return ButtonPress::Ignored;
@@ -29,6 +31,9 @@ impl Session {
             return ButtonPress::Refused(CommandAction::Start, StartRefusal::RecoveryOffered);
         }
         match self.snapshot().state {
+            RaceStatus::Setup | RaceStatus::BetweenRuns if !self.not_ready_lanes().is_empty() => {
+                ButtonPress::Refused(CommandAction::Start, StartRefusal::NotReady)
+            }
             RaceStatus::Setup | RaceStatus::BetweenRuns => ButtonPress::Start,
             RaceStatus::Paused => ButtonPress::Resume,
             RaceStatus::Running | RaceStatus::MetreLaps => ButtonPress::Ignored,
@@ -360,6 +365,9 @@ impl Session {
         self.command_utc = None;
         let new_runs = std::mem::take(&mut self.new_runs);
         outcome?;
+        if command == Command::Start {
+            self.forget_ready();
+        }
         if self.in_setup() || self.is_over() {
             // Penalties waiting for a start of the run left or over (a
             // false start or a chaos button before its next heat) go with

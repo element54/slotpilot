@@ -75,6 +75,7 @@ fn refusal(code: protocol::ErrorCode, role: Option<Role>) -> ErrorCode {
         Ws::NotConnected => ErrorCode::NotConnected,
         Ws::NotSimulated => ErrorCode::NotSimulated,
         Ws::ChaosSwitchOn => ErrorCode::ChaosSwitchOn,
+        Ws::NotReady => ErrorCode::NotReady,
         Ws::Invalid => ErrorCode::Invalid,
         Ws::UpdateRunning => ErrorCode::UpdateRunning,
         Ws::UnknownResult => ErrorCode::UnknownResult,
@@ -126,7 +127,10 @@ fn refusal(code: protocol::ErrorCode, role: Option<Role>) -> ErrorCode {
                                            nothing starts or resumes while the controller is \
                                            not connected (`not_connected`) or a chaos switch \
                                            is on (`chaos_switch_on`) or a firmware update \
-                                           of the controller runs (`update_running`); \
+                                           of the controller runs (`update_running`); a race \
+                                           whose race profile starts only once everyone is \
+                                           ready starts with someone not ready only \
+                                           `anyway` (`not_ready`); \
                                            simulated passes and \
                                            buttons need the simulator as the controller \
                                            (`not_simulated`); a race in heats needs drivers \
@@ -529,6 +533,7 @@ mod tests {
             Ws::NotConnected,
             Ws::NotSimulated,
             Ws::ChaosSwitchOn,
+            Ws::NotReady,
             Ws::Invalid,
             Ws::UpdateRunning,
             Ws::UnknownResult,
@@ -550,6 +555,7 @@ mod tests {
                 | Ws::NotConnected
                 | Ws::NotSimulated
                 | Ws::ChaosSwitchOn
+                | Ws::NotReady
                 | Ws::Invalid
                 | Ws::UpdateRunning
                 | Ws::UnknownResult

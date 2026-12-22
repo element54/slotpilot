@@ -36,7 +36,7 @@ impl Session {
             // The app starts by button, through race control's commands,
             // and follows a controller's keys likewise.
             TrackEvent::StartButton { .. } | TrackEvent::Key { .. } => return,
-            TrackEvent::Ready { .. } => return,
+            TrackEvent::Ready { lane, .. } => return self.ready_pressed(lane),
             TrackEvent::StartLights { red, at } => return self.controller_lights(red, at),
             TrackEvent::LightsOut { at } => return self.controller_lights_out(at),
             TrackEvent::FalseStart { lane, at } => return self.controller_false_start(lane, at),

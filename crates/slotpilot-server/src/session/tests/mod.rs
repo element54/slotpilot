@@ -38,6 +38,7 @@ mod podium;
 mod power;
 mod pursuit;
 mod reactions;
+mod ready;
 mod recovery;
 mod result;
 mod runs;

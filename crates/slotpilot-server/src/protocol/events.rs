@@ -37,6 +37,9 @@ pub enum AnnouncementDto {
     StartRefused {
         reason: StartRefusal,
     },
+    /// Every lane that must be ready to start the race or the next heat
+    /// now is, by its ready button or race control.
+    AllReady,
     RacePaused,
     RaceResumed,
     RaceDiscarded,

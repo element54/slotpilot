@@ -25,7 +25,20 @@ pub enum ClientMessage {
         #[serde(default)]
         #[schema(nullable = false)]
         name: Option<String>,
+        /// Start even though not every lane is ready, where the race
+        /// profile starts only once everyone is (`start_when_ready`): the
+        /// start is refused with `not_ready` without it, and the log of
+        /// commands keeps the lanes not ready with it. Ignored otherwise.
+        #[serde(default)]
+        anyway: bool,
     },
+    /// Mark `lane` (counting from 0) ready to start the race or the next
+    /// heat, as its ready button at the track would (`ready` true), or
+    /// waiting again (false). Only while the snapshot's `ready` asks that
+    /// lane.
+    ///
+    /// Role: race control.
+    SetReady { lane: usize, ready: bool },
     /// Name the next run, e.g. "Club race December", for race control on
     /// every display: each start that gives no name of its own names the
     /// run it begins with it (at most 60 characters, trimmed; empty or left
@@ -143,6 +156,12 @@ pub enum ClientMessage {
         #[serde(default)]
         button: usize,
     },
+    /// Simulate a press of the ready button of `lane` (counting from 0):
+    /// the lane is ready, or, pressed again, waits again. Only with the
+    /// simulator.
+    ///
+    /// Role: race control.
+    SimReady { lane: usize },
     /// The browser drew the snapshot before the `probe` with `id`;
     /// `display` names what it shows: the view and its lanes. Only over the
     /// WebSocket: `POST /api/commands` refuses it.

@@ -75,6 +75,7 @@ impl App {
                 | ClientMessage::SimSector { .. }
                 | ClientMessage::SimChaos { .. }
                 | ClientMessage::SimStartButton { .. }
+                | ClientMessage::SimReady { .. }
         );
         if simulated && !self.link().simulated() {
             return Err(ErrorCode::NotSimulated);
@@ -145,6 +146,16 @@ impl App {
                 // It comes back as a track event, which starts or tells why
                 // not.
                 return self.sim.start_button(button).map_err(sim_error);
+            }
+            // It comes back as a track event, which the session takes.
+            ClientMessage::SimReady { lane } => return self.sim.ready(lane).map_err(sim_error),
+            ClientMessage::SetReady { lane, ready } => {
+                let action = if ready {
+                    CommandAction::MarkReady
+                } else {
+                    CommandAction::MarkWaiting
+                };
+                return change_run(action, &|session| session.set_ready(lane, ready));
             }
             ClientMessage::GivePenalty {
                 lane,
@@ -251,9 +262,10 @@ impl App {
             }
             ClientMessage::DiscardHeat => (CommandAction::DiscardHeat, Command::DiscardHeat),
             ClientMessage::EndRun => (CommandAction::EndRun, Command::EndRun),
-            ClientMessage::Start { name } => {
+            ClientMessage::Start { name, anyway } => {
                 let name = checked_run_name(name.as_deref()).map_err(|_| ErrorCode::Invalid)?;
                 return change_run(CommandAction::Start, &|session| {
+                    session.check_ready(anyway)?;
                     // Its own name wins and stays the name of the next run;
                     // without one, the name of the next run names it.
                     let before = name.clone().map(|name| session.name_next_run(Some(name)));
@@ -329,6 +341,8 @@ pub(super) fn required_role(message: &ClientMessage) -> Option<Role> {
         | ClientMessage::SimSector { .. }
         | ClientMessage::SimChaos { .. }
         | ClientMessage::SimStartButton { .. }
+        | ClientMessage::SimReady { .. }
+        | ClientMessage::SetReady { .. }
         | ClientMessage::SelectTrack { .. }
         | ClientMessage::SelectRace { .. }
         | ClientMessage::ReloadProfiles
@@ -387,6 +401,7 @@ fn error_code(error: SessionError) -> ErrorCode {
         SessionError::ChaosSwitchOn => ErrorCode::ChaosSwitchOn,
         SessionError::Invalid => ErrorCode::Invalid,
         SessionError::UnknownDriver => ErrorCode::UnknownDriver,
+        SessionError::NotReady => ErrorCode::NotReady,
     }
 }
 
@@ -403,6 +418,7 @@ fn log_message(message: &ClientMessage, role: Option<Role>, outcome: Result<(), 
             | ClientMessage::SimSector { .. }
             | ClientMessage::SimChaos { .. }
             | ClientMessage::SimStartButton { .. }
+            | ClientMessage::SimReady { .. }
     );
     // Measured and logged where they arrive.
     if matches!(message, ClientMessage::ProbeAck { .. }) {

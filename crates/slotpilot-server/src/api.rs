@@ -491,6 +491,9 @@ error_codes! {
     NotSimulated = (CONFLICT, "Not simulated"),
     /// A chaos switch is on: nothing starts or resumes until it is off.
     ChaosSwitchOn = (CONFLICT, "Chaos switch on"),
+    /// The race profile starts only once every lane with a driver is
+    /// ready, and some are not: start with `anyway` to start all the same.
+    NotReady = (CONFLICT, "Not everyone ready"),
     /// The settings do not make a valid race, e.g. a mini race of 0 laps.
     Invalid = (BAD_REQUEST, "Invalid race settings"),
     /// The command is taken over the WebSocket only.

@@ -52,6 +52,9 @@ impl Session {
                 Some((to, lane))
             })
             .collect();
+        if track.id != self.track.id {
+            self.ready.clear();
+        }
         self.track = track;
     }
 

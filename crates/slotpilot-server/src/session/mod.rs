@@ -78,6 +78,7 @@ mod metre_laps;
 mod penalties;
 mod pits;
 mod power;
+mod ready;
 mod recovery;
 mod result;
 mod run;
@@ -186,6 +187,9 @@ pub enum SessionError {
     Invalid,
     /// The driver is not one of the lane's.
     UnknownDriver,
+    /// The race profile starts only once every lane with a driver is
+    /// ready, and some are not.
+    NotReady,
 }
 
 /// What runs.
@@ -406,6 +410,11 @@ pub struct Session {
     /// (`None`: no lap yet), as the service last looked it up; `None`
     /// until it looks again, e.g. after a result was saved.
     track_record: Option<(String, Option<u64>)>,
+    /// Who said by their ready button, or race control for them, that they
+    /// are ready to start the race or the next heat, by track lane: whom
+    /// the lane had then, so a lane whose drivers or car change waits
+    /// again. Emptied when a run or heat begins; never journaled.
+    ready: Vec<Option<ready::Seated>>,
 }
 
 /// What a Carrera Control Unit reported of the cars' fuel: its fuel mode
@@ -711,6 +720,7 @@ impl Session {
             control_unit: ControlUnitFuel::default(),
             control_unit_run: None,
             track_record: None,
+            ready: Vec::new(),
         })
     }
 

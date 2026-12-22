@@ -1483,7 +1483,10 @@ mod tests {
         // Never while a run is under way.
         f.app
             .command(
-                crate::protocol::ClientMessage::Start { name: None },
+                crate::protocol::ClientMessage::Start {
+                    name: None,
+                    anyway: false,
+                },
                 Some(Role::Admin),
             )
             .unwrap();
@@ -1523,7 +1526,10 @@ mod tests {
         // Never while a run is under way.
         f.app
             .command(
-                crate::protocol::ClientMessage::Start { name: None },
+                crate::protocol::ClientMessage::Start {
+                    name: None,
+                    anyway: false,
+                },
                 Some(Role::Admin),
             )
             .unwrap();

@@ -128,6 +128,8 @@ export function announcementText(
         name: name(event.lane),
         position: event.position,
       });
+    case 'all_ready':
+      return t('announce.all_ready');
     case 'start_refused':
       return t('announce.start_refused', { reason: refusalText(event.reason, t) });
     case 'chaos_called':

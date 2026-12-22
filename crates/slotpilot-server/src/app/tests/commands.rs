@@ -126,6 +126,8 @@ fn one_of_each_command() -> Vec<Value> {
         json!({"type": "sim_sector", "lane": 0}),
         json!({"type": "sim_start_button", "button": 0}),
         json!({"type": "sim_chaos"}),
+        json!({"type": "sim_ready", "lane": 0}),
+        json!({"type": "set_ready", "lane": 0, "ready": true}),
         json!({"type": "probe_ack", "id": 1, "display": "tv"}),
         json!({"type": "select_track", "id": "x"}),
         json!({"type": "select_race", "id": "x"}),

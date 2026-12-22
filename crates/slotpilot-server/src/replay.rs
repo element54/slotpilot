@@ -1613,6 +1613,7 @@ impl Part {
             power_cut: Vec::new(),
             pursuit_without_qualifying: false,
             pursuit_preview: Vec::new(),
+            ready: None,
             chaos_switches: Vec::new(),
             sensor_bounce: Vec::new(),
             penalties: Vec::new(),

@@ -10,6 +10,7 @@ export type SayKind = Announcement['kind'];
 
 /** Every kind of race event, in the order the chooser lists them. */
 export const sayKinds = [
+  'all_ready',
   'to_start_positions',
   'false_start',
   'false_start_restart',

@@ -78,6 +78,9 @@ pub enum ErrorCode {
     NotSimulated,
     /// A chaos switch is on: nothing starts or resumes until it is off.
     ChaosSwitchOn,
+    /// The race profile starts only once every lane with a driver is
+    /// ready, and some are not: start with `anyway` to start all the same.
+    NotReady,
     /// The settings do not make a valid race, e.g. a mini race of 0 laps.
     Invalid,
     /// A firmware update of the controller runs: nothing starts or resumes

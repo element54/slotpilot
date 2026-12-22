@@ -4879,6 +4879,10 @@ export interface components {
         }
       | {
           /** @enum {string} */
+          kind: 'all_ready';
+        }
+      | {
+          /** @enum {string} */
           kind: 'race_paused';
         }
       | {
@@ -6184,6 +6188,13 @@ export interface components {
     Command:
       | {
           /**
+           * @description Start even though not every lane is ready, where the race
+           *     profile starts only once everyone is (`start_when_ready`): the
+           *     start is refused with `not_ready` without it, and the log of
+           *     commands keeps the lanes not ready with it. Ignored otherwise.
+           */
+          anyway?: boolean;
+          /**
            * @description The name of the run it begins, e.g. "Club race December", which
            *     all its results share (at most 60 characters, trimmed). Given, it
            *     also becomes the name of the next run (`name_next_run`, kept if
@@ -6194,6 +6205,12 @@ export interface components {
           name?: string;
           /** @enum {string} */
           type: 'start';
+        }
+      | {
+          lane: number;
+          ready: boolean;
+          /** @enum {string} */
+          type: 'set_ready';
         }
       | {
           name?: string;
@@ -6288,6 +6305,11 @@ export interface components {
           button?: number;
           /** @enum {string} */
           type: 'sim_start_button';
+        }
+      | {
+          lane: number;
+          /** @enum {string} */
+          type: 'sim_ready';
         }
       | {
           display: string;
@@ -7330,6 +7352,7 @@ export interface components {
      *     - `no_entrants` (409): A race in heats needs at least one driver.
      *     - `not_simulated` (409): The simulator is not the track's controller.
      *     - `chaos_switch_on` (409): A chaos switch is on: nothing starts or resumes until it is off.
+     *     - `not_ready` (409): The race profile starts only once every lane with a driver is ready, and some are not: start with `anyway` to start all the same.
      *     - `invalid` (400): The settings do not make a valid race, e.g. a mini race of 0 laps.
      *     - `websocket_only` (400): The command is taken over the WebSocket only.
      *     - `unknown_lane` (404): The track has no such lane.
@@ -7482,6 +7505,7 @@ export interface components {
       | 'no_entrants'
       | 'not_simulated'
       | 'chaos_switch_on'
+      | 'not_ready'
       | 'invalid'
       | 'websocket_only'
       | 'unknown_lane'
@@ -9840,6 +9864,7 @@ export interface components {
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#no_entrants'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_simulated'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#chaos_switch_on'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_ready'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#websocket_only'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_lane'
@@ -10827,6 +10852,21 @@ export interface components {
     /** @description Whether raw bytes are logged. */
     RawLogging: {
       on: boolean;
+    };
+    /** @description Who is ready to start the race or the next heat. */
+    Ready: {
+      /**
+       * @description The track lanes that must be ready, in lane order: those with a
+       *     driver (all, for a race without any) that have a ready button.
+       */
+      lanes: number[];
+      /** @description Those of `lanes` that are ready; the others wait. */
+      ready: number[];
+      /**
+       * @description The race profile lets the start buttons start only once every lane
+       *     of `lanes` is ready; race control may start all the same.
+       */
+      required: boolean;
     };
     /** @description One of the latest races, as the slide show shows it. */
     RecentResult: {
@@ -11993,6 +12033,13 @@ export interface components {
        *     `fuel` and the rest then come from the status's `mini`.
        */
       race_profile: components['schemas']['ProfileRef'];
+      /**
+       * @description Before a race (in setup) or the next heat of a race in heats, on a
+       *     track with ready buttons: which lanes are ready to start. Missing
+       *     at any other time, also while the start lights count down, and
+       *     when no lane with a driver has a ready button.
+       */
+      ready?: components['schemas']['Ready'];
       /**
        * @description Track lanes whose start/finish sensor seems to bounce, for race
        *     control: more passes were rejected as too soon within a few laps
@@ -13565,6 +13612,7 @@ export interface components {
       | 'not_connected'
       | 'not_simulated'
       | 'chaos_switch_on'
+      | 'not_ready'
       | 'invalid'
       | 'update_running'
       | 'too_late'
@@ -15339,7 +15387,7 @@ export interface operations {
           };
         };
       };
-      /** @description The command does not fit the state of the race now (`not_allowed`), e.g. chaos while nothing runs; nothing starts or resumes while the controller is not connected (`not_connected`) or a chaos switch is on (`chaos_switch_on`) or a firmware update of the controller runs (`update_running`); simulated passes and buttons need the simulator as the controller (`not_simulated`); a race in heats needs drivers (`no_entrants`); the profile folder has no usable profiles (`no_profiles`); the saved result to replay has no heats saved to play (`nothing_to_replay`) */
+      /** @description The command does not fit the state of the race now (`not_allowed`), e.g. chaos while nothing runs; nothing starts or resumes while the controller is not connected (`not_connected`) or a chaos switch is on (`chaos_switch_on`) or a firmware update of the controller runs (`update_running`); a race whose race profile starts only once everyone is ready starts with someone not ready only `anyway` (`not_ready`); simulated passes and buttons need the simulator as the controller (`not_simulated`); a race in heats needs drivers (`no_entrants`); the profile folder has no usable profiles (`no_profiles`); the saved result to replay has no heats saved to play (`nothing_to_replay`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -15352,6 +15400,7 @@ export interface operations {
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_connected'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#chaos_switch_on'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#update_running'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_ready'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_simulated'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#no_entrants'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#no_profiles'

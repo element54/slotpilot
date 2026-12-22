@@ -351,6 +351,8 @@ const en: Record<keyof typeof de, Message> = {
   'corrections.confirm_revoke': 'Take this correction back?',
   'view.say.connection_lost': 'Connection to the controller lost',
   'announce.start_refused': 'No start: {reason}',
+  'announce.all_ready': 'Everyone is ready',
+  'view.say.all_ready': 'Everyone ready to start',
   'view.say.start_refused': 'Start button: nothing starts',
   'start_refused.not_connected': 'a device is not ready',
   'start_refused.update_running': 'a firmware update runs',
@@ -399,6 +401,7 @@ const en: Record<keyof typeof de, Message> = {
   'error.too_late':
     'The connection stalled, so the command came too late and was not run: please give it again.',
   'error.chaos_switch_on': 'A chaos switch is on: switch it off first.',
+  'error.not_ready': 'Not every driver is ready.',
   'error.update_running':
     "The controller's firmware is being updated: nothing starts until it is done.",
   'error.invalid': 'These settings do not make a valid race.',
@@ -1162,6 +1165,7 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.no_entrants': 'A race in heats needs drivers.',
   'api_error.not_simulated': 'The track is on the controller, not the simulator.',
   'api_error.chaos_switch_on': 'A chaos switch is on: switch it off first.',
+  'api_error.not_ready': 'Not every driver is ready.',
   'api_error.invalid': 'These settings do not make a valid race.',
   'api_error.websocket_only': 'This message is taken over the live connection only.',
   'api_error.network': 'The service cannot be reached.',

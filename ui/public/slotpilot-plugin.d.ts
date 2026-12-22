@@ -325,6 +325,10 @@ export type Announcement =
     }
   | {
       /** @enum {string} */
+      kind: 'all_ready';
+    }
+  | {
+      /** @enum {string} */
       kind: 'race_paused';
     }
   | {
@@ -1611,6 +1615,22 @@ export type Qualifying = {
 /** @enum {string} */
 export type RaceStatus = 'setup' | 'running' | 'paused' | 'between_runs' | 'metre_laps' | 'over';
 
+/** @description Who is ready to start the race or the next heat. */
+export type Ready = {
+  /**
+   * @description The track lanes that must be ready, in lane order: those with a
+   *     driver (all, for a race without any) that have a ready button.
+   */
+  lanes: number[];
+  /** @description Those of `lanes` that are ready; the others wait. */
+  ready: number[];
+  /**
+   * @description The race profile lets the start buttons start only once every lane
+   *     of `lanes` is ready; race control may start all the same.
+   */
+  required: boolean;
+};
+
 /**
  * @description A track record beaten in a run: the fastest lap of the run and the
  *     record it beat; times in ms.
@@ -1832,6 +1852,13 @@ export type Snapshot = {
    *     `fuel` and the rest then come from the status's `mini`.
    */
   race_profile: ProfileRef;
+  /**
+   * @description Before a race (in setup) or the next heat of a race in heats, on a
+   *     track with ready buttons: which lanes are ready to start. Missing
+   *     at any other time, also while the start lights count down, and
+   *     when no lane with a driver has a ready button.
+   */
+  ready?: Ready;
   /**
    * @description Track lanes whose start/finish sensor seems to bounce, for race
    *     control: more passes were rejected as too soon within a few laps
