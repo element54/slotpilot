@@ -158,14 +158,15 @@ pub use profile::{
     ChangeProcedure, ChangeRule, ControllerChoice, ControllerKey, ControllerKind, Corner,
     DEFAULT_START_BUTTON_HOLD, DeviceId, DeviceProfile, DriverChangeSettings, FalseStart, Grid,
     GroupSeedingFile, InputPin, KeyButton, LED_BAUDS, LED_BRIGHTNESS, LampOutput, LaneProfile,
-    LaneRefuel, LaneRotationFile, LedLight, LedShape, Level, LightType, MAX_AMBERS, MAX_DEVICES,
-    MAX_INPUT, MAX_LANES, MAX_LEDS, MAX_OUTPUT, MAX_RED_LIGHTS, MAX_START_BUTTON_HOLD,
-    MAX_START_LIGHTS, MAX_TIMING_POINTS, MIN_START_BUTTON_HOLD, MeetingFormatFile, MiniLength,
-    MiniRace, NamedPenalty, OSRP_TCP_PORT, OnFailure, OsrpTarget, OutputPin, PenaltySettings,
-    PitExcess, PitLimit, PitMinimum, PitStopSettings, PracticeSettings, ProfileError,
-    QualifyingSettings, QualifyingStyle, RPI_GPIO_PINS, RaceProfile, RuleBreach, SIMULATOR_LANES,
-    SimulatorOptions, SpeedTrap, StartLight, StartLightSettings, StartMode, TRACK_FORMAT_VERSION,
-    TimingPoint, TrackButton, TrackProfile, WLED_BAUDS, relay_power,
+    LaneRefuel, LaneRotationFile, LedLight, LedShape, LengthOf, Lengths, Level, LightType,
+    MAX_AMBERS, MAX_DEVICES, MAX_INPUT, MAX_LANES, MAX_LEDS, MAX_OUTPUT, MAX_RED_LIGHTS,
+    MAX_START_BUTTON_HOLD, MAX_START_LIGHTS, MAX_TIMING_POINTS, MIN_START_BUTTON_HOLD,
+    MeetingFormatFile, MiniLength, MiniRace, NamedPenalty, OSRP_TCP_PORT, OnFailure, OsrpTarget,
+    OutputPin, PenaltySettings, PitExcess, PitLimit, PitMinimum, PitStopSettings, PracticeSettings,
+    ProfileError, QualifyingSettings, QualifyingStyle, RPI_GPIO_PINS, RaceProfile, RuleBreach,
+    RunLength, SIMULATOR_LANES, SimulatorOptions, SpeedTrap, StartLight, StartLightSettings,
+    StartMode, TRACK_FORMAT_VERSION, TimingPoint, TrackButton, TrackProfile, WLED_BAUDS,
+    relay_power,
 };
 pub use profile_dir::{Problem, ProfileDir, ProfileKind, Profiles, SaveError, is_safe_id};
 pub use record::{Invalid, RecordError};

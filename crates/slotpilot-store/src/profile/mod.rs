@@ -20,6 +20,7 @@ mod driver_changes;
 mod driving_style;
 mod fuel;
 mod lanes;
+mod length;
 mod mini_race;
 mod penalties;
 mod pit_stops;
@@ -44,6 +45,7 @@ pub use driver_changes::{
 };
 pub use driving_style::MAX_STYLE_FACTOR;
 pub use lanes::{LaneProfile, LaneRefuel, MAX_TIMING_POINTS, SpeedTrap, TimingPoint};
+pub use length::{LengthOf, Lengths, RunLength};
 pub use mini_race::{MiniLength, MiniRace};
 pub use penalties::{NamedPenalty, PenaltySettings};
 pub use pit_stops::{PitExcess, PitLimit, PitMinimum, PitStopSettings};
