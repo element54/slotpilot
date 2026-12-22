@@ -384,3 +384,37 @@ fn a_length_set_for_another_profile_while_a_run_is_offered_is_not_the_runs_profi
     assert_eq!(shown_length(&after).unwrap().changed, None);
     assert!(after.session.setup_choices().lengths.is_empty());
 }
+
+#[test]
+fn a_length_of_another_kind_keeps_a_restart_a_restart() {
+    let mut setup = two_profiles();
+    setup.command_at(0, Command::Start).unwrap();
+    setup.command_at(1_000, Command::Restart).unwrap();
+    // Practice's time limit is not the race's: the race starts again.
+    setup
+        .session
+        .set_length(SessionKind::Practice, Some(seconds(120.0)))
+        .unwrap();
+    setup.session.take_announcements();
+    setup.command_at(2_000, Command::Start).unwrap();
+    assert!(
+        setup
+            .session
+            .take_announcements()
+            .contains(&AnnouncementDto::RaceRestarted)
+    );
+    // The race's own length makes the next start a new race.
+    setup.command_at(3_000, Command::Restart).unwrap();
+    setup
+        .session
+        .set_length(SessionKind::Race, Some(laps(15)))
+        .unwrap();
+    setup.session.take_announcements();
+    setup.command_at(4_000, Command::Start).unwrap();
+    assert!(
+        !setup
+            .session
+            .take_announcements()
+            .contains(&AnnouncementDto::RaceRestarted)
+    );
+}

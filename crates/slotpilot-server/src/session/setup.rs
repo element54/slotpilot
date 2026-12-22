@@ -205,7 +205,8 @@ impl Session {
         let before = self.lengths;
         self.lengths.set(of, length);
         self.take_race(stored);
-        if self.lengths != before {
+        // Only the chosen kind's length changes the next start.
+        if self.lengths != before && kind == self.kind {
             self.forget_pending();
             self.restart_next = false;
         }
