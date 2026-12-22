@@ -292,10 +292,14 @@ fn another_start_order_of_a_race_in_heats_and_back_makes_its_lanes_wait_again() 
     for (lane, _) in &first {
         setup.press_ready(*lane, 100);
     }
-    // Drawn until the first heat has others on its lanes.
+    // Drawn until the first heat has others on all its lanes: a draw that
+    // keeps a lane's driver rightly keeps that lane ready.
     let mut drawn = 0;
-    while plan(&setup.session.snapshot())[0] == first {
-        assert!(drawn < 100, "every draw kept the first heat");
+    while plan(&setup.session.snapshot())[0]
+        .iter()
+        .any(|seat| first.contains(seat))
+    {
+        assert!(drawn < 100, "every draw kept a driver of the first heat");
         setup.session.draw_start_order().unwrap();
         drawn += 1;
     }
