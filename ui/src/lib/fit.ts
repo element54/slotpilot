@@ -120,8 +120,12 @@ function setFit(boxes: readonly FitBox[], share: number) {
  * Gives the share. The content must scale with `--fit` (its design pixel
  * multiplied by it). Measured at the full size first, so that content that
  * fits again grows back, then once more at the share found, as lines and
- * borders of whole pixels do not shrink with it. */
+ * borders of whole pixels do not shrink with it. Then sets `--fit-height`
+ * on them to the height of the highest content, for boxes that take their
+ * content's height (`flex-basis: var(--fit-height, auto)`) to be equally
+ * high; `auto` while measuring. */
 export function fitHeight(boxes: readonly FitBox[], min = 0.3): number {
+  for (const box of boxes) box.style.setProperty('--fit-height', 'auto');
   setFit(boxes, 1);
   let share = worstFit(boxes, min);
   if (share < 1) {
@@ -132,6 +136,8 @@ export function fitHeight(boxes: readonly FitBox[], min = 0.3): number {
       setFit(boxes, share);
     }
   }
+  const highest = Math.max(0, ...boxes.map((box) => box.scrollHeight));
+  for (const box of boxes) box.style.setProperty('--fit-height', `${highest}px`);
   return share;
 }
 

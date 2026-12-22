@@ -1,10 +1,12 @@
 <script lang="ts">
   // The cards of the driver cockpit: a panel per chosen lane with only
   // that driver's values, meant for a screen in front of the driver's
-  // seat, in a grid that fills the block's field. Sizes follow the
-  // 1280 × 800 draft; each panel scales with its own size, so that several
-  // lanes can share one screen. The block `cockpit-cards`, the driver
-  // cockpit's one part.
+  // seat, in a grid that fills the block's field. A panel is wide, the
+  // cards beside the last lap (sizes of the 1280 × 800 draft), or tall,
+  // the cards below it (680 × 1000), whichever the grid draws larger
+  // (`cockpitGrid`); each scales with its own size, so that several lanes
+  // can share one screen. The block `cockpit-cards`, the driver cockpit's
+  // one part.
   import { formatLapTime } from '../../lib/format';
   import { laneName } from '../../lib/lanes';
   import type { ViewProps } from '../../lib/views/props';
@@ -42,14 +44,31 @@
   const target = $derived(
     lapTarget(snapshot.kind, snapshot.mode, snapshot.qualifying.length, snapshot.knockout),
   );
-  const grid = $derived(cockpitGrid(lanes.length));
+  // The field and the gap between the panels (2 % of the window's shorter
+  // side, as the grid's style has it), for the grid's shape.
+  let width = $state(0);
+  let height = $state(0);
+  let windowWidth = $state(0);
+  let windowHeight = $state(0);
+  const grid = $derived(
+    cockpitGrid(lanes.length, width, height, Math.min(windowWidth, windowHeight) * 0.02),
+  );
   const ranked = $derived(snapshot.state !== 'setup');
   const track = $derived(trackState(snapshot));
   // The cards of all lanes at one size, so that they line up.
   const fitting = new FitGroup();
 </script>
 
-<div class="cards" style:--columns={grid.columns} style:--rows={grid.rows}>
+<svelte:window bind:innerWidth={windowWidth} bind:innerHeight={windowHeight} />
+
+<div
+  class="cards"
+  class:tall={grid.tall}
+  style:--columns={grid.columns}
+  style:--rows={grid.rows}
+  bind:clientWidth={width}
+  bind:clientHeight={height}
+>
   {#each lanes as lane (lane)}
     {@const entry = rows.find((row) => row.lane === lane)}
     {@const start = laneStart(snapshot, lane)}
@@ -165,6 +184,11 @@
     overflow: hidden;
   }
 
+  /* Tall: one pixel of the 680 × 1000 draft. */
+  .tall .seat {
+    --seat-u: min(100cqw / 680, 100cqh / 1000);
+  }
+
   header {
     display: flex;
     align-items: center;
@@ -236,6 +260,17 @@
     gap: calc(8 * var(--u));
   }
 
+  /* Tall: the last lap above the cards, which take what it leaves and give
+     it what they do not need. */
+  .tall .body {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .tall .main {
+    flex: 1 0 auto;
+  }
+
   /* In the room above the last lap. */
   .finish {
     position: absolute;
@@ -252,6 +287,15 @@
     font-weight: 800;
     line-height: 1;
     letter-spacing: calc(-6 * var(--u));
+  }
+
+  .tall .last {
+    font-size: calc(160 * var(--u));
+  }
+
+  /* Wide with many cards: in the half of the width left (see below). */
+  .cards:not(.tall):has(.side > :global(:nth-child(5))) .last {
+    font-size: calc(150 * var(--u));
   }
 
   .compare {
@@ -282,6 +326,10 @@
     border-radius: calc(10 * var(--u));
     background: var(--bg);
     text-align: center;
+  }
+
+  .tall .recent {
+    padding-inline: calc(4 * var(--u));
   }
 
   .number {
@@ -320,6 +368,32 @@
     min-width: 0;
     min-height: 0;
     overflow: hidden;
+  }
+
+  /* Tall: as high in every lane (`--fit-height`), so that the last laps
+     line up. */
+  .tall .side {
+    flex: 0 1 var(--fit-height, auto);
+  }
+
+  /* Wide with many cards (five or more in a lane, so in all lanes): the
+     last lap and the cards share the width. */
+  .cards:not(.tall):has(.side > :global(:nth-child(5))) .body {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  /* Tall, or wide with many cards: the cards in two columns, the track
+     power across both. */
+  .tall .side,
+  .cards:has(.side > :global(:nth-child(5))) .side {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
+  }
+
+  .tall .status,
+  .cards:has(.side > :global(:nth-child(5))) .status {
+    grid-column: 1 / -1;
   }
 
   .status {

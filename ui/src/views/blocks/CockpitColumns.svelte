@@ -269,19 +269,34 @@
 
   /* The cards below the laps, drawn smaller as a whole when the column
      has no room for them beside the fewest laps (`fitCards` sets --fit),
-     never cut off. */
+     never cut off; as high in every lane (`--fit-height`), so that the
+     laps line up. */
   .extras {
     --u: calc(var(--column-u) * var(--fit, 1));
     --card-padding: calc(18 * var(--u)) calc(22 * var(--u));
     --card-radius: calc(16 * var(--u));
     --card-big: calc(36 * var(--u));
     --fuel-bar-height: calc(22 * var(--u));
-    flex: 0 1 auto;
+    flex: 0 1 var(--fit-height, auto);
     min-height: 0;
     display: flex;
     flex-direction: column;
     gap: calc(14 * var(--u));
     overflow: hidden;
+  }
+
+  /* A column much wider than its draft (few lanes on a wide screen): the
+     cards in two columns, the car ahead and the speed across both. */
+  @container (min-aspect-ratio: 11 / 20) {
+    .extras {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-content: start;
+    }
+
+    .extras :global(.pair) {
+      grid-column: 1 / -1;
+    }
   }
 
   .recent {

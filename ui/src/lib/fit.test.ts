@@ -34,17 +34,22 @@ describe('fitting cards into a height', () => {
    * and borders). */
   function box(available: number, cards: number, fixed = 0) {
     let fit = 1;
+    let height = 'auto';
     return {
       get fit() {
         return fit;
       },
+      get height() {
+        return height;
+      },
       get scrollHeight() {
-        return Math.max(available, Math.ceil(cards * fit + fixed));
+        return Math.ceil(cards * fit + fixed);
       },
       clientHeight: available,
       style: {
         setProperty(name: string, value: string) {
           if (name === '--fit') fit = Number(value);
+          if (name === '--fit-height') height = value;
         },
       },
     };
@@ -88,6 +93,18 @@ describe('fitting cards into a height', () => {
     expect(fitHeight([full, light])).toBe(0.5);
     expect(full.fit).toBe(0.5);
     expect(light.fit).toBe(0.5);
+  });
+
+  it('makes all boxes as high as the highest content', () => {
+    const full = box(500, 1000);
+    const light = box(500, 300);
+    fitHeight([full, light]);
+    expect(full.height).toBe('500px');
+    expect(light.height).toBe('500px');
+    const fits = box(500, 200);
+    const less = box(500, 100);
+    fitHeight([fits, less]);
+    expect(less.height).toBe('200px');
   });
 
   it('leaves no boxes alone', () => {

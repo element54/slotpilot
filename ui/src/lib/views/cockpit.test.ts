@@ -196,18 +196,53 @@ describe('fuelHint', () => {
 });
 
 describe('cockpitGrid', () => {
-  it('gives each lane a whole row up to two lanes, then two columns', () => {
-    expect(cockpitGrid(1)).toEqual({ columns: 1, rows: 1 });
-    expect(cockpitGrid(2)).toEqual({ columns: 1, rows: 2 });
-    expect(cockpitGrid(3)).toEqual({ columns: 2, rows: 2 });
-    expect(cockpitGrid(4)).toEqual({ columns: 2, rows: 2 });
-    expect(cockpitGrid(5)).toEqual({ columns: 2, rows: 3 });
-    expect(cockpitGrid(8)).toEqual({ columns: 2, rows: 4 });
+  // The field of the cockpit on a Full HD screen, an upright one and a
+  // phone: the window less its margin, with the gap between the panels.
+  const wide = [1877, 1037, 22] as const;
+  const upright = [1037, 1877, 22] as const;
+  const phone = [374, 828, 8] as const;
+
+  it('fills a wide screen with one lane in the wide shape', () => {
+    expect(cockpitGrid(1, ...wide)).toEqual({ columns: 1, rows: 1, tall: false });
   });
 
-  it('uses four columns for more than eight lanes', () => {
-    expect(cockpitGrid(9)).toEqual({ columns: 4, rows: 3 });
-    expect(cockpitGrid(16)).toEqual({ columns: 4, rows: 4 });
+  it('puts two and three lanes side by side on a wide screen, upright', () => {
+    expect(cockpitGrid(2, ...wide)).toEqual({ columns: 2, rows: 1, tall: true });
+    expect(cockpitGrid(3, ...wide)).toEqual({ columns: 3, rows: 1, tall: true });
+  });
+
+  it('keeps four lanes two by two in the wide shape', () => {
+    expect(cockpitGrid(4, ...wide)).toEqual({ columns: 2, rows: 2, tall: false });
+  });
+
+  it('puts more lanes in two rows of upright panels on a wide screen', () => {
+    expect(cockpitGrid(5, ...wide)).toEqual({ columns: 3, rows: 2, tall: true });
+    expect(cockpitGrid(6, ...wide)).toEqual({ columns: 3, rows: 2, tall: true });
+    expect(cockpitGrid(7, ...wide)).toEqual({ columns: 4, rows: 2, tall: true });
+    expect(cockpitGrid(8, ...wide)).toEqual({ columns: 4, rows: 2, tall: true });
+  });
+
+  it('stacks the lanes on an upright screen, one lane upright alone', () => {
+    expect(cockpitGrid(1, ...upright)).toEqual({ columns: 1, rows: 1, tall: true });
+    expect(cockpitGrid(3, ...upright)).toEqual({ columns: 1, rows: 3, tall: false });
+    expect(cockpitGrid(1, ...phone)).toEqual({ columns: 1, rows: 1, tall: true });
+    expect(cockpitGrid(3, ...phone)).toEqual({ columns: 1, rows: 3, tall: false });
+  });
+
+  it('never leaves a whole column empty', () => {
+    for (const field of [wide, upright, phone]) {
+      for (let lanes = 1; lanes <= 16; lanes++) {
+        const grid = cockpitGrid(lanes, ...field);
+        expect(grid.columns * grid.rows).toBeGreaterThanOrEqual(lanes);
+        expect((grid.columns - 1) * grid.rows).toBeLessThan(lanes);
+        expect((grid.rows - 1) * grid.columns).toBeLessThan(lanes);
+      }
+    }
+  });
+
+  it('takes the shape of a 16:9 screen before the field is measured', () => {
+    expect(cockpitGrid(3)).toEqual({ columns: 3, rows: 1, tall: true });
+    expect(cockpitGrid(4, 0, 0)).toEqual({ columns: 2, rows: 2, tall: false });
   });
 });
 

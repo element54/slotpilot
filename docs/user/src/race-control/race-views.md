@@ -19,7 +19,7 @@ Race views need no login. Any browser on the same network opens them by link or 
 |---|---|---|
 | **TV big screen** | TV, projector | The standings of all chosen lanes, with the driver's photo and the car's image, a card per lane as large as the screen allows, its parts spread over its height. High, narrow cards, as with up to three lanes side by side, stand upright with the lap above the last lap where that makes them larger; on a screen standing up the cards go below each other. |
 | **Timing tower** | Narrow or upright screen | A timing tower whose columns fit the screen's shape; with few lanes its rows grow to fill the board. |
-| **Driver cockpit** | One lane per screen | A large card per lane with the last laps, the difference to the driver's own best, the fuel range and the gap to the car ahead. |
+| **Driver cockpit** | One lane per screen | A large card per lane with the last laps, the difference to the driver's own best, the fuel range and the gap to the car ahead. Several lanes on one screen share it as their cards come out largest: up to three side by side on a wide screen, one below the other on an upright one. |
 | **Driver cockpit: columns** | Lanes side by side | The cockpit's values in one column per lane, the last laps newest first, the track power in a bar below. |
 | **Phone** | Drivers pick their lane | A driver's own lanes on a phone, with a **Chaos** button (see [The phone view](#the-phone-view)). |
 | **Analog: sports gauges** | Lap time dials, fuel gauge | A lap time dial per lane, all on one scale around the fastest lap, with a fuel gauge and the lap count. |

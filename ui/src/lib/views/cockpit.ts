@@ -116,11 +116,46 @@ export function fuelHint(
   };
 }
 
-/** How the panels share the screen: one lane per row up to two lanes,
- * then two columns, and four for more than eight lanes. */
-export function cockpitGrid(lanes: number): { columns: number; rows: number } {
-  const columns = lanes <= 2 ? 1 : lanes <= 8 ? 2 : 4;
-  return { columns, rows: Math.max(1, Math.ceil(lanes / columns)) };
+/** The drafts a cockpit panel is drawn on, in its design pixels: wide,
+ * the last lap beside the cards, and tall, the cards below it. */
+export const COCKPIT_WIDE = { width: 1224, height: 744 } as const;
+export const COCKPIT_TALL = { width: 680, height: 1000 } as const;
+
+/** How much larger a grid with more columns must draw its panels to be
+ * taken instead: of two about as good, the one with fewer columns. */
+const MORE_COLUMNS = 1.05;
+
+/** How the panels of `lanes` share a field `width` × `height` with `gap`
+ * between them (a 16:9 screen before it is measured): the columns and
+ * rows, and whether the panels are tall. Of the grids without a whole
+ * column empty, the one whose panels come out largest, each in the shape
+ * that suits its cell best: three lanes side by side on a wide screen, one
+ * below the other on an upright one. */
+export function cockpitGrid(
+  lanes: number,
+  width = 1600,
+  height = 900,
+  gap = 18,
+): { columns: number; rows: number; tall: boolean } {
+  const count = Math.max(1, lanes);
+  if (width <= 0 || height <= 0) return cockpitGrid(count);
+  let best = { columns: 1, rows: count, tall: false };
+  let bestScale = 0;
+  for (let columns = 1; columns <= count; columns++) {
+    const rows = Math.ceil(count / columns);
+    if ((columns - 1) * rows >= count) continue;
+    const cellWidth = (width - gap * (columns - 1)) / columns;
+    const cellHeight = (height - gap * (rows - 1)) / rows;
+    const scale = (draft: { width: number; height: number }) =>
+      Math.min(cellWidth / draft.width, cellHeight / draft.height);
+    const tall = scale(COCKPIT_TALL) > scale(COCKPIT_WIDE);
+    const size = Math.max(scale(COCKPIT_TALL), scale(COCKPIT_WIDE));
+    if (bestScale === 0 || size > bestScale * MORE_COLUMNS) {
+      best = { columns, rows, tall };
+      bestScale = size;
+    }
+  }
+  return best;
 }
 
 /** What the cockpits show of the track: where the controller switches the
