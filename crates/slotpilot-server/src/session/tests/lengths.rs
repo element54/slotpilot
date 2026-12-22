@@ -354,3 +354,33 @@ fn an_interrupted_race_continues_with_the_length_it_began_with() {
     after.command_at(9_000, Command::BackToSetup).unwrap();
     assert_eq!(after.session.snapshot().mode, Mode::Laps { laps: 7 });
 }
+
+#[test]
+fn a_length_set_for_another_profile_while_a_run_is_offered_is_not_the_runs_profiles() {
+    let mut before = two_profiles();
+    let mut journal = Vec::new();
+    before.session.set_lane_entries(vec![driver(0), driver(1)]);
+    before.command_at(1_000, Command::Start).unwrap();
+    before.pass(0, 5_000);
+    before.take_result_changes_and_announcements();
+    journal_of(&mut before, &mut journal);
+
+    // While the run of "x" is offered, race control chooses "y" and sets
+    // its length, then continues the run after all.
+    let mut after = two_profiles();
+    after.session.offer_recovery(journal, Some(6_000));
+    after.session.select_race("y").unwrap();
+    after
+        .session
+        .set_length(SessionKind::Race, Some(laps(15)))
+        .unwrap();
+    after.session.recover().unwrap();
+    assert_eq!(after.session.snapshot().mode, Mode::Laps { laps: 10 });
+    after.command_at(100, Command::End).unwrap();
+    after.command_at(200, Command::BackToSetup).unwrap();
+    // Back in setup, "x" is chosen with its own length.
+    assert_eq!(after.session.chosen_profiles().1, "x");
+    assert_eq!(after.session.snapshot().mode, Mode::Laps { laps: 10 });
+    assert_eq!(shown_length(&after).unwrap().changed, None);
+    assert!(after.session.setup_choices().lengths.is_empty());
+}

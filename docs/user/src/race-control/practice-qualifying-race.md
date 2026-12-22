@@ -49,7 +49,7 @@ Below the **Race profile**, setup shows how long the run lasts, as the race prof
 - It stays a lap race or a time race, as the profile is: you change the number, not the kind. Practice without a time limit has no field, and a knock-out race of one run has none either: it lasts until one driver is left. A [mini race](#mini-races) has its own fields.
 - While it differs from the race profile, setup says **Differs from the profile** with the profile's length; **As in the profile** sets it back.
 - It holds until you choose another race profile, also over a restart of the service. Each kind keeps its own: a changed race length stays when you switch to practice and back.
-- Once a run has started it stays as it began, also between the heats of a race in heats and after a crash of the service.
+- Once a run has started it stays as it began, also between the heats of a race in heats and after a crash of the service. If you continue a run after a crash with another race profile than the one chosen in setup, that run's profile is chosen afterwards, with its own length.
 
 The race views count to the changed length, e.g. "3 / 15" laps or the time left of 15 minutes, and the result and its printout show the length driven. Records, race series and race evenings count the run as any other.
 

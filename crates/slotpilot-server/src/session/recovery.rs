@@ -116,6 +116,12 @@ impl Session {
                 // Raced without tires: rain alone was only weather.
                 profile.rules.tires = None;
             }
+            if profile.id != self.race_profile.id {
+                // Lengths set in setup for another profile, e.g. while the
+                // run was offered, are not this profile's: back in setup it
+                // is chosen with its own.
+                self.lengths = Lengths::default();
+            }
             self.race_profile = profile;
         }
         self.rules_version = *rules_version;
