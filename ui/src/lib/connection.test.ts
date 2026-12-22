@@ -181,6 +181,15 @@ describe('Connection with a replay', () => {
     expect(connection.refusedReplay).toBe('unknown_result');
   });
 
+  it('counts the refusals, also of the same reason twice', () => {
+    const connection = new Connection('ws://host/ws', 'tv', async () => true);
+    FakeSocket.all[0].open();
+    expect(connection.refusals).toBe(0);
+    FakeSocket.all[0].receive({ type: 'error', code: 'invalid' });
+    FakeSocket.all[0].receive({ type: 'error', code: 'invalid' });
+    expect(connection.refusals).toBe(2);
+  });
+
   it('remembers that the result to replay has nothing to play', () => {
     const connection = new Connection(
       'ws://host/ws',

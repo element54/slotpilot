@@ -204,7 +204,12 @@
         </select>
       </label>
       {#if status?.setup_length && status.setup_length.kind === snapshot.kind}
-        <SetupLength setup={status.setup_length} send={(message) => connection.send(message)} {t} />
+        <SetupLength
+          setup={status.setup_length}
+          send={(message) => connection.send(message)}
+          {t}
+          refusals={connection.refusals}
+        />
       {/if}
     {/if}
     {#if snapshot.kind !== 'practice' && snapshot.kind !== 'mini'}

@@ -91,6 +91,9 @@ export class Connection {
   connected = $state(false);
   /** Why the last command was refused, for a few seconds. */
   error = $state<ErrorCode | null>(null);
+  /** Counts the commands refused, also for the same reason twice, so a
+   * field can show again what the service kept. */
+  refusals = $state(0);
   /** Why the service refused the saved result this connection asked to
    * replay: it does not exist (`unknown_result`) or has nothing to play
    * (`nothing_to_replay`). It stays, unlike `error`: asking again would
@@ -290,6 +293,7 @@ export class Connection {
   #showError(code: ErrorCode) {
     if (code === 'unknown_result' || code === 'nothing_to_replay') this.refusedReplay = code;
     this.error = code;
+    this.refusals += 1;
     clearTimeout(this.#errorTimer);
     this.#errorTimer = setTimeout(() => (this.error = null), ERROR_SHOWN_MS);
   }

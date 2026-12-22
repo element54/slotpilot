@@ -48,6 +48,7 @@ Below the **Race profile**, setup shows how long the run lasts, as the race prof
 - A race in heats takes it for each heat, as the race profile's length is. A consistency race takes it as any race.
 - It stays a lap race or a time race, as the profile is: you change the number, not the kind. Practice without a time limit has no field, and a knock-out race of one run has none either: it lasts until one driver is left. A [mini race](#mini-races) has its own fields.
 - While it differs from the race profile, setup says **Differs from the profile** with the profile's length; **As in the profile** sets it back.
+- A length SlotPilot refuses, e.g. after another browser has started the run, goes back to the one in effect, and a notice says why.
 - It holds until you choose another race profile, also over a restart of the service. Each kind keeps its own: a changed race length stays when you switch to practice and back.
 - Once a run has started it stays as it began, also between the heats of a race in heats and after a crash of the service. If you continue a run after a crash with another race profile than the one chosen in setup, that run's profile is chosen afterwards, with its own length.
 
