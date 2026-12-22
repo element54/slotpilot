@@ -3,14 +3,15 @@
 // (`Standing.recent_laps_ms`), marked as the driver cockpit marks them
 // (`recentLaps`, lib/views/cockpit.ts): the fastest lap of all lanes, the
 // driver's own best and a lap far slower than it. A narrow field shows
-// fewer laps rather than tiny ones (`fittingLaps`).
+// fewer laps rather than tiny ones (`fittingLaps`), and a tall, narrow one
+// puts them below the name (`fittingLapRows`).
 
 import type { FormDescription, FormValues } from '../form/described';
 import type { Snapshot } from '../protocol';
 import type { ViewArea } from '../views/viewApi';
 import { recentLaps, type CockpitLap } from '../views/cockpit';
 import { fastestLap, viewRows } from '../views/standings';
-import { LANE_EM, listText, TIME_EM, type ListColumn } from './list';
+import { fittingRows, LANE_EM, listText, spanningName, TIME_EM, type ListColumn } from './list';
 import { isOn, switchSetting } from './settings';
 
 /** Its own settings: the marks of the laps. */
@@ -47,19 +48,46 @@ export function lastLapsColumns(laps: number): ListColumn[] {
   return [LANE_EM, 'name', ...Array.from({ length: laps }, () => TIME_EM)];
 }
 
-/** How many of `available` laps a list of `lines` lines shows in a field
- * of `area` (CSS pixels) with `unit` CSS pixels a design pixel: as many as
- * keep its text at least 60 % as large as with one lap, at least
- * one. */
+/** How many of `available` laps a list of `lines` lines with `rows` rows
+ * a line shows in a field of `area` (CSS pixels) with `unit` CSS pixels a
+ * design pixel: as many as keep its text at least 60 % as large as with
+ * one lap, at least one. */
 export function fittingLaps(
   available: number,
   lines: number,
   area: ViewArea,
   unit: number,
+  rows = 1,
 ): number {
-  const text = (laps: number) => listText(lastLapsColumns(laps), lines, area, unit);
+  const text = (laps: number) => lastLapsText(laps, lines, area, unit, rows);
   const least = text(1) * 0.6;
   let laps = 1;
   while (laps < available && text(laps + 1) >= least) laps += 1;
   return laps;
+}
+
+/** How large the text of a list of `laps` laps is, in CSS pixels; in two
+ * rows the name spans the laps below it. */
+function lastLapsText(laps: number, lines: number, area: ViewArea, unit: number, rows: number) {
+  const columns = lastLapsColumns(laps);
+  return listText(columns, lines, area, unit, {
+    name: rows === 1 ? undefined : spanningName(columns),
+    rows,
+  });
+}
+
+/** How many laps the list shows (`fittingLaps`), in one row a line or in
+ * two, the laps below the name, where that makes the text clearly larger
+ * (`fittingRows`). */
+export function fittingLapRows(
+  available: number,
+  lines: number,
+  area: ViewArea,
+  unit: number,
+): { laps: number; rows: number } {
+  const { choice: laps, rows } = fittingRows((rows) => {
+    const laps = fittingLaps(available, lines, area, unit, rows);
+    return { choice: laps, text: lastLapsText(laps, lines, area, unit, rows) };
+  }, unit);
+  return { laps, rows };
 }

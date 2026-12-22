@@ -5,7 +5,10 @@
   // (lib/blocks/list.ts), its text as large as lets the list fit the field,
   // at most 40 design pixels. It grows with its field: its lines below the
   // heading get higher where the field has room, up to 2.6 em a row. A line
-  // may have two rows (`rows`), its cells placed by the caller. The lines
+  // may have two rows (`.two`, counted twice in `lines`): the name spans
+  // the columns from its own to the last, the lane's colour stands beside
+  // both rows, and the caller puts an empty cell in each free column before
+  // the numbers of the second row. The lines
   // are the caller's, the children of the list with the shared classes:
   // `.list-line` (a line of the columns), `.list-heading` (its captions
   // smaller), and on a line's cells `.place`, `.lane` (the lane's colour),
@@ -30,20 +33,17 @@
     columns,
     lines,
     name = NAME_EM,
-    rows = 1,
     children,
   }: {
     columns: readonly ListColumn[];
-    /** How many lines it has below its heading. */
+    /** How many rows its lines below the heading have together. */
     lines: number;
     /** The least width of the name, in `em`. */
     name?: number;
-    /** How many rows a line below the heading has. */
-    rows?: number;
     children: Snippet;
   } = $props();
 
-  const size = $derived(listSize(columns, lines, name, rows));
+  const size = $derived(listSize(columns, lines, name));
 </script>
 
 <BlockBox top>
@@ -54,7 +54,7 @@
     style:--height={size.height}
     style:--most={MOST_TEXT}
     style:--lines={Math.max(1, lines)}
-    style:--rows={rows}
+    style:--name-column={columns.indexOf('name') + 1}
     style:--line={LINE_EM}
     style:--most-line={MOST_LINE_EM}
   >
@@ -84,17 +84,34 @@
     height: calc(var(--line) * 1em);
   }
 
-  /* The lines below the heading share the room it leaves, each between
-     its rows' height and that of rows grown to the most; their rows stay
-     together in the middle. */
+  /* The lines below the heading share the room it leaves, a row each
+     between its least height and that grown to the most; the rows of a
+     line of two stay together in its middle. */
   .block-list > :global(.list-line:not(.list-heading)) {
-    grid-template-rows: repeat(var(--rows), calc(var(--line) * 1em));
-    align-content: center;
-    height: clamp(
-      calc(var(--rows) * var(--line) * 1em),
+    --row: clamp(
+      calc(var(--line) * 1em),
       calc((100cqh - var(--line) * 1em) / var(--lines)),
-      calc(var(--rows) * var(--most-line) * 1em)
+      calc(var(--most-line) * 1em)
     );
+    grid-template-rows: calc(var(--line) * 1em);
+    align-content: center;
+    height: var(--row);
+  }
+
+  .block-list > :global(.list-line.two) {
+    grid-template-rows: repeat(2, calc(var(--line) * 1em));
+    height: calc(2 * var(--row));
+  }
+
+  /* Two rows: the name across the columns after it, the lane's colour
+     beside both rows. */
+  .block-list > :global(.list-line.two > .name) {
+    grid-column: var(--name-column) / -1;
+  }
+
+  .block-list > :global(.list-line.two > .lane) {
+    grid-row: span 2;
+    height: 2.6em;
   }
 
   .block-list > :global(.list-heading > .caption) {

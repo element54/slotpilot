@@ -156,6 +156,11 @@ describe('the standings in two rows a line', () => {
     });
   });
 
+  it('keeps one row where its text is large enough', () => {
+    // The upright starter layout's standings below the lane cards.
+    expect(form({ width: 1016, height: 590 }, 1.2)).toEqual({ columns: [...all], rows: 1 });
+  });
+
   it('takes two rows only where the text is clearly larger', () => {
     // Two rows would make the text hardly larger than one row without the
     // last lap.

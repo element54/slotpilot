@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bestLapRows, bestLapsColumns, fittingGap } from './bestLaps';
+import { bestLapRows, bestLapsColumns, fittingBestLaps, fittingGap } from './bestLaps';
 import { standing } from './testing';
 
 const standings = [
@@ -51,5 +51,28 @@ describe('the gap of the block best-laps in its field', () => {
     expect(fittingGap(false, 3, { width: 1000, height: 400 }, 1)).toBe(false);
     // Until the field is measured.
     expect(fittingGap(true, 3, { width: 0, height: 0 }, 1)).toBe(true);
+  });
+});
+
+describe('the best laps in two rows a line', () => {
+  it('puts the times below the name in a tall, narrow field, for larger text', () => {
+    // Beside the starter layout's lane cards on full HD.
+    expect(fittingBestLaps(true, 3, { width: 435, height: 830 }, 1.2)).toEqual({
+      gap: false,
+      rows: 2,
+    });
+    expect(fittingBestLaps(false, 3, { width: 435, height: 830 }, 1.2).rows).toBe(2);
+  });
+
+  it('keeps one row a line where the field is wide or low', () => {
+    expect(fittingBestLaps(true, 3, { width: 1000, height: 400 }, 1)).toEqual({
+      gap: true,
+      rows: 1,
+    });
+    expect(fittingBestLaps(true, 8, { width: 1840, height: 300 }, 1.2)).toEqual({
+      gap: true,
+      rows: 1,
+    });
+    expect(fittingBestLaps(true, 3, { width: 0, height: 0 }, 1)).toEqual({ gap: true, rows: 1 });
   });
 });

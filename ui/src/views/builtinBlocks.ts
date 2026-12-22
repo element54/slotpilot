@@ -397,7 +397,12 @@ export function builtinBlocks(
         getters({ ...listed(block), area: () => block.area, unit: () => block.unit }),
       svelte,
     ),
-    tires: svelteView(TiresBlock, (block: BuiltinBlockApi) => getters(listed(block)), svelte),
+    tires: svelteView(
+      TiresBlock,
+      (block: BuiltinBlockApi) =>
+        getters({ ...listed(block), area: () => block.area, unit: () => block.unit }),
+      svelte,
+    ),
     'heat-plan': svelteView(
       HeatPlanBlock,
       (block: BuiltinBlockApi) => getters(plain(block)),

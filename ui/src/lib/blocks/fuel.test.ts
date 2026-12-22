@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Fuel } from '../protocol';
-import { fittingPits, fuelColumns, fuelRows } from './fuel';
+import { fittingFuel, fittingPits, fuelColumns, fuelRows } from './fuel';
 import { lane, snapshot, standing } from './testing';
 
 const tank = (percent: number, change: Partial<Fuel> = {}): Fuel => ({
@@ -66,12 +66,31 @@ describe('the pit stops of the block fuel in its field', () => {
 
   it('leaves out the pit stops in a narrow field, for a larger tank', () => {
     // Beside the starter layout's lane cards on full HD, with the hints.
-    expect(fittingPits(true, 6, { width: 435, height: 830 }, 1.2)).toBe(false);
+    expect(fittingPits(true, 3, 3, { width: 435, height: 830 }, 1.2)).toBe(false);
   });
 
   it('keeps the pit stops where the field is wide, and never shows them switched off', () => {
-    expect(fittingPits(true, 6, { width: 1400, height: 500 }, 1)).toBe(true);
-    expect(fittingPits(false, 3, { width: 1400, height: 500 }, 1)).toBe(false);
-    expect(fittingPits(true, 3, { width: 0, height: 0 }, 1)).toBe(true);
+    expect(fittingPits(true, 3, 3, { width: 1400, height: 500 }, 1)).toBe(true);
+    expect(fittingPits(false, 3, 0, { width: 1400, height: 500 }, 1)).toBe(false);
+    expect(fittingPits(true, 3, 0, { width: 0, height: 0 }, 1)).toBe(true);
+  });
+});
+
+describe('the tanks in two rows a line', () => {
+  it('puts the tank below the name in a tall, narrow field, for larger text', () => {
+    // Beside the starter layout's lane cards on full HD, with the hints.
+    expect(fittingFuel(true, 3, 3, { width: 435, height: 830 }, 1.2)).toEqual({
+      pits: false,
+      rows: 2,
+    });
+    expect(fittingFuel(false, 3, 0, { width: 435, height: 830 }, 1.2).rows).toBe(2);
+  });
+
+  it('keeps one row a line where the field is wide or low', () => {
+    expect(fittingFuel(true, 3, 3, { width: 1400, height: 500 }, 1)).toEqual({
+      pits: true,
+      rows: 1,
+    });
+    expect(fittingFuel(true, 3, 3, { width: 0, height: 0 }, 1)).toEqual({ pits: true, rows: 1 });
   });
 });

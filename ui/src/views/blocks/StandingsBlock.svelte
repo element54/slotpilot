@@ -62,9 +62,8 @@
 
 <BlockList
   columns={listColumns(columns, metreLap)}
-  lines={rows.length}
+  lines={rows.length * form.rows}
   name={standingsName(columns, metreLap, form.rows)}
-  rows={form.rows}
 >
   <div class="list-line list-heading">
     <span></span><span></span>
@@ -110,17 +109,6 @@
 </BlockList>
 
 <style>
-  /* Two rows: the name across the columns, the lane's colour beside both
-     rows, the numbers below. */
-  .list-line.two > .name {
-    grid-column: 3 / -1;
-  }
-
-  .list-line.two > .lane {
-    grid-row: span 2;
-    height: 2.6em;
-  }
-
   .mark {
     min-width: 0;
     --finish-size: 0.6em;

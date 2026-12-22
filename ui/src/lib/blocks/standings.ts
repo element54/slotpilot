@@ -14,6 +14,7 @@ import { isRace, type SessionKind } from '../protocol';
 import type { ViewArea } from '../views/viewApi';
 import {
   fittingChoice,
+  fittingRows,
   LANE_EM,
   LAPS_EM,
   listText,
@@ -86,10 +87,6 @@ export function standingsName(
   return spanningName(listColumns(columns, metreLap));
 }
 
-/** Two rows a line only where their text is at least this much larger
- * than one row's. */
-const CLEARLY_LARGER = 1.25;
-
 /** How large the text of the list is with `columns` and `rows` rows a
  * line, in CSS pixels. */
 function standingsText(
@@ -135,7 +132,7 @@ export function fittingColumns(
 
 /** How the list shows in its field: the columns that fit (`fittingColumns`)
  * and one row a line, or two, the name above the numbers, where that makes
- * the text clearly larger (a tall, narrow field, few drivers). */
+ * the text clearly larger (`fittingRows`); one row without columns. */
 export function fittingStandings(
   shown: readonly StandingsColumn[],
   kind: SessionKind,
@@ -144,13 +141,11 @@ export function fittingStandings(
   area: ViewArea,
   unit: number,
 ): { columns: StandingsColumn[]; rows: number } {
-  const forms = [1, 2].map((rows) => {
+  if (shown.length === 0) return { columns: [], rows: 1 };
+  const { choice: columns, rows } = fittingRows((rows) => {
     const columns = fittingColumns(shown, kind, lines, metreLap, area, unit, rows);
-    return { columns, rows, text: standingsText(columns, rows, lines, metreLap, area, unit) };
-  });
-  const [one, two] = forms;
-  const { columns, rows } =
-    shown.length > 0 && two.text > 0 && two.text >= CLEARLY_LARGER * one.text ? two : one;
+    return { choice: columns, text: standingsText(columns, rows, lines, metreLap, area, unit) };
+  }, unit);
   return { columns, rows };
 }
 

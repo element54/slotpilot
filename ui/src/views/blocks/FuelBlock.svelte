@@ -3,11 +3,12 @@
   // order of the race, as the lane cards show it (FuelBar.svelte), the pit
   // stops (`pitBadge`) and below it, if wished, what the cockpit says of it
   // (lib/blocks/fuel.ts), as a list of a block (BlockList.svelte); a narrow
-  // field leaves out the pit stops (`fittingPits`). A run without fuel says
-  // so.
+  // field leaves out the pit stops, and a tall, narrow one puts the tank
+  // below the name (`fittingFuel`). A run without fuel says so.
   import FuelBar from '../../FuelBar.svelte';
   import type { FormValues } from '../../lib/form/described';
-  import { fittingPits, fuelColumns, fuelRows } from '../../lib/blocks/fuel';
+  import { fittingFuel, fuelColumns, fuelRows } from '../../lib/blocks/fuel';
+  import { spanningName } from '../../lib/blocks/list';
   import { isOn } from '../../lib/blocks/settings';
   import { pitBadge } from '../../lib/pits';
   import { laneViewName } from '../../lib/views/names';
@@ -34,8 +35,10 @@
 
   const rows = $derived(fuelRows(snapshot, lanes, options));
   const hint = $derived(isOn(options, 'hint'));
-  const lines = $derived(rows.length * (hint ? 2 : 1));
-  const pits = $derived(fittingPits(isOn(options, 'pits'), lines, area, unit));
+  const hints = $derived(hint ? rows.length : 0);
+  const form = $derived(fittingFuel(isOn(options, 'pits'), rows.length, hints, area, unit));
+  const pits = $derived(form.pits);
+  const two = $derived(form.rows === 2);
   const columns = $derived(fuelColumns(pits));
   const pitText = (made: number, open: number | null) =>
     pitBadge({ pit_stops: made, pit_stops_open: open }, t) ?? '';
@@ -44,18 +47,23 @@
 {#if rows.length === 0}
   <BlockBox><p class="block-note">{t('blocks.fuel.none')}</p></BlockBox>
 {:else}
-  <BlockList {columns} {lines}>
+  <BlockList
+    {columns}
+    lines={rows.length * form.rows + hints}
+    name={two ? spanningName(columns) : undefined}
+  >
     <div class="list-line list-heading">
-      <span></span><span class="caption">{t('view.driver')}</span>
+      <span></span><span class="caption">{two ? '' : t('view.driver')}</span>
       <span class="caption">{t('column.fuel')}</span>
       {#if pits}<span class="caption number">{t('pits.title')}</span>{/if}
     </div>
     {#each rows as row (row.lane)}
-      <div class="list-line">
+      <div class="list-line" class:two>
         <span class="lane" style:background={snapshot.track.lanes[row.lane]?.color}></span>
         <span class="name">
           <DriverName name={laneViewName(snapshot, row.lane, t)} lines={1} />
         </span>
+        {#if two}<span></span>{/if}
         <span class="tank">
           {#if row.fuel}<FuelBar fuel={row.fuel} {t} />{/if}
         </span>

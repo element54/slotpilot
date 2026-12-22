@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fittingLaps, lastLapRows } from './lastLaps';
+import { fittingLapRows, fittingLaps, lastLapRows } from './lastLaps';
 import { snapshot, standing } from './testing';
 
 const race = snapshot({
@@ -52,5 +52,19 @@ describe('the laps the block last-laps fits in its field', () => {
     expect(fittingLaps(6, 4, { width: 800, height: 520 }, 2)).toBe(
       fittingLaps(6, 4, { width: 400, height: 260 }, 1),
     );
+  });
+});
+
+describe('the last laps in two rows a line', () => {
+  it('puts the laps below the name in a tall, narrow field, for larger text', () => {
+    // Beside the starter layout's lane cards on full HD.
+    expect(fittingLapRows(6, 3, { width: 435, height: 830 }, 1.2)).toEqual({ laps: 2, rows: 2 });
+  });
+
+  it('keeps one row a line where the field is wide or low', () => {
+    expect(fittingLapRows(6, 4, { width: 1500, height: 300 }, 1)).toEqual({ laps: 6, rows: 1 });
+    expect(fittingLapRows(6, 3, { width: 900, height: 320 }, 1.2)).toEqual({ laps: 5, rows: 1 });
+    // Until the field is measured.
+    expect(fittingLapRows(6, 3, { width: 0, height: 0 }, 1).rows).toBe(1);
   });
 });

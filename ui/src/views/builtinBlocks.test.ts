@@ -530,7 +530,7 @@ describe('the blocks of times and of the kinds of race', () => {
       ['ghost', 'lanes', 'snapshot', 't'],
       ['heard', 'options', 'snapshot', 't'],
       measured,
-      listed,
+      measured,
       ['options', 'snapshot', 't'],
       ['snapshot', 't'],
       ['options', 'snapshot', 't'],
@@ -539,7 +539,7 @@ describe('the blocks of times and of the kinds of race', () => {
   });
 
   it('hands the lists that choose their columns the area of their field and its unit', () => {
-    for (const type of ['last-laps', 'best-laps', 'fuel']) {
+    for (const type of ['last-laps', 'best-laps', 'fuel', 'tires']) {
       const { svelte, mounted } = fakeSvelte();
       builtinBlocks(svelte).get(type)!.mount(target, blockOf(frame(), type));
       const [list] = mounted.map((each) => each.props);

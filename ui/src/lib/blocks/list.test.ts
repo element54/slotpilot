@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { fittingChoice, listRoom, listSize, listTemplate, listText, spanningName } from './list';
+import {
+  fittingChoice,
+  fittingRows,
+  listRoom,
+  listSize,
+  listTemplate,
+  listText,
+  spanningName,
+} from './list';
 
 describe('the lists of the blocks', () => {
   it('lines up columns of fixed widths, the name taking what is left', () => {
@@ -73,5 +81,28 @@ describe('the columns of a list that fit its field', () => {
 
   it('counts in design pixels', () => {
     expect(choose(2, { all: 40, some: 52, few: 56 })).toBe('some');
+  });
+});
+
+describe('the rows of a list', () => {
+  const form = (one: number, two: number, unit = 1) =>
+    fittingRows((rows) => ({ choice: `${rows} rows`, text: rows === 1 ? one : two }), unit);
+
+  it('takes two rows a line only where their text is clearly larger', () => {
+    expect(form(20, 25)).toEqual({ choice: '2 rows', rows: 2 });
+    expect(form(20, 24.9)).toEqual({ choice: '1 rows', rows: 1 });
+    expect(form(20, 10)).toEqual({ choice: '1 rows', rows: 1 });
+  });
+
+  it('keeps one row where its text is large enough', () => {
+    // 24 design pixels.
+    expect(form(24, 40)).toEqual({ choice: '1 rows', rows: 1 });
+    expect(form(23.9, 40)).toEqual({ choice: '2 rows', rows: 2 });
+    expect(form(40, 60, 2)).toEqual({ choice: '2 rows', rows: 2 });
+    expect(form(48, 80, 2)).toEqual({ choice: '1 rows', rows: 1 });
+  });
+
+  it('keeps one row until the field is measured', () => {
+    expect(form(0, 0)).toEqual({ choice: '1 rows', rows: 1 });
   });
 });

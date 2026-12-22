@@ -6,7 +6,7 @@
 // component (`BlockList.svelte`) fits into the field. Every list grows with
 // its field: larger text, and its lines higher than they must be, where
 // the field has room below them. A line may have two rows, the name above
-// the numbers (the standings in a tall, narrow field), and a list may leave
+// the numbers (in a tall, narrow field, `fittingRows`), and a list may leave
 // out the columns that give way first, for larger text (`fittingChoice`).
 
 import type { ViewArea } from '../views/viewApi';
@@ -111,4 +111,25 @@ export function fittingChoice<T>(
   const fewest = choices[choices.length - 1];
   const wanted = Math.min(ENOUGH_TEXT * unit, KEEP_SHARE * text(fewest));
   return choices.find((choice) => text(choice) >= wanted) ?? fewest;
+}
+
+/** Two rows a line only where their text is at least this much larger
+ * than one row's. */
+export const CLEARLY_LARGER = 1.25;
+
+/** One row a line, or two, the name above the numbers, where one row's
+ * text is smaller than `ENOUGH_TEXT` design pixels and two make it clearly
+ * larger (a tall, narrow field, few lines); `form` gives what a list of so
+ * many rows a line shows and the size of its text in CSS pixels, with
+ * `unit` CSS pixels a design pixel. */
+export function fittingRows<T>(
+  form: (rows: number) => { choice: T; text: number },
+  unit: number,
+): { choice: T; rows: number } {
+  const one = form(1);
+  if (one.text >= ENOUGH_TEXT * unit) return { choice: one.choice, rows: 1 };
+  const two = form(2);
+  return two.text > 0 && two.text >= CLEARLY_LARGER * one.text
+    ? { choice: two.choice, rows: 2 }
+    : { choice: one.choice, rows: 1 };
 }

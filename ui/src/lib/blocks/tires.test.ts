@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Tires } from '../protocol';
-import { tireRows } from './tires';
+import { fittingTireRows, tireRows } from './tires';
 import { snapshot, standing } from './testing';
 
 const tires = (percent: number) =>
@@ -20,5 +20,18 @@ describe('the block tires', () => {
 
   it('has no lines without tire wear', () => {
     expect(tireRows(snapshot({ standings: [standing(0, 3)] }), [0])).toEqual([]);
+  });
+});
+
+describe('the tires in two rows a line', () => {
+  it('puts the tires below the name in a tall, narrow field, for larger text', () => {
+    // Beside the starter layout's lane cards on full HD, with the weather.
+    expect(fittingTireRows(3, true, { width: 435, height: 830 }, 1.2)).toBe(2);
+  });
+
+  it('keeps one row a line where the field is wide or low', () => {
+    expect(fittingTireRows(3, true, { width: 1400, height: 300 }, 1)).toBe(1);
+    expect(fittingTireRows(8, false, { width: 435, height: 400 }, 1.2)).toBe(1);
+    expect(fittingTireRows(3, true, { width: 0, height: 0 }, 1)).toBe(1);
   });
 });
