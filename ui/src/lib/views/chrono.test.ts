@@ -125,6 +125,27 @@ describe('RunningLaps', () => {
     expect(laps.running(0, 100)).toBeNull();
   });
 
+  it('takes the lap under way from its timing where the snapshot has it', () => {
+    const recent = [4_000, 4_000, 4_000, 4_000, 4_000, 4_000];
+    const clock = (running_ms: number | null) => ({
+      ...standing(0, 9, recent),
+      lap_clock: { last_whole: true, running_ms, splits_ms: [] },
+    });
+    // Opened in the middle of a practice: at once, not from the next pass.
+    const laps = new RunningLaps();
+    laps.observe(snapshot('running', 60_000, [clock(1_250)]), 0);
+    expect(laps.running(0, 100)).toBe(1_350);
+    // Opened during a pause, the lap standing.
+    const paused = new RunningLaps();
+    paused.observe(snapshot('paused', 60_000, [clock(null)]), 0);
+    expect(paused.running(0, 100)).toBeNull();
+    // Timed again from the next pass after the pause.
+    paused.observe(snapshot('running', 60_000, [clock(null)]), 200);
+    expect(paused.running(0, 300)).toBeNull();
+    paused.observe(snapshot('running', 60_100, [{ ...clock(0), timed_laps: 10 }]), 300);
+    expect(paused.running(0, 400)).toBe(100);
+  });
+
   it('does not time a lap from the end of a gap in which it began', () => {
     const laps = new RunningLaps();
     laps.observe(snapshot('running', 10_000, [standing(0, 1, [4_000])]), 0);

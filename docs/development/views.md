@@ -662,7 +662,8 @@ The chronograph is made of its old root's two children ([Views built in made of 
   - The smaller pills are a rule of the block now, no longer of the root.
 - `chrono-watches` (`ui/src/views/blocks/ChronoWatches.svelte`), with lanes: a stopwatch per lane shown (snapshot, lanes, speed, `t`).
   - While the run has rain, the type of the tires (`TireType.svelte`) follows the driver's name.
-  - The watches are in a grid of its own (`.watches`) of as many columns as `gridColumns` gives for their number, all at the same pace (`lib/views/chrono.ts`, which also times the lap under way in the browser, `RunningLaps`). The hands move every `TICK_MS` (50 ms) only while the run is under way (`watchesTick`); at rest they stand, drawn anew by the next snapshot.
+  - The watches are in a grid of its own (`.watches`) of as many columns as `gridColumns` gives for their number, all at the same pace (`lib/views/chrono.ts`, which also times the lap under way in the browser, `RunningLaps`).
+  - A lap whose start the watches did not see, as on a display opened during a run, they take from the snapshot's timing of it (`Standing.lap_clock.running_ms`, sent in practice and qualifying), else work it out when all laps so far are in `recent_laps_ms` (at most six); in a longer race the watch shows "–" until the lane's next pass, since a race's snapshot does not say when the lap under way began. The hands move every `TICK_MS` (50 ms) only while the run is under way (`watchesTick`); at rest they stand, drawn anew by the next snapshot.
   - The grid takes the room left in a column (`flex: 1; min-height: 0`), so it fills what the head leaves of the root in the view and its field in a grid.
 
 ## The vintage board made of blocks

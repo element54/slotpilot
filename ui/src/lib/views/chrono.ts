@@ -2,9 +2,12 @@
 // lap under way, a grey hand at the last lap, the best lap marked on the
 // rim, and small dials for the lap count and the tank.
 //
-// The snapshot holds the laps, not when the lap under way began, so the
-// view times it itself from the snapshot in which a new lap showed up. A
-// driver without a lap under way has the hand at rest on the last lap. The
+// The snapshot of a race holds the laps, not when the lap under way began,
+// so the view times it itself from the snapshot in which a new lap showed
+// up; a lap it did not see begin it takes from the snapshot's timing of it
+// where there is one (practice and qualifying), else from the laps so far
+// if all are known. A driver without a lap under way has the hand at rest
+// on the last lap. The
 // hand is for watching only; every time written down comes from the track
 // controller.
 
@@ -77,6 +80,18 @@ function drives(snapshot: Snapshot, standing: Standing): boolean {
   return snapshot.kind !== 'qualifying' || snapshot.qualifying.run.includes(standing.lane);
 }
 
+/** How long the lap under way of `standing` has run at `snapshot`, for a
+ * lap whose start the view did not see: as the service timed it where the
+ * snapshot says (practice and qualifying, `lap_clock`), else worked out
+ * when every lap so far is known, the lap under way beginning after them;
+ * `null` if neither tells. */
+function startedLap(snapshot: Snapshot, standing: Standing): number | null {
+  if (standing.lap_clock !== undefined) return standing.lap_clock.running_ms;
+  if (standing.recent_laps_ms.length !== standing.timed_laps) return null;
+  const driven = standing.recent_laps_ms.reduce((sum, lap) => sum + lap, 0);
+  return Math.max(0, snapshot.elapsed_ms - driven);
+}
+
 /** How often the watches move while a run is under way, in ms. */
 export const TICK_MS = 50;
 
@@ -128,11 +143,11 @@ export class RunningLaps {
       const timed = standing.timed_laps;
       const unseen = gap && before !== undefined && timed > before.laps;
       if (before === undefined || timed < before.laps || unseen) {
-        // Every lap so far is known: the lap under way began after them.
-        const known = standing.recent_laps_ms.length === timed;
-        const driven = standing.recent_laps_ms.reduce((sum, lap) => sum + lap, 0);
-        const base = known ? Math.max(0, snapshot.elapsed_ms - driven) : null;
-        this.#lanes.set(standing.lane, { laps: timed, base, since });
+        this.#lanes.set(standing.lane, {
+          laps: timed,
+          base: startedLap(snapshot, standing),
+          since,
+        });
       } else if (timed > before.laps) {
         this.#lanes.set(standing.lane, { laps: timed, base: 0, since });
       } else if (live && before.since === null) {
