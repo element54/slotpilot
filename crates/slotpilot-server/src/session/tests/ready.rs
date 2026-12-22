@@ -267,6 +267,45 @@ fn a_lane_waits_again_when_its_driver_or_car_changes() {
 }
 
 #[test]
+fn a_lane_given_another_driver_and_back_waits_again() {
+    let mut setup = ready_race(true);
+    setup.press_ready(0, 100);
+    setup.session.set_lane_entries(vec![driver(2), driver(1)]);
+    assert_eq!(asked(&setup), Some((vec![0, 1], vec![], true)));
+    // Back to the driver who pressed: nobody pressed since.
+    setup.session.set_lane_entries(vec![driver(0), driver(1)]);
+    assert_eq!(asked(&setup), Some((vec![0, 1], vec![], true)));
+}
+
+#[test]
+fn another_start_order_of_a_race_in_heats_and_back_makes_its_lanes_wait_again() {
+    let mut profile = race_profile("r", RaceMode::Laps(5));
+    profile.meeting = Some(rotation());
+    profile.start_when_ready = true;
+    let mut setup = Setup::with(vec![ready_track(2)], vec![profile]);
+    setup
+        .session
+        .set_entrants([1, 2, 3].map(entrant).to_vec())
+        .unwrap();
+    setup.session.set_start_order(StartOrder::Manual).unwrap();
+    let first = plan(&setup.session.snapshot())[0].clone();
+    for (lane, _) in &first {
+        setup.press_ready(*lane, 100);
+    }
+    // Drawn until the first heat has others on its lanes.
+    let mut drawn = 0;
+    while plan(&setup.session.snapshot())[0] == first {
+        assert!(drawn < 100, "every draw kept the first heat");
+        setup.session.draw_start_order().unwrap();
+        drawn += 1;
+    }
+    setup.session.set_start_order(StartOrder::Manual).unwrap();
+    assert_eq!(plan(&setup.session.snapshot())[0], first);
+    let lanes: Vec<usize> = first.iter().map(|(lane, _)| *lane).collect();
+    assert_eq!(asked(&setup), Some((lanes, vec![], true)));
+}
+
+#[test]
 fn the_start_lights_ask_nobody_and_a_countdown_called_off_keeps_who_is_ready() {
     let mut profile = race_profile("r", RaceMode::Laps(10));
     profile.start_lights = Some(lights(FalseStart::Report));

@@ -23,6 +23,7 @@ impl Session {
         }
         self.restart_next &= kind == self.kind;
         self.kind = kind;
+        self.seats_changed();
         Ok(())
     }
 
@@ -36,12 +37,14 @@ impl Session {
         }
         self.mini = mini;
         self.mini_profile = profile;
+        self.seats_changed();
         Ok(())
     }
 
     /// Sets who drives what on each lane, as the browsers should show it.
     pub fn set_lane_entries(&mut self, entries: Vec<LaneEntry>) {
         self.lane_entries = entries;
+        self.seats_changed();
     }
 
     /// Chooses who drives in a race in heats, in race control's order.
@@ -73,6 +76,7 @@ impl Session {
         if self.order == StartOrder::Random && !self.entrants.iter().all(drawn) {
             self.draw();
         }
+        self.seats_changed();
         Ok(())
     }
 
@@ -99,6 +103,7 @@ impl Session {
     /// driver was renamed or deleted. A race under way keeps its own.
     pub fn refresh_entrants(&mut self, entrants: Vec<EntrantDto>) {
         self.entrants = entrants;
+        self.seats_changed();
     }
 
     /// Chooses how the start order is decided. Only in setup.
@@ -109,6 +114,7 @@ impl Session {
             self.draw();
         }
         self.order = order;
+        self.seats_changed();
         Ok(())
     }
 
@@ -118,6 +124,7 @@ impl Session {
         self.forget_pending();
         self.order = StartOrder::Random;
         self.draw();
+        self.seats_changed();
         Ok(())
     }
 
@@ -166,6 +173,7 @@ impl Session {
         }
         self.restart_next &= id == self.race_profile.id;
         self.race_profile = find(&self.races, id, |p| &p.id)?.clone();
+        self.seats_changed();
         Ok(())
     }
 
@@ -189,6 +197,7 @@ impl Session {
             .clone();
         self.tracks = tracks;
         self.races = races;
+        self.seats_changed();
         Ok(())
     }
 
@@ -290,6 +299,7 @@ impl Session {
         self.next_run_name = checked_run_name(choices.next_run_name.as_deref())
             .ok()
             .flatten();
+        self.seats_changed();
         self.set_entrants(entrants)
     }
 

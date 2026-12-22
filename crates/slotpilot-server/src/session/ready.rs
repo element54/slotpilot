@@ -11,7 +11,9 @@ use crate::protocol::ReadyDto;
 
 /// Whom a lane had when it was said to be ready: its driver, car and team.
 /// A lane counts as ready only while it still has them, so a change of its
-/// assignment (or of who sits there in the next heat) makes it wait again.
+/// assignment (or of who sits there in the next heat) makes it wait again;
+/// the change also drops it (`Session::seats_changed`), so changing back
+/// does not make the lane ready without a press.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Seated {
     driver: Option<i64>,
@@ -200,6 +202,19 @@ impl Session {
             ..Concern::default()
         });
         Ok(())
+    }
+
+    /// The setup changed who may sit where at the next start: a lane no
+    /// longer seated as when it became ready waits again, and stays waiting
+    /// if the change is undone, until it is said to be ready anew.
+    pub(super) fn seats_changed(&mut self) {
+        let seats = self.next_seats();
+        for (lane, ready) in self.ready.iter_mut().enumerate() {
+            let now = Seated::of(&seats.get(lane).cloned().unwrap_or_default());
+            if ready.as_ref().is_some_and(|seated| *seated != now) {
+                *ready = None;
+            }
+        }
     }
 
     /// Everyone waits again: a run or heat begins.
