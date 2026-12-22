@@ -515,13 +515,27 @@ fn the_starter_layout_is_the_example_file_with_the_usual_blocks() {
             .map(|block| block.block.clone())
             .collect()
     };
-    let wide = blocks(&starter.variants.wide);
-    for block in ["logo", "clock", "lane-cards"] {
-        assert!(wide.contains(&block.to_owned()), "{block}");
+    // The clock, the lane cards and the standings in every variant.
+    for (name, variant) in starter.variants.present() {
+        let present = blocks(variant);
+        for block in ["clock", "lane-cards", "standings"] {
+            assert!(present.contains(&block.to_owned()), "{name:?}: {block}");
+        }
     }
-    // The standings below the cards where the screen is higher than wide.
-    let tall = blocks(starter.variants.tall.as_ref().expect("a tall variant"));
-    assert!(tall.contains(&"standings".to_owned()));
+    assert!(blocks(&starter.variants.wide).contains(&"logo".to_owned()));
+    // Across, the standings stand on the right of the cards, on their rows.
+    let placed = |block: &str| {
+        starter
+            .variants
+            .wide
+            .blocks
+            .iter()
+            .find(|placed| placed.block == block)
+            .expect(block)
+    };
+    let (cards, standings) = (placed("lane-cards"), placed("standings"));
+    assert_eq!(standings.x, cards.x + cards.w);
+    assert_eq!((standings.y, standings.h), (cards.y, cards.h));
 }
 
 #[test]

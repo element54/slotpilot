@@ -32,7 +32,7 @@ describe('the sketch of a layout', () => {
   });
 
   it('places each block on its cells, inside the padding, with the gaps between', () => {
-    const [logo, clock, cards] = layoutSketch(starterLayout()).blocks;
+    const [logo, clock, cards, standings] = layoutSketch(starterLayout()).blocks;
     // Padding 32 by 40 design pixels, a tenth of them in the sketch.
     expect(logo).toMatchObject({ x: 4, y: 3.2 });
     // The clock ends at the last column, the cards at the last row.
@@ -40,9 +40,12 @@ describe('the sketch of a layout', () => {
     expect(cards.y + cards.height).toBeCloseTo(86.8, 1);
     // A gap of 24 design pixels between the logo and the clock.
     expect(clock.x - (logo.x + logo.width)).toBeCloseTo(2.4, 1);
-    // The cards below them, as wide as both together.
+    // The standings on the right of the cards, on their rows, to the last column.
     expect(cards.x).toBe(logo.x);
-    expect(cards.x + cards.width).toBeCloseTo(156, 1);
+    expect(standings.x - (cards.x + cards.width)).toBeCloseTo(2.4, 1);
+    expect(standings.x + standings.width).toBeCloseTo(156, 1);
+    expect(standings.y).toBe(cards.y);
+    expect(standings.height).toBe(cards.height);
   });
 
   it('shares the room equally, also among rows and columns sized by their content', () => {

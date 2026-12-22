@@ -69,13 +69,13 @@ describe('the starter layout', () => {
     const starter = starterLayout();
     expect(layoutProblems(starter)).toEqual([]);
     expect(presentVariants(starter).map((entry) => entry.name)).toEqual(variantNames);
-    const wide = starter.variants.wide.blocks.map((block) => block.block);
-    for (const block of ['logo', 'clock', 'lane-cards']) expect(wide).toContain(block);
-    // The standings below the cards where the screen is higher than wide.
-    expect(starter.variants.tall?.blocks.map((block) => block.block)).toContain('standings');
+    // The clock, the lane cards and the standings in every variant.
     for (const { variant } of presentVariants(starter)) {
+      const blocks = variant.blocks.map((block) => block.block);
+      for (const block of ['clock', 'lane-cards', 'standings']) expect(blocks).toContain(block);
       expect(variant.blocks.every((block) => block.image === undefined)).toBe(true);
     }
+    expect(starter.variants.wide.blocks.map((block) => block.block)).toContain('logo');
   });
 
   it('is a copy of its own each time', () => {

@@ -600,7 +600,7 @@ Whether a race view built into the UI is drawn as a stack of its old parts is an
 
 ### The starter layout
 
-`starter_layout()` is the layout a new one starts with, without files: the clock (whose weather is on by default) and the lane cards in all three variants, across and upright the logo, upright and on a phone the standings below the cards. Across, the cards take the whole width below the logo and the clock, so that with up to four lanes they are as large as the TV big screen's. A layout made from an earlier starter keeps its blocks: only new layouts start on this one. It is read from `schemas/examples/extension.v1.layout-starter.json` (`include_str!`), the one source for the service and the UI, which imports the same file; a test holds that it is that example.
+`starter_layout()` is the layout a new one starts with, without files: the clock (whose weather is on by default), the lane cards and the standings in all three variants, across and upright the logo too. Across, the standings stand in a narrow column on the right of the cards, upright and on a phone below them, so the starter shows blocks put together rather than the TV big screen again. A layout made from an earlier starter keeps its blocks: only new layouts start on this one. It is read from `schemas/examples/extension.v1.layout-starter.json` (`include_str!`), the one source for the service and the UI, which imports the same file; a test holds that it is that example.
 
 ### Layouts in the store
 

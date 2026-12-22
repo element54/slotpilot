@@ -27,7 +27,7 @@ A layout follows the display's settings like the designs that come with SlotPilo
 Only administrators make and change layouts, on a screen at least 900 pixels wide (on a phone you can only look at them, see [On a phone](#on-a-phone)).
 
 1. Open **Admin** → **Appearance & output** → **Extensions** and the **Layouts** tab.
-2. Click **New layout** and choose the package it goes into: a new one, or one made here (see [Packages made here](../operations/themes-and-extensions.md#packages-made-here)). SlotPilot makes a layout named "New layout" with all three variants, each with the race clock and the lane cards, across and upright the logo too, upright and on a phone the standings below the cards, and opens the editor on it.
+2. Click **New layout** and choose the package it goes into: a new one, or one made here (see [Packages made here](../operations/themes-and-extensions.md#packages-made-here)). SlotPilot makes a layout named "New layout" with all three variants, each with the race clock, the lane cards and the standings, and across and upright the logo too, and opens the editor on it.
 3. Give it a **Name**, such as "Club night".
 4. Change, add and remove blocks as below.
 5. Click **Save**.
