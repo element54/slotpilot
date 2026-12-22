@@ -16,7 +16,8 @@
     "gen:api": "openapi-typescript ../schemas/openapi.json --default-non-nullable false -o src/lib/api-types.ts && prettier --write src/lib/api-types.ts",
     "gen:plugin-types": "node scripts/plugin-types.ts",
     "screenshots": "vite build && node scripts/screenshots.ts",
-    "viewshots": "node scripts/viewshots.ts"
+    "viewshots": "node scripts/viewshots.ts",
+    "update-test": "node scripts/update-test.ts"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.1",

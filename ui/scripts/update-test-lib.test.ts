@@ -1,0 +1,206 @@
+/// <reference types="node" />
+import { describe, expect, it } from 'vitest';
+import {
+  compareInventories,
+  contentChanges,
+  contentsOf,
+  fieldChanges,
+  isInside,
+  itemsOf,
+  keyOf,
+  keysOf,
+  lapsByLane,
+  lapsLost,
+  nothingLost,
+  parseArgs,
+  passed,
+  reportMarkdown,
+  sameInventory,
+  updateBackups,
+  type UpdateReport,
+} from './update-test-lib.ts';
+
+describe('the arguments of the update test', () => {
+  it('take the output folder and the options', () => {
+    expect(
+      parseArgs([
+        '/tmp/out',
+        '--previous',
+        'v0.2.0',
+        '--backup',
+        '/b.zip',
+        '--current-binary',
+        '/bin/s',
+        '--previous-target',
+        '/t',
+        '--previous-src',
+        '/w',
+        '--previous-binary',
+        '/bin/p',
+        '--keep',
+      ]),
+    ).toEqual({
+      out: '/tmp/out',
+      previous: 'v0.2.0',
+      backup: '/b.zip',
+      currentBinary: '/bin/s',
+      previousBinary: '/bin/p',
+      previousSrc: '/w',
+      previousTarget: '/t',
+      keep: true,
+    });
+  });
+
+  it('default to the last tag, no backup and building both', () => {
+    expect(parseArgs(['out'])).toEqual({
+      out: 'out',
+      previous: null,
+      backup: null,
+      currentBinary: null,
+      previousBinary: null,
+      previousSrc: null,
+      previousTarget: null,
+      keep: false,
+    });
+  });
+
+  it('refuse a missing folder, a missing value, an unknown option and a second folder', () => {
+    expect(() => parseArgs([])).toThrow(/Usage/);
+    expect(() => parseArgs(['out', '--previous'])).toThrow(/needs a value/);
+    expect(() => parseArgs(['out', '--previous', '--keep'])).toThrow(/needs a value/);
+    expect(() => parseArgs(['out', '--fast'])).toThrow(/Unknown option/);
+    expect(() => parseArgs(['out', 'other'])).toThrow(/One output folder/);
+  });
+});
+
+describe('isInside', () => {
+  it('tells a folder in the repository from one outside', () => {
+    expect(isInside('/repo', '/repo')).toBe(true);
+    expect(isInside('/repo', '/repo/ui/x')).toBe(true);
+    expect(isInside('/repo', '/repository')).toBe(false);
+    expect(isInside('/repo', '/tmp/out')).toBe(false);
+  });
+});
+
+describe('the inventory', () => {
+  it('takes the items of a list or of the one list in an object', () => {
+    expect(itemsOf([1, 2])).toEqual([1, 2]);
+    expect(itemsOf({ series: [1], total: 1 })).toEqual([1]);
+    expect(itemsOf({ a: [1], b: [2] })).toEqual([]);
+    expect(itemsOf(null)).toEqual([]);
+  });
+
+  it('keys an item by its id, slug or name', () => {
+    expect(keyOf({ id: 4, name: 'x' })).toBe('4');
+    expect(keyOf({ slug: 'tv-1', name: 'x' })).toBe('tv-1');
+    expect(keyOf({ name: 'admin' })).toBe('admin');
+    expect(keyOf({ other: true })).toBe('{"other":true}');
+    expect(keysOf([{ id: 'b' }, { id: 'a' }])).toEqual(['a', 'b']);
+  });
+
+  it('finds what is gone, what is new and what could not be read', () => {
+    const comparisons = compareInventories(
+      { drivers: ['1', '2'], cars: ['1'], teams: { error: '500' }, tracks: ['club'] },
+      { drivers: ['1', '3'], cars: ['1'], teams: ['1'], themes: ['neon'] },
+    );
+    expect(comparisons).toEqual([
+      { list: 'drivers', before: 2, after: 2, missing: ['2'], added: ['3'], error: null },
+      { list: 'cars', before: 1, after: 1, missing: [], added: [], error: null },
+      { list: 'teams', before: null, after: 1, missing: [], added: [], error: 'before: 500' },
+      { list: 'tracks', before: 1, after: null, missing: [], added: [], error: 'after: not read' },
+      { list: 'themes', before: null, after: 1, missing: [], added: [], error: null },
+    ]);
+    expect(nothingLost(comparisons)).toBe(false);
+  });
+
+  it('counts new items as nothing lost, but not as the same', () => {
+    const comparisons = compareInventories({ drivers: ['1'] }, { drivers: ['1', '2'] });
+    expect(nothingLost(comparisons)).toBe(true);
+    expect(sameInventory(comparisons)).toBe(false);
+    expect(sameInventory(compareInventories({ drivers: ['1'] }, { drivers: ['1'] }))).toBe(true);
+  });
+});
+
+describe('the fields of the items', () => {
+  it('finds fields lost and changed, not those added', () => {
+    expect(
+      fieldChanges(
+        { name: 'Club', lanes: [{ color: 'red' }, { color: 'blue' }], fuel: { on: true } },
+        { name: 'Club', lanes: [{ color: 'red', min: 1 }], version: 3, fuel: { on: false } },
+      ),
+    ).toEqual({ lost: ['lanes[1]'], changed: ['fuel.on'] });
+    expect(fieldChanges({ a: null }, { a: 0 })).toEqual({ lost: [], changed: ['a'] });
+    expect(fieldChanges({ a: { b: 1 } }, {})).toEqual({ lost: ['a'], changed: [] });
+  });
+
+  it('compares the items there on both sides by their keys', () => {
+    const before = { tracks: contentsOf([{ id: 'club', name: 'Club', grid: 'past_line' }]) };
+    const after = {
+      tracks: contentsOf([
+        { id: 'club', name: 'Club track' },
+        { id: 'new', name: 'New' },
+      ]),
+    };
+    expect(contentChanges(before, after)).toEqual({
+      lost: ['tracks/club: grid'],
+      changed: ['tracks/club: name'],
+    });
+    expect(contentChanges(before, {})).toEqual({ lost: [], changed: [] });
+  });
+});
+
+describe('the interrupted race', () => {
+  it('finds the lanes that lost laps in the recovery', () => {
+    const before = lapsByLane([
+      { lane: 0, laps: 6 },
+      { lane: 1, laps: 5 },
+    ]);
+    expect(lapsLost(before, { 0: 6, 1: 6 })).toEqual([]);
+    expect(lapsLost(before, { 0: 5 })).toEqual([
+      { lane: 0, before: 6, after: 5 },
+      { lane: 1, before: 5, after: 0 },
+    ]);
+  });
+
+  it('knows the backups made before an update by their names', () => {
+    expect(
+      updateBackups([
+        'slotpilot-auto-20261222T100000Z.zip',
+        'slotpilot-before-update-20261222T100001Z-2.zip',
+        'slotpilot-before-update-20261222T100001Z.zip',
+        '.slotpilot-before-update-x.tmp',
+      ]),
+    ).toEqual([
+      'slotpilot-before-update-20261222T100001Z-2.zip',
+      'slotpilot-before-update-20261222T100001Z.zip',
+    ]);
+  });
+});
+
+describe('the report', () => {
+  const report: UpdateReport = {
+    previous: 'v0.2.0',
+    current: '4d9baa0a',
+    steps: [
+      { name: 'starts', ok: true, detail: 'answered in 2 s' },
+      { name: 'way back', ok: null, detail: 'v0.2.0 refuses the database | too new' },
+    ],
+    update: compareInventories({ drivers: ['1'] }, { drivers: ['1'] }),
+    restore: compareInventories({ drivers: ['1'] }, { drivers: [] }),
+  };
+
+  it('passes when no step failed; notes do not count', () => {
+    expect(passed(report)).toBe(true);
+    expect(
+      passed({ ...report, steps: [...report.steps, { name: 'x', ok: false, detail: '' }] }),
+    ).toBe(false);
+  });
+
+  it('is a Markdown page with the steps and both comparisons', () => {
+    const page = reportMarkdown(report);
+    expect(page).toContain('# Update test: v0.2.0 → 4d9baa0a');
+    expect(page).toContain('Result: **passed**');
+    expect(page).toContain('| way back | note | v0.2.0 refuses the database \\| too new |');
+    expect(page).toContain('| drivers | 1 | 0 | 1 | – | – |');
+  });
+});
