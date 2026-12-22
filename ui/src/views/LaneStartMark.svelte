@@ -4,9 +4,10 @@
   // "False start" while the lane's false start shows, else in a pursuit
   // race the time left until the lane's own green, else the driver's
   // reaction time for a few seconds after they reacted, the best of the
-  // start highlighted in the colour of the fastest lap, else before a start
-  // that asks who is ready (the track's ready buttons) "Ready" with green
-  // lamps, or a quiet "Not ready" (`laneStart` in lib/startLights.ts). Each state of a lane's start is one branch here,
+  // start highlighted in the colour of the fastest lap, else in setup before
+  // a race that asks who is ready (the track's ready buttons) "Ready" with
+  // green lamps, or a quiet "Not ready", never between heats (`laneStart` in
+  // lib/startLights.ts). Each state of a lane's start is one branch here,
   // in the order they take the field. The view places it where it covers no
   // value and sets its text size (--finish-size).
   import { formatLapTime } from '../lib/format';

@@ -309,6 +309,7 @@ describe('laneStart', () => {
     greenIn: (number | undefined)[] = [],
   ): Source => ({
     start_lights: shown,
+    state: 'running',
     elapsed_ms,
     standings: standings.map((standing, lane) => ({ lane, ...standing })),
     track: { lanes: greenIn.map((green_in_ms) => ({ green_in_ms })) },
@@ -366,7 +367,7 @@ describe('laneStart', () => {
 
   it('tells before a start who is ready, unless the lane shows more', () => {
     const ready = { lanes: [0, 1], ready: [1], required: false };
-    const asked = { ...(source(null) as NonNullable<Source>), ready };
+    const asked = { ...(source(null) as NonNullable<Source>), state: 'setup' as const, ready };
     expect(laneStart(asked, 0)).toEqual({
       falseStart: false,
       greenInMs: null,
@@ -376,9 +377,16 @@ describe('laneStart', () => {
     expect(laneStart(asked, 1)?.ready).toBe('ready');
     expect(laneStart(asked, 2)).toBeNull();
     const shown = lights({ counting: true, step: 2, red: 2, false_starts: [0] });
-    expect(
-      laneStart({ ...(source(shown) as NonNullable<Source>), ready }, 0)?.ready,
-    ).toBeUndefined();
+    expect(laneStart({ ...asked, start_lights: shown }, 0)?.ready).toBeUndefined();
+  });
+
+  it('tells who is ready only before the first start, not between heats', () => {
+    // Between heats the views still show the heat driven last, while the
+    // lanes asked are those of the next: only race control lists them.
+    const ready = { lanes: [0, 1], ready: [1], required: false };
+    const between = { ...(source(null) as NonNullable<Source>), state: 'between_runs' as const };
+    expect(laneStart({ ...between, ready }, 0)).toBeNull();
+    expect(laneStart({ ...between, ready }, 1)).toBeNull();
   });
 
   it('counts down to the own green of a lane in a pursuit race', () => {

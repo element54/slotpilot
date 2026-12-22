@@ -3,7 +3,7 @@
 // yellow during a pause, and the lanes of a false start.
 
 import type { MessageKey, Params } from './i18n';
-import type { Lane, Ready, Snapshot, Standing, StartLights } from './protocol';
+import type { Lane, RaceStatus, Ready, Snapshot, Standing, StartLights } from './protocol';
 import { readyState, type ReadyState } from './ready';
 
 /** Whether the lights count down to a start or resume, also while they
@@ -170,14 +170,14 @@ export interface LaneReaction {
 /** What a lane's start mark shows: red for a false start on the lane, in
  * a pursuit race the running time left until the lane's own green (in
  * ms), the driver's reaction for a few seconds after it, and before a
- * start that asks who is ready (the track's ready buttons), whether the
- * lane is. The mark shows them in this order, one at a time; a further
+ * race's first start that asks who is ready (the track's ready buttons),
+ * whether the lane is. The mark shows them in this order, one at a time; a further
  * state of a lane's start goes here too. */
 export interface LaneStart {
   falseStart: boolean;
   greenInMs: number | null;
   reaction: LaneReaction | null;
-  /** Only while the lane is asked whether it is ready. */
+  /** Only while the lane is asked whether it is ready, in setup. */
   ready?: ReadyState;
 }
 
@@ -190,6 +190,8 @@ interface LaneCountdowns {
 /** What `laneStart` reads of a snapshot. */
 export interface LaneStartSource extends LaneCountdowns {
   start_lights: StartLights | null;
+  /** Where the run stands: the ready marks show in setup only. */
+  state: RaceStatus;
   /** The race clock of the run, the heat or the qualifying run. */
   elapsed_ms: number;
   standings: readonly Pick<Standing, 'lane' | 'reaction_ms' | 'best_reaction' | 'reaction_at_ms'>[];
@@ -228,7 +230,11 @@ function laneReaction(source: LaneStartSource, lane: number): LaneReaction | nul
   return { ms, best: standing?.best_reaction === true };
 }
 
-/** The start mark of the track lane `lane` (0-based), or `null` for none. */
+/** The start mark of the track lane `lane` (0-based), or `null` for none.
+ * Who is ready shows only in setup, before a race's first start: between
+ * heats the views still show the heat driven last until the countdown
+ * calls up the next, whose drivers are the ones asked, so there only race
+ * control lists them (the views announce when everyone is ready). */
 export function laneStart(
   source: LaneStartSource | null | undefined,
   lane: number,
@@ -238,7 +244,7 @@ export function laneStart(
   const greenInMs = greenIn(source, lane);
   const reaction = laneReaction(source, lane);
   if (!falseStart && greenInMs === null && reaction === null) {
-    const ready = readyState(source.ready, lane);
+    const ready = source.state === 'setup' ? readyState(source.ready, lane) : null;
     return ready === null ? null : { falseStart, greenInMs, reaction, ready };
   }
   return { falseStart, greenInMs, reaction };
