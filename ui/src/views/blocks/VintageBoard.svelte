@@ -9,7 +9,8 @@
   // clock beside it is `vintage-clock` (VintageClock.svelte). Sizes count
   // in pixels of the 1600 × 900 draft (`--v`, set by the view around it);
   // panels scale with their share of the screen, two columns of them from
-  // five lanes on, three from nine (`panelColumns`).
+  // five lanes on, three from nine (`panelColumns`); a panel much wider
+  // than its draft spreads out to fill its width.
   import CloudRain from '@lucide/svelte/icons/cloud-rain';
   import Sun from '@lucide/svelte/icons/sun';
   import RaceLogo from '../RaceLogo.svelte';
@@ -190,22 +191,26 @@
           {/if}
 
           <div class="laps">
-            <div class="small">{t('vintage.laps')}</div>
-            <div class="digits">
-              {#each lapDigits(entry?.laps ?? 0, target) as digit, index (index)}
-                <span class="digit mono">{digit}</span>
-              {/each}
-            </div>
-            <div class="best">
-              {t('sport.best')} <span class="mono">{formatLapTime(best)}</span>
-            </div>
-            {#if speeds}
-              <div class="best">
-                {t('vintage.speed')}
-                <span class="mono">{formatSpeed(speeds.last)}</span>
-                {t('view.kmh')}
+            <div class="counter">
+              <div class="small">{t('vintage.laps')}</div>
+              <div class="digits">
+                {#each lapDigits(entry?.laps ?? 0, target) as digit, index (index)}
+                  <span class="digit mono">{digit}</span>
+                {/each}
               </div>
-            {/if}
+            </div>
+            <div class="stats">
+              <div class="best">
+                {t('sport.best')} <span class="mono">{formatLapTime(best)}</span>
+              </div>
+              {#if speeds}
+                <div class="best">
+                  {t('vintage.speed')}
+                  <span class="mono">{formatSpeed(speeds.last)}</span>
+                  {t('view.kmh')}
+                </div>
+              {/if}
+            </div>
           </div>
         </section>
       </div>
@@ -446,13 +451,18 @@
     fill: var(--vintage-ink);
   }
 
-  .laps {
-    flex: 1;
-    min-width: 0;
+  .laps,
+  .counter,
+  .stats {
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: calc(10 * var(--u));
+  }
+
+  .laps {
+    flex: 1;
+    min-width: 0;
   }
 
   .small {
@@ -495,5 +505,49 @@
 
   .best span {
     color: var(--vintage-ink);
+  }
+
+  /* A panel much wider than the draft, as with up to four lanes one under
+     another: about the same scale (the height decides it), but the room
+     to the right goes to a wider driver, larger flip digits and the times
+     beside them rather than staying empty. */
+  @container (min-aspect-ratio: 1660 / 363) {
+    /* Room for a tank meter and three digits too. */
+    .lane-panel {
+      --u: min(100cqw / 1780, 100cqh / 363);
+    }
+
+    .who {
+      width: calc(320 * var(--u));
+    }
+
+    .name {
+      font-size: calc(56 * var(--u));
+    }
+
+    .place {
+      font-size: calc(24 * var(--u));
+    }
+
+    .laps {
+      flex-direction: row;
+      justify-content: space-evenly;
+    }
+
+    .stats {
+      align-items: flex-start;
+      gap: calc(14 * var(--u));
+    }
+
+    .digit {
+      width: calc(120 * var(--u));
+      height: calc(176 * var(--u));
+      border-radius: calc(8 * var(--u));
+      font-size: calc(116 * var(--u));
+    }
+
+    .best {
+      font-size: calc(28 * var(--u));
+    }
   }
 </style>

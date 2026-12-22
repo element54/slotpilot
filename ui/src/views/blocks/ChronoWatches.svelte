@@ -6,8 +6,9 @@
   // on the rim; small dials count the laps and show the tank. All watches
   // turn at the same pace, so that they compare. Sizes follow the
   // 1600 × 900 draft; each watch fills its share of the field, so that 1
-  // to 16 lanes fit. While the run has rain, the type of the tires follows
-  // the driver's name. The block `chrono-watches`, the second part of the
+  // to 16 lanes fit; a watch much higher than wide shows its times larger
+  // below it. While the run has rain, the type of the tires follows the
+  // driver's name. The block `chrono-watches`, the second part of the
   // chronograph; its head is `chrono-header` (ChronoHeader.svelte).
   import { isRace } from '../../lib/protocol';
   import { formatLapTime } from '../../lib/format';
@@ -103,6 +104,9 @@
         <span class="name"><DriverName name={laneViewName(snapshot, lane, t)} {hold} /></span>
         {#if typeShown(tires, snapshot.weather)}
           <span class="tire"><TireType {tires} weather={tireWeather(snapshot)} {t} /></span>
+        {/if}
+        {#if info?.driver}
+          <span class="lane-name">{laneName(snapshot.track.lanes, lane, t)}</span>
         {/if}
         <span class="details">
           {#if info?.driver}{laneName(snapshot.track.lanes, lane, t)} ·{/if}
@@ -208,6 +212,24 @@
           </foreignObject>
         {/if}
       </svg>
+      <!-- Below a watch much higher than wide: the times of the line above
+           it, larger. -->
+      <dl class="readouts">
+        <div>
+          <dt>{t('view.last_lap')}</dt>
+          <dd class="mono">{formatLapTime(last)}</dd>
+        </div>
+        <div>
+          <dt>{t('view.best_lap')}</dt>
+          <dd class="mono best-time">{formatLapTime(best)}</dd>
+        </div>
+        {#if speeds}
+          <div>
+            <dt>{t('view.speed')}</dt>
+            <dd class="mono">{formatSpeed(speeds.last)} <small>{t('view.kmh')}</small></dd>
+          </div>
+        {/if}
+      </dl>
     </section>
   {/each}
 </div>
@@ -232,9 +254,13 @@
     gap: calc(12 * var(--v));
   }
 
-  .who {
+  .who,
+  .readouts {
     /* One pixel of a watch in the draft: 640 wide. */
     --u: min(100cqw / 700, 100cqh / 700);
+  }
+
+  .who {
     display: flex;
     align-items: baseline;
     justify-content: center;
@@ -286,6 +312,90 @@
     flex: 1;
     min-height: 0;
     width: 100%;
+  }
+
+  .lane-name,
+  .readouts {
+    display: none;
+  }
+
+  /* A watch much higher than wide, as with three lanes side by side on a
+     wide screen: the width decides its size, so the room above and below
+     goes to the driver's name in larger type, the lane under it and the
+     times below the watch, all in the middle of the height. */
+  @container (max-aspect-ratio: 4 / 5) {
+    .who {
+      flex-wrap: wrap;
+      row-gap: calc(4 * var(--u));
+      margin-top: auto;
+    }
+
+    .position {
+      font-size: calc(44 * var(--u));
+    }
+
+    .name {
+      font-size: calc(52 * var(--u));
+    }
+
+    .tire {
+      font-size: calc(44 * var(--u));
+    }
+
+    .details {
+      display: none;
+    }
+
+    .lane-name {
+      display: block;
+      flex-basis: 100%;
+      text-align: center;
+      font-size: calc(22 * var(--u));
+      color: var(--muted);
+    }
+
+    .watch {
+      flex: 0 1 auto;
+      height: 100cqw;
+    }
+
+    .readouts {
+      display: flex;
+      justify-content: center;
+      gap: calc(48 * var(--u));
+      margin: 0 0 auto;
+    }
+  }
+
+  .readouts > div {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: calc(4 * var(--u));
+  }
+
+  .readouts dt {
+    font-size: calc(16 * var(--u));
+    letter-spacing: calc(2 * var(--u));
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .readouts dd {
+    margin: 0;
+    font-size: calc(48 * var(--u));
+    font-weight: 800;
+    color: var(--fg);
+  }
+
+  .readouts dd.best-time {
+    color: var(--fastest);
+  }
+
+  .readouts small {
+    font-size: 0.45em;
+    font-weight: 600;
+    color: var(--muted);
   }
 
   .bezel {
