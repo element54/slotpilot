@@ -2061,6 +2061,7 @@ const en: Record<keyof typeof de, Message> = {
     'The time left where the run has a time limit, else the time driven so far, with a bar of the time done.',
   'blocks.clock.caption': 'Say what it counts',
   'blocks.clock.progress': 'Bar of the time done',
+  'blocks.clock.weather': 'The weather, while it rains or a change comes',
   'blocks.laps.title': 'Lap counter',
   'blocks.laps.note': "The leader's laps, and in a race over laps the laps to drive.",
   'blocks.laps.caption': 'Say what it counts',

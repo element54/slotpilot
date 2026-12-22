@@ -508,16 +508,20 @@ fn the_starter_layout_is_the_example_file_with_the_usual_blocks() {
     assert!(starter.files().is_empty());
     let present: Vec<VariantName> = starter.variants.present().map(|(name, _)| name).collect();
     assert_eq!(present, VariantName::ALL);
-    let wide: Vec<&str> = starter
-        .variants
-        .wide
-        .blocks
-        .iter()
-        .map(|block| block.block.as_str())
-        .collect();
-    for block in ["logo", "clock", "lane-cards", "standings"] {
-        assert!(wide.contains(&block), "{block}");
+    let blocks = |variant: &Variant| -> Vec<String> {
+        variant
+            .blocks
+            .iter()
+            .map(|block| block.block.clone())
+            .collect()
+    };
+    let wide = blocks(&starter.variants.wide);
+    for block in ["logo", "clock", "lane-cards"] {
+        assert!(wide.contains(&block.to_owned()), "{block}");
     }
+    // The standings below the cards where the screen is higher than wide.
+    let tall = blocks(starter.variants.tall.as_ref().expect("a tall variant"));
+    assert!(tall.contains(&"standings".to_owned()));
 }
 
 #[test]

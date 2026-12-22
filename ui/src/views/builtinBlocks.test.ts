@@ -478,7 +478,7 @@ describe('the blocks of the race', () => {
     modules.get('standings')!.mount(target, blockOf(shown, 'standings'));
     const [clock, cards, standings] = mounted.map((each) => each.props);
     // Valid values count, others give the default; the rest is the default.
-    expect(clock.options).toEqual({ caption: false, progress: true });
+    expect(clock.options).toEqual({ caption: false, progress: true, weather: true });
     expect(cards.parts).toEqual({ pictures: true, tiles: false, gauges: true });
     // Worked out once for the settings, not at each card's read.
     expect(cards.parts).toBe(cards.parts);

@@ -78,7 +78,7 @@ A layout is known as `<package id>/<layout id>`, the one above as `club-tv/tv`: 
 
 Nothing else may stand in the manifest, in a layout, in a variant or in a block.
 
-The machine-readable description is the JSON schema [`slotpilot.extension.v1.schema.json`](https://github.com/element54/slotpilot/blob/main/schemas/slotpilot.extension.v1.schema.json), with examples beside it: `extension.v1.layout.json` has every variant, and `extension.v1.layout-starter.json` is the layout a new one starts with (the logo, the clock, the lane cards and the standings).
+The machine-readable description is the JSON schema [`slotpilot.extension.v1.schema.json`](https://github.com/element54/slotpilot/blob/main/schemas/slotpilot.extension.v1.schema.json), with examples beside it: `extension.v1.layout.json` has every variant, and `extension.v1.layout-starter.json` is the layout a new one starts with (the logo, the clock with the weather, the lane cards and, upright and on a phone, the standings).
 
 ## Variants
 

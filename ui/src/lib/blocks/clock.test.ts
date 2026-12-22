@@ -8,7 +8,12 @@ describe('the block clock', () => {
       snapshot({ mode: { kind: 'time', duration_ms: 120_000 }, elapsed_ms: 30_000 }),
       {},
     );
-    expect(face).toEqual({ caption: 'view.remaining', text: '01:30', progress: 0.25 });
+    expect(face).toEqual({
+      caption: 'view.remaining',
+      text: '01:30',
+      progress: 0.25,
+      weather: true,
+    });
   });
 
   it('counts the time so far in a race over laps, the bar by the leader', () => {
@@ -21,19 +26,22 @@ describe('the block clock', () => {
     expect(face.progress).toBe(0.25);
   });
 
-  it('leaves out the caption and the bar when switched off', () => {
+  it('leaves out the caption, the bar and the weather when switched off', () => {
     const face = clockFace(snapshot({ mode: { kind: 'time', duration_ms: 60_000 } }), {
       caption: false,
       progress: false,
+      weather: false,
     });
     expect(face.caption).toBeNull();
     expect(face.progress).toBeNull();
+    expect(face.weather).toBe(false);
   });
 
-  it('has both on by default', () => {
+  it('has all on by default', () => {
     expect(clockSettings.map((field) => [field.key, 'default' in field && field.default])).toEqual([
       ['caption', true],
       ['progress', true],
+      ['weather', true],
     ]);
   });
 });

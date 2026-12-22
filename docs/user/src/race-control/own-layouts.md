@@ -27,7 +27,7 @@ A layout follows the display's settings like the designs that come with SlotPilo
 Only administrators make and change layouts, on a screen at least 900 pixels wide (on a phone you can only look at them, see [On a phone](#on-a-phone)).
 
 1. Open **Admin** → **Appearance & output** → **Extensions** and the **Layouts** tab.
-2. Click **New layout** and choose the package it goes into: a new one, or one made here (see [Packages made here](../operations/themes-and-extensions.md#packages-made-here)). SlotPilot makes a layout named "New layout" with all three variants, each with the race clock, the lane cards and the standings, and across and upright the logo too, and opens the editor on it.
+2. Click **New layout** and choose the package it goes into: a new one, or one made here (see [Packages made here](../operations/themes-and-extensions.md#packages-made-here)). SlotPilot makes a layout named "New layout" with all three variants, each with the race clock and the lane cards, across and upright the logo too, upright and on a phone the standings below the cards, and opens the editor on it.
 3. Give it a **Name**, such as "Club night".
 4. Change, add and remove blocks as below.
 5. Click **Save**.
@@ -141,7 +141,7 @@ Each block fills the rectangle of cells the layout gives it and sizes its conten
 
 | Block | What it shows | Settings |
 |---|---|---|
-| `clock` | The race clock: the time left when the run has a time limit, otherwise the time driven so far, with what it counts above it and a bar of the time done below it. | `caption` (what it counts, on), `progress` (the bar, on) |
+| `clock` | The race clock: the time left when the run has a time limit, otherwise the time driven so far, with what it counts above it, a bar of the time done below it and, beside it, the rain or a change of weather coming, as the head of the TV big screen shows it. | `caption` (what it counts, on), `progress` (the bar, on), `weather` (on) |
 | `laps` | The lap counter: the leader's laps, in a race over laps with the laps to drive, e.g. `12 / 40`. | `caption` (on), `to_go` (the laps still to go in a race over laps, off) |
 | `standings` | The standings as a list, leader first: place, the lane's colour, the driver, then laps, last lap, best lap and, in a race, the gap. Best laps are coloured as on the lane cards; a driver who has finished, or a knock-out race's mark, shows in the place of the gap. | `laps`, `last`, `best`, `gap` (each column, all on) |
 | `lane-cards` | The cards of the TV big screen, one per lane. | `pictures` (photo of the driver and image of the car), `tiles` (best lap and gap, with penalties and pit stops), `gauges` (tank and tires), all on |

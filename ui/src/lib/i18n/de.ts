@@ -2091,6 +2091,7 @@ const de = {
     'Die Restzeit, wenn der Lauf ein Zeitlimit hat, sonst die gefahrene Zeit, mit einem Balken der abgelaufenen Zeit.',
   'blocks.clock.caption': 'Sagen, was sie zählt',
   'blocks.clock.progress': 'Balken der abgelaufenen Zeit',
+  'blocks.clock.weather': 'Wetter bei Regen oder angekündigtem Wechsel',
   'blocks.laps.title': 'Rundenzähler',
   'blocks.laps.note':
     'Die Runden des Führenden, im Rennen über Runden mit den zu fahrenden Runden.',
