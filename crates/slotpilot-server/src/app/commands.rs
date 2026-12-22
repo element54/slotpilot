@@ -197,6 +197,9 @@ impl App {
             ClientMessage::SelectRace { id } => {
                 return self.change(|session| session.select_race(&id));
             }
+            ClientMessage::SetLength { kind, length } => {
+                return self.change(|session| session.set_length(kind, length));
+            }
             ClientMessage::ReloadProfiles => {
                 if !self.session().in_setup() {
                     return Err(ErrorCode::NotAllowed);
@@ -345,6 +348,7 @@ pub(super) fn required_role(message: &ClientMessage) -> Option<Role> {
         | ClientMessage::SetReady { .. }
         | ClientMessage::SelectTrack { .. }
         | ClientMessage::SelectRace { .. }
+        | ClientMessage::SetLength { .. }
         | ClientMessage::ReloadProfiles
         | ClientMessage::AssignLane { .. }
         | ClientMessage::ChangeDriver { .. }

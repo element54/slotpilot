@@ -30,12 +30,12 @@ use slotpilot_core::{
 };
 use slotpilot_store::{
     ButtonKind, ChangePlan, ChangeProcedure, CommandAction, CommandButton, CommandGiver,
-    CommandPenalty, CommandRun, DriverChangeSettings, FalseStart, LaneRefuel, LoggedCommand,
-    MiniRace, OnFailure, PassStatus, PenaltySource, PitExcess, QualifyingStyle, RaceProfile,
-    RaceResult, RefuelPlace, ResultCorrection, ResultCorrectionKind, ResultDevice, ResultDriver,
-    ResultEventKind, ResultKind, ResultLength, ResultPenalty, ResultPenaltyKind,
-    ResultPenaltyStatus, ResultProfile, RuleBreach, StartLight, StartRefusal, TrackProfile,
-    checked_run_name,
+    CommandPenalty, CommandRun, DriverChangeSettings, FalseStart, LaneRefuel, LengthOf, Lengths,
+    LoggedCommand, MiniRace, OnFailure, PassStatus, PenaltySource, PitExcess, QualifyingStyle,
+    RaceProfile, RaceResult, RefuelPlace, ResultCorrection, ResultCorrectionKind, ResultDevice,
+    ResultDriver, ResultEventKind, ResultKind, ResultLength, ResultPenalty, ResultPenaltyKind,
+    ResultPenaltyStatus, ResultProfile, RuleBreach, RunLength, StartLight, StartRefusal,
+    TrackProfile, checked_run_name,
 };
 
 use crate::protocol::{
@@ -46,9 +46,9 @@ use crate::protocol::{
     NextChangeDto, PenaltyDto, PenaltyEntryDto, PenaltyRulesDto, PlaceDto, PodiumDto,
     PodiumRanking, PracticeDto, ProfileLists, ProfileRef, PursuitGapDto, QualifyingDto,
     RECENT_LAPS, RaceStatus, RankingDto, RecordBeatenDto, RecoveryDto, RefuelDto, RoundDto,
-    RoundStandingsDto, SeatDto, SeriesChoice, SessionKind, Snapshot, SpeechDto, StandingDto,
-    StartLightsDto, StartOrder, Status, StopAndGoDto, StopAndGoRulesDto, TeamRef, ThirstDto,
-    TireRulesDto, TiresDto, TrackDto, WeatherComingDto, WeatherDto,
+    RoundStandingsDto, SeatDto, SeriesChoice, SessionKind, SetupLengthDto, Snapshot, SpeechDto,
+    StandingDto, StartLightsDto, StartOrder, Status, StopAndGoDto, StopAndGoRulesDto, TeamRef,
+    ThirstDto, TireRulesDto, TiresDto, TrackDto, WeatherComingDto, WeatherDto,
 };
 use serde::{Deserialize, Serialize};
 
@@ -256,9 +256,13 @@ pub struct Session {
     devices: DeviceGroup,
     tracks: Vec<TrackProfile>,
     races: Vec<RaceProfile>,
-    /// The chosen profiles, used by the current or next race.
+    /// The chosen profiles, used by the current or next race; the race
+    /// profile with `lengths` in place of its own.
     track: TrackProfile,
     race_profile: RaceProfile,
+    /// The lengths race control set in setup in place of the chosen race
+    /// profile's, only those that differ from it.
+    lengths: Lengths,
     /// How a mini race is set up, and the race profile it stands for.
     mini: MiniRace,
     mini_profile: RaceProfile,
@@ -488,6 +492,11 @@ pub struct SetupChoices {
     /// without one and in choices kept before it was part of setup.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_run_name: Option<String>,
+    /// The lengths race control set in place of the race profile's
+    /// ([`Session::set_length`]); missing without any and in choices kept
+    /// before they could be set.
+    #[serde(default, skip_serializing_if = "Lengths::is_empty")]
+    pub lengths: Lengths,
 }
 
 /// A command that waits for the start lights.
@@ -657,6 +666,7 @@ impl Session {
         Ok(Self {
             track: track.clone(),
             race_profile: race_profile.clone(),
+            lengths: Lengths::default(),
             mini: MiniRace::default(),
             mini_profile: MiniRace::default()
                 .profile()

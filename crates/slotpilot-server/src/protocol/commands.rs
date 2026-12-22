@@ -176,6 +176,23 @@ pub enum ClientMessage {
     ///
     /// Role: race control.
     SelectRace { id: String },
+    /// Change the length of `kind` (not `mini`) for the next runs in
+    /// place of the chosen race profile's, as the status's `setup_length`
+    /// shows it: the race's laps or duration (per heat in a race in heats;
+    /// not of a knock-out race of one run), practice's time limit (only
+    /// where it has one) or qualifying's laps or duration; `null`: the
+    /// profile's again. It must be of the profile's kind (laps or time)
+    /// and a length (laps from 1, a duration above 0, counted to the
+    /// millisecond), else `invalid`; only in setup, else `not_allowed`, so
+    /// a race in heats keeps the length it began with. It holds until
+    /// another race profile is chosen; the profile's file stays as it is.
+    ///
+    /// Role: race control.
+    SetLength {
+        kind: SessionKind,
+        #[schema(required = true)]
+        length: Option<RunLength>,
+    },
     /// Read the profile files again.
     ///
     /// Role: race control.

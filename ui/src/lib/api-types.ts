@@ -6329,6 +6329,12 @@ export interface components {
           type: 'select_race';
         }
       | {
+          kind: components['schemas']['SessionKind'];
+          length: components['schemas']['RunLength'] | null;
+          /** @enum {string} */
+          type: 'set_length';
+        }
+      | {
           /** @enum {string} */
           type: 'reload_profiles';
         }
@@ -11214,6 +11220,19 @@ export interface components {
       round: components['schemas']['Round'];
       standings: components['schemas']['MeetingStanding'][];
     };
+    /** @description How long a run lasts: laps or a duration. */
+    RunLength:
+      | {
+          /** @enum {string} */
+          kind: 'laps';
+          laps: number;
+        }
+      | {
+          /** Format: double */
+          duration_s: number;
+          /** @enum {string} */
+          kind: 'time';
+        };
     /** @description A run and its name. */
     RunName: {
       /** @description The name kept; `null`: none. */
@@ -11656,6 +11675,17 @@ export interface components {
     SettingsChanged: {
       /** @description Some settings wait for a restart of the device. */
       restart: boolean;
+    };
+    /**
+     * @description The length of the chosen kind in setup: the race's laps or duration,
+     *     practice's time limit or qualifying's laps or duration.
+     */
+    SetupLength: {
+      changed: components['schemas']['RunLength'] | null;
+      /** @description The kind it is of, as `set_length` takes it. */
+      kind: components['schemas']['SessionKind'];
+      /** @description The race profile's own length. */
+      profile: components['schemas']['RunLength'];
     };
     /**
      * @description A place from `from` to `to` (both counting from 1 and included), shared
@@ -12564,6 +12594,7 @@ export interface components {
       /** @description The profiles to choose from in setup. */
       profiles: components['schemas']['ProfileLists'];
       recovery: components['schemas']['Recovery'] | null;
+      setup_length: components['schemas']['SetupLength'] | null;
       /**
        * @description Guests signing themselves up: whether the desk is open and how
        *     many sign-ups wait for race control.

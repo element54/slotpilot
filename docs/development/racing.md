@@ -3,7 +3,7 @@
 What runs and how a run goes: race formats, sector times, pit stops, tires and rain, start lights, reaction times, track power and chaos buttons, penalties, lap corrections and the event log of a run.
 
 - [Overview](#overview)
-- [What runs](#what-runs): mini races, lanes without a driver, race events, fuel events.
+- [What runs](#what-runs): mini races, the length in setup, lanes without a driver, race events, fuel events.
 - [Races in heats](#races-in-heats)
 - [Sector times and top speeds](#sector-times-and-top-speeds)
 - [Pit stops](#pit-stops)
@@ -42,7 +42,7 @@ Finished runs are saved as results, in which penalties and lap corrections can s
 
 ## What runs
 
-Race control chooses what runs (practice, qualifying, race or mini race) in setup with `select_kind`; the session keeps it as a `Heat`. Race control may name the next run in setup (`name_next_run`, or a name given with `start`); the session keeps the name (`Session::name_next_run`) and hands it over as `ResultChange::Name` once a run begins, keeps it for a restart and empties it with `back_to_setup` (see [Names of runs](results.md#names-of-runs)).
+Race control chooses what runs (practice, qualifying, race or mini race) in setup with `select_kind`; the session keeps it as a `Heat`. It may change the length of the race profile for it ([The length in setup](#the-length-in-setup)). Race control may name the next run in setup (`name_next_run`, or a name given with `start`); the session keeps the name (`Session::name_next_run`) and hands it over as `ResultChange::Name` once a run begins, keeps it for a restart and empties it with `back_to_setup` (see [Names of runs](results.md#names-of-runs)).
 
 ### Mini races
 
@@ -55,6 +55,18 @@ A mini race (`SessionKind::Mini`) is a race without a race profile, set up in a 
 - The settings are kept in the setup choices (`mini`) and sent in the status's `mini`.
 - Its result is a `race` with `mini: true` and an empty race profile.
   - The UI names it with `kind.mini` (`isRace` in `protocol.ts` treats both as a race; `MiniSetup.svelte`, `ui/src/lib/mini.ts`).
+
+### The length in setup
+
+Race control may drive the chosen race profile with another length than its own, so one profile per kind of race is enough. The profile's file stays as it is.
+
+- **What:** the length of the chosen kind (`RaceProfile::length`, `LengthOf` in the store's `profile/length.rs`): the race's laps or duration (per heat in a race in heats; also of a consistency race, a bracket's duels and the heats before a knock-out final; not of a knock-out race of one run), practice's time limit (only where the profile has one: no limit is added or taken away) and qualifying's laps or duration. It keeps the profile's kind (laps or time); a mini race has its own fields.
+- **Command:** `set_length` (race control, only in setup, else `not_allowed`; `kind` and `length`, a `RunLength` of `laps` or `duration_s`, `null` for the profile's again; `invalid` for a mini race, a kind without such a length, the other kind of length or no length at all).
+- **Session:** `Session::lengths` holds the lengths that differ from the profile (`Session::set_length`; the profile's own length clears it). `take_race` applies them to a copy of the stored profile (`RaceProfile::with_lengths`), which is `race_profile`, so the snapshot, the start, the journal's `Begin` entry, the standings and the results all see the effective length without a case of their own. Lengths that no longer fit, e.g. after the file was changed to a time race, are dropped there.
+- **How long:** until another race profile is chosen (`select_race`, also by a race evening, or the chosen one gone when the files are read again); choosing the same one, reading the files again and the profile edited meanwhile keep them. A changed length makes the next start a new race, not a restart, like any other setup choice.
+- **Fixed from the start:** it changes only in setup, so a run under way, also a race in heats between its heats, keeps the length it began with. A run continued after a crash runs by the profile in its journal, with the length it began with; back in setup the lengths of setup apply again (`choose_stored_race`).
+- **Shown:** the status's `setup_length` (`SetupLengthDto`: the kind, the profile's own length and the changed one, `null` where there is none to change); the snapshot's `mode`, `practice.time_limit_ms` and `qualifying.length` are the effective ones, already in setup. The race profile's name stays its own: a run is not marked as changed anywhere, and records, series and race evenings take it as any other.
+- **Kept:** in the setup choices (`lengths`), so a restart of the service keeps them.
 
 ### Lanes without a driver
 

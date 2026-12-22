@@ -402,12 +402,12 @@ impl Session {
         Ok(())
     }
 
-    /// Back in setup, the chosen race profile is as it is stored again: a
-    /// run continued after a crash ran by the profile and the rules of its
-    /// journal.
+    /// Back in setup, the chosen race profile is as it is stored again,
+    /// with the lengths set in setup: a run continued after a crash ran by
+    /// the profile (with its lengths) and the rules of its journal.
     pub(super) fn choose_stored_race(&mut self) {
         if let Ok(stored) = find(&self.races, &self.race_profile.id, |p| &p.id) {
-            self.race_profile = stored.clone();
+            self.take_race(stored.clone());
         }
     }
 

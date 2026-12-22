@@ -4025,6 +4025,36 @@
             "type": "object"
           },
           {
+            "description": "Change the length of `kind` (not `mini`) for the next runs in\nplace of the chosen race profile's, as the status's `setup_length`\nshows it: the race's laps or duration (per heat in a race in heats;\nnot of a knock-out race of one run), practice's time limit (only\nwhere it has one) or qualifying's laps or duration; `null`: the\nprofile's again. It must be of the profile's kind (laps or time)\nand a length (laps from 1, a duration above 0, counted to the\nmillisecond), else `invalid`; only in setup, else `not_allowed`, so\na race in heats keeps the length it began with. It holds until\nanother race profile is chosen; the profile's file stays as it is.\n\nRole: race control.",
+            "properties": {
+              "kind": {
+                "$ref": "#/components/schemas/SessionKind"
+              },
+              "length": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/RunLength"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": {
+                "enum": [
+                  "set_length"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "length",
+              "type"
+            ],
+            "type": "object"
+          },
+          {
             "description": "Read the profile files again.\n\nRole: race control.",
             "properties": {
               "type": {
@@ -15460,6 +15490,51 @@
         ],
         "type": "object"
       },
+      "RunLength": {
+        "description": "How long a run lasts: laps or a duration.",
+        "oneOf": [
+          {
+            "description": "`laps` laps, at least 1.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "laps"
+                ],
+                "type": "string"
+              },
+              "laps": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "laps",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "`duration_s` seconds, above 0 (to the millisecond).",
+            "properties": {
+              "duration_s": {
+                "format": "double",
+                "type": "number"
+              },
+              "kind": {
+                "enum": [
+                  "time"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "duration_s",
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "RunName": {
         "description": "A run and its name.",
         "properties": {
@@ -16531,6 +16606,36 @@
         },
         "required": [
           "restart"
+        ],
+        "type": "object"
+      },
+      "SetupLength": {
+        "description": "The length of the chosen kind in setup: the race's laps or duration,\npractice's time limit or qualifying's laps or duration.",
+        "properties": {
+          "changed": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RunLength",
+                "description": "What race control set in place of it, of the same kind (laps or\ntime); `null`: the profile's. It holds until another race profile\nis chosen, and every run of the kind begun meanwhile is driven by\nit; the race profile itself stays as it is."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SessionKind",
+            "description": "The kind it is of, as `set_length` takes it."
+          },
+          "profile": {
+            "$ref": "#/components/schemas/RunLength",
+            "description": "The race profile's own length."
+          }
+        },
+        "required": [
+          "kind",
+          "profile",
+          "changed"
         ],
         "type": "object"
       },
@@ -18524,6 +18629,17 @@
               }
             ]
           },
+          "setup_length": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SetupLength",
+                "description": "The length of the chosen kind that race control may change in\nsetup (`set_length`), and whether it did; `null` for a mini race,\na knock-out race of one run and practice that ends freely."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "signups": {
             "$ref": "#/components/schemas/SignupNotice",
             "description": "Guests signing themselves up: whether the desk is open and how\nmany sign-ups wait for race control."
@@ -18545,6 +18661,7 @@
           "devices",
           "recovery",
           "mini",
+          "setup_length",
           "penalty_rules",
           "profiles",
           "signups",

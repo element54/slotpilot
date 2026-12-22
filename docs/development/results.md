@@ -43,6 +43,8 @@ The session gives each run a random id and, at each publish, hands over `ResultC
 - `SaveIfMissing` from a replay of the journal (see [crash recovery](architecture.md#crash-recovery));
 - `Name` when a run begins that has a name: the name of the next run, or its start command's own (see [Names of runs](#names-of-runs)).
 
+A result's `length` is the length the run was driven with: the race profile's, or the one race control set in setup in place of it ([The length in setup](racing.md#the-length-in-setup)); the results page and the printout show that one beside the race profile, and the certificates, which show what each driver drove, follow from the run.
+
 A result that cannot be saved is handed over again at the next publish while its run is still there (`Session::result_not_saved`).
 
 ### Storage and API

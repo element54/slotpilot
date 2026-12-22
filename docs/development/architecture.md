@@ -440,8 +440,8 @@ The page is `ui/src/CommandLogPage.svelte` (`/command-log`, `view_command_log`),
 
 What race control chose in setup survives a restart of the service.
 
-- `Session::setup_choices` and `restore_choices` handle them (`SetupChoices`: drivers and cars by id, the start order of the last qualifying, `qualifying_result`, each driver's best lap in it in ms, `qualifying_best`, for the gaps of a [pursuit race](racing.md#pursuit-races), the series and round results go to, `series`, see [Race series](results.md#race-series), and the name of the next run, `next_run_name`, see [Names of runs](results.md#names-of-runs)).
-- Fields added later have serde defaults, so choices kept by an older version still load (`series`, `qualifying_best` and `next_run_name` missing: none).
+- `Session::setup_choices` and `restore_choices` handle them (`SetupChoices`: drivers and cars by id, the start order of the last qualifying, `qualifying_result`, each driver's best lap in it in ms, `qualifying_best`, for the gaps of a [pursuit race](racing.md#pursuit-races), the series and round results go to, `series`, see [Race series](results.md#race-series), the name of the next run, `next_run_name`, see [Names of runs](results.md#names-of-runs), and the lengths set in place of the race profile's, `lengths`, see [The length in setup](racing.md#the-length-in-setup)).
+- Fields added later have serde defaults, so choices kept by an older version still load (`series`, `qualifying_best`, `next_run_name` and `lengths` missing: none).
 - `app/journal.rs` writes them as JSON to the `setup_choices` setting whenever they change and restores them on start, before a journaled run is offered for recovery.
 
 ## Crash recovery
@@ -474,7 +474,7 @@ So the journal, the results and the messages to the browsers follow the session'
 
 The results the replay rebuilds are handed over as `ResultChange::SaveIfMissing`, last of each kind and heat. `App::missing_results` saves those whose run has none of that kind and heat, and replaces those whose saved one has other penalties or corrections (by id and whether each still counts: the only changes that save a result again), since the service may have stopped after writing the journal and before saving them, or saving them again after a penalty. The journal is written first, so the rebuilt result is never older. Nothing else is compared, since a replay may time events a millisecond apart from the run.
 
-Back in setup, `choose_stored_race` takes the stored profile again.
+The `Begin` entry holds the race profile with the lengths race control set in setup ([The length in setup](racing.md#the-length-in-setup)), so a run continues with the length it began with, whatever setup holds by then. Back in setup, `choose_stored_race` takes the stored profile again, with the lengths of setup.
 
 ### Rules versions
 

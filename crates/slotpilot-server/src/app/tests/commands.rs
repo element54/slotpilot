@@ -131,6 +131,7 @@ fn one_of_each_command() -> Vec<Value> {
         json!({"type": "probe_ack", "id": 1, "display": "tv"}),
         json!({"type": "select_track", "id": "x"}),
         json!({"type": "select_race", "id": "x"}),
+        json!({"type": "set_length", "kind": "race", "length": {"kind": "laps", "laps": 15}}),
         json!({"type": "reload_profiles"}),
         json!({"type": "assign_lane", "lane": 0, "driver": null, "car": null}),
         json!({"type": "change_driver", "lane": 0, "driver": 1}),

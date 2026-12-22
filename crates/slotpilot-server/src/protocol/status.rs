@@ -23,6 +23,11 @@ pub struct Status {
     pub recovery: Option<RecoveryDto>,
     /// How a mini race is set up, kept while other kinds are chosen.
     pub mini: MiniRace,
+    /// The length of the chosen kind that race control may change in
+    /// setup (`set_length`), and whether it did; `null` for a mini race,
+    /// a knock-out race of one run and practice that ends freely.
+    #[schema(required = true)]
+    pub setup_length: Option<SetupLengthDto>,
     /// The penalty catalog and stop-and-go rules of what is chosen: the
     /// race profile, or a mini race's defaults.
     pub penalty_rules: PenaltyRulesDto,
@@ -53,6 +58,23 @@ pub struct Status {
     /// other track.
     #[schema(required = true)]
     pub control_unit: Option<ControlUnitRunDto>,
+}
+
+/// The length of the chosen kind in setup: the race's laps or duration,
+/// practice's time limit or qualifying's laps or duration.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, ToSchema)]
+#[schema(as = SetupLength)]
+pub struct SetupLengthDto {
+    /// The kind it is of, as `set_length` takes it.
+    pub kind: SessionKind,
+    /// The race profile's own length.
+    pub profile: RunLength,
+    /// What race control set in place of it, of the same kind (laps or
+    /// time); `null`: the profile's. It holds until another race profile
+    /// is chosen, and every run of the kind begun meanwhile is driven by
+    /// it; the race profile itself stays as it is.
+    #[schema(required = true)]
+    pub changed: Option<RunLength>,
 }
 
 /// How a run on a Carrera Control Unit keeps its fuel: taken from the

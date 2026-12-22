@@ -72,6 +72,11 @@ fn writes_the_status() {
             elapsed_ms: 61_000,
         }),
         mini: MiniRace::default(),
+        setup_length: Some(SetupLengthDto {
+            kind: SessionKind::Race,
+            profile: slotpilot_store::RunLength::Laps { laps: 10 },
+            changed: Some(slotpilot_store::RunLength::Laps { laps: 15 }),
+        }),
         penalty_rules: PenaltyRulesDto {
             catalog: vec![NamedPenaltyDto {
                 name: "Pushing".into(),
@@ -169,6 +174,8 @@ fn writes_the_status() {
             "recovery": {"kind": "race", "track": "Home", "race_profile": "10 laps",
                          "started_at": "2026-12-11T10:00:00Z", "elapsed_ms": 61000},
             "mini": {"length": {"kind": "laps", "laps": 10}, "fuel_per_lap": null, "start_lights": true},
+            "setup_length": {"kind": "race", "profile": {"kind": "laps", "laps": 10},
+                "changed": {"kind": "laps", "laps": 15}},
             "penalty_rules": {
                 "catalog": [{"name": "Pushing", "penalty": {"kind": "time", "time_ms": 5000}}],
                 "stop_and_go": {"stand_ms": 5000, "within_laps": 3, "replacement_ms": 20000},

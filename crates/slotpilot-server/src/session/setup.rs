@@ -165,16 +165,74 @@ impl Session {
         Ok(())
     }
 
-    /// Chooses the race profile for the next race. Only in setup.
+    /// Chooses the race profile for the next race. Only in setup. Another
+    /// profile than the chosen one drops the lengths set in its place.
     pub fn select_race(&mut self, id: &str) -> Result<(), SessionError> {
         self.ensure_setup()?;
+        let stored = find(&self.races, id, |p| &p.id)?.clone();
         if id != self.race_profile.id {
             self.forget_pending();
+            self.lengths = Lengths::default();
         }
         self.restart_next &= id == self.race_profile.id;
-        self.race_profile = find(&self.races, id, |p| &p.id)?.clone();
+        self.take_race(stored);
         self.seats_changed();
         Ok(())
+    }
+
+    /// Sets the length of `kind` for the next runs in place of the race
+    /// profile's (`None`: the profile's again): the race's laps or
+    /// duration, practice's time limit or qualifying's laps or duration,
+    /// of the profile's kind. It holds until another race profile is
+    /// chosen; the profile itself stays as it is stored. Only in setup, so
+    /// a run under way, also a race in heats between its heats, keeps the
+    /// length it began with; `Invalid` for a mini race, a kind without
+    /// such a length or a length that does not fit.
+    pub fn set_length(
+        &mut self,
+        kind: SessionKind,
+        length: Option<RunLength>,
+    ) -> Result<(), SessionError> {
+        self.ensure_setup()?;
+        let of = length_of(kind).ok_or(SessionError::Invalid)?;
+        let stored = self.stored_race().clone();
+        stored.length(of).ok_or(SessionError::Invalid)?;
+        if let Some(length) = length {
+            stored
+                .with_length(of, length)
+                .ok_or(SessionError::Invalid)?;
+        }
+        let before = self.lengths;
+        self.lengths.set(of, length);
+        self.take_race(stored);
+        if self.lengths != before {
+            self.forget_pending();
+            self.restart_next = false;
+        }
+        Ok(())
+    }
+
+    /// The length of the chosen kind race control may change in setup,
+    /// and what it set in place of the race profile's.
+    pub(super) fn setup_length(&self) -> Option<SetupLengthDto> {
+        let of = length_of(self.kind)?;
+        Some(SetupLengthDto {
+            kind: self.kind,
+            profile: self.stored_race().length(of)?,
+            changed: self.lengths.get(of),
+        })
+    }
+
+    /// The chosen race profile as it is stored, without the lengths set
+    /// in setup; the one in use if it is stored no more.
+    fn stored_race(&self) -> &RaceProfile {
+        find(&self.races, &self.race_profile.id, |p| &p.id).unwrap_or(&self.race_profile)
+    }
+
+    /// Chooses race profile `stored`, as it is stored, with the lengths set
+    /// in setup that fit it in place of its own.
+    pub(super) fn take_race(&mut self, stored: RaceProfile) {
+        (self.race_profile, self.lengths) = stored.with_lengths(&self.lengths);
     }
 
     /// Replaces the profiles, e.g. after reading the files again. Only in
@@ -192,9 +250,11 @@ impl Session {
             .unwrap_or(first_track)
             .clone();
         self.set_track(track);
-        self.race_profile = find(&races, &self.race_profile.id, |p| &p.id)
-            .unwrap_or(first_race)
-            .clone();
+        let race = find(&races, &self.race_profile.id, |p| &p.id).unwrap_or(first_race);
+        if race.id != self.race_profile.id {
+            self.lengths = Lengths::default();
+        }
+        self.take_race(race.clone());
         self.tracks = tracks;
         self.races = races;
         self.seats_changed();
@@ -247,6 +307,7 @@ impl Session {
             qualifying_best: self.qualifying_best.clone(),
             series: self.series_choice,
             next_run_name: self.next_run_name.clone(),
+            lengths: self.lengths,
         }
     }
 
@@ -283,7 +344,8 @@ impl Session {
             self.set_track(track.clone());
         }
         if let Ok(race) = find(&self.races, &choices.race, |p| &p.id) {
-            self.race_profile = race.clone();
+            self.lengths = choices.lengths;
+            self.take_race(race.clone());
         }
         if let Ok(profile) = choices.mini.profile() {
             self.mini = choices.mini;
@@ -325,5 +387,16 @@ impl Session {
         } else {
             Err(SessionError::NotAllowed)
         }
+    }
+}
+
+/// The length of a race profile that the length of `kind` is; none for a
+/// mini race, which has its own.
+fn length_of(kind: SessionKind) -> Option<LengthOf> {
+    match kind {
+        SessionKind::Race => Some(LengthOf::Race),
+        SessionKind::Practice => Some(LengthOf::Practice),
+        SessionKind::Qualifying => Some(LengthOf::Qualifying),
+        SessionKind::Mini => None,
     }
 }

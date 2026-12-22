@@ -230,6 +230,66 @@ fn setup_choices_survive_a_restart_of_the_service() {
 }
 
 #[test]
+fn a_changed_length_survives_a_restart_and_leaves_the_profile_file_alone() {
+    let folder = tempfile::tempdir().unwrap();
+    let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
+    let (app, _events) = app_on(&folder, db.clone());
+    app.handle(r#"{"type":"select_race","id":"laps-10"}"#, STAFF)
+        .unwrap();
+    let file = fs::read_to_string(folder.path().join("races/laps-10.json")).unwrap();
+    let set = json!({"type": "set_length", "kind": "race", "length": {"kind": "laps", "laps": 15}});
+    assert_eq!(
+        app.handle(&set.to_string(), None),
+        Err(ErrorCode::Unauthorized)
+    );
+    app.handle(&set.to_string(), STAFF).unwrap();
+    let wrong =
+        json!({"type": "set_length", "kind": "race", "length": {"kind": "time", "duration_s": 60}});
+    assert_eq!(
+        app.handle(&wrong.to_string(), STAFF),
+        Err(ErrorCode::Invalid)
+    );
+    assert_eq!(
+        status(&app)["setup_length"],
+        json!({
+            "kind": "race",
+            "profile": {"kind": "laps", "laps": 10},
+            "changed": {"kind": "laps", "laps": 15},
+        })
+    );
+    assert_eq!(snapshot(&app)["mode"], json!({"kind": "laps", "laps": 15}));
+    // The profile edited meanwhile keeps it, its file stays its own.
+    rename_race(&app, "laps-10", "Club race");
+    assert_eq!(snapshot(&app)["mode"], json!({"kind": "laps", "laps": 15}));
+    let edited = fs::read_to_string(folder.path().join("races/laps-10.json")).unwrap();
+    assert_eq!(
+        edited,
+        file.replace(r#""name": "10 laps""#, r#""name": "Club race""#)
+    );
+    drop(app);
+
+    let (app, _events) = app_on(&folder, db.clone());
+    assert_eq!(snapshot(&app)["mode"], json!({"kind": "laps", "laps": 15}));
+    assert_eq!(
+        status(&app)["setup_length"]["changed"],
+        json!({"kind": "laps", "laps": 15})
+    );
+    // While a race runs it stays.
+    app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+    assert_eq!(
+        app.handle(&set.to_string(), STAFF),
+        Err(ErrorCode::NotAllowed)
+    );
+    app.handle(r#"{"type":"discard"}"#, STAFF).unwrap();
+    // Another profile drops it.
+    choose_heats(&app, &folder);
+    assert_eq!(status(&app)["setup_length"]["changed"], Value::Null);
+    drop(app);
+    let (app, _events) = app_on(&folder, db);
+    assert_eq!(status(&app)["setup_length"]["changed"], Value::Null);
+}
+
+#[test]
 fn a_mini_race_is_set_up_by_race_control_and_survives_a_restart() {
     let folder = tempfile::tempdir().unwrap();
     let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));

@@ -1690,6 +1690,20 @@ export type RoundStandings = {
   standings: MeetingStanding[];
 };
 
+/** @description How long a run lasts: laps or a duration. */
+export type RunLength =
+  | {
+      /** @enum {string} */
+      kind: 'laps';
+      laps: number;
+    }
+  | {
+      /** Format: double */
+      duration_s: number;
+      /** @enum {string} */
+      kind: 'time';
+    };
+
 export type Seat = {
   /**
    * Format: int64
@@ -1747,6 +1761,18 @@ export type SeriesKind = 'drivers' | 'teams';
  * @enum {string}
  */
 export type SessionKind = 'practice' | 'qualifying' | 'race' | 'mini';
+
+/**
+ * @description The length of the chosen kind in setup: the race's laps or duration,
+ *     practice's time limit or qualifying's laps or duration.
+ */
+export type SetupLength = {
+  changed: RunLength | null;
+  /** @description The kind it is of, as `set_length` takes it. */
+  kind: SessionKind;
+  /** @description The race profile's own length. */
+  profile: RunLength;
+};
 
 /**
  * @description A place from `from` to `to` (both counting from 1 and included), shared
@@ -2189,6 +2215,7 @@ export type Status = {
   /** @description The profiles to choose from in setup. */
   profiles: ProfileLists;
   recovery: Recovery | null;
+  setup_length: SetupLength | null;
   /**
    * @description Guests signing themselves up: whether the desk is open and how
    *     many sign-ups wait for race control.
