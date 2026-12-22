@@ -128,7 +128,7 @@ interface Standing {
   finished: boolean;
 }
 interface Snapshot {
-  state: 'setup' | 'running' | 'paused' | 'between_runs' | 'over';
+  state: 'setup' | 'running' | 'paused' | 'between_runs' | 'metre_laps' | 'over';
   start_lights: { red: number; green: boolean; yellow: boolean } | null;
   standings: Standing[];
   track: { lanes: { driver: { id: number } | null }[] };
@@ -183,8 +183,8 @@ interface DriveOptions {
 }
 
 /** Drives `cars` on the simulator once the lights are out, until each lane
- * has `laps` laps or the run is over. Lap times vary a little around each
- * car's own. */
+ * has `laps` laps or the run is over or waits for its metre laps. Lap times
+ * vary a little around each car's own. */
 async function drive(
   api: APIRequestContext,
   watch: RaceWatch,
@@ -214,7 +214,8 @@ async function drive(
     await command(api, { type: 'sim_pass', lane });
     await command(api, { type: 'sim_leave', lane });
   };
-  while (watch.snapshot?.state !== 'over' && cars.some((car) => lapsOf(car.lane) < laps)) {
+  const ended = () => watch.snapshot?.state === 'over' || watch.snapshot?.state === 'metre_laps';
+  while (!ended() && cars.some((car) => lapsOf(car.lane) < laps)) {
     const now = Date.now();
     for (const [i, car] of cars.entries()) {
       if (leave[i] !== 0 && now >= leave[i]) {
@@ -1026,6 +1027,7 @@ async function racing(browser: Browser, base: string, camera: Camera, seeded: Se
     await heatsAndBracket(browser, base, camera, seeded),
     await wetAndDry(camera, seeded),
   ];
+  await metreLap(camera, seeded);
   const evening = await raceEvening(camera, seeded);
   await series(camera, seeded, [...rounds, evening.race], evening.qualifying);
 }
@@ -1550,6 +1552,35 @@ async function wetAndDry(camera: Camera, seeded: Seeded): Promise<number> {
   return newestResult(api, 'race');
 }
 
+/** A short time race ending with the metre lap: race control's entry once
+ * the time is up, typed in, then discarded, so no later picture shows the
+ * race. */
+async function metreLap(camera: Camera, seeded: Seeded) {
+  const { api, page, watch, driverIds } = seeded;
+  const race = await newRaceProfile(api, {
+    name: 'Time race',
+    mode: { kind: 'time', duration_s: 20 },
+    time_end: 'metre_lap',
+  });
+  await fourDrivers(seeded, race);
+  await open(page, '/');
+  await command(api, { type: 'start' });
+  await driveSeated(api, watch, driverIds, Number.MAX_SAFE_INTEGER);
+  await watch.until('the metre laps', (s) => s.state === 'metre_laps');
+  const fields = page.locator('section.metre-laps input');
+  for (const [lane, marks] of ['47', '112', '8', ''].entries()) {
+    await fields.nth(lane).fill(marks);
+  }
+  await camera.shot(
+    page,
+    'race-control/metre-lap.png',
+    'Race page once the time of a race ending with the metre lap is up, the Metre lap box with the marks typed in',
+    { element: 'section.metre-laps' },
+  );
+  await command(api, { type: 'discard' });
+  await watch.until('setup', (s) => s.state === 'setup');
+}
+
 /** A race evening from a template of practice, qualifying and race: the
  * template, the plan on the race page and the overview. Returns the
  * results of its race and qualifying. */
@@ -1687,12 +1718,13 @@ async function adminPages(camera: Camera, api: APIRequestContext, page: Page, da
     'Displays → Set up a display, tab Set up a view, with the design tiles, lanes and the actions column',
   );
 
-  await open(page, '/race-profiles/laps-10/edit');
+  // The time race of the defaults, so the picture shows At time end too.
+  await open(page, '/race-profiles/time-5min/edit');
   await page.getByRole('tab', { name: 'Race', exact: true }).click();
   await camera.shot(
     page,
     'race-control/race-profile-race.png',
-    'race profile editor, Race tab of a lap race',
+    'race profile editor, Race tab of a time race ending with the metre lap',
   );
 
   await open(page, `/track-profiles/${await clubTrack(api)}/edit`);
