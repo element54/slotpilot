@@ -61,7 +61,7 @@ pnpm screenshots            # every shot
 pnpm screenshots results    # only shots whose file name contains "results"
 ```
 
-It builds the UI and the service's debug binary (`cargo build -p slotpilot-server`), starts the service on a free port of `127.0.0.1` with a new data folder in the system's temporary folder, and fills it over the HTTP API:
+It builds the UI and the service's debug binary (`cargo build -p slotpilot-server`), starts the service on a free port of `127.0.0.1` with a new data folder in the system's temporary folder, and fills it over the HTTP API (the race on the simulator, its drivers, cars and four-lane track are in `ui/scripts/race.ts`, which the update test and the soak run of [the check before a release](releasing.md#before-a-release-the-check) use too):
 
 - the first administrator, a race control user, invented drivers, cars and a team, a four-lane track profile, and a practice and a race driven on the simulator in real time;
 - a short practice and a five-lap race on a three-lane "Short track" for the winner screen with three drivers on the podium and a new track record, taken with reduced motion so it shows no confetti;
@@ -208,7 +208,7 @@ pnpm viewshots compare <a> <a2> <b> <diff>     # run <b> against two runs of the
 
 The folder can also come from `SLOTPILOT_VIEWSHOTS_DIR`; `SLOTPILOT_VIEWSHOTS_JOBS` says how many pages are taken at the same time (4). A run:
 
-1. builds the UI and the service's debug binary and starts the service with a fresh data folder as `pnpm screenshots` does (the helpers both share are in `ui/scripts/service.ts`);
+1. builds the UI and the service's debug binary and starts the service with a fresh data folder as `pnpm screenshots` does (the helpers both share are in `ui/scripts/service.ts`; `SLOTPILOT_SERVER_BINARY` names a service built already, which is then taken instead);
 2. creates the first administrator and a race control user, puts four drivers on a four-lane track with a logo and the lanes' lengths, in setup;
 3. makes the starter layout a package named "Club layout" (`POST /api/layouts`, id `club-layout/club-layout`): a race view of one's own, before the first set takes it.
 

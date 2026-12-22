@@ -1,10 +1,10 @@
 # Releasing
 
-How a version of SlotPilot gets out: choosing the version number, raising it, the changelog, the tag, what the workflows do after it, and what to do when a release fails.
+How a version of SlotPilot gets out: choosing the version number, raising it, the changelog, the check before a release, the tag, what the workflows do after it, and what to do when a release fails.
 
 Most of it is automated:
 
-1. A person picks the version, raises it, regenerates the changelog and pushes a tag.
+1. A person runs the check before a release, picks the version, raises it, regenerates the changelog and pushes a tag.
 2. GitHub Actions tests, builds, publishes with the changelog's section as the release notes and puts the docs online.
 
 The pieces live in the root `Cargo.toml` (the version), `cliff.toml` and `CHANGELOG.md` (the changelog), `packaging/release-notes.sh` and `packaging/version.sh`, and the workflows `.github/workflows/release.yml`, `ci.yml` (with its checks in `checks.yml`), `packages.yml` and `pages.yml`.
@@ -12,6 +12,7 @@ The pieces live in the root `Cargo.toml` (the version), `cliff.toml` and `CHANGE
 - [Version numbers](#version-numbers)
 - [Raising the version](#raising-the-version)
 - [The changelog](#the-changelog)
+- [Before a release: the check](#before-a-release-the-check)
 - [Tagging](#tagging)
 - [What the release workflow does](#what-the-release-workflow-does)
 - [When a release fails](#when-a-release-fails)
@@ -168,6 +169,174 @@ The release workflow publishes this section as the release notes, so it must be 
 `packaging/release-notes.sh <version>` prints the notes the release will get, e.g. `packaging/release-notes.sh 0.2.0`.
 
 The repository prescribes no commit message for the version bump and the changelog.
+
+## Before a release: the check
+
+Before every release a fixed check runs on the commit to be released, before the version is raised and the changelog written. It has twelve steps.
+
+- **It only reports.** It changes nothing in the repository, and writes into a folder outside it.
+- **The changes since the last release get the closest look:** the last tag is `git describe --tags --abbrev=0`, and the changes are `git diff <tag>..HEAD` and `git log <tag>..HEAD`.
+- **Every finding is verified** before it goes into the report: with the file and line, or the command that shows it, and a severity.
+- **After the check** the findings are gone through, and those chosen are fixed in commits of their own. The steps they touch run again. Then comes [Raising the version](#raising-the-version), [the changelog](#the-changelog) and [Tagging](#tagging).
+
+A finding of **high** severity blocks the release:
+
+- data lost or wrong, or a wrong race result;
+- a way for someone without the role to change data or stop a race;
+- a handbook instruction that fails;
+- a breaking change not marked as one;
+- a failed update test.
+
+Others are fixed before the release or noted for later.
+
+The steps can be run by hand as below, or all together with Claude Code ([The check with Claude Code](#the-check-with-claude-code)). `<out>` stands for the folder outside the repository, `<tag>` for the last release.
+
+### The twelve steps
+
+1. **Code review** of the areas changed since `<tag>`: correctness bugs, read with their callers and tests and each one checked. Look for cases left out (no driver on a lane, teams, heats, a pause, a crash mid-run), threads racing, errors that lose data, and what an update does to an installed version's files and database. The file of each area in this folder comes first.
+2. **Security review** of the same areas:
+   - roles and rights: the role each route and command needs, and what API tokens can do;
+   - logins and sessions;
+   - plugins: their approval, and what their code can reach;
+   - uploads and imports: limits, paths in archives, and a body read before the role is checked;
+   - the network: CORS, the origin check, the WebSocket, and what answers without a login.
+3. **Docs review** of the handbook (`docs/user/`), this folder, `docs/API.md`, the README and `CONTRIBUTING.md`:
+   - correct: commands, settings, defaults and limits exist as written;
+   - complete: every change is described where [CLAUDE.md](../../CLAUDE.md) says;
+   - consistent: the README and the handbook's introduction agree with the topic pages, and the glossary's terms are used.
+
+   Also `mdbook build docs/user` and lychee ([testing.md](testing.md#the-docs-mdbook-and-lychee)), and a list of handbook pictures that may be out of date. Retaking them with `pnpm screenshots` ([building.md](building.md#screenshots)) comes after the check.
+4. **Docs against behaviour.** For each group of handbook chapters, its claims are checked against the code and the tests. For the chapters changed since `<tag>`, the claims about the UI are also tried in the running app: a debug service with a scratch `SLOTPILOT_DATA_DIR` on a free port, the simulator, and a browser driven by Playwright. Missing features are findings both ways: described but not there, and there but not described.
+5. **Update test:** an installation of `<tag>` updated to this commit, with `pnpm update-test` ([below](#the-update-test)). Blocks the release if any step fails. What the older version can no longer read after the update goes into "Upgrading from …" of the summary.
+6. **Dependencies and licences:**
+   - `cargo deny --all-features check advisories licenses`, as CI runs it;
+   - in `ui/`, `pnpm audit --prod` for what ships and `pnpm audit` for the tools;
+   - the third-party notices ([building.md](building.md#third-party-licences)), and new dependencies since `<tag>` (`git diff <tag>..HEAD -- Cargo.lock ui/pnpm-lock.yaml`);
+   - the pinned tools of [Raising the pinned tools](#raising-the-pinned-tools): is a newer version out?
+
+   An advisory that reaches SlotPilot, or a licence not allowed, blocks the release.
+7. **Interface diff** since `<tag>`: `git diff <tag>..HEAD -- schemas/ ui/public/slotpilot-plugin.d.ts`, the OpenAPI file, the type file for plugins, the JSON Schemas and the limits file.
+   - A field, path or error code removed or changed, a value refused that was accepted, or a limit lowered breaks other programs, plugins or the files of an installed version.
+   - Each such change needs a commit marked `!` with a `BREAKING CHANGE:` footer, so the changelog shows it, and `docs/API.md` must describe it.
+8. **Picture comparison** of the race views and the certificate designs ([building.md](building.md#comparing-the-race-views)): `pnpm viewshots` of `<tag>`, twice, in a worktree of it, then of this commit, then `pnpm viewshots compare <out>/a1 <out>/a2 <out>/b <out>/diff`. Every difference must be meant by a commit since `<tag>`.
+9. **Rule check** of [CLAUDE.md](../../CLAUDE.md)'s rules, with `pnpm rule-check` ([below](#the-rule-check)):
+   - no name of the commercial software;
+   - no requirement IDs and no private paths, in the tracked files, the commit messages since `<tag>` and the changelog's coming section;
+   - the UI texts of changed components in the catalogues.
+
+   A certain finding blocks the release.
+10. **Untested list:** what is new since `<tag>` and was tried only with fakes, the simulator or tests, not on a real track. It comes from the commits, from CLAUDE.md's list of what was tried, and from the maintainer's local task notes. It goes into the release notes and into the next test at the track; it does not block.
+11. **Soak run:** a long race on the simulator, with `pnpm soak` ([below](#the-soak-run)). It measures memory, the size of the database and its journal, and how long a pass takes to show, and restarts the service in the middle of the race. Laps lost, no offer to continue the race, or no result block the release; memory growth is judged.
+12. **Changelog summary:** a draft of the version's summary for `cliff.toml`'s template ([Summaries of later versions](#summaries-of-later-versions)), from the commits and the handbook. The README's highlights and the handbook's introduction are checked against it. The draft goes into the report; it is committed with the version, not by the check.
+
+### The update test
+
+`pnpm update-test` (`ui/scripts/update-test.ts`) is step 5 as a script:
+
+```sh
+cd ui
+pnpm update-test <out>/update-test                 # from the last tag
+pnpm update-test <out>/update-test --previous v0.2.0 --backup <real backup>.zip
+```
+
+1. It checks `<tag>` out into a worktree in the output folder and builds its service there, into a target folder of its own. It also builds this commit's service. Either may be given built already, and the worktree made already: `--previous-src`, `--previous-binary` and `--current-binary`.
+2. It fills the older version over its HTTP API:
+   - users, an API token, drivers and cars with photos, a team;
+   - a track profile with a logo, race profiles with fuel, tires and rain;
+   - a practice, a race evening with a race, a series;
+   - a preset, a theme, a layout, a certificate design, the example plugin approved, and changed backup settings.
+
+   Then it downloads a backup. Last, it starts a race on the simulator and kills the service mid-race, so the journal holds a run interrupted by a crash.
+3. It starts this commit's service on a copy of that data folder and checks:
+   - it starts, and backs up before bringing the database up to date if migrations are pending;
+   - every list holds what it held, and every profile reads;
+   - it offers the interrupted race, continues it with its laps, and saves its result;
+   - restoring the old backup gives back what it held.
+
+   Fields of items that are gone or changed are noted, to be looked at: a format may have moved a field.
+4. `--backup` restores a real backup in this version too, on a fresh data folder. It then logs in with a password set by `reset-password` on that copy, and lists what the backup holds.
+5. Notes only: the older version started on the updated data folder, and a backup of this version restored in the older one (the way back).
+
+It writes `update-test.md` and `update-test.json` and keeps the data folders. It stops every service it started and removes the worktree it made. It ends with code 1 if a step failed. It changes nothing in the repository; the data stays in the output folder.
+
+### The rule check
+
+`pnpm rule-check` (`ui/scripts/rule-check.ts`) is step 9 as a script:
+
+```sh
+cd ui
+pnpm rule-check --forbidden <file outside the repository> [--notes <notes folder>] [--private <path>] [--json <out>/rule-check.json]
+```
+
+- **Forbidden words:** the names that must not appear come from a file outside the repository, one a line, or from `SLOTPILOT_FORBIDDEN_WORDS`, so the script never holds them. Without them it skips that part and says so. It looks in every tracked file and file name, in the commit messages since the tag (`--since`, the last tag unless given) and in the coming section of the changelog (`git-cliff --unreleased`).
+- **Requirement IDs:** those named by the files of the notes folder (such as `tasks/XQ-12.md`) are certain findings. Tokens shaped like one (`XQ-12`, without UTF-8, SHA-256, licence names and versions) are for a person to judge.
+- **Private paths:** the notes folder, the paths given with `--private` and the home folder, each also as written from the repository (`../<folder>`). They come from the arguments, never from the script. `CLAUDE.md` names the private folder in its rules and is left out of this part.
+- **UI texts:** text written out in the markup of the `.svelte` files changed since the tag, not taken from the catalogues, for a person to judge. The catalogues themselves are held to each other by `pnpm check`.
+
+It prints the findings as Markdown, naming a forbidden word only by its place in the list. It ends with code 1 if a finding is certain.
+
+### The soak run
+
+`pnpm soak` (`ui/scripts/soak.ts`) is step 11 as a script:
+
+```sh
+cd ui
+pnpm soak <out>/soak --minutes 120   # before a release
+pnpm soak <out>/soak --minutes 5     # a trial; 30 unless given
+```
+
+It starts this commit's service with a data folder in the output folder (`SLOTPILOT_SERVER_BINARY` may name one built already) and drives a time race of four cars on the simulator:
+
+- with fuel, tire wear and random rain;
+- each car stands at start/finish to refuel every 20 laps;
+- race control calls rain and dry, presses chaos every 15 minutes, and resumes;
+- halfway the service is killed (`--restart stop` stops it instead), started again on the same data folder, and the race continued.
+
+Every 30 seconds (`--sample-s`) it measures the service's memory, the database with its WAL, and the entries of the journal. For every pass it measures how long until a snapshot shows its lap. It writes `soak.md` and `soak.json`, and ends with code 1 if laps were lost, the race was not offered after the restart, or no result was saved.
+
+The three scripts share the service helpers of the picture scripts (`ui/scripts/service.ts`) and the race on the simulator (`ui/scripts/race.ts`, with `pnpm screenshots`). What can be tested without a service, their arguments, comparisons, numbers and reports, is in `update-test-lib.ts`, `rule-check-lib.ts` and `soak-lib.ts`, each with a Vitest test beside it.
+
+### The check with Claude Code
+
+The repository holds a Claude Code workflow for the check, `.claude/workflows/release-check.js`. It runs the twelve steps with nine agents and writes a report in the language asked for, with the pictures beside it. Start it in Claude Code by asking to run the saved workflow `release-check`, with the output folder as an argument:
+
+```json
+{ "out": "/absolute/folder/outside/the/repository", "soakMinutes": 120 }
+```
+
+Further arguments, all optional:
+
+| Argument | Meaning |
+|---|---|
+| `previous` | the release to compare with and update from, e.g. `"v0.2.0"`; the last tag if missing |
+| `notes` | the maintainer's local task notes, read only: requirement IDs for the rule check, and what was tested how for the untested list |
+| `backup` | a real backup file for the update test |
+| `forbidden` | the file of forbidden words for the rule check |
+| `soakMinutes` | the length of the soak run; 30 if missing, for a trial of the check |
+| `language` | the report's language; German if missing |
+
+How the steps are shared out:
+
+| Agent | Steps | Runs |
+|---|---|---|
+| Build, dependencies | 6, and the builds the others use | first |
+| Code and security review | 1, 2 | first |
+| Docs review, rule check | 3, 9 | first |
+| Interfaces, untested, changelog | 7, 10, 12 | first |
+| Docs against behaviour | 4 | after the builds |
+| Update test | 5 | after the builds |
+| Picture comparison | 8 | after the builds |
+| Soak run | 11 | after the builds |
+| Verify and report | tries to refute every finding, writes the report, removes the worktree and builds of the older version | last |
+
+The builds go into `<out>/work`:
+
+- the UI and this commit's service, built once for all agents;
+- the older version in a worktree with a target folder of its own, never the repository's `target/`.
+
+Each agent starts its services with a scratch data folder on a free port and stops them again. None changes a tracked file.
+
+A run takes about as long as the soak run plus an hour or two. Most of its cost is the reviews, the docs checked against the app, and the verification.
 
 ## Tagging
 

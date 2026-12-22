@@ -220,6 +220,8 @@ How to run each:
 
 The race views and the certificate designs are compared by pictures, not by tests: `pnpm viewshots` takes every view and every design the same way each time and compares two runs pixel by pixel ([building.md](building.md#comparing-the-race-views)). Its list of pictures, the result file the certificates show and its comparison are tested with Vitest (`ui/scripts/viewshots-lib.test.ts`).
 
+The scripts of the check before a release run by hand too: `pnpm update-test`, `pnpm rule-check` and `pnpm soak` ([releasing.md](releasing.md#before-a-release-the-check)). Their arguments, comparisons, numbers and reports are tested with Vitest (`ui/scripts/update-test-lib.test.ts`, `rule-check-lib.test.ts`, `soak-lib.test.ts`); the rest needs a running service.
+
 `espeak_ng_speaks_a_wav_file` is not ignored: it runs eSpeak NG when it is installed and skips itself otherwise.
 
 `cargo test -p slotpilot-store --release` checks the built-in themes as a release build embeds them (a debug build reads them from `builtin/extensions/`); CI does not run it, so run it after changing a built-in theme.

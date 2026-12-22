@@ -63,7 +63,7 @@ Commit messages are in English and follow [Conventional Commits 1.0.0](https://w
 - The scope is the crate name without the `slotpilot-` prefix (`core`, `server`, `ui`, `store`, `cc-osrp`, …), `packaging` for `packaging/`, or `osrp` for the submodule. Leave it out for changes across the whole repository; changes to `.github/` workflows are `ci` without a scope.
 - Mark a breaking change with `!` and a `BREAKING CHANGE:` footer that says what breaks.
 
-Versions follow [SemVer](https://semver.org/): `feat` raises the minor version, `fix` the patch version, a breaking change the major version (the minor version before 1.0.0). [CHANGELOG.md](CHANGELOG.md) is generated from the commit messages with [git-cliff](https://git-cliff.org), so write the description for the people who read the changelog. [Releasing](docs/development/releasing.md) has the details and the release steps.
+Versions follow [SemVer](https://semver.org/): `feat` raises the minor version, `fix` the patch version, a breaking change the major version (the minor version before 1.0.0). [CHANGELOG.md](CHANGELOG.md) is generated from the commit messages with [git-cliff](https://git-cliff.org), so write the description for the people who read the changelog. [Releasing](docs/development/releasing.md) has the details, the check before every release and the release steps.
 
 ## Documentation
 

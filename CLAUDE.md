@@ -81,6 +81,9 @@ pnpm gen:api                 # make src/lib/api-types.ts from ../schemas/openapi
 pnpm gen:plugin-types        # make public/slotpilot-plugin.d.ts, the type file for plugins, from the UI's code
 pnpm screenshots [<filter>]  # handbook and README pictures (builds the UI and the service, by hand only)
 pnpm viewshots <folder>      # pictures of every race view and certificate design outside the repo; `pnpm viewshots compare <a> <b> <diff>` compares two runs
+pnpm update-test <folder>    # the check before a release: the last release's data updated to this version (releasing.md)
+pnpm rule-check --forbidden <file>  # the check before a release: naming rule, requirement IDs, private paths, UI texts
+pnpm soak <folder>           # the check before a release: a long simulated race with a restart, measured
 ```
 
 Handbook, from the repo root (mdBook 0.5.4 and lychee 0.24.2, as in CI):
