@@ -626,6 +626,7 @@ The driver cockpit is made of one part ([Views built in made of blocks](#views-b
 - **The part** is `ui/src/views/blocks/CockpitCards.svelte`, the block `cockpit-cards`, with lanes: a panel per lane shown with only that driver's values (snapshot, lanes, speed, the display's ghost, `t`).
   - The panels are in a grid of its own (`.cards`) of the columns and rows `cockpitGrid` gives for their number, with the old gap of 2 % of the window's shorter side. Each panel scales with its own size (`--u` from its container), as before.
   - The grid takes the room left in a column (`flex: 1; min-height: 0`), so it fills the root's padding box in the cockpit and its field in a grid.
+  - The cards beside the last lap (`DriverCards`, the track power below them) never make a panel higher: its body is one row of the height the panel leaves (`minmax(0, 1fr)`), and the cards are drawn smaller as a whole when they do not fit it, all lanes at one size so that they line up (`fitCards` with a `FitGroup` of the view, `lib/fit.ts`: it sets `--fit`, by which the cards' design pixel is multiplied). Nothing is cut off, whatever the tank, the tires, the weather and the penalties add.
 - **The stack.** The grid of the cards, which the root was, is the part's own. The page has the root and the cards' grid where it had the root alone, which lays out the cards the same.
 - **A copy** looks like the cockpit on a screen of the 1600 × 900 shape; on another the margin differs a little.
 - **The ghost.** The cockpit's entry shows it (`ghost`), and a layout with the block `cockpit-cards` offers it too (`layoutCapabilities`), as the cards show the ghost bar under the last lap where the display has it on.
@@ -638,6 +639,7 @@ The driver cockpit in columns is made of its old root's two children ([Views bui
   - The columns are in a grid of its own (`.columns`) of as many columns side by side as `laneColumns` gives for their number, with the old gap of 1.5 % of the window's width or 2 % of its height, the smaller. Each column scales with its own size (`--u` from its container), as before.
   - The grid takes the room left in a column (`flex: 1; min-height: 0`), so it fills what the bar leaves of the root in the view and its field in a grid.
   - The number of columns (`--columns`) is set on the grid itself, where the root had it; nothing else reads it.
+  - The cards below the recent laps (`DriverCards`, `.extras`) take the room the laps leave above their fewest (two); when even that is too little, they are drawn smaller as a whole, all lanes at one size (`fitCards`, as in the driver cockpit), never cut off.
 - `track-power` (`ui/src/views/blocks/TrackPower.svelte`): the bar of the track power (`trackState`) and the state of the run, once across its width (snapshot, `t`), as high as its text.
 
 A copy looks like the view on a screen of the 1600 × 900 shape; on another the margin differs a little. The ghost: the view's entry shows it (`ghost`), and a layout with the block `cockpit-columns` offers it too (`layoutCapabilities`), as the columns show the ghost bar under the last lap where the display has it on.

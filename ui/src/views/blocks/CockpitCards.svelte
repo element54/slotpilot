@@ -25,6 +25,7 @@
   import { laneStart } from '../../lib/startLights';
   import LapCompare from '../LapCompare.svelte';
   import GhostBar from '../GhostBar.svelte';
+  import { FitGroup, fitCards } from '../../lib/fit';
 
   let {
     snapshot,
@@ -44,6 +45,8 @@
   const grid = $derived(cockpitGrid(lanes.length));
   const ranked = $derived(snapshot.state !== 'setup');
   const track = $derived(trackState(snapshot));
+  // The cards of all lanes at one size, so that they line up.
+  const fitting = new FitGroup();
 </script>
 
 <div class="cards" style:--columns={grid.columns} style:--rows={grid.rows}>
@@ -110,7 +113,7 @@
             </div>
           </div>
 
-          <div class="side">
+          <div class="side" use:fitCards={fitting}>
             <DriverCards {snapshot} {lane} {entry} {speed} {t} aheadLane />
 
             <div class="driver-card status">
@@ -148,7 +151,8 @@
 
   .seat {
     /* One pixel of the 1280 × 800 draft, less its outer margin. */
-    --u: min(100cqw / 1224, 100cqh / 744);
+    --seat-u: min(100cqw / 1224, 100cqh / 744);
+    --u: var(--seat-u);
     --card-padding: calc(24 * var(--u));
     --card-radius: calc(20 * var(--u));
     --card-big: calc(44 * var(--u));
@@ -212,16 +216,20 @@
     color: var(--leader, var(--lane-color, var(--accent)));
   }
 
+  /* One row as high as the panel leaves: the cards beside the last lap
+     never make it higher. */
   .body {
     flex: 1;
     min-height: 0;
     display: grid;
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
     gap: calc(20 * var(--u));
   }
 
   .main {
     position: relative;
+    min-height: 0;
     overflow: hidden;
     padding: calc(32 * var(--u));
     justify-content: center;
@@ -298,11 +306,20 @@
     color: var(--highlight);
   }
 
+  /* The cards beside the last lap, drawn smaller as a whole when they do
+     not fit its height (`fitCards` sets --fit), never cut off. */
   .side {
+    --u: calc(var(--seat-u) * var(--fit, 1));
+    --card-padding: calc(24 * var(--u));
+    --card-radius: calc(20 * var(--u));
+    --card-big: calc(44 * var(--u));
+    --fuel-bar-height: calc(28 * var(--u));
     display: flex;
     flex-direction: column;
     gap: calc(20 * var(--u));
     min-width: 0;
+    min-height: 0;
+    overflow: hidden;
   }
 
   .status {

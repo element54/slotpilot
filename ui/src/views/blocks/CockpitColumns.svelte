@@ -21,6 +21,7 @@
   import { laneStart } from '../../lib/startLights';
   import LapCompare from '../LapCompare.svelte';
   import GhostBar from '../GhostBar.svelte';
+  import { FitGroup, fitCards } from '../../lib/fit';
 
   let {
     snapshot,
@@ -38,6 +39,8 @@
     lapTarget(snapshot.kind, snapshot.mode, snapshot.qualifying.length, snapshot.knockout),
   );
   const ranked = $derived(snapshot.state !== 'setup');
+  // The cards of all lanes at one size, so that they line up.
+  const fitting = new FitGroup();
 </script>
 
 <div class="columns" style:--columns={laneColumns(lanes.length)}>
@@ -111,7 +114,9 @@
           <div class="finish"><LaneStartMark {start} {t} /></div>
         {/if}
 
-        <DriverCards {snapshot} {lane} {entry} {speed} {t} pair />
+        <div class="extras" use:fitCards={fitting}>
+          <DriverCards {snapshot} {lane} {entry} {speed} {t} pair />
+        </div>
       </section>
     </div>
   {/each}
@@ -136,7 +141,8 @@
 
   .column {
     /* One pixel of a 400 × 1000 column. */
-    --u: min(100cqw / 400, 100cqh / 1000);
+    --column-u: min(100cqw / 400, 100cqh / 1000);
+    --u: var(--column-u);
     --card-padding: calc(18 * var(--u)) calc(22 * var(--u));
     --card-radius: calc(16 * var(--u));
     --card-big: calc(36 * var(--u));
@@ -259,6 +265,23 @@
 
   .laps:has(+ .finish) {
     min-height: calc(90 * var(--u));
+  }
+
+  /* The cards below the laps, drawn smaller as a whole when the column
+     has no room for them beside the fewest laps (`fitCards` sets --fit),
+     never cut off. */
+  .extras {
+    --u: calc(var(--column-u) * var(--fit, 1));
+    --card-padding: calc(18 * var(--u)) calc(22 * var(--u));
+    --card-radius: calc(16 * var(--u));
+    --card-big: calc(36 * var(--u));
+    --fuel-bar-height: calc(22 * var(--u));
+    flex: 0 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: calc(14 * var(--u));
+    overflow: hidden;
   }
 
   .recent {

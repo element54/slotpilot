@@ -2,7 +2,8 @@
 // certificate: the text keeps its font size if it fits the width of its
 // element, else gets smaller down to a share of it, and wraps only if even
 // that is too wide. Nothing is cut off: what does not fit runs out of its
-// element.
+// element. And for a column of cards, such as the driver cockpit's beside
+// the last lap: drawn smaller as a whole until it fits its height.
 
 import { fitScale } from './certificates';
 
@@ -93,6 +94,123 @@ export function fit(node: HTMLElement, options: FitOptions = {}) {
     destroy() {
       fonts?.removeEventListener?.('loadingdone', measure);
       resized?.disconnect();
+    },
+  };
+}
+
+/** What `fitHeight` measures and sets: an element's heights and style. */
+export interface FitBox {
+  readonly scrollHeight: number;
+  readonly clientHeight: number;
+  readonly style: { setProperty(name: string, value: string): void };
+}
+
+/** The share of `boxes` that fits worst: 1 if all fit. */
+function worstFit(boxes: readonly FitBox[], min: number): number {
+  return Math.min(1, ...boxes.map((box) => fitScale(box.scrollHeight, box.clientHeight, min)));
+}
+
+function setFit(boxes: readonly FitBox[], share: number) {
+  for (const box of boxes) box.style.setProperty('--fit', String(share));
+}
+
+/** Fits the content of each of `boxes` into its height, all at one share
+ * of the full size, so that they line up: sets `--fit` on them to the
+ * share the fullest fits in at, at least `min`; 1 if all fit as they are.
+ * Gives the share. The content must scale with `--fit` (its design pixel
+ * multiplied by it). Measured at the full size first, so that content that
+ * fits again grows back, then once more at the share found, as lines and
+ * borders of whole pixels do not shrink with it. */
+export function fitHeight(boxes: readonly FitBox[], min = 0.3): number {
+  setFit(boxes, 1);
+  let share = worstFit(boxes, min);
+  if (share < 1) {
+    setFit(boxes, share);
+    const left = worstFit(boxes, 0);
+    if (left < 1) {
+      share = Math.max(min, share * left);
+      setFit(boxes, share);
+    }
+  }
+  return share;
+}
+
+/** The elements that `fitCards` fits at one share, e.g. the card columns
+ * of all lanes of a view. */
+export class FitGroup {
+  readonly #min: number;
+  readonly #nodes = new Map<HTMLElement, { width: number; height: number }>();
+  readonly #resized =
+    typeof ResizeObserver === 'undefined'
+      ? undefined
+      : new ResizeObserver((entries) => {
+          // Fitting may change an element's height as well (one that takes
+          // its content's height up to the room it has): only a size other
+          // than the one measured asks again.
+          const moved = entries.some(({ target }) => {
+            const size = this.#nodes.get(target as HTMLElement);
+            const node = target as HTMLElement;
+            return size && (size.width !== node.clientWidth || size.height !== node.clientHeight);
+          });
+          if (moved) this.measure();
+        });
+  readonly #changed =
+    typeof MutationObserver === 'undefined'
+      ? undefined
+      : new MutationObserver(() => this.measure());
+
+  constructor(min = 0.3) {
+    this.#min = min;
+    const fonts = typeof document === 'undefined' ? undefined : document.fonts;
+    void fonts?.ready.then(() => this.measure());
+  }
+
+  add(node: HTMLElement) {
+    this.#nodes.set(node, { width: -1, height: -1 });
+    this.#resized?.observe(node);
+    this.#changed?.observe(node, { childList: true, subtree: true, characterData: true });
+    this.measure();
+  }
+
+  remove(node: HTMLElement) {
+    this.#nodes.delete(node);
+    this.#resized?.unobserve(node);
+    // A mutation observer cannot let go of one element: of all, then the
+    // others again.
+    this.#changed?.disconnect();
+    for (const other of this.#nodes.keys()) {
+      this.#changed?.observe(other, { childList: true, subtree: true, characterData: true });
+    }
+    this.measure();
+  }
+
+  measure() {
+    const nodes = [...this.#nodes.keys()];
+    fitHeight(nodes, this.#min);
+    for (const node of nodes) {
+      this.#nodes.set(node, { width: node.clientWidth, height: node.clientHeight });
+    }
+  }
+}
+
+/** A Svelte action: keeps the content of the element in its height with
+ * the other elements of `group` (`fitHeight`), measured again when fonts
+ * have loaded, when one of them changes its size and when the content of
+ * one changes (a card more or less, a longer text). The element must not
+ * grow with its content (`min-height: 0` in a flex column or a grid row
+ * of its own height). */
+export function fitCards(node: HTMLElement, group: FitGroup) {
+  let current = group;
+  current.add(node);
+  return {
+    update(next: FitGroup) {
+      if (next === current) return;
+      current.remove(node);
+      current = next;
+      current.add(node);
+    },
+    destroy() {
+      current.remove(node);
     },
   };
 }

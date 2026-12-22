@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fitPlan } from './fit';
+import { fitHeight, fitPlan } from './fit';
 
 describe('fitting a line of print', () => {
   it('keeps the size of a line that fits', () => {
@@ -25,5 +25,72 @@ describe('fitting a line of print', () => {
   it('leaves a line alone that has no width to measure', () => {
     expect(fitPlan(0, 200, 0.5, 0.5)).toEqual({ scale: 1, wrap: false });
     expect(fitPlan(100, 0, 0.5, 0.5)).toEqual({ scale: 1, wrap: false });
+  });
+});
+
+describe('fitting cards into a height', () => {
+  /** A box of cards `available` high whose content is `cards` high at full
+   * size and scales with `--fit`, plus `fixed` pixels that do not (lines
+   * and borders). */
+  function box(available: number, cards: number, fixed = 0) {
+    let fit = 1;
+    return {
+      get fit() {
+        return fit;
+      },
+      get scrollHeight() {
+        return Math.max(available, Math.ceil(cards * fit + fixed));
+      },
+      clientHeight: available,
+      style: {
+        setProperty(name: string, value: string) {
+          if (name === '--fit') fit = Number(value);
+        },
+      },
+    };
+  }
+
+  it('leaves cards that fit at their full size', () => {
+    const cards = box(500, 400);
+    expect(fitHeight([cards])).toBe(1);
+    expect(cards.fit).toBe(1);
+  });
+
+  it('draws cards that are too high smaller until they fit', () => {
+    const cards = box(500, 1000);
+    expect(fitHeight([cards])).toBe(0.5);
+    expect(cards.fit).toBe(0.5);
+  });
+
+  it('takes the pixels that do not shrink into account', () => {
+    const cards = box(500, 1000, 20);
+    fitHeight([cards]);
+    expect(cards.scrollHeight).toBeLessThanOrEqual(500);
+    expect(cards.fit).toBeGreaterThan(0.45);
+  });
+
+  it('measures at full size again, so cards that fit once more grow back', () => {
+    const fewer = box(500, 300);
+    fewer.style.setProperty('--fit', '0.5');
+    expect(fitHeight([fewer])).toBe(1);
+    expect(fewer.fit).toBe(1);
+  });
+
+  it('never goes below the smallest share', () => {
+    const cards = box(100, 1000);
+    expect(fitHeight([cards], 0.3)).toBe(0.3);
+    expect(cards.fit).toBe(0.3);
+  });
+
+  it('fits several boxes at the share of the fullest, so that they line up', () => {
+    const full = box(500, 1000);
+    const light = box(500, 300);
+    expect(fitHeight([full, light])).toBe(0.5);
+    expect(full.fit).toBe(0.5);
+    expect(light.fit).toBe(0.5);
+  });
+
+  it('leaves no boxes alone', () => {
+    expect(fitHeight([])).toBe(1);
   });
 });
