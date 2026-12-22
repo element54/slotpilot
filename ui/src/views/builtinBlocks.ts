@@ -311,6 +311,8 @@ export function builtinBlocks(
           snapshot: () => block.snapshot,
           lanes: () => block.lanes.shown as number[],
           options: () => block.options,
+          area: () => block.area,
+          unit: () => block.unit,
           t: () => block.t,
         }),
       svelte,

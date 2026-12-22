@@ -455,7 +455,7 @@ describe('the blocks of the race', () => {
     expect(mounted.map((each) => Object.keys(each.props).sort())).toEqual([
       ['options', 'snapshot', 't'],
       ['options', 'snapshot', 't'],
-      ['lanes', 'options', 'snapshot', 't'],
+      ['area', 'lanes', 'options', 'snapshot', 't', 'unit'],
       ['lanes', 'options', 'snapshot', 't'],
       ['snapshot', 't'],
       ['image', 'options', 'showLogo', 'snapshot', 'trackLogo'],

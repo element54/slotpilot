@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { listSize, listTemplate } from './list';
+import { listRoom, listSize, listTemplate, listText } from './list';
 
 describe('the lists of the blocks', () => {
   it('lines up columns of fixed widths, the name taking what is left', () => {
@@ -16,5 +16,25 @@ describe('the lists of the blocks', () => {
 
   it('may give the name more room', () => {
     expect(listSize(['name', 4], 1, 14).width).toBeCloseTo(14 + 4 + 0.6);
+  });
+
+  it('has the room of its box, without the padding in design pixels', () => {
+    expect(listRoom({ width: 400, height: 300 }, 1)).toEqual({ width: 360, height: 260 });
+    expect(listRoom({ width: 400, height: 300 }, 2)).toEqual({ width: 320, height: 220 });
+    // A field not measured yet has no room.
+    expect(listRoom({ width: 0, height: 0 }, 1)).toEqual({ width: 0, height: 0 });
+  });
+
+  it('has text as large as lets it fit its room, at most 28 design pixels', () => {
+    // 7 em wide and 4 lines of 1.7 em high.
+    expect(listText(['name'], 3, { width: 110, height: 1000 }, 1)).toBeCloseTo(70 / 7);
+    expect(listText(['name'], 3, { width: 1000, height: 108 }, 1)).toBeCloseTo(68 / 6.8);
+    expect(listText(['name'], 3, { width: 1000, height: 1000 }, 1)).toBe(28);
+    expect(listText(['name'], 3, { width: 1000, height: 1000 }, 1.5)).toBe(42);
+  });
+
+  it('has larger text when it grows with its field, at most 40 design pixels', () => {
+    expect(listText(['name'], 3, { width: 1000, height: 1000 }, 1, true)).toBe(40);
+    expect(listText(['name'], 3, { width: 110, height: 1000 }, 1, true)).toBeCloseTo(10);
   });
 });
