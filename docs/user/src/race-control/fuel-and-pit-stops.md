@@ -145,7 +145,7 @@ The change comes after the warning time and lasts until you call it off.
 
 What everyone sees and hears:
 
-- **Shown**: the **Race** page and the race views show the weather on top: **Rain**, "Rain in 30 s" or "Dry in 30 s". Many race view designs show rain falling.
+- **Shown**: the **Race** page and the race views show the weather on top, once for all lanes (**Driver cockpit: columns** in its bar below): **Rain**, "Rain in 30 s" or "Dry in 30 s". Many race view designs show rain falling.
 - **Announced**: rain is announced as it comes ("Rain in 30 seconds", "Rain: the track is wet") and goes ("Rain ends in 30 seconds", "Rain over: the track is dry").
 
 See [Race views and presets](race-views.md) and [Announcements and tones](announcements.md).

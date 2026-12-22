@@ -1,7 +1,8 @@
 <script lang="ts">
   // The cards of the driver cockpits (cockpit and columns) beside or below
-  // the last lap: tank, penalties, next driver change, pit stops, the car
-  // ahead or the fastest lap, and the speed. Sized in the view's draft
+  // the last lap: tank, tires, penalties, next driver change, pit stops,
+  // the car ahead or the fastest lap, and the speed. The weather, the same
+  // for all lanes, is not one of them: the cockpits show it once. Sized in the view's draft
   // pixel, --u; the view sets the cards' padding and corner and the size of
   // the big values (--card-padding, --card-radius, --card-big) and the
   // tank's bar (--fuel-bar-height).
@@ -9,16 +10,7 @@
   import FuelBar from '../FuelBar.svelte';
   import TireBar from '../TireBar.svelte';
   import TireType from '../TireType.svelte';
-  import {
-    tireState,
-    tiresWear,
-    tireTypeKey,
-    tireWeather,
-    weatherBanner,
-    wrongTires,
-  } from '../lib/tires';
-  import CloudRain from '@lucide/svelte/icons/cloud-rain';
-  import Sun from '@lucide/svelte/icons/sun';
+  import { tireState, tiresWear, tireTypeKey, tireWeather, wrongTires } from '../lib/tires';
   import { isRace } from '../lib/protocol';
   import { formatCountdown, formatLapTime } from '../lib/format';
   import { fuelState } from '../lib/fuel';
@@ -59,7 +51,6 @@
   const ahead = $derived(race && ranked ? carAhead(snapshot.standings, lane) : null);
   const speeds = $derived(lapSpeeds(snapshot, lane, entry, speed));
   const badges = $derived(entry ? penaltyBadges(entry, t) : []);
-  const weather = $derived(weatherBanner(snapshot.weather));
 </script>
 
 {#snippet rivals()}
@@ -114,16 +105,6 @@
     </div>
   {/if}
 {/snippet}
-
-{#if weather}
-  <div class="driver-card pits" class:urgent={weather.rain}>
-    <div class="driver-card-label">{t('weather.label')}</div>
-    <div class="weather">
-      {#if weather.rain}<CloudRain size="1em" />{:else}<Sun size="1em" />{/if}
-      <span>{t(weather.key, weather.params)}</span>
-    </div>
-  </div>
-{/if}
 
 {#if entry?.fuel}
   {@const hint = fuelHint(entry.fuel, info?.refuel)}
@@ -294,12 +275,5 @@
   /* As high with a hint below as without, so the columns line up. */
   .pair .driver-card {
     min-height: calc(110 * var(--u));
-  }
-
-  .weather {
-    display: flex;
-    align-items: center;
-    gap: 0.4em;
-    font-weight: 600;
   }
 </style>

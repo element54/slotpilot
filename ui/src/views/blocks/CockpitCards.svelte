@@ -5,8 +5,9 @@
   // cards beside the last lap (sizes of the 1280 × 800 draft), or tall,
   // the cards below it (680 × 1000), whichever the grid draws larger
   // (`cockpitGrid`); each scales with its own size, so that several lanes
-  // can share one screen. The block `cockpit-cards`, the driver cockpit's
-  // one part.
+  // can share one screen. Above them the weather, once for all lanes, as
+  // the views' heads show it. The block `cockpit-cards`, the driver
+  // cockpit's one part.
   import { formatLapTime } from '../../lib/format';
   import { laneName } from '../../lib/lanes';
   import type { ViewProps } from '../../lib/views/props';
@@ -28,6 +29,8 @@
   import LapCompare from '../LapCompare.svelte';
   import GhostBar from '../GhostBar.svelte';
   import { FitGroup, fitCards } from '../../lib/fit';
+  import { weatherBanner } from '../../lib/tires';
+  import WeatherBanner from '../../WeatherBanner.svelte';
 
   let {
     snapshot,
@@ -45,13 +48,18 @@
     lapTarget(snapshot.kind, snapshot.mode, snapshot.qualifying.length, snapshot.knockout),
   );
   // The field and the gap between the panels (2 % of the window's shorter
-  // side, as the grid's style has it), for the grid's shape.
+  // side, as the grid's style has it), for the grid's shape: the weather's
+  // room counts as the grid's, so that the panels keep their places when it
+  // comes and goes.
   let width = $state(0);
   let height = $state(0);
+  let weatherHeight = $state(0);
   let windowWidth = $state(0);
   let windowHeight = $state(0);
+  const gap = $derived(Math.min(windowWidth, windowHeight) * 0.02);
+  const weather = $derived(weatherBanner(snapshot.weather) !== null);
   const grid = $derived(
-    cockpitGrid(lanes.length, width, height, Math.min(windowWidth, windowHeight) * 0.02),
+    cockpitGrid(lanes.length, width, height + (weather ? weatherHeight + gap : 0), gap),
   );
   const ranked = $derived(snapshot.state !== 'setup');
   const track = $derived(trackState(snapshot));
@@ -60,6 +68,12 @@
 </script>
 
 <svelte:window bind:innerWidth={windowWidth} bind:innerHeight={windowHeight} />
+
+{#if weather}
+  <div class="weather" bind:offsetHeight={weatherHeight}>
+    <WeatherBanner weather={snapshot.weather} {t} />
+  </div>
+{/if}
 
 <div
   class="cards"
@@ -152,6 +166,15 @@
 </div>
 
 <style>
+  /* The weather above the panels, as far from them as they are apart. */
+  .weather {
+    flex: none;
+    display: flex;
+    justify-content: center;
+    margin-bottom: min(2vw, 2vh);
+    font-size: clamp(12px, 2.4vh, 32px);
+  }
+
   /* The room left in the cockpit's column, or the block's field. */
   .cards {
     flex: 1;
@@ -222,6 +245,11 @@
   .position {
     font-size: calc(44 * var(--u));
     font-weight: 800;
+  }
+
+  /* With the target or the metre lap on one line, the name giving way. */
+  .lap {
+    white-space: nowrap;
   }
 
   .total {

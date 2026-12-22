@@ -1,10 +1,12 @@
 <script lang="ts">
   // The bar of the track power: whether the track has power (or, without
   // power relays, whether the run is running) and the state of the run,
-  // once across the width of its field. The block `track-power`, the bar
-  // across the columns of the cockpit in columns (CockpitColumns.svelte).
+  // and on the right the weather as the views' heads show it, once across
+  // the width of its field. The block `track-power`, the bar across the
+  // columns of the cockpit in columns (CockpitColumns.svelte).
   import { trackState } from '../../lib/views/cockpit';
   import type { ViewProps } from '../../lib/views/props';
+  import WeatherBanner from '../../WeatherBanner.svelte';
 
   let { snapshot, t }: Pick<ViewProps, 'snapshot' | 't'> = $props();
 
@@ -17,6 +19,7 @@
   {#if track.detail}
     <span class="muted">{t(track.detail)}</span>
   {/if}
+  <span class="weather"><WeatherBanner weather={snapshot.weather} {t} /></span>
 </footer>
 
 <style>
@@ -48,5 +51,14 @@
 
   .muted {
     color: var(--muted);
+  }
+
+  /* The weather's pill on the right, on the page's colour as on a panel. */
+  .weather {
+    margin-left: auto;
+  }
+
+  .weather :global(.state-badge) {
+    background: var(--bg);
   }
 </style>

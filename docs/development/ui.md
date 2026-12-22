@@ -446,7 +446,7 @@ A lane's start mark (`ui/src/views/LaneStartMark.svelte`) stands in the place of
 
 Every design reads the theme's fonts, the leader's colour and the page background the same way: text in `--font-view`, times, laps and positions in `--font-numbers` (`.mono`), titles in `--font-headings`, position 1 in `var(--leader, <the view's own colour>)`, the root on `--page-bg`. Without a theme each of them is what the view showed before. Which view reads which value: [extensions.md](extensions.md#what-the-race-views-read).
 
-- `columns` (made of blocks: `views/blocks/CockpitColumns.svelte` and `TrackPower.svelte`; see [views.md](views.md#the-cockpit-in-columns-made-of-blocks)) shows the cockpit's values in one column per lane side by side, with the recent laps newest first and the track power once in a bar below.
+- `columns` (made of blocks: `views/blocks/CockpitColumns.svelte` and `TrackPower.svelte`; see [views.md](views.md#the-cockpit-in-columns-made-of-blocks)) shows the cockpit's values in one column per lane side by side, with the recent laps newest first and the track power and the weather once in a bar below.
   - It uses the cockpit's helpers and cards (`DriverCards.svelte`, `LapCompare.svelte`; the view sets their sizes through CSS variables).
 - The `sport` gauges (made of blocks: `views/blocks/SportHeader.svelte` and `SportDials.svelte`; see [views.md](views.md#the-sports-gauges-made-of-blocks)) share one lap time scale around the fastest lap (`ui/src/lib/views/sport.ts`, SVG helpers in `dial.ts`).
   - They place the fuel gauge and the lap count by the card's shape (container queries: beside the dial, in the corners below it, or in a row under it).
