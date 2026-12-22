@@ -5,16 +5,19 @@
   // heading. The list grows with its field (BlockList.svelte): the text as
   // large as lets it fit, and with few drivers larger and the lines higher;
   // a narrow field leaves out the columns that give way first, for larger
-  // text (`fittingColumns`). Best laps in the colours of the lane cards;
-  // the finish and the marks of a knock-out race in the place of the gap.
+  // text, and a tall, narrow one puts the numbers below the name, two rows
+  // a line, the lane's colour beside both (`fittingStandings`). Best laps
+  // in the colours of the lane cards; the finish and the marks of a
+  // knock-out race in the place of the gap.
   import { formatLapTime } from '../../lib/format';
   import type { FormValues } from '../../lib/form/described';
   import { raceMark } from '../../lib/knockout';
   import {
     columnHeading,
-    fittingColumns,
+    fittingStandings,
     listColumns,
     shownColumns,
+    standingsName,
   } from '../../lib/blocks/standings';
   import { laneViewName } from '../../lib/views/names';
   import type { ViewProps } from '../../lib/views/props';
@@ -41,8 +44,8 @@
 
   const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
   const metreLap = $derived(rows.some((row) => row.metre_lap != null));
-  const columns = $derived(
-    fittingColumns(
+  const form = $derived(
+    fittingStandings(
       shownColumns(options, snapshot.kind),
       snapshot.kind,
       rows.length,
@@ -51,25 +54,38 @@
       unit,
     ),
   );
+  const columns = $derived(form.columns);
+  const two = $derived(form.rows === 2);
   const consistency = $derived(rows.some((row) => row.consistency !== null));
   const ranked = $derived(snapshot.state !== 'setup');
 </script>
 
-<BlockList columns={listColumns(columns, metreLap)} lines={rows.length} grow>
+<BlockList
+  columns={listColumns(columns, metreLap)}
+  lines={rows.length}
+  name={standingsName(columns, metreLap, form.rows)}
+  rows={form.rows}
+>
   <div class="list-line list-heading">
-    <span></span><span></span><span class="caption">{t('view.driver')}</span>
+    <span></span><span></span>
+    <!-- In two rows the name has no column of its own to head. -->
+    <span class="caption">{two ? '' : t('view.driver')}</span>
     {#each columns as column (column)}
       <span class="caption number">{t(columnHeading(column, consistency))}</span>
     {/each}
   </div>
   {#each rows as row (row.lane)}
     {@const mark = raceMark(row)}
-    <div class="list-line" class:out={mark === 'out'}>
+    <div class="list-line" class:out={mark === 'out'} class:two>
       <span class="place mono">{ranked ? row.position : ''}</span>
       <span class="lane" style:background={snapshot.track.lanes[row.lane]?.color}></span>
       <span class="name">
         <DriverName name={laneViewName(snapshot, row.lane, t)} lines={1} />
       </span>
+      {#if two}
+        <!-- The numbers' row starts below the place and the name. -->
+        <span></span><span></span>
+      {/if}
       {#each columns as column (column)}
         {#if column === 'laps'}
           <span class="number mono">{rowLaps(row)}</span>
@@ -94,6 +110,17 @@
 </BlockList>
 
 <style>
+  /* Two rows: the name across the columns, the lane's colour beside both
+     rows, the numbers below. */
+  .list-line.two > .name {
+    grid-column: 3 / -1;
+  }
+
+  .list-line.two > .lane {
+    grid-row: span 2;
+    height: 2.6em;
+  }
+
   .mark {
     min-width: 0;
     --finish-size: 0.6em;

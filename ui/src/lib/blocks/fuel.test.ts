@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Fuel } from '../protocol';
-import { fuelRows } from './fuel';
+import { fittingPits, fuelColumns, fuelRows } from './fuel';
 import { lane, snapshot, standing } from './testing';
 
 const tank = (percent: number, change: Partial<Fuel> = {}): Fuel => ({
@@ -55,5 +55,23 @@ describe('the block fuel', () => {
   it('has no lines without fuel, and none in qualifying', () => {
     expect(fuelRows(snapshot({ standings: [standing(0, 3)] }), [0], {})).toEqual([]);
     expect(fuelRows({ ...race, kind: 'qualifying' }, [0, 1], {})).toEqual([]);
+  });
+});
+
+describe('the pit stops of the block fuel in its field', () => {
+  it('has the lane, the name, the tank and the pit stops if switched on', () => {
+    expect(fuelColumns(true)).toEqual([0.35, 'name', 12, 9]);
+    expect(fuelColumns(false)).toEqual([0.35, 'name', 12]);
+  });
+
+  it('leaves out the pit stops in a narrow field, for a larger tank', () => {
+    // Beside the starter layout's lane cards on full HD, with the hints.
+    expect(fittingPits(true, 6, { width: 435, height: 830 }, 1.2)).toBe(false);
+  });
+
+  it('keeps the pit stops where the field is wide, and never shows them switched off', () => {
+    expect(fittingPits(true, 6, { width: 1400, height: 500 }, 1)).toBe(true);
+    expect(fittingPits(false, 3, { width: 1400, height: 500 }, 1)).toBe(false);
+    expect(fittingPits(true, 3, { width: 0, height: 0 }, 1)).toBe(true);
   });
 });

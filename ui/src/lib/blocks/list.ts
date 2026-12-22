@@ -3,9 +3,11 @@
 // below a heading, its columns of fixed widths and the name taking what is
 // left. A list is sized to its field in `em` of its text: so many letters
 // wide with the name at its least and so many lines high, which the
-// component (`BlockList.svelte`) fits into the field. A list may grow with
-// its field (`grow`): larger text, and its lines higher than they must be,
-// where the field has room below them.
+// component (`BlockList.svelte`) fits into the field. Every list grows with
+// its field: larger text, and its lines higher than they must be, where
+// the field has room below them. A line may have two rows, the name above
+// the numbers (the standings in a tall, narrow field), and a list may leave
+// out the columns that give way first, for larger text (`fittingChoice`).
 
 import type { ViewArea } from '../views/viewApi';
 
@@ -32,28 +34,36 @@ export function listTemplate(columns: readonly ListColumn[]): string {
 }
 
 /** How large a list with `columns` and `lines` lines below its heading is,
- * in `em` of its text, with the name at least `name` wide; a list without
- * lines keeps room for one. */
+ * in `em` of its text, with the name at least `name` wide and `rows` rows a
+ * line; a list without lines keeps room for one. */
 export function listSize(
   columns: readonly ListColumn[],
   lines: number,
   name = NAME_EM,
+  rows = 1,
 ): { width: number; height: number } {
   const widths = columns.map((column) => (column === 'name' ? name : column));
   return {
     width:
       widths.reduce((sum, width) => sum + width, 0) +
       Math.max(0, widths.length - 1) * COLUMN_GAP_EM,
-    height: (Math.max(1, lines) + 1) * LINE_EM,
+    height: (rows * Math.max(1, lines) + 1) * LINE_EM,
   };
 }
 
+/** The least width of the name in a line of two rows, in `em`: the name
+ * spans the columns after it, which stand below it, so it needs only what
+ * they leave of `name`. */
+export function spanningName(columns: readonly ListColumn[], name = NAME_EM): number {
+  const below = columns.slice(columns.indexOf('name') + 1) as number[];
+  const width = below.reduce((sum, column) => sum + column + COLUMN_GAP_EM, 0);
+  return Math.max(0, name - width);
+}
+
 /** The padding of a block's box (`BlockBox.svelte`) and the largest text
- * of a list, in design pixels; a list that grows with its field may have
- * larger text, and its lines up to `MOST_LINE_EM` high. */
+ * of a list, in design pixels, and the most its lines grow, in `em`. */
 export const BOX_PADDING = 20;
-export const MOST_TEXT = 28;
-export const MOST_GROWN_TEXT = 40;
+export const MOST_TEXT = 40;
 export const MOST_LINE_EM = 2.6;
 
 /** The room a list has in a block's field of `area` (CSS pixels) with
@@ -69,20 +79,36 @@ export function listRoom(area: ViewArea, unit: number): ViewArea {
 /** How large the text of a list with `columns` and `lines` lines is in a
  * field of `area` with `unit`, in CSS pixels, as `BlockList.svelte` sets
  * it: as large as lets the list fit its room, at most `MOST_TEXT` design
- * pixels, or `MOST_GROWN_TEXT` for a list that grows with its field. */
+ * pixels; the name at least `name` wide, `rows` rows a line. */
 export function listText(
   columns: readonly ListColumn[],
   lines: number,
   area: ViewArea,
   unit: number,
-  grow = false,
-  name = NAME_EM,
+  { name = NAME_EM, rows = 1 }: { name?: number; rows?: number } = {},
 ): number {
   const room = listRoom(area, unit);
-  const size = listSize(columns, lines, name);
-  return Math.min(
-    room.width / size.width,
-    room.height / size.height,
-    (grow ? MOST_GROWN_TEXT : MOST_TEXT) * unit,
-  );
+  const size = listSize(columns, lines, name, rows);
+  return Math.min(room.width / size.width, room.height / size.height, MOST_TEXT * unit);
+}
+
+/** Text this large, in design pixels, is large enough with every column;
+ * smaller, a column stays only while the text stays at least this share of
+ * what it is with all that give way left out. */
+export const ENOUGH_TEXT = 24;
+export const KEEP_SHARE = 0.85;
+
+/** Which of `choices` a list shows, ordered from every column to the
+ * fewest, those that give way first left out first; `text` gives the size
+ * of the text of each in CSS pixels, with `unit` CSS pixels a design
+ * pixel. The first where the text is large enough, else as few left out as
+ * keep the text nearly as large as it gets. */
+export function fittingChoice<T>(
+  choices: readonly T[],
+  text: (choice: T) => number,
+  unit: number,
+): T {
+  const fewest = choices[choices.length - 1];
+  const wanted = Math.min(ENOUGH_TEXT * unit, KEEP_SHARE * text(fewest));
+  return choices.find((choice) => text(choice) >= wanted) ?? fewest;
 }

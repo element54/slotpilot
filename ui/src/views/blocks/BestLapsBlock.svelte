@@ -2,15 +2,16 @@
   // The block `best-laps`: the best lap of each lane the display shows,
   // fastest first, with its place among every lane and the gap to the
   // fastest (lib/blocks/bestLaps.ts), as a list of a block
-  // (BlockList.svelte), in the colours of best laps on the lane cards.
+  // (BlockList.svelte), in the colours of best laps on the lane cards; a
+  // narrow field leaves out the gap (`fittingGap`).
   import { formatLapTime } from '../../lib/format';
   import type { FormValues } from '../../lib/form/described';
-  import { bestLapRows } from '../../lib/blocks/bestLaps';
-  import { LANE_EM, PLACE_EM, TIME_EM, type ListColumn } from '../../lib/blocks/list';
+  import { bestLapRows, bestLapsColumns, fittingGap } from '../../lib/blocks/bestLaps';
   import { isOn } from '../../lib/blocks/settings';
   import { formatDelta } from '../../lib/views/cockpit';
   import { laneViewName } from '../../lib/views/names';
   import type { ViewProps } from '../../lib/views/props';
+  import type { ViewArea } from '../../lib/views/viewApi';
   import DriverName from '../DriverName.svelte';
   import BlockList from './BlockList.svelte';
 
@@ -18,18 +19,20 @@
     snapshot,
     lanes,
     options,
+    area,
+    unit,
     t,
-  }: Pick<ViewProps, 'snapshot' | 'lanes' | 't'> & { options: Readonly<FormValues> } = $props();
+  }: Pick<ViewProps, 'snapshot' | 'lanes' | 't'> & {
+    options: Readonly<FormValues>;
+    /** The block's field, in CSS pixels, and the CSS pixels of a design
+     * pixel. */
+    area: ViewArea;
+    unit: number;
+  } = $props();
 
   const rows = $derived(bestLapRows(snapshot.standings, lanes));
-  const gap = $derived(isOn(options, 'gap'));
-  const columns = $derived<ListColumn[]>([
-    PLACE_EM,
-    LANE_EM,
-    'name',
-    TIME_EM,
-    ...(gap ? [TIME_EM] : []),
-  ]);
+  const gap = $derived(fittingGap(isOn(options, 'gap'), rows.length, area, unit));
+  const columns = $derived(bestLapsColumns(gap));
 </script>
 
 <BlockList {columns} lines={rows.length}>

@@ -358,7 +358,8 @@ export function builtinBlocks(
     ),
     'best-laps': svelteView(
       BestLapsBlock,
-      (block: BuiltinBlockApi) => getters(listed(block)),
+      (block: BuiltinBlockApi) =>
+        getters({ ...listed(block), area: () => block.area, unit: () => block.unit }),
       svelte,
     ),
     'lap-chart': svelteView(
@@ -390,7 +391,12 @@ export function builtinBlocks(
       svelte,
     ),
     // The extras of the kinds of race.
-    fuel: svelteView(FuelBlock, (block: BuiltinBlockApi) => getters(listed(block)), svelte),
+    fuel: svelteView(
+      FuelBlock,
+      (block: BuiltinBlockApi) =>
+        getters({ ...listed(block), area: () => block.area, unit: () => block.unit }),
+      svelte,
+    ),
     tires: svelteView(TiresBlock, (block: BuiltinBlockApi) => getters(listed(block)), svelte),
     'heat-plan': svelteView(
       HeatPlanBlock,

@@ -143,7 +143,7 @@ Each block fills the rectangle of cells the layout gives it and sizes its conten
 |---|---|---|
 | `clock` | The race clock: the time left when the run has a time limit, otherwise the time driven so far, with what it counts above it, a bar of the time done below it and, beside it, the rain or a change of weather coming, as the head of the TV big screen shows it. | `caption` (what it counts, on), `progress` (the bar, on), `weather` (on) |
 | `laps` | The lap counter: the leader's laps, in a race over laps with the laps to drive, e.g. `12 / 40`. | `caption` (on), `to_go` (the laps still to go in a race over laps, off) |
-| `standings` | The standings as a list, leader first: place, the lane's colour, the driver, then laps, last lap, best lap and, in a race, the gap. Best laps are coloured as on the lane cards; a driver who has finished, or a knock-out race's mark, shows in the place of the gap. The list grows with its field: with few drivers its text is larger and its lines higher. In a narrow field it leaves out the last lap and then, in a race, the best lap (otherwise the laps), so that the text can be larger. | `laps`, `last`, `best`, `gap` (each column, all on) |
+| `standings` | The standings as a list, leader first: place, the lane's colour, the driver, then laps, last lap, best lap and, in a race, the gap. Best laps are coloured as on the lane cards; a driver who has finished, or a knock-out race's mark, shows in the place of the gap. The list grows with its field: with few drivers its text is larger and its lines higher. In a narrow field it leaves out the last lap and then, in a race, the best lap (otherwise the laps), so that the text can be larger; in a tall, narrow field each driver gets two lines, the name above the numbers. | `laps`, `last`, `best`, `gap` (each column, all on) |
 | `lane-cards` | The cards of the TV big screen, one per lane. | `pictures` (photo of the driver and image of the car), `tiles` (best lap and gap, with penalties and pit stops), `gauges` (tank and tires), all on |
 | `start-lights` | The start lights of the start mode, as large as the block, and below them the start marks of the lanes: false start, the countdown to a lane's own green in a pursuit race, the reaction time. | `dark` (show the lights while nothing is lit, on), `marks` (the lanes' start marks, on) |
 | `status` | The race's state as on the TV big screen: ready, running, paused, a chaos switch on, the finish once the first driver has it, over. | none |
@@ -166,7 +166,7 @@ Each block fills the rectangle of cells the layout gives it and sizes its conten
 | Block | What it shows | Settings |
 |---|---|---|
 | `last-laps` | The latest laps of each lane, newest first, the newest bold, marked as in the driver cockpit: the fastest lap of all lanes, the driver's own best, a lap far slower than it. A narrow block shows fewer laps rather than tiny ones; at most six. | `marks` (the marks, on) |
-| `best-laps` | The best lap of each lane, fastest first, with its place among all lanes and the gap to the fastest lap. | `gap` (on) |
+| `best-laps` | The best lap of each lane, fastest first, with its place among all lanes and the gap to the fastest lap. A narrow block leaves out the gap rather than show tiny text. | `gap` (on) |
 | `lap-chart` | The lap times of each lane over the laps, a line per lane in its colour, as on the analysis page. It shows the laps since the display shows it, at most the latest 50, and starts again with a new run. | `axes` (the times and laps at the edges, on) |
 | `sectors` | In practice and qualifying, on a track with timing points: the sector times of each lane's lap under way, those not yet driven of the lap before faded, and below them those of the driver's best lap. A sector as fast as the best of all best laps shows in the fastest lap's colour, one as fast as the driver's own best lap in the personal best's. | `best` (the best lap's sectors, on) |
 | `ghost` | The ghost bar of each lane, as in the driver cockpit: the reference lap against the lap under way, in practice and qualifying. A layout with this block offers **Ghost lap** on **Set up a display**; switch it on there. | none |
@@ -176,7 +176,7 @@ Each block fills the rectangle of cells the layout gives it and sizes its conten
 
 | Block | What it shows | Settings |
 |---|---|---|
-| `fuel` | The tank of each lane, the pit stops and, below, how many laps it lasts and where to refuel, as the driver cockpit says it. | `hint` (laps left and where to refuel, on), `pits` (on) |
+| `fuel` | The tank of each lane, the pit stops and, below, how many laps it lasts and where to refuel, as the driver cockpit says it. A narrow block leaves out the pit stops rather than show a tiny tank. | `hint` (laps left and where to refuel, on), `pits` (on) |
 | `tires` | The tires of each lane, and above them the rain or a change of weather coming. | `weather` (on) |
 | `heat-plan` | The heats of a race in heats with their drivers on their lanes and where each stands; the heat under way or next stands out. | `driven` (the heats driven, on) |
 | `bracket` | The tournament bracket, as on the display **Tournament bracket**. It needs a large block to be read. | none |
@@ -184,6 +184,8 @@ Each block fills the rectangle of cells the layout gives it and sizes its conten
 | `series` | The table of the race series chosen for the race in setup: place, driver or team, points, at most ten lines; on a display of only some lanes, their drivers stand out and keep their line. | `title` (the series' name and round above the table, on) |
 
 Blocks that have nothing to show now, such as the tank in a race without fuel or the series when the race counts for none, say so in their field.
+
+The lists (standings, last and best laps, sector times, tank, tires, heat plan, race evening and series) grow with their block: where a block is higher than the list needs, the text gets larger and the lines higher, so that the list fills the block rather than leave it empty below.
 
 ### Blocks of design
 

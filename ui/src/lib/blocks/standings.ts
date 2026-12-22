@@ -4,13 +4,25 @@
 // The list is sized to its field as every list of a block is (`list.ts`),
 // and grows with it: with few drivers its text is larger and its lines
 // higher. A narrow field leaves out the columns that give way first, so
-// that the text can be larger (`fittingColumns`).
+// that the text can be larger (`fittingColumns`), and a tall, narrow one
+// puts the numbers below the name, two rows a line, where that makes the
+// text clearly larger (`fittingStandings`).
 
 import type { FormDescription, FormValues } from '../form/described';
 import type { MessageKey } from '../i18n';
 import { isRace, type SessionKind } from '../protocol';
 import type { ViewArea } from '../views/viewApi';
-import { LANE_EM, LAPS_EM, listText, PLACE_EM, TIME_EM, type ListColumn } from './list';
+import {
+  fittingChoice,
+  LANE_EM,
+  LAPS_EM,
+  listText,
+  NAME_EM,
+  PLACE_EM,
+  spanningName,
+  TIME_EM,
+  type ListColumn,
+} from './list';
 import { isOn, switchSetting } from './settings';
 
 /** The columns a setting switches, in their order. */
@@ -63,17 +75,43 @@ function givingWay(kind: SessionKind): StandingsColumn[] {
   return isRace(kind) ? ['last', 'best'] : ['last', 'laps'];
 }
 
-/** Text this large, in design pixels, is large enough with every column;
- * smaller, a column stays only while the text stays at least this share of
- * what it is with all that give way left out. */
-const ENOUGH_TEXT = 24;
-const KEEP_SHARE = 0.85;
+/** The least width of the name in `em`: in two rows a line, what the
+ * numbers below it leave (`spanningName`). */
+export function standingsName(
+  columns: readonly StandingsColumn[],
+  metreLap: boolean,
+  rows: number,
+): number {
+  if (rows === 1 || columns.length === 0) return NAME_EM;
+  return spanningName(listColumns(columns, metreLap));
+}
 
-/** Which of the columns `shown` a list of `lines` lines shows in a field
- * of `area` (CSS pixels) with `unit` CSS pixels a design pixel: all where
- * its text is large enough, else without those that give way first
- * (`givingWay`), as few left out as keep the text nearly as large as it
- * gets. `metreLap`: a line has a metre lap. */
+/** Two rows a line only where their text is at least this much larger
+ * than one row's. */
+const CLEARLY_LARGER = 1.25;
+
+/** How large the text of the list is with `columns` and `rows` rows a
+ * line, in CSS pixels. */
+function standingsText(
+  columns: readonly StandingsColumn[],
+  rows: number,
+  lines: number,
+  metreLap: boolean,
+  area: ViewArea,
+  unit: number,
+): number {
+  return listText(listColumns(columns, metreLap), lines, area, unit, {
+    name: standingsName(columns, metreLap, rows),
+    rows,
+  });
+}
+
+/** Which of the columns `shown` a list of `lines` lines with `rows` rows a
+ * line shows in a field of `area` (CSS pixels) with `unit` CSS pixels a
+ * design pixel: all where its text is large enough, else without those
+ * that give way first (`givingWay`), as few left out as keep the text
+ * nearly as large as it gets (`fittingChoice`). `metreLap`: a line has a
+ * metre lap. */
 export function fittingColumns(
   shown: readonly StandingsColumn[],
   kind: SessionKind,
@@ -81,16 +119,39 @@ export function fittingColumns(
   metreLap: boolean,
   area: ViewArea,
   unit: number,
+  rows = 1,
 ): StandingsColumn[] {
   const choices = [[...shown]];
   for (const column of givingWay(kind)) {
     const last = choices[choices.length - 1];
     if (last.includes(column)) choices.push(last.filter((each) => each !== column));
   }
-  const text = (columns: StandingsColumn[]) =>
-    listText(listColumns(columns, metreLap), lines, area, unit, true);
-  const wanted = Math.min(ENOUGH_TEXT * unit, KEEP_SHARE * text(choices[choices.length - 1]));
-  return choices.find((columns) => text(columns) >= wanted) ?? choices[choices.length - 1];
+  return fittingChoice(
+    choices,
+    (columns) => standingsText(columns, rows, lines, metreLap, area, unit),
+    unit,
+  );
+}
+
+/** How the list shows in its field: the columns that fit (`fittingColumns`)
+ * and one row a line, or two, the name above the numbers, where that makes
+ * the text clearly larger (a tall, narrow field, few drivers). */
+export function fittingStandings(
+  shown: readonly StandingsColumn[],
+  kind: SessionKind,
+  lines: number,
+  metreLap: boolean,
+  area: ViewArea,
+  unit: number,
+): { columns: StandingsColumn[]; rows: number } {
+  const forms = [1, 2].map((rows) => {
+    const columns = fittingColumns(shown, kind, lines, metreLap, area, unit, rows);
+    return { columns, rows, text: standingsText(columns, rows, lines, metreLap, area, unit) };
+  });
+  const [one, two] = forms;
+  const { columns, rows } =
+    shown.length > 0 && two.text > 0 && two.text >= CLEARLY_LARGER * one.text ? two : one;
+  return { columns, rows };
 }
 
 /** The heading of each column switched on; the gap's is the spread in a

@@ -2,16 +2,17 @@
   // The block `fuel`: the tank of each lane the display shows, in the
   // order of the race, as the lane cards show it (FuelBar.svelte), the pit
   // stops (`pitBadge`) and below it, if wished, what the cockpit says of it
-  // (lib/blocks/fuel.ts), as a list of a block (BlockList.svelte). A run
-  // without fuel says so.
+  // (lib/blocks/fuel.ts), as a list of a block (BlockList.svelte); a narrow
+  // field leaves out the pit stops (`fittingPits`). A run without fuel says
+  // so.
   import FuelBar from '../../FuelBar.svelte';
   import type { FormValues } from '../../lib/form/described';
-  import { fuelRows } from '../../lib/blocks/fuel';
-  import { LANE_EM, type ListColumn } from '../../lib/blocks/list';
+  import { fittingPits, fuelColumns, fuelRows } from '../../lib/blocks/fuel';
   import { isOn } from '../../lib/blocks/settings';
   import { pitBadge } from '../../lib/pits';
   import { laneViewName } from '../../lib/views/names';
   import type { ViewProps } from '../../lib/views/props';
+  import type { ViewArea } from '../../lib/views/viewApi';
   import DriverName from '../DriverName.svelte';
   import BlockBox from './BlockBox.svelte';
   import BlockList from './BlockList.svelte';
@@ -20,13 +21,22 @@
     snapshot,
     lanes,
     options,
+    area,
+    unit,
     t,
-  }: Pick<ViewProps, 'snapshot' | 'lanes' | 't'> & { options: Readonly<FormValues> } = $props();
+  }: Pick<ViewProps, 'snapshot' | 'lanes' | 't'> & {
+    options: Readonly<FormValues>;
+    /** The block's field, in CSS pixels, and the CSS pixels of a design
+     * pixel. */
+    area: ViewArea;
+    unit: number;
+  } = $props();
 
   const rows = $derived(fuelRows(snapshot, lanes, options));
   const hint = $derived(isOn(options, 'hint'));
-  const pits = $derived(isOn(options, 'pits'));
-  const columns = $derived<ListColumn[]>([LANE_EM, 'name', 12, ...(pits ? [9] : [])]);
+  const lines = $derived(rows.length * (hint ? 2 : 1));
+  const pits = $derived(fittingPits(isOn(options, 'pits'), lines, area, unit));
+  const columns = $derived(fuelColumns(pits));
   const pitText = (made: number, open: number | null) =>
     pitBadge({ pit_stops: made, pit_stops_open: open }, t) ?? '';
 </script>
@@ -34,7 +44,7 @@
 {#if rows.length === 0}
   <BlockBox><p class="block-note">{t('blocks.fuel.none')}</p></BlockBox>
 {:else}
-  <BlockList {columns} lines={rows.length * (hint ? 2 : 1)}>
+  <BlockList {columns} {lines}>
     <div class="list-line list-heading">
       <span></span><span class="caption">{t('view.driver')}</span>
       <span class="caption">{t('column.fuel')}</span>
@@ -49,7 +59,9 @@
         <span class="tank">
           {#if row.fuel}<FuelBar fuel={row.fuel} {t} />{/if}
         </span>
-        {#if row.pits}<span class="number">{pitText(row.pits.made, row.pits.open)}</span>{/if}
+        {#if pits && row.pits}<span class="number">
+            {pitText(row.pits.made, row.pits.open)}
+          </span>{/if}
       </div>
       {#if hint}
         <div class="list-line hint">

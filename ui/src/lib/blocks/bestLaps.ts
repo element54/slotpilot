@@ -1,10 +1,12 @@
 // The block `best-laps`: the best lap of each lane the display shows,
 // fastest first, with its place among every lane of the run and its gap to
 // the fastest lap. Lanes without a lap time come last, in the order of the
-// race.
+// race. A narrow field leaves out the gap, for larger text (`fittingGap`).
 
 import type { FormDescription } from '../form/described';
 import type { Standing } from '../protocol';
+import type { ViewArea } from '../views/viewApi';
+import { fittingChoice, LANE_EM, listText, PLACE_EM, TIME_EM, type ListColumn } from './list';
 import { switchSetting } from './settings';
 
 /** Its own settings: the gap to the fastest lap. */
@@ -44,4 +46,22 @@ export function bestLapRows(
     }));
   // Stable: equal times and lanes without one keep the order of the race.
   return rows.sort((a, b) => (a.ms ?? Infinity) - (b.ms ?? Infinity));
+}
+
+/** The columns of the list (`list.ts`): the place, the lane's colour, the
+ * name, the best lap and, with `gap`, the gap. */
+export function bestLapsColumns(gap: boolean): ListColumn[] {
+  return [PLACE_EM, LANE_EM, 'name', TIME_EM, ...(gap ? [TIME_EM] : [])];
+}
+
+/** Whether a list of `lines` lines shows the gap switched on (`gap`) in a
+ * field of `area` (CSS pixels) with `unit` CSS pixels a design pixel: not
+ * where it keeps the text much smaller (`fittingChoice`). */
+export function fittingGap(gap: boolean, lines: number, area: ViewArea, unit: number): boolean {
+  if (!gap) return false;
+  return fittingChoice(
+    [true, false],
+    (shown) => listText(bestLapsColumns(shown), lines, area, unit),
+    unit,
+  );
 }

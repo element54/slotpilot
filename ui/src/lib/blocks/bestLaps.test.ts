@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bestLapRows } from './bestLaps';
+import { bestLapRows, bestLapsColumns, fittingGap } from './bestLaps';
 import { standing } from './testing';
 
 const standings = [
@@ -31,5 +31,25 @@ describe('the block best-laps', () => {
       null,
       null,
     ]);
+  });
+});
+
+describe('the gap of the block best-laps in its field', () => {
+  it('has the place, the lane, the name, the best lap and the gap if switched on', () => {
+    expect(bestLapsColumns(true)).toEqual([2, 0.35, 'name', 4.6, 4.6]);
+    expect(bestLapsColumns(false)).toEqual([2, 0.35, 'name', 4.6]);
+  });
+
+  it('leaves out the gap in a narrow field, for larger text', () => {
+    // Beside the starter layout's lane cards on full HD.
+    expect(fittingGap(true, 3, { width: 435, height: 830 }, 1.2)).toBe(false);
+  });
+
+  it('keeps the gap where the field is wide, and never shows it switched off', () => {
+    expect(fittingGap(true, 3, { width: 1000, height: 400 }, 1)).toBe(true);
+    expect(fittingGap(true, 8, { width: 1840, height: 300 }, 1.2)).toBe(true);
+    expect(fittingGap(false, 3, { width: 1000, height: 400 }, 1)).toBe(false);
+    // Until the field is measured.
+    expect(fittingGap(true, 3, { width: 0, height: 0 }, 1)).toBe(true);
   });
 });

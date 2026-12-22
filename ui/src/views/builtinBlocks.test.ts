@@ -521,14 +521,15 @@ describe('the blocks of times and of the kinds of race', () => {
       SeriesBlock,
     ]);
     const listed = ['lanes', 'options', 'snapshot', 't'];
+    const measured = ['area', 'lanes', 'options', 'snapshot', 't', 'unit'];
     expect(mounted.map((each) => Object.keys(each.props).sort())).toEqual([
-      ['area', 'lanes', 'options', 'snapshot', 't', 'unit'],
-      listed,
+      measured,
+      measured,
       listed,
       listed,
       ['ghost', 'lanes', 'snapshot', 't'],
       ['heard', 'options', 'snapshot', 't'],
-      listed,
+      measured,
       listed,
       ['options', 'snapshot', 't'],
       ['snapshot', 't'],
@@ -537,12 +538,14 @@ describe('the blocks of times and of the kinds of race', () => {
     ]);
   });
 
-  it('hands the last laps the area of their field and its unit', () => {
-    const { svelte, mounted } = fakeSvelte();
-    builtinBlocks(svelte).get('last-laps')!.mount(target, blockOf(frame(), 'last-laps'));
-    const [laps] = mounted.map((each) => each.props);
-    expect(laps.area).toEqual({ width: 640, height: 360 });
-    expect(laps.unit).toBe(0.4);
+  it('hands the lists that choose their columns the area of their field and its unit', () => {
+    for (const type of ['last-laps', 'best-laps', 'fuel']) {
+      const { svelte, mounted } = fakeSvelte();
+      builtinBlocks(svelte).get(type)!.mount(target, blockOf(frame(), type));
+      const [list] = mounted.map((each) => each.props);
+      expect(list.area).toEqual({ width: 640, height: 360 });
+      expect(list.unit).toBe(0.4);
+    }
   });
 
   it("hands the ghost the display's setup and the lanes shown", () => {
