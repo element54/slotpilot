@@ -313,6 +313,7 @@ fn map_times(event: TrackEvent, map: impl Fn(Timestamp) -> Timestamp) -> TrackEv
             button,
             at: map(at),
         },
+        E::Ready { lane, at } => E::Ready { lane, at: map(at) },
         E::Key { key, at } => E::Key { key, at: map(at) },
         E::FuelMode { mode, pit_lane, at } => E::FuelMode {
             mode,

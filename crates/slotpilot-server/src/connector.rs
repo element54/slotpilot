@@ -29,8 +29,8 @@ pub use crate::osrp_ble::OsrpBluetooth;
 pub use crate::osrp_net::OsrpNetwork;
 use slotpilot_cc_sim::{SimOptions, Simulator};
 use slotpilot_cc_wiring::{
-    ChaosButton, LaneConfig, LedLamps, LedLight, RefuelInputs, SpeedTrapInputs, StartLightOutputs,
-    Tap, WiringConfig,
+    ChaosButton, LaneConfig, LedLamps, LedLight, ReadyButton, RefuelInputs, SpeedTrapInputs,
+    StartLightOutputs, Tap, WiringConfig,
 };
 use slotpilot_store::{
     ButtonKind, ControllerChoice, DeviceProfile, InputPin, LaneRefuel, MAX_RED_LIGHTS, SpeedTrap,
@@ -167,10 +167,11 @@ pub enum Wanted {
     /// The simulator, playing the controller `SimOptions` say.
     Simulator(SimOptions),
     /// A real device instead of the simulator: a legacy controller or an
-    /// OSRP device, wired as `config` says.
+    /// OSRP device, wired as `config` says (boxed, as it is far larger
+    /// than the others).
     Hardware {
         device: Device,
-        config: WiringConfig,
+        config: Box<WiringConfig>,
     },
     /// The profile cannot be used with its controller, e.g. a lane without
     /// a sensor; the parser lets no such profile through.
@@ -276,7 +277,10 @@ fn wanted_device(track: &TrackProfile, profile: &DeviceProfile) -> Wanted {
         // It has no pins, so a change of the lanes leaves it connected.
         let mut config = WiringConfig::new(Vec::new());
         config.led_light = led_light(profile);
-        return Wanted::Hardware { device, config };
+        return Wanted::Hardware {
+            device,
+            config: Box::new(config),
+        };
     }
     // On real hardware every timing input must be wired, on whichever
     // device; a simulated track needs none.
@@ -352,6 +356,13 @@ fn wanted_device(track: &TrackProfile, profile: &DeviceProfile) -> Wanted {
         .filter_map(|button| here(button.pin()))
         .collect();
     config.start_hold = track.start_button_hold;
+    config.ready_buttons = track
+        .ready_buttons()
+        .filter_map(|button| {
+            let lane = button.lane?;
+            here(button.pin()).map(|input| ReadyButton { input, lane })
+        })
+        .collect();
     config.start_lights = profile
         .start_lights
         .iter()
@@ -379,7 +390,10 @@ fn wanted_device(track: &TrackProfile, profile: &DeviceProfile) -> Wanted {
     if let Err(error) = config.validate(u8::MAX, u8::MAX) {
         return refuse(format!("device \"{id}\": {error}"));
     }
-    Wanted::Hardware { device, config }
+    Wanted::Hardware {
+        device,
+        config: Box::new(config),
+    }
 }
 
 /// The LED start light of `profile`, its LEDs in the order they are wired;
@@ -984,7 +998,7 @@ impl Link {
         let mut inner = self.lock();
         inner.wanted = Wanted::Hardware {
             device,
-            config: osrp.config().clone(),
+            config: Box::new(osrp.config().clone()),
         };
         inner.state = State::Connected;
         // The test keeps the device, as the race keeps its controller.
@@ -1740,7 +1754,7 @@ pub fn run(
                 target.changed();
                 link.wait_for_change(generation, None);
             }
-            Wanted::Hardware { device, config } => match open(&device, config) {
+            Wanted::Hardware { device, config } => match open(&device, *config) {
                 Ok(Opened {
                     connection,
                     box_number,
@@ -2431,6 +2445,33 @@ pub(crate) mod tests {
         let (_, relay_config) = hardware(&wanted[1].1);
         assert_eq!(inputs(relay_config), [7, 8]);
         assert_eq!(relay_config.start_buttons[0].active, Level::Low);
+    }
+
+    #[test]
+    fn every_device_gets_its_own_ready_buttons_with_their_lane() {
+        let mut track = with_relays();
+        let ready = |device, input, lane| {
+            TrackButton::ready(device, input, slotpilot_store::Level::Low, lane)
+        };
+        track.buttons.extend([
+            ready(relays(), 7, 1),
+            ready(due(), 9, 0),
+            ready(relays(), 8, 0),
+        ]);
+        let wanted = wanted_devices(&track);
+        let buttons = |config: &WiringConfig| -> Vec<(u8, usize)> {
+            config
+                .ready_buttons
+                .iter()
+                .map(|button| (button.input.number, button.lane))
+                .collect()
+        };
+        let (_, due_config) = hardware(&wanted[0].1);
+        assert_eq!(buttons(due_config), [(9, 0)]);
+        assert!(due_config.start_buttons.is_empty());
+        let (_, relay_config) = hardware(&wanted[1].1);
+        assert_eq!(buttons(relay_config), [(7, 1), (8, 0)]);
+        assert!(relay_config.start_buttons.is_empty());
     }
 
     #[test]
@@ -3844,7 +3885,7 @@ pub(crate) mod tests {
             let Wanted::Hardware { config, .. } = wanted(&osrp_track("/dev/ttyACM1")) else {
                 panic!("an OSRP track");
             };
-            let device = osrp::start(stream, config, osrp::Options::new(quick_osrp())).unwrap();
+            let device = osrp::start(stream, *config, osrp::Options::new(quick_osrp())).unwrap();
             fake.lock().unwrap().cut();
             drop(device);
         }

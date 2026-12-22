@@ -15,7 +15,8 @@ A connector opens the device and returns a `Connection`:
   active and free again, or the entry and exit of a refuel zone), chaos
   buttons (`Chaos`, once per press), chaos switches (`ChaosSwitch`, on
   and off, plus every switch that is on when the connection is made),
-  start buttons (`StartButton`, once per hold, after the hold time), a
+  start buttons (`StartButton`, once per hold, after the hold time), the
+  lanes' ready buttons (`Ready`, once per settled press), a
   key of the controller itself pressed at the track (`Key`, e.g. a
   digital system's start key) and the fuel a controller keeps itself
   (`FuelMode`, `Fuel` per car, `PitLane` when a car enters or leaves its

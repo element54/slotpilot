@@ -135,6 +135,13 @@ pub struct ChaosButton {
     pub switch: bool,
 }
 
+/// A lane's ready button: its input and the lane (counting from 0).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReadyButton {
+    pub input: Input,
+    pub lane: usize,
+}
+
 /// The outputs of one start light wired to the controller; each lamp is
 /// optional. It shows the [`Lamps`](slotpilot_cc::Lamps) of its type.
 /// `Default` is a five-light start light without lamps.
@@ -238,6 +245,9 @@ pub struct WiringConfig {
     pub start_buttons: Vec<Input>,
     /// How long a start button must be held before it fires.
     pub start_hold: Duration,
+    /// The lanes' ready buttons, numbered by their position in this list:
+    /// plain inputs, never chaos inputs of the device.
+    pub ready_buttons: Vec<ReadyButton>,
     /// The start lights wired to the controller, each showing the lamps
     /// of its type; empty without any.
     pub start_lights: Vec<StartLightOutputs>,
@@ -313,7 +323,8 @@ impl WiringConfig {
         }
     }
 
-    /// A configuration with the given lanes, no chaos or start buttons and
+    /// A configuration with the given lanes, no chaos, start or ready
+    /// buttons and
     /// the nominal tick length.
     pub fn new(lanes: Vec<LaneConfig>) -> WiringConfig {
         WiringConfig {
@@ -321,6 +332,7 @@ impl WiringConfig {
             chaos_buttons: Vec::new(),
             start_buttons: Vec::new(),
             start_hold: DEFAULT_START_HOLD,
+            ready_buttons: Vec::new(),
             start_lights: Vec::new(),
             tick: DEFAULT_TICK,
             pin_setup: PinSetup::Wiring,
@@ -347,6 +359,7 @@ impl WiringConfig {
             .chaos_buttons
             .iter()
             .filter_map(|button| button.lane)
+            .chain(self.ready_buttons.iter().map(|button| button.lane))
             .find(|&lane| lane >= lanes)
         {
             return Err(ConfigError::NoSuchLane(lane));
@@ -384,14 +397,15 @@ impl WiringConfig {
         Ok(())
     }
 
-    /// Every wired input: the lanes', then the chaos buttons' and the
-    /// start buttons'.
+    /// Every wired input: the lanes', then the chaos buttons', the start
+    /// buttons' and the ready buttons'.
     pub fn inputs(&self) -> impl Iterator<Item = Input> + '_ {
         self.lanes
             .iter()
             .flat_map(LaneConfig::inputs)
             .chain(self.chaos_buttons.iter().map(|button| button.input))
             .chain(self.start_buttons.iter().copied())
+            .chain(self.ready_buttons.iter().map(|button| button.input))
     }
 
     /// Every wired output with whether its load is on, to switch each
@@ -906,6 +920,24 @@ mod tests {
         assert_eq!(config.inputs().last(), Some(low(47)));
         config.start_buttons.push(low(48));
         assert_eq!(config.validate(47, 0), Err(ConfigError::NoSuchInput(48)));
+    }
+
+    #[test]
+    fn rejects_ready_buttons_the_board_or_the_track_does_not_have() {
+        let mut config = WiringConfig::new(vec![lane(1, None)]);
+        config.ready_buttons = vec![ReadyButton {
+            input: low(47),
+            lane: 0,
+        }];
+        assert_eq!(config.validate(47, 0), Ok(()));
+        assert_eq!(config.inputs().last(), Some(low(47)));
+        config.ready_buttons[0].input = low(48);
+        assert_eq!(config.validate(47, 0), Err(ConfigError::NoSuchInput(48)));
+        config.ready_buttons[0] = ReadyButton {
+            input: low(9),
+            lane: 1,
+        };
+        assert_eq!(config.validate(47, 0), Err(ConfigError::NoSuchLane(1)));
     }
 
     #[test]

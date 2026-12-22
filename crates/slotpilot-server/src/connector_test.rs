@@ -1363,6 +1363,7 @@ fn controller_item(event: TrackEvent) -> Option<LogItem> {
         | TrackEvent::Chaos { .. }
         | TrackEvent::ChaosSwitch { .. }
         | TrackEvent::StartButton { .. }
+        | TrackEvent::Ready { .. }
         | TrackEvent::SpeedTrap { .. }
         | TrackEvent::RefuelEnter { .. }
         | TrackEvent::RefuelExit { .. } => return None,
@@ -1371,7 +1372,7 @@ fn controller_item(event: TrackEvent) -> Option<LogItem> {
 
 /// The log entry for a track event of the simulator under test; none for
 /// refuel points, timing points, speed traps, start lights of its own,
-/// chaos without a lane and start buttons, which the test does not
+/// chaos without a lane, start and ready buttons, which the test does not
 /// simulate.
 fn track_item(event: TrackEvent) -> Option<LogItem> {
     Some(match event {
@@ -1400,6 +1401,7 @@ fn track_item(event: TrackEvent) -> Option<LogItem> {
         | TrackEvent::Chaos { lane: None, .. }
         | TrackEvent::ChaosSwitch { .. }
         | TrackEvent::StartButton { .. }
+        | TrackEvent::Ready { .. }
         | TrackEvent::Key { .. }
         | TrackEvent::FuelMode { .. }
         | TrackEvent::Fuel { .. }
@@ -1426,11 +1428,12 @@ fn hardware_item(event: InputEvent, inputs: &mut Inputs, count: u8) -> Option<Lo
             })
         }
         InputEvent::EventsLost { count } => Some(LogItem::EventsLost { count }),
-        // The test wires no lanes, chaos or start buttons, so none of
-        // these come.
+        // The test wires no lanes, chaos, start or ready buttons, so none
+        // of these come.
         InputEvent::Pass { .. }
         | InputEvent::ChaosPressed { .. }
         | InputEvent::StartPressed { .. }
+        | InputEvent::ReadyPressed { .. }
         | InputEvent::ChaosReleased { .. }
         | InputEvent::SensorFree { .. }
         | InputEvent::TimingPoint { .. }

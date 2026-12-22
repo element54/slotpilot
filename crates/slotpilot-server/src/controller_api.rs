@@ -2448,7 +2448,7 @@ mod tests {
             crate::devices::stand_in(),
             crate::connector::Wanted::Hardware {
                 device: Device::Osrp("COM3".into()),
-                config: WiringConfig::new(Vec::new()),
+                config: Box::new(WiringConfig::new(Vec::new())),
             },
         );
         let (_, found) = f

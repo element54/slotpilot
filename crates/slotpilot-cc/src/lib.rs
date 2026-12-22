@@ -316,6 +316,13 @@ pub enum TrackEvent {
     /// for as long as the wiring asks (a short tap is none), and only
     /// once it has been released again for the next.
     StartButton { button: usize, at: Timestamp },
+    /// A ready button of `lane` was pressed: its driver is ready to start,
+    /// or, pressed again, not any more. The service toggles the lane's
+    /// ready state while it asks for it (before a race or a heat), and
+    /// ignores it otherwise. Report one event per press, once its contact
+    /// has settled (a bounce is no second press), and the next only after
+    /// a release.
+    Ready { lane: usize, at: Timestamp },
     /// A key of the controller itself was pressed at the track, not a
     /// wired button: e.g. the start key of a digital system's control
     /// unit. It acts on the controller as well (a Control Unit's start
@@ -388,6 +395,7 @@ impl TrackEvent {
             | TrackEvent::Chaos { at, .. }
             | TrackEvent::ChaosSwitch { at, .. }
             | TrackEvent::StartButton { at, .. }
+            | TrackEvent::Ready { at, .. }
             | TrackEvent::StartLights { at, .. }
             | TrackEvent::LightsOut { at }
             | TrackEvent::FalseStart { at, .. }
@@ -410,7 +418,8 @@ impl TrackEvent {
             | TrackEvent::RefuelEnter { lane, .. }
             | TrackEvent::RefuelExit { lane, .. }
             | TrackEvent::Fuel { lane, .. }
-            | TrackEvent::PitLane { lane, .. } => Some(lane),
+            | TrackEvent::PitLane { lane, .. }
+            | TrackEvent::Ready { lane, .. } => Some(lane),
             TrackEvent::Chaos { lane, .. }
             | TrackEvent::ChaosSwitch { lane, .. }
             | TrackEvent::FalseStart { lane, .. } => lane,

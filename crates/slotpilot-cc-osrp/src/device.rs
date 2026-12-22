@@ -1635,6 +1635,29 @@ mod tests {
     }
 
     #[test]
+    fn a_ready_button_pressed_is_reported_and_cuts_no_power() {
+        let mut config = config();
+        config.ready_buttons = vec![slotpilot_cc_wiring::ReadyButton {
+            input: Input {
+                number: 3,
+                active: Level::Low,
+            },
+            lane: 0,
+        }];
+        let (osrp, fake) = open_fake(config);
+        assert_eq!(state(&fake).cfg_inputs[&3].chaos, None);
+        osrp.controller.set_power(&[true]);
+        wait_until("the relay", || {
+            state(&fake).outputs.get(&5) == Some(&Level::High)
+        });
+        state(&fake).set_input(3, Level::Low);
+        assert!(matches!(pressed(&osrp), TrackEvent::Ready { lane: 0, .. }));
+        assert!(!state(&fake).chaos_stands());
+        assert_eq!(state(&fake).outputs.get(&5), Some(&Level::High));
+        osrp.controller.close();
+    }
+
+    #[test]
     fn an_unreadable_event_counts_as_lost_and_blocks_nothing() {
         let (osrp, fake) = open_fake(config());
         state(&fake).push_event(vec!["IN".into(), "0".into(), "L".into(), "5".into()]);

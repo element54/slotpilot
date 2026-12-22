@@ -306,6 +306,11 @@ impl Simulator {
             .map_err(|_| SimError::Disconnected)
     }
 
+    /// Simulates a press of the ready button of `lane`, now.
+    pub fn ready(&self, lane: usize) -> Result<(), SimError> {
+        self.send(lane, |lane, at| TrackEvent::Ready { lane, at })
+    }
+
     /// Simulates a chaos switch switched on (`on`) or off now: the one of
     /// `lane`, or one without a lane (`None`).
     pub fn chaos_switch(&self, lane: Option<usize>, on: bool) -> Result<(), SimError> {
@@ -574,6 +579,22 @@ mod tests {
                 at: Timestamp::from_millis(4_000)
             })
         );
+    }
+
+    #[test]
+    fn ready_buttons_are_reported_with_their_lane_and_the_current_time() {
+        let (clock, time) = manual_clock();
+        let (sim, connection) = Simulator::with_clock(2, clock);
+        *time.lock().unwrap() = Duration::from_millis(3_000);
+        assert_eq!(sim.ready(1), Ok(()));
+        assert_eq!(
+            connection.events.try_recv(),
+            Ok(TrackEvent::Ready {
+                lane: 1,
+                at: Timestamp::from_millis(3_000)
+            })
+        );
+        assert_eq!(sim.ready(2), Err(SimError::UnknownLane));
     }
 
     #[test]

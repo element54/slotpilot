@@ -75,7 +75,8 @@ impl Plan {
             .chaos_buttons
             .iter()
             .map(|button| button.input)
-            .chain(config.start_buttons.iter().copied());
+            .chain(config.start_buttons.iter().copied())
+            .chain(config.ready_buttons.iter().map(|button| button.input));
         let wired = sensors
             .map(|input| (input, SENSOR_DEBOUNCE))
             .chain(buttons.map(|input| (input, BUTTON_DEBOUNCE)));

@@ -151,6 +151,32 @@ fn a_start_button_reports_a_hold_long_enough_once() {
 }
 
 #[test]
+fn a_ready_button_reports_each_press_once_settled() {
+    let mut config = wiring();
+    config.ready_buttons = vec![slotpilot_cc_wiring::ReadyButton {
+        input: low(19),
+        lane: 1,
+    }];
+    let bench = Bench::new(config);
+    assert_eq!(bench.pi.pull(19), Some(Pull::Up));
+    bench.pi.advance(ms(10));
+    bench.pi.set(19, false);
+    bench.pi.advance(ms(100));
+    assert!(matches!(bench.event(), TrackEvent::Ready { lane: 1, .. }));
+    // Released, and a bounce on release is no press.
+    bench.pi.set(19, true);
+    bench.pi.advance(ms(2));
+    bench.pi.set(19, false);
+    bench.pi.advance(ms(2));
+    bench.pi.set(19, true);
+    bench.pi.advance(ms(300));
+    bench.quiet();
+    bench.pi.set(19, false);
+    bench.pi.advance(ms(100));
+    assert!(matches!(bench.event(), TrackEvent::Ready { lane: 1, .. }));
+    bench.quiet();
+}
+#[test]
 fn a_chaos_button_reports_its_press_and_a_switch_both_ways() {
     let bench = Bench::new(wiring());
     bench.pi.advance(ms(10));

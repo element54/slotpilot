@@ -13,7 +13,8 @@ use slotpilot_core::Timestamp;
 use crate::clock::ControllerClock;
 /// The track event that `event` is for the service, if any: passes, freed
 /// sensors, timing points, speed traps, refuel points, chaos buttons and
-/// switches as `config` wires them, and start buttons held.
+/// switches and ready buttons as `config` wires them, and start buttons
+/// held.
 pub fn track_event(event: InputEvent, config: &WiringConfig) -> Option<TrackEvent> {
     match event {
         InputEvent::Pass { lane, at } => Some(TrackEvent::Pass { lane, at }),
@@ -52,12 +53,23 @@ pub fn track_event(event: InputEvent, config: &WiringConfig) -> Option<TrackEven
                 at,
             }),
         InputEvent::StartPressed { button, at } => Some(TrackEvent::StartButton { button, at }),
+        InputEvent::ReadyPressed { button, at } => {
+            config
+                .ready_buttons
+                .get(button)
+                .map(|button| TrackEvent::Ready {
+                    lane: button.lane,
+                    at,
+                })
+        }
         _ => None,
     }
 }
 
 #[cfg(test)]
 use crate::config::ChaosButton;
+#[cfg(test)]
+use crate::config::ReadyButton;
 use crate::config::{Input, Inputs, RefuelInputs, SpeedTrapInputs, WiringConfig};
 
 /// One report of a controller's inputs, on its own clock.
@@ -114,6 +126,10 @@ pub enum InputEvent {
     /// held for the wiring's hold time, which it reached at `at`. Once per
     /// hold: it fires again only after it was released.
     StartPressed { button: usize, at: Timestamp },
+    /// Ready button `button` (position in the configured list) was
+    /// pressed at `at`, after it had been released for at least
+    /// [`READY_RELEASE`]: once per press, a bouncing contact included.
+    ReadyPressed { button: usize, at: Timestamp },
     /// The raw state of all inputs changed: input `n` is bit `n - 1`.
     /// Meant for showing inputs live while wiring a track.
     InputsChanged { inputs: Inputs, at: Timestamp },
@@ -131,6 +147,20 @@ enum StartHold {
     /// Fired in this hold, or held already when the inputs were first
     /// read: it counts again once released.
     Spent,
+}
+
+/// How long a ready button must have been released before a press counts:
+/// a contact bouncing when pressed or released makes no second press,
+/// which would take the ready back.
+pub const READY_RELEASE: Duration = Duration::from_millis(50);
+
+/// Where a ready button stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ReadyLatch {
+    /// Pressed: it counts again once released.
+    Pressed,
+    /// Released since then; `None`: since before the tracker knew it.
+    Released(Option<Timestamp>),
 }
 
 /// Keeps the last known input state and the controller clock.
@@ -163,6 +193,9 @@ pub struct Tracker {
     start_hold: Duration,
     /// By start button: where its hold stands.
     start_holds: Vec<StartHold>,
+    ready_buttons: Vec<Input>,
+    /// By ready button: whether it is pressed, or since when released.
+    ready_latches: Vec<ReadyLatch>,
     clock: ControllerClock,
     inputs: Option<Inputs>,
 }
@@ -197,6 +230,12 @@ impl Tracker {
             start_buttons: config.start_buttons.clone(),
             start_hold: config.start_hold,
             start_holds: vec![StartHold::Released; config.start_buttons.len()],
+            ready_buttons: config
+                .ready_buttons
+                .iter()
+                .map(|button| button.input)
+                .collect(),
+            ready_latches: vec![ReadyLatch::Released(None); config.ready_buttons.len()],
             clock,
             inputs: None,
         }
@@ -259,6 +298,7 @@ impl Tracker {
         let at = self.clock.timestamp(record.happened_at);
         let mut chaos = self.chaos(previous, record, at);
         chaos.extend(self.start_buttons(previous, record, at));
+        chaos.extend(self.ready_buttons(previous, record, at));
         // What had to settle happened before this record, the rest at the
         // same time as the passes, which go first.
         if !self.chaos_settle.is_zero() {
@@ -382,6 +422,47 @@ impl Tracker {
                 report(button, active, start);
             } else {
                 *since = Some(start);
+            }
+        }
+        events
+    }
+
+    /// The ready buttons pressed, as of `record` at `at`, with the inputs
+    /// `previous` before it. A press counts once the button had been
+    /// released for [`READY_RELEASE`]; one held when the inputs are first
+    /// read, or whose level changed while events were lost, counts only
+    /// after a release.
+    fn ready_buttons(
+        &mut self,
+        previous: Option<Inputs>,
+        record: &Sample,
+        at: Timestamp,
+    ) -> Vec<InputEvent> {
+        let mut events = Vec::new();
+        for (button, input) in self.ready_buttons.iter().enumerate() {
+            let active = input.is_active(record.inputs);
+            let latch = &mut self.ready_latches[button];
+            if previous.is_none() || record.lost > 0 {
+                *latch = match (active, previous) {
+                    (true, _) => ReadyLatch::Pressed,
+                    (false, None) => ReadyLatch::Released(None),
+                    (false, Some(_)) => ReadyLatch::Released(Some(at)),
+                };
+                continue;
+            }
+            match (*latch, active) {
+                (ReadyLatch::Pressed, false) => *latch = ReadyLatch::Released(Some(at)),
+                (ReadyLatch::Released(since), true) => {
+                    let settled = since.is_none_or(|since| {
+                        at.since(since)
+                            .is_some_and(|released| released >= READY_RELEASE)
+                    });
+                    if settled {
+                        events.push(InputEvent::ReadyPressed { button, at });
+                    }
+                    *latch = ReadyLatch::Pressed;
+                }
+                _ => {}
             }
         }
         events
@@ -849,6 +930,156 @@ mod tests {
                 at: ms(1_234)
             })
         );
+    }
+
+    /// Ready buttons of lanes 1 and 2 on inputs 8 and 9, active low, after
+    /// a first sample with nothing active.
+    fn ready_tracker() -> Tracker {
+        let mut config = WiringConfig::new(vec![
+            LaneConfig::new(low(1), None),
+            LaneConfig::new(low(2), None),
+        ]);
+        config.ready_buttons = vec![
+            ReadyButton {
+                input: low(8),
+                lane: 0,
+            },
+            ReadyButton {
+                input: low(9),
+                lane: 1,
+            },
+        ];
+        let mut tracker = Tracker::new(&config, ControllerClock::new(config.tick));
+        tracker.sample(&record(0, 100, IDLE));
+        tracker
+    }
+
+    const READY: Inputs = IDLE & !0b1000_0000;
+
+    fn ready(button: usize, at: u64) -> Vec<InputEvent> {
+        vec![InputEvent::ReadyPressed { button, at: ms(at) }]
+    }
+
+    #[test]
+    fn a_ready_button_reports_each_press_at_once() {
+        let mut tracker = ready_tracker();
+        assert_eq!(
+            without_raw(tracker.sample(&record(1, 200, READY))),
+            ready(0, 200)
+        );
+        // Held, it says nothing more; released, nothing either.
+        assert_eq!(tracker.sample(&record(0, 5_000, READY)), vec![]);
+        assert_eq!(without_raw(tracker.sample(&record(2, 5_100, IDLE))), vec![]);
+        assert_eq!(
+            without_raw(tracker.sample(&record(3, 5_400, READY))),
+            ready(0, 5_400)
+        );
+        let other = IDLE & !0b1_0000_0000;
+        tracker.sample(&record(4, 5_500, IDLE));
+        assert_eq!(
+            without_raw(tracker.sample(&record(5, 6_000, other))),
+            ready(1, 6_000)
+        );
+    }
+
+    #[test]
+    fn a_bouncing_ready_button_is_one_press() {
+        let mut tracker = ready_tracker();
+        assert_eq!(
+            without_raw(tracker.sample(&record(1, 200, READY))),
+            ready(0, 200)
+        );
+        // Its contact bounces when pressed and when released.
+        for sample in [
+            record(2, 203, IDLE),
+            record(3, 206, READY),
+            record(4, 400, IDLE),
+            record(5, 420, READY),
+            record(6, 425, IDLE),
+            record(0, 1_000, IDLE),
+        ] {
+            assert_eq!(without_raw(tracker.sample(&sample)), vec![], "{sample:?}");
+        }
+        assert_eq!(
+            without_raw(tracker.sample(&record(7, 1_100, READY))),
+            ready(0, 1_100)
+        );
+    }
+
+    #[test]
+    fn a_ready_button_counts_once_released_for_a_while() {
+        assert_eq!(READY_RELEASE, Duration::from_millis(50));
+        let mut tracker = ready_tracker();
+        tracker.sample(&record(1, 200, READY));
+        tracker.sample(&record(2, 300, IDLE));
+        assert_eq!(without_raw(tracker.sample(&record(3, 349, READY))), vec![]);
+        tracker.sample(&record(4, 400, IDLE));
+        assert_eq!(
+            without_raw(tracker.sample(&record(5, 450, READY))),
+            ready(0, 450)
+        );
+    }
+
+    #[test]
+    fn a_ready_button_held_when_connecting_counts_only_after_a_release() {
+        let mut config = WiringConfig::new(vec![LaneConfig::new(low(1), None)]);
+        config.ready_buttons = vec![ReadyButton {
+            input: low(8),
+            lane: 0,
+        }];
+        let mut tracker = Tracker::new(&config, ControllerClock::new(config.tick));
+        assert_eq!(tracker.sample(&record(0, 100, READY)), vec![]);
+        assert_eq!(tracker.sample(&record(0, 5_000, READY)), vec![]);
+        assert_eq!(without_raw(tracker.sample(&record(1, 5_100, IDLE))), vec![]);
+        assert_eq!(
+            without_raw(tracker.sample(&record(2, 5_200, READY))),
+            ready(0, 5_200)
+        );
+    }
+
+    #[test]
+    fn a_ready_press_whose_release_got_lost_is_no_press() {
+        let mut tracker = ready_tracker();
+        tracker.sample(&record(1, 200, READY));
+        // Released and pressed again in between, or held all along: unknown.
+        let mut lost = record(5, 900, READY);
+        lost.lost = 3;
+        assert_eq!(
+            tracker.sample(&lost),
+            vec![InputEvent::EventsLost { count: 3 }]
+        );
+        // A press of which the tracker saw the start counts.
+        let mut lost = record(6, 1_000, IDLE);
+        lost.lost = 1;
+        tracker.sample(&lost);
+        assert_eq!(
+            without_raw(tracker.sample(&record(7, 1_100, READY))),
+            ready(0, 1_100)
+        );
+    }
+
+    #[test]
+    fn a_ready_press_is_a_track_event_of_its_lane() {
+        let mut config = WiringConfig::new(vec![
+            LaneConfig::new(low(1), None),
+            LaneConfig::new(low(2), None),
+        ]);
+        config.ready_buttons = vec![ReadyButton {
+            input: low(8),
+            lane: 1,
+        }];
+        let press = |button| InputEvent::ReadyPressed {
+            button,
+            at: ms(1_234),
+        };
+        assert_eq!(
+            track_event(press(0), &config),
+            Some(TrackEvent::Ready {
+                lane: 1,
+                at: ms(1_234)
+            })
+        );
+        assert_eq!(track_event(press(1), &config), None);
     }
 
     #[test]

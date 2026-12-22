@@ -559,6 +559,9 @@ pub fn event_text(event: &InputEvent) -> (Option<u64>, String) {
         InputEvent::StartPressed { button, at } => {
             (ms(at), format!("start button {} held", button + 1))
         }
+        InputEvent::ReadyPressed { button, at } => {
+            (ms(at), format!("ready button {} pressed", button + 1))
+        }
         InputEvent::InputsChanged { inputs, at } => (ms(at), format!("inputs {inputs:#x}")),
         InputEvent::EventsLost { count } => (None, format!("the controller lost {count} events")),
     }

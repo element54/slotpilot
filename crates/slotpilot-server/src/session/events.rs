@@ -36,6 +36,7 @@ impl Session {
             // The app starts by button, through race control's commands,
             // and follows a controller's keys likewise.
             TrackEvent::StartButton { .. } | TrackEvent::Key { .. } => return,
+            TrackEvent::Ready { .. } => return,
             TrackEvent::StartLights { red, at } => return self.controller_lights(red, at),
             TrackEvent::LightsOut { at } => return self.controller_lights_out(at),
             TrackEvent::FalseStart { lane, at } => return self.controller_false_start(lane, at),
@@ -89,6 +90,7 @@ impl Session {
             TrackEvent::Chaos { .. }
             | TrackEvent::ChaosSwitch { .. }
             | TrackEvent::StartButton { .. }
+            | TrackEvent::Ready { .. }
             | TrackEvent::StartLights { .. }
             | TrackEvent::LightsOut { .. }
             | TrackEvent::FalseStart { .. }
@@ -141,6 +143,7 @@ impl Session {
                 TrackEvent::Chaos { .. }
                 | TrackEvent::ChaosSwitch { .. }
                 | TrackEvent::StartButton { .. }
+                | TrackEvent::Ready { .. }
                 | TrackEvent::StartLights { .. }
                 | TrackEvent::LightsOut { .. }
                 | TrackEvent::FalseStart { .. }
@@ -470,6 +473,7 @@ impl Session {
             TrackEvent::Chaos { .. }
             | TrackEvent::ChaosSwitch { .. }
             | TrackEvent::StartButton { .. }
+            | TrackEvent::Ready { .. }
             | TrackEvent::StartLights { .. }
             | TrackEvent::LightsOut { .. }
             | TrackEvent::FalseStart { .. }

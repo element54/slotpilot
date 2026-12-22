@@ -807,6 +807,22 @@ mod tests {
     }
 
     #[test]
+    fn a_ready_button_pressed_is_a_track_event_of_its_lane() {
+        let mut config = config();
+        config.ready_buttons = vec![slotpilot_cc_wiring::ReadyButton {
+            input: low(8),
+            lane: 1,
+        }];
+        let (fake, state) = fake();
+        let legacy = start(fake, config, timing()).unwrap();
+        lock(&state).event(IDLE & !0b1000_0000);
+        assert!(matches!(
+            legacy.connection.events.recv_timeout(WAIT),
+            Ok(TrackEvent::Ready { lane: 1, .. })
+        ));
+    }
+
+    #[test]
     fn chaos_buttons_are_track_events_with_their_lane() {
         let (board, state) = fake();
         let legacy = start(board, config(), timing()).unwrap();
