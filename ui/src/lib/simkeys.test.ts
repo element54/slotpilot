@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chaosKey, sectorKey, SimKeys, startButtonKey, type SimKey } from './simkeys';
+import { chaosKey, readyKey, sectorKey, SimKeys, startButtonKey, type SimKey } from './simkeys';
 import type { Refuel } from './protocol';
 
 describe('SimKeys', () => {
@@ -70,6 +70,22 @@ describe('startButtonKey', () => {
     // Once per press, and not without the right to simulate.
     expect(keys.keyDown(key({ repeat: true }), ['start_finish'], true)?.message).toBeNull();
     expect(keys.keyDown(key({}), ['start_finish'], false)).toBeNull();
+  });
+});
+
+describe('readyKey', () => {
+  it('presses the ready button of the lane by the key’s position in the bottom row', () => {
+    expect(readyKey('KeyZ', 4)).toEqual({ type: 'sim_ready', lane: 0 });
+    expect(readyKey('Comma', 8)).toEqual({ type: 'sim_ready', lane: 7 });
+    expect(readyKey('KeyB', 4)).toBeNull();
+    expect(readyKey('KeyA', 8)).toBeNull();
+    const keys = new SimKeys();
+    const key: SimKey = { key: 'x', code: 'KeyX', altKey: false, shiftKey: false, repeat: false };
+    expect(keys.keyDown(key, ['start_finish', 'start_finish'], true)?.message).toEqual({
+      type: 'sim_ready',
+      lane: 1,
+    });
+    expect(keys.keyDown(key, ['start_finish', 'start_finish'], false)).toBeNull();
   });
 });
 

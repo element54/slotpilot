@@ -18,6 +18,7 @@
   import {
     addButton,
     BUTTON_ACTIONS,
+    KEY_ACTIONS,
     MAX_BOUNCE,
     blocking,
     removeButton,
@@ -308,7 +309,7 @@
                         bind:value={track.startKey}
                         aria-label={`${label}: ${t('profiles.button_action')}`}
                       >
-                        {#each BUTTON_ACTIONS as action (action)}
+                        {#each KEY_ACTIONS as action (action)}
                           <option value={action}>{t(`profiles.button_action.${action}`)}</option>
                         {/each}
                       </select>
@@ -354,6 +355,28 @@
                           aria-label={`${label}: ${t('profiles.button_lane')}`}
                         >
                           <option value={0}>{t('profiles.button_lane.none')}</option>
+                          {#each track.lanes as _, lane (lane)}
+                            <option value={lane + 1}>
+                              {t('profiles.lane', { number: lane + 1 })}
+                            </option>
+                          {/each}
+                        </select>
+                      </td>
+                    {:else if button.action === 'ready'}
+                      <!-- A ready button is a button of a lane. -->
+                      <td class="muted">{t('profiles.chaos_kind.button')}</td>
+                      <td>
+                        <select
+                          value={button.lane ?? 0}
+                          onchange={(e) => {
+                            const lane = Number(e.currentTarget.value);
+                            button.lane = lane === 0 ? null : lane;
+                          }}
+                          aria-label={`${label}: ${t('profiles.button_lane')}`}
+                        >
+                          {#if button.lane === null}
+                            <option value={0} disabled>–</option>
+                          {/if}
                           {#each track.lanes as _, lane (lane)}
                             <option value={lane + 1}>
                               {t('profiles.lane', { number: lane + 1 })}

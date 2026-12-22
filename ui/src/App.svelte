@@ -523,7 +523,6 @@
       return;
     }
     if (!can(role, 'control_race')) return;
-    const { kind } = snapshot;
     const offered = offeredCommands(snapshot).filter(
       (command) => blockedBy(command, snapshot, devices, t) === null,
     );
@@ -531,7 +530,7 @@
     if (shortcut === null) return;
     event.preventDefault();
     if (shortcut === 'help') helpOpen = true;
-    else void giveCommand(shortcut, kind, send, t);
+    else void giveCommand(shortcut, snapshot, send, t);
   }
 </script>
 

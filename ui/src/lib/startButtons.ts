@@ -35,9 +35,19 @@ export const buttonText = (button: CommandButton, t: Translate): string =>
 
 /** What a logged command did, in words: "Started", or with a start button
  * "Started by button (Main · input 9)" and "Start by button refused: a
- * device is not ready (Main · input 9)". */
+ * device is not ready (Main · input 9)", and a start of race control
+ * that not everyone was ready for "Started anyway (lanes 1, 3 not
+ * ready)". */
 export function actionText(command: LoggedCommand, t: Translate): string {
   const action = t(`command_log.action.${command.action}`);
+  const notReady = command.not_ready ?? [];
+  if (notReady.length > 0) {
+    return t('command_log.not_ready', {
+      action,
+      lanes: notReady.join(', '),
+      count: notReady.length,
+    });
+  }
   const button = command.button ?? null;
   if (button === null) return action;
   const where = buttonText(button, t);

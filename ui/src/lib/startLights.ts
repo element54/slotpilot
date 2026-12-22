@@ -3,7 +3,8 @@
 // yellow during a pause, and the lanes of a false start.
 
 import type { MessageKey, Params } from './i18n';
-import type { Lane, Snapshot, Standing, StartLights } from './protocol';
+import type { Lane, Ready, Snapshot, Standing, StartLights } from './protocol';
+import { readyState, type ReadyState } from './ready';
 
 /** Whether the lights count down to a start or resume, also while they
  * are dark (a drag hold, a Le Mans start getting ready). */
@@ -168,13 +169,16 @@ export interface LaneReaction {
 
 /** What a lane's start mark shows: red for a false start on the lane, in
  * a pursuit race the running time left until the lane's own green (in
- * ms), and the driver's reaction for a few seconds after it. The mark
- * shows them in this order, one at a time; a further state of a lane's
- * start goes here too. */
+ * ms), the driver's reaction for a few seconds after it, and before a
+ * start that asks who is ready (the track's ready buttons), whether the
+ * lane is. The mark shows them in this order, one at a time; a further
+ * state of a lane's start goes here too. */
 export interface LaneStart {
   falseStart: boolean;
   greenInMs: number | null;
   reaction: LaneReaction | null;
+  /** Only while the lane is asked whether it is ready. */
+  ready?: ReadyState;
 }
 
 /** The lanes of the track as `laneStart` and `laneCountdownTones` read
@@ -189,6 +193,8 @@ export interface LaneStartSource extends LaneCountdowns {
   /** The race clock of the run, the heat or the qualifying run. */
   elapsed_ms: number;
   standings: readonly Pick<Standing, 'lane' | 'reaction_ms' | 'best_reaction' | 'reaction_at_ms'>[];
+  /** Who is asked to be ready before the next start, and who is. */
+  ready?: Ready | null;
 }
 
 /** The running time left until the own green of track lane `lane` in a
@@ -231,7 +237,10 @@ export function laneStart(
   const falseStart = source.start_lights?.false_starts.includes(lane) ?? false;
   const greenInMs = greenIn(source, lane);
   const reaction = laneReaction(source, lane);
-  if (!falseStart && greenInMs === null && reaction === null) return null;
+  if (!falseStart && greenInMs === null && reaction === null) {
+    const ready = readyState(source.ready, lane);
+    return ready === null ? null : { falseStart, greenInMs, reaction, ready };
+  }
   return { falseStart, greenInMs, reaction };
 }
 

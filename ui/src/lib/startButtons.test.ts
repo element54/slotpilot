@@ -55,6 +55,16 @@ describe('actionText', () => {
     );
   });
 
+  it('names the lanes not ready when race control started anyway', () => {
+    expect(actionText(command({ not_ready: [2] }), t)).toBe('Started anyway (lane 2 not ready)');
+    expect(actionText(command({ not_ready: [1, 3] }), t)).toBe(
+      'Started anyway (lanes 1, 3 not ready)',
+    );
+    expect(actionText(command({ not_ready: [1, 3] }), tIn('de'))).toBe(
+      'Gestartet, obwohl nicht bereit (Spuren 1, 3)',
+    );
+  });
+
   it('tells why a press was refused', () => {
     const button = { device: 'Desk', input: 3, refused: 'not_connected' as const };
     expect(actionText(command({ button }), t)).toBe(

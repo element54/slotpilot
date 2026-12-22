@@ -75,6 +75,8 @@ export type Thirst = Schemas['Thirst'];
 export type TireRules = Schemas['TireRules'];
 /** The weather of the run under way, in a run with rain. */
 export type Weather = Schemas['Weather'];
+/** Who is asked to be ready before the next start, and who is. */
+export type Ready = Schemas['Ready'];
 export type DriverRef = Schemas['DriverRef'];
 export type TeamRef = Schemas['TeamRef'];
 export type CarRef = Schemas['CarRef'];

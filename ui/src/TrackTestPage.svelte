@@ -40,6 +40,8 @@
     refuelStates,
     relaySharers,
     laneChaosButtons,
+    laneReadyButtons,
+    laneReadyStates,
     startButtonStates,
     timingStates,
     type LevelsByDevice,
@@ -138,6 +140,8 @@
     Object.fromEntries(devices.flatMap((entry) => (entry.io ? [[entry.device.id, entry.io]] : []))),
   );
   const states = $derived(track ? laneStates(track, levels) : null);
+  /** Whether a ready button of each lane is pressed. */
+  const readyStates = $derived(track ? laneReadyStates(track, levels) : null);
   /** The inputs of each lane's refuel point, with their state if known. */
   const refuelling = $derived(track ? refuelStates(track, levels) : null);
   /** The inputs of each lane's timing points and speed trap. */
@@ -431,6 +435,7 @@
       {#each track.lanes as lane, index (index)}
         {@const state = states?.[index] ?? null}
         {@const chaos = laneChaosButtons(track, index)}
+        {@const ready = laneReadyButtons(track, index)}
         <div class="panel lane" style:--lane-color={lane.color}>
           <h3>{laneName(index)}</h3>
           <dl class="facts flow">
@@ -462,6 +467,19 @@
                 <span class="muted">{t('wiring.not_wired')}</span>
               {/if}
             </dd>
+            {#if ready.length > 0}
+              <dt>{t('wiring.ready')}</dt>
+              <dd>
+                {#each ready as button (`${button.device}:${button.input}`)}
+                  <span class="pin">
+                    {t('wiring.input', { number: pinOf(button.device, button.input) })}
+                  </span>
+                {/each}
+                <span class="state-badge" class:running={readyStates?.[index]}>
+                  {yesNo(readyStates?.[index] ?? null, 'wiring.pressed', 'wiring.released')}
+                </span>
+              </dd>
+            {/if}
             <dt>{t('wiring.refuel')}</dt>
             <dd>{t(`profiles.refuel.${lane.refuel?.kind ?? 'start_finish'}`)}</dd>
             {#each refuelling?.[index] ?? [] as pin (pin.kind)}

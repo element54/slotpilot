@@ -7,6 +7,8 @@ import {
   isActive,
   lampUseText,
   laneChaosButtons,
+  laneReadyButtons,
+  laneReadyStates,
   laneStates,
   lightStates,
   pinCells,
@@ -171,6 +173,30 @@ describe('ioLabels', () => {
     expect(labels.inputs.has(3)).toBe(false);
     expect(labels.outputs.get(3)).toEqual([{ kind: 'power', lane: 0 }]);
     expect(ioLabels(olderTrack, 'due')).toEqual(labels);
+  });
+});
+
+describe('ready buttons', () => {
+  const ready: TrackFile = {
+    ...track,
+    buttons: [
+      ...(track.buttons ?? []),
+      { device: 'due', input: 9, active: 'low', action: 'ready', lane: 2 },
+      { device: 'due', input: 10, active: 'low', action: 'ready', lane: 2 },
+    ],
+  };
+  const levels = (low: number[]) => ({ due: { inputs: inputs(16, low), outputs: [] } });
+
+  it('belong to their lane', () => {
+    expect(laneReadyButtons(ready, 1).map((button) => button.input)).toEqual([9, 10]);
+    expect(laneReadyButtons(ready, 0)).toEqual([]);
+    expect(ioLabels(ready, 'due').inputs.get(10)).toEqual([{ kind: 'ready', lane: 1 }]);
+  });
+
+  it('tell a lane pressed while any of its buttons is', () => {
+    expect(laneReadyStates(ready, levels([10]))).toEqual([null, true]);
+    expect(laneReadyStates(ready, levels([]))).toEqual([null, false]);
+    expect(laneReadyStates(ready, {})).toEqual([null, null]);
   });
 });
 

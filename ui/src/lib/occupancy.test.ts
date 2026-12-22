@@ -257,6 +257,10 @@ describe('purposeText', () => {
       key: 'profiles.occupancy.button_start',
       params: { button: 3 },
     });
+    expect(purposeText({ kind: 'button', button: 4, action: 'ready', lane: 2 })).toEqual({
+      key: 'profiles.occupancy.button_ready',
+      params: { button: 4, lane: 2 },
+    });
     expect(purposeText({ kind: 'light_red', light: 1, lamp: 4 })).toEqual({
       key: 'profiles.occupancy.light_red',
       params: { light: 1, lamp: 4 },

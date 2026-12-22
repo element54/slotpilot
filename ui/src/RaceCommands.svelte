@@ -49,7 +49,7 @@
       class="command command-{command}"
       disabled={locked || reason !== null}
       title={reason ?? undefined}
-      onclick={() => void giveCommand(command, snapshot.kind, send, t)}
+      onclick={() => void giveCommand(command, snapshot, send, t)}
     >
       <span class="command-label">
         <Icon />{t(commandLabel(command, snapshot.state, heats, countingDown))}

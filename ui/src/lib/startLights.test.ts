@@ -364,6 +364,23 @@ describe('laneStart', () => {
     );
   });
 
+  it('tells before a start who is ready, unless the lane shows more', () => {
+    const ready = { lanes: [0, 1], ready: [1], required: false };
+    const asked = { ...(source(null) as NonNullable<Source>), ready };
+    expect(laneStart(asked, 0)).toEqual({
+      falseStart: false,
+      greenInMs: null,
+      reaction: null,
+      ready: 'waiting',
+    });
+    expect(laneStart(asked, 1)?.ready).toBe('ready');
+    expect(laneStart(asked, 2)).toBeNull();
+    const shown = lights({ counting: true, step: 2, red: 2, false_starts: [0] });
+    expect(
+      laneStart({ ...(source(shown) as NonNullable<Source>), ready }, 0)?.ready,
+    ).toBeUndefined();
+  });
+
   it('counts down to the own green of a lane in a pursuit race', () => {
     const waiting = source(green, 1_000, [], [undefined, 3_200, undefined]);
     expect(laneStart(waiting, 1)).toEqual({ falseStart: false, greenInMs: 3_200, reaction: null });

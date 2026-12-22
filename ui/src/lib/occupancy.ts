@@ -103,7 +103,7 @@ export function trackPins(form: Pick<TrackForm, 'lanes' | 'buttons' | 'devices'>
       kind: 'button',
       button: index + 1,
       action: button.action,
-      lane: button.action === 'chaos' ? button.lane : null,
+      lane: button.action === 'start' ? null : button.lane,
     }),
   );
   let light = 0;
@@ -224,6 +224,12 @@ export function purposeText(purpose: PinPurpose): { key: MessageKey; params: Par
         params: { lane: purpose.lane, point: purpose.point },
       };
     case 'button':
+      if (purpose.action === 'ready') {
+        return {
+          key: 'profiles.occupancy.button_ready',
+          params: { button: purpose.button, lane: purpose.lane ?? '–' },
+        };
+      }
       return purpose.action === 'start'
         ? { key: 'profiles.occupancy.button_start', params: { button: purpose.button } }
         : purpose.lane === null

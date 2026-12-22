@@ -538,7 +538,7 @@
     if (action === null) return;
     event.preventDefault();
     if ('command' in action) {
-      if (snapshot) void giveCommand(action.command, snapshot.kind, send, t);
+      if (snapshot) void giveCommand(action.command, snapshot, send, t);
     } else showDesign(stepDesign(shownId, action.step));
   }
 

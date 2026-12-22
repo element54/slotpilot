@@ -143,6 +143,9 @@ export interface RaceForm {
   laneOffOn: boolean;
   /** Whether race control is told of a bouncing sensor. */
   bounceNotice: boolean;
+  /** Whether a race or heat starts by button only once every lane with a
+   * driver said it is ready (on a track with ready buttons). */
+  startWhenReady: boolean;
   laneOffDelayS: NumberField;
   runningLap: RunningLap;
   raceClock: RaceClock;
@@ -445,6 +448,7 @@ export function newRaceForm(): RaceForm {
     laneOffOn: false,
     laneOffDelayS: LANE_OFF_DELAY_S,
     bounceNotice: true,
+    startWhenReady: false,
     runningLap: 'continue',
     raceClock: 'runs',
     raceClockChosen: false,
@@ -660,6 +664,7 @@ export function raceFormFrom(file: RaceFile): RaceForm {
     laneOffOn: laneOff != null,
     laneOffDelayS: laneOff?.delay_s ?? LANE_OFF_DELAY_S,
     bounceNotice: file.sensor_bounce_notice ?? true,
+    startWhenReady: file.start_when_ready ?? false,
     runningLap: file.pause.running_lap,
     raceClock: file.pause.race_clock,
     raceClockChosen: true,
@@ -733,6 +738,7 @@ export function raceFileFrom(form: RaceForm): RaceFile {
       ? { lane_off_at_finish: { delay_s: roundSeconds(form.laneOffDelayS ?? 0) } }
       : {}),
     ...(form.bounceNotice ? {} : { sensor_bounce_notice: false }),
+    ...(form.startWhenReady ? { start_when_ready: true } : {}),
     pause: { running_lap: form.runningLap, race_clock: form.raceClock },
     practice: {
       ranking: form.practiceRanking,

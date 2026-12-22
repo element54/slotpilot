@@ -17,6 +17,7 @@
   import Modal from './Modal.svelte';
   import PenaltyPanel from './PenaltyPanel.svelte';
   import PursuitPreview from './PursuitPreview.svelte';
+  import ReadyPanel from './ReadyPanel.svelte';
   import RaceStandings from './RaceStandings.svelte';
   import SeriesSetup from './SeriesSetup.svelte';
   import StartLightsPanel from './StartLightsPanel.svelte';
@@ -264,6 +265,12 @@
 {/if}
 {#if snapshot}
   <PursuitPreview {snapshot} {t} />
+  <ReadyPanel
+    {snapshot}
+    canMark={can(role, 'control_race')}
+    send={(message) => connection.send(message)}
+    {t}
+  />
 {/if}
 
 {#if snapshot}
@@ -302,6 +309,8 @@
           <dd>{t('shortcuts.simulate_sector', { lanes: laneCount })}</dd>
           <dt><kbd>S</kbd></dt>
           <dd>{t('shortcuts.simulate_start_button')}</dd>
+          <dt><kbd>{t('key.ready_keys')}</kbd></dt>
+          <dd>{t('shortcuts.simulate_ready', { lanes: laneCount })}</dd>
           {#if snapshot?.track.lanes.some((lane) => lane.refuel === 'sensor' || lane.refuel === 'zone')}
             <dt><kbd>{t('key.alt')}</kbd>+<kbd>1</kbd>–<kbd>{laneCount}</kbd></dt>
             <dd>{t('shortcuts.simulate_refuel')}</dd>

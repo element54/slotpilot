@@ -123,7 +123,9 @@
     },
     { "device": "relays", "input": 3, "active": "low", "action": "chaos" },
     { "device": "due", "input": 14, "active": "low", "action": "start" },
-    { "device": "relays", "input": 4, "active": "low", "action": "start" }
+    { "device": "relays", "input": 4, "active": "low", "action": "start" },
+    { "device": "due", "input": 15, "active": "low", "action": "ready", "lane": 1 },
+    { "device": "due", "input": 16, "active": "low", "action": "ready", "lane": 2 }
   ],
   "start_button_hold_s": 1.5
 }

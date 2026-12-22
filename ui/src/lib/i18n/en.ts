@@ -39,6 +39,11 @@ const en: Record<keyof typeof de, Message> = {
   'action.discard': 'Discard',
   'action.restart': 'Restart',
   'confirm.end': 'End the {kind} now with a result?',
+  'confirm.start_not_ready': {
+    one: 'Not everyone is ready ({lanes} waits) – start anyway?',
+    other: 'Not everyone is ready ({lanes} wait) – start anyway?',
+  },
+  'action.start_anyway': 'Start anyway',
   'confirm.discard': 'Discard the {kind}? There will be no result.',
   'confirm.restart':
     'Start the {kind} again from scratch? The current standings are lost; it begins when you press Start.',
@@ -182,6 +187,18 @@ const en: Record<keyof typeof de, Message> = {
   'lights.lane_false_start': 'False start',
   'lights.lane_reaction': 'Reaction',
   'lights.lane_best_start': 'Best start',
+  'ready.ready': 'Ready',
+  'ready.waiting': 'Not ready',
+  'ready.title': 'Ready to start: {ready} of {lanes}',
+  'ready.title_plain': 'Ready to start',
+  'ready.hint':
+    'The drivers say with the ready buttons at their stands that they are ready to start; a second press takes it back. Who is ready starts waiting again after each start and when a lane gets another driver or car. The race profile can have the start buttons start only once everyone is ready.',
+  'ready.hint_required':
+    'The drivers say with the ready buttons at their stands that they are ready to start; a second press takes it back. The race profile has the start buttons start only once everyone is ready; Start here asks first and then starts anyway. Who is ready starts waiting again after each start and when a lane gets another driver or car.',
+  'ready.state': 'Ready',
+  'ready.mark': 'Change',
+  'ready.mark_ready': 'Mark ready',
+  'ready.mark_waiting': 'Mark not ready',
   'lights.lane_green_in': 'Start in',
   'announce.heat_discarded': 'Heat {heat} discarded',
   'announce.session_paused': '{kind} interrupted',
@@ -265,6 +282,9 @@ const en: Record<keyof typeof de, Message> = {
   'shortcuts.simulate_sector':
     'Simulated next timing point of lane 1 to {lanes} (keys of the top letter row from Q), with the speed trap',
   'key.sector_keys': 'Q W E R T Y U I',
+  'key.ready_keys': 'Z X C V B N M ,',
+  'shortcuts.simulate_ready':
+    'Simulated ready button of lane 1 to {lanes} (keys of the bottom letter row from Z)',
   'announce.connection_lost': 'Connection to the controller lost',
   'announce.penalty': 'Penalty for {name}: {penalty}',
   'announce.stop_and_go_served': '{name} has served the stop and go',
@@ -366,6 +386,10 @@ const en: Record<keyof typeof de, Message> = {
   'command_log.button': '{device} · input {input}',
   'command_log.action_by_button': '{action} by button ({button})',
   'command_log.start_refused': 'Start by button refused: {reason} ({button})',
+  'command_log.not_ready': {
+    one: '{action} anyway (lane {lanes} not ready)',
+    other: '{action} anyway (lanes {lanes} not ready)',
+  },
   'profiles.start_hold': 'Hold before it fires (s)',
   'profiles.start_hold_hint':
     'From {start_button_hold_s_min} to {start_button_hold_s_max} s; a shorter press does nothing.',
@@ -374,7 +398,7 @@ const en: Record<keyof typeof de, Message> = {
   'wiring.use.start': 'Start button {button}',
   'wiring.start_buttons': 'Start buttons',
   'profiles.buttons_hint':
-    "Every button or switch at the track, on any device with inputs. Chaos pauses the race: one of a lane (e.g. at the driver's stand) names its lane, one without a lane is e.g. a marshal's or race control's. A start button, held for the hold time, starts what race control's Start would.",
+    "Every button or switch at the track, on any device with inputs. Chaos pauses the race: one of a lane (e.g. at the driver's stand) names its lane, one without a lane is e.g. a marshal's or race control's. A start button, held for the hold time, starts what race control's Start would. A ready button at a driver's stand says that lane's driver is ready to start.",
   'profiles.button': 'Button {number}',
   'profiles.button_heading': 'Button',
   'profiles.add_button': 'Add button',
@@ -384,13 +408,15 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.button_action.start': 'Start',
   'profiles.button_action.ready': 'Ready',
   'profiles.button_action_hint':
-    "Chaos: pauses what runs, as race control's Pause; with a lane, the pause names it, and a chaos penalty of the race profile goes to that lane's driver. Start: held for the hold time, it does what race control's Start does: it starts the run set up, or the next heat or qualifying run, and resumes a pause. A short tap does nothing, and so does a press during a run or while the start lights count down; it never restarts a run that is over. It needs no login, and the same holds it back as race control's Start. A start button is always a button of no lane; on an OSRP device it is a plain input that never cuts the power.",
+    "Chaos: pauses what runs, as race control's Pause; with a lane, the pause names it, and a chaos penalty of the race profile goes to that lane's driver. Start: held for the hold time, it does what race control's Start does: it starts the run set up, or the next heat or qualifying run, and resumes a pause. A short tap does nothing, and so does a press during a run or while the start lights count down; it never restarts a run that is over. It needs no login, and the same holds it back as race control's Start. A start button is always a button of no lane; on an OSRP device it is a plain input that never cuts the power. Ready: before a race and before each heat of a race in heats, a press says the lane's driver is ready, a second press not ready any more; it never starts anything. A race profile may start only once every lane with a driver is ready. A ready button is always a button of a lane.",
   'profiles.button_lane': 'Lane',
   'profiles.button_lane.none': 'No lane',
   'profiles.devices.problem.button_input': 'Button {number}: inputs on {device} are 1 to {max}.',
   'profiles.occupancy.button_chaos_lane': 'Button {button}: chaos, lane {lane}',
   'profiles.occupancy.button_chaos': 'Button {button}: chaos without a lane',
   'profiles.occupancy.button_start': 'Button {button}: start',
+  'profiles.occupancy.button_ready': 'Button {button}: ready, lane {lane}',
+  'profiles.problem.ready_lane': 'Button {number}: a ready button belongs to a lane.',
   'shortcuts.simulate_start_button': 'Simulated start button, held long enough',
   'error.not_connected': 'The controller is not connected; nothing starts until it is.',
   'error.not_simulated': 'The track is on the controller, not the simulator.',
@@ -1204,6 +1230,9 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.bounce_rejections': 'Notice after more than … rejected passes',
   'profiles.bounce_laps': 'within … laps',
   'profiles.bounce_notice': 'Notice of bouncing sensors',
+  'profiles.start_when_ready': 'Start only when all are ready',
+  'profiles.start_when_ready_hint':
+    'On a track with ready buttons: the start buttons start a race, and each heat of a race in heats, only once every lane with a driver pressed its ready button. Race control may start anyway after a question. Without it, the ready buttons only show who is ready.',
   'profiles.bounce_notice_hint':
     'When passes of a lane are rejected as too fast too often (limits in the track profile), race control is told, also in the event log. For races, qualifying and practice.',
   'profiles.file': 'File',
@@ -3367,6 +3396,7 @@ const en: Record<keyof typeof de, Message> = {
   'wiring.no_io': 'Inputs and outputs appear once the device is connected.',
   'wiring.sensor': 'Start/finish sensor',
   'wiring.chaos': 'Chaos button',
+  'wiring.ready': 'Ready button',
   'wiring.power': 'Track power relay',
   'wiring.power_shared': {
     one: 'Shared with {lanes}: switching it switches that lane too.',
@@ -3394,6 +3424,7 @@ const en: Record<keyof typeof de, Message> = {
   'wiring.no_lane': 'without lane',
   'wiring.use.sensor': 'Sensor {lane}',
   'wiring.use.chaos': 'Chaos button {lane}',
+  'wiring.use.ready': 'Ready button {lane}',
   'wiring.use.power': 'Track power {lane}',
   'wiring.use.refuel': 'Refuel sensor {lane}',
   'wiring.use.refuel_entry': 'Refuel zone entry {lane}',

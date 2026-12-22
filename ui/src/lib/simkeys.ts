@@ -7,6 +7,8 @@
 // The letter keys of the top row from Q (Q W E R T Z U I on a German
 // keyboard, by their position) pass the lane's next timing point in turn.
 // S (by its position) holds the simulator's start button long enough.
+// The letter keys of the bottom row from Z (Y X C V B N M , on a German
+// keyboard, by their position) press the lane's ready button.
 
 import type { ClientMessage, Refuel } from './protocol';
 
@@ -77,8 +79,8 @@ export class SimKeys {
    * the login may simulate (`simulate`). `null` when the key is not the
    * simulator's, so a shortcut may take it. Keys with Alt and the digits
    * of the lanes are always the simulator's; Shift with a digit and the
-   * letters of the timing points and of the start button only while it may
-   * simulate. */
+   * letters of the timing points, the start button and the ready buttons
+   * only while it may simulate. */
   keyDown(key: SimKey, refuel: readonly Refuel[], simulate: boolean): SimKeyAction | null {
     const lanes = refuel.length;
     if (key.altKey) {
@@ -93,6 +95,8 @@ export class SimKeys {
     if (sector) return sector;
     const start = simulate && !key.shiftKey ? once(startButtonKey(key.code)) : null;
     if (start) return start;
+    const ready = simulate && !key.shiftKey ? once(readyKey(key.code, lanes)) : null;
+    if (ready) return ready;
     if (laneOf(key.key, lanes) === null) return null;
     return { message: simulate ? this.down(key.key, lanes) : null, prevent: false };
   }
@@ -151,4 +155,15 @@ export function chaosKey(code: string, shift: boolean, lanes: number): ClientMes
  * position, presses the simulator's first start button long enough. */
 export function startButtonKey(code: string): ClientMessage | null {
   return code === 'KeyS' ? { type: 'sim_start_button', button: 0 } : null;
+}
+
+/** The key codes that press a lane's ready button, lane 1 first: the
+ * bottom row of letters from Z, by position, whatever the layout. */
+const READY_KEYS = ['KeyZ', 'KeyX', 'KeyC', 'KeyV', 'KeyB', 'KeyN', 'KeyM', 'Comma'];
+
+/** The message for a key going down without modifiers: the ready button
+ * of the lane whose key it is (`lanes` lanes). */
+export function readyKey(code: string, lanes: number): ClientMessage | null {
+  const lane = READY_KEYS.indexOf(code);
+  return lane < 0 || lane >= lanes ? null : { type: 'sim_ready', lane };
 }

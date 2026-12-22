@@ -37,6 +37,11 @@ const de = {
   'action.end': 'Beenden mit Wertung',
   'action.discard': 'Verwerfen',
   'action.restart': 'Neustart',
+  'confirm.start_not_ready': {
+    one: 'Nicht alle sind bereit ({lanes} wartet) – trotzdem starten?',
+    other: 'Nicht alle sind bereit ({lanes} warten) – trotzdem starten?',
+  },
+  'action.start_anyway': 'Trotzdem starten',
   'confirm.end': '{kind} jetzt beenden und werten?',
   'confirm.discard': '{kind} verwerfen? Es gibt kein Ergebnis.',
   'confirm.restart':
@@ -181,6 +186,18 @@ const de = {
   'lights.lane_false_start': 'Fehlstart',
   'lights.lane_reaction': 'Reaktion',
   'lights.lane_best_start': 'Bester Start',
+  'ready.ready': 'Bereit',
+  'ready.waiting': 'Nicht bereit',
+  'ready.title': 'Startbereit: {ready} von {lanes}',
+  'ready.title_plain': 'Startbereit',
+  'ready.hint':
+    'Die Fahrer melden mit den Bereit-Tastern an ihren Fahrerständen, dass sie startbereit sind; ein zweiter Druck nimmt es zurück. Nach jedem Start und wenn eine Spur einen anderen Fahrer oder ein anderes Auto bekommt, wartet sie wieder. Das Rennprofil kann die Start-Taster erst starten lassen, wenn alle bereit sind.',
+  'ready.hint_required':
+    'Die Fahrer melden mit den Bereit-Tastern an ihren Fahrerständen, dass sie startbereit sind; ein zweiter Druck nimmt es zurück. Das Rennprofil lässt die Start-Taster erst starten, wenn alle bereit sind; Start hier fragt erst nach und startet dann trotzdem. Nach jedem Start und wenn eine Spur einen anderen Fahrer oder ein anderes Auto bekommt, wartet sie wieder.',
+  'ready.state': 'Bereit',
+  'ready.mark': 'Ändern',
+  'ready.mark_ready': 'Als bereit markieren',
+  'ready.mark_waiting': 'Als nicht bereit markieren',
   'lights.lane_green_in': 'Start in',
   'announce.heat_discarded': 'Lauf {heat} verworfen',
   'announce.session_paused': '{kind} unterbrochen',
@@ -265,6 +282,9 @@ const de = {
   'shortcuts.simulate_sector':
     'Simulierter nächster Messpunkt der Spur 1 bis {lanes} (Tasten der oberen Buchstabenreihe ab Q), mit Speedtrap',
   'key.sector_keys': 'Q W E R T Z U I',
+  'key.ready_keys': 'Y X C V B N M ,',
+  'shortcuts.simulate_ready':
+    'Simulierter Bereit-Taster der Spur 1 bis {lanes} (Tasten der unteren Buchstabenreihe ab Y)',
   'announce.connection_lost': 'Verbindung zur Zentrale verloren',
   'announce.penalty': 'Strafe für {name}: {penalty}',
   'announce.stop_and_go_served': '{name} hat das Stop and Go abgesessen',
@@ -372,6 +392,10 @@ const de = {
   'command_log.button': '{device} · Eingang {input}',
   'command_log.action_by_button': '{action} per Taster ({button})',
   'command_log.start_refused': 'Start per Taster abgelehnt: {reason} ({button})',
+  'command_log.not_ready': {
+    one: '{action}, obwohl nicht bereit (Spur {lanes})',
+    other: '{action}, obwohl nicht bereit (Spuren {lanes})',
+  },
   'profiles.start_hold': 'Halten bis zum Auslösen (s)',
   'profiles.start_hold_hint':
     'Von {start_button_hold_s_min} bis {start_button_hold_s_max} s; ein kürzerer Druck bewirkt nichts.',
@@ -380,7 +404,7 @@ const de = {
   'wiring.use.start': 'Start-Taster {button}',
   'wiring.start_buttons': 'Start-Taster',
   'profiles.buttons_hint':
-    'Jeder Taster oder Schalter an der Bahn, an jedem Gerät mit Eingängen. Chaos pausiert das Rennen: einer mit Spur (z. B. am Fahrerstand) nennt seine Spur, einer ohne Spur ist z. B. für Helfer oder die Rennleitung. Ein Start-Taster startet, lange genug gehalten, was der Start der Rennleitung starten würde.',
+    'Jeder Taster oder Schalter an der Bahn, an jedem Gerät mit Eingängen. Chaos pausiert das Rennen: einer mit Spur (z. B. am Fahrerstand) nennt seine Spur, einer ohne Spur ist z. B. für Helfer oder die Rennleitung. Ein Start-Taster startet, lange genug gehalten, was der Start der Rennleitung starten würde. Ein Bereit-Taster am Fahrerstand meldet, dass der Fahrer dieser Spur startbereit ist.',
   'profiles.button': 'Taster {number}',
   'profiles.button_heading': 'Taster',
   'profiles.add_button': 'Taster hinzufügen',
@@ -390,7 +414,7 @@ const de = {
   'profiles.button_action.start': 'Start',
   'profiles.button_action.ready': 'Bereit',
   'profiles.button_action_hint':
-    'Chaos: pausiert, was läuft, wie die Pause der Rennleitung; mit Spur nennt die Pause die Spur, und eine Chaos-Strafe des Rennprofils bekommt der Fahrer dieser Spur. Start: lange genug gehalten, tut er, was der Start der Rennleitung tut: Er startet den vorbereiteten Lauf oder den nächsten Lauf eines Rennens in Läufen oder des Qualifyings und setzt eine Pause fort. Ein kurzer Druck bewirkt nichts, ebenso ein Druck während eines Laufs oder während die Startampel zählt; einen beendeten Lauf startet er nie neu. Er braucht kein Login, und es hält ihn auf, was den Start der Rennleitung aufhält. Ein Start-Taster ist immer ein Taster ohne Spur; an einem OSRP-Gerät ist er ein einfacher Eingang, der nie den Fahrstrom abschaltet.',
+    'Chaos: pausiert, was läuft, wie die Pause der Rennleitung; mit Spur nennt die Pause die Spur, und eine Chaos-Strafe des Rennprofils bekommt der Fahrer dieser Spur. Start: lange genug gehalten, tut er, was der Start der Rennleitung tut: Er startet den vorbereiteten Lauf oder den nächsten Lauf eines Rennens in Läufen oder des Qualifyings und setzt eine Pause fort. Ein kurzer Druck bewirkt nichts, ebenso ein Druck während eines Laufs oder während die Startampel zählt; einen beendeten Lauf startet er nie neu. Er braucht kein Login, und es hält ihn auf, was den Start der Rennleitung aufhält. Ein Start-Taster ist immer ein Taster ohne Spur; an einem OSRP-Gerät ist er ein einfacher Eingang, der nie den Fahrstrom abschaltet. Bereit: vor einem Rennen und vor jedem Lauf eines Rennens in Läufen meldet ein Druck den Fahrer der Spur bereit, ein zweiter wieder nicht bereit; er startet nie etwas. Ein Rennprofil kann erst starten lassen, wenn jede Spur mit Fahrer bereit ist. Ein Bereit-Taster ist immer ein Taster einer Spur.',
   'profiles.button_lane': 'Spur',
   'profiles.button_lane.none': 'Ohne Spur',
   'profiles.devices.problem.button_input':
@@ -398,6 +422,8 @@ const de = {
   'profiles.occupancy.button_chaos_lane': 'Taster {button}: Chaos, Spur {lane}',
   'profiles.occupancy.button_chaos': 'Taster {button}: Chaos ohne Spur',
   'profiles.occupancy.button_start': 'Taster {button}: Start',
+  'profiles.occupancy.button_ready': 'Taster {button}: bereit, Spur {lane}',
+  'profiles.problem.ready_lane': 'Taster {number}: Ein Bereit-Taster gehört zu einer Spur.',
   'shortcuts.simulate_start_button': 'Simulierter Start-Taster, lange genug gehalten',
   'error.not_connected': 'Die Zentrale ist nicht verbunden; gestartet wird erst, wenn sie es ist.',
   'error.not_simulated': 'Die Bahn hängt an der Zentrale, nicht am Simulator.',
@@ -1227,6 +1253,9 @@ const de = {
   'profiles.bounce_rejections': 'Hinweis ab mehr als … verworfenen Durchfahrten',
   'profiles.bounce_laps': 'innerhalb von … Runden',
   'profiles.bounce_notice': 'Hinweis bei prellenden Sensoren',
+  'profiles.start_when_ready': 'Erst starten, wenn alle bereit sind',
+  'profiles.start_when_ready_hint':
+    'Auf einer Bahn mit Bereit-Tastern: Die Start-Taster starten ein Rennen und jeden Lauf eines Rennens in Läufen erst, wenn jede Spur mit Fahrer ihren Bereit-Taster gedrückt hat. Die Rennleitung kann nach einer Rückfrage trotzdem starten. Ohne den Schalter zeigen die Bereit-Taster nur, wer bereit ist.',
   'profiles.bounce_notice_hint':
     'Werden an einer Spur zu oft Durchfahrten als zu schnell verworfen (Schwellen im Bahnprofil), erhält die Rennleitung einen Hinweis, auch im Ereignisprotokoll. Gilt für Rennen, Qualifying und Training.',
   'profiles.file': 'Datei',
@@ -3412,6 +3441,7 @@ const de = {
   'wiring.no_io': 'Ein- und Ausgänge erscheinen, sobald das Gerät verbunden ist.',
   'wiring.sensor': 'Start/Ziel-Sensor',
   'wiring.chaos': 'Chaos-Taster',
+  'wiring.ready': 'Bereit-Taster',
   'wiring.power': 'Fahrstrom-Relais',
   'wiring.power_shared': {
     one: 'Geteilt mit {lanes}: Schalten schaltet diese Spur mit.',
@@ -3440,6 +3470,7 @@ const de = {
   'wiring.no_lane': 'ohne Spur',
   'wiring.use.sensor': 'Sensor {lane}',
   'wiring.use.chaos': 'Chaos-Taster {lane}',
+  'wiring.use.ready': 'Bereit-Taster {lane}',
   'wiring.use.power': 'Fahrstrom {lane}',
   'wiring.use.refuel': 'Tanksensor {lane}',
   'wiring.use.refuel_entry': 'Tankzone Einfahrt {lane}',

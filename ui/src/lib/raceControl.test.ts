@@ -5,6 +5,7 @@ import {
   blockedBy,
   commandMessage,
   giveCommand,
+  notReadyQuestion,
   offeredCommands,
   sensorBounceNotices,
   weatherCall,
@@ -119,7 +120,25 @@ describe('a start', () => {
   it('carries no name: the service gives the run the name of the next run', async () => {
     expect(commandMessage('start')).toEqual({ type: 'start' });
     const sent: ClientMessage[] = [];
-    expect(await giveCommand('start', 'race', (message) => sent.push(message), t)).toBe(true);
+    expect(await giveCommand('start', snapshot({}), (message) => sent.push(message), t)).toBe(true);
     expect(sent).toEqual([{ type: 'start' }]);
+  });
+
+  it('asks before starting while the race profile waits for lanes not ready', () => {
+    const lanes = [{ name: 'Inside' }, { name: null }, { name: null }];
+    const waiting = snapshot({
+      track: { lanes } as unknown as Snapshot['track'],
+      ready: { lanes: [0, 1, 2], ready: [1], required: true },
+    });
+    expect(notReadyQuestion(waiting, t)).toBe(
+      'Not everyone is ready (Inside, Lane 3 wait) – start anyway?',
+    );
+    const one = { ...waiting, ready: { lanes: [0, 1], ready: [1], required: true } };
+    expect(notReadyQuestion(one, t)).toBe('Not everyone is ready (Inside waits) – start anyway?');
+    // Without the rule, or with everyone ready, nothing to ask.
+    expect(
+      notReadyQuestion({ ...waiting, ready: { ...waiting.ready!, required: false } }, t),
+    ).toBeNull();
+    expect(notReadyQuestion(snapshot({}), t)).toBeNull();
   });
 });

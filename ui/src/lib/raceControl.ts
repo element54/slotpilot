@@ -5,8 +5,9 @@ import { chaosSwitchNotice, commandBlockedBy, commandsFor } from './commands';
 import { confirmDialog } from './confirm';
 import { missingDevicesNotices } from './deviceStatus';
 import type { MessageKey, Translate } from './i18n';
-import { laneLabel } from './lanes';
+import { laneLabel, laneName } from './lanes';
 import type { ClientMessage, DeviceStatus, RaceCommand, Snapshot } from './protocol';
+import { holdingStart } from './ready';
 import { isCountingDown } from './startLights';
 
 /** Whether the race is, or will be, driven in heats. */
@@ -81,23 +82,43 @@ export function commandMessage(command: RaceCommand): ClientMessage {
   return { type: command };
 }
 
-/** Gives `command`, after asking where it cannot be undone. Whether it was
- * given. */
+/** What is asked before a start while the race profile waits for lanes
+ * that are not ready (named by the lanes' names); `null` when nothing
+ * holds it back. */
+export function notReadyQuestion(
+  snapshot: Pick<Snapshot, 'ready' | 'track'>,
+  t: Translate,
+): string | null {
+  const waiting = holdingStart(snapshot);
+  if (waiting.length === 0) return null;
+  const lanes = waiting.map((index) => laneName(snapshot.track.lanes, index, t)).join(', ');
+  return t('confirm.start_not_ready', { lanes, count: waiting.length });
+}
+
+/** Gives `command`, after asking where it cannot be undone, and before a
+ * start that not everyone is ready for (which then starts anyway). Whether
+ * it was given. */
 export async function giveCommand(
   command: RaceCommand,
-  kind: Snapshot['kind'],
+  snapshot: Pick<Snapshot, 'kind' | 'ready' | 'track'>,
   send: (message: ClientMessage) => void,
   t: Translate,
 ): Promise<boolean> {
   const question = confirmations[command];
   if (
     question &&
-    !(await confirmDialog(t, t(question, { kind: t(`kind.noun.${kind}`) }), {
+    !(await confirmDialog(t, t(question, { kind: t(`kind.noun.${snapshot.kind}`) }), {
       confirm: t(`action.${command}` as MessageKey),
       danger: true,
     }))
   )
     return false;
+  const notReady = command === 'start' ? notReadyQuestion(snapshot, t) : null;
+  if (notReady !== null) {
+    if (!(await confirmDialog(t, notReady, { confirm: t('action.start_anyway') }))) return false;
+    send({ type: 'start', anyway: true });
+    return true;
+  }
   send(commandMessage(command));
   return true;
 }

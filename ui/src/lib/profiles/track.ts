@@ -45,15 +45,23 @@ export type InputFile = Schemas['TrackProfileInput'];
 
 /** A button or switch at the track: its input, whether it is a button
  * or a switch (`kind` missing: a button; only chaos may be a switch), what
- * it does (`action`) and, for chaos, the lane it belongs to (counting
- * from 1; missing: of no lane). */
+ * it does (`action`) and, for chaos and ready, the lane it belongs to
+ * (counting from 1; missing: of no lane, which a ready button never is). */
 export type ButtonFile = Schemas['TrackProfileButton'];
 
-/** What a button at the track does: pause (`chaos`) or start. */
+/** What a button at the track does: pause (`chaos`), start, or say a
+ * lane's driver is ready to start (`ready`). */
 export type ButtonAction = ButtonFile['action'];
 
 /** The actions of buttons, in the order the form offers them. */
-export const BUTTON_ACTIONS: readonly ButtonAction[] = ['chaos', 'start'];
+export const BUTTON_ACTIONS: readonly ButtonAction[] = ['chaos', 'start', 'ready'];
+
+/** What the start key of a Control Unit may do: chaos or start, never
+ * ready, as it is no lane's. */
+export type KeyAction = Exclude<ButtonAction, 'ready'>;
+
+/** The actions of the start key, in the order the form offers them. */
+export const KEY_ACTIONS: readonly KeyAction[] = ['chaos', 'start'];
 
 /** A chaos input as files before `buttons` had it (a lane's
  * `chaos_button`, `chaos_buttons`); still read. */
@@ -93,7 +101,8 @@ export interface PinForm extends LampForm {
  * switch rather than a button, what it does and its lane (counting from
  * 1; `null`: of no lane). A start button is a button of no lane: its
  * `switch` and `lane` are kept for switching back to chaos but not
- * written. */
+ * written. A ready button is a button of a lane: its `switch` is kept but
+ * not written. */
 export interface ButtonForm extends PinForm {
   switch: boolean;
   action: ButtonAction;
@@ -143,12 +152,12 @@ export interface TrackForm {
   lanes: LaneForm[];
   /** The devices the track is wired to, in the file's order. */
   devices: DeviceForm[];
-  /** The buttons at the track, chaos and start, in the file's order;
+  /** The buttons at the track, chaos, start and ready, in the file's order;
    * those not wired are left out. */
   buttons: ButtonForm[];
   /** What the start key of a Control Unit as the main device does:
    * chaos (the default) or start; written as the first of the buttons. */
-  startKey: ButtonAction;
+  startKey: KeyAction;
   /** How long a start button is held before it fires, in seconds. */
   startHoldS: NumberField;
   /** When a lane's sensor counts as bouncing: more than
@@ -226,16 +235,17 @@ const buttonForm = (button: WiredButtonFile): ButtonForm => ({
 });
 
 /** A button's entry in the file; none while it is not wired. A start
- * button is written as a button of no lane. */
+ * button is written as a button of no lane, a ready button as a button. */
 function buttonFile(form: ButtonForm): ButtonFile | undefined {
   const input = inputFile(form);
   if (!input) return undefined;
   const chaos = form.action === 'chaos';
+  const laned = chaos || form.action === 'ready';
   return {
     ...input,
     ...(chaos && form.switch ? { kind: 'switch' as const } : {}),
     action: form.action,
-    ...(chaos && form.lane !== null ? { lane: form.lane } : {}),
+    ...(laned && form.lane !== null ? { lane: form.lane } : {}),
   };
 }
 
@@ -269,6 +279,10 @@ export function fileButtons(
     ...(file.start_buttons ?? []).map((pin): WiredButtonFile => ({ ...pin, action: 'start' })),
   ];
 }
+
+/** What the start key does as the file says: chaos unless start. */
+const keyAction = (action: ButtonAction | undefined): KeyAction =>
+  action === 'start' ? 'start' : 'chaos';
 
 /** A pin read from the file; one not wired is on `device`. */
 const inputForm = (device: string, pin?: InputFile): PinForm =>
@@ -383,7 +397,7 @@ export function trackFormFrom(file: TrackFile): TrackForm {
     })),
     devices,
     buttons: fileButtons(file).map(buttonForm),
-    startKey: (file.buttons ?? []).find((button) => button.key === 'start')?.action ?? 'chaos',
+    startKey: keyAction((file.buttons ?? []).find((button) => button.key === 'start')?.action),
     startHoldS: file.start_button_hold_s ?? START_HOLD_DEFAULT_S,
     bounceRejections: file.sensor_bounce?.rejections ?? BOUNCE_REJECTIONS,
     bounceLaps: file.sensor_bounce?.laps ?? BOUNCE_LAPS,
@@ -610,8 +624,8 @@ export function addLane(form: TrackForm): TrackForm {
   return { ...form, lanes: [...form.lanes, lane] };
 }
 
-/** Removes the lane at `index`; at least one stays. Its chaos buttons go
- * with it, and those of the lanes after it keep their lane. */
+/** Removes the lane at `index`; at least one stays. Its chaos and ready
+ * buttons go with it, and those of the lanes after it keep their lane. */
 export function removeLane(form: TrackForm, index: number): TrackForm {
   if (form.lanes.length <= 1) return form;
   const number = index + 1;
@@ -619,7 +633,7 @@ export function removeLane(form: TrackForm, index: number): TrackForm {
     ...form,
     lanes: form.lanes.filter((_, i) => i !== index),
     buttons: form.buttons
-      .filter((button) => button.action !== 'chaos' || button.lane !== number)
+      .filter((button) => button.action === 'start' || button.lane !== number)
       .map((button) =>
         button.lane !== null && button.lane > number
           ? { ...button, lane: button.lane - 1 }
@@ -676,6 +690,12 @@ export function trackProblems(form: TrackForm, seen: SeenDevicePins = {}): Probl
   if (!wholeIn(form.bounceLaps, 1, MAX_BOUNCE)) {
     problems.push({ key: 'profiles.problem.bounce_laps', params: { max: MAX_BOUNCE } });
   }
+  form.buttons.forEach((button, index) => {
+    const lane = button.lane;
+    if (button.action === 'ready' && (lane === null || lane < 1 || lane > form.lanes.length)) {
+      problems.push({ key: 'profiles.problem.ready_lane', params: { number: index + 1 } });
+    }
+  });
   const hold = form.startHoldS;
   if (hold === null || !(hold >= START_HOLD_MIN_S && hold <= START_HOLD_MAX_S)) {
     problems.push({ key: 'profiles.problem.start_hold', params: limitParams });

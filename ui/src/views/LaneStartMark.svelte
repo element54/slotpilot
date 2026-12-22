@@ -4,8 +4,9 @@
   // "False start" while the lane's false start shows, else in a pursuit
   // race the time left until the lane's own green, else the driver's
   // reaction time for a few seconds after they reacted, the best of the
-  // start highlighted in the colour of the fastest lap (`laneStart` in
-  // lib/startLights.ts). Each state of a lane's start is one branch here,
+  // start highlighted in the colour of the fastest lap, else before a start
+  // that asks who is ready (the track's ready buttons) "Ready" with green
+  // lamps, or a quiet "Not ready" (`laneStart` in lib/startLights.ts). Each state of a lane's start is one branch here,
   // in the order they take the field. The view places it where it covers no
   // value and sets its text size (--finish-size).
   import { formatLapTime } from '../lib/format';
@@ -37,6 +38,18 @@
     <span class="mono">{formatLapTime(start.reaction.ms)}</span>
     <span class="lamp green" aria-hidden="true"></span>
   </div>
+{:else if start.ready === 'ready'}
+  <div class="lane-mark start-mark ready" role="status">
+    <span class="lamp green" aria-hidden="true"></span>
+    <span class="text">{t('ready.ready')}</span>
+    <span class="lamp green" aria-hidden="true"></span>
+  </div>
+{:else if start.ready === 'waiting'}
+  <div class="lane-mark start-mark waiting" role="status">
+    <span class="lamp" aria-hidden="true"></span>
+    <span class="text">{t('ready.waiting')}</span>
+    <span class="lamp" aria-hidden="true"></span>
+  </div>
 {/if}
 
 <style>
@@ -61,6 +74,18 @@
   .reaction.best {
     background: var(--fastest);
     color: var(--bg);
+  }
+
+  /* Ready in the colours of the finish mark; not ready yet only outlined,
+     so the lanes still missing stand out without shouting. */
+  .ready {
+    background: var(--finish-bg, var(--fg));
+    color: var(--finish-fg, var(--bg));
+  }
+
+  .waiting {
+    border: 0.08em solid currentColor;
+    opacity: 0.7;
   }
 
   /* A lit lamp in its housing on both sides, as on the start lights. */

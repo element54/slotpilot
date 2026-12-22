@@ -45,6 +45,7 @@ export {
   addLane,
   addTimingPoint,
   BUTTON_ACTIONS,
+  KEY_ACTIONS,
   CARRERA_CU_LANES,
   fileButtons,
   hasWiredDevice,

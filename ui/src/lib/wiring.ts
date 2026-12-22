@@ -62,6 +62,7 @@ export type PinUse =
   | { kind: 'sensor' | 'power' | RefuelInput | TrapInput; lane: number }
   | { kind: 'timing_point'; lane: number; point: number }
   | { kind: 'chaos'; lane: number | null }
+  | { kind: 'ready'; lane: number }
   | { kind: 'start'; button: number; lane: null }
   | { kind: LightKind; light: number; lamp: number | null; lane: null };
 
@@ -279,6 +280,24 @@ export function laneChaosButtons(track: TrackFile, lane: number): WiredButtonFil
   );
 }
 
+/** The ready buttons of lane `lane` (counting from 0), in the profile's
+ * order. */
+export function laneReadyButtons(track: TrackFile, lane: number): WiredButtonFile[] {
+  return fileButtons(track).filter(
+    (button) => button.action === 'ready' && button.lane === lane + 1,
+  );
+}
+
+/** Whether a ready button of each lane is pressed now, read from the
+ * levels of its device: `true` while any is, `null` for a lane without
+ * one or whose device does not report it. */
+export function laneReadyStates(track: TrackFile, levels: LevelsByDevice): (boolean | null)[] {
+  return track.lanes.map((_, index) => {
+    const ready = laneReadyButtons(track, index).map((button) => inputActive(button, levels));
+    return ready.includes(true) ? true : ready.length > 0 && !ready.includes(null) ? false : null;
+  });
+}
+
 /** The start buttons, in the profile's order. */
 function startButtons(track: TrackFile): WiredButtonFile[] {
   return fileButtons(track).filter((button) => button.action === 'start');
@@ -330,6 +349,8 @@ export function ioLabels(
   for (const button of fileButtons(track)) {
     if (button.action === 'chaos') {
       input(button, { kind: 'chaos', lane: button.lane === undefined ? null : button.lane - 1 });
+    } else if (button.action === 'ready' && button.lane !== undefined) {
+      input(button, { kind: 'ready', lane: button.lane - 1 });
     }
   }
   startButtons(track).forEach((button, index) =>

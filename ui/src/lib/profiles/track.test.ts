@@ -498,6 +498,36 @@ describe('track wiring', () => {
     expect(form.buttons).toHaveLength(3);
   });
 
+  it('writes a ready button as a button of its lane, which it needs', () => {
+    let form = addButton(trackFormFrom(wiredFile));
+    const ready = form.buttons[3];
+    ready.number = 14;
+    // Kept from when it was a chaos switch, for switching back.
+    ready.switch = true;
+    ready.lane = 2;
+    ready.action = 'ready';
+    expect(trackFileFrom(form).buttons?.[3]).toEqual({
+      device: 'due',
+      input: 14,
+      active: 'low',
+      action: 'ready',
+      lane: 2,
+    });
+    expect(trackFormFrom(trackFileFrom(form)).buttons[3]).toMatchObject({
+      action: 'ready',
+      lane: 2,
+    });
+    expect(trackProblems(form)).toEqual([]);
+    ready.lane = null;
+    expect(trackProblems(form)).toContainEqual({
+      key: 'profiles.problem.ready_lane',
+      params: { number: 4 },
+    });
+    ready.lane = 2;
+    form = removeLane(form, 1);
+    expect(form.buttons.map((button) => button.action)).toEqual(['chaos', 'chaos', 'chaos']);
+  });
+
   it('gives a start button an input of its own and keeps it in its device', () => {
     const form = addButton(trackFormFrom(wiredFile));
     form.buttons[3].action = 'start';
@@ -625,6 +655,18 @@ describe('bouncing sensors', () => {
     expect(raceFileFrom(form).sensor_bounce_notice).toBe(false);
     const off = raceFormFrom({ ...raceFile, sensor_bounce_notice: false });
     expect(off.bounceNotice).toBe(false);
+  });
+});
+
+describe('starting when everyone is ready', () => {
+  it('is off unless the race profile turns it on', () => {
+    const form = raceFormFrom(raceFile);
+    expect(form.startWhenReady).toBe(false);
+    expect(newRaceForm().startWhenReady).toBe(false);
+    expect(raceFileFrom(form)).not.toHaveProperty('start_when_ready');
+    form.startWhenReady = true;
+    expect(raceFileFrom(form).start_when_ready).toBe(true);
+    expect(raceFormFrom(raceFileFrom(form)).startWhenReady).toBe(true);
   });
 });
 

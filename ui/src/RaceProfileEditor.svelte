@@ -247,6 +247,17 @@
             text={t('profiles.bounce_notice_hint')}
           />
         </div>
+        <div class="with-help">
+          <label class="check">
+            <input type="checkbox" bind:checked={race.startWhenReady} />
+            <span>{t('profiles.start_when_ready')}</span>
+          </label>
+          <HelpTip
+            {t}
+            topic={t('profiles.start_when_ready')}
+            text={t('profiles.start_when_ready_hint')}
+          />
+        </div>
       {:else if raceTab === 'race'}
         <fieldset>
           <legend>{t('kind.race')}</legend>
