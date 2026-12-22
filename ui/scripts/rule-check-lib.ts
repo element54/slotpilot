@@ -63,13 +63,17 @@ export function parseArgs(argv: readonly string[]): RuleCheckArgs {
   return args;
 }
 
-/** The words of a list: one a line or separated by commas; blank lines
- * and lines starting with `#` left out, each trimmed. */
+/** The words of a list: one a line or separated by commas, each trimmed.
+ * Blank lines and lines starting with `#` (after any indent) are left out
+ * whole, commas in them included; empty words between commas too. */
 export function parseWordList(text: string): string[] {
   return text
-    .split(/[\n,]/)
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '' && !line.startsWith('#'))
+    .flatMap((line) => line.split(','))
     .map((word) => word.trim())
-    .filter((word) => word !== '' && !word.startsWith('#'));
+    .filter((word) => word !== '');
 }
 
 // ---------------------------------------------------------------------------

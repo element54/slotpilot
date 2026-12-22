@@ -49,6 +49,14 @@ describe('the arguments of the rule check', () => {
       'Other',
     ]);
   });
+
+  it('leave out comment lines with commas and empty words', () => {
+    expect(parseWordList('# names, spellings\n  # x, y\nZorblax,\nQX,, Other,\n,\n')).toEqual([
+      'Zorblax',
+      'QX',
+      'Other',
+    ]);
+  });
 });
 
 describe('requirement IDs', () => {
