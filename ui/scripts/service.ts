@@ -99,19 +99,28 @@ export function portFree(port: number): Promise<boolean> {
   });
 }
 
-/** The service's debug binary, built from the workspace first. */
-export function buildServer(): string {
-  console.log('Building slotpilot-server …');
+/** The service's debug binary, built from the workspace first: the
+ * repository's, or the one in `dir` (another version's worktree), into
+ * `targetDir` if given, else `CARGO_TARGET_DIR` or the workspace's
+ * `target/`. For the repository's, `SLOTPILOT_SERVER_BINARY` may name one
+ * built already, which is then taken as it is. */
+export function buildServer(dir = repoDir, targetDir?: string): string {
+  const given = process.env.SLOTPILOT_SERVER_BINARY;
+  if (given && dir === repoDir && targetDir === undefined) {
+    if (!existsSync(given)) fail(`SLOTPILOT_SERVER_BINARY names ${given}, which does not exist.`);
+    console.log(`Taking the service ${given}, built already.`);
+    return given;
+  }
+  console.log(`Building slotpilot-server in ${dir} …`);
+  const target = resolve(dir, targetDir ?? process.env.CARGO_TARGET_DIR ?? 'target');
   const built = spawnSync('cargo', ['build', '-p', 'slotpilot-server'], {
-    cwd: repoDir,
+    cwd: dir,
+    env: { ...process.env, CARGO_TARGET_DIR: target },
     stdio: 'inherit',
   });
-  if (built.status !== 0) fail('`cargo build -p slotpilot-server` failed.');
-  const targetDir = process.env.CARGO_TARGET_DIR
-    ? resolve(repoDir, process.env.CARGO_TARGET_DIR)
-    : join(repoDir, 'target');
+  if (built.status !== 0) fail(`\`cargo build -p slotpilot-server\` failed in ${dir}.`);
   const binary = join(
-    targetDir,
+    target,
     'debug',
     `slotpilot-server${process.platform === 'win32' ? '.exe' : ''}`,
   );
@@ -147,23 +156,29 @@ export async function stopServer(server: ChildProcess) {
 /** The service's last console lines, shown if it ends too soon. */
 const serverOutput: string[] = [];
 
+/** The last console lines of the services started, the latest last. */
+export const serverLog = (): string[] => [...serverOutput];
+
 /** Starts the service on `port` of `host` with `dataDir`, serving the
- * built UI; `-v`, so its log page has a few lines to show. */
+ * built UI; `-v`, so its log page has a few lines to show. `cwd` is the
+ * folder it runs in, the repository's unless given (another version's
+ * worktree). */
 export function startServer(
   binary: string,
   port: number,
   dataDir: string,
   host = '127.0.0.1',
+  cwd = repoDir,
 ): ChildProcess {
   const env = { ...process.env };
   delete env.RUST_LOG;
   const server = spawn(binary, ['--no-browser', '-v'], {
-    cwd: repoDir,
+    cwd,
     env: {
       ...env,
       SLOTPILOT_ADDR: `${host}:${port}`,
       SLOTPILOT_DATA_DIR: dataDir,
-      SLOTPILOT_UI_DIR: join(uiDir, 'dist'),
+      SLOTPILOT_UI_DIR: join(cwd, 'ui', 'dist'),
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });

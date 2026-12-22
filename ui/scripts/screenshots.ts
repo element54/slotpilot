@@ -67,6 +67,7 @@ import {
   uiDir,
   waitForServer,
 } from './service.ts';
+import { cars, drive, drivers, fourLanes, RaceWatch, type DriveOptions } from './race.ts';
 import { builtinViewId, type BuiltinViewName } from '../src/lib/views/viewIds.ts';
 import {
   exampleImages,
@@ -120,132 +121,7 @@ const displayAddress = 'http://192.168.1.20:8080';
 const filter = process.argv[2] ?? '';
 
 // ---------------------------------------------------------------------------
-// The race over the WebSocket
-
-interface Standing {
-  lane: number;
-  laps: number;
-  finished: boolean;
-}
-interface Snapshot {
-  state: 'setup' | 'running' | 'paused' | 'between_runs' | 'metre_laps' | 'over';
-  start_lights: { red: number; green: boolean; yellow: boolean } | null;
-  standings: Standing[];
-  track: { lanes: { driver: { id: number } | null }[] };
-}
-
-/** Follows the race over the WebSocket, keeping the last snapshot. */
-class RaceWatch {
-  snapshot: Snapshot | null = null;
-  readonly #socket: WebSocket;
-
-  constructor(base: string) {
-    this.#socket = new WebSocket(`${base.replace(/^http/, 'ws')}/ws?display=screenshots`);
-    this.#socket.addEventListener('message', (event) => {
-      const message = JSON.parse(String(event.data)) as { type: string } & Snapshot;
-      if (message.type === 'snapshot') this.snapshot = message;
-    });
-  }
-
-  /** Waits until `ready` holds for the last snapshot. */
-  async until(what: string, ready: (snapshot: Snapshot) => boolean, timeoutMs = 60_000) {
-    const end = Date.now() + timeoutMs;
-    while (this.snapshot === null || !ready(this.snapshot)) {
-      if (Date.now() > end) fail(`Timed out waiting for ${what}.`);
-      await sleep(50);
-    }
-  }
-
-  close() {
-    this.#socket.close();
-  }
-}
-
-/** A lane's car on the simulator: lap times around `lapMs`. */
-interface Car {
-  lane: number;
-  lapMs: number;
-}
-
-interface DriveOptions {
-  /** Whether the sensor bounces at the car's `pass`-th pass (a second
-   * pass at once, which does not count). */
-  bounce?: (lane: number, pass: number) => boolean;
-  /** Whether the sensor misses the car's `pass`-th pass, so that lap and
-   * the next become one. */
-  miss?: (lane: number, pass: number) => boolean;
-  /** Called after each pass with the lane's laps as the service counts
-   * them. */
-  onLap?: (lane: number, laps: number) => Promise<void>;
-  /** How long the car stands on the sensor at its `pass`-th pass, in ms,
-   * refuelling there; 0 or missing: it drives on. */
-  stop?: (lane: number, pass: number) => number;
-}
-
-/** Drives `cars` on the simulator once the lights are out, until each lane
- * has `laps` laps or the run is over or waits for its metre laps. Lap times
- * vary a little around each car's own. */
-async function drive(
-  api: APIRequestContext,
-  watch: RaceWatch,
-  cars: Car[],
-  laps: number,
-  options: DriveOptions = {},
-) {
-  await watch.until(
-    'the start',
-    (s) => s.state === 'running' && (s.start_lights === null || s.start_lights.red === 0),
-  );
-  const lapsOf = (lane: number) =>
-    watch.snapshot?.standings.find((standing) => standing.lane === lane)?.laps ?? 0;
-  // A seeded wobble, so every run of the script drives alike.
-  let seed = 7;
-  const wobble = () => {
-    seed = (seed * 16807) % 2147483647;
-    return seed / 2147483647 - 0.5;
-  };
-  const start = Date.now();
-  // The grid is past the line: the first pass ends lap 1.
-  const next = cars.map((car) => start + car.lapMs + 400 + car.lane * 90);
-  const passes = cars.map(() => 0);
-  /** When a car standing on the sensor drives on; 0 for none. */
-  const leave = cars.map(() => 0);
-  const pass = async (lane: number) => {
-    await command(api, { type: 'sim_pass', lane });
-    await command(api, { type: 'sim_leave', lane });
-  };
-  const ended = () => watch.snapshot?.state === 'over' || watch.snapshot?.state === 'metre_laps';
-  while (!ended() && cars.some((car) => lapsOf(car.lane) < laps)) {
-    const now = Date.now();
-    for (const [i, car] of cars.entries()) {
-      if (leave[i] !== 0 && now >= leave[i]) {
-        leave[i] = 0;
-        await command(api, { type: 'sim_leave', lane: car.lane });
-      }
-      if (now < next[i] || lapsOf(car.lane) >= laps) continue;
-      passes[i] += 1;
-      next[i] = now + car.lapMs + Math.round(wobble() * 500);
-      if (options.miss?.(car.lane, passes[i])) continue;
-      const stand = options.stop?.(car.lane, passes[i]) ?? 0;
-      if (stand > 0) {
-        await command(api, { type: 'sim_pass', lane: car.lane });
-        leave[i] = now + stand;
-        next[i] += stand;
-        continue;
-      }
-      await pass(car.lane);
-      if (options.bounce?.(car.lane, passes[i])) {
-        await sleep(120);
-        await pass(car.lane);
-      }
-      if (options.onLap) {
-        await sleep(150);
-        await options.onLap(car.lane, lapsOf(car.lane));
-      }
-    }
-    await sleep(20);
-  }
-}
+// The race over the WebSocket (`race.ts`)
 
 /** Each driver's lap time on the simulator, in the order of `drivers`:
  * Mia the fastest, Ben the slowest. */
@@ -571,36 +447,6 @@ class Camera {
 
 // ---------------------------------------------------------------------------
 // The tour
-
-const drivers = [
-  { first_name: 'Mia', last_name: 'Lindqvist', short_name: 'MLI' },
-  { first_name: 'Jonas', last_name: 'Brandt', short_name: 'JBR' },
-  { first_name: 'Elena', last_name: 'Ricci', short_name: 'ERI' },
-  { first_name: 'Tom', last_name: 'Okafor', short_name: 'TOK' },
-  { first_name: 'Sofia', last_name: 'Novak', short_name: 'SNO' },
-  { first_name: 'Ben', last_name: 'Hartley', short_name: 'BHA' },
-];
-
-const cars = [
-  { name: 'Blue Arrow', maker: 'Acme', model: 'GT3 Coupé', class: 'GT3', scale: 32 },
-  { name: 'Red Comet', maker: 'Acme', model: 'LMP Prototype', class: 'LMP', scale: 32 },
-  { name: 'Green Hornet', maker: 'Rapido', model: 'Touring 2000', class: 'Touring', scale: 32 },
-  { name: 'Yellow Bolt', maker: 'Rapido', model: 'GT Sport', class: 'GT3', scale: 32 },
-];
-
-const fourLanes = {
-  format: 'slotpilot.track',
-  version: 2,
-  name: 'Club track',
-  grid: 'past_line',
-  devices: [{ id: 'simulator', name: 'Simulator', main: true, connection: { kind: 'simulator' } }],
-  lanes: [
-    { color: '#3b82f6', min_lap_s: 1.5 },
-    { color: '#ef4444', min_lap_s: 1.5 },
-    { color: '#22c55e', min_lap_s: 1.5 },
-    { color: '#eab308', min_lap_s: 1.5 },
-  ],
-};
 
 /** A browser context in English at the fixed size, logged in as `user`
  * if given; set to reduce motion if `still` (no confetti on the winner
