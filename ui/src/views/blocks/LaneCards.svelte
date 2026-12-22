@@ -1,9 +1,10 @@
 <script lang="ts">
   // The cards of the TV big screen: one large card per lane, in lane order,
   // filling the room the view leaves them. The cards scale with their own
-  // size, so that 1 to 16 lanes fit. As the block `lane-cards`, its
-  // settings may leave out parts of a card (`parts`); the TV big screen
-  // shows them all.
+  // size, so that 1 to 16 lanes fit, broad or upright by their slot's shape
+  // (lib/views/laneCard.ts). As the block `lane-cards`, its settings may
+  // leave out parts of a card (`parts`); the TV big screen shows them all.
+  import type { Attachment } from 'svelte/attachments';
   import { tireWeather } from '../../lib/tires';
   import { isRace } from '../../lib/protocol';
   import ConsumptionLine from '../../ConsumptionLine.svelte';
@@ -15,9 +16,10 @@
   import { pitBadge } from '../../lib/pits';
   import { changeBadge } from '../../lib/teams';
   import type { ViewProps } from '../../lib/views/props';
-  import { gridColumns, hasBothPictures } from '../../lib/views/layout';
+  import { hasBothPictures } from '../../lib/views/layout';
   import { anyLastName, laneViewName } from '../../lib/views/names';
-  import { formatSpeed, lapSpeeds } from '../../lib/views/speed';
+  import { cardGrid, type CardContent } from '../../lib/views/laneCard';
+  import { formatSpeed, lapSpeeds, showsSpeed } from '../../lib/views/speed';
   import { offMeanText, raceGapText, viewRows } from '../../lib/views/standings';
   import DriverName from '../DriverName.svelte';
   import FinishMark from '../FinishMark.svelte';
@@ -44,20 +46,77 @@
       ? snapshot.mode.laps
       : null,
   );
-  const columns = $derived(gridColumns(lanes.length));
   const pictured = $derived(parts.pictures && hasBothPictures(snapshot.track.lanes, lanes));
   const hold = $derived(anyLastName(snapshot, lanes));
   const ranked = $derived(snapshot.state !== 'setup');
+
+  /** The lines below the gap's value on the card of `entry`. */
+  function notes(entry: (typeof rows)[number]): number {
+    return (
+      (entry.consistency && entry.consistency.last_off_mean_ms !== null ? 1 : 0) +
+      (entry.penalty_ms > 0 ? 1 : 0) +
+      penaltyBadges(entry, t).length +
+      (pitBadge(entry, t) ? 1 : 0) +
+      (changeBadge(entry, t) ? 1 : 0)
+    );
+  }
+
+  /** What the cards hold, the most of any card, for their common size. */
+  const content: CardContent = $derived({
+    pictures:
+      parts.pictures &&
+      lanes.some((lane) =>
+        Boolean(
+          snapshot.track.lanes[lane]?.driver?.photo || snapshot.track.lanes[lane]?.car?.photo,
+        ),
+      ),
+    bothPictures: pictured,
+    speed: showsSpeed(snapshot, lanes, speed),
+    tiles: parts.tiles,
+    notes: Math.max(0, ...rows.map(notes)),
+    bars: parts.gauges
+      ? Number(rows.some((entry) => entry.fuel)) + Number(rows.some((entry) => entry.tires))
+      : 0,
+    uses: parts.gauges
+      ? Number(rows.some((entry) => entry.fuel?.consumption)) +
+        Number(rows.some((entry) => entry.tires?.consumption))
+      : 0,
+  });
+
+  /** The size of the grid and the gap between its cells, in CSS pixels. */
+  let room = $state({ width: 0, height: 0, gap: 0 });
+  const measure: Attachment<HTMLElement> = (element) => {
+    const observer = new ResizeObserver(([entry]) => {
+      const gap = parseFloat(getComputedStyle(element).rowGap);
+      room = {
+        width: entry.contentRect.width,
+        height: entry.contentRect.height,
+        gap: Number.isFinite(gap) ? gap : 0,
+      };
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  };
+  const grid = $derived(cardGrid(lanes.length, room.width, room.height, room.gap, content));
+  const form = $derived(grid.form);
 </script>
 
-<div class="cards" style:--columns={columns}>
+<div class="cards" style:--columns={grid.columns} {@attach measure}>
   {#each lanes as lane (lane)}
     {@const entry = row(lane)}
     {@const info = snapshot.track.lanes[lane]}
     {@const speeds = lapSpeeds(snapshot, lane, entry, speed)}
     {@const start = laneStart(snapshot, lane)}
     <div class="slot">
-      <section class="card" class:pictured style:--lane-color={info.color}>
+      <!-- Broad, as the draft has it, the card scales by its container. -->
+      <section
+        class="card"
+        class:pictured
+        class:upright={form.upright}
+        class:spread={form.spread}
+        style:--u={form.standard ? undefined : `${form.unit}px`}
+        style:--lane-color={info.color}
+      >
         {#if entry && raceMark(entry)}<div class="finish">
             <FinishMark mark={raceMark(entry) ?? undefined} {t} />
           </div>{:else if start}<div class="finish">
@@ -201,9 +260,10 @@
   }
 
   .card {
-    /* One pixel of a lane card in the draft: 748 wide, but its content
-       needs only about 640; as high as a name of two lines and the tank
-       gauge need. */
+    /* One pixel of a lane card in the broad draft: 748 wide, but its
+       content needs only about 640; as high as a name of two lines and the
+       tank gauge need. Upright, or holding more, the measured slot gives
+       it in pixels instead (lib/views/laneCard.ts). */
     --u: min(100cqw / 640, 100cqh / 540);
     position: relative;
     height: 100%;
@@ -217,6 +277,11 @@
     display: flex;
     flex-direction: column;
     gap: calc(24 * var(--u));
+  }
+
+  /* The room the card has left above and below goes between its parts. */
+  .card.spread {
+    justify-content: space-between;
   }
 
   .finish {
@@ -273,6 +338,20 @@
       align-items: flex-start;
       gap: calc(14 * var(--u));
     }
+  }
+
+  /* Upright, the pictures stand above the name, and the lap above the
+     last lap, larger. */
+  .upright .who {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: calc(14 * var(--u));
+  }
+
+  .upright .numbers {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: calc(12 * var(--u));
   }
 
   .names {
@@ -343,6 +422,18 @@
     line-height: 1.1;
   }
 
+  .upright .lap {
+    font-size: calc(120 * var(--u));
+  }
+
+  .upright .total {
+    font-size: calc(44 * var(--u));
+  }
+
+  .upright .last {
+    font-size: calc(72 * var(--u));
+  }
+
   .tiles {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -356,9 +447,24 @@
     min-width: 0;
   }
 
+  /* Narrower upright: room for a gap of ten letters. */
+  .upright .tile {
+    padding-inline: calc(14 * var(--u));
+  }
+
+  .upright .value {
+    font-size: calc(30 * var(--u));
+  }
+
   .fuel {
     font-size: calc(18 * var(--u));
     --fuel-bar-height: calc(22 * var(--u));
+  }
+
+  /* The tires' type, as high as the bar and a little more, to be seen
+     from afar. */
+  .fuel :global(.tire-type) {
+    font-size: 1.4em;
   }
 
   .fuel-use {
