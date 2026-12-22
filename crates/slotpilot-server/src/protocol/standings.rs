@@ -90,8 +90,11 @@ pub struct StandingDto {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[schema(required = false)]
     pub best_sectors_ms: Vec<Option<u64>>,
-    /// In practice and qualifying, once a run has begun: the driver's lap
-    /// under way as timed, for the race views' ghost. Missing otherwise.
+    /// Once a run has begun: the driver's lap under way, for the race
+    /// views' ghost and stopwatches; in practice and qualifying as the
+    /// sector timing times it, in a race (in a race in heats, the heat
+    /// under way) as the race times it. Missing in setup and in a race in
+    /// heats between heats.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub lap_clock: Option<LapClockDto>,
@@ -120,21 +123,31 @@ pub struct StandingDto {
     pub reaction_at_ms: Option<u64>,
 }
 
-/// A driver's lap under way, timed from its pass at start/finish, for the
-/// race views' ghost, which drives a reference lap against it.
+/// A driver's lap under way, for the race views' ghost, which drives a
+/// reference lap against it, and their stopwatches.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 #[schema(as = LapClock)]
 pub struct LapClockDto {
     /// How long the lap under way has run at this snapshot, in ms; `null`
-    /// when none is timed: before the first pass at start/finish, while
-    /// the run does not run (a pause), and after a pause or a start until
-    /// the next pass.
+    /// when none is timed and while the run does not run (a pause).
+    ///
+    /// In practice and qualifying from the last pass at start/finish:
+    /// `null` before the first and after a pause or a start until the
+    /// next. In a race as its lap time will count: from the last counted
+    /// pass, or from the start (the lane's own green) where the first
+    /// pass completes lap 1; through a pause if the race profile keeps the
+    /// running lap (the pause is in it), else from the first pass after
+    /// the resume. `null` for a driver finished, disqualified or knocked
+    /// out, on a lane nobody drives on, and once the time ran out for the
+    /// metre lap.
     #[schema(required = true)]
     pub running_ms: Option<u64>,
     /// By timing point of the lane (point 1 first): the time from the
     /// lap's start to the car's pass there, in ms; `null` for a point not
     /// passed (yet). Empty when no lap is timed or the lane has no timing
-    /// points.
+    /// points; in a race also when the lap under way did not begin at a
+    /// pass after the last pause or start (lap 1 from the start, a lap
+    /// kept through a pause).
     pub splits_ms: Vec<Option<u64>>,
     /// The driver's last counted lap (`last_lap_ms`) was timed whole: from
     /// a pass at start/finish to the next, without a pause or a start

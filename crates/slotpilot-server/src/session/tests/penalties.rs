@@ -622,7 +622,19 @@ fn corrections_are_replayed_after_a_crash() {
     after.session.recover().unwrap();
     let snapshot = after.session.snapshot();
     assert_eq!(snapshot.corrections, expected.corrections);
-    assert_eq!(snapshot.standings, expected.standings);
+    // Recovered, the race waits paused: no lap is under way.
+    let paused: Vec<_> = expected
+        .standings
+        .into_iter()
+        .map(|standing| StandingDto {
+            lap_clock: standing.lap_clock.map(|clock| LapClockDto {
+                running_ms: None,
+                ..clock
+            }),
+            ..standing
+        })
+        .collect();
+    assert_eq!(snapshot.standings, paused);
     assert_eq!(correction_log(&after).len(), 3);
 }
 

@@ -395,18 +395,27 @@ fn heat_laps(meeting: &Meeting, lane: usize) -> Vec<Duration> {
 pub(super) fn shown_standings(
     meeting: &Meeting,
     heat: Option<usize>,
+    timing: &LapTiming,
     now: Timestamp,
 ) -> Vec<StandingDto> {
     if matches!(
         meeting.state(),
         MeetingState::Running | MeetingState::Paused | MeetingState::TimeUp
     ) {
+        let current = meeting.current_heat();
         return meeting
             .heat_standings()
             .iter()
             .map(|heat| {
                 let lane = heat.standing.lane;
                 let standing = with_laps(standing_dto(&heat.standing), &heat_laps(meeting, lane));
+                let standing = with_race_lap_clock(
+                    standing,
+                    timing,
+                    ((current, lane), lane),
+                    meeting.lap_under_way(lane, now),
+                    now,
+                );
                 let standing = with_stand(standing, meeting.stop_and_go_stand(lane, now));
                 let standing = with_tires(standing, meeting.tires(lane, now));
                 with_fuel(standing, meeting.fuel(lane, now))

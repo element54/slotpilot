@@ -240,6 +240,123 @@ fn practice_standings_carry_the_lap_under_way_and_the_best_laps_sectors() {
     assert_eq!(own(&setup).1, clock(Some(100), vec![None, None], false));
 }
 
+fn lap_clock(
+    running_ms: Option<u64>,
+    splits_ms: Vec<Option<u64>>,
+    last_whole: bool,
+) -> Option<LapClockDto> {
+    Some(LapClockDto {
+        running_ms,
+        splits_ms,
+        last_whole,
+    })
+}
+
+/// The lap under way of track lane `lane` in the snapshot.
+fn clock_of(setup: &Setup, lane: usize) -> Option<LapClockDto> {
+    let snapshot = setup.session.snapshot();
+    let standing = snapshot.standings.iter().find(|s| s.lane == lane).unwrap();
+    assert!(standing.best_sectors_ms.is_empty(), "only in practice");
+    standing.lap_clock.clone()
+}
+
+#[test]
+fn race_standings_carry_the_lap_under_way_as_the_race_times_it() {
+    let mut setup = Setup::with(
+        vec![timed_track()],
+        vec![race_profile("r", RaceMode::Laps(10))],
+    );
+    setup
+        .session
+        .set_lane_entries(vec![driver(0), LaneEntry::default()]);
+    assert_eq!(clock_of(&setup, 0), None, "in setup");
+    setup.command_at(0, Command::Start).unwrap();
+    // Lap 1 runs from the start, the grid standing past the line; the
+    // lane nobody drives on has none.
+    setup.at(500);
+    assert_eq!(clock_of(&setup, 0), lap_clock(Some(500), Vec::new(), false));
+    assert_eq!(clock_of(&setup, 1), lap_clock(None, Vec::new(), false));
+    setup.pass(0, 5_000);
+    setup.sector(0, 1, 6_500);
+    setup.at(7_000);
+    assert_eq!(
+        clock_of(&setup, 0),
+        lap_clock(Some(2_000), vec![Some(1_500), None], false)
+    );
+    // None while paused; kept through the pause by the race profile, the
+    // lap runs on with the pause in it, without splits.
+    setup.command_at(7_500, Command::Pause).unwrap();
+    setup.at(8_000);
+    assert_eq!(clock_of(&setup, 0), lap_clock(None, Vec::new(), false));
+    setup.command_at(8_500, Command::Resume).unwrap();
+    setup.at(9_000);
+    assert_eq!(
+        clock_of(&setup, 0),
+        lap_clock(Some(4_000), Vec::new(), false)
+    );
+    setup.pass(0, 10_000);
+    setup.at(10_100);
+    assert_eq!(
+        clock_of(&setup, 0),
+        lap_clock(Some(100), vec![None, None], false)
+    );
+    setup.pass(0, 14_000);
+    setup.at(14_100);
+    assert_eq!(
+        clock_of(&setup, 0),
+        lap_clock(Some(100), vec![None, None], true)
+    );
+}
+
+#[test]
+fn a_race_drops_the_lap_under_way_in_a_pause_if_its_profile_says_so() {
+    let mut profile = race_profile("r", RaceMode::Laps(10));
+    profile.rules.pause.running_lap = RunningLapOnPause::Restart;
+    let mut setup = Setup::with(vec![timed_track()], vec![profile]);
+    setup.session.set_lane_entries(vec![driver(0), driver(1)]);
+    setup.command_at(0, Command::Start).unwrap();
+    setup.pass(0, 5_000);
+    setup.command_at(6_000, Command::Pause).unwrap();
+    setup.command_at(7_000, Command::Resume).unwrap();
+    setup.at(7_500);
+    assert_eq!(clock_of(&setup, 0).unwrap().running_ms, None);
+    // The next pass only starts timing.
+    setup.pass(0, 8_000);
+    setup.at(8_500);
+    assert_eq!(clock_of(&setup, 0).unwrap().running_ms, Some(500));
+}
+
+#[test]
+fn a_driver_finished_has_no_lap_under_way() {
+    let mut setup = Setup::with(
+        vec![timed_track()],
+        vec![race_profile("r", RaceMode::Laps(1))],
+    );
+    setup.session.set_lane_entries(vec![driver(0), driver(1)]);
+    setup.command_at(0, Command::Start).unwrap();
+    setup.pass(0, 5_000);
+    setup.at(5_500);
+    assert_eq!(clock_of(&setup, 0), lap_clock(None, Vec::new(), false));
+    assert_eq!(clock_of(&setup, 1).unwrap().running_ms, Some(5_500));
+}
+
+#[test]
+fn a_heat_carries_the_lap_under_way_of_its_track_lanes() {
+    let mut setup = meeting(2, 1, rotation(), &[1, 2, 3]);
+    setup.command_at(0, Command::Start).unwrap();
+    setup.pass(1, 3_000);
+    setup.at(3_200);
+    assert_eq!(clock_of(&setup, 1).unwrap().running_ms, None, "finished");
+    assert_eq!(clock_of(&setup, 0).unwrap().running_ms, Some(3_200));
+    // Between heats the heat just driven shows none.
+    setup.pass(0, 3_500);
+    setup.at(4_000);
+    assert_eq!(clock_of(&setup, 0), None);
+    setup.command_at(10_000, Command::Start).unwrap();
+    setup.at(10_700);
+    assert_eq!(clock_of(&setup, 1).unwrap().running_ms, Some(700));
+}
+
 #[test]
 fn a_faster_top_speed_of_the_run_is_announced_after_the_first() {
     let mut setup = Setup::with(

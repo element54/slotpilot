@@ -87,6 +87,13 @@ impl Session {
                     .iter()
                     .map(|s| {
                         let standing = with_laps(standing_dto(s), &race.laps(s.lane));
+                        let standing = with_race_lap_clock(
+                            standing,
+                            &self.timing,
+                            ((None, s.lane), s.lane),
+                            race.lap_under_way(s.lane, now),
+                            now,
+                        );
                         let standing = with_stand(standing, race.stop_and_go_stand(s.lane, now));
                         let standing = with_tires(standing, race.tires(s.lane, now));
                         with_fuel(standing, race.fuel(s.lane, now))
@@ -95,7 +102,7 @@ impl Session {
             ),
             Some(Heat::Meeting { meeting, .. }) => (
                 saturating_millis(meeting.heat_elapsed(now)),
-                shown_standings(meeting, heat, now),
+                shown_standings(meeting, heat, &self.timing, now),
             ),
         };
         let standings = self.with_pit_stops(standings, heat, state);

@@ -215,6 +215,13 @@ by driver (lane, the qualifying participant, or heat and lane). A sector across 
 - each lane's lap under way (`UnderWay`: its pass at start/finish and the timing points passed since; `lap_clock`, cleared by `interrupt`);
 - whether each driver's last counted lap was timed whole.
 
+The snapshot's standings carry it as `lap_clock` (`with_ghost` in practice and qualifying, `with_race_lap_clock` in a race and the heat under way of a race in heats; between heats none):
+
+- In practice and qualifying `running_ms` is `LapTiming`'s: from the last pass at start/finish, none after a pause or a start until the next.
+- In a race it is the race's own, as the lap time will count (core's `Race::lap_under_way`, `Meeting::lap_under_way` by track lane): from the last counted pass (`LaneTimer::running_since`), or from the start, a pursuit lane's own green, where the first pass completes lap 1; through a pause if the race profile's `pause.running_lap` is `continue` (the pause is in it), after a `restart` from the first pass after the resume. None while the race does not run (a pause, the time up for the metre lap, over) and for a driver finished, disqualified or knocked out or a lane left out.
+- The splits in a race are `LapTiming`'s only while its lap is the same one (both began at the same pass), so not for lap 1 from the start or a lap kept through a pause.
+- None of it goes into the journal or the results: it is worked out from the race at each snapshot, so a replay of the journal gives the same.
+
 ## Pit stops
 
 Every stop at a lane's pit long enough to count is a pit stop, in every run; the race profile may limit them in races.

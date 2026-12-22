@@ -151,6 +151,38 @@ pub(super) fn with_ghost(
     }
 }
 
+/// `standing` of a race with the lap under way on track lane `lane`:
+/// `running`, how long it has run at `now` as the race times it (none
+/// while the race does not run), and while the sector timing follows the
+/// same lap (from a pass at start/finish since the last pause or start)
+/// the splits at its timing points.
+pub(super) fn with_race_lap_clock(
+    standing: StandingDto,
+    timing: &LapTiming,
+    (driver, lane): (lap_timing::Driver, usize),
+    running: Option<Duration>,
+    now: Timestamp,
+) -> StandingDto {
+    let clock = timing.lap_clock(lane, driver, now);
+    let splits_ms = if running.is_some() && clock.running == running {
+        clock
+            .splits
+            .into_iter()
+            .map(|split| split.map(saturating_millis))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    StandingDto {
+        lap_clock: Some(LapClockDto {
+            running_ms: running.map(saturating_millis),
+            splits_ms,
+            last_whole: clock.last_whole,
+        }),
+        ..standing
+    }
+}
+
 /// `standing` with how long its car has stood for a stop-and-go due.
 pub(super) fn with_stand(standing: StandingDto, stand: Option<Duration>) -> StandingDto {
     StandingDto {

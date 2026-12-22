@@ -8291,14 +8291,14 @@
         "type": "object"
       },
       "LapClock": {
-        "description": "A driver's lap under way, timed from its pass at start/finish, for the\nrace views' ghost, which drives a reference lap against it.",
+        "description": "A driver's lap under way, for the race views' ghost, which drives a\nreference lap against it, and their stopwatches.",
         "properties": {
           "last_whole": {
             "description": "The driver's last counted lap (`last_lap_ms`) was timed whole: from\na pass at start/finish to the next, without a pause or a start\nbetween; only then does it compare with the ghost.",
             "type": "boolean"
           },
           "running_ms": {
-            "description": "How long the lap under way has run at this snapshot, in ms; `null`\nwhen none is timed: before the first pass at start/finish, while\nthe run does not run (a pause), and after a pause or a start until\nthe next pass.",
+            "description": "How long the lap under way has run at this snapshot, in ms; `null`\nwhen none is timed and while the run does not run (a pause).\n\nIn practice and qualifying from the last pass at start/finish:\n`null` before the first and after a pause or a start until the\nnext. In a race as its lap time will count: from the last counted\npass, or from the start (the lane's own green) where the first\npass completes lap 1; through a pause if the race profile keeps the\nrunning lap (the pause is in it), else from the first pass after\nthe resume. `null` for a driver finished, disqualified or knocked\nout, on a lane nobody drives on, and once the time ran out for the\nmetre lap.",
             "format": "int64",
             "minimum": 0,
             "type": [
@@ -8307,7 +8307,7 @@
             ]
           },
           "splits_ms": {
-            "description": "By timing point of the lane (point 1 first): the time from the\nlap's start to the car's pass there, in ms; `null` for a point not\npassed (yet). Empty when no lap is timed or the lane has no timing\npoints.",
+            "description": "By timing point of the lane (point 1 first): the time from the\nlap's start to the car's pass there, in ms; `null` for a point not\npassed (yet). Empty when no lap is timed or the lane has no timing\npoints; in a race also when the lap under way did not begin at a\npass after the last pause or start (lap 1 from the start, a lap\nkept through a pause).",
             "items": {
               "format": "int64",
               "minimum": 0,
@@ -17702,7 +17702,7 @@
           },
           "lap_clock": {
             "$ref": "#/components/schemas/LapClock",
-            "description": "In practice and qualifying, once a run has begun: the driver's lap\nunder way as timed, for the race views' ghost. Missing otherwise."
+            "description": "Once a run has begun: the driver's lap under way, for the race\nviews' ghost and stopwatches; in practice and qualifying as the\nsector timing times it, in a race (in a race in heats, the heat\nunder way) as the race times it. Missing in setup and in a race in\nheats between heats."
           },
           "laps": {
             "minimum": 0,
