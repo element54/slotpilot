@@ -199,6 +199,17 @@ mod tests {
     }
 
     #[test]
+    fn a_driver_knocked_out_has_no_lap_under_way() {
+        let mut race = race(3, KnockoutInterval::Laps(1));
+        race.record(2, t(2_000));
+        race.record(0, t(3_000));
+        assert_eq!(outs(&race), [(1, 0, 1)]);
+        assert_eq!(race.lap_under_way(1, t(3_500)), None);
+        assert_eq!(race.lap_under_way(2, t(3_500)), Some(ms(1_500)));
+        assert_eq!(race.lap_under_way(0, t(3_500)), Some(ms(500)));
+    }
+
+    #[test]
     fn on_equal_laps_the_later_one_is_out() {
         let mut race = race(3, KnockoutInterval::Laps(2));
         race.record(0, t(3_000));

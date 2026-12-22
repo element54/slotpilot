@@ -857,6 +857,16 @@ impl Meeting {
         race.stop_and_go_stand(seat, now)
     }
 
+    /// How long the lap under way on track lane `lane` in the heat under
+    /// way has run at `now`, see [`Race::lap_under_way`]; `None` between
+    /// heats and for a lane nobody drives on in it.
+    pub fn lap_under_way(&self, lane: usize, now: Timestamp) -> Option<Duration> {
+        let race = self.current.as_ref()?;
+        let seats = &self.heats[self.next_heat].seats;
+        let seat = seats.iter().position(|seat| seat.lane == lane)?;
+        race.lap_under_way(seat, now)
+    }
+
     /// The race of the heat under way and the seat on track lane `lane`
     /// in it, if anyone drives there.
     fn seat_race(&mut self, lane: usize) -> Option<(&mut Race, usize)> {
@@ -1780,6 +1790,20 @@ mod tests {
         meeting.record(2, t(8_000));
         assert_eq!(meeting.stop_and_go_stand(2, t(9_000)), Some(ms(1_000)));
         assert_eq!(meeting.stop_and_go_stand(0, t(9_000)), None);
+    }
+
+    #[test]
+    fn the_lap_under_way_is_by_track_lane() {
+        let mut meeting =
+            Meeting::new(track(3), rules(1, ROTATION), vec![2, 0], vec![A, B]).unwrap();
+        assert_eq!(meeting.lap_under_way(2, t(1_000)), None, "not started");
+        meeting.start_heat(START).unwrap();
+        meeting.record(2, t(4_000));
+        assert_eq!(meeting.lap_under_way(2, t(5_000)), None, "finished");
+        assert_eq!(meeting.lap_under_way(0, t(5_000)), Some(ms(5_000)));
+        assert_eq!(meeting.lap_under_way(1, t(5_000)), None, "nobody drives");
+        meeting.record(0, t(6_000));
+        assert_eq!(meeting.lap_under_way(0, t(7_000)), None, "between heats");
     }
 
     #[test]

@@ -83,6 +83,12 @@ impl LaneTimer {
         self.not_before = Some(at);
     }
 
+    /// When the running lap began: the last counted pass, or the start
+    /// signal where it times the first lap; `None` before timing started.
+    pub fn running_since(&self) -> Option<Timestamp> {
+        self.last_pass
+    }
+
     /// Records a pass at start/finish and reports what it meant.
     pub fn record(&mut self, at: Timestamp) -> PassOutcome {
         let Some(last_pass) = self.last_pass else {

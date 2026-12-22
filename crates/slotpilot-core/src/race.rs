@@ -664,6 +664,34 @@ impl Race {
             && self.lanes.iter().any(|state| !state.left_out)
     }
 
+    /// How long the lap under way on `lane` has run at `now`, as its lap
+    /// time will count it: from the last counted pass, or from the start
+    /// (the lane's green) where the first pass completes lap 1, and
+    /// through a pause if the rules keep the running lap. `None` while the
+    /// race does not run (a pause, the time up for the metre lap, over),
+    /// before timing started, for a driver finished, disqualified or
+    /// knocked out, for a lane nobody drives on and an unknown lane.
+    pub fn lap_under_way(&self, lane: usize, now: Timestamp) -> Option<Duration> {
+        let state = self.lanes.get(lane)?;
+        if self.state() != RaceState::Running
+            || self.time_up_by(now).is_some()
+            || state.finished()
+            || self.left_out(lane)
+            || self.penalties.disqualified(lane)
+            || self.knocked_out(lane).is_some()
+        {
+            return None;
+        }
+        let since = if state.green_seen {
+            state.timer.running_since()?
+        } else {
+            // A green come by now that no pass has taken in yet.
+            let green = self.green_at(lane).filter(|&green| green <= now)?;
+            (self.first_pass == FirstPass::CompletesLap).then_some(green)?
+        };
+        now.since(since)
+    }
+
     /// The rules this race runs by.
     pub fn rules(&self) -> &RaceRules {
         &self.rules
@@ -4343,5 +4371,95 @@ mod tests {
         assert_eq!(slowest.best_lap, Some(ms(3_500)));
         assert_eq!(slowest.gap, Some(Gap::Time(ms(1_600))));
         assert_eq!(race.laps(2), [ms(3_000), ms(3_400)]);
+    }
+
+    #[test]
+    fn the_lap_under_way_runs_from_the_last_counted_pass() {
+        let mut race = race(2, RaceMode::Laps(10), FinishRule::EachDriver);
+        // Lap 1 is timed from the start where the grid stands past the line.
+        assert_eq!(race.lap_under_way(0, t(1_000)), Some(ms(1_000)));
+        race.record(0, t(4_000));
+        assert_eq!(race.lap_under_way(0, t(5_500)), Some(ms(1_500)));
+        // A pass too soon times nothing new.
+        race.record(0, t(4_500));
+        assert_eq!(race.lap_under_way(0, t(5_500)), Some(ms(1_500)));
+        assert_eq!(race.lap_under_way(1, t(5_500)), Some(ms(5_500)));
+        assert_eq!(race.lap_under_way(2, t(5_500)), None, "no such lane");
+    }
+
+    #[test]
+    fn before_the_lap_under_way_is_timed_there_is_none() {
+        let mut track = track(1);
+        track.first_pass = FirstPass::StartsTiming;
+        let rules = race(1, RaceMode::Laps(10), FinishRule::EachDriver).rules;
+        let mut race = Race::start(track, rules, START);
+        assert_eq!(race.lap_under_way(0, t(200)), None);
+        race.record(0, t(300));
+        assert_eq!(race.lap_under_way(0, t(1_300)), Some(ms(1_000)));
+    }
+
+    #[test]
+    fn a_lap_kept_through_a_pause_runs_on_with_the_pause_in_it() {
+        let mut race = race_with(1, RaceMode::Laps(10), CONTINUE);
+        race.record(0, t(1_600));
+        race.pause(t(2_000)).unwrap();
+        assert_eq!(race.lap_under_way(0, t(3_000)), None, "paused");
+        race.resume(t(4_000)).unwrap();
+        assert_eq!(race.lap_under_way(0, t(5_000)), Some(ms(3_400)));
+        assert_eq!(race.record(0, t(6_000)), RacePass::Lap(ms(4_400)));
+    }
+
+    #[test]
+    fn a_lap_dropped_in_a_pause_is_under_way_again_from_the_next_pass() {
+        let restart = PauseRules {
+            running_lap: RunningLapOnPause::Restart,
+            race_clock: RaceClockOnPause::Runs,
+        };
+        let mut race = race_with(1, RaceMode::Laps(10), restart);
+        race.record(0, t(1_600));
+        race.pause(t(2_000)).unwrap();
+        race.resume(t(4_000)).unwrap();
+        assert_eq!(race.lap_under_way(0, t(4_200)), None);
+        assert_eq!(race.record(0, t(4_500)), RacePass::Started);
+        assert_eq!(race.lap_under_way(0, t(5_000)), Some(ms(500)));
+    }
+
+    #[test]
+    fn drivers_done_or_out_have_no_lap_under_way() {
+        let mut race = race(4, RaceMode::Laps(1), FinishRule::EachDriver);
+        race.leave_out(3);
+        assert!(matches!(race.record(0, t(4_000)), RacePass::Finished(_)));
+        race.penalize(1, Penalty::Disqualified, t(4_100)).unwrap();
+        assert_eq!(race.lap_under_way(0, t(5_000)), None, "finished");
+        assert_eq!(race.lap_under_way(1, t(5_000)), None, "disqualified");
+        assert_eq!(race.lap_under_way(2, t(5_000)), Some(ms(5_000)));
+        assert_eq!(race.lap_under_way(3, t(5_000)), None, "nobody drives");
+        race.end(t(6_000)).unwrap();
+        assert_eq!(race.lap_under_way(2, t(6_500)), None, "over");
+    }
+
+    #[test]
+    fn a_staggered_lane_has_its_lap_under_way_from_its_green() {
+        let race = staggered(2, 10, &[0, 3_000]);
+        assert_eq!(race.lap_under_way(1, t(2_000)), None, "before its green");
+        assert_eq!(race.lap_under_way(1, t(4_000)), Some(ms(1_000)));
+        let mut track = track(2);
+        track.first_pass = FirstPass::StartsTiming;
+        let rules = race.rules.clone();
+        let mut race = Race::start(track, rules, START);
+        race.stagger(&[ms(0), ms(3_000)]);
+        assert_eq!(race.lap_under_way(1, t(4_000)), None);
+        race.record(1, t(4_000));
+        assert_eq!(race.lap_under_way(1, t(4_500)), Some(ms(500)));
+    }
+
+    #[test]
+    fn once_the_time_ran_out_for_the_metre_lap_no_lap_is_under_way() {
+        let mut race = metre_race(1, FinishRule::EachDriver, RaceClockOnPause::Runs);
+        race.record(0, t(58_000));
+        assert_eq!(race.lap_under_way(0, t(59_000)), Some(ms(1_000)));
+        assert_eq!(race.lap_under_way(0, t(60_100)), None);
+        race.advance(t(60_100));
+        assert_eq!(race.lap_under_way(0, t(61_000)), None);
     }
 }
