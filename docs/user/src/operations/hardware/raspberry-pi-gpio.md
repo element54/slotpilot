@@ -19,7 +19,7 @@ When SlotPilot runs on a Raspberry Pi, the Pi's own pins can be a device of the 
 - Pins are named by their GPIO (BCM) number, not by their place on the header. GPIO 2 to 27 can be used; GPIO 0 and 1 are not offered.
 - A pin is either an input or an output.
 - **Levels**: the pins take 3.3 V at most and can only drive a relay board or a transistor, never a relay coil or a lamp directly.
-- Sensors, chaos buttons and start buttons are inputs alike (see [Start buttons](../../race-control/track-profiles.md#start-buttons)).
+- Sensors, chaos buttons, start buttons and ready buttons are inputs alike (see [Start buttons](../../race-control/track-profiles.md#start-buttons) and [Ready buttons](../../race-control/track-profiles.md#ready-buttons)).
 - **Pull resistors**: an input active when low is pulled up, one active when high is pulled down, so a plain contact to ground or to 3.3 V needs no resistor.
 - **Pins with a second job**: use them only with that function switched off (`raspi-config`). The track profile editor warns when you use one.
   - GPIO 2 and 3: I2C, with a fixed pull-up, so as inputs only for contacts active when low;

@@ -3,7 +3,7 @@
 This page helps you describe your track to SlotPilot: its lanes, the devices it is wired to, where its sensors are, where cars refuel, and its logo.
 
 - [Managing track profiles](#managing-track-profiles): the list and the editor.
-- The editor's tabs: [General](#general), [Devices](#devices), [Lanes](#lanes) (with [Wiring](#wiring), [Refuel point](#refuel-point), [Timing points and speed trap](#timing-points-and-speed-trap)), [Buttons](#buttons) (with [Chaos buttons and switches](#chaos-buttons-and-switches), [Start buttons](#start-buttons)) and [Start lights](#start-lights).
+- The editor's tabs: [General](#general), [Devices](#devices), [Lanes](#lanes) (with [Wiring](#wiring), [Refuel point](#refuel-point), [Timing points and speed trap](#timing-points-and-speed-trap)), [Buttons](#buttons) (with [Chaos buttons and switches](#chaos-buttons-and-switches), [Start buttons](#start-buttons), [Ready buttons](#ready-buttons)) and [Start lights](#start-lights).
 - [Track logo](#track-logo) and [Export and import](#export-and-import).
 
 ## What a track profile is
@@ -13,7 +13,7 @@ A track profile holds everything about the track itself, and nothing about the r
 - the lanes, with name, colour, minimum lap time and lap length;
 - the devices the track is wired to, e.g. a controller with the lap sensors and a relay board for the track power;
 - for each lane its start/finish sensor and track power relay, and where it refuels; if you have them, its timing points and speed trap;
-- the buttons at the track: chaos buttons and switches, of a lane or of none, and start buttons;
+- the buttons at the track: chaos buttons and switches, of a lane or of none, start buttons and the lanes' ready buttons;
 - start lights at the devices;
 - the track's logo.
 
@@ -159,18 +159,18 @@ Timing points split a lap into sectors, for sector times in the results and the 
 
 ## Buttons
 
-The **Buttons** tab lists every button and switch at the track in one table: chaos buttons of a lane or of none, and start buttons. It shows once a device with pins is in the profile. Add as many as you like, on any device with inputs: the Legacy Arduino Due, the Legacy USB-Box, an OSRP device or the Raspberry Pi's own pins. Not on an LED start light, which has no inputs.
+The **Buttons** tab lists every button and switch at the track in one table: chaos buttons of a lane or of none, start buttons and ready buttons. It shows once a device with pins is in the profile. Add as many as you like, on any device with inputs: the Legacy Arduino Due, the Legacy USB-Box, an OSRP device or the Raspberry Pi's own pins. Not on an LED start light, which has no inputs.
 
 1. Click **Add button**. A new row "Button 1", "Button 2", … appears.
 2. Set its pin and **active when**. Each input is used once, like every other input.
-3. Choose what it **Does**: **Chaos** or **Start**.
-4. For chaos, choose its **Kind** and its **Lane** (see below). A start button is always a button of no lane, so the editor offers neither.
+3. Choose what it **Does**: **Chaos**, **Start** or **Ready**.
+4. For chaos, choose its **Kind** and its **Lane** (see below). A start button is always a button of no lane, so the editor offers neither. A ready button is always a button of a lane: choose its **Lane**.
 
-**Remove** takes one out. Removing a lane on the **Lanes** tab removes its chaos buttons too.
+**Remove** takes one out. Removing a lane on the **Lanes** tab removes its chaos and ready buttons too.
 
 With a Carrera Digital Control Unit as the main device, the table begins with its **Control Unit start key**, whose action you choose and which cannot be removed: see [Carrera Digital Control Unit](../operations/hardware/carrera-control-unit.md#the-start-key).
 
-The **Occupancy** on the Devices tab names each input by its row, e.g. "Button 3: chaos, lane 2" or "Button 4: start".
+The **Occupancy** on the Devices tab names each input by its row, e.g. "Button 3: chaos, lane 2", "Button 4: start" or "Button 5: ready, lane 1".
 
 ### Chaos buttons and switches
 
@@ -192,6 +192,16 @@ A start button starts the race from the track, e.g. one at race control's desk a
 What a press does is in [Starting by a button at the track](practice-qualifying-race.md#starting-by-a-button-at-the-track). A short tap does nothing; a button held fires once and fires again only after it was released. On an OSRP device a start button is a plain input: unlike a chaos input, it never switches the device's outputs off.
 
 The page **Test track profile** shows whether each start button is pressed.
+
+### Ready buttons
+
+A ready button at a driver's stand lets the driver say they are ready to start. Choose **Ready** under **Does** and the **Lane** it belongs to; a lane may have more than one. A press says ready, a second press takes it back. It never starts anything.
+
+What it does before a race and before each heat is in [Ready to start](practice-qualifying-race.md#ready-to-start); a race profile can have the start buttons wait until everyone is ready (**Start only when all are ready**, see [General](race-profiles.md#general)). A short tap is enough; a button that bounces counts once. On an OSRP device a ready button is a plain input that never switches the device's outputs off.
+
+The page **Test track profile** shows each lane's ready buttons, pressed or released.
+
+A track profile without ready buttons stays as it was. One with ready buttons can no longer be read by a version of SlotPilot before them.
 
 > **Note:** Track profiles of SlotPilot 0.1.0 kept a lane's chaos button in the lane and the others apart. They load as they are, with their buttons in the one list, and are saved in the new form the next time; a profile saved so can no longer be read by 0.1.0. Exported files of 0.1.0 import the same way.
 

@@ -55,7 +55,7 @@ Click **Save** in the editor to keep your changes; the editor lists what has to 
 
 | Tab | What you set there | Details |
 |---|---|---|
-| **General** | **Name**, **Scale of every car**, **Notice of bouncing sensors**. | [below](#general) |
+| **General** | **Name**, **Scale of every car**, **Notice of bouncing sensors**, **Start only when all are ready**. | [below](#general) |
 | **Race** | **Race type** (**Lap race**, **Time race**, **Knock-out race**), **Laps** or **Duration (min)**, **Ranking** (by distance or a consistency race), **At time end** of a time race (finish the lap or the [metre lap](practice-qualifying-race.md#the-metre-lap)), **Finish**, a **Pursuit start** with its order and largest gap, switching a lane off once its driver has finished, and what happens **On pause**. | [Races](practice-qualifying-race.md#races), [Pursuit start](race-formats.md#pursuit-start) |
 | **Practice & qualifying** | Practice: **Ranking** (**Best lap** or **Most laps**) and an optional time limit. Qualifying: **Length per participant** in minutes or laps, and the **Format**: **Everyone at once** or **One at a time** on one lane. | [Practice](practice-qualifying-race.md#practice), [Qualifying](practice-qualifying-race.md#qualifying) |
 | **Heats** | **More drivers than lanes**: **One driver per lane**, **Everyone on every lane**, **Heats and final** or **Tournament bracket**, with the lane changes, groups and finalists; a final as a knock-out race. | [Races in heats](heats.md#formats), [Tournament brackets](brackets.md) |
@@ -79,6 +79,7 @@ Click **Save** in the editor to keep your changes; the editor lists what has to 
 | **Name** | The name in lists, race control and results. | – |
 | **Scale of every car** | The scale (1:n, e.g. `1:32` or `32`) that speeds are scaled up with for every car. Empty: each car's own scale, as entered on the **Cars** page. | empty |
 | **Notice of bouncing sensors** | Tells race control, and the event log, when passes of a lane are rejected as too fast too often. The limits are in the [track profile](track-profiles.md#general). | on |
+| **Start only when all are ready** | On a track with [ready buttons](track-profiles.md#ready-buttons): the start buttons start a race, and each heat of a race in heats, only once every lane with a driver is ready. Race control may start anyway after a question. Off: the ready buttons only show who is ready. See [Ready to start](practice-qualifying-race.md#ready-to-start). | off |
 
 ## Defaults of a new race profile
 

@@ -6,7 +6,7 @@ A run is one practice session, qualifying, race or mini race, from the start unt
 
 - [The race page](#the-race-page) and [Setting up a run](#setting-up-a-run): choose what runs and who drives.
 - The kinds of run: [Practice](#practice), [Qualifying](#qualifying), [Races](#races) and [Mini races](#mini-races).
-- [Race control's buttons](#race-controls-buttons), [Keyboard shortcuts](#keyboard-shortcuts) and [Starting by a button at the track](#starting-by-a-button-at-the-track).
+- [Race control's buttons](#race-controls-buttons), [Keyboard shortcuts](#keyboard-shortcuts), [Starting by a button at the track](#starting-by-a-button-at-the-track) and [Ready to start](#ready-to-start).
 - [Pauses and chaos](#pauses-and-chaos), [Track power](#track-power), [Sensor bounce](#sensor-bounce) and [After a crash](#after-a-crash).
 
 The start lights and the race formats have pages of their own: see [Start lights and false starts](start-lights.md) and [Race formats](race-formats.md).
@@ -171,7 +171,7 @@ While a race or practice with rain runs or is paused, the bar also has a **Rain*
 
 On the **Race** page (in the race views too while you are logged in as race control, except **?**):
 
-- **Enter**: start, next run or next heat;
+- **Enter**: start, next run or next heat (asking first while not everyone is ready, see [Ready to start](#ready-to-start));
 - **Space**: pause and resume;
 - **Esc**: pause; it also calls off the start lights' countdown;
 - **?**: the list of shortcuts.
@@ -196,9 +196,23 @@ Start buttons wired to the track's devices (see [Start buttons](track-profiles.m
 | While the run runs, or the start lights count down | Nothing. |
 | Once the run is over | Nothing: a button never restarts. Click **Set up next** or **Restart**. |
 
-A button needs no login: whoever can reach it may start, as with a chaos button. It is held back by what holds back **Start** and **Resume**: a device that is missing or still matching its clock, a firmware update, a race in heats without drivers, a chaos switch that is on, and a run waiting to be continued after a crash (see [After a crash](#after-a-crash)).
+A button needs no login: whoever can reach it may start, as with a chaos button. It is held back by what holds back **Start** and **Resume**: a device that is missing or still matching its clock, a firmware update, a race in heats without drivers, a chaos switch that is on, and a run waiting to be continued after a crash (see [After a crash](#after-a-crash)); with **Start only when all are ready** in the race profile also a driver not ready yet (see [Ready to start](#ready-to-start)).
 
 When a press can start nothing, the race views sound a warning and say why (the event **Start button: nothing starts** in the group **Technical**, chosen per display as the other events, see [Sound on a display](race-views.md#sound-on-a-display); a link or preset that chose its events itself plays it once it is ticked there), race control sees the reason as a notice, and the log of commands keeps "Start by button refused" with the reason and the button. A start or resume by a button is logged as such, with the button's device and input; it names no user.
+
+### Ready to start
+
+With ready buttons at the drivers' stands (see [Ready buttons](track-profiles.md#ready-buttons)), the drivers say when they are ready: before a race starts from setup, and before each heat of a race in heats. Practice, qualifying and mini races ask nobody, and neither does a resume after a pause or chaos.
+
+- Each lane with a driver and a ready button is asked. A race without any driver asks every lane with a ready button.
+- The **Race** page lists them under **Ready to start: 2 of 3**, with the driver (in a race in heats, the driver of the next heat) and **Ready** or **Not ready**. **Mark ready** and **Mark not ready** set a lane by hand, e.g. for a driver without a button; the log of commands keeps that.
+- The race views show **Ready** or **Not ready** on each lane until the start (see [Race views](race-views.md#ready-to-start)), and announce "Everyone is ready" when the last one is (the event **Everyone ready to start** in the group **Start & course**).
+- A lane is not ready any more after a start, and when it gets another driver or car. A countdown of the start lights called off with a pause keeps who was ready. After a crash of the service everyone presses again.
+
+Nothing starts by itself when everyone is ready. With **Start only when all are ready** in the race profile:
+
+- the start buttons start nothing until every lane asked is ready: the race views say "No start: not every driver is ready", as for any start button that cannot start;
+- **Start** on the Race page (and **Enter**) asks "Not everyone is ready (Lane 2 waits) – start anyway?". **Start anyway** starts, and the log of commands keeps "Started anyway (lane 2 not ready)".
 
 ## Pauses and chaos
 

@@ -85,9 +85,16 @@ A Le Mans start begins with the announcement `to_start_positions`; a start by ra
 
 **Start buttons at the track.** A track profile may wire start buttons (entries of `buttons` with `"action": "start"`, held for `start_button_hold_s` before they fire). One held starts what race control's `start` would (in setup, and between heats or qualifying runs) or resumes a pause, with the same checks and without a login; during a run and a countdown it does nothing.
 
-- When it can start nothing, the announcement `start_refused` comes with its `reason` (component `StartRefusal`): `not_connected` (a device the run needs is missing or still matching its clock), `update_running`, `chaos_switch_on`, `no_entrants` (a race in heats without drivers), `recovery_offered` (a run interrupted by a crash waits for race control), `run_over` (a button never restarts) or `not_allowed`.
+- When it can start nothing, the announcement `start_refused` comes with its `reason` (component `StartRefusal`): `not_connected` (a device the run needs is missing or still matching its clock), `update_running`, `chaos_switch_on`, `no_entrants` (a race in heats without drivers), `recovery_offered` (a run interrupted by a crash waits for race control), `run_over` (a button never restarts), `not_ready` (the race profile starts only once everyone is ready, see below) or `not_allowed`.
 - The log of commands (`GET /api/command-log`) names the button of such a start, resume or refusal in `button` (`device`, its name then, `input`, `null` for a press the simulator played without a start button in the profile, and `refused`, the reason or `null`); `by` is then `null`. Entries without a button have `button` `null`.
 - With the simulator, race control presses one with `{"type": "sim_start_button", "button": 0}` (counting the profile's start buttons on the simulator from 0; without one there, a button of the simulator's own).
+
+**Ready buttons at the track.** A track profile may wire ready buttons, each of a lane (entries of `buttons` with `"action": "ready"` and `lane`). Before a race starts from setup, and before each heat of a race in heats (never in practice, qualifying or a mini race, nor before a resume), the lanes with a driver and a ready button are asked: a press says the lane's driver is ready, a second press not ready any more.
+
+- The snapshot then has `ready` (component `Ready`): `lanes` (the track lanes asked, counting from 0), `ready` (those ready) and `required`; it is missing while nothing is asked. A lane waits again after every start and when it gets another driver, car or team.
+- When the last lane asked becomes ready, the announcement `all_ready` comes.
+- With the race profile's `start_when_ready` (`required`), the start buttons start nothing until everyone is ready (`start_refused` with `not_ready`), and race control's `start` is refused with `not_ready` unless it says `"anyway": true`; such a start is logged in the log of commands with `not_ready`, the lanes not ready then (counting from 1). Nothing ever starts by itself.
+- Race control marks a lane ready or not with `{"type": "set_ready", "lane": 0, "ready": true}` (logged as `mark_ready` or `mark_waiting`); refused with `not_allowed` while the lane is not asked. With the simulator, `{"type": "sim_ready", "lane": 0}` presses the lane's ready button.
 
 **Pursuit races.** In a pursuit race each lane gets its own green after its start gap, worked out from the best laps of the last qualifying.
 

@@ -17,7 +17,7 @@ What runs and how a run goes: race formats, sector times, pit stops, tires and r
 - [Start lights](#start-lights)
 - [Carrera Digital Control Unit](#carrera-digital-control-unit): its start lights, start key, fuel, pit lane and mask.
 - [Reaction times](#reaction-times)
-- [Track power and chaos buttons](#track-power-and-chaos-buttons), with [start buttons](#start-buttons)
+- [Track power and chaos buttons](#track-power-and-chaos-buttons), with [start buttons](#start-buttons) and [ready buttons](#ready-buttons)
 - [Lane off at the finish](#lane-off-at-the-finish)
 - [The metre lap](#the-metre-lap)
 - [Penalties](#penalties)
@@ -1119,8 +1119,24 @@ A start button at the track (an entry of the track profile's `buttons` with `act
 
 Nothing new is journaled: a start by button is journaled as race control's, so a replay is unchanged.
 
+### Ready buttons
+
+A ready button at the track (an entry of the track profile's `buttons` with `action` `ready`, always a button of a lane, [profiles.md](profiles.md#buttons)) lets a lane's driver say they are ready to start. The connectors report a press as the track event `TrackEvent::Ready { lane }` ([controllers.md](controllers.md#controller-connection)); `Session::device_event` hands it to `Session::ready_pressed` (`session/ready.rs`).
+
+- **When it is asked** (`ready_asked`): on a track with a ready button, while no start lights count down, in setup before a race (kind `Race`; never practice, qualifying or a mini race) and between the heats of a race in heats (`MeetingState::BetweenHeats`; a knock-out race in heats is a race in heats too). Never before a resume, after a pause, chaos or a crash, nor between qualifying runs.
+- **Who is asked** (`ready_seats`): the track lanes with a driver at the next start that have a ready button. In setup the lane assignments, in a race in heats the seats of the next heat (in setup, the first: `heat_lane_entries` of `current_heat`). A plain race without any driver asks every lane with a ready button, as all of them race; a lane without a ready button is never waited for.
+- **A press** toggles the lane: ready, and pressed again not ready. Presses while nothing is asked of the lane are only traced. When the last lane asked becomes ready (by button or by race control) the announcement `all_ready` comes, outside the run's event log (group `start` of the sounds, with a bell).
+- **What is kept** (`Session::ready`): per track lane, whom the lane had when it became ready (`ready::Seated`: driver, car, team and the team's drivers). A lane counts as ready only while it still has them, so a change of its assignment, or another driver on it in the next heat, makes it wait again without code of its own. A start that took effect (`Command::Start` in `execute`: a run or heat begins, also into a countdown of the start lights) forgets all, so a race or heat starts with everyone waiting before the next; a countdown called off by a pause keeps them. Another track forgets them too (`set_track`).
+- **The rule** of the race profile, `start_when_ready` (default false, written only when true, in the editor's general tab): while some lane asked is not ready (`not_ready_lanes`), `Session::button_press` refuses a start by a start button or the Control Unit's start key with `start_refused`, reason `not_ready`, as any refusal of a start button (announcement, notice, log of commands). It never starts anything by itself once everyone is ready. A resume is never held back.
+- **Race control** starts all the same: its `start` is refused with `not_ready` (`Session::check_ready`, `SessionError::NotReady`) unless it carries `anyway: true`, which the UI sends after asking "Not everyone is ready – start anyway?"; the log of commands keeps that start with the lanes not ready then (`LoggedCommand::not_ready`, counting from 1). Without the rule, `anyway` changes nothing.
+- **By hand**: `set_ready` (`lane`, `ready`; race control) marks a lane asked ready or not ready, logged as `mark_ready` or `mark_waiting` with the lane and its driver or team; refused with `not_allowed` while the lane is not asked and `unknown_lane` beyond the track.
+- **The snapshot** has `ready` while anything is asked: `lanes` (asked), `ready` (those ready) and `required` (the rule); missing otherwise.
+
+Nothing of it is journaled: it is state before a start only, and the start itself is journaled as a command. After a crash everyone presses again; journals and replays of older versions are unchanged.
+
 ### Simulator
 
+- The simulator presses a lane's ready button with `sim_ready` (`lane`; the bottom row of letters from **Z** in race control, by position).
 - The simulator presses a start button with `sim_start_button` (**S** in race control; `button` counts the profile's start buttons on the simulator, a button of the simulator's own without one).
 - The simulator presses a chaos button with `sim_chaos` (**Shift** + the lane's digit in race control, **Shift** + **0** for one without a lane; a switch in the track profile, the first chaos entry of that lane or of none (`TrackProfile::chaos_button`), toggles on and off).
 - It holds a car at its refuel point with `sim_refuel_enter` and `sim_refuel_exit` (**Alt** + the digit).

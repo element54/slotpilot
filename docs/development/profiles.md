@@ -178,20 +178,23 @@ Besides the lanes, `buttons` lists every button and switch at the track, any num
 "buttons": [
   {"device": "due", "input": 9, "active": "low", "action": "chaos", "lane": 1},
   {"device": "due", "input": 10, "active": "low", "kind": "switch", "action": "chaos"},
-  {"device": "relays", "input": 4, "active": "low", "action": "start"}
+  {"device": "relays", "input": 4, "active": "low", "action": "start"},
+  {"device": "due", "input": 15, "active": "low", "action": "ready", "lane": 1}
 ]
 ```
 
 - `device`, `input`, `active`: its input, as a sensor's.
-- `action`: `chaos` pauses what runs ([Chaos buttons](racing.md#chaos-buttons), [Chaos switches](racing.md#chaos-switches)); `start` starts or resumes once held ([Start buttons](racing.md#start-buttons)).
+- `action`: `chaos` pauses what runs ([Chaos buttons](racing.md#chaos-buttons), [Chaos switches](racing.md#chaos-switches)); `start` starts or resumes once held ([Start buttons](racing.md#start-buttons)); `ready` says that a lane's driver is ready to start, pressed again not ready any more ([Ready buttons](racing.md#ready-buttons)).
 - `kind`: `button` (left out, the default) or `switch` (`ButtonKind`); only chaos may be a switch.
-- `lane`: the lane of a chaos button, counting from 1 (`TrackButton::lane` counts from 0); left out for one of no lane, e.g. a marshal's. A chaos button of a lane names it in its pause and counts as that lane's own for the chaos penalty; a lane may have several. A start button has none.
+- `lane`: the lane of a chaos button, counting from 1 (`TrackButton::lane` counts from 0); left out for one of no lane, e.g. a marshal's. A chaos button of a lane names it in its pause and counts as that lane's own for the chaos penalty; a lane may have several. A start button has none; a ready button always has one, and a lane may have several of those too.
 
-A key of a device itself, the start key of a Carrera Control Unit, is an entry with `key` instead of `input` and `active`: `{"device": "cu", "key": "start", "action": "chaos"}`. It is a button of no lane, at most one per key and device, and only on a Control Unit (`ControllerKey`, `KeyButton`, kept apart in `TrackProfile::keys` and written first in `buttons`). Its `action` is `chaos` or `start` (`TrackProfile::key_action`, `chaos` without an entry, `KeyButton::DEFAULT_ACTION`); what each does is in [racing.md](racing.md#carrera-digital-control-unit). Older versions refuse such an entry, as they refuse every field they do not know.
+A key of a device itself, the start key of a Carrera Control Unit, is an entry with `key` instead of `input` and `active`: `{"device": "cu", "key": "start", "action": "chaos"}`. It is a button of no lane, at most one per key and device, and only on a Control Unit (`ControllerKey`, `KeyButton`, kept apart in `TrackProfile::keys` and written first in `buttons`). Its `action` is `chaos` or `start`, never `ready` (`TrackProfile::key_action`, `chaos` without an entry, `KeyButton::DEFAULT_ACTION`); what each does is in [racing.md](racing.md#carrera-digital-control-unit). Older versions refuse such an entry, as they refuse every field they do not know.
 
-The parser refuses a start switch, a start button with a lane and a lane the track does not have. The wiring check gives each button an input of its own like every other input. `TrackProfile::chaos_buttons`, `start_buttons` and `chaos_button(lane)` pick from the list; the connectors get its chaos and start buttons apart ([Controller connection](controllers.md#controller-connection)).
+The parser refuses a start switch, a start button with a lane, a ready switch, a ready button without a lane, a key that is ready and a lane the track does not have. The wiring check gives each button an input of its own like every other input. `TrackProfile::chaos_buttons`, `start_buttons`, `ready_buttons`, `chaos_button(lane)` and `has_ready_button(lane)` pick from the list; the connectors get its chaos, start and ready buttons apart ([Controller connection](controllers.md#controller-connection)).
 
 `start_button_hold_s` is how long a start button is held before it fires, one value for all (0.5 to 5 s, `MIN_START_BUTTON_HOLD`/`MAX_START_BUTTON_HOLD` in `track.rs`, which the limits file gives the UI; left out at the default, 1 s).
+
+Ready buttons came after the one list: a file without them reads and writes as before, and only a file with one needs a version that knows `ready` (older ones refuse the unknown action).
 
 Files from before the one list had buttons in three places: a lane's `chaos_button`, `chaos_buttons` (chaos buttons of no lane, both `{"device", "input", "active", "kind"}`) and `start_buttons` (inputs, never released). They are still read (`ChaosInput` in `wiring.rs`, `buttons` in `track.rs`) and become entries of `buttons`: the lanes' chaos buttons in lane order, then `chaos_buttons`, then `start_buttons`. The profile is written with `buttons` only, so the next save, and every export, has the one list (`chaos_buttons_of_version_0_1_0_become_buttons` in `tests/installed.rs`); a version before it cannot read such a file. A file with `buttons` and any of the older fields is refused, as it is unclear which it means. The schema has the older fields as deprecated and refuses them beside `buttons`; the format version stays 2, as the start lights' types and the start modes kept theirs.
 
@@ -298,10 +301,11 @@ With a Control Unit as the main device (`onControlUnit`) the lanes tab hides the
 The buttons tab is one table of the form's `buttons` (`ButtonForm`: a pin, `action`, `switch` and `lane`, counting from 1 or `null`), each row "Button n" with its pin, level, action, kind and lane (`addButton`, `removeButton`), then the hold time (`startHoldS`, checked against the limits file's `start_button_hold_s_min`/`_max` and left out of the file at `_default`).
 
 - A start button's kind and lane are not offered; what the form keeps of them is for switching back to chaos, and `buttonFile` writes a start button as a button of no lane.
-- With a Control Unit as the main device, the table begins with its start key (`TrackForm::startKey`, chaos or start, not removable), written first in `buttons` (`buttonsFile`); `fileButtons` gives only the entries wired to inputs (`WiredButtonFile`).
+- A ready button's kind is not offered (`buttonFile` writes it as a button); its lane is chosen among the lanes only, and a ready button without one is a problem (`profiles.problem.ready_lane`).
+- With a Control Unit as the main device, the table begins with its start key (`TrackForm::startKey`, chaos or start (`KEY_ACTIONS`), never ready, not removable), written first in `buttons` (`buttonsFile`); `fileButtons` gives only the entries wired to inputs (`WiredButtonFile`).
 - `trackFormFrom` reads the buttons through `fileButtons`, which turns the older fields of a file from before the one list into buttons as the parser does; the track test page (`ui/src/lib/wiring.ts`) reads them the same way.
-- `removeLane` takes the removed lane's chaos buttons with it and moves those of the lanes after it down by one.
-- The occupancy names each button by its row (`button` purpose with `action` and `lane`: "Button 3: chaos, lane 2", "Button 4: start"). Start buttons do not make a device pause the run when it fails (`proposedOnFailure`); chaos buttons do.
+- `removeLane` takes the removed lane's chaos and ready buttons with it and moves those of the lanes after it down by one.
+- The occupancy names each button by its row (`button` purpose with `action` and `lane`: "Button 3: chaos, lane 2", "Button 4: start", "Button 5: ready, lane 1"). Start and ready buttons do not make a device pause the run when it fails (`proposedOnFailure`); chaos buttons do.
 
 The start lights tab lists the lights of every device in one list (`StartLightsList.svelte`, `ui/src/lib/startLightList.ts`). Where several devices can carry lamps, the device of a new light is chosen.
 

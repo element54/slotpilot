@@ -434,11 +434,12 @@ The design places it where it covers no value and moves nothing, with its size i
 
 A lane's start mark (`ui/src/views/LaneStartMark.svelte`) stands in the place of the finish mark in every design with lanes, in the same field and size, when the lane has no finish mark.
 
-- `laneStart(snapshot, lane)` in `ui/src/lib/startLights.ts` says what it shows (`LaneStart`), `null` for nothing. It reads only `start_lights`, `standings`, `elapsed_ms` and the lanes' `green_in_ms` in `track.lanes` (`LaneStartSource`).
+- `laneStart(snapshot, lane)` in `ui/src/lib/startLights.ts` says what it shows (`LaneStart`), `null` for nothing. It reads only `start_lights`, `standings`, `elapsed_ms`, `ready` and the lanes' `green_in_ms` in `track.lanes` (`LaneStartSource`).
 - `falseStart`: red with "False start" and a red lamp on both sides while the lane is in the snapshot's `start_lights.false_starts` (see [False starts](racing.md#false-starts)).
 - `greenInMs`: in a pursuit race, the running time left until the lane's own green (`green_in_ms` of the snapshot's lane, held during a pause), with "Start in" and a yellow lamp on both sides in the colours of the finish mark, e.g. "Start in 3.2": tenths rounded up, from a minute `1:05.3` (`formatGreenIn`), not localised like the other marks' numbers (see [Pursuit races](racing.md#pursuit-races)).
 - `reaction` (`LaneReaction{ms, best}`): the driver's reaction time with "Reaction" and a green lamp on both sides, in the colours of the finish mark, for `REACTION_SHOWN_MS` (5 s) of the race clock from the standing's `reaction_at_ms` (shown while `0 ≤ elapsed_ms − reaction_at_ms < 5000`; see [Reaction times](racing.md#reaction-times)). The best of the start (`best_reaction`) says "Best start" in the colour of the fastest lap. Only the drivers of the latest start have `reaction_at_ms`, and a replay of a saved result has none, so neither shows a reaction.
-- The mark shows one state at a time, a false start before the countdown, the countdown before a reaction; each further state of a lane's start becomes a field of `LaneStart` and a branch of `LaneStartMark.svelte` in its place in that order.
+- `ready` (`ReadyState`, only while the lane has nothing of the above): before a start that asks who is ready (the snapshot's `ready`, see [Ready buttons](racing.md#ready-buttons)), "Ready" with a green lamp on both sides in the colours of the finish mark, or "Not ready" outlined, with empty lamps and a little faded, so the lanes still missing stand out (`readyState` in `ui/src/lib/ready.ts`). A lane with a finish mark (between heats, before the next heat is called up, the heat driven last) shows that instead.
+- The mark shows one state at a time, a false start before the countdown, the countdown before a reaction, a reaction before ready; each further state of a lane's start becomes a field of `LaneStart` and a branch of `LaneStartMark.svelte` in its place in that order.
 - Race control's race page shows the mark too, under each lane's name in its standings (`.lane-start` in `RaceStandings.svelte`, `--finish-size` at the size of the lines below the name), but only the countdown: `laneCountdown(snapshot, lane)` gives a `LaneStart` with just `greenInMs`, `null` without one; false starts and the best start reach the page as notices of their announcements. The page plays no tones, so the countdown does not beep there.
 - It shows also with `start_lights=off` and while the big start lights cover the view half-transparently; after a start called off, the start lights hide and only the marks stay for those 3 s.
 
@@ -574,6 +575,8 @@ In the views it says beside the buttons what the race page says in notices (why 
 
 While a run waits to be recovered, it links to the race page instead of offering a start, which would throw that run away.
 
+Before a start that not everyone is ready for while the race profile waits for everyone (`holdingStart` in `ui/src/lib/ready.ts`), `giveCommand` asks "Not everyone is ready (Lane 2 waits) – start anyway?" (`notReadyQuestion`, by the lanes' names) and then sends `start` with `anyway: true`; the shortcut Enter asks the same. Race control's race page lists the lanes asked below the lane assignments (`ui/src/ReadyPanel.svelte`, `readyRows`: each lane with its driver at the next start, in a race in heats the next heat's, and whether it is ready), with a button to mark each ready or not ready (`set_ready`) for race control.
+
 Race control's shortcuts **Enter**, **Space** and **Esc** work in the views too, also during a run (`keyCommand`), but not on `chaos` nor on a layout that has race control's buttons in place of its chaos button; while a display still asks about its sound only a pause does.
 
 ### Keys on the race page
@@ -598,6 +601,7 @@ Logged in, the keyboard also plays the simulator (`ui/src/lib/simkeys.ts`; which
 | **Alt** with a digit | hold the car at that lane's refuel sensor or in its refuel zone: pressing is the entry, releasing the exit; nothing on lanes that refuel at start/finish or not at all |
 | **Shift** with a digit | press that lane's chaos button, **Shift** + **0** one without a lane (`chaosKey`) |
 | **S** (`KeyS` by position) | hold the simulator's first start button long enough (`startButtonKey`, `sim_start_button`) |
+| **Z X C V B N M ,** (by position, `KeyZ` … `Comma`; **Y X C …** on a German keyboard) | press the ready button of lane 1 to 8 (`readyKey`, `sim_ready`) |
 
 ### Start lights that stay dark
 

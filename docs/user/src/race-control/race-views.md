@@ -240,6 +240,10 @@ Where a view marks a driver at the finish, it also shows:
 - each driver's reaction time for 5 s after their first pass from the green, e.g. "Reaction 0.412"; the fastest says "Best start", in the colour of the fastest lap (see [Reaction times](start-lights.md#reaction-times));
 - in a [pursuit race](race-formats.md#racing-it), the countdown of a lane still waiting for its own green, e.g. "Start in 3.2", standing still during a pause.
 
+### Ready to start
+
+With ready buttons at the track, every view shows before a race and before each heat **Ready** with green lamps on each lane whose driver is ready, and a quieter, outlined **Not ready** on each lane still asked, in the same place (see [Ready to start](practice-qualifying-race.md#ready-to-start)). Between heats a lane that still shows the finish of the heat driven last shows that until race control calls up the next heat. When the last driver is ready, displays with sound announce "Everyone is ready" with a bell (**Everyone ready to start** in **Start & course**).
+
 **Start lights on the display** off hides only the lights: the tones and the false start marks still show, and the phone and the chaos button still follow the countdown.
 
 When the lights count down, and lamps at the track, are set in the [race profile](race-profiles.md) and the [track profile](track-profiles.md).

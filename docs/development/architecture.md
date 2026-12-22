@@ -317,6 +317,7 @@ Every race control command is stamped with `controller.now()`, never the host cl
 - `RefuelEnter`/`RefuelExit`: a car reaches or leaves its lane's refuel point apart from start/finish (a refuel sensor active and free again, or a refuel zone's entry and exit; the connector maps the wiring).
 - Chaos buttons and switches.
 - Start buttons held long enough (`StartButton`), which the app turns into race control's start or resume ([racing.md](racing.md#start-buttons)).
+- Presses of a lane's ready button (`Ready`), which mark the lane ready before a race or heat ([racing.md](racing.md#ready-buttons)); not journaled.
 
 ### Clock samples
 
@@ -337,7 +338,7 @@ The interface is documented for third-party connectors in `crates/slotpilot-cc` 
 
 Every client (browsers and other programs alike) sees the race through two WebSocket messages, and the service keeps each client's feed alive and in order.
 
-`session/` holds the race and is tested without a network. Its `mod.rs` has the types; the methods of `Session` are in one submodule per topic (`setup.rs`, `run.rs`, `heats.rs`, `start.rs`, `changes.rs`, `pits.rs`, `power.rs`, `devices.rs`, `events.rs`, `penalties.rs`, `announce.rs`, `commands.rs`, `result.rs`, `recovery.rs`, `snapshot.rs`, with the conversions to DTOs in `dto.rs`), and its tests are in `session/tests/`, also by topic. `app/` parses client messages (`commands.rs`) and broadcasts over one `broadcast` channel to every client (`publish.rs`). Its `mod.rs` has `App`; the other methods are in one submodule per topic (`settings.rs`, `journal.rs`, `profiles.rs`, `backup.rs`, `entrants.rs`, `publish.rs`, `devices.rs`, `diagnostics.rs`, `results.rs`, `replay.rs`, `events.rs`, `commands.rs`), and its tests are in `app/tests/`, also by topic.
+`session/` holds the race and is tested without a network. Its `mod.rs` has the types; the methods of `Session` are in one submodule per topic (`setup.rs`, `run.rs`, `heats.rs`, `start.rs`, `changes.rs`, `pits.rs`, `power.rs`, `devices.rs`, `events.rs`, `penalties.rs`, `announce.rs`, `commands.rs`, `ready.rs`, `result.rs`, `recovery.rs`, `snapshot.rs`, with the conversions to DTOs in `dto.rs`), and its tests are in `session/tests/`, also by topic. `app/` parses client messages (`commands.rs`) and broadcasts over one `broadcast` channel to every client (`publish.rs`). Its `mod.rs` has `App`; the other methods are in one submodule per topic (`settings.rs`, `journal.rs`, `profiles.rs`, `backup.rs`, `entrants.rs`, `publish.rs`, `devices.rs`, `diagnostics.rs`, `results.rs`, `replay.rs`, `events.rs`, `commands.rs`), and its tests are in `app/tests/`, also by topic.
 
 ### Snapshot and status
 
@@ -417,8 +418,8 @@ The store's `command_log.rs` keeps it (table `command_log`, one JSON document pe
 
 The server's `command_log.rs` writes it after the command (`App::log_commands`, and `result_api.rs` for saved results); a failed write is only traced and never stops a command.
 
-- **Recorded:** whatever changes a run (start, pause, chaos, resume, end, discard, restart, recovery, driver change), penalties, corrections, deleting a result; only what took effect, but for the presses of a start button that started nothing.
-- **Never recorded:** setup choices, back to setup, simulated passes, certificate texts, configuration, roster or users.
+- **Recorded:** whatever changes a run (start, pause, chaos, resume, end, discard, restart, recovery, driver change), penalties, corrections, deleting a result, and race control marking a lane ready or not ready (`mark_ready`, `mark_waiting`); only what took effect, but for the presses of a start button that started nothing. A start of race control that not everyone was ready for keeps the lanes not ready (`not_ready`, counting from 1; left out otherwise, so entries written before read as none).
+- **Never recorded:** setup choices, back to setup, simulated passes, presses of ready buttons, certificate texts, configuration, roster or users.
 
 A new command of that kind needs a `CommandAction`.
 
@@ -433,7 +434,7 @@ A new command of that kind needs a `CommandAction`.
 
 A start or resume by a start button at the track has no giver but the button (`LoggedCommand::button`: the device's name then, the input); a press that started nothing is logged too, with `refused`, the reason (`StartRefusal`), under the action it would have been. Entries written before have no `button` and read as `null`.
 
-The page is `ui/src/CommandLogPage.svelte` (`/command-log`, `view_command_log`), with `CommandLogSettings.svelte` for administrators and the words in `ui/src/lib/commandLog.ts` and, for start buttons ("Started by button (Main · input 9)", "Start by button refused: …"), `ui/src/lib/startButtons.ts`.
+The page is `ui/src/CommandLogPage.svelte` (`/command-log`, `view_command_log`), with `CommandLogSettings.svelte` for administrators and the words in `ui/src/lib/commandLog.ts` and, for start buttons ("Started by button (Main · input 9)", "Start by button refused: …") and starts not everyone was ready for ("Started anyway (lanes 1, 3 not ready)"), `ui/src/lib/startButtons.ts`.
 
 ## Setup choices
 

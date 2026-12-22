@@ -89,12 +89,19 @@ It is shown in race control and the track test (`configNotice` in `ui/src/lib/de
 
 `App::publish` hands the chosen track profile to `Links::want`, which gives each device's `Link` its wiring (`Wanted::Hardware` with the device's `WiringConfig`).
 
-Each device's `WiringConfig` gets the buttons of the profile's one list (`buttons`, [profiles.md](profiles.md#buttons)) on that device, apart by what they do: the chaos buttons and switches with their lane, if any (`chaos_buttons`, `ChaosButton` with `lane` and `switch`), and the start buttons in the profile's order (`start_buttons`; the device's `n`-th start button is button `n - 1` of its events) with the hold time (`start_hold`):
+Each device's `WiringConfig` gets the buttons of the profile's one list (`buttons`, [profiles.md](profiles.md#buttons)) on that device, apart by what they do: the chaos buttons and switches with their lane, if any (`chaos_buttons`, `ChaosButton` with `lane` and `switch`), the start buttons in the profile's order (`start_buttons`; the device's `n`-th start button is button `n - 1` of its events) with the hold time (`start_hold`), and the ready buttons with their lane (`ready_buttons`, `ReadyButton`):
 
 - The shared tracker of `slotpilot-cc-wiring` times a hold on the controller clock (`Tracker::start_buttons`, `StartHold`): `InputEvent::StartPressed` once the button has been active for the hold time, at the time it reached it, then nothing until it is released. One active at the first sample, or whose level is unknown after lost events, begins its hold anew. It needs samples while nothing changes, as every wired connector sends them (polls, OSRP's ticks at least every 250 ms, the Raspberry Pi's reads at least every 50 ms), so a hold fires within that time after it is complete.
 - `track_event` makes it `TrackEvent::StartButton { button }`.
 - The legacy connectors and the Raspberry Pi's pins read a start button like any input (the Pi with the buttons' debounce); an OSRP device sets it up as a plain `CFG IN` without `chaos=`, so the device never switches its outputs off for it (`cfg::plan`).
 - The simulator presses one with `Simulator::start_button`.
+
+A ready button is reported once per press, with no hold time: a short tap at the driver's stand must count, and OSRP reports levels only on a change and at its ticks, so a hold shorter than a tick could be missed. Since a press toggles the lane, a bounce must never count twice:
+
+- The tracker (`Tracker::ready_buttons`, `ReadyLatch`) gives `InputEvent::ReadyPressed` on the edge to active, at the sample's time, only if the button had been released for at least `READY_RELEASE` (50 ms) before; a bounce shorter than that is part of the same press. One active at the first sample, or whose level is unknown after lost events, counts only after it was released.
+- `track_event` makes it `TrackEvent::Ready { lane }`, with the button's lane from the configuration.
+- The connectors read it like a start button: the legacy connectors like any input, the Raspberry Pi's pins with the buttons' debounce, an OSRP device as a plain `CFG IN` without `chaos=` with the buttons' debounce.
+- The simulator presses one with `Simulator::ready(lane)`.
 
 The `Link` also keeps the connected OSRP device's `OsrpController` for the OSRP devices page (`Opened::osrp`, `Link::osrp`).
 
@@ -184,7 +191,7 @@ Start and resume are refused (`not_connected`, `App::devices_ready`):
 - unless the main device, every `pause` device and every device refused for its wiring is connected and not under a connector test;
 - while a connected device with timing inputs (`has_timing_inputs`) is `syncing` (`unsynced` never holds a start).
 
-Simulated passes, chaos buttons and start buttons are refused (`not_simulated`) unless the simulator is the main device.
+Simulated passes, chaos buttons, start buttons and ready buttons are refused (`not_simulated`) unless the simulator is the main device.
 
 ### Tests
 
@@ -382,6 +389,7 @@ Two pages for administrators in **Admin** → **Track & devices** test the hardw
 - with its dot; the main device's open at first, each opened or closed by hand and kept so while polling;
 - pins with their device's name when there are several;
 - each lane's sensors, chaos buttons (every chaos entry of the profile's `buttons` with that lane, `laneChaosButtons`), refuel and timing points and relays read from their own device's levels; a relay other lanes share names them (`relaySharers` in `ui/src/lib/wiring.ts`), as switching it switches them too;
+- each lane's ready buttons, if it has any, pressed or released (`laneReadyButtons`, `laneReadyStates`);
 - the start buttons, each pressed or released (`startButtonStates`).
 
 `ui/src/lib/wiring.ts` says what each pin means; a start light's outputs are listed in the order of its type's lamps, a drag tree's ambers among them, and named as the track profile editor names them (`lampUseText`: "red 3" of five-light start lights, just "red" of a light with one).

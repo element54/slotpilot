@@ -102,7 +102,8 @@ The race control log records who did what, and when:
 - who started, paused, resumed, ended, restarted or discarded runs, and who continued or discarded one after a crash;
 - who called chaos or the weather and changed drivers;
 - who gave or took back penalties and corrections;
-- who deleted results.
+- who deleted results;
+- who marked a lane ready or not ready by hand, and which lanes were not ready when race control started anyway (see [Ready to start](../race-control/practice-qualifying-race.md#ready-to-start)).
 
 Race control and administrators open it under **Race control** → **Race control log**.
 
