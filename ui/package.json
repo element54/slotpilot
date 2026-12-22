@@ -17,7 +17,8 @@
     "gen:plugin-types": "node scripts/plugin-types.ts",
     "screenshots": "vite build && node scripts/screenshots.ts",
     "viewshots": "node scripts/viewshots.ts",
-    "update-test": "node scripts/update-test.ts"
+    "update-test": "node scripts/update-test.ts",
+    "rule-check": "node scripts/rule-check.ts"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.1",
