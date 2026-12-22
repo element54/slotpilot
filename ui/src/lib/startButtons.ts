@@ -14,6 +14,7 @@ export const START_REFUSALS = [
   'recovery_offered',
   'run_over',
   'not_allowed',
+  'not_ready',
 ] as const satisfies readonly StartRefusal[];
 
 // Fails to compile when the protocol gets a reason that is missing above.

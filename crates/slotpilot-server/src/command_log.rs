@@ -31,6 +31,9 @@ pub struct Concern {
     pub team: Option<String>,
     pub penalty: Option<CommandPenalty>,
     pub correction: Option<ResultCorrectionKind>,
+    /// For a start given although not every lane was ready: those lanes,
+    /// counting from 1.
+    pub not_ready: Vec<usize>,
 }
 
 /// The entry for `action` by `by` on `run` (its heat the one of `concern`,
@@ -54,6 +57,7 @@ pub fn command(
         penalty: concern.penalty,
         correction: concern.correction,
         button: None,
+        not_ready: concern.not_ready,
     }
 }
 

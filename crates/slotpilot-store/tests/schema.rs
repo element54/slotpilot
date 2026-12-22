@@ -171,6 +171,13 @@ fn without(base: &Value, path: &str) -> Value {
     with(base, path, None)
 }
 
+/// `base` with `button` after its other buttons.
+fn with_button(base: &Value, button: Value) -> Value {
+    let mut result = base.clone();
+    result["buttons"].as_array_mut().unwrap().push(button);
+    result
+}
+
 #[test]
 fn the_default_profiles_match_the_schemas() {
     let root = tempfile::tempdir().unwrap();
@@ -339,6 +346,16 @@ fn schema_and_parser_agree_on_track_profiles() {
             &wired,
             "buttons/3",
             json!({"device": "main", "input": 8, "active": "high", "action": "start"}),
+        ),
+        // A ready button of a lane.
+        with_button(
+            &wired,
+            json!({"device": "main", "input": 9, "active": "low", "action": "ready", "lane": 2}),
+        ),
+        with_button(
+            &wired,
+            json!({"device": "main", "input": 9, "active": "low", "action": "ready",
+                   "kind": "button", "lane": 1}),
         ),
         // Buttons as older versions wrote them.
         older.clone(),
@@ -679,6 +696,16 @@ fn schema_and_parser_agree_on_track_profiles() {
         // A start button is a button of no lane.
         set(&wired, "buttons/3/kind", json!("switch")),
         set(&wired, "buttons/3/lane", json!(1)),
+        // A ready button is a button of a lane.
+        with_button(
+            &wired,
+            json!({"device": "main", "input": 9, "active": "low", "action": "ready"}),
+        ),
+        with_button(
+            &wired,
+            json!({"device": "main", "input": 9, "active": "low", "action": "ready",
+                   "kind": "switch", "lane": 1}),
+        ),
         // The one list or the older fields, never both.
         set(&wired, "chaos_buttons", json!([])),
         set(
@@ -1324,6 +1351,19 @@ fn schema_and_parser_agree_on_bouncing_sensors() {
         kind.agree(&valid, true);
     }
     for invalid in [notice(Value::Null), notice(json!(1)), notice(json!("off"))] {
+        kind.agree(&invalid, false);
+    }
+}
+
+#[test]
+fn schema_and_parser_agree_on_starting_when_everyone_is_ready() {
+    let kind = race();
+    let base = race_sample();
+    let ready = |value: Value| set(&base, "start_when_ready", value);
+    for valid in [base.clone(), ready(json!(true)), ready(json!(false))] {
+        kind.agree(&valid, true);
+    }
+    for invalid in [ready(Value::Null), ready(json!(1)), ready(json!("on"))] {
         kind.agree(&invalid, false);
     }
 }
@@ -2747,6 +2787,11 @@ fn schema_and_parser_agree_on_control_units() {
             &base,
             "buttons",
             json!([{"device": "main", "key": "start", "action": "chaos", "lane": 1}]),
+        ),
+        set(
+            &base,
+            "buttons",
+            json!([{"device": "main", "key": "start", "action": "ready"}]),
         ),
         set(
             &base,

@@ -2121,7 +2121,8 @@ export type StartRefusal =
   | 'no_entrants'
   | 'recovery_offered'
   | 'run_over'
-  | 'not_allowed';
+  | 'not_allowed'
+  | 'not_ready';
 
 /**
  * @description What changes rarely, as the message `status`: sent to every client on

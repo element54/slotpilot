@@ -4365,7 +4365,9 @@
           "correct",
           "revoke_correction",
           "enter_metre_laps",
-          "delete_result"
+          "delete_result",
+          "mark_ready",
+          "mark_waiting"
         ],
         "type": "string"
       },
@@ -9420,6 +9422,14 @@
               "null"
             ]
           },
+          "not_ready": {
+            "description": "For a start that race control gave although the race profile\nstarts only once every lane is ready: the lanes not ready then,\ncounting from 1. Left out (empty) otherwise, and in entries written\nbefore ready buttons.",
+            "items": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
           "penalty": {
             "oneOf": [
               {
@@ -12730,6 +12740,10 @@
                 "type": "object"
               }
             ]
+          },
+          "start_when_ready": {
+            "description": "Optional: whether the start buttons at the track start a race (from setup) or a heat of a race in heats only once every lane with a driver and a ready button is ready; pressed before, the start is refused and told why. Race control may still start, after a question. Only where the track profile has ready buttons; never for practice, qualifying, mini races or a resume. Missing: false.",
+            "type": "boolean"
           },
           "time_end": {
             "description": "Optional: what a time race does when its time runs out (not a lap race, a knock-out race, practice, qualifying or a mini race). finish_lap: every driver drives the lap under way to the end, as finish says. metre_lap: the track power goes off at once and passes count no more; race control enters for each lane how far its car got on the last lap, in marks along the track (a whole number from 0), and only then the race (or heat) is over. On the same laps more marks come first, then who completed the last lap first; a race in heats adds up the laps, then the marks of its heats. finish then has no effect. Missing: finish_lap, as files written before it existed.",
@@ -17917,7 +17931,8 @@
           "no_entrants",
           "recovery_offered",
           "run_over",
-          "not_allowed"
+          "not_allowed",
+          "not_ready"
         ],
         "type": "string"
       },
@@ -19895,6 +19910,34 @@
       "TrackProfileButton": {
         "additionalProperties": false,
         "description": "A button or switch at the track: its input, kind and what it does; or a key of a device itself (key instead of input and active): the start key of a Carrera Digital Control Unit, which stops every car and, pressed again, begins its start lights.",
+        "else": {
+          "if": {
+            "properties": {
+              "action": {
+                "const": "ready"
+              }
+            },
+            "required": [
+              "action"
+            ]
+          },
+          "then": {
+            "description": "A ready button is a button of a lane, never a key.",
+            "not": {
+              "required": [
+                "key"
+              ]
+            },
+            "properties": {
+              "kind": {
+                "const": "button"
+              }
+            },
+            "required": [
+              "lane"
+            ]
+          }
+        },
         "if": {
           "properties": {
             "action": {
@@ -19954,10 +19997,11 @@
         ],
         "properties": {
           "action": {
-            "description": "chaos: pauses the race, as race control's Pause. start: held for start_button_hold_s, does what race control's Start does in setup and between heats or qualifying runs, and resumes a pause; a short tap does nothing; its input is a plain input, also on an OSRP device.",
+            "description": "chaos: pauses the race, as race control's Pause. start: held for start_button_hold_s, does what race control's Start does in setup and between heats or qualifying runs, and resumes a pause; a short tap does nothing; its input is a plain input, also on an OSRP device. ready: the lane's driver is ready to start a race or the next heat, pressed again not ready any more; a plain input too, never a key.",
             "enum": [
               "chaos",
-              "start"
+              "start",
+              "ready"
             ]
           },
           "active": {
@@ -19988,7 +20032,7 @@
             ]
           },
           "lane": {
-            "description": "The lane a chaos button belongs to, counting from 1: the pause names it, and it counts as the lane's own button for penalties. It must be a lane of the track (checked by the service). Missing: of no lane. A start button has none.",
+            "description": "The lane a chaos button belongs to, counting from 1: the pause names it, and it counts as the lane's own button for penalties; the lane of a ready button. It must be a lane of the track (checked by the service). Missing: of no lane. A start button has none, a ready button always one.",
             "maximum": 16,
             "minimum": 1,
             "type": "integer"

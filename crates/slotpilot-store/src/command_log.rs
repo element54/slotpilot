@@ -68,6 +68,11 @@ pub enum CommandAction {
     EnterMetreLaps,
     /// A saved result was deleted.
     DeleteResult,
+    /// Race control marked a lane ready to start, as its ready button
+    /// would.
+    MarkReady,
+    /// Race control marked a lane as not ready (waiting) again.
+    MarkWaiting,
 }
 
 /// The run or saved result a command was about.
@@ -132,6 +137,9 @@ pub enum StartRefusal {
     RunOver,
     /// What is set up cannot start.
     NotAllowed,
+    /// The race profile starts only once every lane with a driver is
+    /// ready, and some are not.
+    NotReady,
 }
 
 /// The start button at the track that gave a command, or whose press was
@@ -185,6 +193,13 @@ pub struct LoggedCommand {
     /// The correction made or taken back.
     #[cfg_attr(feature = "openapi", schema(required = true))]
     pub correction: Option<ResultCorrectionKind>,
+    /// For a start that race control gave although the race profile
+    /// starts only once every lane is ready: the lanes not ready then,
+    /// counting from 1. Left out (empty) otherwise, and in entries written
+    /// before ready buttons.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "openapi", schema(required = false))]
+    pub not_ready: Vec<usize>,
 }
 
 /// An entry of the log.
@@ -306,6 +321,7 @@ mod tests {
             penalty: None,
             correction: None,
             button: None,
+            not_ready: Vec::new(),
         }
     }
 
@@ -403,6 +419,41 @@ mod tests {
         assert_eq!(commands, [&command(CommandAction::End), &refused, &pressed]);
         let written = serde_json::to_value(&refused).unwrap();
         assert_eq!(written["button"]["refused"], "not_connected");
+    }
+
+    #[test]
+    fn a_start_without_everyone_ready_keeps_the_lanes_not_ready() {
+        let db = Database::open_in_memory().unwrap();
+        let anyway = LoggedCommand {
+            not_ready: vec![2, 3],
+            ..command(CommandAction::Start)
+        };
+        let marked = LoggedCommand {
+            lane: Some(1),
+            ..command(CommandAction::MarkReady)
+        };
+        db.log_command(1, &anyway).unwrap();
+        db.log_command(2, &marked).unwrap();
+        let page = db.command_log(None, 10).unwrap();
+        assert_eq!(page.entries[1].command, anyway);
+        assert_eq!(page.entries[0].command, marked);
+        let written = serde_json::to_value(&anyway).unwrap();
+        assert_eq!(written["not_ready"], serde_json::json!([2, 3]));
+        assert_eq!(
+            serde_json::to_value(&marked).unwrap()["action"],
+            "mark_ready"
+        );
+        // Left out when every lane was ready, and as old entries have it.
+        let plain = serde_json::to_value(command(CommandAction::Start)).unwrap();
+        assert!(plain.get("not_ready").is_none());
+        assert_eq!(
+            serde_json::from_value::<LoggedCommand>(plain).unwrap(),
+            command(CommandAction::Start)
+        );
+        assert_eq!(
+            serde_json::to_value(StartRefusal::NotReady).unwrap(),
+            "not_ready"
+        );
     }
 
     #[test]

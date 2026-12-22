@@ -6422,7 +6422,9 @@ export interface components {
       | 'correct'
       | 'revoke_correction'
       | 'enter_metre_laps'
-      | 'delete_result';
+      | 'delete_result'
+      | 'mark_ready'
+      | 'mark_waiting';
     /**
      * @description The start button at the track that gave a command, or whose press was
      *     refused.
@@ -8823,6 +8825,13 @@ export interface components {
       driver: string | null;
       /** @description The lane it was about, counting from 1. */
       lane: number | null;
+      /**
+       * @description For a start that race control gave although the race profile
+       *     starts only once every lane is ready: the lanes not ready then,
+       *     counting from 1. Left out (empty) otherwise, and in entries written
+       *     before ready buttons.
+       */
+      not_ready?: number[];
       penalty: components['schemas']['CommandPenalty'] | null;
       run: components['schemas']['CommandRun'];
       /** @description The name of the team it was about, if a team drove. */
@@ -10236,6 +10245,8 @@ export interface components {
         /** @description How many seconds after a pause began a car passing start/finish makes no false start while the lights count down to resume, since it may still roll out. 0: every pass on red is one. Default: 2. */
         roll_out_s?: number;
       };
+      /** @description Optional: whether the start buttons at the track start a race (from setup) or a heat of a race in heats only once every lane with a driver and a ready button is ready; pressed before, the start is refused and told why. Race control may still start, after a question. Only where the track profile has ready buttons; never for practice, qualifying, mini races or a resume. Missing: false. */
+      start_when_ready?: boolean;
       /**
        * @description Optional: what a time race does when its time runs out (not a lap race, a knock-out race, practice, qualifying or a mini race). finish_lap: every driver drives the lap under way to the end, as finish says. metre_lap: the track power goes off at once and passes count no more; race control enters for each lane how far its car got on the last lap, in marks along the track (a whole number from 0), and only then the race (or heat) is over. On the same laps more marks come first, then who completed the last lap first; a race in heats adds up the laps, then the marks of its heats. finish then has no effect. Missing: finish_lap, as files written before it existed.
        * @enum {unknown}
@@ -12320,7 +12331,8 @@ export interface components {
       | 'no_entrants'
       | 'recovery_offered'
       | 'run_over'
-      | 'not_allowed';
+      | 'not_allowed'
+      | 'not_ready';
     /** @description The best lap on a track profile. */
     StatisticsBestLap: {
       car: components['schemas']['ResultCar'] | null;
@@ -12992,10 +13004,10 @@ export interface components {
     /** @description A button or switch at the track: its input, kind and what it does; or a key of a device itself (key instead of input and active): the start key of a Carrera Digital Control Unit, which stops every car and, pressed again, begins its start lights. */
     TrackProfileButton: {
       /**
-       * @description chaos: pauses the race, as race control's Pause. start: held for start_button_hold_s, does what race control's Start does in setup and between heats or qualifying runs, and resumes a pause; a short tap does nothing; its input is a plain input, also on an OSRP device.
+       * @description chaos: pauses the race, as race control's Pause. start: held for start_button_hold_s, does what race control's Start does in setup and between heats or qualifying runs, and resumes a pause; a short tap does nothing; its input is a plain input, also on an OSRP device. ready: the lane's driver is ready to start a race or the next heat, pressed again not ready any more; a plain input too, never a key.
        * @enum {unknown}
        */
-      action: 'chaos' | 'start';
+      action: 'chaos' | 'start' | 'ready';
       /** @description The level at which the input counts as active: pressed, or switched on. */
       active?: components['schemas']['TrackProfileLevel'];
       /** @description The id of the device the input is on; it must be one of the profile's devices (checked by the service). */
@@ -13012,7 +13024,7 @@ export interface components {
        * @enum {unknown}
        */
       kind?: 'button' | 'switch';
-      /** @description The lane a chaos button belongs to, counting from 1: the pause names it, and it counts as the lane's own button for penalties. It must be a lane of the track (checked by the service). Missing: of no lane. A start button has none. */
+      /** @description The lane a chaos button belongs to, counting from 1: the pause names it, and it counts as the lane's own button for penalties; the lane of a ready button. It must be a lane of the track (checked by the service). Missing: of no lane. A start button has none, a ready button always one. */
       lane?: number;
     } & (
       | unknown

@@ -35,10 +35,10 @@ pub struct TrackProfile {
     /// device.
     pub devices: Vec<DeviceProfile>,
     /// The buttons and switches at the track, in the file's order: chaos
-    /// buttons of a lane or of none (e.g. a marshal's), and start buttons
+    /// buttons of a lane or of none (e.g. a marshal's), start buttons
     /// (e.g. one at race control's desk and one at the start line), which,
     /// held for [`Self::start_button_hold`], start what race control's
-    /// Start would, or resume a pause.
+    /// Start would, or resume a pause, and the lanes' ready buttons.
     pub buttons: Vec<TrackButton>,
     /// The keys of devices themselves listed among the buttons, with what
     /// each does: a Control Unit's start key ([`Self::key_action`]).
@@ -331,6 +331,16 @@ impl TrackProfile {
     /// The start buttons, in the profile's order.
     pub fn start_buttons(&self) -> impl Iterator<Item = &TrackButton> {
         self.buttons.iter().filter(|button| button.is_start())
+    }
+
+    /// The ready buttons, each of a lane, in the profile's order.
+    pub fn ready_buttons(&self) -> impl Iterator<Item = &TrackButton> {
+        self.buttons.iter().filter(|button| button.is_ready())
+    }
+
+    /// Whether `lane` (from 0) has a ready button.
+    pub fn has_ready_button(&self, lane: usize) -> bool {
+        self.ready_buttons().any(|button| button.lane == Some(lane))
     }
 
     /// What the key `key` of device `device` does: as its entry among the

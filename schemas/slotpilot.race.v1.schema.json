@@ -97,6 +97,10 @@
         }
       ]
     },
+    "start_when_ready": {
+      "description": "Optional: whether the start buttons at the track start a race (from setup) or a heat of a race in heats only once every lane with a driver and a ready button is ready; pressed before, the start is refused and told why. Race control may still start, after a question. Only where the track profile has ready buttons; never for practice, qualifying, mini races or a resume. Missing: false.",
+      "type": "boolean"
+    },
     "sensor_bounce_notice": {
       "description": "Optional: whether race control is told of a lane whose start/finish sensor seems to bounce (more passes rejected as too soon than the track profile's sensor_bounce allows), on its page and in the event log, in races, mini races, qualifying and practice. Missing: true.",
       "type": "boolean"

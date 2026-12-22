@@ -47,8 +47,9 @@ pub struct TrackButton {
     pub kind: ButtonKind,
     pub action: ButtonAction,
     /// The lane it belongs to, counting from 0: a lane's chaos button,
-    /// whose pause names the lane. `None`: of no lane, e.g. a marshal's.
-    /// A start button has none.
+    /// whose pause names the lane, or a lane's ready button. `None`: of no
+    /// lane, e.g. a marshal's. A start button has none, a ready button
+    /// always one.
     pub lane: Option<usize>,
 }
 
@@ -78,6 +79,18 @@ impl TrackButton {
         }
     }
 
+    /// A ready button of `lane` (from 0) on `input` of `device`.
+    pub fn ready(device: DeviceId, input: u8, active: Level, lane: usize) -> TrackButton {
+        TrackButton {
+            device,
+            input,
+            active,
+            kind: ButtonKind::Button,
+            action: ButtonAction::Ready,
+            lane: Some(lane),
+        }
+    }
+
     pub fn pin(&self) -> InputPin {
         InputPin {
             device: self.device,
@@ -92,6 +105,10 @@ impl TrackButton {
 
     pub fn is_start(&self) -> bool {
         self.action == ButtonAction::Start
+    }
+
+    pub fn is_ready(&self) -> bool {
+        self.action == ButtonAction::Ready
     }
 }
 
@@ -125,6 +142,9 @@ pub enum ButtonAction {
     /// Held long enough, starts what race control's Start would, or
     /// resumes a pause.
     Start,
+    /// A lane's driver says they are ready to start, pressed again not
+    /// ready any more: asked before a race and before each heat.
+    Ready,
 }
 
 /// A key of a device itself, not wired to an input: the start key of a
@@ -228,6 +248,11 @@ impl ButtonFile {
                         "button {number}: a key belongs to no lane"
                     )));
                 }
+                if self.action == ButtonAction::Ready {
+                    return Err(invalid(format!(
+                        "button {number}: a key does chaos or start, not ready"
+                    )));
+                }
                 return Ok(ButtonEntry::Key(KeyButton {
                     device: self.device,
                     key,
@@ -255,6 +280,18 @@ impl ButtonFile {
             if self.lane.is_some() {
                 return Err(invalid(format!(
                     "button {number}: a start button belongs to no lane"
+                )));
+            }
+        }
+        if self.action == ButtonAction::Ready {
+            if self.kind == ButtonKind::Switch {
+                return Err(invalid(format!(
+                    "button {number}: a ready button is a button, not a switch"
+                )));
+            }
+            if self.lane.is_none() {
+                return Err(invalid(format!(
+                    "button {number}: a ready button belongs to a lane"
                 )));
             }
         }
@@ -934,6 +971,106 @@ mod tests {
                 "button 3: a start button belongs to no lane".into()
             ))
         );
+    }
+
+    #[test]
+    fn a_ready_button_is_a_button_of_a_lane() {
+        let ready =
+            || json!({"device": "main", "input": 9, "active": "low", "action": "ready", "lane": 2});
+        let mut value = wired_track_json();
+        add_button(&mut value, ready());
+        let profile = track(value.clone()).unwrap();
+        assert_eq!(
+            profile.buttons[2],
+            TrackButton::ready(main(), 9, Level::Low, 1)
+        );
+        assert!(profile.buttons[2].is_ready());
+        assert_eq!(profile.ready_buttons().count(), 1);
+        assert_eq!(profile.chaos_buttons().count(), 2);
+        assert_eq!(profile.start_buttons().count(), 0);
+        assert!(profile.has_ready_button(1));
+        assert!(!profile.has_ready_button(0));
+        let written: serde_json::Value = serde_json::from_str(&profile.to_json()).unwrap();
+        assert_eq!(written["buttons"][2], ready());
+        assert_eq!(
+            TrackProfile::from_json("home", &profile.to_json()),
+            Ok(profile)
+        );
+        let mut switch = value.clone();
+        switch["buttons"][2]["kind"] = json!("switch");
+        assert_eq!(
+            track(switch),
+            Err(ProfileError::Invalid(
+                "button 3: a ready button is a button, not a switch".into()
+            ))
+        );
+        let mut no_lane = value.clone();
+        no_lane["buttons"][2]
+            .as_object_mut()
+            .unwrap()
+            .remove("lane");
+        assert_eq!(
+            track(no_lane),
+            Err(ProfileError::Invalid(
+                "button 3: a ready button belongs to a lane".into()
+            ))
+        );
+        let mut other_lane = value.clone();
+        other_lane["buttons"][2]["lane"] = json!(3);
+        assert!(invalid(track(other_lane)));
+        // Its input is its own.
+        let mut twice = value;
+        twice["buttons"][2]["input"] = json!(3);
+        assert_eq!(
+            track(twice),
+            Err(ProfileError::Invalid(
+                "input 3 of device \"main\" is used twice".into()
+            ))
+        );
+    }
+
+    #[test]
+    fn a_lane_may_have_several_ready_buttons() {
+        let mut value = two_devices_json();
+        add_button(
+            &mut value,
+            json!({"device": "main", "input": 9, "active": "low", "action": "ready", "lane": 1}),
+        );
+        add_button(
+            &mut value,
+            json!({"device": "relays", "input": 2, "active": "high", "action": "ready", "lane": 1}),
+        );
+        let profile = track(value).unwrap();
+        let relays = DeviceId::new("relays").unwrap();
+        assert_eq!(
+            profile.ready_buttons().copied().collect::<Vec<_>>(),
+            [
+                TrackButton::ready(main(), 9, Level::Low, 0),
+                TrackButton::ready(relays, 2, Level::High, 0),
+            ]
+        );
+        assert!(profile.devices_in_use().contains(&relays));
+    }
+
+    #[test]
+    fn a_key_is_no_ready_button() {
+        let mut value = control_unit_track();
+        add_button(
+            &mut value,
+            json!({"device": "cu", "key": "start", "action": "ready"}),
+        );
+        assert_eq!(
+            track(value),
+            Err(ProfileError::Invalid(
+                "button 1: a key does chaos or start, not ready".into()
+            ))
+        );
+        let mut on_the_due = control_unit_track();
+        add_button(
+            &mut on_the_due,
+            json!({"device": "due", "input": 3, "active": "low", "action": "ready", "lane": 2}),
+        );
+        assert!(track(on_the_due).unwrap().has_ready_button(1));
     }
 
     #[test]

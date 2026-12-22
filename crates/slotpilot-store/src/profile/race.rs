@@ -66,6 +66,10 @@ pub struct RaceProfile {
     /// own from the qualifying; `None`: everyone starts together. Only a
     /// lap race of one run, ranked by distance and without knock-outs.
     pub pursuit: Option<PursuitRules>,
+    /// Whether the start buttons at the track start a race or a heat only
+    /// once every lane with a driver and a ready button is ready; race
+    /// control may still start, after asking. Off by default.
+    pub start_when_ready: bool,
 }
 
 /// The longest a lane may keep its power after its driver finished, in
@@ -205,6 +209,7 @@ impl RaceProfile {
             .map(|section| pursuit_rules(section, mode, meeting.as_ref(), ranking, knockout))
             .transpose()?;
         Ok(RaceProfile {
+            start_when_ready: file.start_when_ready,
             pursuit,
             lane_off_at_finish,
             sensor_bounce_notice: file.sensor_bounce_notice,
@@ -359,6 +364,7 @@ impl RaceProfile {
                 delay_s: delay.as_secs_f64(),
             }),
             sensor_bounce_notice: self.sensor_bounce_notice,
+            start_when_ready: self.start_when_ready,
             ranking: match rules.ranking {
                 Ranking::Distance => RaceRankingFile::Distance,
                 Ranking::Consistency => RaceRankingFile::Consistency,
@@ -417,6 +423,9 @@ struct RaceFile {
     /// Written only when off.
     #[serde(default = "on", skip_serializing_if = "is_on")]
     sensor_bounce_notice: bool,
+    /// Written only when on.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    start_when_ready: bool,
     /// Written only for a consistency race.
     #[serde(default, skip_serializing_if = "RaceRankingFile::is_distance")]
     ranking: RaceRankingFile,
@@ -796,6 +805,28 @@ mod tests {
             "{written}"
         );
         assert_eq!(RaceProfile::from_json("short", &written), Ok(profile));
+    }
+
+    #[test]
+    fn a_race_profile_starts_without_waiting_for_ready_unless_it_says_so() {
+        let profile = race(race_json()).unwrap();
+        assert!(!profile.start_when_ready);
+        assert!(!profile.to_json().contains("start_when_ready"));
+        let mut value = race_json();
+        value["start_when_ready"] = json!(true);
+        let profile = race(value).unwrap();
+        assert!(profile.start_when_ready);
+        let written = profile.to_json();
+        assert!(written.contains("\"start_when_ready\": true"), "{written}");
+        assert_eq!(RaceProfile::from_json("short", &written), Ok(profile));
+        let mut value = race_json();
+        value["start_when_ready"] = json!(false);
+        assert!(!race(value).unwrap().start_when_ready);
+        let mut value = race_json();
+        value["start_when_ready"] = json!("yes");
+        assert!(race(value).is_err());
+        let mini = MiniRace::default();
+        assert!(!mini.profile().unwrap().start_when_ready);
     }
 
     #[test]

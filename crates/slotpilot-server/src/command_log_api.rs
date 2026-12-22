@@ -268,6 +268,7 @@ mod tests {
                 penalty: None,
                 correction: None,
                 button: None,
+                not_ready: Vec::new(),
             };
             self.db.lock().unwrap().log_command(at, &command).unwrap()
         }

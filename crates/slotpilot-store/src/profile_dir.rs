@@ -536,6 +536,7 @@ fn default_races() -> Vec<RaceProfile> {
         lane_off_at_finish: None,
         scale: None,
         sensor_bounce_notice: true,
+        start_when_ready: false,
         pursuit: None,
     };
     vec![
