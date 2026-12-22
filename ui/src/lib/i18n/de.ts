@@ -134,6 +134,8 @@ const de = {
   'kind.mini': 'Mini-Rennen',
   'mini.fuel': 'Mit Tanken',
   'setup.kind': 'Art',
+  'setup.length_changed': 'Anders als im Profil ({length})',
+  'setup.length_reset': 'Wie im Profil',
   'setup.run_name': 'Name des Rennens',
   'setup.run_name_placeholder': 'Optional, z. B. Clubrennen Dezember',
   'practice.open': 'Training · offen',

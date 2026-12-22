@@ -28,7 +28,7 @@ The race profile's **Heats** tab sets the format under **More drivers than lanes
 | **Fewer finalists than lanes** | Limits the **Finalists**; without it, there is one finalist per lane. |
 | **Final** | **one heat**, or changes lanes as the heats do. |
 
-Each heat is a lap race or a time race as the race profile's **Race** tab says. A time race ending with the [metre lap](practice-qualifying-race.md#the-metre-lap) waits after each heat for its metre laps.
+Each heat is a lap race or a time race as the race profile's **Race** tab says; race control may change its laps or duration in setup, for every heat alike (see [Changing the length](practice-qualifying-race.md#changing-the-length)). Once the first heat has started, the length stays until the race is over. A time race ending with the [metre lap](practice-qualifying-race.md#the-metre-lap) waits after each heat for its metre laps.
 
 With **Heats and final**, the final can also be a knock-out race: switch on **Final as a knock-out race**. Then:
 

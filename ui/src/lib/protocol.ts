@@ -46,6 +46,14 @@ export type MiniLength = Schemas['MiniLength'];
  * it takes `fuel_per_lap` missing as no fuel, `start_lights` as off. */
 export type MiniRace = Schemas['MiniRace'];
 
+/** How long a run lasts, as race control may set it in setup: laps or a
+ * duration in seconds. */
+export type RunLength = Schemas['RunLength'];
+
+/** The length of the chosen kind in setup: the race profile's own and
+ * what race control set in place of it. */
+export type SetupLength = Schemas['SetupLength'];
+
 export type Mode = Schemas['Mode'];
 export type Gap = Schemas['Gap'];
 export type Standing = Schemas['Standing'];

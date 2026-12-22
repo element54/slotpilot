@@ -67,6 +67,7 @@ Race control may drive the chosen race profile with another length than its own,
 - **Fixed from the start:** it changes only in setup, so a run under way, also a race in heats between its heats, keeps the length it began with. A run continued after a crash runs by the profile in its journal, with the length it began with; back in setup the lengths of setup apply again (`choose_stored_race`).
 - **Shown:** the status's `setup_length` (`SetupLengthDto`: the kind, the profile's own length and the changed one, `null` where there is none to change); the snapshot's `mode`, `practice.time_limit_ms` and `qualifying.length` are the effective ones, already in setup. The race profile's name stays its own: a run is not marked as changed anywhere, and records, series and race evenings take it as any other.
 - **Kept:** in the setup choices (`lengths`), so a restart of the service keeps them.
+- **UI:** `SetupLength.svelte` below the race profile in race control's setup, named as in the race profile editor (`lengthField` in `ui/src/lib/setupLength.ts`: **Laps**, **Duration (min)**, **Time limit (min)**), sends `set_length` once the field is left; while it differs, it says so with the profile's length and offers to set it back.
 
 ### Lanes without a driver
 

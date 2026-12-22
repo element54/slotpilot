@@ -135,6 +135,8 @@ const en: Record<keyof typeof de, Message> = {
   'kind.mini': 'Mini race',
   'mini.fuel': 'With fuel',
   'setup.kind': 'Kind',
+  'setup.length_changed': 'Differs from the profile ({length})',
+  'setup.length_reset': 'As in the profile',
   'setup.run_name': 'Name of the race',
   'setup.run_name_placeholder': 'Optional, e.g. Club race December',
   'practice.open': 'Practice · open',

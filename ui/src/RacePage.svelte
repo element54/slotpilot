@@ -20,6 +20,7 @@
   import ReadyPanel from './ReadyPanel.svelte';
   import RaceStandings from './RaceStandings.svelte';
   import SeriesSetup from './SeriesSetup.svelte';
+  import SetupLength from './SetupLength.svelte';
   import StartLightsPanel from './StartLightsPanel.svelte';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import X from '@lucide/svelte/icons/x';
@@ -202,6 +203,9 @@
           {/each}
         </select>
       </label>
+      {#if status?.setup_length && status.setup_length.kind === snapshot.kind}
+        <SetupLength setup={status.setup_length} send={(message) => connection.send(message)} {t} />
+      {/if}
     {/if}
     {#if snapshot.kind !== 'practice' && snapshot.kind !== 'mini'}
       <SeriesSetup

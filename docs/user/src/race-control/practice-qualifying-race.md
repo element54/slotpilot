@@ -29,7 +29,7 @@ The header also shows **Track power on** or **Track power off** when the track h
 1. Open **Public** → **Race**.
 2. Under **Kind**, choose **Practice**, **Qualifying**, **Race** or **Mini race**.
 3. Choose the **Track profile** (see [Track profiles](track-profiles.md)).
-4. Choose the **Race profile** (see [Race profiles](race-profiles.md)). A mini race has a few fields of its own instead (see [Mini races](#mini-races)).
+4. Choose the **Race profile** (see [Race profiles](race-profiles.md)). A mini race has a few fields of its own instead (see [Mini races](#mini-races)). Below it, change how long the run lasts if you like (see [Changing the length](#changing-the-length)).
 5. For a qualifying or a race, choose the **Series** and **Round** the result should count for, or **No series** (see [Race series](series.md)).
 6. Under **Drivers and cars**, choose a driver and a car for each lane (see [Drivers, cars and teams](drivers-cars-teams.md)). A race in heats has a list of **Drivers in the race** instead (see [Races in heats](heats.md)).
 7. Optionally, give the run a name under **Name of the race**, e.g. "Club race December" (at most 60 characters).
@@ -37,9 +37,21 @@ The header also shows **Track power on** or **Track power off** when the track h
 
 If you changed a profile file by hand, click **Reload profiles** to read the profiles again.
 
-SlotPilot keeps what you chose in setup, also over a restart of the service: the profiles, what runs, the drivers and cars, the start order, the series and the name of the race.
+SlotPilot keeps what you chose in setup, also over a restart of the service: the profiles, the length set there, what runs, the drivers and cars, the start order, the series and the name of the race.
 
 > **Note:** A lane without a driver is not waited for. Its car may still drive, but the race ends once every lane with a driver has finished. It comes after the lanes with a driver, whatever its laps, so it never leads, wins or, with **After the leader: finish at the next pass**, ends the race of the others. A qualifying likewise only qualifies the lanes with a driver. With no driver on any lane, every lane counts.
+
+### Changing the length
+
+Below the **Race profile**, setup shows how long the run lasts, as the race profile says: **Laps** or **Duration (min)** for a race and a qualifying, **Time limit (min)** for practice. Change it for the next runs, e.g. a shorter race when time is short, without a race profile of its own for each length. The race profile itself stays as it is.
+
+- A race in heats takes it for each heat, as the race profile's length is. A consistency race takes it as any race.
+- It stays a lap race or a time race, as the profile is: you change the number, not the kind. Practice without a time limit has no field, and a knock-out race of one run has none either: it lasts until one driver is left. A [mini race](#mini-races) has its own fields.
+- While it differs from the race profile, setup says **Differs from the profile** with the profile's length; **As in the profile** sets it back.
+- It holds until you choose another race profile, also over a restart of the service. Each kind keeps its own: a changed race length stays when you switch to practice and back.
+- Once a run has started it stays as it began, also between the heats of a race in heats and after a crash of the service.
+
+The race views count to the changed length, e.g. "3 / 15" laps or the time left of 15 minutes, and the result and its printout show the length driven. Records, race series and race evenings count the run as any other.
 
 ### Naming a run
 
