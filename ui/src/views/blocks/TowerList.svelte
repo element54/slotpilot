@@ -5,7 +5,10 @@
   // scale with `--v`; the columns are worked out for its area (lib/views/
   // tower.ts), in the tower the window, as the tower's root fills it. Rows
   // shrink to fit 8 lanes, and more than 8 get dense rows (`denseRows`).
-  // The block `tower-list`.
+  // Fewer rows grow to fill the board, and what they show with them as far
+  // as the columns have room (`rowSizes`: `--grow`, and `--r` for the
+  // values, `--n` for the name, the place and the lane). The block
+  // `tower-list`.
   import { tireWeather } from '../../lib/tires';
   import RaceLogo from '../RaceLogo.svelte';
   import { isRace, usesFuel } from '../../lib/protocol';
@@ -23,7 +26,14 @@
   import { laneViewName } from '../../lib/views/names';
   import { formatSpeed, lapSpeeds, showsSpeed } from '../../lib/views/speed';
   import { offMeanText, rowLaps, spreadText, viewRows } from '../../lib/views/standings';
-  import { draftWidth, nameLines, towerColumns } from '../../lib/views/tower';
+  import {
+    draftWidth,
+    fuelHeading,
+    nameLines,
+    rowSizes,
+    towerColumns,
+    type TowerContent,
+  } from '../../lib/views/tower';
   import DriverName from '../DriverName.svelte';
   import FinishMark from '../FinishMark.svelte';
   import LaneStartMark from '../LaneStartMark.svelte';
@@ -52,12 +62,15 @@
   );
   const dense = $derived(denseRows(rows.length));
   const withSpeed = $derived(showsSpeed(snapshot, lanes, speed));
-  const layout = $derived(
-    towerColumns(
-      { race, speed: withSpeed, fuel: withFuel, markByName: dense && !withFuel },
-      draftWidth(area.width, area.height),
-    ),
-  );
+  const content: TowerContent = $derived({
+    race,
+    speed: withSpeed,
+    fuel: withFuel,
+    markByName: dense && !withFuel,
+    metreLap: rows.some((row) => row.metre_lap != null),
+  });
+  const sizes = $derived(rowSizes(content, rows.length, area.width, area.height));
+  const layout = $derived(towerColumns(content, draftWidth(area.width, area.height), sizes.scale));
   const lines = $derived(nameLines(rows.length, area.width, area.height));
   const withInterval = $derived(layout.some(({ column }) => column === 'interval'));
   /** A consistency race shows the spread and the last lap's deviation from
@@ -73,7 +86,12 @@
   );
 </script>
 
-<div class="board">
+<div
+  class="board"
+  style:--grow={sizes.grow}
+  style:--r="calc({sizes.scale} * var(--v))"
+  style:--n="calc({sizes.name} * var(--v))"
+>
   <div class="heading">
     <div class="title">
       {#if showLogo}
@@ -108,7 +126,14 @@
       <span>{t(consistency ? 'view.spread' : 'view.gap')}</span>
     {/if}
     {#if withInterval}<span>{t(consistency ? 'view.off_mean' : 'view.interval')}</span>{/if}
-    {#if withFuel}<span>{t(snapshot.fuel ? 'column.fuel' : 'tires.label')}</span>{/if}
+    {#if withFuel}<span>
+        {t(
+          fuelHeading(
+            Boolean(snapshot.fuel),
+            rows.some((row) => row.tires),
+          ),
+        )}
+      </span>{/if}
   </div>
 
   <div class="rows" class:dense>
@@ -254,7 +279,7 @@
 
   .row {
     display: grid;
-    gap: calc(8 * var(--v));
+    gap: calc(8 * var(--r));
     align-items: center;
     padding: 0 calc(16 * var(--v));
   }
@@ -263,9 +288,9 @@
     display: flex;
     flex-direction: column;
     justify-content: center;
-    gap: calc(2 * var(--v));
-    font-size: calc(14 * var(--v));
-    --fuel-bar-height: calc(8 * var(--v));
+    gap: calc(2 * var(--r));
+    font-size: calc(14 * var(--r));
+    --fuel-bar-height: calc(8 * var(--r));
     /* Room for a word beside the percent. */
     --fuel-bar-min: 1.5em;
     white-space: nowrap;
@@ -273,13 +298,13 @@
 
   .penalty {
     display: block;
-    font-size: calc(12 * var(--v));
+    font-size: calc(12 * var(--r));
     color: var(--highlight);
   }
 
   .pits {
     display: block;
-    font-size: calc(12 * var(--v));
+    font-size: calc(12 * var(--r));
     color: var(--muted);
   }
 
@@ -301,14 +326,14 @@
 
   .rows .row {
     position: relative;
-    flex: 0 1 calc(84 * var(--v));
+    flex: 0 1 calc(84 * var(--grow) * var(--v));
     min-height: calc(40 * var(--v));
     /* The values a little above the middle: room for the finish mark. */
     box-sizing: border-box;
     padding-bottom: calc(10 * var(--v));
     background: var(--surface);
     border-radius: calc(10 * var(--v));
-    font-size: calc(20 * var(--v));
+    font-size: calc(20 * var(--r));
   }
 
   /* Along the bottom of the row, from the laps to the best lap: nothing
@@ -343,6 +368,10 @@
     font-size: calc(18 * var(--v));
   }
 
+  .rows.dense .name {
+    font-size: inherit;
+  }
+
   .rows.dense .badge {
     width: calc(24 * var(--v));
     height: calc(24 * var(--v));
@@ -350,7 +379,7 @@
   }
 
   .position {
-    font-size: calc(28 * var(--v));
+    font-size: calc(28 * var(--n));
     font-weight: 700;
   }
 
@@ -363,9 +392,9 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: calc(36 * var(--v));
-    height: calc(36 * var(--v));
-    border-radius: calc(8 * var(--v));
+    width: calc(36 * var(--n));
+    height: calc(36 * var(--n));
+    border-radius: calc(8 * var(--n));
     background: var(--lane-color);
     color: var(--on-lane);
     font-weight: 800;
@@ -376,6 +405,7 @@
     align-items: center;
     gap: calc(8 * var(--v));
     min-width: 0;
+    font-size: calc(20 * var(--n));
     font-weight: 600;
   }
 

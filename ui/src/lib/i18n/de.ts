@@ -22,6 +22,7 @@ const de = {
   'column.spread': 'Streuung',
   'column.gap': 'Abstand',
   'column.fuel': 'Tankinhalt',
+  'column.fuel_tires': 'Tank & Reifen',
   'fuel.refuelling': 'tankt',
   'fuel.empty': 'leer',
   'standing.penalty': '+{time} Strafe',

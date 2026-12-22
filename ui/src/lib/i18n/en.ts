@@ -23,6 +23,7 @@ const en: Record<keyof typeof de, Message> = {
   'column.spread': 'Spread',
   'column.gap': 'Gap',
   'column.fuel': 'Fuel',
+  'column.fuel_tires': 'Fuel & tires',
   'fuel.refuelling': 'refuelling',
   'fuel.empty': 'empty',
   'standing.penalty': '+{time} penalty',

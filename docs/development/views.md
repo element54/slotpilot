@@ -612,6 +612,8 @@ The timing tower's two parts ([Views built in made of blocks](#views-built-in-ma
 
 - `TowerList.svelte`, the block `tower-list`: the board (`.board`), the logo, the session, the track, the weather and the state above the standings as a table, leader first, of the lanes shown, and the legend of the lap colours below (snapshot, lanes, speed, track logo, whether the logo shows, `t`, and the block's `area`).
   - It works out its columns and the lines of the names for its area (`towerColumns`, `nameLines` in `lib/views/tower.ts`); in the tower that is the window, as before.
+  - Up to eight rows grow to fill the board, at most 1.75 times their draft height (`rowSizes`, `--grow`). What they show grows with them as far as the columns have room, the name keeping its wanted 200 draft pixels (`scale`, `--r`; the columns are worked out at that scale); the name, the place and the lane grow further, up to 1.3 times (`--n`), so that on a screen standing up the last name stays readable. Dense rows do not grow.
+  - The laps' column is wider while a row shows a metre lap ("48 + 7", `metreLap`), and the column of tank and tires is headed by what it shows (`fuelHeading`: fuel, tires or both).
   - Copied into a grid, it is the area of its field, which only sizes the columns, as the name takes what the others leave.
 - `TowerSide.svelte`, the block `tower-side`: the column beside it (`aside`), the race clock, the fastest lap and the race events, newest first, each in a box (snapshot, log, `t`). It is at least as high as its field (`min-height: 100%`), which changes nothing in the tower, where it stretches to the row anyway, and fills its field in a grid.
 
