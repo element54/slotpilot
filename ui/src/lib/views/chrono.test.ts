@@ -146,6 +146,68 @@ describe('RunningLaps', () => {
     expect(paused.running(0, 400)).toBe(100);
   });
 
+  it('takes the lap under way of a race from its timing as soon as the snapshot has it', () => {
+    const recent = [4_000, 4_000, 4_000, 4_000, 4_000, 4_000];
+    const race = (state: Snapshot['state'], running_ms: number | null) => ({
+      ...snapshot(state, 60_000, [
+        {
+          ...standing(0, 9, recent),
+          lap_clock: { last_whole: true, running_ms, splits_ms: [] },
+        },
+      ]),
+      kind: 'race' as const,
+    });
+    // Opened in the middle of a race.
+    const laps = new RunningLaps();
+    laps.observe(race('running', 2_500), 0);
+    expect(laps.running(0, 100)).toBe(2_600);
+    // Opened during a pause: the lap kept through it, the pause in it.
+    const paused = new RunningLaps();
+    paused.observe(race('paused', null), 0);
+    expect(paused.running(0, 100)).toBeNull();
+    paused.observe(race('running', 5_400), 1_000);
+    expect(paused.running(0, 1_100)).toBe(5_500);
+  });
+
+  it('takes the lap under way of a race at the resume as its race profile keeps or drops it', () => {
+    const race = (state: Snapshot['state'], running_ms: number | null) => ({
+      ...snapshot(state, 10_000, [
+        { ...standing(0, 1, [4_000]), lap_clock: { last_whole: false, running_ms, splits_ms: [] } },
+      ]),
+      kind: 'race' as const,
+    });
+    // Kept: it ran on through the pause, as its lap time will count it.
+    const kept = new RunningLaps();
+    kept.observe(race('running', 1_000), 0);
+    kept.observe(race('paused', null), 1_000);
+    expect(kept.running(0, 3_000)).toBe(2_000);
+    kept.observe(race('running', 6_000), 5_000);
+    expect(kept.running(0, 5_100)).toBe(6_100);
+    // Dropped: none until the next pass starts timing again, which adds
+    // no lap.
+    const dropped = new RunningLaps();
+    dropped.observe(race('running', 1_000), 0);
+    dropped.observe(race('paused', null), 1_000);
+    dropped.observe(race('running', null), 5_000);
+    expect(dropped.running(0, 5_100)).toBeNull();
+    dropped.observe(race('running', 0), 5_500);
+    expect(dropped.running(0, 5_600)).toBe(100);
+  });
+
+  it('goes on in practice at the resume from where the lap stood', () => {
+    const practice = (state: Snapshot['state'], running_ms: number | null) => ({
+      ...snapshot(state, 10_000, [
+        { ...standing(0, 1, [4_000]), lap_clock: { last_whole: false, running_ms, splits_ms: [] } },
+      ]),
+      kind: 'practice' as const,
+    });
+    const laps = new RunningLaps();
+    laps.observe(practice('running', 1_000), 0);
+    laps.observe(practice('paused', null), 1_000);
+    laps.observe(practice('running', null), 5_000);
+    expect(laps.running(0, 5_100)).toBe(2_100);
+  });
+
   it('does not time a lap from the end of a gap in which it began', () => {
     const laps = new RunningLaps();
     laps.observe(snapshot('running', 10_000, [standing(0, 1, [4_000])]), 0);
@@ -197,13 +259,14 @@ describe('RunningLaps', () => {
     expect(laps.running(0, 9_100)).toBe(100);
   });
 
-  it('has no lap under way once the driver has finished, is disqualified or the run is over', () => {
+  it('has no lap under way once the driver has finished, is disqualified or knocked out or the run is over', () => {
     const driving = standing(0, 2, [4_000, 4_500]);
     const rest = { last: true, ms: 4_500 };
     const ends: [Snapshot['state'], Partial<Standing>][] = [
       ['running', { finished: true }],
       ['paused', { finished: true }],
       ['running', { disqualified: true }],
+      ['running', { knocked_out: { lap: 2, at_ms: 10_500 } }],
       ['over', {}],
       ['between_runs', {}],
     ];

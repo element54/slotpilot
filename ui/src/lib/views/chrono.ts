@@ -2,14 +2,15 @@
 // lap under way, a grey hand at the last lap, the best lap marked on the
 // rim, and small dials for the lap count and the tank.
 //
-// The snapshot of a race holds the laps, not when the lap under way began,
-// so the view times it itself from the snapshot in which a new lap showed
-// up; a lap it did not see begin it takes from the snapshot's timing of it
-// where there is one (practice and qualifying), else from the laps so far
-// if all are known. A driver without a lap under way has the hand at rest
-// on the last lap. The
-// hand is for watching only; every time written down comes from the track
-// controller.
+// The view times the lap under way itself from the snapshot in which a
+// new lap showed up, so the hand runs smoothly between snapshots; a lap it
+// did not see begin it takes from the snapshot's timing of it
+// (`lap_clock`), else from the laps so far if all are known. In a race
+// that timing is the race's own, so the watch also takes it at a resume:
+// a lap the race profile keeps through a pause has the pause in it, one
+// it drops is gone. A driver without a lap under way has the hand at rest
+// on the last lap. The hand is for watching only; every time written down
+// comes from the track controller.
 
 import { pad } from '../format';
 import type { Snapshot, Standing } from '../protocol';
@@ -72,19 +73,20 @@ interface Lap {
   since: number | null;
 }
 
-/** Whether a driver has a lap under way: not once they have finished or
- * are disqualified, nor when the run is over, nor while others qualify. */
+/** Whether a driver has a lap under way: not once they have finished,
+ * are disqualified or knocked out, nor when the run is over, nor while
+ * others qualify. */
 function drives(snapshot: Snapshot, standing: Standing): boolean {
   if (snapshot.state !== 'running' && snapshot.state !== 'paused') return false;
-  if (standing.finished || standing.disqualified) return false;
+  if (standing.finished || standing.disqualified || standing.knocked_out) return false;
   return snapshot.kind !== 'qualifying' || snapshot.qualifying.run.includes(standing.lane);
 }
 
 /** How long the lap under way of `standing` has run at `snapshot`, for a
  * lap whose start the view did not see: as the service timed it where the
- * snapshot says (practice and qualifying, `lap_clock`), else worked out
- * when every lap so far is known, the lap under way beginning after them;
- * `null` if neither tells. */
+ * snapshot says (`lap_clock`), else worked out when every lap so far is
+ * known, the lap under way beginning after them; `null` if neither
+ * tells. */
 function startedLap(snapshot: Snapshot, standing: Standing): number | null {
   if (standing.lap_clock !== undefined) return standing.lap_clock.running_ms;
   if (standing.recent_laps_ms.length !== standing.timed_laps) return null;
@@ -127,6 +129,9 @@ export class RunningLaps {
     if (waiting || heat !== this.#heat) this.#lanes.clear();
     this.#heat = heat;
     const live = snapshot.state === 'running';
+    // The lap under way as a race times it: its own, which the watch
+    // follows also at a resume.
+    const racing = snapshot.kind === 'race' || snapshot.kind === 'mini';
     const gap = this.#live !== null && now - this.#live > GAP_MS;
     this.#live = live ? now : null;
     if (waiting) return;
@@ -150,6 +155,12 @@ export class RunningLaps {
         });
       } else if (timed > before.laps) {
         this.#lanes.set(standing.lane, { laps: timed, base: 0, since });
+      } else if (live && (before.base === null || (before.since === null && racing))) {
+        // A lap not known yet, now timed; in a race at the resume the
+        // lap as the race profile keeps or drops it.
+        const told = standing.lap_clock?.running_ms;
+        if (told !== undefined && (told !== null || racing)) before.base = told;
+        before.since = now;
       } else if (live && before.since === null) {
         before.since = now;
       } else if (!live && before.since !== null) {

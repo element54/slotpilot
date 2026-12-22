@@ -456,7 +456,7 @@ Every design reads the theme's fonts, the leader's colour and the page backgroun
   - the interval goes when that is not enough.
 - The `chrono` stopwatches (made of blocks: `views/blocks/ChronoHeader.svelte` and `ChronoWatches.svelte`; see [views.md](views.md#the-chronograph-made-of-blocks)) time the lap under way in the browser from the snapshot in which the laps timed changed (`chrono.ts`, `RunningLaps`, by `timed_laps`, so a lap penalty or laps added by hand neither restart nor lose the lap under way; for show only). The driver cockpit and the block `last-laps` number the recent laps by `timed_laps` too (`recentLaps` in `cockpit.ts`).
   - A lap that began in a gap of the snapshots, as after a lost connection, is worked out from the known laps or not timed.
-  - They rest on the last lap once none is under way (finished, disqualified, not in the qualifying run, run over).
+  - They rest on the last lap once none is under way (finished, disqualified, knocked out, not in the qualifying run, run over).
 - The `vintage` board (made of blocks: `views/blocks/VintageBoard.svelte` and `VintageClock.svelte`; see [views.md](views.md#the-vintage-board-made-of-blocks)) compares the last lap with the average of the recent laps (`vintage.ts`) and has its own internal design values (`--vintage-*`).
 - The `phone` view lets anyone call chaos, which pauses the race; pause and resume need race control (both through `commands` of `BuiltinViewApi`, [views.md](views.md#the-view-interface)).
   - Its lanes come from the link, else from the choice on this phone (`laneChoiceOf` in `ui/src/lib/views/host.ts`, kept under `phone.lanes` in `localStorage`); without either it asks, and a link's lanes cannot be changed there.
@@ -521,7 +521,7 @@ It runs only in practice and qualifying (`ghostRuns`) and never in a replay (the
 
 SlotPilot knows where a car is only at start/finish and its timing points, so the ghost runs on the clock of the lap under way:
 
-- Each standing in practice and qualifying carries `lap_clock`:
+- Each standing in practice and qualifying carries `lap_clock` (races carry it too, timed as the race times the lap, for the chronograph: [racing.md](racing.md#the-lap-under-way)):
   - how long the lap under way has run since its pass at start/finish;
   - the split at each timing point passed;
   - `last_whole`, whether the last counted lap was timed whole, without a pause or a start in it.
