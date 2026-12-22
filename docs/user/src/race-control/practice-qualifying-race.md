@@ -205,7 +205,7 @@ When a press can start nothing, the race views sound a warning and say why (the 
 With ready buttons at the drivers' stands (see [Ready buttons](track-profiles.md#ready-buttons)), the drivers say when they are ready: before a race starts from setup, and before each heat of a race in heats. Practice, qualifying and mini races ask nobody, and neither does a resume after a pause or chaos.
 
 - Each lane with a driver and a ready button is asked. A race without any driver asks every lane with a ready button.
-- The **Race** page lists them under **Ready to start: 2 of 3**, with the driver (in a race in heats, the driver of the next heat) and **Ready** or **Not ready**. **Mark ready** and **Mark not ready** set a lane by hand, e.g. for a driver without a button; the log of commands keeps that.
+- The **Race** page lists them under **Ready to start: 2 of 3**, with the driver or team (in a race in heats, the one of the next heat) and **Ready** or **Not ready**. **Mark ready** and **Mark not ready** set a lane by hand, e.g. for a driver without a button; the log of commands keeps that.
 - Before a race the race views show **Ready** or **Not ready** on each lane until the start (see [Race views](race-views.md#ready-to-start)); between heats only the **Race** page shows it. The views announce "Everyone is ready" when the last one is (the event **Everyone ready to start** in the group **Start & course**).
 - A lane is not ready any more after a start, and when it gets another driver or car, even if it gets the first one back afterwards. A countdown of the start lights called off with a pause keeps who was ready. After a crash of the service everyone presses again.
 

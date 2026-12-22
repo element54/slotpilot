@@ -55,6 +55,15 @@ describe('readyRows', () => {
     expect(readyRows({ ...snapshot, ready: undefined }, t)).toEqual([]);
   });
 
+  it('names a team lane by its team', () => {
+    const snapshot = {
+      ready: { lanes: [0, 2], ready: [], required: false },
+      track: { lanes: [{ ...lanes[0], team: { id: 4, name: 'Red Arrows' } }, ...lanes.slice(1)] },
+      meeting: null,
+    } as unknown as Snapshot;
+    expect(readyRows(snapshot, t).map((row) => row.driver)).toEqual(['Red Arrows', 'Cleo']);
+  });
+
   it('names the drivers of the next heat in a race in heats', () => {
     const entrant = (id: number, name: string) => ({
       driver: driver(id, name),

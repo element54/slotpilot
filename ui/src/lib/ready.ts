@@ -37,7 +37,8 @@ export interface ReadyRow {
   /** The track lane, counting from 0. */
   lane: number;
   name: string;
-  /** Who drives there at the next start; `null` if unknown. */
+  /** Who drives there at the next start, a team by its name; `null` if
+   * unknown. */
   driver: string | null;
   ready: boolean;
 }
@@ -45,7 +46,7 @@ export interface ReadyRow {
 /** The lanes asked whether they are ready, in lane order, each with who
  * drives there at the next start: in a race in heats the next heat's
  * driver (the views may still show the heat driven last), else the lane's
- * assignment. */
+ * assignment; a team by its name, as race control names team lanes. */
 export function readyRows(
   snapshot: Pick<Snapshot, 'ready' | 'track' | 'meeting'>,
   t: Translate,
@@ -56,7 +57,10 @@ export function readyRows(
   const heat =
     meeting && meeting.current_heat !== null ? meeting.heats[meeting.current_heat] : null;
   const driver = (lane: number): string | null => {
-    if (!meeting) return snapshot.track.lanes[lane]?.driver?.name ?? null;
+    if (!meeting) {
+      const entry = snapshot.track.lanes[lane];
+      return entry?.team?.name ?? entry?.driver?.name ?? null;
+    }
     const seat = heat?.seats.find((each) => each.lane === lane);
     const entrant = meeting.entrants.find((each) => each.driver.id === seat?.driver);
     return entrant ? entrantName(entrant) : null;

@@ -575,7 +575,7 @@ In the views it says beside the buttons what the race page says in notices (why 
 
 While a run waits to be recovered, it links to the race page instead of offering a start, which would throw that run away.
 
-Before a start that not everyone is ready for while the race profile waits for everyone (`holdingStart` in `ui/src/lib/ready.ts`), `giveCommand` asks "Not everyone is ready (Lane 2 waits) – start anyway?" (`notReadyQuestion`, by the lanes' names) and then sends `start` with `anyway: true`; the shortcut Enter asks the same. Race control's race page lists the lanes asked below the lane assignments (`ui/src/ReadyPanel.svelte`, `readyRows`: each lane with its driver at the next start, in a race in heats the next heat's, and whether it is ready), with a button to mark each ready or not ready (`set_ready`) for race control.
+Before a start that not everyone is ready for while the race profile waits for everyone (`holdingStart` in `ui/src/lib/ready.ts`), `giveCommand` asks "Not everyone is ready (Lane 2 waits) – start anyway?" (`notReadyQuestion`, by the lanes' names) and then sends `start` with `anyway: true`; the shortcut Enter asks the same. Race control's race page lists the lanes asked below the lane assignments (`ui/src/ReadyPanel.svelte`, `readyRows`: each lane with its driver at the next start, in a race in heats the next heat's, a team by its name, and whether it is ready), with a button to mark each ready or not ready (`set_ready`) for race control.
 
 Race control's shortcuts **Enter**, **Space** and **Esc** work in the views too, also during a run (`keyCommand`), but not on `chaos` nor on a layout that has race control's buttons in place of its chaos button; while a display still asks about its sound only a pause does.
 
