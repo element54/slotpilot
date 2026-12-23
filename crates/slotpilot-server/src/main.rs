@@ -52,6 +52,7 @@ mod cors;
 mod crews;
 mod devices;
 mod diag_api;
+mod diagnostics_package;
 mod display_address;
 mod docs;
 mod evening;
@@ -859,6 +860,17 @@ async fn run(
                 Arc::new(move || !app.in_setup())
             },
             memory: Arc::new(service_api::resident_memory),
+            facts: {
+                let app = app.clone();
+                Arc::new(move || {
+                    Ok(diagnostics_package::Facts {
+                        start_options: diagnostics_package::start_options(),
+                        logs: logs.places(app.data_dir()),
+                        ..app.package_facts()?
+                    })
+                })
+            },
+            packing: Arc::default(),
         }));
     let http = Router::new()
         .merge(openapi::serve(described))

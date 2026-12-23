@@ -41278,6 +41278,128 @@
         "x-stability": "experimental"
       }
     },
+    "/api/service/diagnostics": {
+      "get": {
+        "description": "One ZIP file for a bug report, below 25 MB: a summary, the chosen track\nand race profile, the last lines of the console, the log files of the\nlast 3 days, `service-errors.txt` of the tray and the newest connector\nlog, as far as there are any. Of large logs only the newest lines get\nin. Passwords, tokens and keys are always left out, and names and\naddresses become placeholders unless `replace_names` is `false`. The\nservice sends it nowhere.\n\nRole: administrator.",
+        "operationId": "downloadDiagnosticsPackage",
+        "parameters": [
+          {
+            "description": "Whether the names of drivers, teams and users, addresses and host\nnames become placeholders; `true` if left out.",
+            "in": "query",
+            "name": "replace_names",
+            "required": false,
+            "schema": {
+              "default": true,
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/zip": {}
+            },
+            "description": "The package",
+            "headers": {
+              "Content-Disposition": {
+                "description": "The file name",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "`replace_names` is neither `true` nor `false` (`bad_request`)"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Download the diagnostics package",
+        "tags": [
+          "service"
+        ],
+        "x-stability": "experimental"
+      }
+    },
     "/api/service/log": {
       "get": {
         "description": "What the console showed last, at most 200 lines, at the console's level\n(`-v`, `RUST_LOG`).\n\nRole: administrator.",

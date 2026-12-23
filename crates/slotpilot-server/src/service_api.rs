@@ -1,29 +1,36 @@
 //! The service page, for administrators: how the service runs (version,
 //! since when, where it listens and keeps its data, its memory use), the
 //! last lines of its log, the check for a new version (see
-//! `update_check.rs`), and stopping or restarting it (see `shutdown.rs`).
+//! `update_check.rs`), the diagnostics package for a bug report (see
+//! `diagnostics_package.rs`), and stopping or restarting it (see
+//! `shutdown.rs`).
 //!
 //! `GET /api/service`, `GET /api/service/log`, `GET /api/service/log.txt`,
+//! `GET /api/service/diagnostics`,
 //! `POST /api/service/update-check`, `POST /api/service/restart` and
 //! `POST /api/service/stop`.
 
+use std::io::Seek;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Instant, SystemTime};
 
 use axum::Json;
-use axum::extract::State;
+use axum::extract::rejection::QueryRejection;
+use axum::extract::{Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware;
-use axum::response::IntoResponse;
-use serde::Serialize;
-use slotpilot_store::{Role, utc_timestamp};
-use utoipa::ToSchema;
+use axum::response::{IntoResponse, Response};
+use serde::{Deserialize, Serialize};
+use slotpilot_store::{DbError, Role, utc_timestamp};
+use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::api::{ApiError, ApiResult, ErrorCode, credential, same_origin_only};
 use crate::auth::Auth;
+use crate::backup_api::zip_response;
+use crate::diagnostics_package::{self, Facts};
 use crate::logging::LogBuffer;
 use crate::openapi::NeedsLogin;
 use crate::shutdown::{Action, Shutdown};
@@ -54,6 +61,11 @@ pub struct ServiceState {
     pub busy: Arc<dyn Fn() -> bool + Send + Sync>,
     /// The memory the process holds, in bytes, if known.
     pub memory: Arc<dyn Fn() -> Option<u64> + Send + Sync>,
+    /// What the diagnostics package takes from the race, the database and
+    /// the start of the service; this page adds what it shows itself.
+    pub facts: Arc<dyn Fn() -> Result<Facts, DbError> + Send + Sync>,
+    /// Held while a diagnostics package is made: one at a time.
+    pub packing: Arc<tokio::sync::Mutex<()>>,
 }
 
 /// The resident set size of this process, where the system tells.
@@ -73,6 +85,7 @@ pub(crate) fn routes() -> OpenApiRouter<ServiceState> {
         .routes(routes!(status))
         .routes(routes!(log))
         .routes(routes!(log_text))
+        .routes(routes!(diagnostics))
         .routes(routes!(update_check))
         .routes(routes!(restart))
         .routes(routes!(stop))
@@ -257,6 +270,129 @@ async fn log_text(
     ))
 }
 
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct DiagnosticsQuery {
+    /// Whether the names of drivers, teams and users, addresses and host
+    /// names become placeholders; `true` if left out.
+    #[serde(default = "yes")]
+    #[param(default = true)]
+    replace_names: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// Download the diagnostics package
+///
+/// One ZIP file for a bug report, below 25 MB: a summary, the chosen track
+/// and race profile, the last lines of the console, the log files of the
+/// last 3 days, `service-errors.txt` of the tray and the newest connector
+/// log, as far as there are any. Of large logs only the newest lines get
+/// in. Passwords, tokens and keys are always left out, and names and
+/// addresses become placeholders unless `replace_names` is `false`. The
+/// service sends it nowhere.
+///
+/// Role: administrator.
+#[utoipa::path(
+    get,
+    path = "/api/service/diagnostics",
+    tag = "service",
+    operation_id = "downloadDiagnosticsPackage",
+    extensions(("x-stability" = json!("experimental"))),
+    params(DiagnosticsQuery),
+    responses(
+        (status = OK, description = "The package", content(("application/zip")),
+         headers(("Content-Disposition" = String, description = "The file name"))),
+        (status = BAD_REQUEST, description = "`replace_names` is neither `true` nor `false` \
+                                              (`bad_request`)"),
+        NeedsLogin,
+    )
+)]
+async fn diagnostics(
+    State(state): State<ServiceState>,
+    headers: HeaderMap,
+    query: Result<Query<DiagnosticsQuery>, QueryRejection>,
+) -> ApiResult<Response> {
+    as_admin(&state, &headers).await?;
+    let Ok(Query(DiagnosticsQuery { replace_names })) = query else {
+        return Err(ApiError::Code(ErrorCode::BadRequest));
+    };
+    let packing = state.packing.clone().lock_owned().await;
+    let made = tokio::task::spawn_blocking(move || {
+        // Held to the end, also if the browser hangs up meanwhile.
+        let _packing = packing;
+        make_package(&state, replace_names)
+    });
+    let (file, length, name) = made
+        .await
+        .map_err(|error| std::io::Error::other(error.to_string()))
+        .flatten()
+        .map_err(|error| {
+            tracing::error!("cannot make the diagnostics package: {error}");
+            ApiError::Code(ErrorCode::Internal)
+        })?;
+    Ok(zip_response(file, length, &name))
+}
+
+/// Makes the diagnostics package in a file without a name, which goes away
+/// by itself once sent. Gives its size and what to call it.
+fn make_package(
+    state: &ServiceState,
+    replace_names: bool,
+) -> std::io::Result<(std::fs::File, u64, String)> {
+    let now = SystemTime::now();
+    let mut facts = (state.facts)().map_err(std::io::Error::other)?;
+    facts.service.splice(0..0, about_service(state));
+    facts.console = state.logs.text();
+    let mut file = tempfile::tempfile_in(&state.started.data_dir)?;
+    let length = diagnostics_package::write(&mut file, &facts, replace_names, now)?;
+    file.rewind()?;
+    let names = if replace_names { "replaced" } else { "kept" };
+    tracing::info!("made a diagnostics package of {length} bytes, names {names}");
+    Ok((file, length, diagnostics_package::file_name(now)))
+}
+
+/// What the diagnostics package's summary says of the service.
+fn about_service(state: &ServiceState) -> Vec<(&'static str, String)> {
+    let about = crate::about_api::about_info();
+    let started = &state.started;
+    let system = format!("{} {}", std::env::consts::OS, std::env::consts::ARCH);
+    let installation = crate::update_check::this_installation().map_or_else(
+        || "unknown, perhaps built from source".to_owned(),
+        |installation| diagnostics_package::word(&installation),
+    );
+    let mut facts = vec![
+        ("version", about.version.to_owned()),
+        ("commit", about.commit.unwrap_or("unknown").to_owned()),
+        (
+            "system",
+            match diagnostics_package::system_name() {
+                Some(name) => format!("{system}, {name}"),
+                None => system,
+            },
+        ),
+        ("installation", installation),
+        ("started", utc_timestamp(started.at)),
+        (
+            "running for",
+            format!("{} s", started.instant.elapsed().as_secs()),
+        ),
+        ("listens on", started.address.clone()),
+        ("data folder", started.data_dir.display().to_string()),
+    ];
+    if let Some(folder) = (state.log_dir)() {
+        facts.push(("log folder", folder.display().to_string()));
+    }
+    if let Some(bytes) = (state.memory)() {
+        facts.push(("memory", format!("{} MB", bytes / 1_000_000)));
+    }
+    let busy = if (state.busy)() { "yes" } else { "no" };
+    facts.push(("run under way", busy.to_owned()));
+    facts
+}
+
 impl From<CheckError> for ApiError {
     fn from(error: CheckError) -> Self {
         ApiError::Code(match error {
@@ -374,10 +510,13 @@ mod tests {
 
     struct Fixture {
         service: Router,
+        /// The data folder.
+        folder: tempfile::TempDir,
         github: FakeGithub,
         shutdown: Shutdown,
         busy: Arc<AtomicBool>,
         log_dir: Arc<Mutex<Option<PathBuf>>>,
+        logs: LogBuffer,
         admin: String,
         race_control: String,
         admin_token: String,
@@ -404,6 +543,7 @@ mod tests {
         let busy = Arc::new(AtomicBool::new(false));
         let log_dir = Arc::new(Mutex::new(None));
         let github = FakeGithub::start();
+        let folder = tempfile::tempdir().unwrap();
         let state = ServiceState {
             auth,
             updates: github.checker("0.2.0"),
@@ -411,26 +551,41 @@ mod tests {
                 at: SystemTime::now(),
                 instant: Instant::now(),
                 address: "0.0.0.0:8080".to_owned(),
-                data_dir: PathBuf::from("/srv/slotpilot"),
+                data_dir: folder.path().to_owned(),
             }),
             log_dir: {
                 let log_dir = log_dir.clone();
                 Arc::new(move || log_dir.lock().unwrap().clone())
             },
-            logs,
+            logs: logs.clone(),
             shutdown: shutdown.clone(),
             busy: {
                 let busy = busy.clone();
                 Arc::new(move || busy.load(Ordering::Relaxed))
             },
             memory: Arc::new(|| Some(42 << 20)),
+            facts: Arc::new(|| {
+                Ok(Facts {
+                    known: diagnostics_package::Known {
+                        secrets: vec!["hunter22".to_owned()],
+                        people: vec![diagnostics_package::Person {
+                            placeholder: "User 1".to_owned(),
+                            names: vec!["Anna".to_owned()],
+                        }],
+                    },
+                    ..Facts::default()
+                })
+            }),
+            packing: Arc::default(),
         };
         Fixture {
             service: router(state).split_for_parts().0,
+            folder,
             github,
             shutdown,
             busy,
             log_dir,
+            logs,
             admin,
             race_control,
             admin_token,
@@ -457,10 +612,7 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(body["version"], env!("CARGO_PKG_VERSION"));
         assert_eq!(body["address"], "0.0.0.0:8080");
-        assert_eq!(
-            body["data_dir"],
-            PathBuf::from("/srv/slotpilot").display().to_string()
-        );
+        assert_eq!(body["data_dir"], f.folder.path().display().to_string());
         assert_eq!(body["log_dir"], Value::Null);
         assert_eq!(body["os"], std::env::consts::OS);
         assert_eq!(body["memory_bytes"], 42 << 20);
@@ -517,6 +669,58 @@ mod tests {
         assert!(text.ends_with("second\n"));
     }
 
+    /// The texts of the diagnostics package at `path`, one after another.
+    async fn package(f: &Fixture, path: &str, login: Login<'_>) -> String {
+        let request = test_support::request(Method::GET, path, login)
+            .body(Body::empty())
+            .unwrap();
+        let reply = test_support::send(&f.service, request).await;
+        assert_eq!(reply.status, StatusCode::OK);
+        assert_eq!(reply.headers[header::CONTENT_TYPE], "application/zip");
+        let saved_as = reply.headers[header::CONTENT_DISPOSITION].to_str().unwrap();
+        assert!(
+            saved_as.starts_with("attachment; filename=\"slotpilot-diagnostics-20"),
+            "{saved_as}"
+        );
+        let length = reply.headers[header::CONTENT_LENGTH].to_str().unwrap();
+        assert_eq!(length, reply.bytes.len().to_string());
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(reply.bytes)).unwrap();
+        let mut texts = String::new();
+        for index in 0..zip.len() {
+            let mut file = zip.by_index(index).unwrap();
+            std::io::Read::read_to_string(&mut file, &mut texts).unwrap();
+        }
+        texts
+    }
+
+    #[tokio::test]
+    async fn administrators_download_the_diagnostics_package() {
+        let f = fixture();
+        f.logs
+            .push("2026-12-13T10:00:02Z  INFO slotpilot_server::api: Anna logged in from 10.0.0.7");
+        f.logs
+            .push("2026-12-13T10:00:03Z  INFO plugin: joined with hunter22");
+        let path = "/api/service/diagnostics";
+        let admin = Login::Cookie(&f.admin);
+        let replaced = package(&f, path, admin).await;
+        assert!(replaced.contains("User 1 logged in from ip-1"));
+        assert!(!replaced.contains("Anna") && !replaced.contains("hunter22"));
+        assert!(replaced.contains(env!("CARGO_PKG_VERSION")));
+
+        let kept = format!("{path}?replace_names=false");
+        let kept = package(&f, &kept, Login::Bearer(&f.admin_token)).await;
+        assert!(kept.contains("Anna logged in from 10.0.0.7"));
+        assert!(!kept.contains("hunter22"));
+        // Nothing stays behind in the data folder.
+        assert_eq!(std::fs::read_dir(f.folder.path()).unwrap().count(), 0);
+
+        let (status, body) = f
+            .call(Method::GET, &format!("{path}?replace_names=2"), admin)
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body, test_support::problem_named("bad_request"));
+    }
+
     #[tokio::test]
     async fn a_restart_is_asked_for_once() {
         let f = fixture();
@@ -555,6 +759,8 @@ mod tests {
             (Method::GET, "/api/service"),
             (Method::GET, "/api/service/log"),
             (Method::GET, "/api/service/log.txt"),
+            (Method::GET, "/api/service/diagnostics"),
+            (Method::GET, "/api/service/diagnostics?replace_names=no"),
             (Method::POST, "/api/service/update-check"),
             (Method::POST, "/api/service/restart"),
             (Method::POST, "/api/service/stop"),

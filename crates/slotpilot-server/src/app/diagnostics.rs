@@ -2,7 +2,11 @@
 //! the relays and lamps it switches for a test, and how long passes take
 //! to show.
 
+use serde_json::Value;
+use slotpilot_store::DbError;
+
 use super::*;
+use crate::diagnostics_package::{self, Facts};
 
 /// What the page for testing the track profile shows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
@@ -325,6 +329,37 @@ impl App {
         } else {
             tracing::debug!("{text}");
         }
+    }
+
+    /// What the diagnostics package takes from the race and the database.
+    /// Each is held only while it is read, never both at once.
+    pub fn package_facts(&self) -> Result<Facts, DbError> {
+        let (track, race, lanes) = {
+            let session = self.session();
+            (
+                session.track().clone(),
+                session.race_profile().clone(),
+                session.everyone(),
+            )
+        };
+        let json = |text: String| serde_json::from_str(&text).unwrap_or_default();
+        let track_file: Value = json(track.to_json());
+        let mut known = diagnostics_package::from_database(&self.roster.db(), &lanes)?;
+        known
+            .people
+            .extend(diagnostics_package::of_hosts(&track_file));
+        known.people.extend(diagnostics_package::of_this_computer());
+        Ok(Facts {
+            service: vec![
+                ("track profile", format!("{} ({})", track.name, track.id)),
+                ("race profile", format!("{} ({})", race.name, race.id)),
+            ],
+            track: track_file,
+            race: json(race.to_json()),
+            devices: self.diagnostics().devices,
+            known,
+            ..Facts::default()
+        })
     }
 
     /// Switches the relay of `lane` (counting from 0) on or off, to test

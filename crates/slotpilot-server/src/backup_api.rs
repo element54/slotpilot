@@ -499,7 +499,9 @@ async fn restore_file_named(
 }
 
 /// A ZIP file to download as `name`.
-fn zip_response(file: File, length: u64, name: &str) -> Response {
+/// The answer with the ZIP file `file` of `length` bytes, to be saved as
+/// `name`.
+pub(crate) fn zip_response(file: File, length: u64, name: &str) -> Response {
     let stream = tokio_util::io::ReaderStream::new(tokio::fs::File::from_std(file));
     let mut response = Body::from_stream(stream).into_response();
     let headers = response.headers_mut();

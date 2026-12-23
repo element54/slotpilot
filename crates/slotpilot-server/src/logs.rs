@@ -10,10 +10,13 @@ use std::time::{Duration, Instant, SystemTime};
 use slotpilot_control::{Event, Log};
 
 use crate::controller_log::{self, ControllerLog};
+use crate::diagnostics_package::LogPlaces;
 use crate::logging::FileLog;
 
 /// How often it is looked whether a log could not be written.
 const CHECK_EVERY: Duration = Duration::from_secs(1);
+/// The folder of the tray's logs in the data folder.
+const TRAY_LOGS: &str = "logs";
 /// How often old controller logs are looked for.
 const DELETE_EVERY: Duration = Duration::from_secs(60 * 60);
 
@@ -72,6 +75,32 @@ impl Logs {
                         folder.display()
                     )
                 }),
+        }
+    }
+
+    /// Where logs are now, and may be from before, for the diagnostics
+    /// package.
+    pub fn places(&self, data_dir: &Path) -> LogPlaces {
+        let folders = &self.folders;
+        // The tray's, also for a service it did not start.
+        let of_tray = folders
+            .switched
+            .clone()
+            .unwrap_or_else(|| data_dir.join(TRAY_LOGS));
+        let files = self.files.folder().or_else(|| folders.files.clone());
+        LogPlaces {
+            files: files.or_else(|| Some(of_tray.clone()).filter(|folder| folder.is_dir())),
+            controller: self.controller.path(),
+            controller_folders: folders
+                .controller
+                .iter()
+                .chain([&of_tray])
+                .cloned()
+                .collect(),
+            errors_folders: std::iter::once(&of_tray)
+                .chain(&folders.files)
+                .cloned()
+                .collect(),
         }
     }
 
@@ -211,6 +240,31 @@ mod tests {
         for log in [Log::Server, Log::Controller] {
             assert_eq!(logs.switch(log, false), event(log, false));
         }
+    }
+
+    #[test]
+    fn the_places_of_logs_are_those_in_use_and_the_trays() {
+        let _turn = crate::logging::blocking_tracing_turn();
+        let data = tempfile::tempdir().unwrap();
+        let own = data.path().join("own");
+        let of_tray = data.path().join("logs");
+        let given = logs(Folders {
+            files: Some(own.clone()),
+            controller: Some(own.clone()),
+            switched: None,
+        });
+        assert_eq!(given.start(), []);
+        let places = given.places(data.path());
+        assert_eq!(places.files, Some(own.clone()));
+        assert_eq!(places.controller, given.controller.path());
+        assert_eq!(places.controller_folders, [own.clone(), of_tray.clone()]);
+        assert_eq!(places.errors_folders, [of_tray.clone(), own]);
+
+        let none = logs(Folders::default());
+        assert_eq!(none.places(data.path()).files, None);
+        assert_eq!(none.places(data.path()).controller, None);
+        std::fs::create_dir(&of_tray).unwrap();
+        assert_eq!(none.places(data.path()).files, Some(of_tray));
     }
 
     #[test]

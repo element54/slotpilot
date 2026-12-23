@@ -61,7 +61,8 @@ mod settings;
 
 pub use self::backup::RestoreError;
 pub use self::diagnostics::{
-    Diagnostics, IoDto, KnownPinsDto, LampTestError, PinNameDto, PowerTestError,
+    DeviceDiagnosticsDto, Diagnostics, IoDto, KnownPinsDto, LampTestError, PinNameDto,
+    PowerTestError,
 };
 pub use self::profiles::{Chosen, report_problems};
 pub(crate) use self::publish::to_json;

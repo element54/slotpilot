@@ -57,7 +57,9 @@ dbus = { version = "0.9", features = ["vendored"] }
 # (no libgpiod), and the clock of its edge times.
 gpiocdev = "0.8"
 gpiocdev-uapi = "0.7"
-rustix = { version = "1", features = ["time"] }
+rustix = { version = "1", features = ["system", "time"] }
+# Finds addresses and secrets in the logs of the diagnostics package.
+regex = { version = "1", default-features = false, features = ["std", "perf", "unicode-case", "unicode-perl"] }
 jsonschema = { version = "0.64", default-features = false }
 qrcode = { version = "0.15", default-features = false, features = ["std", "svg"] }
 # Pure Rust deflate, so it builds anywhere without a C compiler.

@@ -378,7 +378,7 @@ fn installation(
 }
 
 /// How the program running was installed.
-fn this_installation() -> Option<Installation> {
+pub(crate) fn this_installation() -> Option<Installation> {
     let exe = std::env::current_exe().ok()?;
     let appdir = std::env::var_os("APPDIR").map(PathBuf::from);
     installation(std::env::consts::OS, &exe, appdir.as_deref(), Path::exists)

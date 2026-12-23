@@ -192,6 +192,7 @@ The service page (`/service`) lets administrators see how the service runs, read
 
 - `GET /api/service`: `ServiceStatus` with version, commit, `started_at`, `uptime_s`, `address`, `data_dir`, `log_dir`, `os`, `arch`, `memory_bytes` (from `memory-stats`, or null), `busy` (= not `App::in_setup`) and `supervised`;
 - `GET /api/service/log` and `log.txt` (download);
+- `GET /api/service/diagnostics`: the [diagnostics package](#diagnostics-package);
 - `POST /api/service/update-check`: `UpdateCheck` (see [The check for a new version](#the-check-for-a-new-version));
 - `POST /api/service/restart` and `/stop`: 202, then the shutdown; `shutting_down` 409 once one was asked for.
 
@@ -291,9 +292,45 @@ The console log uses `tracing`, set up in the server's `logging.rs`:
 - the clock samples taken (device time and round trip);
 - why the connection ended.
 
-For an OSRP device the values of `SET` are left out (`redact_osrp_sets`), as in the connector test's byte log, so no secret is written down.
+For an OSRP device the values of `SET` are left out (`redact_osrp_sets`), as in the connector test's byte log, so no secret is written down. The values a device tells of its settings are in the bytes; it never tells one of the type `secret`. A `SET` the device does not answer is logged without its value too (`Command::described`).
 
 `hardware_opener` always goes through the `ControllerLog`, which only looks at whether it is on (`is_on`), so it can be switched while devices are connected. Whatever comes before its sinks, such as the redaction, has to see the bytes also while it is off.
+
+## Diagnostics package
+
+`GET /api/service/diagnostics?replace_names=true|false` gives administrators one ZIP for a bug report (`diagnostics_package.rs` and the folder beside it; the handbook's [Diagnostics package](../user/src/operations/logs.md#diagnostics-package) lists its files). The button is in `ServicePage.svelte`; its checkbox is ticked again with every visit and not kept anywhere.
+
+### Making it
+
+- `App::package_facts` gathers what it needs from the session and the database, each lock held only for that and never both. Everything after that holds no lock: it runs with `spawn_blocking`, one package at a time (`packing`).
+- It is written to a file without a name in the data folder, so nothing stays behind, and sent from there.
+- **Size** (`shorten.rs`): only the end of a large file is read, and what is left of it begins with a whole line under a first line that says so. The log files together and the connector log get 16 MB each before compression; if the ZIP is then above `MAX_BYTES` (24 MB), it is written again with 8 MB each, which fits even if nothing compresses. Everything else gets 1 MB per file. The newest log file is served first.
+- A log that is missing, vanishes or cannot be read is noted in `summary.txt` and stops nothing.
+
+### What never gets in
+
+Secrets are left out whatever the checkbox says:
+
+- **Profiles**: `profile_fields.rs` lists the fields that get in, and which of them are texts or addresses. A field it does not list is left out; a test compares the list with the schemas, so a new field needs a decision there. The logo is left out.
+- **Start options** (`start_options` in `known.rs`): the program's options, the variables `SLOTPILOT_*` and `RUST_LOG`, no other variable; they go through the same scrubbing as the logs.
+- **Logs** (`scrub.rs`): the Wi-Fi password and the key of the sign-up, literally as they are in the database; and everything that looks like a token, a password hash, the key of a link, a login in an address, or a value after a word such as `password` or `token`. `<removed>` takes its place.
+- **Connector log** (`connector_log.rs`): the bytes are put together per device and direction, since a line may be split between two entries, and the values of `SET` and of settings that are secret by type or name are overwritten with `78` (`x`). The length stays, the checksums no longer fit.
+
+A new log line must not hold a secret in the first place; the scrubbing is only the second line of defence.
+
+### Placeholders
+
+With `replace_names`, one `Scrubber` goes through all files, so the same name or address always has the same placeholder. Drivers, teams and users have their id in the database as the number, the one that the commands in the log show too; so do guests waiting in the sign-up (`Guest 3`). Everything else is numbered as it comes: `ip-1`, `mac-1`, `host-1`, `device-1` (the uid of an OSRP device), `id-1`. Loopback addresses and the public hosts SlotPilot itself asks stay.
+
+`names.rs` compares whole words, the longest name first, in any case, also joined (`AnnaMuster`, `anna-muster`), with umlauts spelt out and with a genitive s. A name that may be an ordinary word has a stricter rule:
+
+| Name | Replaced |
+|---|---|
+| Four letters and more, or several words | everywhere |
+| Up to three letters (`Max`) | as it is saved, with any capital letter, or joined with a hyphen (`max-bahn`); `max` alone and `max_laps` stay |
+| One character, only digits, or a word of the logs (`LOG_WORDS`: `Start`, `ERR`, `admin`) | only as a text of its own: in quotes, or where the log names a user (`… logged in from`) |
+
+The time, level and target at the beginning of a log line are never touched. If the logs get a word that a driver may be called, add it to `LOG_WORDS`.
 
 ## Browser after the start
 

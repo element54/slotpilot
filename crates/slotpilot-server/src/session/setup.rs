@@ -298,6 +298,22 @@ impl Session {
         &self.track
     }
 
+    /// The chosen race profile.
+    pub fn race_profile(&self) -> &RaceProfile {
+        &self.race_profile
+    }
+
+    /// Everyone on the lanes and among the entrants, as lanes' entries.
+    pub fn everyone(&self) -> Vec<LaneEntry> {
+        let entrants = self.entrants.iter().map(|entrant| LaneEntry {
+            driver: Some(entrant.driver.clone()),
+            car: None,
+            team: entrant.team.clone(),
+            drivers: entrant.drivers.clone(),
+        });
+        self.lane_entries.iter().cloned().chain(entrants).collect()
+    }
+
     /// The track profile `id`, if there is one.
     pub fn track_profile(&self, id: &str) -> Option<&TrackProfile> {
         std::iter::once(&self.track)

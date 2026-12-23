@@ -29,6 +29,7 @@ jsonschema.workspace = true
 getrandom.workspace = true
 keepawake.workspace = true
 qrcode.workspace = true
+regex.workspace = true
 rust-embed.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -50,6 +51,11 @@ memory-stats.workspace = true
 utoipa.workspace = true
 utoipa-axum.workspace = true
 utoipa-swagger-ui.workspace = true
+zip.workspace = true
+
+# The computer's name.
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true
 
 [dev-dependencies]
 rusqlite.workspace = true
@@ -58,7 +64,6 @@ slotpilot-cc-adalight = { workspace = true, features = ["fake"] }
 slotpilot-cc-carrera-cu = { workspace = true, features = ["fake"] }
 slotpilot-cc-osrp = { workspace = true, features = ["fake"] }
 slotpilot-cc-rpigpio = { workspace = true, features = ["fake"] }
-zip.workspace = true
 tokio-tungstenite.workspace = true
 futures-util = { workspace = true, features = ["sink"] }
 

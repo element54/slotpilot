@@ -33,6 +33,12 @@ pub const EXIT_RESTART: i32 = 75;
 /// What every line with an [`Event`] starts with.
 pub const EVENT_PREFIX: &str = "slotpilot-control: ";
 
+/// The file in the tray's log folder with what the service writes to
+/// standard error: the warnings its console shows, and why it crashed. Not
+/// named as the log files, which the service deletes when there are too
+/// many.
+pub const ERRORS_FILE: &str = "service-errors.txt";
+
 /// The environment variable with the folder for the logs switched on with
 /// [`Command::Log`]. The supervisor sets it, not people: the service
 /// deletes the old controller logs in it.

@@ -172,3 +172,33 @@ fn diagnostics_show_the_inputs_and_outputs_of_the_legacy_due() {
     app.link().stop();
     thread.join().unwrap();
 }
+
+#[test]
+fn the_diagnostics_package_gets_the_chosen_profiles_and_everyone_known() {
+    let (app, _events, _folder) = app();
+    let driver = app
+        .roster()
+        .db()
+        .create_driver(&DriverInput {
+            first_name: "Anna".to_owned(),
+            short_name: "ANN".to_owned(),
+            ..DriverInput::default()
+        })
+        .unwrap();
+    let facts = app.package_facts().unwrap();
+    let (track, race) = {
+        let session = app.session();
+        (session.track().clone(), session.race_profile().clone())
+    };
+    assert_eq!(facts.track["name"], track.name);
+    assert_eq!(facts.track["format"], "slotpilot.track");
+    assert_eq!(facts.race["name"], race.name);
+    assert_eq!(facts.devices.len(), track.devices.len());
+    let names = |placeholder: String| {
+        let mut people = facts.known.people.iter();
+        people.find(|person| person.placeholder == placeholder)
+    };
+    let anna = names(format!("Driver {}", driver.id.0)).unwrap();
+    assert!(anna.names.contains(&"ANN".to_owned()));
+    assert!(names("this-computer".to_owned()).is_some());
+}

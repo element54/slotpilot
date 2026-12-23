@@ -9,15 +9,13 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use slotpilot_control::{CONTROL_FLAG, Command as Order, Event, LOG_DIR_VAR, SUPERVISED_VAR};
+use slotpilot_control::{
+    CONTROL_FLAG, Command as Order, ERRORS_FILE, Event, LOG_DIR_VAR, SUPERVISED_VAR,
+};
 
 use crate::logs::PerLog;
 
-/// The file in the log folder with what the service writes to standard
-/// error: the warnings its console shows, and why it crashed. Not named as the log files, which the
-/// service deletes when there are too many.
-pub const ERRORS_FILE: &str = "service-errors.txt";
-/// A larger one is begun anew with the next start.
+/// A larger [`ERRORS_FILE`] is begun anew with the next start.
 const MAX_ERRORS: u64 = 1024 * 1024;
 
 /// How long after its end the service's last words may still be on the way,

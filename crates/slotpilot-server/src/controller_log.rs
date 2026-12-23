@@ -383,6 +383,26 @@ pub fn delete_old(folder: &Path, now: SystemTime, in_use: Option<&Path>) {
     }
 }
 
+/// The newest controller log in `folders`, by the times in their names.
+pub fn newest(folders: &[PathBuf]) -> Option<PathBuf> {
+    let files = folders
+        .iter()
+        .filter_map(|folder| fs::read_dir(folder).ok())
+        .flat_map(|entries| entries.flatten())
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().ok()?;
+            let begun = begun(&name)?.to_owned();
+            // Of those begun in the same second, the one with the highest
+            // number is the newest.
+            let number = name[begun.len()..].trim_matches(|c: char| !c.is_ascii_digit());
+            let number: u32 = number.parse().unwrap_or(0);
+            Some((begun, number, entry.path()))
+        });
+    files
+        .max_by(|a, b| (&a.0, a.1).cmp(&(&b.0, b.1)))
+        .map(|(_, _, path)| path)
+}
+
 /// The part of a controller log's file name with the time it was begun,
 /// `controller-<time>Z`; `None` for any other name.
 fn begun(name: &str) -> Option<&str> {
@@ -597,6 +617,30 @@ mod tests {
 
     fn relays() -> Arc<Mutex<DeviceId>> {
         Arc::new(Mutex::new(DeviceId::new("relays").unwrap()))
+    }
+
+    #[test]
+    fn the_newest_log_is_found_by_its_name() {
+        let [a, b] = [(); 2].map(|()| tempfile::tempdir().unwrap());
+        let folders = [
+            a.path().to_owned(),
+            b.path().to_owned(),
+            a.path().join("gone"),
+        ];
+        assert_eq!(newest(&folders), None);
+        for (folder, name) in [
+            (&a, "controller-2026-12-22T10-00-00Z.log"),
+            (&b, "controller-2026-12-23T10-00-00Z.log"),
+            (&b, "controller-2026-12-23T10-00-00Z-2.log"),
+            (&b, "controller-2026-12-23T10-00-00Z-10.log"),
+            (&a, "controller-of-anna.log"),
+        ] {
+            fs::write(folder.path().join(name), "").unwrap();
+        }
+        assert_eq!(
+            newest(&folders),
+            Some(b.path().join("controller-2026-12-23T10-00-00Z-10.log"))
+        );
     }
 
     #[test]

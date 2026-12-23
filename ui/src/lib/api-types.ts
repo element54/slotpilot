@@ -3222,6 +3222,34 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/service/diagnostics': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Download the diagnostics package
+     * @description One ZIP file for a bug report, below 25 MB: a summary, the chosen track
+     *     and race profile, the last lines of the console, the log files of the
+     *     last 3 days, `service-errors.txt` of the tray and the newest connector
+     *     log, as far as there are any. Of large logs only the newest lines get
+     *     in. Passwords, tokens and keys are always left out, and names and
+     *     addresses become placeholders unless `replace_names` is `false`. The
+     *     service sends it nowhere.
+     *
+     *     Role: administrator.
+     */
+    get: operations['downloadDiagnosticsPackage'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/service/log': {
     parameters: {
       query?: never;
@@ -24451,6 +24479,73 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ServiceStatus'];
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+    };
+  };
+  downloadDiagnosticsPackage: {
+    parameters: {
+      query?: {
+        /**
+         * @description Whether the names of drivers, teams and users, addresses and host
+         *     names become placeholders; `true` if left out.
+         */
+        replace_names?: boolean;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The package */
+      200: {
+        headers: {
+          /** @description The file name */
+          'Content-Disposition'?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/zip': unknown;
+        };
+      };
+      /** @description `replace_names` is neither `true` nor `false` (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
+          };
         };
       };
       /** @description No valid login (`unauthorized`). */
