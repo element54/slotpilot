@@ -6,6 +6,7 @@ This chapter helps you connect your track to SlotPilot.
 - [Choosing a device in a track profile](#choosing-a-device-in-a-track-profile)
 - [Access to the controller on Linux](#access-to-the-controller-on-linux): the rights the service needs
 - [Testing the wiring](#testing-the-wiring) before the first race
+- [Independence from the manufacturers](#independence-from-the-manufacturers)
 
 ## Supported devices
 
@@ -151,3 +152,7 @@ Click **Disconnect** when you are done.
 An LED start light has no inputs or outputs, so it cannot be tested here.
 
 ![The Test connector page with an OSRP device on the network connected: the pins table with two pins set up as outputs and their Toggle buttons, and the log with the passes on three inputs and an output switched.](../images/operations/osrp-connector-test.png)
+
+## Independence from the manufacturers
+
+SlotPilot is an independent project, not affiliated with or endorsed by the manufacturers of the devices it supports. Product names and trademarks belong to their owners.
