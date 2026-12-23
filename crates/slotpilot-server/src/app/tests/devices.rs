@@ -25,6 +25,59 @@ fn the_pins_of_a_device_are_known_after_it_connected() {
     assert!(app.known_pins(Some("standard"), None).is_some());
 }
 
+/// A track with its main device on the simulator and an OSRP device
+/// `relays` on the serial port `port`.
+fn choose_track_with_serial_relays(app: &App, folder: &TempDir, port: &str) -> DeviceId {
+    let mut track: Value = serde_json::from_str(LEGACY_DUE_TRACK).unwrap();
+    track["devices"].as_array_mut().unwrap().push(json!({
+        "id": "relays", "name": "Relays",
+        "connection": {"kind": "osrp_serial", "port": port},
+    }));
+    fs::write(folder.path().join("tracks/club.json"), track.to_string()).unwrap();
+    app.handle(r#"{"type":"reload_profiles"}"#, STAFF).unwrap();
+    app.handle(r#"{"type":"select_track","id":"club"}"#, STAFF)
+        .unwrap();
+    DeviceId::new("relays").unwrap()
+}
+
+#[test]
+fn a_serial_device_a_track_connected_is_known_by_its_port_to_other_profiles() {
+    let (app, _events, folder) = app();
+    let relays = choose_track_with_serial_relays(&app, &folder, "/dev/ttyTEST7");
+    let port = "/dev/ttyTEST7";
+    assert_eq!(app.known_pins_on_port(port, None, None), None);
+    app.attach(&relays, Arc::new(NamedPins));
+    let known = app.known_pins_on_port(port, None, None).unwrap();
+    assert_eq!(known.device_id, "F00D");
+    assert_eq!(app.known_pins_on_port("/dev/ttyTEST8", None, None), None);
+}
+
+#[test]
+fn a_device_connected_before_its_port_was_kept_is_known_by_its_saved_track() {
+    let (app, _events, folder) = app();
+    let port = "/dev/ttyTEST7";
+    let relays = choose_track_with_serial_relays(&app, &folder, port);
+    // As an earlier version kept it: the pins and the track's device only.
+    app.remember_pins(&NamedPins.info(), None);
+    app.roster()
+        .db()
+        .remember_track_device("club", relays, "F00D")
+        .unwrap();
+    let ask = |port, track, device| {
+        app.known_pins_on_port(port, track, device)
+            .map(|known| known.device_id)
+    };
+    assert_eq!(
+        ask(port, Some("club"), Some("relays")).as_deref(),
+        Some("F00D")
+    );
+    // Not for another port, another device or no saved track.
+    assert_eq!(ask("/dev/ttyTEST8", Some("club"), Some("relays")), None);
+    assert_eq!(ask(port, Some("club"), Some("due")), None);
+    assert_eq!(ask(port, Some("club"), None), None);
+    assert_eq!(ask(port, None, None), None);
+}
+
 #[test]
 fn the_pins_of_a_legacy_controller_are_known_after_it_connected() {
     use slotpilot_cc_legacy::{due, usbbox};

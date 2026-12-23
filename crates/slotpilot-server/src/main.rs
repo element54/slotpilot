@@ -78,6 +78,7 @@ mod pit_stops;
 mod plugin_api;
 mod plugin_log;
 mod podium;
+mod port_devices;
 mod preset_api;
 mod preview_api;
 mod print_api;
@@ -828,9 +829,11 @@ async fn run(
             .beside(found_devices)
             .on_connected({
                 let app = app.clone();
-                std::sync::Arc::new(move |info: &slotpilot_cc::ControllerInfo| {
-                    app.remember_pins(info, None)
-                })
+                std::sync::Arc::new(
+                    move |device: &connector::Device, info: &slotpilot_cc::ControllerInfo| {
+                        app.remember_tested(device, info)
+                    },
+                )
             }),
             osrp: osrp_network.clone(),
             bluetooth: osrp_bluetooth,

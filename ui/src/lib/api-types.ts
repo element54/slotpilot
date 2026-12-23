@@ -17384,6 +17384,14 @@ export interface operations {
          *     device's uid, `legacy-due:<port>` or `legacy-usb-box:<box number>`.
          */
         device?: string;
+        /**
+         * @description A serial port, by any of its names: the OSRP device last seen on
+         *     it, unless another USB device is plugged in there now. A port no
+         *     OSRP device was seen on yet gives the device that `track`, with
+         *     `device` or its main device, connected to last, if that is saved
+         *     with this port.
+         */
+        port?: string;
       };
       header?: never;
       path?: never;

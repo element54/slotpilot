@@ -1,7 +1,7 @@
 //! The pins a device offered when it was last connected, kept by the
-//! device's own id, and which device each track profile (and each device
-//! of it) last connected to, so the track profile editor can name the pins
-//! while the device is away.
+//! device's own id, which device each track profile (and each device of it)
+//! last connected to, and which device was last seen on each serial port,
+//! so the track profile editor can name the pins while the device is away.
 
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -28,7 +28,54 @@ pub struct KnownDevice {
     pub seen_at_s: i64,
 }
 
+/// The setting that keeps the devices seen on serial ports, as JSON: a
+/// setting and no table, so it needs no change of the schema.
+const PORT_DEVICES_KEY: &str = "serial_port_devices";
+
+/// The most devices kept with their serial ports.
+const MAX_PORT_DEVICES: usize = 64;
+
+/// The USB device behind a serial port, as far as it tells devices apart.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UsbIdentity {
+    pub vid: u16,
+    pub pid: u16,
+    pub serial_number: Option<String>,
+}
+
+/// A device seen on a serial port.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PortDevice {
+    pub device_id: String,
+    /// The port's names then, its own first, then links to it.
+    pub names: Vec<String>,
+    /// The USB device on the port then, if the system told.
+    #[serde(default)]
+    pub usb: Option<UsbIdentity>,
+}
+
 impl Database {
+    /// Keeps that a device was just seen on a serial port.
+    pub fn remember_port_device(&mut self, seen: PortDevice) -> Result<(), DbError> {
+        let mut known = self.port_devices()?;
+        known.retain(|old| {
+            old.device_id != seen.device_id || old.names.first() != seen.names.first()
+        });
+        known.insert(0, seen);
+        known.truncate(MAX_PORT_DEVICES);
+        let json = serde_json::to_string(&known).expect("port devices serialize");
+        self.set_setting(PORT_DEVICES_KEY, &json)
+    }
+
+    /// The devices seen on serial ports, the latest first; none if what is
+    /// kept cannot be read (the next connection writes it anew).
+    pub fn port_devices(&self) -> Result<Vec<PortDevice>, DbError> {
+        Ok(self
+            .setting(PORT_DEVICES_KEY)?
+            .and_then(|json| serde_json::from_str(&json).ok())
+            .unwrap_or_default())
+    }
+
     /// Keeps the pins of a device just connected, replacing what was known
     /// of it, and, with a track profile's id, that this track uses it.
     pub fn remember_device_pins(
@@ -205,5 +252,43 @@ mod tests {
             db.track_device("standard").unwrap().as_deref(),
             Some("BEEF")
         );
+    }
+
+    #[test]
+    fn devices_seen_on_serial_ports_are_kept_across_a_restart_the_latest_first() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("slotpilot.db");
+        let seen = |device_id: &str, port: &str| PortDevice {
+            device_id: device_id.into(),
+            names: vec![port.into()],
+            usb: Some(UsbIdentity {
+                vid: 0x303A,
+                pid: 0x1001,
+                serial_number: Some(device_id.into()),
+            }),
+        };
+        let mut db = Database::open(&path).unwrap();
+        assert_eq!(db.port_devices().unwrap(), []);
+        db.remember_port_device(seen("F00D", "COM3")).unwrap();
+        db.remember_port_device(seen("BEEF", "COM3")).unwrap();
+        db.remember_port_device(seen("F00D", "COM4")).unwrap();
+        db.remember_port_device(seen("F00D", "COM3")).unwrap();
+        drop(db);
+        let mut db = Database::open(&path).unwrap();
+        assert_eq!(
+            db.port_devices().unwrap(),
+            [
+                seen("F00D", "COM3"),
+                seen("F00D", "COM4"),
+                seen("BEEF", "COM3")
+            ]
+        );
+        for number in 0..2 * MAX_PORT_DEVICES {
+            db.remember_port_device(seen("CAFE", &format!("COM{number}")))
+                .unwrap();
+        }
+        assert_eq!(db.port_devices().unwrap().len(), MAX_PORT_DEVICES);
+        db.set_setting(PORT_DEVICES_KEY, "broken").unwrap();
+        assert_eq!(db.port_devices().unwrap(), []);
     }
 }

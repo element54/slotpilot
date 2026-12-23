@@ -128,27 +128,31 @@ impl Device {
     }
 }
 
+/// A serial port's name in the one spelling it is compared in: a COM port
+/// in upper case without `\\.\` before it, macOS's `/dev/tty.X` as
+/// `/dev/cu.X`, any other as it is (links are not resolved).
+pub fn plain_port(name: &str) -> String {
+    let name = name.strip_prefix(r"\\.\").unwrap_or(name);
+    let is_com = name
+        .get(..3)
+        .is_some_and(|start| start.eq_ignore_ascii_case("COM"))
+        && name.len() > 3
+        && name[3..].chars().all(|c| c.is_ascii_digit());
+    if is_com {
+        return name.to_ascii_uppercase();
+    }
+    match name.strip_prefix("/dev/tty.") {
+        Some(rest) => format!("/dev/cu.{rest}"),
+        None => name.to_owned(),
+    }
+}
+
 /// Whether two serial port names name the same port: the same name, a
 /// COM port in any case and with or without `\\.\` before it (never
 /// opened to tell), macOS's `/dev/tty.X` and `/dev/cu.X`, or the same
 /// device once links such as `/dev/serial/by-id/…` are resolved.
 pub fn same_port(a: &str, b: &str) -> bool {
-    fn plain(name: &str) -> String {
-        let name = name.strip_prefix(r"\\.\").unwrap_or(name);
-        let is_com = name
-            .get(..3)
-            .is_some_and(|start| start.eq_ignore_ascii_case("COM"))
-            && name.len() > 3
-            && name[3..].chars().all(|c| c.is_ascii_digit());
-        if is_com {
-            return name.to_ascii_uppercase();
-        }
-        match name.strip_prefix("/dev/tty.") {
-            Some(rest) => format!("/dev/cu.{rest}"),
-            None => name.to_owned(),
-        }
-    }
-    let (a, b) = (plain(a), plain(b));
+    let (a, b) = (plain_port(a), plain_port(b));
     if a == b {
         return true;
     }

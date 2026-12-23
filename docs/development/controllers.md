@@ -223,7 +223,15 @@ Track profiles keep pin numbers; names are only shown. The track test and the co
 
 The service keeps each device's pins by its id when it connects, for the chosen track or in the connector test (`App::remember_pins`, `device_pins.rs` in the store, with the track profile and its device that last used it, `track_device_pins`). So the track profile editor names the pins typed and flags numbers the device lacks even while it is away.
 
-The editor asks `GET /api/diagnostics/pins?device=<id>|track=<id>[&device=<profile device id>]` (administrators) per device of the form (`pinQueries`/`pinsQuery`): an OSRP device's uid, `legacy-due:<port>` or `legacy-usb-box:<number>` from the device's fields, else, for the main device only, the saved track. (`pinHint`: nothing beside a pin without a name.)
+The editor asks `GET /api/diagnostics/pins?device=<id>|track=<id>[&device=<profile device id>]|port=<port>[&track=…&device=…]` (administrators) per device of the form (`pinQueries`/`pinsQuery`): an OSRP device's uid, `legacy-due:<port>` or `legacy-usb-box:<number>` from the device's fields, an OSRP device on a serial port by `port=<port>`, else, for the main device only, the saved track. It asks again whenever the form opens or its browser tab is shown again. (`PinHint.svelte`, `pinHint`: nothing beside a pin without a name; for a name typed while an OSRP device's pins are unknown, what to do.)
+
+A track profile names an OSRP device on a serial port by the port alone. So the service also keeps which device it saw on which port when it connects there: for the chosen track, in the connector test and on the OSRP devices page (`App::remember_osrp_device`, `remember_port`; the setting `serial_port_devices` in the store, the latest 64). `port_devices.rs` in the server finds the device on a port:
+
+- `/dev/ttyACM0` and its links in `/dev/serial/by-id` are one port; the names are kept, so a link still tells the device while it is unplugged.
+- While a USB device is plugged in there, it must fit: a serial number that is the uid of a known device (as some boards have it), the same USB ids and serial number as when seen on this port, or a serial number seen on another port with one OSRP device only.
+- While nothing is plugged in, the device last seen on the port counts.
+- With another USB device plugged in, none is given. Boards without a USB serial number, or that share one, cannot be told apart.
+- For a port no device was seen on, the device that the saved track profile's device connected to last counts, if it is saved with this port.
 
 A wired pin in range the device lacked for its use is a warning (`Problem.warning`, `profiles.occupancy.warning.input_missing`/`output_missing` with the device's name and when it was last seen; `trackProblems(form, seen)`, `SeenDevicePins` by device id).
 

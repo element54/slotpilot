@@ -112,6 +112,12 @@ struct PinsQuery {
     /// if that device never connected, a device's own id, e.g. an OSRP
     /// device's uid, `legacy-due:<port>` or `legacy-usb-box:<box number>`.
     device: Option<String>,
+    /// A serial port, by any of its names: the OSRP device last seen on
+    /// it, unless another USB device is plugged in there now. A port no
+    /// OSRP device was seen on yet gives the device that `track`, with
+    /// `device` or its main device, connected to last, if that is saved
+    /// with this port.
+    port: Option<String>,
 }
 
 /// The pins a device named
@@ -138,10 +144,11 @@ async fn known_pins(
     Query(query): Query<PinsQuery>,
 ) -> ApiResult<Json<Option<KnownPinsDto>>> {
     admin(&state, &headers, move |state| {
-        Ok(Json(state.app.known_pins(
-            query.track.as_deref(),
-            query.device.as_deref(),
-        )))
+        let (track, device) = (query.track.as_deref(), query.device.as_deref());
+        Ok(Json(match query.port.as_deref().map(str::trim) {
+            None | Some("") => state.app.known_pins(track, device),
+            Some(port) => state.app.known_pins_on_port(port, track, device),
+        }))
     })
     .await
 }
@@ -1121,6 +1128,44 @@ mod tests {
             )
             .await;
         assert_eq!(status, StatusCode::FORBIDDEN);
+    }
+
+    #[tokio::test]
+    async fn the_pins_of_a_serial_device_are_found_by_its_port_without_a_saved_profile() {
+        let f = fixture();
+        let info = slotpilot_cc::ControllerInfo {
+            device_id: Some("F00D".into()),
+            pins: vec![slotpilot_cc::PinName {
+                number: 4,
+                label: "DI1".into(),
+                input: true,
+                output: false,
+                pull_up: true,
+                pull_down: false,
+            }],
+            ..slotpilot_cc::ControllerInfo::default()
+        };
+        // As the connector test does once it connected.
+        f.app.remember_tested(
+            &crate::connector::Device::Osrp("/dev/ttyTEST7".into()),
+            &info,
+        );
+        for (path, device_id) in [
+            (
+                "/api/diagnostics/pins?port=/dev/ttyTEST7",
+                Value::from("F00D"),
+            ),
+            // A saved profile whose device was never connected.
+            (
+                "/api/diagnostics/pins?port=/dev/ttyTEST7&track=standard&device=relays",
+                Value::from("F00D"),
+            ),
+            ("/api/diagnostics/pins?port=/dev/ttyTEST8", Value::Null),
+        ] {
+            let (status, json) = f.send(Some(&f.admin), Method::GET, path, None).await;
+            assert_eq!(status, StatusCode::OK, "{path}");
+            assert_eq!(json["device_id"], device_id, "{path}");
+        }
     }
 
     #[tokio::test]

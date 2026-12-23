@@ -806,7 +806,7 @@ pub struct ConnectorTest {
 
 /// Told what a controller is once a test connected it, e.g. to keep the
 /// names of its pins.
-pub type Seen = Arc<dyn Fn(&ControllerInfo) + Send + Sync>;
+pub type Seen = Arc<dyn Fn(&Device, &ControllerInfo) + Send + Sync>;
 
 impl ConnectorTest {
     pub fn new(links: Links, opener: TestOpener, timing: TestTiming) -> ConnectorTest {
@@ -1271,7 +1271,7 @@ impl ConnectorTest {
         let input_count = opened.hardware.input_count();
         let mut inputs = opened.hardware.inputs();
         if let Some(seen) = &self.connected {
-            seen(&opened.hardware.controller().info());
+            seen(device, &opened.hardware.controller().info());
         }
         if let (Hardware::Osrp(osrp), Some(page)) = (&opened.hardware, &self.page) {
             page.tested_uid(&osrp.hello().uid);
@@ -1669,8 +1669,9 @@ pub(crate) mod tests {
         let (test, links, _boards, _boxes, devices) = fixture_with_legacy_usb_boxes(WAIT);
         let (seen_sender, seen) = std::sync::mpsc::channel();
         let seen_sender = Mutex::new(seen_sender);
-        let test = test.on_connected(Arc::new(move |info: &ControllerInfo| {
-            let _ = seen_sender.lock().unwrap().send(info.device_id.clone());
+        let test = test.on_connected(Arc::new(move |device: &Device, info: &ControllerInfo| {
+            let seen = (device.port().map(str::to_owned), info.device_id.clone());
+            let _ = seen_sender.lock().unwrap().send(seen);
         }));
         let spec = TestSpec::Hardware {
             device: Device::Osrp("/dev/ttyACM1".into()),
@@ -1686,7 +1687,10 @@ pub(crate) mod tests {
         // The device names its pins; the service keeps them.
         assert_eq!(status.pins.len(), 10);
         assert_eq!(status.pins[0].label, "P1");
-        assert_eq!(seen.recv_timeout(WAIT).unwrap().as_deref(), Some("F00D"));
+        assert_eq!(
+            seen.recv_timeout(WAIT).unwrap(),
+            (Some("/dev/ttyACM1".into()), Some("F00D".into()))
+        );
         fake.lock()
             .unwrap()
             .set_input(2, slotpilot_cc_wiring::Level::Low);

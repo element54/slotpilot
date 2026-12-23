@@ -122,7 +122,7 @@ pub use command_log::{
 };
 pub use consistency::EntryConsistency;
 pub use db::{Database, DbError};
-pub use device_pins::{DevicePin, KnownDevice};
+pub use device_pins::{DevicePin, KnownDevice, PortDevice, UsbIdentity};
 pub use drivers::{Driver, DriverId, DriverInput, DriverName};
 pub use evening::{
     Evening, EveningError, EveningId, EveningRun, EveningSection, EveningSeries, EveningTemplate,

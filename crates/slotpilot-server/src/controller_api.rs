@@ -23,6 +23,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::middleware;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use slotpilot_cc::Controller;
 use slotpilot_cc_osrp::settings::{Kind, Setting};
 use slotpilot_cc_osrp::{self as osrp, OsrpController, RequestError, SettingsError, Transport};
 use slotpilot_store::{ControllerKind, OsrpTarget, Role};
@@ -1014,6 +1015,7 @@ fn device_to_change(state: &ControllerState, choice: &Choice) -> Result<Worked, 
 /// `BYE`, and refused: the race's connection takes it back.
 fn found_to_change(state: &ControllerState, target: &DeviceTarget) -> Result<Managed, ApiError> {
     may_change(state)?;
+    let open = state.found_devices.current();
     let managed = state
         .found_devices
         .open(target)
@@ -1021,6 +1023,15 @@ fn found_to_change(state: &ControllerState, target: &DeviceTarget) -> Result<Man
             ManageError::InTest => ApiError::Code(ErrorCode::DeviceInTest),
             ManageError::Open(error) => open_error(target, error),
         })?;
+    if open.is_none_or(|open| open.target != *target) {
+        let port = match target {
+            DeviceTarget::Serial(port) => Some(port.as_str()),
+            DeviceTarget::Tcp(_) | DeviceTarget::Ble(_) => None,
+        };
+        state
+            .app
+            .remember_osrp_device(port, &managed.controller.info());
+    }
     if profile_uid(&state.app, &managed.controller.hello().uid).is_some() {
         state.found_devices.close(target);
         return Err(ApiError::Code(ErrorCode::ProfileDevice));
@@ -2593,6 +2604,28 @@ mod tests {
             (status, &test_support::code_of(&json)),
             (StatusCode::CONFLICT, &json!("no_osrp_device"))
         );
+    }
+
+    #[tokio::test]
+    async fn the_pins_of_a_serial_device_opened_are_known_by_its_port() {
+        let f = fixture();
+        f.reach.ports.lock().unwrap().insert(
+            "COM97".into(),
+            crate::osrp_devices::tests::fake_device("5BA2"),
+        );
+        assert_eq!(f.app.known_pins_on_port("COM97", None, None), None);
+        let (status, _) = f
+            .send(
+                Some(&f.admin),
+                Method::GET,
+                "/api/controller?device=serial:COM97",
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        let known = f.app.known_pins_on_port("COM97", None, None).unwrap();
+        assert_eq!(known.device_id, "5BA2");
+        assert!(!known.pins.is_empty());
     }
 
     #[tokio::test]

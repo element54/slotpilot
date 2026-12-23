@@ -28239,6 +28239,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "description": "A serial port, by any of its names: the OSRP device last seen on\nit, unless another USB device is plugged in there now. A port no\nOSRP device was seen on yet gives the device that `track`, with\n`device` or its main device, connected to last, if that is saved\nwith this port.",
+            "in": "query",
+            "name": "port",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {

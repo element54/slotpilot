@@ -2,7 +2,11 @@
 //! switched on them, the pins they name, and what the connectors tell
 //! ([`Target`]).
 
+use slotpilot_store::ControllerChoice;
+
 use super::*;
+use crate::connector::{Device, same_port};
+use crate::port_devices::{OnPort, PluggedIn};
 
 impl App {
     /// The link to the track controller, for the thread that keeps it.
@@ -229,6 +233,81 @@ impl App {
         }
     }
 
+    /// Keeps what the connector test learns of the device it connected to.
+    pub fn remember_tested(&self, device: &Device, info: &slotpilot_cc::ControllerInfo) {
+        match device {
+            Device::Osrp(port) => self.remember_osrp_device(Some(port), info),
+            _ => self.remember_pins(info, None),
+        }
+    }
+
+    /// Keeps the pins of an OSRP device just connected to and, over a
+    /// cable, the serial port `port` it is on.
+    pub fn remember_osrp_device(&self, port: Option<&str>, info: &slotpilot_cc::ControllerInfo) {
+        self.remember_pins(info, None);
+        if let Some(port) = port {
+            self.remember_port(port, info);
+        }
+    }
+
+    /// Keeps that the OSRP device `info` names is on the serial port
+    /// `port`, all a track profile knows of it.
+    fn remember_port(&self, port: &str, info: &slotpilot_cc::ControllerInfo) {
+        let Some(device_id) = &info.device_id else {
+            return;
+        };
+        let seen = PluggedIn::now().seen(port, device_id);
+        if let Err(error) = self.roster.db().remember_port_device(seen) {
+            tracing::warn!(%error, device_id, port, "could not keep the port of the device");
+        }
+    }
+
+    /// The pins, as last seen, of the OSRP device on the serial port
+    /// `port` ([`PluggedIn::device_on`]). If none was seen there yet (e.g.
+    /// it connected before ports were kept), of the device that `device`
+    /// (without it the main device) of the saved track profile `track`
+    /// connected to last, if the profile has it on this port.
+    pub fn known_pins_on_port(
+        &self,
+        port: &str,
+        track: Option<&str>,
+        device: Option<&str>,
+    ) -> Option<KnownPinsDto> {
+        // Asked before the database is locked: the system may take a while.
+        let plugged_in = PluggedIn::now();
+        let on_port = {
+            let db = self.roster.db();
+            let is_known = |id: &str| matches!(db.device_pins(id), Ok(Some(_)));
+            plugged_in.device_on(port, &db.port_devices().ok()?, is_known)
+        };
+        match on_port {
+            OnPort::Seen(device_id) => self.known_pins(None, Some(&device_id)),
+            OnPort::Another => None,
+            OnPort::Unknown => {
+                let saved = {
+                    let session = self.session();
+                    let track = session.track_profile(track?)?;
+                    let profile = match device {
+                        Some(id) => track.devices.iter().find(|d| d.id.as_str() == id)?,
+                        None => track.main_device(),
+                    };
+                    match &profile.connection {
+                        ControllerChoice::OsrpSerial { port: saved } if same_port(saved, port) => {
+                            profile.id
+                        }
+                        _ => return None,
+                    }
+                };
+                let device_id = self
+                    .roster
+                    .db()
+                    .track_profile_device(track?, saved)
+                    .ok()??;
+                self.known_pins(None, Some(&device_id))
+            }
+        }
+    }
+
     /// The pins, as last seen, of the device that device `device` of the
     /// track profile `track` connected to last; else of the device with
     /// the own id `device`; else of the device the track profile's main
@@ -256,13 +335,22 @@ impl App {
 impl Target for App {
     fn attach(&self, device: &DeviceId, controller: Arc<dyn Controller>) {
         let info = controller.info();
-        let (track, main) = {
+        let (track, main, port) = {
             let mut session = self.session();
             if !session.attach_device(*device, controller) {
                 return;
             }
-            let main = session.track().main_device().id == *device;
-            (session.track().id.clone(), main)
+            let track = session.track();
+            let port = track
+                .devices
+                .iter()
+                .find(|profile| profile.id == *device)
+                .and_then(|profile| match &profile.connection {
+                    ControllerChoice::OsrpSerial { port } => Some(port.clone()),
+                    _ => None,
+                });
+            let main = track.main_device().id == *device;
+            (track.id.clone(), main, port)
         };
         self.remember_pins(&info, main.then_some(track.as_str()));
         self.remember_track_device(&info, &track, *device);
@@ -273,6 +361,10 @@ impl Target for App {
         *self.mask_switched.lock_or_recover() = None;
         *self.lights_switched.lock_or_recover() = None;
         self.publish();
+        // Last, as asking the system for its ports may take a while.
+        if let Some(port) = port {
+            self.remember_port(&port, &info);
+        }
     }
 
     fn event(&self, device: &DeviceId, event: TrackEvent) {
