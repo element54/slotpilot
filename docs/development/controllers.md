@@ -498,6 +498,8 @@ The combo box's known-values mode (`pick`, `chosen`, `onsettle`) is wrapped by `
 - The field shows the entry's text and keeps its value (an id).
 - Text naming no entry is never taken: leaving the field takes only an entry named in full, else goes back to the current choice (`pickFromText`), `Escape` too.
 - An entry with the value `''` is the empty choice (its text the placeholder, an emptied field picks it).
+- With `create`, the list ends with an entry that makes something new of the text typed (`ComboOption.creates`), e.g. a guest. Typing never makes it active, so `Enter` alone does not pick it. While it is being made the field keeps the text and makes nothing twice.
+- `resync` shows the current choice again when it changes, e.g. after a command was refused.
 - `resets` makes it an action list ("add a driver …") that only reports the entry picked.
 
 It is used for:

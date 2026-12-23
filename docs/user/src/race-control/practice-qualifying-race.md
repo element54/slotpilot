@@ -34,7 +34,7 @@ The header also shows **Track power on** or **Track power off** when the track h
 4. Choose the **Race profile** (see [Race profiles](race-profiles.md)). A mini race has a few fields of its own instead (see [Mini races](#mini-races)). Below it, change how long the run lasts if you like (see [Changing the length](#changing-the-length)).
 5. For a qualifying or a race, choose the **Series** and **Round** the result should count for, or **No series** (see [Race series](series.md)).
 6. Optionally, give the run a name under **Name of the race**, e.g. "Club race December" (at most 60 characters).
-7. Under **Drivers and cars**, choose a driver and a car for each lane (see [Drivers, cars and teams](drivers-cars-teams.md)). A race in heats has a list of **Drivers in the race** instead (see [Races in heats](heats.md)).
+7. Under **Drivers and cars**, choose a driver and a car for each lane, or [type the name](drivers-cars-teams.md#typing-a-name) of a guest (see [Drivers, cars and teams](drivers-cars-teams.md)). A race in heats has a list of **Drivers in the race** instead (see [Races in heats](heats.md)).
 8. Click **Start**.
 
 If you changed a profile file by hand, click **Reload profiles**, the button beside the race profile, to read the profiles again.

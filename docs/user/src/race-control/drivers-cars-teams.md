@@ -2,14 +2,14 @@
 
 This page helps you keep your drivers and cars, put them on the lanes before a run, and race in teams that share a car.
 
-- [Drivers](#drivers), [Cars](#cars) and their [Winner melodies](#winner-melodies);
+- [Drivers](#drivers), [Guests](#guests), [Cars](#cars) and their [Winner melodies](#winner-melodies);
 - [Export and import](#export-and-import) between installations;
 - [Putting drivers on the lanes](#putting-drivers-on-the-lanes) before a run;
 - [Teams](#teams) and [Driver changes in a run](#driver-changes-in-a-run).
 
 Drivers, cars and teams each have a page under **Race control** in the menu: **Drivers**, **Teams** and **Cars**. Race control and administrators manage them.
 
-Guests can also sign themselves up from their phones: see [Guest sign-up by QR code](guest-sign-up.md).
+For somebody who only drives today, just type the name when you set up a run: see [Guests](#guests). Guests can also sign themselves up from their phones: see [Guest sign-up by QR code](guest-sign-up.md).
 
 ## Drivers
 
@@ -44,7 +44,24 @@ Two drivers may have the same name (upper and lower case and extra spaces do not
 - **In race views, results and tables**, the year stands behind the name if both drive in the same run: on its lanes, in a race in heats, or in its teams. A driver without a birth date shows the name alone. A saved result keeps the names and years as they were at the run.
 - **Announcements** never say the year. Give one of the two a **Spoken name**.
 
-> **Privacy:** Only race control and administrators see the full birth date: on the **Drivers** page, in its exports and when importing drivers. If race control is open to everyone, so is the birth date. Everyone who can open the race views and results sees at most the year of birth, and only of drivers who share their name with another in the same run. The birth date is also in SlotPilot's backups. Enter it only if you need it, and keep exports and backups safe.
+> **Privacy:** Only race control and administrators see the full birth date: on the **Drivers** page, in its exports and when importing drivers. If race control is open to everyone, so is the birth date. Everyone who can open the race views and results sees at most the year of birth, and only of drivers who share their name with another in the same run. Who is a guest shows there nowhere. The name of a guest you typed is kept until you delete them, and in results after that too. The birth date is also in SlotPilot's backups. Enter it only if you need it, and keep exports and backups safe.
+
+### Guests
+
+A guest is a driver you entered in setup by typing the name (see [Typing a name](#typing-a-name)), or who signed up by QR code. Guests count everywhere like any other driver: in results, records, statistics and series. Only race control sees who is a guest:
+
+- the lists you pick a driver from show **Guests** in a group of their own, below the drivers;
+- on the **Drivers** page and in **Drivers in the race** they are marked **Guest**.
+
+The list beside the search on the **Drivers** page shows **All drivers**, **Regular drivers** or only the **Guests**. In a guest's row, **Make a regular driver** takes the mark off, e.g. once they join the club.
+
+SlotPilot never deletes a guest by itself. To clear up:
+
+1. Open **Race control** → **Drivers** and choose **Guests** beside the search. **Last drove** shows when each guest last drove; click it to sort by it. **never** means there is no saved result with them.
+2. Tick the guests to delete, or **Select all shown**, which goes by the search.
+3. Click **Delete selected** and confirm.
+
+Their results stay and keep the names, but no longer count for the statistics of a driver. If some could not be deleted, the page says which and why.
 
 ### Photos
 
@@ -106,13 +123,15 @@ For drivers the birth date counts too:
 
 Replacing a driver from a file without a birth date, such as one of SlotPilot 0.1.0 or 0.2.0, keeps the one here.
 
+The file also says who is a guest. A driver replaced from a file that does not say so, such as one of an earlier version, stays what they are here; a new one is a regular driver.
+
 > **Note:** Drivers files of SlotPilot versions before 0.1.0 are refused. Import such a file into SlotPilot 0.2.0 and export it again there.
 
 ## Putting drivers on the lanes
 
 Before a run, race control puts drivers and cars on the lanes on the **Race** page, in setup, under **Drivers and cars**. Each lane has two boxes:
 
-- **Driver**: a driver, or a saved team (the list has both, under **Teams** and **Drivers**). **– no driver –** leaves the lane empty.
+- **Driver**: a driver, or a saved team (the list has them under **Teams**, **Drivers** and **Guests**), or a [name you type](#typing-a-name). **– no driver –** leaves the lane empty.
 - **Car**: the car on the lane, or **– no car –**.
 
 The button **Team** at the end of a lane with a driver adds another driver (see [A team put together on a lane](#a-team-put-together-on-a-lane)). With less room it shows only its icon.
@@ -124,6 +143,22 @@ For a race with more drivers than lanes you choose the drivers and their start o
 > **Note:** A driver who chose a car when signing up by QR code brings it along: choosing them for a lane that has no car yet puts their car on it.
 
 ![Drivers and cars on the Race page in setup, with a driver and a car on lanes 1, 3 and 4 and a team of two drivers on lane 2, the starting driver marked.](../images/race-control/drivers-cars-teams-lanes.png)
+
+### Typing a name
+
+Nobody has to be on the **Drivers** page before they drive. In the **Driver** box of a lane, under **Drivers in the race** of a race in heats and where you add a driver to a team on a lane:
+
+1. Type the name, first name first. The list narrows to the drivers that match; its last entry is **Enter "…" as a guest**.
+2. Choose that entry with the mouse, or with the arrow keys and **Enter**.
+
+SlotPilot makes a driver marked as a guest and puts them there. The last word is the last name, and the short name is made from the name; change both later on the **Drivers** page.
+
+Nothing is made while you only type: leaving the box or pressing **Esc** goes back to the driver chosen before, and **Enter** right after typing takes the first driver that matches.
+
+If a driver has the name already (upper and lower case and extra spaces do not count), SlotPilot asks who it is:
+
+- one of the drivers listed, with birth date and short name; or
+- **Somebody else**: a new guest. You may give a **Birth date** to tell them apart (see [Drivers of the same name](#drivers-of-the-same-name)).
 
 ## Teams
 

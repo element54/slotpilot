@@ -60,8 +60,8 @@ Under **Sign-ups** on the **Sign-up** page, each waiting sign-up shows:
 
 For each, choose:
 
-- **Accept**: the guest becomes a new driver, with name, spoken name and photo. A new car they entered becomes a new car with its photo.
-- **Merge with …**: offered when a driver of the same name exists already ("A driver of this name exists already."; case and extra spaces do not count). The sign-up goes to that driver, filling in only what the driver lacks, such as a spoken name or a photo. With several drivers of that name, choose one under **Merge with** first; the list shows their year of birth or short name.
+- **Accept**: the guest becomes a new driver, with name, spoken name and photo, marked as a guest (see [Guests](drivers-cars-teams.md#guests)). A new car they entered becomes a new car with its photo.
+- **Merge with …**: offered when a driver of the same name exists already ("A driver of this name exists already."; case and extra spaces do not count). The sign-up goes to that driver, filling in only what the driver lacks, such as a spoken name or a photo; a regular driver stays one. With several drivers of that name, choose one under **Merge with** first; the list shows their year of birth or short name.
 - **Reject**: after you confirm, nothing of the sign-up is kept.
 
 The car a guest chose or entered goes with the driver into setup (see [Putting drivers on the lanes](drivers-cars-teams.md#putting-drivers-on-the-lanes)).

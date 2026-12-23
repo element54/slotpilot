@@ -91,6 +91,7 @@ English terms as the handbook and the English UI use them, with the German UI te
 |---|---|---|
 | **Ghost lap** | Geisterauto | In practice and qualifying, a bar per driver that fills in the time of a reference lap to drive against, switched on per display. See [Ghost lap](../race-control/race-views.md#ghost-lap). |
 | **Grid** | Startaufstellung | Where the cars stand at the start: past the line (the first pass completes lap 1) or before it. Set in the track profile. See [General](../race-control/track-profiles.md#general). |
+| **Guest** | Gast | A driver entered in setup by typing the name, or signed up by QR code. Counts everywhere like any driver; race control can make them a regular driver or delete them. See [Guests](../race-control/drivers-cars-teams.md#guests). |
 | **Guest sign-up** | Anmeldung | Guests sign themselves up with their phones by QR code while race control has the sign-up open; race control accepts, merges or rejects each. See [Guest sign-up by QR code](../race-control/guest-sign-up.md). |
 
 ## H

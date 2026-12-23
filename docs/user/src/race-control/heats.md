@@ -42,7 +42,7 @@ With **Heats and final**, the final can also be a knock-out race: switch on **Fi
 
 When the race profile has heats, the **Race** page shows **Drivers in the race** in place of **Drivers and cars**.
 
-1. In the empty row at the end of the list, choose a driver or a saved team, and a car.
+1. In the empty row at the end of the list, choose a driver or a saved team, and a car. Somebody who is not in the list you enter by [typing the name](drivers-cars-teams.md#typing-a-name).
 2. Click **Add**. Repeat for every driver.
 3. Under **Start order**, at the top of the list, choose how the order is decided:
    - **drawn**: at random. Click **Draw again** for a new draw.

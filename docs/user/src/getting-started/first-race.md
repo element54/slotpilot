@@ -2,7 +2,7 @@
 
 This page helps you run a first practice and a first race without any track hardware. The simulator that comes with SlotPilot stands in for the track: keys on your keyboard play the cars passing the start/finish line.
 
-It takes a few minutes: create the administrator, add two drivers, run a practice and a race, and watch it on a race view.
+It takes a few minutes: create the administrator, put two drivers on the lanes, run a practice and a race, and watch it on a race view.
 
 ## What you need
 
@@ -36,23 +36,18 @@ All three race profiles use fuel (2.5 % of the tank per lap) and the five-light 
 
 > **Note:** SlotPilot creates these profiles only when it finds no profiles of that kind, so they do not come back once you have deleted them and made your own.
 
-## Add two drivers
-
-1. In the menu, open **Race control** → **Drivers**.
-2. Click **New driver**.
-3. Enter a **First name**. The **Short name (3 characters)** is filled in for you; change it if you like.
-4. Click **Save**.
-5. Do the same for a second driver.
-
-Cars are optional. To add one, open **Race control** → **Cars**, click **New car**, enter a **Name** and click **Save**.
-
-More on drivers, cars and teams: [Drivers, cars and teams](../race-control/drivers-cars-teams.md).
-
-## Put the drivers on the lanes
+## Put two drivers on the lanes
 
 1. In the menu, open **Public** → **Race**.
 2. Choose **2 lanes** under **Track profile**.
-3. Under **Drivers and cars**, choose a **Driver** for each lane, and a **Car** if you added one.
+3. Under **Drivers and cars**, type a name into the **Driver** box of lane 1 and choose **Enter "…" as a guest** in the list.
+4. Do the same for lane 2.
+
+This is the quickest way: SlotPilot makes a driver of each name, marked as a guest. For the people who race with you regularly, open **Race control** → **Drivers**, where **New driver** also takes a photo and more, and **Make a regular driver** takes the mark off a guest. Then you only choose them in the box.
+
+Cars are optional. To add one, open **Race control** → **Cars**, click **New car**, enter a **Name** and click **Save**; then choose it under **Car** for the lane.
+
+More on drivers, cars and teams: [Drivers, cars and teams](../race-control/drivers-cars-teams.md).
 
 A lane without a driver is not waited for (see [Setting up a run](../race-control/practice-qualifying-race.md#setting-up-a-run)).
 
