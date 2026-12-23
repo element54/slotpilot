@@ -291,6 +291,7 @@
         {/if}
       {/snippet}
     </DataTable>
+    <p class="hint radios">{t('osrp_devices.radios_hint')}</p>
     <BleUnidentified {t} devices={nearby} />
   </section>
 {/if}
@@ -298,6 +299,10 @@
 <style>
   form + section {
     margin-top: 16px;
+  }
+
+  .radios {
+    margin-top: 12px;
   }
 
   code,

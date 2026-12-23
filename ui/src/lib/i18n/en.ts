@@ -4050,6 +4050,8 @@ const en: Record<keyof typeof de, Message> = {
   'osrp_devices.intro':
     'Every OSRP device: the chosen track profile’s, those found (USB, network, the last Bluetooth search) and those entered by hand. The list connects to no device: a USB port shows what its USB chip says, and whether an OSRP device answers there shows once it is opened. Open a device to set it up, e.g. a spare.',
   'osrp_devices.none': 'No OSRP devices found.',
+  'osrp_devices.radios_hint':
+    'A device with the OSC firmware switches Wi-Fi and Bluetooth off while SlotPilot is connected to it over USB or a network cable. It can be found over them again only about 30 seconds after that connection has ended.',
   'osrp_devices.manual': 'Connect by hand …',
   'osrp_devices.manual_title': 'Enter a device by hand',
   'osrp_devices.manual_hint':

@@ -547,7 +547,7 @@ Administrators list OSRP devices and, outside a run, change their settings, name
 2. then the devices found (a serial port not opened yet marked as not known to be an OSRP device, `unopened`, with its USB device);
 3. then those entered by hand (`ControllerConnectionFields` limited to the OSRP kinds, `deviceLink`) that this browser keeps (`osrp-devices` in `localStorage`, removable).
 
-A device found or entered that is one of the profile's is not listed twice. The list connects to no device. The list page (`sortFoundDevices`; `withDevice` in `api/controllers.ts`) shows them in its `DataTable`.
+A device found or entered that is one of the profile's is not listed twice. The list connects to no device. A hint below it (`osrp_devices.radios_hint`) says why a device with the OSC firmware may be missing: OSRP lets a device switch its other transports off while a connection is active, and that firmware does so until 30 s after its end. The list page (`sortFoundDevices`; `withDevice` in `api/controllers.ts`) shows them in its `DataTable`.
 
 ### Device page and access
 

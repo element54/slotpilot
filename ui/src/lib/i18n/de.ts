@@ -4110,6 +4110,8 @@ const de = {
   'osrp_devices.intro':
     'Alle OSRP-Geräte: das des gewählten Bahnprofils, die gefundenen (USB, Netzwerk, letzte Bluetooth-Suche) und die von Hand angegebenen. Die Liste verbindet sich mit keinem Gerät: Ein USB-Anschluss zeigt, was sein USB-Chip angibt; ob dort ein OSRP-Gerät antwortet, zeigt sich, sobald es geöffnet ist. Ein Gerät öffnen, um es einzurichten, z. B. ein Ersatzgerät.',
   'osrp_devices.none': 'Keine OSRP-Geräte gefunden.',
+  'osrp_devices.radios_hint':
+    'Ein Gerät mit der Firmware OSC schaltet WLAN und Bluetooth ab, solange SlotPilot über USB oder Netzwerkkabel mit ihm verbunden ist. Im WLAN und über Bluetooth ist es erst etwa 30 Sekunden nach dem Ende dieser Verbindung wieder zu finden.',
   'osrp_devices.manual': 'Manuell verbinden …',
   'osrp_devices.manual_title': 'Gerät von Hand angeben',
   'osrp_devices.manual_hint':

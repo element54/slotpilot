@@ -10,6 +10,18 @@ Open **Admin** → **Track & devices** → **OSRP devices** (administrators only
 
 The list connects to no device. A USB port shows what its USB chip says; whether an OSRP device answers there shows once you open it.
 
+### A device does not show up on the network
+
+A device with the OSC firmware switches Wi-Fi and Bluetooth LE off while SlotPilot is connected to it over USB or a network cable, and Bluetooth LE or Wi-Fi while it is connected over the other of the two. They come back about 30 seconds after that connection has ended. Other firmwares may do the same or not. To find such a device over Wi-Fi or Bluetooth LE:
+
+1. Choose a track profile that does not use the device over USB or a network cable.
+2. Do not open the device through its port on this page. If you did, leave its page: SlotPilot keeps that connection for about another minute.
+3. Wait up to two minutes, then click **Search again** (or **Bluetooth search**).
+
+The USB cable may stay plugged in to power the device. For Wi-Fi, the computer with SlotPilot and the device have to be in the same network.
+
+### Opening a device
+
 Click **Open** (or the device's row) to see a device. It has up to three tabs, each only if the device supports it:
 
 | Tab | What it holds |

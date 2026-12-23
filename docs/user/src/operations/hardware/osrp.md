@@ -43,6 +43,8 @@ Then:
 3. Open the list of the **uid** field. It shows the devices found on the network as name · uid · board, with their address and firmware below. Pick yours.
 4. Click **Save**.
 
+If the device is not in the list, it may still be connected over USB: the OSC firmware switches Wi-Fi off meanwhile, see [A device does not show up on the network](osrp-devices-page.md#a-device-does-not-show-up-on-the-network).
+
 SlotPilot finds the device by its uid wherever it is on the network, also when its address changes.
 
 > **Note:** Choose **At a fixed address** only if the device cannot be found by its uid, e.g. in another network. The **Address** list offers the devices found as well, e.g. `osrp-7c1f0a93d2e4.local` or `192.168.1.20`.
@@ -117,7 +119,7 @@ Race control shows a notice for each device that is not connected, with one of t
 | the serial port cannot be opened. | Check the port and that no other program uses it. |
 | the service may not open the device. … | On Linux, add the service's user to the `dialout` group (`uucp` on Arch Linux); see [Access to the controller on Linux](../hardware.md#access-to-the-controller-on-linux). |
 | the device cannot be reached at this address. | Check the address and that the device is on the network. |
-| no device with this uid announces itself on the network. | Switch the device on and check that it is in the same network as SlotPilot. |
+| no device with this uid announces itself on the network. | Switch the device on and check that it is in the same network as SlotPilot. With the OSC firmware, wait up to two minutes after a connection over USB (see [A device does not show up on the network](osrp-devices-page.md#a-device-does-not-show-up-on-the-network)). |
 | another device answered. | The device at this port or address has another uid than the track profile names. |
 | Bluetooth is not available on this computer … | Switch Bluetooth on; on Linux check the `bluetooth` group; on macOS allow the permission. |
 | the device refuses the connection, as it does when it is not paired with this computer … | Pair it in the operating system; if it was paired before, remove it there first and pair again. |

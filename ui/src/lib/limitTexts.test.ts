@@ -160,6 +160,7 @@ describe('no text', () => {
     'certificate_designs.editor.help.weight': [400],
     'network_settings.hint': [20],
     'osc_setting.wifi_password.help': [63],
+    'osrp_devices.radios_hint': [30],
     'profiles.devices.problem.uid': [16],
     'profiles.devices.warning.usb_box_timing': [30],
     'profiles.host_hint': [20],
