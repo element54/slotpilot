@@ -1,33 +1,30 @@
 import { describe, expect, it } from 'vitest';
 import { translate, type MessageKey, type Params } from './i18n';
-import { pursuitPreview, qualifyingBestText, startGapText } from './pursuit';
+import { pursuitGap, qualifyingBestText, startGapText } from './pursuit';
 
 const t = (key: MessageKey, params?: Params) => translate('en', key, params);
 
-describe('pursuitPreview', () => {
+describe('pursuitGap', () => {
   const gap = (lane: number, gap_ms: number, best_ms: number | null = 4_000) => ({
     lane,
     gap_ms,
     best_ms,
   });
+  const preview = [gap(0, 2_000), gap(2, 4_200, null)];
 
-  it('lists the start gaps in the order the lanes start', () => {
-    const preview = [gap(0, 2_000), gap(1, 0), gap(2, 4_200, null), gap(3, 0)];
-    expect(
-      pursuitPreview({ pursuit_preview: preview, pursuit_without_qualifying: false }).map(
-        (entry) => entry.lane,
-      ),
-    ).toEqual([1, 3, 0, 2]);
+  it('gives a lane its start gap', () => {
+    const snapshot = { pursuit_preview: preview, pursuit_without_qualifying: false };
+    expect(pursuitGap(snapshot, 2)).toEqual(gap(2, 4_200, null));
+    // A lane without a driver starts nobody.
+    expect(pursuitGap(snapshot, 1)).toBeNull();
   });
 
-  it('shows nothing outside a pursuit race or without any qualifying time', () => {
-    expect(pursuitPreview({ pursuit_without_qualifying: false })).toEqual([]);
-    expect(pursuitPreview({ pursuit_preview: [], pursuit_without_qualifying: false })).toEqual([]);
+  it('gives none outside a pursuit race or without any qualifying time', () => {
+    expect(pursuitGap({ pursuit_without_qualifying: false }, 0)).toBeNull();
     // The notice says everyone starts together.
-    const untimed = [gap(0, 0, null), gap(1, 0, null)];
-    expect(pursuitPreview({ pursuit_preview: untimed, pursuit_without_qualifying: true })).toEqual(
-      [],
-    );
+    expect(
+      pursuitGap({ pursuit_preview: preview, pursuit_without_qualifying: true }, 0),
+    ).toBeNull();
   });
 });
 

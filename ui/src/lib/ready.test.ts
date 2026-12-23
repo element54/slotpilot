@@ -91,5 +91,12 @@ describe('readyRows', () => {
       },
     } as unknown as Snapshot;
     expect(readyRows(snapshot, t).map((row) => row.driver)).toEqual(['Cleo', 'Bert']);
+    // In setup the service names no current heat: the first is next.
+    const setup = {
+      ...snapshot,
+      state: 'setup',
+      meeting: { ...snapshot.meeting, current_heat: null },
+    } as unknown as Snapshot;
+    expect(readyRows(setup, t).map((row) => row.driver)).toEqual(['Anna', null]);
   });
 });

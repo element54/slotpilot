@@ -2641,6 +2641,7 @@ const en: Record<keyof typeof de, Message> = {
   'meeting.add': 'Add',
   'meeting.no_entrants': 'No drivers chosen yet.',
   'meeting.plan': 'Heats',
+  'meeting.plan_count': { one: '{count} heat', other: '{count} heats' },
   'meeting.heat': 'Heat {number}',
   'meeting.final': 'Final',
   'meeting.final_number': 'Final {number}',
@@ -3012,6 +3013,7 @@ const en: Record<keyof typeof de, Message> = {
   'evening.legend':
     '–: not driven in that section. DSQ: disqualified. Qualifying: place and best time; practice: best lap.',
   'evening.begin': 'Begin race evening',
+  'evening.begin_short': 'Begin',
   'evening.template_pick': 'Template',
   'evening.name_optional': 'Name (else the template’s)',
   'evening.begin_hint':
@@ -3751,6 +3753,7 @@ const en: Record<keyof typeof de, Message> = {
   'teams.move_up': 'Move up',
   'teams.move_down': 'Move down',
   'setup.add_driver': 'Add a driver …',
+  'setup.team': 'Team',
   'setup.starts': 'starts',
   'setup.start_with': 'Let start',
   'setup.remove_driver': 'Take off the lane',

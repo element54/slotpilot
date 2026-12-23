@@ -1,22 +1,21 @@
-// The start gaps race control sees before a pursuit race (`PursuitPreview`
-// on the race page), from the snapshot's `pursuit_preview`, which the
+// The start gaps race control sees before a pursuit race (in the lanes'
+// rows of setup, `LaneSetup.svelte`), from the snapshot's `pursuit_preview`, which the
 // service works out exactly as the start will.
 
 import { formatLapTime } from './format';
 import type { Translate } from './i18n';
 import type { PursuitGap, Snapshot } from './protocol';
 
-/** The start gaps of the pursuit race about to start, in the order the
- * lanes start (by gap, then lane); empty when there is nothing to show: no
- * pursuit race next, or no qualifying time at all, when the notice says
- * everyone starts together. */
-export function pursuitPreview(
+/** The start gap of lane `lane` in the pursuit race about to start; `null`
+ * when there is nothing to show: no pursuit race next, no driver on the
+ * lane, or no qualifying time at all, when the notice says everyone starts
+ * together. */
+export function pursuitGap(
   snapshot: Pick<Snapshot, 'pursuit_preview' | 'pursuit_without_qualifying'>,
-): PursuitGap[] {
-  if (snapshot.pursuit_without_qualifying) return [];
-  return [...(snapshot.pursuit_preview ?? [])].sort(
-    (a, b) => a.gap_ms - b.gap_ms || a.lane - b.lane,
-  );
+  lane: number,
+): PursuitGap | null {
+  if (snapshot.pursuit_without_qualifying) return null;
+  return snapshot.pursuit_preview?.find((gap) => gap.lane === lane) ?? null;
 }
 
 /** A start gap as the standings write a gap, `+4.200`; the lanes that

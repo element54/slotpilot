@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { limits } from './lib/limits';
   // Race control's panel of a race evening: in setup without one, the form
   // that begins an evening from a template; while one is open, what comes
   // next, its plan with skipping and repeating each section, finishing it
   // and the link to its overview. Everyone sees the plan; only race control
-  // and administrators get the buttons.
+  // and administrators get the buttons. In setup's layout (`setup`) it is
+  // small: as wide as its column, the plan folded.
   import HelpTip from './HelpTip.svelte';
 
   import { failureText, type Api, type EveningTemplate, type Role } from './lib/api';
@@ -19,6 +19,7 @@
     type SnapshotEvening,
   } from './lib/evening';
   import type { MessageKey, Params } from './lib/i18n';
+  import { limits } from './lib/limits';
   import { pageUrl } from './lib/menu';
   import { can } from './lib/permissions';
   import type { RaceStatus } from './lib/protocol';
@@ -37,10 +38,12 @@
     raceState: RaceStatus;
     /** Whether a run may begin from setup now (no countdown, no recovery). */
     inSetup: boolean;
+    /** Shown in setup's layout. */
+    setup?: boolean;
     onloginchange: () => void;
   }
 
-  let { api, t, role, evening, raceState, inSetup, onloginchange }: Props = $props();
+  let { api, t, role, evening, raceState, inSetup, setup = false, onloginchange }: Props = $props();
 
   const mayManage = $derived(can(role, 'manage_evenings'));
 
@@ -104,8 +107,41 @@
   const live = $derived(raceState === 'running' || raceState === 'paused');
 </script>
 
+{#snippet steps(current: SnapshotEvening)}
+  <ol class="plan">
+    {#each plan as step (step.index)}
+      <li class:next={step.next} class:running={step.running}>
+        <span class="name">{step.title}</span>
+        <span class="state-badge" class:muted={step.status !== 'done' && !step.running}>
+          {step.running ? t('evening.running') : t(`evening.status.${step.status}`)}
+        </span>
+        {#if mayManage}
+          <span class="row-actions">
+            {#if maySkip(current, step.index, step.status)}
+              <IconButton
+                icon={SkipForward}
+                label={t('evening.skip')}
+                disabled={busy}
+                onclick={() => run(() => api.skipEveningSection(current.id, step.index))}
+              />
+            {/if}
+            {#if mayRepeat(current, step.index, step.status)}
+              <IconButton
+                icon={Repeat}
+                label={t('evening.repeat')}
+                disabled={busy}
+                onclick={() => run(() => api.repeatEveningSection(current.id, step.index))}
+              />
+            {/if}
+          </span>
+        {/if}
+      </li>
+    {/each}
+  </ol>
+{/snippet}
+
 {#if evening !== null}
-  <section class="panel evening">
+  <section class="panel evening" class:wide={setup}>
     <h2 class="section-head">
       <MoonStar />
       <a href={pageUrl('evenings', { kind: 'view', id: String(evening.id) })}>
@@ -115,36 +151,14 @@
     {#if !live}
       <p class="next">{nextSectionText(evening, t)}</p>
     {/if}
-    <ol class="plan">
-      {#each plan as step (step.index)}
-        <li class:next={step.next} class:running={step.running}>
-          <span class="name">{step.title}</span>
-          <span class="state-badge" class:muted={step.status !== 'done' && !step.running}>
-            {step.running ? t('evening.running') : t(`evening.status.${step.status}`)}
-          </span>
-          {#if mayManage}
-            <span class="row-actions">
-              {#if maySkip(evening, step.index, step.status)}
-                <IconButton
-                  icon={SkipForward}
-                  label={t('evening.skip')}
-                  disabled={busy}
-                  onclick={() => run(() => api.skipEveningSection(evening!.id, step.index))}
-                />
-              {/if}
-              {#if mayRepeat(evening, step.index, step.status)}
-                <IconButton
-                  icon={Repeat}
-                  label={t('evening.repeat')}
-                  disabled={busy}
-                  onclick={() => run(() => api.repeatEveningSection(evening!.id, step.index))}
-                />
-              {/if}
-            </span>
-          {/if}
-        </li>
-      {/each}
-    </ol>
+    {#if setup}
+      <details class="fold">
+        <summary>{t('evening.plan')}</summary>
+        {@render steps(evening)}
+      </details>
+    {:else}
+      {@render steps(evening)}
+    {/if}
     {#if mayManage}
       <div class="buttons">
         <button onclick={finish} disabled={busy || evening.running !== null}>
@@ -155,7 +169,7 @@
     {#if error}<p class="error" role="alert">{error}</p>{/if}
   </section>
 {:else if mayManage && inSetup}
-  <form class="panel evening form" onsubmit={begin}>
+  <form class="panel evening form" class:wide={setup} onsubmit={begin}>
     <h2 class="section-head">
       <MoonStar />{t('evening.begin')}{#if templates.length > 0}<HelpTip
           {t}
@@ -167,23 +181,21 @@
         <a href={pageUrl('evenings')}>{t('evening.no_templates_hint')}</a>
       </p>
     {:else}
-      <div class="pair">
-        <label>
-          <span>{t('evening.template_pick')}</span>
-          <select bind:value={template}>
-            {#each templates as each (each.id)}
-              <option value={String(each.id)}>{each.name}</option>
-            {/each}
-          </select>
-        </label>
+      <label>
+        <span>{t('evening.template_pick')}</span>
+        <select bind:value={template}>
+          {#each templates as each (each.id)}
+            <option value={String(each.id)}>{each.name}</option>
+          {/each}
+        </select>
+      </label>
+      <div class="with-button">
         <label>
           <span>{t('evening.name_optional')}</span>
           <input bind:value={name} maxlength={limits.evening_name_chars} autocomplete="off" />
         </label>
-      </div>
-      <div class="buttons">
-        <button class="primary" type="submit" disabled={busy || template === ''}>
-          <Play />{t('evening.begin')}
+        <button type="submit" disabled={busy || template === ''}>
+          <Play />{t('evening.begin_short')}
         </button>
       </div>
     {/if}
@@ -192,8 +204,12 @@
 {/if}
 
 <style>
-  .evening {
+  .evening:not(.wide) {
     margin-block: 0.75rem;
+  }
+
+  summary {
+    font-weight: 600;
   }
 
   .section-head {
@@ -224,6 +240,25 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
+  }
+
+  /* In a narrow column a long title wraps, not the buttons below it. */
+  .wide .plan {
+    padding-left: 0;
+  }
+
+  .wide .plan li {
+    flex-wrap: nowrap;
+    font-size: inherit;
+  }
+
+  .wide .plan .name {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .wide .plan .state-badge {
+    font-size: var(--text-sm);
   }
 
   .plan li.next .name,

@@ -87,7 +87,7 @@
   </label>
 {/if}
 {#if controlUnit}
-  <p class="hint">{t('race.carrera_cu.lights')}</p>
+  <p class="hint full">{t('race.carrera_cu.lights')}</p>
 {:else}
   <label class="check">
     <input type="checkbox" bind:checked={form.startLights} onchange={changed} />
@@ -96,17 +96,8 @@
 {/if}
 
 <style>
+  /* Level with a field beside it. */
   label.check {
-    min-height: 2.4em;
-  }
-
-  select {
-    min-width: 160px;
-    font-size: var(--text-xl);
-  }
-
-  input[type='number'] {
-    width: 7em;
-    font-size: var(--text-xl);
+    min-height: 2.6em;
   }
 </style>

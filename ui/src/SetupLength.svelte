@@ -23,6 +23,8 @@
     refusals: number;
   } = $props();
 
+  const id = $props.id();
+
   const field = $derived(lengthField(setup));
   /** What is typed, sent once the field is left or Enter pressed; every
    * status brings the length again, but only a change of it replaces
@@ -54,49 +56,37 @@
 </script>
 
 {#if field}
-  <!-- One item of setup's row, so the note and the button stay with it. -->
-  <div class="setup-length">
-    <label>
-      <span>
-        {t(field.label)}
-        {#if field.changed}
-          <span class="hint">
-            {t('setup.length_changed', { length: resultLength(setup.profile, t) })}
-          </span>
-        {/if}
-      </span>
-      <input
-        class="length-field"
-        type="number"
-        min={field.laps ? 1 : 0}
-        step={field.laps ? 1 : 'any'}
-        bind:value={typed}
-        onchange={changed}
-        oninput={() => (sent = false)}
-        aria-invalid={message === null}
-      />
-    </label>
+  <div class="full">
+    <div class="with-button">
+      <label>
+        <span>{t(field.label)}</span>
+        <input
+          type="number"
+          min={field.laps ? 1 : 0}
+          step={field.laps ? 1 : 'any'}
+          bind:value={typed}
+          onchange={changed}
+          oninput={() => (sent = false)}
+          aria-invalid={message === null}
+          aria-describedby={field.changed ? `${id}-changed` : undefined}
+        />
+      </label>
+      {#if field.changed}
+        <button type="button" onclick={() => send(resetLength(field))}>
+          <RotateCcw />{t('setup.length_reset')}
+        </button>
+      {/if}
+    </div>
     {#if field.changed}
-      <button type="button" onclick={() => send(resetLength(field))}>
-        <RotateCcw />{t('setup.length_reset')}
-      </button>
+      <p class="hint" id={`${id}-changed`}>
+        {t('setup.length_changed', { length: resultLength(setup.profile, t) })}
+      </p>
     {/if}
   </div>
 {/if}
 
 <style>
-  .setup-length {
-    display: flex;
-    align-items: end;
-    gap: 8px;
-  }
-
-  .length-field {
-    width: 7em;
-    font-size: var(--text-xl);
-  }
-
   .hint {
-    font-weight: normal;
+    margin-top: 6px;
   }
 </style>

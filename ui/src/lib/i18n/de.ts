@@ -2677,6 +2677,7 @@ const de = {
   'meeting.add': 'Hinzufügen',
   'meeting.no_entrants': 'Noch keine Fahrer gewählt.',
   'meeting.plan': 'Laufplan',
+  'meeting.plan_count': { one: '{count} Lauf', other: '{count} Läufe' },
   'meeting.heat': 'Lauf {number}',
   'meeting.final': 'Finale',
   'meeting.final_number': 'Finale {number}',
@@ -3051,6 +3052,7 @@ const de = {
   'evening.legend':
     '–: in diesem Abschnitt nicht gefahren. DSQ: disqualifiziert. Qualifying: Platz und beste Zeit; Training: beste Runde.',
   'evening.begin': 'Rennabend beginnen',
+  'evening.begin_short': 'Beginnen',
   'evening.template_pick': 'Vorlage',
   'evening.name_optional': 'Name (sonst der der Vorlage)',
   'evening.begin_hint':
@@ -3805,6 +3807,7 @@ const de = {
   'teams.move_up': 'Nach oben',
   'teams.move_down': 'Nach unten',
   'setup.add_driver': 'Fahrer hinzufügen …',
+  'setup.team': 'Team',
   'setup.starts': 'startet',
   'setup.start_with': 'Starten lassen',
   'setup.remove_driver': 'Von der Spur nehmen',

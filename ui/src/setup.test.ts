@@ -1,0 +1,176 @@
+import { render } from 'svelte/server';
+import { describe, expect, it } from 'vitest';
+import HeatPlan from './HeatPlan.svelte';
+import LaneSetup from './LaneSetup.svelte';
+import MeetingSetup from './MeetingSetup.svelte';
+import type { Car, Driver } from './lib/api';
+import { translate, type MessageKey, type Params } from './lib/i18n';
+import type { Meeting, Snapshot } from './lib/protocol';
+import { driverRef } from './lib/testDrivers';
+
+const t = (key: MessageKey, params?: Params) => translate('en', key, params);
+const send = () => {};
+
+const [anna, bert, cleo] = ['Anna', 'Bert', 'Cleo'].map((name, id) => driverRef(id + 1, name));
+const car = { id: 7, name: 'Red Comet', scale: null, photo: null };
+const roster = {
+  drivers: [anna, bert, cleo] as unknown as Driver[],
+  teams: [],
+  cars: [car] as unknown as Car[],
+};
+
+const lane = (more: object = {}) => ({
+  name: null,
+  color: '#ff0000',
+  driver: null,
+  drivers: [],
+  team: null,
+  car: null,
+  ...more,
+});
+
+const snapshot = (more: object = {}) =>
+  ({
+    state: 'setup',
+    track: {
+      lanes: [
+        lane({ driver: anna, car }),
+        lane({
+          driver: bert,
+          drivers: [bert, cleo],
+          team: { id: 4, name: 'Night Owls' },
+        }),
+        lane(),
+      ],
+    },
+    standings: [],
+    meeting: null,
+    ...more,
+  }) as unknown as Snapshot;
+
+const ready = { lanes: [0, 1], ready: [0], required: false };
+
+describe('the lanes in setup', () => {
+  const html = (shown: Snapshot, canMark = true, choose = true) =>
+    render(LaneSetup, {
+      props: { snapshot: shown, roster: choose ? roster : null, canMark, send, t },
+    }).body;
+
+  it('have a button in the row that turns ready over', () => {
+    const body = html(snapshot({ ready }));
+    expect(body).toContain('Ready to start: 1 of 2');
+    expect(body).toContain(`aria-label="Lane 1: ${t('ready.ready')}. ${t('ready.mark_waiting')}"`);
+    expect(body).toContain(`aria-label="Lane 2: ${t('ready.waiting')}. ${t('ready.mark_ready')}"`);
+    expect(body).not.toContain('aria-label="Lane 3: Ready');
+  });
+
+  it('have no ready column while no lane is asked', () => {
+    const body = html(snapshot());
+    expect(body).not.toContain('class="ready');
+    expect(body).not.toContain(t('ready.mark_ready'));
+  });
+
+  it('offer to add a driver only by a button, on lanes with one', () => {
+    const body = html(snapshot());
+    const add = (name: string) => `aria-label="${name}: ${t('setup.add_driver')}"`;
+    expect(body).toContain(add('Lane 1'));
+    expect(body).not.toContain(add('Lane 3'));
+    expect(body).toContain('aria-expanded="false"');
+    // The field itself is not there yet, the drivers of a team are.
+    expect(body).not.toContain(`placeholder="${t('setup.add_driver')}"`);
+    expect(body).toMatch(/<ol class="crew[^]*Bert[^]*Cleo[^]*<\/ol>/);
+  });
+
+  it('show the start gaps of a pursuit race', () => {
+    const body = html(
+      snapshot({
+        pursuit_preview: [
+          { lane: 0, gap_ms: 0, best_ms: 4_012 },
+          { lane: 1, gap_ms: 1_420, best_ms: null },
+        ],
+      }),
+    );
+    expect(body).toContain(t('results.start_gap'));
+    expect(body).toContain(t('pursuit.first_green'));
+    expect(body).toContain('4.012');
+    expect(body).toContain('+1.420');
+    expect(body).toContain(t('pursuit.no_time'));
+    expect(html(snapshot())).not.toContain(t('results.start_gap'));
+  });
+
+  it('tell who may not choose who drives which car and who is ready', () => {
+    const body = html(snapshot({ ready }), false, false);
+    for (const text of ['Anna', 'Red Comet', 'Night Owls', 'Bert, Cleo', t('ready.waiting')]) {
+      expect(body).toContain(text);
+    }
+    expect(body).not.toContain('<input');
+    expect(body).not.toContain(t('ready.mark_ready'));
+    expect(body).not.toContain(t('setup.add_driver'));
+  });
+});
+
+describe('a race in heats in setup', () => {
+  const entrant = (driver: typeof anna) => ({ driver, car: null, team: null, drivers: [] });
+  const heat = (...drivers: number[]) => ({
+    round: 'heats',
+    driven: false,
+    seats: drivers.map((driver, index) => ({ lane: index, driver, fuel: null })),
+  });
+  const meeting = (more: object = {}) =>
+    ({
+      order: 'manual',
+      qualifying_result: false,
+      entrants: [entrant(anna), entrant(bert)],
+      heats: [heat(1, 2), heat(2, 1)],
+      current_heat: null,
+      bracket: null,
+      ...more,
+    }) as unknown as Meeting;
+  const plan = (shown: Meeting, canMark: boolean, asked: typeof ready | undefined = ready) =>
+    render(HeatPlan, {
+      props: {
+        meeting: shown,
+        state: 'setup',
+        lanes: snapshot().track.lanes,
+        tires: undefined,
+        setup: { snapshot: snapshot({ ready: asked }), canMark, send },
+        t,
+      },
+    }).body;
+
+  it('says at the first heat, which is next, who is ready', () => {
+    const body = plan(meeting(), true);
+    expect(body.match(/class="heat heat-next/g)).toHaveLength(1);
+    expect(body).toMatch(/Heat 1[^]*heat-planned[^]*Heat 2/);
+    // Two seats of one heat, though both heats have these lanes.
+    expect(body.match(/<button[^>]*aria-label="Lane/g)).toHaveLength(2);
+    expect(body).toContain('Ready to start: 1 of 2');
+  });
+
+  it('gives no button to who may not mark lanes ready', () => {
+    const body = plan(meeting(), false);
+    expect(body).toContain(t('ready.waiting'));
+    expect(body).not.toContain('aria-label="Lane');
+  });
+
+  it('folds the plan below a bracket unless it tells who is ready', () => {
+    const bracket = meeting({ bracket: {} });
+    expect(plan(bracket, true, { lanes: [], ready: [], required: false })).toMatch(
+      /<details class="fold[^"]*">/,
+    );
+    expect(plan(bracket, true)).toMatch(/<details class="fold[^"]*" open/);
+    expect(plan(meeting(), true)).not.toContain('<details');
+  });
+
+  it('lists its drivers, to change only for who may', () => {
+    const list = (choose: boolean) =>
+      render(MeetingSetup, {
+        props: { meeting: meeting(), roster: choose ? roster : null, send, t },
+      }).body;
+    expect(list(true)).toContain(t('meeting.move_down'));
+    expect(list(true)).toContain(t('meeting.add'));
+    const read = list(false);
+    expect(read).toMatch(/Anna[^]*Bert/);
+    expect(read).not.toMatch(/<input|<button|<select/);
+  });
+});

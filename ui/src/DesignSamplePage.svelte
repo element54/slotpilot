@@ -174,7 +174,10 @@
     </section>
 
     <section class="panel">
-      <h2>{t('preview.sample.card')}</h2>
+      <div class="panel-head">
+        <h2>{t('preview.sample.card')}</h2>
+        <span class="muted">{t('preview.sample.muted')}</span>
+      </div>
       <dl class="facts">
         <dt>{t('preview.sample.track_label')}</dt>
         <dd>{t('preview.sample.track_value')}</dd>

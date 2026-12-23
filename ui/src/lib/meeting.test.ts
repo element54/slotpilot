@@ -11,6 +11,7 @@ import {
   heatTitle,
   heatPlanPlace,
   moveEntrant,
+  nextHeat,
   removeEntrant,
   setCar,
   shownHeat,
@@ -115,6 +116,13 @@ describe('heats', () => {
     expect(heatStatus(plan, 1, 'paused')).toBe('driving');
     expect(heatStatus(plan, 2, 'running')).toBe('planned');
     expect(heatStatus(meeting(heats, null), 1, 'over')).toBe('planned');
+  });
+
+  it('has the heat due next, in setup the first', () => {
+    expect(nextHeat(meeting(heats, 1), 'between_runs')).toBe(1);
+    expect(nextHeat(meeting(heats, null), 'setup')).toBe(0);
+    expect(nextHeat(meeting([], null), 'setup')).toBeNull();
+    expect(nextHeat(meeting(heats, null), 'over')).toBeNull();
   });
 
   it('stand above the lanes while none is driven', () => {

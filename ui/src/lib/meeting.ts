@@ -131,8 +131,19 @@ export function heatStatus(meeting: Meeting, index: number, state: RaceStatus): 
   return state === 'running' || state === 'paused' ? 'driving' : 'next';
 }
 
-/** Where race control's page shows the heat plan: above the lanes, but
- * below them while a heat is under way. The start lights and pauses count
+/** The heat driven now or next, which the service names once the race in
+ * heats has begun (`current_heat`); in setup it is the first of the plan.
+ * `null` when none is due. */
+export function nextHeat(
+  meeting: Pick<Meeting, 'current_heat' | 'heats'>,
+  state: RaceStatus,
+): number | null {
+  if (meeting.current_heat !== null) return meeting.current_heat;
+  return state === 'setup' && meeting.heats.length > 0 ? 0 : null;
+}
+
+/** Where race control's page shows the heat plan outside setup, which has
+ * a layout of its own: above the lanes, but below them while a heat is under way. The start lights and pauses count
  * as under way, so that it moves only once a heat. */
 export function heatPlanPlace(state: RaceStatus, countingDown: boolean): 'above' | 'below' {
   return countingDown || state === 'running' || state === 'paused' ? 'below' : 'above';

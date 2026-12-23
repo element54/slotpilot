@@ -1,6 +1,8 @@
 <script lang="ts">
   // Race control chooses the drivers of a race in heats, each with a car,
-  // and how the start order is decided.
+  // and how the start order is decided. Without the drivers and cars to
+  // choose from (nobody logged in, or not loaded) the table only tells who
+  // takes part.
   import type { Car, Driver, Team } from './lib/api';
   import type { MessageKey, Params } from './lib/i18n';
   import {
@@ -26,19 +28,20 @@
 
   let {
     meeting,
-    drivers,
-    teams,
-    cars,
+    roster,
     send,
     t,
   }: {
     meeting: Meeting;
-    drivers: Driver[];
-    teams: Team[];
-    cars: Car[];
+    /** What to choose from; `null` for who may not, or until it is loaded. */
+    roster: { drivers: Driver[]; teams: Team[]; cars: Car[] } | null;
     send: (message: ClientMessage) => void;
     t: (key: MessageKey, params?: Params) => string;
   } = $props();
+
+  const drivers = $derived(roster?.drivers ?? []);
+  const teams = $derived(roster?.teams ?? []);
+  const cars = $derived(roster?.cars ?? []);
 
   const orders: StartOrder[] = ['random', 'manual', 'qualifying'];
 
@@ -46,6 +49,7 @@
   const list = $derived(entrantInputs(meeting.entrants));
   const available = $derived(availableDrivers(drivers, list));
   const availableTeamList = $derived(availableTeams(teams, list));
+  const addable = $derived(available.length > 0 || availableTeamList.length > 0);
 
   const carEntries = $derived([{ value: '', text: t('setup.no_car') }, ...idEntries(cars)]);
   const newEntries = $derived([
@@ -76,138 +80,150 @@
   }
 </script>
 
-<section class="meeting-setup">
-  <h2 class="section-head">{t('meeting.drivers')}</h2>
-  <div class="order">
-    <label>
-      <span>{t('meeting.order')}</span>
-      <select
-        value={meeting.order}
-        onchange={(event) =>
-          send({ type: 'set_start_order', order: event.currentTarget.value as StartOrder })}
-      >
-        {#each orders as order (order)}
-          <option value={order}>{t(`meeting.order.${order}`)}</option>
-        {/each}
-      </select>
-    </label>
-    {#if meeting.order === 'random'}
-      <button onclick={() => send({ type: 'draw_start_order' })}>
-        <Shuffle />{t('meeting.draw_again')}
-      </button>
+<section class="panel wide">
+  <div class="panel-head">
+    <h2>
+      {t('meeting.drivers')}
+      <span class="muted">{meeting.entrants.length}</span>
+    </h2>
+    {#if roster}
+      {#if meeting.order === 'random'}
+        <button onclick={() => send({ type: 'draw_start_order' })}>
+          <Shuffle />{t('meeting.draw_again')}
+        </button>
+      {/if}
+      <label class="order">
+        <span>{t('meeting.order')}</span>
+        <select
+          value={meeting.order}
+          onchange={(event) =>
+            send({ type: 'set_start_order', order: event.currentTarget.value as StartOrder })}
+        >
+          {#each orders as order (order)}
+            <option value={order}>{t(`meeting.order.${order}`)}</option>
+          {/each}
+        </select>
+      </label>
+    {:else}
+      <span class="muted">{t('meeting.order')}: {t(`meeting.order.${meeting.order}`)}</span>
     {/if}
   </div>
-  {#if meeting.order === 'qualifying'}
+  {#if roster && meeting.order === 'qualifying'}
     <p class="hint">
       {t(meeting.qualifying_result ? 'meeting.order.qualifying_hint' : 'meeting.no_qualifying')}
     </p>
   {/if}
 
-  <ol>
-    {#each meeting.entrants as entrant, index (entrant.driver.id)}
-      <li>
-        <span class="position">{index + 1}</span>
-        <span class="name">
-          {entrantName(entrant)}
-          {#if entrant.team}
-            <span class="crew">{(entrant.drivers ?? []).map((d) => d.name).join(', ')}</span>
-          {/if}
-        </span>
-        <PickBox
-          value={entrant.car ? String(entrant.car.id) : ''}
-          entries={carEntries}
-          label={`${entrantName(entrant)}: ${t('setup.car')}`}
-          onchange={(value) => update(setCar(list, entrant.driver.id, idOf(value)))}
-          {t}
-        />
-        {#if meeting.order === 'manual'}
-          <IconButton
-            icon={ArrowUp}
-            label={t('meeting.move_up')}
-            disabled={index === 0}
-            onclick={() => update(moveEntrant(list, index, -1))}
-          />
-          <IconButton
-            icon={ArrowDown}
-            label={t('meeting.move_down')}
-            disabled={index === list.length - 1}
-            onclick={() => update(moveEntrant(list, index, 1))}
-          />
-        {/if}
-        <IconButton
-          icon={X}
-          label={t('meeting.remove')}
-          onclick={() => update(removeEntrant(list, entrant.driver.id))}
-        />
-      </li>
-    {/each}
-  </ol>
   {#if meeting.entrants.length === 0}
     <p class="muted">{t('meeting.no_entrants')}</p>
   {/if}
-
-  {#if available.length > 0 || availableTeamList.length > 0}
-    <div class="add">
-      <PickBox bind:value={newDriver} entries={newEntries} label={t('setup.driver')} {t} />
-      <PickBox bind:value={newCar} entries={carEntries} label={t('setup.car')} {t} />
-      <button disabled={newDriver === ''} onclick={add}><Plus />{t('meeting.add')}</button>
+  {#if meeting.entrants.length > 0 || addable}
+    <div class="table-frame setup-table entrants">
+      <table>
+        <thead>
+          <tr>
+            <th><span class="visually-hidden">{t('column.position')}</span></th>
+            <th>{t('setup.driver')}</th>
+            <th>{t('setup.car')}</th>
+            {#if roster}<th></th>{/if}
+          </tr>
+        </thead>
+        <tbody>
+          {#each meeting.entrants as entrant, index (entrant.driver.id)}
+            <tr>
+              <td class="lead">{index + 1}</td>
+              <td class="who name">
+                {entrantName(entrant)}
+                {#if entrant.team}
+                  <span class="cell-detail">
+                    {(entrant.drivers ?? []).map((d) => d.name).join(', ')}
+                  </span>
+                {/if}
+              </td>
+              <td class="car">
+                {#if roster}
+                  <PickBox
+                    value={entrant.car ? String(entrant.car.id) : ''}
+                    entries={carEntries}
+                    label={`${entrantName(entrant)}: ${t('setup.car')}`}
+                    onchange={(value) => update(setCar(list, entrant.driver.id, idOf(value)))}
+                    {t}
+                  />
+                {:else if entrant.car}
+                  {entrant.car.name}
+                {:else}
+                  <span class="muted">{t('setup.no_car')}</span>
+                {/if}
+              </td>
+              {#if roster}
+                <td class="act">
+                  <div class="row-actions nowrap">
+                    {#if meeting.order === 'manual'}
+                      <IconButton
+                        icon={ArrowUp}
+                        label={t('meeting.move_up')}
+                        disabled={index === 0}
+                        onclick={() => update(moveEntrant(list, index, -1))}
+                      />
+                      <IconButton
+                        icon={ArrowDown}
+                        label={t('meeting.move_down')}
+                        disabled={index === list.length - 1}
+                        onclick={() => update(moveEntrant(list, index, 1))}
+                      />
+                    {/if}
+                    <IconButton
+                      icon={X}
+                      label={t('meeting.remove')}
+                      onclick={() => update(removeEntrant(list, entrant.driver.id))}
+                    />
+                  </div>
+                </td>
+              {/if}
+            </tr>
+          {/each}
+          {#if addable}
+            <tr class="new">
+              <td class="lead"></td>
+              <td class="who">
+                <PickBox
+                  bind:value={newDriver}
+                  entries={newEntries}
+                  label={t('setup.driver')}
+                  {t}
+                />
+              </td>
+              <td class="car">
+                <PickBox bind:value={newCar} entries={carEntries} label={t('setup.car')} {t} />
+              </td>
+              <td class="act">
+                <button disabled={newDriver === ''} onclick={add}>
+                  <Plus />{t('meeting.add')}
+                </button>
+              </td>
+            </tr>
+          {/if}
+        </tbody>
+      </table>
     </div>
-  {:else if drivers.length === 0}
+  {/if}
+  {#if roster?.drivers.length === 0}
     <p class="muted">{t('setup.no_drivers_yet')}</p>
   {/if}
 </section>
 
 <style>
-  .crew {
-    display: block;
-    font-size: 0.85em;
-    color: var(--muted);
-  }
-
-  .meeting-setup {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .order,
-  .add,
-  li {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-  }
-
-  .order label {
-    display: flex;
+  .order {
+    flex-direction: row;
     align-items: center;
     gap: 8px;
-    color: var(--muted);
-    font-weight: 600;
-  }
-
-  ol {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .position {
-    min-width: 2ch;
-    text-align: right;
-    font-weight: 800;
   }
 
   .name {
-    min-width: 180px;
     font-weight: 600;
   }
 
-  .meeting-setup :global(.combo) {
-    width: 180px;
+  .name .cell-detail {
+    font-weight: 400;
   }
 </style>

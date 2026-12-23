@@ -577,7 +577,7 @@
     />
   {/if}
 
-  <main class:wide={isWidePage(page)}>
+  <main class:wide={isWidePage(page)} class:race={page === 'race'}>
     <header>
       {#if !menuOpen}
         <button
@@ -1006,6 +1006,12 @@
   /* List pages: their tables use the whole width. */
   main.wide {
     max-width: none;
+  }
+
+  /* Race control's page: setup's two columns and the standings use a wide
+     screen, but stay together on a very wide one. */
+  main.race {
+    max-width: 1640px;
   }
 
   header {

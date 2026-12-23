@@ -652,7 +652,7 @@ async function racing(browser: Browser, base: string, camera: Camera, seeded: Se
   );
   await camera.intro(page, 'drivers', {
     window: { width: 840, height: 1300 },
-    around: ['section.assign'],
+    around: ['section:has(> .setup-table)'],
   });
   const marshal = await openContext(browser, base, marshalName);
   await open(marshal.page, '/');
@@ -1464,7 +1464,7 @@ async function raceEvening(camera: Camera, seeded: Seeded) {
   await camera.shot(
     page,
     'race-control/race-evenings-plan.png',
-    'Race page with the evening plan above the setup',
+    'Race page with the race evening below the choices of the race',
     { height: 1000 },
   );
   await command(api, { type: 'start' });

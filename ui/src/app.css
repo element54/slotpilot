@@ -463,6 +463,20 @@ button.danger {
   margin: 0;
 }
 
+/* The head of a panel that has more in it than a title: what counts or is
+   set for the whole panel stands at its end (race control's setup). */
+.panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.panel-head > h2 {
+  flex: 1 1 auto;
+  font-size: var(--text-xl);
+}
+
 /* The look of a field's label: on panels, and in a group of fields
    elsewhere (.fields, e.g. race control's setup or the view chooser). */
 .panel label,
@@ -832,6 +846,31 @@ code {
   gap: 12px;
 }
 
+/* A form's fields in two columns; `.full` takes both. */
+.form.field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 14px 12px;
+}
+
+.field-grid > .full {
+  grid-column: 1 / -1;
+}
+
+/* A select whose label stands outside it looks as one inside its label. */
+.field-grid > .labelled > select {
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+
+/* A field with a button beside it, level with the field. */
+.with-button {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+}
+
 /* A label with its checkbox or radio button before the text. */
 label.check {
   display: flex;
@@ -1040,6 +1079,183 @@ ul.warning {
 @media print {
   .table-frame {
     overflow: visible;
+  }
+}
+
+/* The tables of race control's setup (LaneSetup.svelte, MeetingSetup.svelte)
+   with fields in their rows: the lane or place (`.lead`), who drives
+   (`.who`), the car (`.car`), a pursuit race's start gap (`.gap`), whether
+   the lane is ready (`.ready`) and the row's buttons (`.act`). The driver
+   and the car share the room. The frame is a container: with less room the
+   start gap goes below the driver (`.gap-line`) and buttons show only their
+   icon (`.compact-text`); on a phone each row stands on several lines. */
+.setup-table {
+  container: setup-table / inline-size;
+}
+
+.setup-table td {
+  vertical-align: baseline;
+}
+
+.setup-table th,
+.setup-table td {
+  padding-inline: 8px;
+}
+
+.setup-table .lead {
+  width: 1%;
+  font-weight: 700;
+}
+
+/* A lane's colour along the edge of its row. */
+.setup-table td.lead:has(> .lane-name) {
+  border-left: 8px solid var(--lane-color);
+}
+
+/* A long lane name wraps, in the worst case within a word. */
+.setup-table .lane-name {
+  display: block;
+  width: max-content;
+  max-width: 8.5em;
+  overflow-wrap: anywhere;
+}
+
+.setup-table .who,
+.setup-table .car {
+  width: 38%;
+  min-width: 9em;
+  overflow-wrap: anywhere;
+}
+
+/* As wide as the cell, not as a field would like to be. */
+.setup-table .combo-field input {
+  width: 0;
+}
+
+.setup-table .act {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.setup-table .gap {
+  white-space: nowrap;
+}
+
+.setup-table .gap-line {
+  display: none;
+}
+
+@container setup-table (width < 1000px) {
+  .setup-table .gap {
+    display: none;
+  }
+
+  .setup-table .gap-line {
+    display: block;
+  }
+}
+
+/* A button's or badge's text that gives way to its icon where a table of
+   setup or the heat plan leaves little room, still read out. */
+@container setup-table (width < 860px) {
+  .compact-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  button:has(> .compact-text) > svg.lucide {
+    margin: 0;
+  }
+}
+
+@container setup-table (width < 560px) {
+  .setup-table table,
+  .setup-table tbody {
+    display: block;
+  }
+
+  .setup-table thead {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+
+  .setup-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: 'lead ready act' 'who who who' 'car car car';
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .setup-table tbody tr:last-child {
+    border-bottom: none;
+  }
+
+  .setup-table tbody tr:has(.lane-name) {
+    border-left: 8px solid var(--lane-color);
+  }
+
+  /* The row has the colour here. */
+  .setup-table td.lead:has(> .lane-name) {
+    border-left: none;
+  }
+
+  .setup-table tbody tr > td:is(.lead, .who, .car, .ready, .act) {
+    width: auto;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    background: none;
+  }
+
+  .setup-table tbody tr:hover {
+    background: var(--row-hover);
+  }
+
+  /* A driver of a race in heats: the place, the name and the buttons on one
+     line; the row that adds one has fields for both. */
+  .setup-table.entrants tbody tr {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: 'lead who act' 'car car car';
+  }
+
+  .setup-table.entrants tbody tr.new {
+    grid-template-areas: 'who who who' 'car car car' 'act act act';
+  }
+
+  .setup-table.entrants tr.new > .lead {
+    display: none;
+  }
+
+  .setup-table .lane-name {
+    width: auto;
+    max-width: none;
+  }
+
+  .setup-table .lead {
+    grid-area: lead;
+  }
+
+  .setup-table .who {
+    grid-area: who;
+  }
+
+  .setup-table .car {
+    grid-area: car;
+  }
+
+  .setup-table .ready {
+    grid-area: ready;
+  }
+
+  .setup-table .act {
+    grid-area: act;
   }
 }
 

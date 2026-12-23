@@ -47,7 +47,7 @@
 </script>
 
 {#if list.length > 0 || choice}
-  <div class="labelled">
+  <div class="labelled" class:full={!(chosen && choice)}>
     <span class="with-help">
       <label for="{id}-series">{t('series.setup')}</label>
       <HelpTip {t} topic={t('series.setup')} text={t('series.setup_hint')} />

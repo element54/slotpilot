@@ -4,7 +4,7 @@
 
 import type { Translate } from './i18n';
 import { laneName } from './lanes';
-import { entrantName } from './meeting';
+import { entrantName, nextHeat } from './meeting';
 import type { Ready, Snapshot } from './protocol';
 
 /** Whether lane `index` (counting from 0) is asked and ready (`ready`) or
@@ -48,14 +48,14 @@ export interface ReadyRow {
  * driver (the views may still show the heat driven last), else the lane's
  * assignment; a team by its name, as race control names team lanes. */
 export function readyRows(
-  snapshot: Pick<Snapshot, 'ready' | 'track' | 'meeting'>,
+  snapshot: Pick<Snapshot, 'ready' | 'track' | 'meeting' | 'state'>,
   t: Translate,
 ): ReadyRow[] {
   const ready = snapshot.ready;
   if (!ready) return [];
   const meeting = snapshot.meeting;
-  const heat =
-    meeting && meeting.current_heat !== null ? meeting.heats[meeting.current_heat] : null;
+  const next = meeting ? nextHeat(meeting, snapshot.state) : null;
+  const heat = meeting && next !== null ? meeting.heats[next] : null;
   const driver = (lane: number): string | null => {
     if (!meeting) {
       const entry = snapshot.track.lanes[lane];
