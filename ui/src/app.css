@@ -689,6 +689,10 @@ button.help-tip-button[aria-expanded='true'] {
   font-family: var(--font-mono);
 }
 
+.combo-field input:not(:focus) {
+  text-overflow: ellipsis;
+}
+
 .combo-list {
   position: fixed;
   z-index: 50;

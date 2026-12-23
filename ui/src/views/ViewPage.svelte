@@ -1163,6 +1163,7 @@
   }
 
   .pick input {
+    flex: none;
     width: 22px;
     height: 22px;
   }

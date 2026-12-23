@@ -628,10 +628,11 @@
         autocomplete="off"
       />
     </label>
-    <div class="combo-labelled">
-      <label for="driver-birth-date">
-        {t('driver.birth_date')}<HelpTip {t} text={t('driver.birth_date_help')} />
-      </label>
+    <div class="labelled">
+      <span class="with-help">
+        <label for="driver-birth-date">{t('driver.birth_date')}</label>
+        <HelpTip {t} topic={t('driver.birth_date')} text={t('driver.birth_date_help')} />
+      </span>
       <input
         id="driver-birth-date"
         type="date"

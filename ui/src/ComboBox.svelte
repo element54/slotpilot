@@ -237,6 +237,7 @@
       bind:value
       {placeholder}
       {disabled}
+      title={pick && value ? value : undefined}
       aria-label={ariaLabel}
       aria-invalid={invalid || undefined}
       aria-describedby={describedBy}

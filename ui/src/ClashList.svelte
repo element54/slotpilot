@@ -9,12 +9,18 @@
   import type { MessageKey, Params } from './lib/i18n';
   import type { ClashChoice } from './lib/transfer';
 
+  interface Option {
+    value: ClashChoice;
+    label: string;
+    disabled?: boolean;
+  }
+
   interface Item {
     key: string;
     label: string;
     detail?: string;
     /** What else than skip can be chosen, in place of replace. */
-    options?: { value: ClashChoice; label: string; disabled?: boolean }[];
+    options?: Option[];
   }
 
   interface Props {
@@ -26,6 +32,11 @@
   }
 
   let { items, choices = $bindable(), t, onconfirm, oncancel }: Props = $props();
+
+  const optionsOf = (item: Item): Option[] => [
+    { value: 'skip', label: t('clash.skip') },
+    ...(item.options ?? [{ value: 'replace' as const, label: t('clash.replace') }]),
+  ];
 
   const open = $derived(items.filter((item) => item.options));
   const undecided = $derived(items.filter((item) => !choices[item.key]).length);
@@ -62,11 +73,7 @@
             <span class="muted">{item.detail}</span>
           {/if}
         </div>
-        <label>
-          <input type="radio" value="skip" bind:group={choices[item.key]} />
-          {t('clash.skip')}
-        </label>
-        {#each item.options ?? [{ value: 'replace' as const, label: t('clash.replace'), disabled: false }] as option (option.value)}
+        {#each optionsOf(item) as option (option.value)}
           <label>
             <input
               type="radio"
@@ -125,9 +132,26 @@
     flex: 1 1 200px;
   }
 
-  label {
+  /* An open one has long choices: each on a line of its own. */
+  .open {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .open .what {
+    flex: none;
+  }
+
+  .clashes label {
     display: flex;
-    align-items: center;
+    flex-direction: row;
+    align-items: baseline;
     gap: 6px;
+    color: inherit;
+    font-weight: normal;
+  }
+
+  .clashes label:has(:disabled) {
+    color: var(--muted);
   }
 </style>
