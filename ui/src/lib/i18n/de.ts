@@ -3755,7 +3755,7 @@ const de = {
   'service.diagnostics_hint':
     'Eine ZIP-Datei als Anhang für eine Fehlermeldung: Version und System, verbundene Geräte, das gewählte Bahn- und Rennprofil und die Logs der letzten 3 Tage. Passwörter und Schlüssel sind nie enthalten. SlotPilot verschickt das Paket nicht selbst.',
   'service.diagnostics_check':
-    'Die Datei vor dem Weitergeben durchsehen: Falsch geschriebene Namen oder die gelöschter Fahrer können noch darin stehen.',
+    'Die Datei vor dem Weitergeben durchsehen: Falsch geschriebene Namen, die gelöschter Fahrer, kurze Namen in Kleinbuchstaben und freie Texte wie ein Vereinsname können noch darin stehen.',
   'update.check': 'Nach neuer Version suchen',
   'update.checking': 'Suche läuft …',
   'update.up_to_date': 'SlotPilot {version} ist die neueste Version.',

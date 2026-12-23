@@ -3702,7 +3702,7 @@ const en: Record<keyof typeof de, Message> = {
   'service.diagnostics_hint':
     'A ZIP file to attach to a bug report: version and system, connected devices, the chosen track and race profile and the logs of the last 3 days. Passwords and keys are never in it. SlotPilot never sends the package anywhere itself.',
   'service.diagnostics_check':
-    'Look through the file before you pass it on: misspelt names or those of deleted drivers may remain.',
+    'Look through the file before you pass it on: misspelt names, those of deleted drivers, short names in lower case and free text such as a club’s name may remain.',
   'update.check': 'Check for a new version',
   'update.checking': 'Checking…',
   'update.up_to_date': 'SlotPilot {version} is the newest version.',
