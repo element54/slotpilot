@@ -124,7 +124,7 @@ The columns "Light" and "Dark" give the standard look, which applies where a the
 | `flip-fg` | display | `#f8fafc` | `#0b0d10` | their digits |
 | `flip-shade` | display | `#00000014` | `#00000014` | their darker lower half |
 
-The vintage view keeps its own colours of paper and brass whatever the theme; it takes the theme's fonts and logo.
+The vintage view keeps its own colours of paper and brass whatever the theme; it takes the theme's fonts and logo. The lane boards keep their greys and their chequered flag in the same way.
 
 ## Fonts
 

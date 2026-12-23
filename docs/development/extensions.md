@@ -93,13 +93,13 @@ Public values, each per colour scheme:
 
 None of the gauge and flip values is made of another, and none is made of them, so a theme that sets them at the root reaches every place that reads them ([Values made of other values](#values-made-of-other-values)).
 
-Internal values keep what `app.css` has; they may be made public later without changing the format: `on-lane` (text on a lane's colour), `page-bg` (a race view's background, base `var(--bg)`), `shadow` and `shadow-soft`, `font-view` (the race views' font) and `font-mono` (code, ids and addresses), the start lights' `lamp-*`, the vintage board's `vintage-*` (with `vintage-split` and `vintage-split-light`, the split of its flip cards), `rain-*` and `lightning-*`, the podium's `medal-*`, and the text sizes `text-*`.
+Internal values keep what `app.css` has; they may be made public later without changing the format: `on-lane` (text on a lane's colour), `page-bg` (a race view's background, base `var(--bg)`), `shadow` and `shadow-soft`, `font-view` (the race views' font) and `font-mono` (code, ids and addresses), the start lights' `lamp-*`, the vintage board's `vintage-*` (with `vintage-split` and `vintage-split-light`, the split of its flip cards), the lane boards' `boards-*`, `rain-*` and `lightning-*`, the podium's `medal-*`, and the text sizes `text-*`.
 
 Lane colours are no design value: they belong to the track profile.
 
 ### The view decides
 
-A value with `base: null` (`leader`) has no base in `app.css`: only a theme sets it. Each place that shows it reads it with the colour it has today as the fallback, `var(--leader, <its colour>)`, so without a theme every view keeps its own look. Where a view has a palette of its own (the vintage board), it does not read the value at all.
+A value with `base: null` (`leader`) has no base in `app.css`: only a theme sets it. Each place that shows it reads it with the colour it has today as the fallback, `var(--leader, <its colour>)`, so without a theme every view keeps its own look. Where a view has a palette of its own (the vintage board, the lane boards), it does not read the value at all.
 
 ### Areas
 
@@ -135,7 +135,7 @@ Every race view and every screen that covers one (`ui/src/views/*View.svelte`, `
 - `--font-view` for its text (it follows `--font-text` in the display);
 - `--font-numbers` for times, laps and positions, through `.mono` (and the phone's speeds);
 - `--font-headings` for its titles: the session's title in the view's head (`.view-head .session` in `app.css`, the tower's, the phone's and the vintage board's), the result screens' heading and the headings of their lists and cards;
-- `--page-bg` for the background of its root, and `.view-message` (what a view shows in place of the race) as well. Under a background image a theme makes it transparent. The vintage board (its root `.vintage-view` in `views/layoutRoots.css`, and `.screen.vintage` in `ResultFrame.svelte`) sets `--page-bg` to its paper for itself, so it shows no background image. The chaos button's arm screen (`ArmScreen.svelte`) lies over everything and keeps `--bg`, so that nothing below shows through.
+- `--page-bg` for the background of its root, and `.view-message` (what a view shows in place of the race) as well. Under a background image a theme makes it transparent. The vintage board (its root `.vintage-view` in `views/layoutRoots.css`, and `.screen.vintage` in `ResultFrame.svelte`) sets `--page-bg` to its paper for itself, and the lane boards (`.boards-view`) to their chequered flag, so they show no background image. The chaos button's arm screen (`ArmScreen.svelte`) lies over everything and keeps `--bg`, so that nothing below shows through.
 - `--leader` for position 1, as `var(--leader, <its colour>)`:
 
 | View | Position 1 without a theme |
@@ -145,7 +145,7 @@ Every race view and every screen that covers one (`ui/src/views/*View.svelte`, `
 | cockpit, columns | `var(--lane-color, var(--accent))` |
 | chronograph | `var(--muted)` |
 | tower | `var(--fg)` (the row's text) |
-| vintage | its own palette; does not read `--leader` |
+| vintage, lane boards | their own palette; do not read `--leader` |
 
 A position is the leader's only while the view ranks the drivers (`class:leader`). The winner screen's large `P1` (`WinnerScreen.svelte`, `.hero-position`) reads `var(--leader, var(--lane-color, var(--fg)))`, in the winner's lane without a theme; on the vintage board `.screen.vintage` sets `--digit-fg` to its flip digit's colour, which goes first.
 
@@ -927,7 +927,7 @@ What it may write is limited, so that a theme can never put anything else into t
 
 - Without a theme with an image both layers are `none` and the page is its plain `--bg`, exactly as before. The veil is a layer of its own (not drawn from `--background-veil` directly) so that it never tints a page without an image.
 - The interface has no such rule.
-- The race views' roots read `--page-bg`, which a theme with an image makes transparent; the vintage board sets `--page-bg` to its paper for itself and so hides the image, and the arm screen keeps `--bg`.
+- The race views' roots read `--page-bg`, which a theme with an image makes transparent; the vintage board sets `--page-bg` to its paper and the lane boards to their flag for themselves and so hide the image, and the arm screen keeps `--bg`.
 
 ### No flicker
 

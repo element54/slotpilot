@@ -212,11 +212,11 @@ The folder can also come from `SLOTPILOT_VIEWSHOTS_DIR`; `SLOTPILOT_VIEWSHOTS_JO
 2. creates the first administrator and a race control user, puts four drivers on a four-lane track with a logo and the lanes' lengths, in setup;
 3. makes the starter layout a package named "Club layout" (`POST /api/layouts`, id `club-layout/club-layout`): a race view of one's own, before the first set takes it.
 
-Then it takes, in the browser `pnpm screenshots` uses, 300 pictures in four sets (`ui/scripts/viewshots-lib.ts` lists them):
+Then it takes, in the browser `pnpm screenshots` uses, 323 pictures in four sets (`ui/scripts/viewshots-lib.ts` lists them):
 
 - **Previews** of the sample race, opened as a preview frame opens them (`preview=1`, paused at a scene):
   - each view at each of the four scenes, light and dark, at the size it is made for and at 1280×720 (`tv-racing-dark-1920x1080.png`), and at each scene in the theme Neon, dark (`tv-racing-neon-dark-…`);
-  - the finish without the winner screen (`winner=off`) on the eight views with lanes (`-finished-nowinner-`); the TV big screen with lanes 1 and 3 and in German, the phone view with lane 2;
+  - the finish without the winner screen (`winner=off`) on the nine views with lanes (`-finished-nowinner-`); the TV big screen with lanes 1 and 3 and in German, the phone view with lane 2;
   - last the seeded layout, opened by its id and named `layout-…` (`layoutShots`): at each scene light and dark at 1920×1080 and 1280×720 (its wide variant), dark at 1080×1920 and 390×844 (its tall and phone variants), in the theme Neon, and the finish without the winner screen.
 - **Replays**: the sample race replayed by each view on its own, not as a preview, paused while racing (`replay-tv-dark.png`): with the replay's notice and bar.
 - **Live** on the seeded track, no run under way (`live-tv-dark.png`):

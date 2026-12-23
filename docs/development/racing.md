@@ -399,12 +399,13 @@ The session logs them at their own moment (`Announcement::at`) as:
   - Tires planned for a heat get no weather, as every heat starts dry.
 - `ui/src/TireBar.svelte`, drawn as `FuelBar.svelte` (the same variables, with `TireType` in front):
   - in the TV, tower (in the tank column), phone, cockpit and columns cards (`DriverCards.svelte`, also a weather card);
+  - on the lane boards as a bar of their own (`BoardMeter.svelte`), with the same levels and texts;
   - in race control's standings and the heat plan, and on a heat's finish screen beside the next drivers;
   - everywhere with the run's rules (`Snapshot.tires` as `rules`), so the same tires look the same: low from the highest reminder level on, empty once worn (`tireState`);
   - without wear (`tiresWear`, the rules' `wear` false) only the type, with `changing` while a change is under way; the cockpit and columns cards then show the type in large.
 - In sport, chronograph and vintage only `TireType` per lane, while the run has rain (`typeShown`), never a bar; the chaos view shows no tires.
-- `ui/src/WeatherBanner.svelte` (a `.state-badge`) on top (TV, tower, phone, sport, chronograph). The vintage design says it on a board of its own beside its badge.
-- Rain falling over the TV, cockpit, columns, sport, chronograph and vintage designs while it rains (see [Rain overlay](#rain-overlay)).
+- `ui/src/WeatherBanner.svelte` (a `.state-badge`) on top (TV, tower, phone, sport, chronograph, lane boards, which also say that it is dry). The vintage design says it on a board of its own beside its badge.
+- Rain falling over the TV, cockpit, columns, sport, chronograph, vintage and lane boards designs while it rains (see [Rain overlay](#rain-overlay)).
 - Race control's rain button in `RaceCommands.svelte` (`weatherCall` in `ui/src/lib/raceControl.ts`).
 - The editor (`profiles/raceFuel.ts`):
   - the tire fields in the fuel, tires and pits tab: a table with a column each for fuel and tires, whose headings switch them on, stacked on narrow screens (`fuelTireRows`, `styleShown`); reminders typed as one list (`remindersFromText`);

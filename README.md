@@ -28,7 +28,7 @@ SlotPilot runs the races on your track, whether it is a home layout, a club trac
 
 <img src="assets/screenshots/readme-phone.png" alt="The phone view of two lanes with the Chaos button" width="230" align="right">
 
-- **A race view for every screen.** A TV big screen, a timing tower, driver cockpits, three analog designs (sports gauges, chronograph, vintage board) and a phone view, each opened by link or QR code without a login; a winner screen with a podium when the race is over.
+- **A race view for every screen.** A TV big screen, a timing tower, driver cockpits, three analog designs (sports gauges, chronograph, vintage board), lane boards with every value and a phone view, each opened by link or QR code without a login; a winner screen with a podium when the race is over.
 - **Race views of your own.** Put the race clock, the standings, the lane cards, the club's logo and a sponsor where you want them, in an editor with the real race view as its preview; or copy the TV big screen and change it. Variants for screens across, upright and phones. Plugins add race views and blocks of their own, written in JavaScript.
 - **Your club's look.** Three themes come with it (Neon, Scanner, Masters of the Circuit), or make your own with the club's colours, fonts, logo and a background image behind the race views. The race views and the other pages each have a theme of their own, in a light and a dark colour scheme. Printouts and certificates carry the club's logo.
 - **Guests sign themselves up.** They scan a QR code and enter their name, a photo and their car on their own phone; race control accepts each one, car included.

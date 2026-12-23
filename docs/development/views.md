@@ -25,8 +25,9 @@ The views built in come first; the layouts of packages and the views of plugins 
 
 `viewIds.ts` holds:
 
-- `builtinViewNames`: the short names of the ten views built in (`tv`, `tower`, `cockpit`, `columns`, `phone`, `sport`, `chrono`, `vintage`, `bracket`, `chaos`) in the order of the arrow keys;
-- `builtinViewId(name)`: the id of each, `slotpilot-<name>` (`slotpilot-tv`). The short name is the view's alias, its id before ([Ids and aliases](#ids-and-aliases));
+- `builtinViewNames`: the short names of the eleven views built in (`tv`, `tower`, `cockpit`, `columns`, `phone`, `sport`, `chrono`, `vintage`, `boards`, `bracket`, `chaos`) in the order of the arrow keys;
+- `aliasedViewNames`: the first ten of them, whose short name was their id before the prefix;
+- `builtinViewId(name)`: the id of each, `slotpilot-<name>` (`slotpilot-tv`). For the first ten the short name is the view's alias, its id before ([Ids and aliases](#ids-and-aliases));
 - `shortName(id)`: the short name back (an id without `slotpilot-`), as i18n keys (`view.design.<name>`) and picture files (`design-<name>-<mode>.png`) use it; they keep the short names, as they are no ids;
 - `LAYOUT_DRAFT_VIEW` (`slotpilot-layout-draft`): the view the layout editor's preview opens, which only a preview may open ([extensions.md](extensions.md#previews-of-other-extensions)).
 
@@ -39,7 +40,7 @@ The module has no imports and only TypeScript that can be stripped (`erasableSyn
 | Field | Meaning |
 |---|---|
 | `id` | the id links and presets use (`ViewId`) |
-| `aliases` | older names still understood in links and presets, never written and never to be dropped (each view built in has its short name) |
+| `aliases` | older names still understood in links and presets, never written and never to be dropped (each of the first ten views built in has its short name) |
 | `kind` | `builtin`, `layout` for the layout of a package, or `plugin` for a view of a plugin |
 | `names` | its name (`title`: the page's title and the name above the chooser's actions), its tile in the chooser (`tile`) and the tile's note (`note`), each a `Label`: an i18n key (`{key}`) for those built in, its own text (`{text}`) for a layout's name and a plugin's title and note; `labelText(label, t, language)` in `lib/i18n.ts` gives the text |
 | `group` | its group in the chooser: `big`, `driver`, `analog` or `other`; `own` for the layouts of packages, `plugin` for the views of plugins (`viewGroups()` has each of these two only while there are any) |
@@ -58,7 +59,7 @@ The module has no imports and only TypeScript that can be stripped (`erasableSyn
 | `startLights` | where the start lights show while they count down: the frame's over the view (`frame`, every view built in), or a block of a layout that has the block `start-lights` in every variant (`block`), so the frame's stay away |
 | `hint` | a line the chooser shows under the tiles while it is chosen, or `null` |
 | `settings` | its own settings as a form description ([ui.md](ui.md#forms-from-a-description)); empty for those built in |
-| `layout` | for a view built in that is made of blocks, its layout (`BuiltinLayout`, `builtinLayout(name)` in `ui/src/lib/blockLayouts/builtin.ts`): what the view is drawn as, and what a copy as a layout of one's own starts with; `null` for the others and for layouts of packages. The seven views of a grid have one ([Views built in made of blocks](#views-built-in-made-of-blocks)); the phone, the chaos button and the bracket are components of their own and have none |
+| `layout` | for a view built in that is made of blocks, its layout (`BuiltinLayout`, `builtinLayout(name)` in `ui/src/lib/blockLayouts/builtin.ts`): what the view is drawn as, and what a copy as a layout of one's own starts with; `null` for the others and for layouts of packages. The eight views of a grid have one ([Views built in made of blocks](#views-built-in-made-of-blocks)); the phone, the chaos button and the bracket are components of their own and have none |
 | `layoutPackage` | for a layout of a package, the layout as `GET /api/views` gives it (`PackageLayout`: its id, name, version, the layout as this UI read it, the addresses of its images), which the view is drawn from; `null` for the others |
 | `pluginView` | for a view of a plugin, where its module is served and its plugin (`PluginModuleSource`: `plugin` `{id, version, settings}`, `base`, `module`); `null` for the others |
 
@@ -74,6 +75,7 @@ The views built in, by their short names (their ids are `slotpilot-<name>`):
 | sport | analog | wide | yes | – | yes | yes | yes | standard | yes | none | link | overlay |
 | chrono | analog | wide | yes | – | yes | yes | yes | standard | yes | none | link | overlay |
 | vintage | analog | wide | yes | – | yes | yes | yes | vintage | yes | none | link | overlay |
+| boards | big | wide | yes | yes | yes | yes | yes | standard | yes | none | link | overlay |
 | bracket | other | wide | – | – | – | – | yes | standard | – | none | link | footer |
 | chaos | other | wide | – | – | – | – | – | standard | – | always | link | chaos, armed first |
 
@@ -115,7 +117,7 @@ The functions that asked by name before keep their names and read the directory:
 - **Ids.** A view built in has the id `slotpilot-<name>`; one built in later gets the same prefix and no alias. Links, presets, the chooser, its QR code, the replay links, the previews, the theme's display link, the guests' link to the phone view and the screenshot scripts write only the id.
 - **Aliases.** Each view built in has one: its short name, which was its id before the ids had the prefix. Old links, printed QR codes, bookmarks and presets saved before name the views by it, so it is read wherever an id is:
   - `/view/<alias>` (also with a slash at the end) by `parseRoute`, a preset's `design` by `viewFromPreset`, both through `resolveViewId`.
-  - An alias is never written, and **no alias may ever be dropped**: `directory.test.ts` holds each view to its short name as its alias.
+  - An alias is never written, and **no alias may ever be dropped**: `directory.test.ts` holds each of the first ten views to its short name as its alias, and the later ones to none.
   - Reading is the migration: nothing on disk or in the database is rewritten, and a preset gets the id once it is saved again in the chooser.
   - Anything else unknown, a percent-encoded path too (`/view/%74v`), opens the chooser in a link and the first view in a preset, as before.
 - **The address bar.** A view opened by an alias puts the address by its id into the address bar at once (`history.replaceState`), so bookmarks and copies of the address carry the id:
@@ -172,7 +174,7 @@ A link or preset may name a layout before the page has the views of packages. So
 A new view built in is one more name and one more entry; nothing else asks for it by name. The compiler and the tests point at each place that is left out:
 
 1. **The name**: its short name in `builtinViewNames` (`viewIds.ts`), at its place in the order of the arrow keys. Its id is `slotpilot-<name>`, which the prefix already reserves for packages.
-2. **The entry** (`directory.ts`): its group and tile in `groupTiles`, its capabilities and Lucide icon in `builtins`, and the row of the table in `directory.test.ts`. It gets **no alias**: an alias is a view's id from before the prefix, and only the ten first views had one, so the alias each entry gets from its short name (`aliases: [name]`) is for those ten alone; the test that holds every alias in `RESERVED_IDS` fails until the new view has none.
+2. **The entry** (`directory.ts`): its group and tile in `groupTiles`, its capabilities and Lucide icon in `builtins`, and the row of the table in `directory.test.ts`. It gets **no alias**: an alias is a view's id from before the prefix, and only the ten first views had one, so `aliasedViewNames` stays as it is.
 3. **The texts**: `view.design.<name>`, `view.design_tile.<name>` and `view.design_note.<name>` in `ui/src/lib/i18n/en.ts` and `de.ts`, and its `hint` there if it has one.
 4. **The sketch** of its tile in `DesignPreview.svelte`.
 5. **The adapter**: its module in `builtinModules` (`ui/src/views/builtinViews.ts`), from its design component and the props it reads (`svelteView`, `getters`), with a test in `builtinViews.test.ts`; or, for a view made of blocks, its layout in `builtinLayout` (`ui/src/lib/blockLayouts/builtin.ts`), drawn by `LayoutView` ([Views built in made of blocks](#views-built-in-made-of-blocks)).
@@ -227,7 +229,7 @@ A race view shows one logo: the track profile's, else the logo of the display's 
 
 Every place in a race view that shows a logo uses `RaceLogo`:
 
-- the heads of the TV big screen, the sports gauges and the chronograph (`TvHeader`, `SportHeader`, `ChronoHeader`);
+- the heads of the TV big screen, the sports gauges, the chronograph and the lane boards (`TvHeader`, `SportHeader`, `ChronoHeader`, `BoardsHeader`);
 - the timing tower's board, the vintage board and the phone;
 - the block `logo`, which puts the layout's own image in front;
 - the head of the result screens (`ResultFrame`: the winner, heat, bracket and evening screens and the slides of the slide show).
@@ -292,8 +294,8 @@ A view's own settings are those its entry describes (`settings`, a form descript
 A block is a small view in one field of a layout: a clock, the standings, the lane cards, an image. A layout places blocks on a grid; each block is a module like a view and gets the view's interface with what belongs to its field. This part covers the contract, the context per block and the directory of the blocks. These follow in their own sections:
 
 - the layout format ([The layout format in the UI](#the-layout-format-in-the-ui)) and the drawing ([Drawing a layout](#drawing-a-layout));
-- the 40 blocks built in: race, times, extras, design and commands ([The blocks of the race](#the-blocks-of-the-race) and the sections after it);
-- the seven views built in that are made of blocks ([Views built in made of blocks](#views-built-in-made-of-blocks)).
+- the 43 blocks built in: race, times, extras, design and commands ([The blocks of the race](#the-blocks-of-the-race) and the sections after it);
+- the eight views built in that are made of blocks ([Views built in made of blocks](#views-built-in-made-of-blocks)).
 
 ### The block interface
 
@@ -351,6 +353,7 @@ The blocks built in, by group:
 | the sports gauges | `sport-header`, `sport-dials` | [The sports gauges made of blocks](#the-sports-gauges-made-of-blocks) |
 | the chronograph | `chrono-header`, `chrono-watches` | [The chronograph made of blocks](#the-chronograph-made-of-blocks) |
 | the vintage board | `vintage-board`, `vintage-clock` | [The vintage board made of blocks](#the-vintage-board-made-of-blocks) |
+| the lane boards | `boards-header`, `lane-boards`, `boards-footer` | [The lane boards made of blocks](#the-lane-boards-made-of-blocks) |
 | the race | `clock`, `laps`, `standings`, `start-lights`, `status`, `logo` | [The blocks of the race](#the-blocks-of-the-race) |
 | times, analysis and the kinds of race | `last-laps`, `best-laps`, `lap-chart`, `sectors`, `ghost`, `best-notice`, `fuel`, `tires`, `heat-plan`, `bracket`, `evening`, `series` | [The blocks of times and of the kinds of race](#the-blocks-of-times-and-of-the-kinds-of-race) |
 | design (besides `logo`) | `text`, `image`, `time-of-day`, `signup-qr`, `ticker` | [The blocks of design](#the-blocks-of-design) |
@@ -376,7 +379,7 @@ A layout is a part of a package, its id `<package>/<part>` ([extensions.md](exte
   - `cellStyle(block)` places a block on its cells (`grid-column`, `grid-row`); blocks are drawn in their order, so a later one lies over an earlier one.
   - `layoutCapabilities(layout)` is what a layout can do as a race view, the capabilities of a view's entry: those of the TV big screen, except:
     - where race control's commands show, the lanes and the warning of a lost connection, when every variant has a block of commands ([The blocks of commands](#the-blocks-of-commands));
-    - `ghost` when a variant has the block `ghost`, `cockpit-cards`, `cockpit-columns` or `phone`;
+    - `ghost` when a variant has the block `ghost`, `cockpit-cards`, `cockpit-columns`, `lane-boards` or `phone`;
     - `startLights: 'block'` when every variant has the block `start-lights` (the frame then shows no start lights over the layout; a variant without the block would otherwise show none).
 
     A type there is no block of counts as none.
@@ -407,12 +410,12 @@ The views built in are modules made by `ui/src/views/builtinViews.ts`, with the 
 - `svelteView(Component, props)` makes a design component a module: `mount` calls Svelte's `mount` with `props(view)` and `unmount` Svelte's `unmount`. The design components are unchanged.
 - The props are getters (`getters`) over the interface: each reads the interface when the component reads the prop, and the interface reads the frame's state, so the component follows the snapshot, the lanes, the log and the language as it did as the frame's child, without a copy. `t` is the frame's function, which reads the language at each call.
 - `builtinView(id)` gives the module of a view. The map of the modules is checked to have every view built in when compiled (`satisfies Record<BuiltinViewName, …>`):
-  - the seven views of a grid: `LayoutView` with the view's layout from the directory and the interface it is given, which hands it to its blocks ([Views built in made of blocks](#views-built-in-made-of-blocks));
+  - the eight views of a grid: `LayoutView` with the view's layout from the directory and the interface it is given, which hands it to its blocks ([Views built in made of blocks](#views-built-in-made-of-blocks));
   - the phone: snapshot, lanes, speed, ghost, `t`, with its buttons from `commands`, chaos and pause or resume, and the lane choice when `lanes.canChoose`;
   - the chaos button: snapshot, `t`, whether a replay shows, chaos, race control's buttons, the run to recover and the lost connection;
   - the bracket: `BracketScreen` in its own look, the track logo and race control's buttons at its bottom.
 - `builtinViews.test.ts` mounts them with a fake Svelte `mount`:
-  - each gets the props it read as the frame's child (the seven views of a grid their layout and the interface);
+  - each gets the props it read as the frame's child (the eight views of a grid their layout and the interface);
   - the props follow the interface (read from the phone and the bracket);
   - the commands of the phone and the chaos button go out as `commands` allows;
   - the race events the frame hears reach the log of the TV's foot and of the tower's column, each mounted over the interface its view was given, as its layout mounts it. No picture of the race views shows a log; see "Comparing the race views" in [building.md](building.md).
@@ -507,7 +510,7 @@ The blocks of times and analysis (group `times`) and the extras of the kinds of 
 - **What a block keeps.** A snapshot carries only the latest laps and the splits of the lap under way. `lap-chart` keeps the laps it has seen since it was mounted (`followLaps`: at most the latest 50, starting again with a new run, a replay going back or laps missed; it numbers the laps by `Standing.timed_laps`, so a lap penalty or laps added by hand shift no time); `sectors` keeps the splits it saw of the lap under way, to tell the last sector of a lap once it is done (`followSectors`). Both start empty when mounted again.
 - **No way back to the directory.** `blockEntries.ts` takes each block's settings from `lib/blocks/`, and the directory of the views reads `blockEntries.ts` (a layout's capabilities), so nothing a block's logic imports may import `directory.ts`, not even in a roundabout way (as `lib/views/ghost.ts` does directly and `lib/analysis.ts` through `menu.ts` and `route.ts`): the chart's axes are in `lib/lapTimeChart.ts` for that, and the block `ghost` asks `sectorsRun` which runs have the lap under way.
 - **Race events.** `best-notice` hears the view's race events through `heard`, the block interface's `onAnnouncement`, and stops when unmounted.
-- **What the frame still decides.** The ghost shows only where the display has it on: a layout with the block `ghost`, `cockpit-cards` or `cockpit-columns` offers it (`layoutCapabilities`), and the block `ghost` says so otherwise. The frame's screens (the bracket as a result between duels, the evening's plan, a heat's finish) still cover a layout as they cover every view its entry lets them cover (`covered`; never one with the chaos button), so the blocks `bracket` and `evening` show while the race runs.
+- **What the frame still decides.** The ghost shows only where the display has it on: a layout with the block `ghost`, `cockpit-cards`, `cockpit-columns` or `lane-boards` offers it (`layoutCapabilities`), and the block `ghost` says so otherwise. The frame's screens (the bracket as a result between duels, the evening's plan, a heat's finish) still cover a layout as they cover every view its entry lets them cover (`covered`; never one with the chaos button), so the blocks `bracket` and `evening` show while the race runs.
 
 ## The blocks of design
 
@@ -573,7 +576,7 @@ A layout may name a block there is none of: a type no block has, or a plugin's b
 
 ## Views built in made of blocks
 
-Seven views built in are made of blocks: the TV big screen, the timing tower, the driver cockpit, the cockpit in columns, the sports gauges, the chronograph and the vintage board. They share:
+Eight views built in are made of blocks: the TV big screen, the timing tower, the driver cockpit, the cockpit in columns, the sports gauges, the chronograph, the vintage board and the lane boards, which were made of them from the start. They share:
 
 - **No component.** There is no component of the view any more. Its module (`builtinViews.ts`) mounts `LayoutView` with the view's layout, `builtinLayout(name)`, which is also its entry's `layout` in the directory.
 - **Drawn as a stack** in the view's old root, as a global rule in `layoutRoots.css` (the whole window, the padding, the flex direction and gap, the font and the page background). The parts are its children, each in a field with `display: contents`, so the page has the same elements and styles as when the view was one component, besides those fields, and `pnpm viewshots` shows it unchanged.
@@ -592,6 +595,7 @@ Seven views built in are made of blocks: the TV big screen, the timing tower, th
 | sports gauges | `.sport` | one pixel of a 1600 × 900 draft (`--v`), padding 28 and 40, flex column with gap 20 | `sport-header`, `sport-dials` | padding 28 and 40, gap 20; head in the first row, of its height (`fit_rows: [0]`), dials in the eleven below |
 | chronograph | `.chrono` | one pixel of a 1600 × 900 draft (`--v`), padding 24 and 40, flex column with gap 16, `overflow: hidden` | `chrono-header`, `chrono-watches` | padding 24 and 40, gap 16; head in the first row, of its height (`fit_rows: [0]`), watches in the eleven below |
 | vintage board | `.vintage-view` | one pixel of a 1600 × 900 draft (`--v`), padding 28 and 40, flex row with gap 24, the board's paper and ink, `overflow: hidden` | `vintage-board`, `vintage-clock` | padding 28 and 40, gap 24; board in the first eleven columns, race clock in the last, of its own width (`fit_columns: [11]`) |
+| lane boards | `.boards-view` | one pixel of a 1600 × 900 draft (`--v`; upright of 1125 × 1300), padding 15, flex column with gap 12, the chequered flag, `overflow: hidden` | `boards-header`, `lane-boards`, `boards-footer` | padding 15, gap 12; head in the first row and foot in the last, both of their content's height (`fit_rows: [0, 11]`), boards in the ten rows between |
 
 All parts are blocks of the group `race` without settings of their own, except the TV big screen's `header` and `footer` and the `lane-cards`, whose settings are in [The blocks of the race](#the-blocks-of-the-race).
 
@@ -695,6 +699,25 @@ Both keep the board's palette (`--vintage-*`) and read no leader colour; the win
 - **Its own root class.** The view's root was `.vintage`, which is also the class of the winner screen in the vintage look; as a global rule it would style that screen too, so the stack's root has the class `vintage-view`, and the page is otherwise the same.
 - **Paper and ink.** The root sets the board's paper as the page background (`--page-bg: var(--vintage-bg)`, so no background image of a theme shows) and its ink.
 - **A copy** lies on the page background of the theme, not on the board's paper.
+
+## The lane boards made of blocks
+
+The lane boards are a grey board per lane with a light field per value. Their three parts are in `ui/src/views/blocks/`:
+
+- `boards-header` (`BoardsHeader.svelte`): the track's name, the weather while the run has any (also that it is dry), the track record (`Snapshot.track_record_ms`, [ui.md](ui.md)) and the logo (snapshot, track logo, whether the logo shows, `t`).
+- `lane-boards` (`LaneBoards.svelte`), with lanes: the boards (snapshot, lanes, speed, ghost, `t`).
+  - **Rows** (`ui/src/lib/views/laneBoards.ts`): `boardContent` says what the run uses (gap, ghost, fuel, tires, penalties, pit stops, driver changes), `boardRows` which rows follow from it. All boards have the same rows, each with a share of the height (`rowHeight`), so they line up across the lanes, also where only one lane has something to show. A lane without a driver keeps its board with empty fields.
+  - **Size**: `boardGrid` takes the grid of columns and rows that draws the boards largest in the block's measured field, and gives CSS pixels per design pixel (`--u`). A board much wider than high, as of a single lane on a wide screen, stands in two halves (`splitRows`).
+  - **Narrow** from six lanes on (`NARROW_LANES`): no car's image, no speed of the best lap, the tires by their symbol, three recent laps instead of four, the gap and the pit stops in rows of their own.
+  - The tank and the tires are a `BoardMeter.svelte`, whose text turns light where the bar lies under it.
+  - The lap under way is timed as in the chronograph (`RunningLaps`), but written only ten times a second.
+- `boards-footer` (`BoardsFooter.svelte`): the track power, the fastest lap, the newest race event, what runs with its state, and the race clock, under a line of the run's progress (snapshot, log, `t`). Upright the news stand below the rest.
+
+They have a palette of their own (`--boards-*`, internal design values) and read no leader colour; a theme gives them its fonts and its logo.
+
+- **Shared marks.** `.boards-part` in `layoutRoots.css`, the class of each part, gives the marks, bars and pills they share with the other views (`FinishMark`, `LaneStartMark`, `GhostBar`, `TireType`, `WeatherBanner`) the boards' colours.
+- **The flag.** The root sets the chequered flag (`flag-light.svg`, `flag-dark.svg`) as the page background (`--page-bg`), so no background image of a theme shows. It is one still image, drawn once.
+- **A copy** lies on the page background of the theme, not on the flag.
 
 ## Views and blocks of plugins
 

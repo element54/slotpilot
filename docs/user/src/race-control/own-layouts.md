@@ -91,11 +91,11 @@ After saving, every display that shows the layout takes the change at once.
 
 ## Copying a race view of SlotPilot
 
-Under **Views to copy**, the **Layouts** tab lists the race views that come with SlotPilot and are made of blocks: **TV big screen**, **Timing tower**, **Driver cockpit**, **Driver cockpit: columns**, **Analog: sports gauges**, **Analog: chronograph** and **Analog: vintage board**. **Copy as own layout** makes a layout from one and opens the editor: a good start if you only want to add a logo or a sponsor, or leave something out.
+Under **Views to copy**, the **Layouts** tab lists the race views that come with SlotPilot and are made of blocks: **TV big screen**, **Timing tower**, **Driver cockpit**, **Driver cockpit: columns**, **Analog: sports gauges**, **Analog: chronograph**, **Analog: vintage board** and **Lane boards**. **Copy as own layout** makes a layout from one and opens the editor: a good start if you only want to add a logo or a sponsor, or leave something out.
 
 **Phone**, **Chaos button** and **Tournament bracket** are not made of blocks and cannot be copied; place them in a layout as the blocks `phone`, `chaos-button` and `bracket`.
 
-The copy is drawn on its grid, like any layout. It looks like the race view it was copied from, though not to the pixel: a copy of the timing tower is a little smaller than the tower and may leave out the interval column sooner, the margin of a copy of either driver cockpit differs a little on screens of another shape than 16:9, and a copy of the vintage board lies on the background of the theme rather than on the board's paper.
+The copy is drawn on its grid, like any layout. It looks like the race view it was copied from, though not to the pixel: a copy of the timing tower is a little smaller than the tower and may leave out the interval column sooner, the margin of a copy of either driver cockpit differs a little on screens of another shape than 16:9, and a copy of the vintage board or of the lane boards lies on the background of the theme rather than on the board's paper or the chequered flag.
 
 ## Showing a layout on a display
 
@@ -108,7 +108,7 @@ A layout that is on is a race view like the others:
 - The slide show shows between races over a layout too, if the display has **Slide show while idle** on (see [Slide show](slide-show.md)).
 - The arrow keys and swipes step through it as through the other designs.
 
-A layout with the block `ghost`, `cockpit-cards`, `cockpit-columns` or `phone` offers **Ghost lap** when you set up the display. A layout with blocks of commands may change where race control's buttons show (see [Blocks of commands](#blocks-of-commands)).
+A layout with the block `ghost`, `cockpit-cards`, `cockpit-columns`, `lane-boards` or `phone` offers **Ghost lap** when you set up the display. A layout with blocks of commands may change where race control's buttons show (see [Blocks of commands](#blocks-of-commands)).
 
 To take a layout off the displays without deleting it, switch **On** off in its row on the **Layouts** tab. A display that shows it then shows **Set up a display**, and a preset its first view. Switch it on again and the links and presets work as before.
 
@@ -160,6 +160,9 @@ Each block fills the rectangle of cells the layout gives it and sizes its conten
 | `chrono-watches` | The stopwatches of **Analog: chronograph**, one per lane the display shows, side by side and in rows as they fit: the hand in the lane's colour runs with the lap under way, a grey hand stands at the last lap and the best lap is marked on the rim; small dials count the laps and show the tank. All watches turn at the same pace. A watch much higher than wide shows the driver larger above it and the last lap, best lap and speed in large figures below it. | none |
 | `vintage-board` | The board of **Analog: vintage board**: on top a badge with the session and the state (only while the race is not running), the weather and the logo; below, a brass panel per lane the display shows, side by side and in rows as they fit, with the driver, the place and the gap, a dial of the last lap against the driver's own average, the fuel gauge and the lap count on flip digits; a panel much wider than high gets larger flip digits with the best lap and speed beside them. | none |
 | `vintage-clock` | The race clock beside the panels of **Analog: vintage board**: a dial of the time or laps done, below it the time or laps as a number and the fastest lap. | none |
+| `boards-header` | The head of **Lane boards**: the track's name, the weather while the race has rain (also that it is dry), the track record and the logo. | none |
+| `lane-boards` | The boards of **Lane boards**, one per lane the display shows, side by side and in rows as they come out largest, with a field per value the race uses; from six lanes on without the car's image and the speed of the best lap. With **Ghost lap** on, a row with the ghost bar. | none |
+| `boards-footer` | The foot of **Lane boards**: a line of the progress, the track power, the fastest lap, the newest race event, the kind and state of the race and the race clock. | none |
 
 ### Blocks of times and analysis
 

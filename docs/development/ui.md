@@ -333,7 +333,7 @@ The side menu's views section ("Displays") is made of the presets marked for it 
 Setting up a view goes in numbered sections:
 
 1. The view from tiles in groups (`viewGroups()` of the directory, [views.md](views.md#the-directory); every view in exactly one group, checked at compile time and by a test):
-   - big screens tv and tower;
+   - big screens tv, tower and boards;
    - drivers cockpit, columns and phone;
    - analog sport, chrono and vintage;
    - others chaos and bracket;
@@ -430,7 +430,7 @@ A driver at the finish gets the same mark in every design (`FinishMark.svelte`: 
 - `ViewRow.finished`, never for a disqualified driver.
 - In qualifying once the driver has driven their own run to its end (`QualifyingStanding::finished`, which stays during later runs), not for a run race control ended before, and with the place so far.
 
-The design places it where it covers no value and moves nothing, with its size in `--finish-size` (the vintage board also sets `--finish-bg`/`--finish-fg`). Its field is the global `.lane-mark` in `ui/src/app.css`, shared with the lane start mark.
+The design places it where it covers no value and moves nothing, with its size in `--finish-size` (the vintage board and the lane boards also set `--finish-bg`/`--finish-fg`). Its field is the global `.lane-mark` in `ui/src/app.css`, shared with the lane start mark.
 
 ### Lane start mark
 
@@ -461,6 +461,7 @@ Every design reads the theme's fonts, the leader's colour and the page backgroun
   - A lap that began in a gap of the snapshots, as after a lost connection, is worked out from the known laps or not timed.
   - They rest on the last lap once none is under way (finished, disqualified, knocked out, not in the qualifying run, run over).
 - The `vintage` board (made of blocks: `views/blocks/VintageBoard.svelte` and `VintageClock.svelte`; see [views.md](views.md#the-vintage-board-made-of-blocks)) compares the last lap with the average of the recent laps (`vintage.ts`) and has its own internal design values (`--vintage-*`).
+- The lane `boards` (made of blocks; see [views.md](views.md#the-lane-boards-made-of-blocks)) show on a board per lane every value the other views show, and also the number of the best lap (`best_lap_number`) and the track record.
 - The `phone` view lets anyone call chaos, which pauses the race; pause and resume need race control (both through `commands` of `BuiltinViewApi`, [views.md](views.md#the-view-interface)).
   - Its lanes come from the link, else from the choice on this phone (`laneChoiceOf` in `ui/src/lib/views/host.ts`, kept under `phone.lanes` in `localStorage`); without either it asks, and a link's lanes cannot be changed there.
   - A resume that is held back is disabled with race control's reason (`toggleHeldBy` in `ui/src/lib/views/phone.ts`).
@@ -504,7 +505,7 @@ Speeds (`ui/src/lib/views/speed.ts`: off, the model's own or scaled up; link par
 
 ### Ghost lap
 
-The ghost lap of the driver views (`cockpit`, `columns`, `phone`: those with `ghost` in the directory, `hasGhost`) lets a driver drive against a reference lap. Logic is in `ui/src/lib/views/ghost.ts`; `ui/src/views/GhostBar.svelte` shows it under the last lap, on the phone under the times.
+The ghost lap of the driver views and the lane boards (`cockpit`, `columns`, `phone`, `boards`: those with `ghost` in the directory, `hasGhost`) lets a driver drive against a reference lap. Logic is in `ui/src/lib/views/ghost.ts`; `ui/src/views/GhostBar.svelte` shows it under the last lap, on the phone under the times.
 
 It is off by default and switched on per display with what it drives against:
 
@@ -1051,7 +1052,7 @@ The layouts tab (texts `layouts.*`) lists the layouts of the packages, race view
   - **Copy as own layout** of a template sends `templateCopy` (the layout alone, `layoutChange(builtinDraft(...))`, drawn as a grid).
 
   A copy's name is shortened to keep `MAX_NAME`. After it, the tab opens the editor on it (`onedit`).
-- **The templates** (`layoutTemplates`) are the views built in whose entry has a `layout`, those made of blocks (all seven views of a grid: the TV big screen, the timing tower, the driver cockpit, the cockpit in columns, the sports gauges, the chronograph and the vintage board; the phone, the chaos button and the bracket have none), each with its sketch, its name and **Copy as own layout**.
+- **The templates** (`layoutTemplates`) are the views built in whose entry has a `layout`, those made of blocks (all eight views of a grid: the TV big screen, the timing tower, the driver cockpit, the cockpit in columns, the sports gauges, the chronograph, the vintage board and the lane boards; the phone, the chaos button and the bracket have none), each with its sketch, its name and **Copy as own layout**.
 - **The preview** opens on click (the sketch or the eye of a row), one at a time, in a panel below the list: the sketches of every variant, and for a layout that is on and in the directory of views (`layoutPreview`: `live`) the race view itself in a `PreviewFrame` (across, 1920 × 1080) at a scene of the sample race or live, in the page's colour scheme.
   - A layout that is off, one with a problem, or one the directory does not have yet (`waiting`, until `views_revision` brings it) says so instead.
 
