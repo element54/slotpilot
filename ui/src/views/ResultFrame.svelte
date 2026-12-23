@@ -226,6 +226,35 @@
     font-size: calc(22 * var(--v) * var(--k));
   }
 
+  /* A list whose lines share their columns (--columns), each as wide as its
+     longest value: nothing sticks out of a line. The first and the last
+     column count the lines' padding too. */
+  :where(.screen) :global(.columns) {
+    display: grid;
+    align-content: start;
+    grid-template-columns: var(--columns);
+  }
+
+  :where(.screen) :global(.columns > *) {
+    grid-column: 1 / -1;
+  }
+
+  :where(.screen) :global(.columns > .row) {
+    grid-template-columns: subgrid;
+  }
+
+  /* Two numbers side by side do not read as one. */
+  :where(.screen) :global(.columns .right) {
+    padding-left: calc(8 * var(--v));
+  }
+
+  /* Its numbers, shrunk where they need more room than the names can
+     spare (lib/views/resultColumns). */
+  :where(.screen) :global(.number) {
+    font-size: calc(1em * var(--share, 1));
+    white-space: nowrap;
+  }
+
   :where(.screen) :global(.row.first) {
     border-color: var(--lane-color);
   }

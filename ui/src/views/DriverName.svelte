@@ -6,7 +6,7 @@
   // team's name, in one piece, takes both lines instead. The view gives the
   // font, the colour and the width.
   import { untrack } from 'svelte';
-  import { LAST_SHARE, lineFit, showsLast, type ViewName } from '../lib/views/names';
+  import { LAST_SHARE, lineFit, pieceCut, showsLast, type ViewName } from '../lib/views/names';
 
   interface Props {
     name: ViewName;
@@ -15,9 +15,12 @@
     /** Keeps the second line if there is no last name, so that cards side
      * by side line up. */
     hold?: boolean;
+    /** How small a long line may get, as a share of its size; where the
+     * name is written very large, less than elsewhere. */
+    least?: number;
   }
 
-  let { name, lines = 2, hold = false }: Props = $props();
+  let { name, lines = 2, hold = false, least }: Props = $props();
 
   // Snapshots bring the same name again and again: only a change counts.
   const first = $derived(name.first);
@@ -36,7 +39,7 @@
   const below = $derived(two ? (last ?? (hold ? '' : null)) : null);
 
   /** Writes `line` as large as it fits. */
-  function fitLine(line: HTMLElement, piece: boolean) {
+  function fitLine(line: HTMLElement, whole: boolean) {
     line.style.fontSize = line.style.lineHeight = '';
     line.classList.remove('wrap');
     // Not in whole pixels as scrollWidth: a fraction too much cuts letters.
@@ -44,7 +47,8 @@
     line.style.width = 'max-content';
     const natural = line.getBoundingClientRect().width;
     line.style.width = '';
-    const { share, wrap } = lineFit(natural, room, piece);
+    const piece = whole && (two || (lines >= 2 && pieceCut(natural, room)));
+    const { share, wrap } = lineFit(natural, room, piece, least);
     if (share === 1) return;
     const { fontSize, lineHeight } = getComputedStyle(line);
     line.style.fontSize = `${parseFloat(fontSize) * share}px`;
@@ -54,7 +58,7 @@
   }
 
   function fit() {
-    fitLine(top, two && below === null && year === undefined);
+    fitLine(top, last === null && below === null && year === undefined);
     if (bottom) fitLine(bottom, false);
   }
 

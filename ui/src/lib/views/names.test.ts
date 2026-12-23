@@ -9,6 +9,7 @@ import {
   entryViewName,
   laneViewName,
   lineFit,
+  pieceCut,
   runDrivers,
   showsLast,
 } from './names';
@@ -145,11 +146,14 @@ describe('how a name fits', () => {
     expect(lineFit(90, 100)).toEqual({ share: 1, wrap: false });
     expect(lineFit(125, 100)).toEqual({ share: 0.796, wrap: false });
     expect(lineFit(500, 100)).toEqual({ share: 0.55, wrap: false });
+    expect(lineFit(500, 100, false, 0.1).share).toBeCloseTo(0.199);
     expect(lineFit(0, 100).share).toBe(1);
   });
 
   it('puts a long name in one piece on two lines', () => {
     expect(lineFit(125, 100, true)).toEqual({ share: 0.796, wrap: false });
     expect(lineFit(300, 100, true).wrap).toBe(true);
+    expect(pieceCut(180, 100)).toBe(false);
+    expect(pieceCut(200, 100)).toBe(true);
   });
 });

@@ -129,17 +129,24 @@ export function showsLast(size: number, lines: number): boolean {
   return lines >= 2 && size * LAST_SHARE >= LAST_LEAST;
 }
 
+/** Whether a name in one piece on one line would be cut even at its least
+ * size: it is written on two then, however small they are. */
+export function pieceCut(natural: number, room: number): boolean {
+  return natural * LINE_LEAST > room;
+}
+
 /** How large a line `natural` wide is written in `room`, as a share of its
  * size; `wrap`: on two lines. `piece`: the whole name, with room for two
- * lines. */
+ * lines; `least`: the smallest share, below which it is cut. */
 export function lineFit(
   natural: number,
   room: number,
   piece = false,
+  least = LINE_LEAST,
 ): { share: number; wrap: boolean } {
   if (natural <= 0 || room <= 0 || natural <= room) return { share: 1, wrap: false };
   // A hair less, so that rounding cuts nothing.
   const share = (0.995 * room) / natural;
   if (piece && share < PIECE_LEAST) return { share: WRAPPED, wrap: true };
-  return { share: Math.max(LINE_LEAST, share), wrap: false };
+  return { share: Math.max(least, share), wrap: false };
 }

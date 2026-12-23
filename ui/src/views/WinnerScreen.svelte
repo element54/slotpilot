@@ -31,6 +31,7 @@
     podiumLayout,
     recordName,
   } from '../lib/views/podium';
+  import { numbersShare, numberWidth } from '../lib/views/resultColumns';
   import { winnerRows } from '../lib/series';
 
   interface Props {
@@ -80,6 +81,39 @@
     if (entry !== winner) return gapText(entry, podium, t);
     return formatLapTime(qualifying ? entry.best_lap_ms : entry.time_ms);
   }
+
+  /** The size of the list's numbers, as a share of its text's: beside each
+   * other on a wide screen, and on one taller than wide. */
+  const pictured = $derived(podium.entries.some((entry) => entry.car?.photo));
+  const k = $derived(Math.min(1, 8 / podium.entries.length));
+  const columns = $derived([
+    {
+      texts: podium.entries.map((entry) => lapsWithMetreLap(entry.laps, entry.metre_lap)),
+      least: 60,
+    },
+    { texts: podium.entries.map(listGap), least: 120 },
+  ]);
+  /** Whether the list takes the room it has with the cars' images. */
+  const wide = $derived(pictured || numbersShare(columns, 22 * k, 202) < 1);
+  const share = $derived(numbersShare(columns, 22 * k, pictured ? 222 : 282));
+  const tallShare = $derived(numbersShare(columns, 26, pictured ? 302 : 362));
+
+  /** The winner's numbers in their tiles; the margin, which may be in words,
+   * takes two tiles where one is too narrow. */
+  const VALUE = 40;
+  const tileRoom = $derived(wide ? 194 : 218);
+  const margin = $derived(podium.entries.length > 1 ? gapText(podium.entries[1], podium, t) : '');
+  const values = $derived([
+    formatLapTime(qualifying ? winner.best_lap_ms : winner.time_ms),
+    lapsWithMetreLap(winner.laps, winner.metre_lap),
+    formatLapTime(winner.best_lap_ms),
+  ]);
+  const longMargin = $derived(numberWidth(margin, VALUE) > tileRoom);
+  const tileShare = $derived(
+    Math.min(...values.map((text) => numbersShare([{ texts: [text], least: 0 }], VALUE, tileRoom))),
+  );
+  /** On a screen taller than wide: two tiles beside each other, not three. */
+  const twoTiles = $derived([margin, ...values].some((text) => numberWidth(text, VALUE) > 158));
 
   /** The series the race counts for, with its table after it. */
   const series = $derived(podium.series ?? null);
@@ -177,7 +211,9 @@
         <div class="hero-top">
           <div class="hero-who">
             <div class="crown"><Trophy aria-hidden="true" />{title}</div>
-            <div class="hero-name"><DriverName name={entryViewName(winner, drivers, t)} /></div>
+            <div class="hero-name">
+              <DriverName name={entryViewName(winner, drivers, t)} least={0.2} />
+            </div>
             {#if winner.lane !== null}
               <div class="label">{laneNumber(t, winner.lane + 1)}</div>
             {/if}
@@ -195,7 +231,7 @@
             <img class="car-image" src={winner.car.photo} alt="" />
           </div>
         {/if}
-        <div class="tiles">
+        <div class="tiles" class:two={twoTiles} style:--share={tileShare}>
           {#if qualifying}
             <div class="tile">
               <div class="label">{t('view.best_lap')}</div>
@@ -208,9 +244,9 @@
             </div>
           {/if}
           {#if podium.ranking !== 'consistency'}
-            <div class="tile">
+            <div class="tile" class:double={longMargin}>
               <div class="label">{t('winner.margin')}</div>
-              <div class="value mono">{gapText(podium.entries[1], podium, t)}</div>
+              <div class="value mono">{margin}</div>
             </div>
           {/if}
           <div class="tile">
@@ -239,9 +275,11 @@
       </section>
 
       <section
-        class="list"
-        class:pictured={podium.entries.some((entry) => entry.car?.photo)}
-        style:--k={Math.min(1, 8 / podium.entries.length)}
+        class="list columns"
+        class:wide
+        style:--k={k}
+        style:--wide-share={share}
+        style:--tall-share={tallShare}
       >
         <h2>{qualifying ? t('winner.grid') : t('winner.standings')}</h2>
         <div class="row head">
@@ -270,9 +308,9 @@
                 <img class="car-image" src={entry.car.photo} alt="" />
               {/if}
             </span>
-            <span class="mono">{lapsWithMetreLap(entry.laps, entry.metre_lap)}</span>
+            <span class="mono number">{lapsWithMetreLap(entry.laps, entry.metre_lap)}</span>
             <span class="right">
-              <span class="mono">{listGap(entry)}</span>
+              <span class="mono number">{listGap(entry)}</span>
               <span class="row-best">
                 {t('winner.best')}
                 <span class="mono" class:fastest={isFastest(entry)}>
@@ -366,9 +404,6 @@
     align-items: baseline;
     gap: calc(12 * var(--v));
     font-size: calc(18 * var(--v));
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   .value {
@@ -432,6 +467,7 @@
   .tiles {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-flow: dense;
     gap: calc(16 * var(--v));
   }
 
@@ -439,12 +475,25 @@
     background: var(--bg);
   }
 
-  .hero .value {
-    font-size: calc(40 * var(--v));
+  .tile.double {
+    grid-column: span 2;
   }
 
-  /* Room for the cars' images, so that the names keep theirs. */
-  .list.pictured {
+  .hero .value {
+    font-size: calc(40 * var(--v) * var(--share));
+  }
+
+  .list {
+    --share: var(--wide-share);
+    --columns: calc(58 * var(--v)) calc(44 * var(--v)) minmax(0, 1fr)
+      minmax(calc(60 * var(--share) * var(--v)), max-content)
+      minmax(calc(138 * var(--share) * var(--v)), max-content);
+    column-gap: calc(12 * var(--v));
+  }
+
+  /* Room for the cars' images and long numbers, so that the names keep
+     theirs. */
+  .list.wide {
     flex-basis: calc(630 * var(--v));
   }
 
@@ -513,6 +562,18 @@
   @media (orientation: portrait) {
     .hero {
       flex: none;
+    }
+
+    .tiles {
+      --share: 1 !important;
+    }
+
+    .tiles.two {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .list {
+      --share: var(--tall-share);
     }
 
     .facts {
