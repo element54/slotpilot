@@ -3,8 +3,8 @@
   // that begins an evening from a template; while one is open, what comes
   // next, its plan with skipping and repeating each section, finishing it
   // and the link to its overview. Everyone sees the plan; only race control
-  // and administrators get the buttons. In setup's layout (`setup`) it is
-  // small: as wide as its column, the plan folded.
+  // and administrators get the buttons. It is small: as wide as its column,
+  // the plan folded.
   import HelpTip from './HelpTip.svelte';
 
   import { failureText, type Api, type EveningTemplate, type Role } from './lib/api';
@@ -38,12 +38,10 @@
     raceState: RaceStatus;
     /** Whether a run may begin from setup now (no countdown, no recovery). */
     inSetup: boolean;
-    /** Shown in setup's layout. */
-    setup?: boolean;
     onloginchange: () => void;
   }
 
-  let { api, t, role, evening, raceState, inSetup, setup = false, onloginchange }: Props = $props();
+  let { api, t, role, evening, raceState, inSetup, onloginchange }: Props = $props();
 
   const mayManage = $derived(can(role, 'manage_evenings'));
 
@@ -141,7 +139,7 @@
 {/snippet}
 
 {#if evening !== null}
-  <section class="panel evening" class:wide={setup}>
+  <section class="panel wide evening">
     <h2 class="section-head">
       <MoonStar />
       <a href={pageUrl('evenings', { kind: 'view', id: String(evening.id) })}>
@@ -151,14 +149,10 @@
     {#if !live}
       <p class="next">{nextSectionText(evening, t)}</p>
     {/if}
-    {#if setup}
-      <details class="fold">
-        <summary>{t('evening.plan')}</summary>
-        {@render steps(evening)}
-      </details>
-    {:else}
+    <details class="fold">
+      <summary>{t('evening.plan')}</summary>
       {@render steps(evening)}
-    {/if}
+    </details>
     {#if mayManage}
       <div class="buttons">
         <button onclick={finish} disabled={busy || evening.running !== null}>
@@ -169,7 +163,7 @@
     {#if error}<p class="error" role="alert">{error}</p>{/if}
   </section>
 {:else if mayManage && inSetup}
-  <form class="panel evening form" class:wide={setup} onsubmit={begin}>
+  <form class="panel wide evening form" onsubmit={begin}>
     <h2 class="section-head">
       <MoonStar />{t('evening.begin')}{#if templates.length > 0}<HelpTip
           {t}
@@ -204,10 +198,6 @@
 {/if}
 
 <style>
-  .evening:not(.wide) {
-    margin-block: 0.75rem;
-  }
-
   summary {
     font-weight: 600;
   }
@@ -229,35 +219,26 @@
 
   .plan {
     margin: 0;
-    padding-left: 1.5em;
+    padding: 0;
     display: flex;
     flex-direction: column;
     gap: 4px;
   }
 
+  /* In the narrow column a long title wraps, not the buttons below it. */
   .plan li {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
-  }
-
-  /* In a narrow column a long title wraps, not the buttons below it. */
-  .wide .plan {
-    padding-left: 0;
-  }
-
-  .wide .plan li {
-    flex-wrap: nowrap;
     font-size: inherit;
   }
 
-  .wide .plan .name {
+  .plan .name {
     flex: 1;
     min-width: 0;
   }
 
-  .wide .plan .state-badge {
+  .plan .state-badge {
     font-size: var(--text-sm);
   }
 

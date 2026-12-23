@@ -21,17 +21,13 @@
 
   const id = $props.id();
 
-  /** A lane as the fields name it: the lane, with its driver if any. */
-  function label(lane: number): string {
-    const driver = snapshot.track.lanes[lane]?.driver;
-    const named = laneName(snapshot.track.lanes, lane, t);
-    return driver ? `${named} · ${driver.name}` : named;
-  }
-
   const lanes = $derived(metreLapLanes(snapshot.track.lanes));
   /** The fields by track lane, as typed. */
   let fields = $state<string[]>([]);
   const marks = $derived(metreLapMarks(fields, snapshot.track.lanes.length));
+
+  const named = (lane: number) => laneName(snapshot.track.lanes, lane, t);
+  const driver = (lane: number) => snapshot.track.lanes[lane]?.driver?.name ?? '';
 
   function confirm(event: SubmitEvent) {
     event.preventDefault();
@@ -40,61 +36,68 @@
   }
 </script>
 
-<section class="metre-laps" aria-labelledby="{id}-title">
-  <h2 class="section-head" id="{id}-title">
-    {t('metre_lap.title')}<HelpTip {t} text={t('metre_lap.hint')} />
-  </h2>
+<section class="panel wide marked metre-laps" aria-labelledby="{id}-title">
+  <div class="with-help">
+    <h2 id="{id}-title">{t('metre_lap.title')}</h2>
+    <HelpTip {t} topic={t('metre_lap.title')} text={t('metre_lap.hint')} />
+  </div>
   <p class="hint">{t('metre_lap.enter')}</p>
-  <form class="make" onsubmit={confirm}>
+  <form onsubmit={confirm}>
     {#each lanes as lane (lane)}
-      <label>
-        <span>{label(lane)}</span>
+      <label style:--lane-color={snapshot.track.lanes[lane]?.color}>
+        <span><strong>{named(lane)}</strong> {driver(lane)}</span>
         <input
-          class="number"
           type="text"
           inputmode="numeric"
           placeholder="0"
-          aria-label="{t('metre_lap.field')} – {label(lane)}"
+          aria-label="{t('metre_lap.field')} – {named(lane)} · {driver(lane)}"
           aria-invalid={metreLapMarks([fields[lane] ?? ''], 1) === null || undefined}
           bind:value={fields[lane]}
         />
       </label>
     {/each}
-    <button class="primary" disabled={marks === null}>
-      <Check />{t('metre_lap.confirm')}
-    </button>
+    {#if marks === null}
+      <p class="error" role="alert">{t('metre_lap.invalid')}</p>
+    {/if}
+    <div class="buttons">
+      <button class="primary" disabled={marks === null}>
+        <Check />{t('metre_lap.confirm')}
+      </button>
+    </div>
   </form>
-  {#if marks === null}
-    <p class="error" role="alert">{t('metre_lap.invalid')}</p>
-  {/if}
 </section>
 
 <style>
-  .metre-laps {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
+  h2 {
+    font-size: var(--text-xl);
   }
 
-  .make {
+  form {
     display: flex;
-    flex-wrap: wrap;
-    align-items: end;
-    gap: 10px;
+    flex-direction: column;
+    gap: 8px;
   }
 
   label {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-left: 10px;
+    border-left: 8px solid var(--lane-color);
+    color: var(--text);
+    font-weight: 400;
   }
 
   label > span {
-    font-size: var(--text-sm);
-    color: var(--muted);
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
-  .number {
+  input {
+    flex: none;
+    box-sizing: border-box;
     width: 6em;
+    text-align: right;
   }
 </style>

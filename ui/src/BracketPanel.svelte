@@ -12,13 +12,10 @@
   let {
     meeting,
     state,
-    boxed = false,
     t,
   }: {
     meeting: Meeting;
     state: RaceStatus;
-    /** A box of its own, as in setup. */
-    boxed?: boolean;
     t: (key: MessageKey, params?: Params) => string;
   } = $props();
 
@@ -31,8 +28,8 @@
 </script>
 
 {#if bracket}
-  <section class="bracket-panel" class:panel={boxed} class:wide={boxed}>
-    <h2 class:section-head={!boxed}>
+  <section class="panel wide bracket-panel">
+    <h2>
       {t('meeting.round.bracket')}{#if state === 'setup'}<HelpTip
           {t}
           text={t('bracket.seeding')}
@@ -52,17 +49,7 @@
 {/if}
 
 <style>
-  .bracket-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .panel h2 {
+  h2 {
     font-size: var(--text-xl);
-  }
-
-  .hint {
-    margin: 0;
   }
 </style>

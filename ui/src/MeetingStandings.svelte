@@ -1,6 +1,7 @@
 <script lang="ts">
-  // A race in heats for race control: the standings over all heats and per
-  // round, once there are any.
+  // A race in heats for race control: the standings over all heats, once
+  // there are any, and folded those per round. For a narrow column: the
+  // times stand below the name.
   import { lapsWithMetreLap } from './lib/metreLaps';
   import { placeText } from './lib/bracket';
   import { formatLapTime } from './lib/format';
@@ -26,19 +27,14 @@
 </script>
 
 {#snippet table(standings: MeetingStanding[])}
-  <!-- A consistency race places by the spread over the heats. -->
-  {@const spread = standings.some((standing) => standing.consistency)}
-  <div class="table-frame">
+  <div class="table-frame compact">
     <table>
       <thead>
         <tr>
           <th>{t('column.position')}</th>
           <th>{t('setup.driver')}</th>
-          <th class="num">{t('column.laps')}</th>
-          <th class="num">{t('meeting.time')}</th>
-          <th class="num">{t('column.best')}</th>
           <th class="num">{t('meeting.heats_driven')}</th>
-          {#if spread}<th class="num">{t('column.spread')}</th>{/if}
+          <th class="num">{t('column.laps')}</th>
         </tr>
       </thead>
       <tbody>
@@ -47,19 +43,22 @@
             <td class="position">
               {standing.place ? placeText(standing.place.from, standing.place.to) : index + 1}
             </td>
-            <td>
+            <td class="driver">
               {name(standing.driver)}
               {#if standing.finalist}<span class="badge">{t('meeting.finalist')}</span>{/if}
+              <span class="cell-detail">
+                <!-- A consistency race places by the spread over the heats. -->
+                {[
+                  ...(standing.consistency
+                    ? [`${t('column.spread')} ${spreadText(standing.consistency)}`]
+                    : []),
+                  `${t('meeting.time')} ${formatLapTime(standing.time_ms)}`,
+                  `${t('column.best')} ${formatLapTime(standing.best_lap_ms)}`,
+                ].join(' · ')}
+              </span>
             </td>
-            <td class="num">{lapsWithMetreLap(standing.laps, standing.metre_laps)}</td>
-            <td class="num">{formatLapTime(standing.time_ms)}</td>
-            <td class="num">{formatLapTime(standing.best_lap_ms)}</td>
             <td class="num">{standing.heats}</td>
-            {#if spread}
-              <td class="num">
-                {standing.consistency ? spreadText(standing.consistency) : '–'}
-              </td>
-            {/if}
+            <td class="num laps">{lapsWithMetreLap(standing.laps, standing.metre_laps)}</td>
           </tr>
         {/each}
       </tbody>
@@ -68,21 +67,51 @@
 {/snippet}
 
 {#if meeting.standings.length > 0}
-  <section class="standings">
-    <h2 class="section-head">{t('meeting.standings')}</h2>
+  <section class="panel wide">
+    <h2>{t('meeting.standings')}</h2>
     {@render table(meeting.standings)}
     {#each rounds as round (round.round)}
-      <h2 class="section-head">{t(`meeting.round.${round.round}`)}</h2>
-      {@render table(round.standings)}
+      <details class="fold">
+        <summary>{t(`meeting.round.${round.round}`)}</summary>
+        {@render table(round.standings)}
+      </details>
     {/each}
   </section>
 {/if}
 
 <style>
-  .standings {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
+  h2 {
+    font-size: var(--text-xl);
+  }
+
+  summary {
+    font-weight: 600;
+  }
+
+  /* The names take the room the figures leave beside the lanes. */
+  .driver {
+    width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .table-frame.compact th,
+  .table-frame.compact td {
+    padding-inline: 6px;
+  }
+
+  th.num {
+    font-family: inherit;
+  }
+
+  .table-frame.compact th:first-child,
+  .table-frame.compact td:first-child {
+    padding-left: 10px;
+    white-space: nowrap;
+  }
+
+  .table-frame.compact th:last-child,
+  .table-frame.compact td:last-child {
+    padding-right: 10px;
   }
 
   .badge {
@@ -93,7 +122,8 @@
     color: var(--running-fg);
   }
 
-  .position {
+  .position,
+  .laps {
     font-weight: 800;
   }
 </style>

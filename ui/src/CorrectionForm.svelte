@@ -1,7 +1,9 @@
 <script lang="ts">
   // Correcting laps: split a lap the sensor missed a pass in, strike one,
-  // change a lap time or add and take off laps. Race control
-  // (CorrectionPanel) and saved results use it alike.
+  // change a lap time or add and take off laps. Saved results choose the
+  // driver here; race control opens it for one driver (`single`,
+  // RaceFormPanel), laid out for a narrow column.
+  import { untrack } from 'svelte';
   import {
     CORRECTION_KINDS,
     MAX_LAP_ADJUSTMENT,
@@ -19,6 +21,8 @@
   let {
     targets,
     recent = () => null,
+    single = false,
+    oncancel,
     t,
     oncorrect,
   }: {
@@ -26,13 +30,17 @@
     targets: readonly { id: number; label: string }[];
     /** The last laps of `target` as a text, to find the lap; `null`: none. */
     recent?: (target: number) => string | null;
+    /** For the one of `targets`, whom the heading names: no choice. */
+    single?: boolean;
+    /** Shows a button to cancel. */
+    oncancel?: () => void;
     t: (key: MessageKey, params?: Params) => string;
     oncorrect: (target: number, correction: Correction) => void;
   } = $props();
 
   const id = $props.id();
 
-  let target = $state<number | null>(null);
+  let target = $state<number | null>(untrack(() => targets[0]?.id ?? null));
   let kind = $state<CorrectionKind>('split_lap');
   let lap = $state(1);
   let value = $state(1);
@@ -59,19 +67,21 @@
   }
 </script>
 
-<form class="make no-print" onsubmit={correct}>
-  <div class="combo-labelled">
-    <label for="{id}-driver"><span>{t('corrections.driver')}</span></label>
-    <PickBox
-      id="{id}-driver"
-      value={target === null ? '' : String(target)}
-      entries={driverEntries}
-      label={t('corrections.driver')}
-      onchange={(value) => (target = Number(value))}
-      {t}
-    />
-  </div>
-  <label>
+<form class={single ? 'form field-grid' : 'make no-print'} onsubmit={correct}>
+  {#if !single}
+    <div class="combo-labelled">
+      <label for="{id}-driver"><span>{t('corrections.driver')}</span></label>
+      <PickBox
+        id="{id}-driver"
+        value={target === null ? '' : String(target)}
+        entries={driverEntries}
+        label={t('corrections.driver')}
+        onchange={(value) => (target = Number(value))}
+        {t}
+      />
+    </div>
+  {/if}
+  <label class:full={single}>
     <span>{t('corrections.kind')}</span>
     <select bind:value={kind}>
       {#each CORRECTION_KINDS as each (each)}
@@ -106,16 +116,36 @@
       />
     </label>
   {/if}
+  {#if single}
+    {@render notes()}
+    <div class="buttons full">
+      {#if oncancel}
+        <button type="button" onclick={oncancel}>{t('action.cancel')}</button>
+      {/if}
+      {@render submit()}
+    </div>
+  {:else}
+    {@render submit()}
+  {/if}
+</form>
+{#if !single}{@render notes()}{/if}
+
+{#snippet submit()}
   <button class="primary" disabled={target === null || correction === null}>
     <PencilLine />{t('corrections.correct')}
   </button>
-</form>
-{#if lapsProblem !== null}
-  <p id="{id}-laps-problem" class="error no-print" role="alert">{t(lapsProblem, limitParams)}</p>
-{/if}
-{#if laps !== null}
-  <p class="hint no-print">{t('corrections.recent', { laps })}</p>
-{/if}
+{/snippet}
+
+{#snippet notes()}
+  {#if lapsProblem !== null}
+    <p id="{id}-laps-problem" class="error no-print full" role="alert">
+      {t(lapsProblem, limitParams)}
+    </p>
+  {/if}
+  {#if laps !== null}
+    <p class="hint no-print full">{t('corrections.recent', { laps })}</p>
+  {/if}
+{/snippet}
 
 <style>
   .make {
@@ -125,7 +155,7 @@
     gap: 10px;
   }
 
-  label {
+  .make label {
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -136,12 +166,12 @@
     width: 200px;
   }
 
-  label > span {
+  .make label > span {
     font-size: var(--text-sm);
     color: var(--muted);
   }
 
-  .number {
+  .make .number {
     width: 6em;
   }
 </style>

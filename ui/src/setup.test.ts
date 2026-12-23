@@ -130,10 +130,9 @@ describe('a race in heats in setup', () => {
     render(HeatPlan, {
       props: {
         meeting: shown,
-        state: 'setup',
-        lanes: snapshot().track.lanes,
-        tires: undefined,
-        setup: { snapshot: snapshot({ ready: asked }), canMark, send },
+        snapshot: snapshot({ ready: asked }),
+        canMark,
+        send,
         t,
       },
     }).body;

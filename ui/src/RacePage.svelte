@@ -1,32 +1,21 @@
 <script lang="ts">
   // The race page of race control: start lights, then before the start the
-  // setup (RaceSetup.svelte), from the start on the race evening, the
-  // standings with the heat plan, penalties and corrections; and the
-  // keyboard shortcuts. The app's shell keeps
-  // the command bar, the notices and the connection.
+  // setup (RaceSetup.svelte), from the start on the run (RaceRun.svelte);
+  // and the keyboard shortcuts. The app's shell keeps the command bar, the
+  // notices and the connection.
 
-  import BracketPanel from './BracketPanel.svelte';
-  import CorrectionPanel from './CorrectionPanel.svelte';
-  import EveningPanel from './EveningPanel.svelte';
-  import HeatPlan from './HeatPlan.svelte';
-  import MeetingStandings from './MeetingStandings.svelte';
-  import MetreLapPanel from './MetreLapPanel.svelte';
   import Modal from './Modal.svelte';
-  import PenaltyPanel from './PenaltyPanel.svelte';
-  import ReadyPanel from './ReadyPanel.svelte';
+  import RaceRun from './RaceRun.svelte';
   import RaceSetup from './RaceSetup.svelte';
-  import RaceStandings from './RaceStandings.svelte';
   import StartLightsPanel from './StartLightsPanel.svelte';
   import X from '@lucide/svelte/icons/x';
   import type { Api, Role } from './lib/api';
   import type { Connection } from './lib/connection.svelte';
   import type { MessageKey, Params } from './lib/i18n';
   import { knockoutStatus } from './lib/knockout';
-  import { heatPlanPlace } from './lib/meeting';
   import type { Page } from './lib/menu';
   import { can } from './lib/permissions';
   import type { Snapshot, Status } from './lib/protocol';
-  import { inHeats } from './lib/raceControl';
   import type { RunNameField } from './lib/runName.svelte';
   import { lampsShown } from './lib/startLights';
 
@@ -74,9 +63,6 @@
     onloginchange,
   }: Props = $props();
 
-  /** Whether the race is, or will be, driven in heats. */
-  const heats = $derived(snapshot !== null && inHeats(snapshot));
-
   /** Before the start; the start lights counting down close setup. */
   const inSetup = $derived(snapshot?.state === 'setup' && !countingDown);
 
@@ -110,46 +96,18 @@
     {onloginchange}
   />
 {:else if snapshot}
-  {@const planPlace = heatPlanPlace(snapshot.state, countingDown)}
-  <EveningPanel
+  {@render standing(snapshot)}
+  <RaceRun
     {api}
+    {connection}
     {t}
     {role}
-    evening={snapshot.evening ?? null}
-    raceState={snapshot.state}
-    inSetup={false}
+    {snapshot}
+    {status}
+    {countingDown}
+    {lane}
     {onloginchange}
   />
-  <ReadyPanel
-    {snapshot}
-    canMark={can(role, 'control_race')}
-    send={(message) => connection.send(message)}
-    {t}
-  />
-  {#if planPlace === 'above'}{@render heatPlan(snapshot)}{/if}
-  {@render standing(snapshot)}
-  {#if snapshot.state === 'metre_laps' && can(role, 'control_race')}
-    <MetreLapPanel {snapshot} send={(message) => connection.send(message)} {t} />
-  {/if}
-  <RaceStandings {snapshot} {role} {countingDown} {lane} {connection} {t} />
-
-  {#if status && can(role, 'give_penalties') && snapshot.state !== 'setup' && !countingDown && snapshot.standings.length > 0}
-    <PenaltyPanel
-      {snapshot}
-      rules={status.penalty_rules}
-      name={lane}
-      send={(message) => connection.send(message)}
-      {t}
-    />
-  {/if}
-  {#if can(role, 'correct_laps') && snapshot.kind !== 'practice' && snapshot.state !== 'setup' && !countingDown && snapshot.standings.length > 0}
-    <CorrectionPanel {snapshot} name={lane} send={(message) => connection.send(message)} {t} />
-  {/if}
-
-  {#if planPlace === 'below'}{@render heatPlan(snapshot)}{/if}
-  {#if snapshot.meeting && heats}
-    <MeetingStandings meeting={snapshot.meeting} {t} />
-  {/if}
 {/if}
 
 {#if snapshot}
@@ -205,21 +163,6 @@
   {/if}
   {#if knockout}
     <p class="knockout">{knockout}</p>
-  {/if}
-{/snippet}
-
-{#snippet heatPlan(current: Snapshot)}
-  {#if current.meeting?.bracket}
-    <BracketPanel meeting={current.meeting} state={current.state} {t} />
-  {/if}
-  {#if current.meeting && heats}
-    <HeatPlan
-      meeting={current.meeting}
-      state={current.state}
-      lanes={current.track.lanes}
-      tires={current.tires}
-      {t}
-    />
   {/if}
 {/snippet}
 

@@ -201,18 +201,11 @@
     {#if meeting}
       <div class="heats">
         {#if meeting.bracket}
-          <BracketPanel {meeting} state={snapshot.state} boxed {t} />
+          <BracketPanel {meeting} state={snapshot.state} {t} />
         {/if}
         <!-- Without drivers there are no heats, as the box above says. -->
         {#if meeting.heats.length > 0}
-          <HeatPlan
-            {meeting}
-            state={snapshot.state}
-            lanes={snapshot.track.lanes}
-            tires={snapshot.tires}
-            setup={{ snapshot, canMark, send }}
-            {t}
-          />
+          <HeatPlan {meeting} {snapshot} {canMark} {send} {t} />
         {/if}
       </div>
     {/if}
@@ -225,7 +218,6 @@
         evening={snapshot.evening ?? null}
         raceState={snapshot.state}
         inSetup={!status?.recovery}
-        setup
         {onloginchange}
       />
     </div>

@@ -477,6 +477,19 @@ button.danger {
   font-size: var(--text-xl);
 }
 
+/* A panel that waits for race control's input (a penalty, metre laps): it
+   stands out, with the lane's colour (`--lane-color`) at its edge if it is
+   about one lane. */
+.panel.marked {
+  border: 2px solid var(--accent);
+  border-left: 10px solid var(--lane-color, var(--accent));
+  padding: 16px;
+}
+
+.panel.marked .buttons {
+  justify-content: end;
+}
+
 /* The look of a field's label: on panels, and in a group of fields
    elsewhere (.fields, e.g. race control's setup or the view chooser). */
 .panel label,

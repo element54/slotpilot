@@ -577,7 +577,7 @@ Once the final race is decided (its result saved, or the evening finished early)
 ### Evenings page
 
 - `ui/src/EveningsPage.svelte` (`/evenings`, public section; `/evenings/new`, `/evenings/<template>/edit`, `/evenings/<id>/view|certificates`).
-- Race control's `ui/src/EveningPanel.svelte`, in setup below the choices of the race, else above the standings (begin from a template; the plan with skip and repeat, finish).
+- Race control's `ui/src/EveningPanel.svelte`, in setup below the choices of the race, else beside the standings (begin from a template; the plan with skip and repeat, finish).
 - `ui/src/views/EveningScreen.svelte` covers every race view in setup while an evening is open:
   - `resultScreen` gives `evening`, governed by the display's `winner` setting;
   - the slide show stays away while an evening is open, also on a display without it.

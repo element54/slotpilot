@@ -143,10 +143,11 @@ export function nextHeat(
 }
 
 /** Where race control's page shows the heat plan outside setup, which has
- * a layout of its own: above the lanes, but below them while a heat is under way. The start lights and pauses count
- * as under way, so that it moves only once a heat. */
+ * a layout of its own: between heats, as the next one is what matters then,
+ * above the standings of the heat just driven, else below them. The start
+ * lights count as under way, so that it moves only once a heat. */
 export function heatPlanPlace(state: RaceStatus, countingDown: boolean): 'above' | 'below' {
-  return countingDown || state === 'running' || state === 'paused' ? 'below' : 'above';
+  return state === 'between_runs' && !countingDown ? 'above' : 'below';
 }
 
 /** The entrant who is driver `id`. */

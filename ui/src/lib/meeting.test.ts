@@ -125,13 +125,13 @@ describe('heats', () => {
     expect(nextHeat(meeting(heats, null), 'over')).toBeNull();
   });
 
-  it('stand above the lanes while none is driven', () => {
-    expect(heatPlanPlace('setup', false)).toBe('above');
+  it('stand above the lanes between two heats', () => {
     expect(heatPlanPlace('between_runs', false)).toBe('above');
-    expect(heatPlanPlace('over', false)).toBe('above');
   });
 
-  it('stand below the lanes during a heat, its pauses and the start lights', () => {
+  it('stand below the lanes from the start lights to the end of the heat and at the end', () => {
+    expect(heatPlanPlace('metre_laps', false)).toBe('below');
+    expect(heatPlanPlace('over', false)).toBe('below');
     expect(heatPlanPlace('running', false)).toBe('below');
     expect(heatPlanPlace('paused', false)).toBe('below');
     expect(heatPlanPlace('setup', true)).toBe('below');

@@ -608,7 +608,7 @@ async function racing(browser: Browser, base: string, camera: Camera, seeded: Se
   );
   await camera.intro(page, 'race-control', {
     window: { width: 1000, height: 800 },
-    around: ['nav.controls', 'main > .standings > table'],
+    around: ['nav.controls', '.race-run .standings > table'],
   });
   await command(api, { type: 'discard' });
   await watch.until('setup', (s) => s.state === 'setup');
@@ -747,18 +747,28 @@ async function racing(browser: Browser, base: string, camera: Camera, seeded: Se
         'Race page command bar while a race runs, with Pause, End with result, Restart and Discard',
         { element: 'nav.controls' },
       );
+      // The forms opened at the driver's row, the list of both below them:
+      // beside the standings only in a wide window.
+      await page.setViewportSize({ width: 1600, height: viewport.height });
+      const form = page.locator('.race-form');
+      const openForm = (name: string) => page.getByRole('button', { name }).first().click();
+      await openForm('Penalty for ');
       await camera.shot(
         page,
         'race-control/penalties-panel.png',
-        'Race page penalties panel with the catalog buttons, the free form and the list of penalties given',
-        { element: 'section.penalties' },
+        'Race page with the penalty form of a driver open beside the standings: the catalog buttons, the free form and the list of penalties and corrections',
+        { element: '.race-run .side' },
       );
+      await form.press('Escape');
+      await openForm('Correction for ');
       await camera.shot(
         page,
         'race-control/corrections-panel.png',
-        'Race page lap corrections panel with a split lap in the list',
-        { element: 'section.corrections' },
+        'Race page with the correction form of a driver open beside the standings and a split lap in the list',
+        { element: '.race-run .side' },
       );
+      await form.press('Escape');
+      await page.setViewportSize(viewport);
     },
   });
   await watch.until('the race to end', (s) => s.state === 'over');
@@ -1388,7 +1398,7 @@ async function wetAndDry(camera: Camera, seeded: Seeded): Promise<number> {
           around: [
             '.state-badge.weather',
             'nav.controls',
-            'main > .standings > table tbody tr:nth-child(2)',
+            '.race-run .standings > table tbody tr:nth-child(2)',
           ],
         });
       }

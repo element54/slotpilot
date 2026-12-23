@@ -1,6 +1,8 @@
 <script lang="ts">
   // Giving a penalty: to whom, from the race profile's catalog or entered
-  // freely. Race control (PenaltyPanel) and saved results use it alike.
+  // freely. Saved results choose the driver here; race control opens it for
+  // one driver (`single`, RaceFormPanel), laid out for a narrow column.
+  import { untrack } from 'svelte';
   import { confirmDialog } from './lib/confirm';
   import type { MessageKey, Params } from './lib/i18n';
   import {
@@ -23,6 +25,8 @@
     replacement = $bindable(),
     stopAndGoHint = null,
     disabled = false,
+    single = false,
+    oncancel,
     t,
     ongive,
   }: {
@@ -38,14 +42,18 @@
     stopAndGoHint?: string | null;
     /** No penalty is given yet (e.g. while the catalog is loaded). */
     disabled?: boolean;
+    /** For the one of `targets`, whom the heading names: no choice. */
+    single?: boolean;
+    /** Shows a button to cancel. */
+    oncancel?: () => void;
     t: (key: MessageKey, params?: Params) => string;
     ongive: (target: number, penalty: Penalty, name: string | null) => void;
   } = $props();
 
   const id = $props.id();
 
-  let target = $state<number | null>(null);
-  let kind = $state<PenaltyKind>('time');
+  let target = $state<number | null>(untrack(() => targets[0]?.id ?? null));
+  let kind = $state<PenaltyKind>(untrack(() => kinds[0] ?? 'disqualified'));
   let value = $state(5);
   let reason = $state('');
 
@@ -89,18 +97,23 @@
   }
 </script>
 
-<div class="give no-print">
-  <div class="combo-labelled">
-    <label for="{id}-driver"><span>{t('penalties.driver')}</span></label>
-    <PickBox
-      id="{id}-driver"
-      value={target === null ? '' : String(target)}
-      entries={driverEntries}
-      label={t('penalties.driver')}
-      onchange={(value) => (target = Number(value))}
-      {t}
-    />
-  </div>
+{#snippet choices()}
+  {#each kinds as each (each)}
+    <option value={each}>{t(`penalties.kind.${each}`)}</option>
+  {/each}
+{/snippet}
+
+{#snippet amount()}
+  <input
+    type="number"
+    min={kind === 'time' ? 0.1 : 1}
+    max={kind === 'laps' ? MAX_PENALTY_LAPS : undefined}
+    step={kind === 'time' ? 0.1 : 1}
+    bind:value
+  />
+{/snippet}
+
+{#snippet named()}
   {#if allowed.length > 0}
     <div class="catalog" role="group" aria-label={t('penalties.catalog')}>
       {#each allowed as named, index (index)}
@@ -115,51 +128,89 @@
       {/each}
     </div>
   {/if}
-  <form class="free" onsubmit={giveFree}>
-    <select bind:value={kind} aria-label={t('penalties.kind')}>
-      {#each kinds as each (each)}
-        <option value={each}>{t(`penalties.kind.${each}`)}</option>
-      {/each}
-    </select>
+{/snippet}
+
+{#snippet submit()}
+  <button class="primary" disabled={disabled || target === null || free === null}>
+    <Gavel />{t('penalties.give')}
+  </button>
+{/snippet}
+
+{#if single}
+  {@render named()}
+  <form class="form field-grid" onsubmit={giveFree}>
+    <label class:full={kind !== 'time' && kind !== 'laps'}>
+      <span>{t('penalties.kind')}</span>
+      <select bind:value={kind}>{@render choices()}</select>
+    </label>
     {#if kind === 'time' || kind === 'laps'}
-      <label class="amount">
-        <input
-          type="number"
-          min={kind === 'time' ? 0.1 : 1}
-          max={kind === 'laps' ? MAX_PENALTY_LAPS : undefined}
-          step={kind === 'time' ? 0.1 : 1}
-          bind:value
-        />
-        <span>{kind === 'time' ? t('penalties.unit_seconds') : t('penalties.unit_laps')}</span>
-      </label>
-    {:else if kind === 'stop_and_go' && replacement !== undefined}
-      <label class="amount">
-        <span>{t('results.penalty_replacement')}</span>
-        <input
-          type="number"
-          min="0.1"
-          step="0.1"
-          aria-invalid={!replacementOk}
-          bind:value={replacement}
-        />
-        <span>{t('penalties.unit_seconds')}</span>
+      <label>
+        <span>{t(kind === 'time' ? 'penalties.seconds' : 'penalties.unit_laps')}</span>
+        {@render amount()}
       </label>
     {/if}
-    <input
-      class="reason"
-      type="text"
-      maxlength={MAX_PENALTY_NAME_CHARS}
-      placeholder={t('penalties.reason')}
-      bind:value={reason}
-    />
-    <button class="primary" disabled={disabled || target === null || free === null}>
-      <Gavel />{t('penalties.give')}
-    </button>
+    {#if kind === 'stop_and_go' && stopAndGoHint}
+      <p class="hint full">{stopAndGoHint}</p>
+    {/if}
+    <label class="full">
+      <span>{t('penalties.reason')}</span>
+      <input type="text" maxlength={MAX_PENALTY_NAME_CHARS} bind:value={reason} />
+    </label>
+    <div class="buttons full">
+      {#if oncancel}
+        <button type="button" onclick={oncancel}>{t('action.cancel')}</button>
+      {/if}
+      {@render submit()}
+    </div>
   </form>
-  {#if kind === 'stop_and_go' && stopAndGoHint}
-    <p class="hint">{stopAndGoHint}</p>
-  {/if}
-</div>
+{:else}
+  <div class="give no-print">
+    <div class="combo-labelled">
+      <label for="{id}-driver"><span>{t('penalties.driver')}</span></label>
+      <PickBox
+        id="{id}-driver"
+        value={target === null ? '' : String(target)}
+        entries={driverEntries}
+        label={t('penalties.driver')}
+        onchange={(value) => (target = Number(value))}
+        {t}
+      />
+    </div>
+    {@render named()}
+    <form class="free" onsubmit={giveFree}>
+      <select bind:value={kind} aria-label={t('penalties.kind')}>{@render choices()}</select>
+      {#if kind === 'time' || kind === 'laps'}
+        <label class="amount">
+          {@render amount()}
+          <span>{kind === 'time' ? t('penalties.unit_seconds') : t('penalties.unit_laps')}</span>
+        </label>
+      {:else if kind === 'stop_and_go' && replacement !== undefined}
+        <label class="amount">
+          <span>{t('results.penalty_replacement')}</span>
+          <input
+            type="number"
+            min="0.1"
+            step="0.1"
+            aria-invalid={!replacementOk}
+            bind:value={replacement}
+          />
+          <span>{t('penalties.unit_seconds')}</span>
+        </label>
+      {/if}
+      <input
+        class="reason"
+        type="text"
+        maxlength={MAX_PENALTY_NAME_CHARS}
+        placeholder={t('penalties.reason')}
+        bind:value={reason}
+      />
+      {@render submit()}
+    </form>
+    {#if kind === 'stop_and_go' && stopAndGoHint}
+      <p class="hint">{stopAndGoHint}</p>
+    {/if}
+  </div>
+{/if}
 
 <style>
   .give {
@@ -169,7 +220,7 @@
     gap: 10px;
   }
 
-  label {
+  .give label {
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -180,7 +231,7 @@
     width: 200px;
   }
 
-  label > span {
+  .give label > span {
     font-size: var(--text-sm);
     color: var(--muted);
   }
@@ -193,7 +244,7 @@
     gap: 6px;
   }
 
-  .amount {
+  .give .amount {
     flex-direction: row;
     align-items: center;
   }
@@ -206,7 +257,7 @@
     width: 12em;
   }
 
-  .hint {
+  .give .hint {
     flex-basis: 100%;
   }
 </style>

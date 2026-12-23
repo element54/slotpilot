@@ -101,6 +101,7 @@
     font-variant-numeric: tabular-nums;
     min-width: 3.5ch;
     text-align: right;
+    white-space: nowrap;
   }
 
   .tires-low .percent,

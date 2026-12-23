@@ -182,10 +182,10 @@ Fuel goes with the driver from heat to heat unless the race profile's `fuel.carr
 On race control's page (`RacePage.svelte`) the plan (`ui/src/HeatPlan.svelte`) stands:
 
 - in setup below the choice of drivers over the whole width, with who is ready at the seats of the first heat ([Setup on the race page](ui.md#setup-on-the-race-page));
-- between heats and at the end above the standings of the lanes;
-- while a heat is under way, start lights and pauses included, below them.
+- between heats above the standings of the heat just driven, with who is ready at the seats of the next one;
+- else below them, from the start lights to the end of the heat and once the race is over, so that nothing moves in between.
 
-`heatPlanPlace` in `ui/src/lib/meeting.ts` decides this outside setup. The standings (`ui/src/MeetingStandings.svelte`) always stand below.
+`heatPlanPlace` in `ui/src/lib/meeting.ts` decides this outside setup. The standings over all heats (`ui/src/MeetingStandings.svelte`, those per round folded below them) stand beside, as [The race page during a run](ui.md#the-race-page-during-a-run) says. Of a tournament the bracket stands below everything over the whole width, the plan folded unless it tells who is ready.
 
 ### Announcements
 
@@ -548,7 +548,7 @@ In results and the UI:
 - Saved results carry `ranking: consistency` (re-placed after penalties by `consistency_score` in `result_penalties.rs`).
 - The podium's ranking is `consistency` (no gap to the winner; the views show the time).
 - In the UI `spreadText`/`offMeanText` in `ui/src/lib/views/standings.ts` replace the gap in every race view (tower: spread and deviation in the gap and interval columns; TV, phone, cockpit card, race control's column).
-- `MeetingStandings.svelte` adds a spread column.
+- `MeetingStandings.svelte` adds the spread to the line below the driver.
 
 ## Knock-out races
 
@@ -1304,10 +1304,10 @@ Saved results keep `penalties` (`result_penalties.rs` in the store) and take mor
 
 ### UI
 
-- `ui/src/lib/penalties.ts`, `PenaltyPanel.svelte` in race control, the results page and the race profile editor.
-- Race control and the results page share:
-  - the form (`PenaltyForm.svelte`; on the results page the catalog of the result's race profile as it is now, the form off until it is loaded, as the stop-and-go's replacement comes from it);
-  - the list of what was given (`RevocableList.svelte`).
+- `ui/src/lib/penalties.ts`, for race control, the results page and the race profile editor.
+- Race control gives a penalty at the driver's row of the standings ([The race page during a run](ui.md#the-race-page-during-a-run)).
+- Race control and the results page share the form (`PenaltyForm.svelte`): in race control for one driver (`single`), on the results page with a choice of the driver and the catalog of the result's race profile as it is now, the form off until it is loaded, as the stop-and-go's replacement comes from it.
+- What was given stands in race control's list with the corrections (`RaceEntries.svelte`), on the results page in `RevocableList.svelte`.
 
 ## Lap corrections
 
@@ -1370,6 +1370,5 @@ Saved results keep `corrections` (`result_corrections.rs` in the store) and each
 ### UI
 
 - `ui/src/lib/corrections.ts`.
-- `CorrectionPanel.svelte` in race control and a section on the results page, both with:
-  - `CorrectionForm.svelte` (laps to add or take off bounded as the service bounds them, `MAX_LAP_ADJUSTMENT`, marked at the field beyond);
-  - `RevocableList.svelte`.
+- `CorrectionForm.svelte` in race control, for one driver (`single`), and on the results page (laps to add or take off bounded as the service bounds them, `MAX_LAP_ADJUSTMENT`, marked at the field beyond).
+- What was corrected stands in race control's list with the penalties (`RaceEntries.svelte`), on the results page in `RevocableList.svelte`.
