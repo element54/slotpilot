@@ -220,6 +220,10 @@ Race control's page `ui/src/SlideshowSettingsPage.svelte` (`/slideshow`, `manage
 
 Once a race, mini race, qualifying or race in heats is over, every race view shows the winners on a podium or the winner's card beside the list.
 
+### Long numbers
+
+The lists of the winner screen and of a heat's finish screen (`HeatScreen.svelte`) have the class `columns` of `ResultFrame.svelte`: their lines share their columns (CSS subgrid), each as wide as its longest value, so nothing sticks out of a line. Where long numbers, as "+12 marks" after a metre lap, would leave the names too little room, all numbers of the list shrink alike (`numbersShare` in `ui/src/lib/views/resultColumns.ts`, by the lengths of the texts). On a screen taller than wide the heat's list then puts the best lap below the gap, and in the winner's card a long margin takes two tiles.
+
 ### Podium in the snapshot
 
 The snapshot's `podium` is `PodiumDto` in `protocol/podium.rs`, built by `Session::podium` through the server's `podium.rs` from the run's result as `results.rs` builds it:
@@ -419,8 +423,8 @@ A driver's name is written by `DriverName.svelte` in every view, on the finish s
 
 - the last name smaller below the first;
 - where the view has no second line (`nameLines` in `tower.ts`) or the last name would be too small to read, the first name alone, as "Max M." when another driver of the run has the same one;
-- long names shrink before they are cut;
-- a team's name takes two lines;
+- long names shrink before they are cut (`least` says how far; the winner's card and the podium go further);
+- a team's name takes two lines, however small, before it is cut;
 - the year of birth the service gives with drivers of the same name (`ViewName.year`) stands behind the last line shown and is never cut; see [drivers-cars-teams.md](drivers-cars-teams.md#birth-dates-and-drivers-of-the-same-name).
 
 ### Finish mark

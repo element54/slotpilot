@@ -27,6 +27,7 @@
     rowsShown,
     sideRows,
   } from '../lib/views/heatScreen';
+  import { numbersShare } from '../lib/views/resultColumns';
   import { entryViewName, runDrivers } from '../lib/views/names';
   import { entryColor, fastestEntry, gapText, isOwnEntry, podiumLayout } from '../lib/views/podium';
 
@@ -79,6 +80,57 @@
   /** A list's last column: the first one's time, else the gap. */
   const gap = (entry: PodiumEntry, list: typeof podium) =>
     entry === list.entries[0] ? formatLapTime(entry.time_ms) : gapText(entry, list, t);
+  const laps = (entry: PodiumEntry) => lapsWithMetreLap(entry.laps, entry.metre_lap);
+  const best = (entry: PodiumEntry) => formatLapTime(entry.best_lap_ms);
+
+  /** The height of a line of the heat's list, in pixels of the draft, and
+   * the size of the texts in it. */
+  const heatRow = $derived(Math.min(104, (record ? 620 : 704) / podium.entries.length));
+  const heatSize = $derived(Math.min(0.42 * heatRow, 34));
+  /** The size of the lists' numbers, as a share of their texts': on a wide
+   * screen, and on one taller than wide. There, where the numbers of the
+   * heat's list do not fit beside each other, the best lap stands below the
+   * gap (`folded`). */
+  const heatNumbers = $derived.by(() => {
+    const { entries } = podium;
+    const pictures = entries.some((entry) => entry.car?.photo) ? 62 : 0;
+    const texts = {
+      laps: entries.map(laps),
+      best: entries.map(best),
+      gap: entries.map((entry) => gap(entry, podium)),
+    };
+    const wide = [
+      { texts: texts.laps, least: 72 },
+      { texts: texts.best, least: 156 },
+      { texts: texts.gap, least: 166 },
+    ];
+    const tall = [
+      { texts: texts.laps, least: 52 },
+      { texts: texts.best, least: 112 },
+      { texts: texts.gap, least: 136 },
+    ];
+    const room = 370 - pictures;
+    const folded = numbersShare(tall, 26, room) < 1;
+    return {
+      share: numbersShare(wide, heatSize, 510 - 1.5 * pictures),
+      folded,
+      tall: folded
+        ? numbersShare([tall[0], { texts: [...texts.best, ...texts.gap], least: 136 }], 26, room)
+        : 1,
+    };
+  });
+  const standingsNumbers = $derived.by(() => {
+    const { entries } = standings;
+    const columns = (heats: number, lapsLeast: number, gapLeast: number) => [
+      { texts: entries.map((_, index) => String(driven(index) ?? '')), least: heats },
+      { texts: entries.map(laps), least: lapsLeast },
+      { texts: entries.map((entry) => gap(entry, standings)), least: gapLeast },
+    ];
+    return {
+      share: numbersShare(columns(46, 38, 110), Math.min(0.42 * heights.row, 20), 226),
+      tall: numbersShare(columns(60, 50, 150), 26, 386),
+    };
+  });
 </script>
 
 <ResultFrame
@@ -96,14 +148,20 @@
       {#if podiumLayout(podium) === 'podium'}
         <ResultPodium {podium} {lanes} {trackLanes} {drivers} {t} />
       {:else}
-        <div class="rows" style:--row={Math.min(104, (record ? 620 : 704) / podium.entries.length)}>
+        <div
+          class="rows columns"
+          class:folded={heatNumbers.folded}
+          style:--row={heatRow}
+          style:--wide-share={heatNumbers.share}
+          style:--tall-share={heatNumbers.tall}
+        >
           <div class="row head">
             <span>{t('winner.position')}</span>
             <span>{t('winner.lane')}</span>
             <span>{t('view.driver')}</span>
             <span class="right">{t('view.laps_short')}</span>
-            <span class="right">{t('view.best_lap')}</span>
-            <span class="right">
+            <span class="right best">{t('view.best_lap')}</span>
+            <span class="right gap">
               {t(podium.ranking === 'consistency' ? 'winner.total_time' : 'view.gap')}
             </span>
           </div>
@@ -122,11 +180,11 @@
                 <span class="name"><DriverName name={entryViewName(entry, drivers, t)} /></span>
                 {#if entry.car?.photo}<img class="car-image" src={entry.car.photo} alt="" />{/if}
               </span>
-              <span class="mono right">{lapsWithMetreLap(entry.laps, entry.metre_lap)}</span>
-              <span class="mono right" class:fastest={entry === fastest}>
-                {formatLapTime(entry.best_lap_ms)}
+              <span class="mono right number">{laps(entry)}</span>
+              <span class="mono right number best" class:fastest={entry === fastest}>
+                {best(entry)}
               </span>
-              <span class="mono right">{gap(entry, podium)}</span>
+              <span class="mono right number gap">{gap(entry, podium)}</span>
             </div>
           {/each}
         </div>
@@ -144,7 +202,7 @@
     <div class="side">
       {#if next.length > 0}
         <section
-          class="rows next"
+          class="rows columns next"
           class:gauged={gauges.length > 0}
           class:stacked={gauges.length > 1}
           style:--row={heights.nextRow}
@@ -171,7 +229,12 @@
         </section>
       {/if}
 
-      <section class="rows standings" style:--row={heights.row}>
+      <section
+        class="rows columns standings"
+        style:--row={heights.row}
+        style:--wide-share={standingsNumbers.share}
+        style:--tall-share={standingsNumbers.tall}
+      >
         <h2>
           {t('meeting.standings')}
           {#if meeting.rounds.length > 1}· {t(`meeting.round.${round}`)}{/if}
@@ -195,9 +258,9 @@
           >
             <span class="pos">{entry.position}</span>
             <span class="name"><DriverName name={entryViewName(entry, drivers, t)} /></span>
-            <span class="mono right">{driven(index)}</span>
-            <span class="mono right">{lapsWithMetreLap(entry.laps, entry.metre_lap)}</span>
-            <span class="mono right">{gap(entry, standings)}</span>
+            <span class="mono right number">{driven(index)}</span>
+            <span class="mono right number">{laps(entry)}</span>
+            <span class="mono right number">{gap(entry, standings)}</span>
           </div>
         {/each}
         {#if hidden > 0}<div class="more">{t('winner.more', { count: hidden })}</div>{/if}
@@ -226,9 +289,8 @@
   /* A list whose rows are --row draft pixels apart (lib/views/heatScreen). */
   .rows {
     --gap: min(10, 0.14 * var(--row));
-    display: flex;
-    flex-direction: column;
-    gap: calc(var(--gap) * var(--v));
+    --share: var(--wide-share);
+    gap: calc(var(--gap) * var(--v)) calc(var(--pad) * var(--v));
   }
 
   .rows h2 {
@@ -247,7 +309,6 @@
     height: calc((var(--row) - var(--gap)) * var(--v));
     padding: 0 calc(var(--pad) * var(--v));
     gap: calc(var(--pad) * var(--v));
-    grid-template-columns: var(--columns);
     font-size: calc(min(0.42 * var(--row), var(--largest)) * var(--v));
   }
 
@@ -260,27 +321,36 @@
   .heat .rows {
     --largest: 34;
     --pad: 14;
-    --columns: calc(54 * var(--v)) calc(54 * var(--v)) minmax(0, 1fr) calc(72 * var(--v))
-      calc(156 * var(--v)) calc(166 * var(--v));
+    --columns: calc(68 * var(--v)) calc(54 * var(--v)) minmax(0, 1fr)
+      minmax(calc(72 * var(--share) * var(--v)), max-content)
+      minmax(calc(156 * var(--share) * var(--v)), max-content)
+      minmax(calc(180 * var(--share) * var(--v)), max-content);
   }
 
   .standings {
     --largest: 20;
     --pad: 11;
-    --columns: calc(34 * var(--v)) minmax(0, 1fr) calc(46 * var(--v)) calc(38 * var(--v))
-      calc(110 * var(--v));
+    --columns: calc(45 * var(--v)) minmax(0, 1fr)
+      minmax(calc(46 * var(--share) * var(--v)), max-content)
+      minmax(calc(38 * var(--share) * var(--v)), max-content)
+      minmax(calc(121 * var(--share) * var(--v)), max-content);
   }
 
   .next {
     flex: none;
     --largest: 20;
     --pad: 11;
-    --columns: calc(34 * var(--v)) minmax(0, 1fr);
+    --columns: calc(45 * var(--v)) minmax(0, 1fr);
   }
 
-  /* With the tank and tires each driver starts with. */
+  /* With the tank and tires each driver starts with, as wide as the longest
+     needs with its note ("worn"). */
   .next.gauged {
-    --columns: calc(34 * var(--v)) minmax(0, 1fr) 12em;
+    --columns: calc(45 * var(--v)) minmax(0, 1fr)
+      minmax(
+        calc((12 * min(0.42 * var(--row), var(--largest)) + var(--pad)) * var(--v)),
+        max-content
+      );
   }
 
   .gauges {
@@ -289,7 +359,17 @@
     justify-content: center;
     gap: calc(2 * var(--v));
     min-width: 0;
+    font-size: calc(min(0.42 * var(--row), 18) * var(--v));
     white-space: nowrap;
+  }
+
+  /* "Tank" and "Tires" as large as the percent beside them: not as the
+     screen's other labels (ResultFrame), which the gauges' widths do not
+     reckon with. */
+  .gauges :global(.label) {
+    font-size: inherit;
+    font-weight: inherit;
+    text-transform: none;
   }
 
   /* The tank above the tires, as small as two lines have room for. */
@@ -351,13 +431,53 @@
     }
 
     .heat .rows {
-      --columns: calc(40 * var(--v)) calc(44 * var(--v)) minmax(0, 1fr) calc(52 * var(--v))
-        calc(112 * var(--v)) calc(136 * var(--v));
+      --columns: calc(54 * var(--v)) calc(44 * var(--v)) minmax(0, 1fr)
+        minmax(calc(52 * var(--share) * var(--v)), max-content)
+        minmax(calc(112 * var(--share) * var(--v)), max-content)
+        minmax(calc(150 * var(--share) * var(--v)), max-content);
+    }
+
+    .rows {
+      --share: var(--tall-share);
+    }
+
+    /* The best lap below the gap. */
+    .heat .rows.folded {
+      --columns: calc(54 * var(--v)) calc(44 * var(--v)) minmax(0, 1fr)
+        minmax(calc(52 * var(--share) * var(--v)), max-content)
+        minmax(calc(150 * var(--share) * var(--v)), max-content);
+    }
+
+    .folded .row {
+      padding-block: calc(3 * var(--v));
+      row-gap: 0;
+    }
+
+    .folded .row > * {
+      grid-row: 1 / span 2;
+    }
+
+    .folded .row > .best {
+      grid-area: 2 / 5;
+    }
+
+    .folded .row > .gap {
+      grid-area: 1 / 5;
+    }
+
+    .folded .number.best {
+      font-size: calc(0.85em * var(--share));
+    }
+
+    .next.gauged .gauges {
+      font-size: calc(20 * var(--v));
     }
 
     .standings {
-      --columns: calc(40 * var(--v)) minmax(0, 1fr) calc(60 * var(--v)) calc(50 * var(--v))
-        calc(150 * var(--v));
+      --columns: calc(51 * var(--v)) minmax(0, 1fr)
+        minmax(calc(60 * var(--share) * var(--v)), max-content)
+        minmax(calc(50 * var(--share) * var(--v)), max-content)
+        minmax(calc(161 * var(--share) * var(--v)), max-content);
     }
 
     .side .name {

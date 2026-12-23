@@ -69,7 +69,9 @@
           {#if entry.lane !== null}
             <div class="label">{laneNumber(t, entry.lane + 1)}</div>
           {/if}
-          <div class="name"><DriverName name={entryViewName(entry, drivers, t)} /></div>
+          <div class="name">
+            <DriverName name={entryViewName(entry, drivers, t)} least={0.35} />
+          </div>
           <div class="result mono">{entryResult(entry, podium, t)}</div>
         </div>
         <div class="block">
