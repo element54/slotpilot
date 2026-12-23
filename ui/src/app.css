@@ -490,6 +490,17 @@ button.danger {
   justify-content: end;
 }
 
+/* Beside the standings it is narrow, and its choices are long: they fit in
+   regular type with less room at their sides. */
+.panel.marked input,
+.panel.marked select {
+  font-weight: 400;
+}
+
+.panel.marked select {
+  padding-inline: 8px 4px;
+}
+
 /* The look of a field's label: on panels, and in a group of fields
    elsewhere (.fields, e.g. race control's setup or the view chooser). */
 .panel label,
