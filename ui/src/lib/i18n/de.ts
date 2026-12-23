@@ -1440,6 +1440,7 @@ const de = {
   'profiles.host_hint': 'z. B. 192.168.1.20 oder osrp-7c1f0a93d2e4.local',
   'profiles.tcp_port': 'TCP-Port',
   'profiles.uid': 'uid',
+  'profiles.legacy_arduino_due.untried': 'Noch nicht an einer echten Bahn getestet.',
   'profiles.carrera_cu.address': 'Bluetooth-Adresse',
   'profiles.carrera_cu.address_auto': 'Die erste gefundene',
   'profiles.carrera_cu.address_hint':

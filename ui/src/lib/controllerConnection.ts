@@ -59,9 +59,10 @@ export function isCarreraCu(kind: ConnectionKind): boolean {
   return kind === 'carrera_cu_serial' || kind === 'carrera_cu_ble';
 }
 
-/** The hint that the kind was not tried on real hardware yet, or `null` for
- * the others. */
+/** The hint that the kind was not tried on a real device or track yet, or
+ * `null` for the others. */
 export function untriedKey(kind: ConnectionKind): MessageKey | null {
+  if (kind === 'legacy_arduino_due') return 'profiles.legacy_arduino_due.untried';
   return isCarreraCu(kind) ? 'profiles.carrera_cu.untried' : null;
 }
 

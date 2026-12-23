@@ -76,10 +76,12 @@ describe('controllerConnection', () => {
     expect(connectionValid(form({ kind: 'carrera_cu_ble', address: 'C0 FF' }))).toBe(false);
   });
 
-  it('says which kinds were not tried on real hardware yet', () => {
+  it('says which kinds were not tried on a real device or track yet', () => {
     expect(untriedKey('carrera_cu_serial')).toBe('profiles.carrera_cu.untried');
     expect(untriedKey('carrera_cu_ble')).toBe('profiles.carrera_cu.untried');
+    expect(untriedKey('legacy_arduino_due')).toBe('profiles.legacy_arduino_due.untried');
     expect(connectionKinds.filter((kind) => untriedKey(kind) !== null)).toEqual([
+      'legacy_arduino_due',
       'carrera_cu_serial',
       'carrera_cu_ble',
     ]);

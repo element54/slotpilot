@@ -1417,6 +1417,7 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.host_hint': 'e.g. 192.168.1.20 or osrp-7c1f0a93d2e4.local',
   'profiles.tcp_port': 'TCP port',
   'profiles.uid': 'uid',
+  'profiles.legacy_arduino_due.untried': 'Not tried on a real track yet.',
   'profiles.carrera_cu.address': 'Bluetooth address',
   'profiles.carrera_cu.address_auto': 'The first one found',
   'profiles.carrera_cu.address_hint':
