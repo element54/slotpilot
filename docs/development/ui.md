@@ -222,7 +222,7 @@ Once a race, mini race, qualifying or race in heats is over, every race view sho
 
 ### Long numbers
 
-The lists of the winner screen and of a heat's finish screen (`HeatScreen.svelte`) have the class `columns` of `ResultFrame.svelte`: their lines share their columns (CSS subgrid), each as wide as its longest value, so nothing sticks out of a line. Where long numbers, as "+12 marks" after a metre lap, would leave the names too little room, all numbers of the list shrink alike (`numbersShare` in `ui/src/lib/views/resultColumns.ts`, by the lengths of the texts). On a screen taller than wide the heat's list then puts the best lap below the gap, and in the winner's card a long margin takes two tiles.
+The lists of the winner screen and of a heat's finish screen (`HeatScreen.svelte`) have the class `columns` of `ResultFrame.svelte`: their lines share their columns (CSS subgrid), each as wide as its longest value, so nothing sticks out of a line. A browser without subgrid (Chrome before 117) gives each line these columns for itself: nothing sticks out either, but the lines need not align. Where long numbers, as "+12 marks" after a metre lap, would leave the names too little room, all numbers of the list shrink alike (`numbersShare` in `ui/src/lib/views/resultColumns.ts`, by the lengths of the texts). On a screen taller than wide the heat's list then puts the best lap below the gap, and in the winner's card a long margin takes two tiles.
 
 ### Podium in the snapshot
 

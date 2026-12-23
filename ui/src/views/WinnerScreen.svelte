@@ -485,9 +485,10 @@
 
   .list {
     --share: var(--wide-share);
-    --columns: calc(58 * var(--v)) calc(44 * var(--v)) minmax(0, 1fr)
+    --pad: 18;
+    --columns: calc((40 + var(--edge)) * var(--v)) calc(44 * var(--v)) minmax(0, 1fr)
       minmax(calc(60 * var(--share) * var(--v)), max-content)
-      minmax(calc(138 * var(--share) * var(--v)), max-content);
+      minmax(calc((120 + var(--edge)) * var(--share) * var(--v)), max-content);
     column-gap: calc(12 * var(--v));
   }
 

@@ -228,8 +228,9 @@
 
   /* A list whose lines share their columns (--columns), each as wide as its
      longest value: nothing sticks out of a line. The first and the last
-     column count the lines' padding too. */
+     column count the lines' padding (--pad) too, as --edge. */
   :where(.screen) :global(.columns) {
+    --edge: var(--pad);
     display: grid;
     align-content: start;
     grid-template-columns: var(--columns);
@@ -239,8 +240,22 @@
     grid-column: 1 / -1;
   }
 
+  /* Without subgrid each line has the columns for itself, inside its
+     padding and not aligned with the others. */
   :where(.screen) :global(.columns > .row) {
-    grid-template-columns: subgrid;
+    grid-template-columns: var(--columns);
+  }
+
+  @supports not (grid-template-columns: subgrid) {
+    :where(.screen) :global(.columns) {
+      --edge: 0;
+    }
+  }
+
+  @supports (grid-template-columns: subgrid) {
+    :where(.screen) :global(.columns > .row) {
+      grid-template-columns: subgrid;
+    }
   }
 
   /* Two numbers side by side do not read as one. */

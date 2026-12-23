@@ -321,34 +321,34 @@
   .heat .rows {
     --largest: 34;
     --pad: 14;
-    --columns: calc(68 * var(--v)) calc(54 * var(--v)) minmax(0, 1fr)
+    --columns: calc((54 + var(--edge)) * var(--v)) calc(54 * var(--v)) minmax(0, 1fr)
       minmax(calc(72 * var(--share) * var(--v)), max-content)
       minmax(calc(156 * var(--share) * var(--v)), max-content)
-      minmax(calc(180 * var(--share) * var(--v)), max-content);
+      minmax(calc((166 + var(--edge)) * var(--share) * var(--v)), max-content);
   }
 
   .standings {
     --largest: 20;
     --pad: 11;
-    --columns: calc(45 * var(--v)) minmax(0, 1fr)
+    --columns: calc((34 + var(--edge)) * var(--v)) minmax(0, 1fr)
       minmax(calc(46 * var(--share) * var(--v)), max-content)
       minmax(calc(38 * var(--share) * var(--v)), max-content)
-      minmax(calc(121 * var(--share) * var(--v)), max-content);
+      minmax(calc((110 + var(--edge)) * var(--share) * var(--v)), max-content);
   }
 
   .next {
     flex: none;
     --largest: 20;
     --pad: 11;
-    --columns: calc(45 * var(--v)) minmax(0, 1fr);
+    --columns: calc((34 + var(--edge)) * var(--v)) minmax(0, 1fr);
   }
 
   /* With the tank and tires each driver starts with, as wide as the longest
      needs with its note ("worn"). */
   .next.gauged {
-    --columns: calc(45 * var(--v)) minmax(0, 1fr)
+    --columns: calc((34 + var(--edge)) * var(--v)) minmax(0, 1fr)
       minmax(
-        calc((12 * min(0.42 * var(--row), var(--largest)) + var(--pad)) * var(--v)),
+        calc((12 * min(0.42 * var(--row), var(--largest)) + var(--edge)) * var(--v)),
         max-content
       );
   }
@@ -431,10 +431,10 @@
     }
 
     .heat .rows {
-      --columns: calc(54 * var(--v)) calc(44 * var(--v)) minmax(0, 1fr)
+      --columns: calc((40 + var(--edge)) * var(--v)) calc(44 * var(--v)) minmax(0, 1fr)
         minmax(calc(52 * var(--share) * var(--v)), max-content)
         minmax(calc(112 * var(--share) * var(--v)), max-content)
-        minmax(calc(150 * var(--share) * var(--v)), max-content);
+        minmax(calc((136 + var(--edge)) * var(--share) * var(--v)), max-content);
     }
 
     .rows {
@@ -443,9 +443,9 @@
 
     /* The best lap below the gap. */
     .heat .rows.folded {
-      --columns: calc(54 * var(--v)) calc(44 * var(--v)) minmax(0, 1fr)
+      --columns: calc((40 + var(--edge)) * var(--v)) calc(44 * var(--v)) minmax(0, 1fr)
         minmax(calc(52 * var(--share) * var(--v)), max-content)
-        minmax(calc(150 * var(--share) * var(--v)), max-content);
+        minmax(calc((136 + var(--edge)) * var(--share) * var(--v)), max-content);
     }
 
     .folded .row {
@@ -474,10 +474,10 @@
     }
 
     .standings {
-      --columns: calc(51 * var(--v)) minmax(0, 1fr)
+      --columns: calc((40 + var(--edge)) * var(--v)) minmax(0, 1fr)
         minmax(calc(60 * var(--share) * var(--v)), max-content)
         minmax(calc(50 * var(--share) * var(--v)), max-content)
-        minmax(calc(161 * var(--share) * var(--v)), max-content);
+        minmax(calc((150 + var(--edge)) * var(--share) * var(--v)), max-content);
     }
 
     .side .name {
