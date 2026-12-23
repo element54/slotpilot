@@ -593,9 +593,27 @@ struct Job {
     reply: Sender<Result<Response, RequestError>>,
     /// The connection ends with the command's answer, if it is `OK`.
     last: bool,
+    /// The commands that follow it, see [`Follow`].
+    rest: Option<Follow>,
 }
 
-/// What waits for the answer to a command given through the controller.
+/// Commands that follow one another: each goes out as soon as the one
+/// before was answered `OK`, straight from the runner, and the first other
+/// answer ends them. Handed over one by one instead, each would wait for
+/// the runner to come back from a read of the port without news.
+type Follow = Box<dyn Iterator<Item = Command> + Send>;
+
+/// Where the answer to a command sent goes, and what follows it.
+struct Asked {
+    /// The job it came with.
+    job: u64,
+    guard: Option<Guard>,
+    reply: Sender<Result<Response, RequestError>>,
+    rest: Option<Follow>,
+}
+
+/// What waits for the answer to a command given through the controller,
+/// and to those that follow it.
 struct Ticket {
     id: u64,
     answer: Receiver<Result<Response, RequestError>>,
@@ -604,8 +622,8 @@ struct Ticket {
 
 impl Ticket {
     /// The answer, waiting up to `wait`; a command not sent by then is
-    /// never sent.
-    fn wait(self, wait: Duration) -> Result<Response, RequestError> {
+    /// never sent, nor is one that follows it.
+    fn wait(&self, wait: Duration) -> Result<Response, RequestError> {
         match self.answer.recv_timeout(wait) {
             Ok(result) => result,
             Err(mpsc::RecvTimeoutError::Timeout) => {
@@ -889,18 +907,26 @@ impl OsrpController {
             sent: 0,
             total: image.len(),
         });
-        let mut sent = 0;
-        for (index, block) in image.chunks(chunk).enumerate() {
-            let command = Command::UpdateData {
-                offset: index * chunk,
-                data: BASE64.encode(block),
-            };
-            self.request_patient(command, guard.clone())?;
-            sent += block.len();
-            progress(UpdateProgress::Sent {
-                sent,
-                total: image.len(),
-            });
+        let total = image.len();
+        let blocks = total.div_ceil(chunk);
+        let bytes = image.to_vec();
+        let mut data = (0..blocks).map(move |index| {
+            let offset = index * chunk;
+            let end = total.min(offset + chunk);
+            Command::UpdateData {
+                offset,
+                data: BASE64.encode(&bytes[offset..end]),
+            }
+        });
+        if let Some(first) = data.next() {
+            let answers = self.submit(first, guard.clone(), false, Some(Box::new(data)))?;
+            for block in 1..=blocks {
+                answers.wait(UPDATE_PATIENCE)?;
+                progress(UpdateProgress::Sent {
+                    sent: total.min(block * chunk),
+                    total,
+                });
+            }
         }
         self.request_patient(Command::UpdateEnd, guard.clone())?;
         progress(UpdateProgress::Applying);
@@ -928,7 +954,7 @@ impl OsrpController {
     /// without connecting again (section 4.7), so nothing reaches the
     /// device after its restart on this connection.
     pub fn restart_and_close(&self, guard: Option<Guard>) -> Result<(), SettingsError> {
-        self.submit(Command::Restart, guard, true)?
+        self.submit(Command::Restart, guard, true, None)?
             .wait(SETTINGS_WAIT)?;
         Ok(())
     }
@@ -970,7 +996,7 @@ impl OsrpController {
         wait: Duration,
         guard: Option<Guard>,
     ) -> Result<Response, RequestError> {
-        self.submit(command, guard, false)?.wait(wait)
+        self.submit(command, guard, false, None)?.wait(wait)
     }
 
     /// For a command the device may work on for long (`WAIT`).
@@ -983,12 +1009,13 @@ impl OsrpController {
     }
 
     /// Hands `command` to the runner; with `last`, the connection ends
-    /// with its answer, if it is `OK`.
+    /// with its answer, if it is `OK`; `rest` follows it (see [`Follow`]).
     fn submit(
         &self,
         command: Command,
         guard: Option<Guard>,
         last: bool,
+        rest: Option<Follow>,
     ) -> Result<Ticket, RequestError> {
         let (reply, answer) = mpsc::channel();
         let id = {
@@ -1004,6 +1031,7 @@ impl OsrpController {
                 guard,
                 reply,
                 last,
+                rest,
             });
             id
         };
@@ -1101,7 +1129,7 @@ struct Runner<P> {
     /// The output levels last handed to the host.
     wanted: Option<BTreeMap<u8, Level>>,
     /// Requests sent to the host: ticket to where the answer goes.
-    tickets: HashMap<u64, Sender<Result<Response, RequestError>>>,
+    tickets: HashMap<u64, Asked>,
     /// Job ids to tickets, to take a request back.
     jobs: HashMap<u64, u64>,
     /// The ticket whose `OK` ends the connection.
@@ -1130,8 +1158,8 @@ impl<P: Read + Write> Runner<P> {
             let _ = job.reply.send(Err(RequestError::Closed));
         }
         drop(state);
-        for (_, reply) in self.tickets.drain() {
-            let _ = reply.send(Err(RequestError::Closed));
+        for (_, asked) in self.tickets.drain() {
+            let _ = asked.reply.send(Err(RequestError::Closed));
         }
     }
 
@@ -1148,7 +1176,11 @@ impl<P: Read + Write> Runner<P> {
             self.close_asked = true;
             self.host.close(now);
         }
-        self.hand_over(now);
+        if self.hand_over() {
+            // At once, not after a read that may wait for news.
+            self.host.send_due(now);
+            self.notes()?;
+        }
         if self.port.is_some() {
             self.read(now);
         } else {
@@ -1159,8 +1191,9 @@ impl<P: Read + Write> Runner<P> {
         self.notes()
     }
 
-    /// Hands the host what was asked through the controller.
-    fn hand_over(&mut self, _now: Instant) {
+    /// Hands the host what was asked through the controller; whether it
+    /// got a command to send.
+    fn hand_over(&mut self) -> bool {
         let (jobs, cancelled, wanted, watch) = {
             let mut state = self.shared.lock();
             let wanted = (!self.manage).then(|| wanted_outputs(&self.config, &state));
@@ -1172,19 +1205,28 @@ impl<P: Read + Write> Runner<P> {
             )
         };
         for id in cancelled {
-            if let Some(ticket) = self.jobs.remove(&id)
-                && self.host.cancel(ticket)
-            {
+            let Some(ticket) = self.jobs.remove(&id) else {
+                continue;
+            };
+            if self.host.cancel(ticket) {
                 self.tickets.remove(&ticket);
+            } else if let Some(asked) = self.tickets.get_mut(&ticket) {
+                // It went out already; nothing follows it.
+                asked.rest = None;
             }
         }
+        let any = !jobs.is_empty();
         for job in jobs {
-            let ticket = self.host.request(job.command, job.guard);
+            let asked = Asked {
+                job: job.id,
+                guard: job.guard,
+                reply: job.reply,
+                rest: job.rest,
+            };
+            let ticket = self.ask(job.command, asked);
             if job.last {
                 self.last = Some(ticket);
             }
-            self.tickets.insert(ticket, job.reply);
-            self.jobs.insert(job.id, ticket);
         }
         if let Some(wanted) = wanted
             && self.wanted.as_ref() != Some(&wanted)
@@ -1195,6 +1237,35 @@ impl<P: Read + Write> Runner<P> {
         if watch && !self.watching {
             self.watching = true;
             self.host.watch_events();
+        }
+        any
+    }
+
+    /// Queues `command` with the host; its answer goes where `asked` says.
+    fn ask(&mut self, command: Command, asked: Asked) -> u64 {
+        let ticket = self.host.request(command, asked.guard.clone());
+        self.jobs.insert(asked.job, ticket);
+        self.tickets.insert(ticket, asked);
+        ticket
+    }
+
+    /// Passes the answer to `ticket` on and sends what follows it, if it
+    /// is `OK`.
+    fn answered(&mut self, ticket: u64, result: Result<Response, RequestError>) {
+        self.jobs.retain(|_, t| *t != ticket);
+        let Some(mut asked) = self.tickets.remove(&ticket) else {
+            return;
+        };
+        let next = result
+            .is_ok()
+            .then(|| asked.rest.as_mut().and_then(Iterator::next))
+            .flatten();
+        if asked.reply.send(result).is_err() {
+            return;
+        }
+        if let Some(command) = next {
+            self.ask(command, asked);
+            self.host.send_due(Instant::now());
         }
     }
 
@@ -1275,127 +1346,136 @@ impl<P: Read + Write> Runner<P> {
         Ok(())
     }
 
+    /// Does what the host says, and what comes of that in turn.
     fn notes(&mut self) -> Result<(), Stop> {
-        for note in self.host.take_notes() {
-            match note {
-                Note::Send(line) => {
-                    let mut bytes = line.encode().into_bytes();
-                    bytes.push(b'\n');
-                    if let Some(port) = self.port.as_mut()
-                        && let Err(e) = port.write_all(&bytes).and_then(|()| port.flush())
-                    {
-                        let now = Instant::now();
-                        self.lose(&e.to_string(), now);
-                    }
-                }
-                Note::Hello(hello) => {
-                    let mut state = self.shared.lock();
-                    if state.hello.is_none() {
-                        self.first_cfg = Some(hello.cfg.clone());
-                        // Buffered before this host started, e.g. while
-                        // the service was away with its configuration
-                        // still in force: not passes of this host's run.
-                        // Later greetings, after a break, keep what came
-                        // meanwhile.
-                        self.skip_through = hello.last;
-                    }
-                    state.hello = Some(hello);
-                }
-                Note::Restarted => {
-                    self.shared.lock().restarts += 1;
-                    if !self.manage {
-                        return Err(Stop::Ended(Ended::Failed("the device restarted".into())));
-                    }
-                    // A new boot: the device's clock began again, so the
-                    // time seen before it says nothing about now.
-                    self.latest = None;
-                }
-                Note::Configured => {
-                    if let Some(hello) = self.host.hello() {
-                        self.skip_through = self.skip_through.max(hello.last);
-                    }
-                    self.configured = true;
-                    if let Some(id) = self.host.id() {
-                        tracing::info!("{NAME}: configured the device ({id})");
-                    }
-                }
-                Note::Ready => {
-                    if let Some(Some(cfg)) = self.first_cfg.take()
-                        && self.host.id() != Some(cfg.as_str())
-                    {
-                        self.shared.lock().found_cfg = Some(cfg);
-                    }
-                }
-                Note::Event { seq, event } => self.event(seq, event)?,
-                Note::Levels(levels) => {
-                    for (pin, level) in levels {
-                        let input = self
-                            .host
-                            .setup()
-                            .is_some_and(|setup| setup.inputs.contains_key(&pin));
-                        if input {
-                            set_bit(&mut self.mask, pin, level);
-                        }
-                    }
-                    match self.latest {
-                        Some(at) => self.sample(at, at, false)?,
-                        None => {
-                            self.levels_waiting = true;
-                            self.shared.lock().inputs = self.mask;
-                        }
-                    }
-                }
-                Note::Time(at) => self.observe(at),
-                Note::Clock {
-                    sent,
-                    device,
-                    received,
-                } => {
-                    self.observe(device);
-                    let device = match &self.tracker {
-                        Some(tracker) => tracker.timestamp(device as u32),
-                        None => Timestamp::from_duration(Duration::from_micros(device)),
-                    };
-                    self.shared.samples.offer(ClockSample {
-                        sent,
-                        device,
-                        received,
-                    });
-                }
-                Note::Settings(data) => {
-                    let settings = data
-                        .iter()
-                        .filter_map(|words| Setting::from_words(words))
-                        .collect();
-                    self.shared.lock().settings = Some(settings);
-                }
-                Note::Answer { ticket, result } => {
-                    let last = self.last == Some(ticket) && result.is_ok();
-                    if last {
-                        // The controller is closed before whoever waits
-                        // hears the answer.
-                        self.shared.lock().closing = true;
-                    }
-                    if let Some(reply) = self.tickets.remove(&ticket) {
-                        let _ = reply.send(result);
-                    }
-                    self.jobs.retain(|_, t| *t != ticket);
-                    if last {
-                        return Err(Stop::Ended(Ended::Closed));
-                    }
-                }
-                Note::Broken => {
-                    let now = Instant::now();
-                    self.lose("no valid line for 3 s", now);
-                }
-                Note::Failed(failure) => return Err(Stop::Failed(failure)),
-                Note::Closed => return Err(Stop::Ended(Ended::Closed)),
+        loop {
+            let notes = self.host.take_notes();
+            if notes.is_empty() {
+                break;
+            }
+            for note in notes {
+                self.note(note)?;
             }
         }
         let ready = self.port.is_some() && self.host.is_ready();
         let mut state = self.shared.lock();
         state.outputs = self.host.outputs().clone();
         state.ready = ready;
+        Ok(())
+    }
+
+    fn note(&mut self, note: Note) -> Result<(), Stop> {
+        match note {
+            Note::Send(line) => {
+                let mut bytes = line.encode().into_bytes();
+                bytes.push(b'\n');
+                if let Some(port) = self.port.as_mut()
+                    && let Err(e) = port.write_all(&bytes).and_then(|()| port.flush())
+                {
+                    let now = Instant::now();
+                    self.lose(&e.to_string(), now);
+                }
+            }
+            Note::Hello(hello) => {
+                let mut state = self.shared.lock();
+                if state.hello.is_none() {
+                    self.first_cfg = Some(hello.cfg.clone());
+                    // Buffered before this host started, e.g. while
+                    // the service was away with its configuration
+                    // still in force: not passes of this host's run.
+                    // Later greetings, after a break, keep what came
+                    // meanwhile.
+                    self.skip_through = hello.last;
+                }
+                state.hello = Some(hello);
+            }
+            Note::Restarted => {
+                self.shared.lock().restarts += 1;
+                if !self.manage {
+                    return Err(Stop::Ended(Ended::Failed("the device restarted".into())));
+                }
+                // A new boot: the device's clock began again, so the
+                // time seen before it says nothing about now.
+                self.latest = None;
+            }
+            Note::Configured => {
+                if let Some(hello) = self.host.hello() {
+                    self.skip_through = self.skip_through.max(hello.last);
+                }
+                self.configured = true;
+                if let Some(id) = self.host.id() {
+                    tracing::info!("{NAME}: configured the device ({id})");
+                }
+            }
+            Note::Ready => {
+                if let Some(Some(cfg)) = self.first_cfg.take()
+                    && self.host.id() != Some(cfg.as_str())
+                {
+                    self.shared.lock().found_cfg = Some(cfg);
+                }
+            }
+            Note::Event { seq, event } => self.event(seq, event)?,
+            Note::Levels(levels) => {
+                for (pin, level) in levels {
+                    let input = self
+                        .host
+                        .setup()
+                        .is_some_and(|setup| setup.inputs.contains_key(&pin));
+                    if input {
+                        set_bit(&mut self.mask, pin, level);
+                    }
+                }
+                match self.latest {
+                    Some(at) => self.sample(at, at, false)?,
+                    None => {
+                        self.levels_waiting = true;
+                        self.shared.lock().inputs = self.mask;
+                    }
+                }
+            }
+            Note::Time(at) => self.observe(at),
+            Note::Clock {
+                sent,
+                device,
+                received,
+            } => {
+                self.observe(device);
+                let device = match &self.tracker {
+                    Some(tracker) => tracker.timestamp(device as u32),
+                    None => Timestamp::from_duration(Duration::from_micros(device)),
+                };
+                self.shared.samples.offer(ClockSample {
+                    sent,
+                    device,
+                    received,
+                });
+            }
+            Note::Settings(data) => {
+                let settings = data
+                    .iter()
+                    .filter_map(|words| Setting::from_words(words))
+                    .collect();
+                self.shared.lock().settings = Some(settings);
+            }
+            Note::Answer { ticket, result } => {
+                let last = self.last == Some(ticket) && result.is_ok();
+                if last {
+                    // The controller is closed before whoever waits
+                    // hears the answer.
+                    self.shared.lock().closing = true;
+                }
+                self.answered(ticket, result);
+                if last {
+                    return Err(Stop::Ended(Ended::Closed));
+                }
+            }
+            Note::Broken => {
+                let now = Instant::now();
+                self.lose("no valid line for 3 s", now);
+            }
+            Note::Failed(failure) => return Err(Stop::Failed(failure)),
+            Note::Closed => return Err(Stop::Ended(Ended::Closed)),
+        }
         Ok(())
     }
 
@@ -2028,6 +2108,122 @@ mod tests {
         osrp.controller.watch_events();
         wait_until("KEPT", || osrp.controller.kept());
         assert!(!state(&fake).trial);
+        osrp.controller.close();
+    }
+
+    /// A port that notes what the connection does with it: the lines
+    /// written, and `idle` for a read without news.
+    struct Noted(FakeDevice, Arc<Mutex<Vec<String>>>);
+
+    impl Read for Noted {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            let read = self.0.read(buffer);
+            if read.is_err() {
+                self.1.lock().unwrap().push("idle".into());
+            }
+            read
+        }
+    }
+
+    impl Write for Noted {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            let line = String::from_utf8_lossy(bytes).into_owned();
+            self.1.lock().unwrap().push(line);
+            self.0.write(bytes)
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            self.0.flush()
+        }
+    }
+
+    /// What `Noted` noted, in order.
+    type Notes = Arc<Mutex<Vec<String>>>;
+
+    /// The device of `managed` on a port that notes what is done with it.
+    fn managed_noted() -> (Osrp, Arc<Mutex<FakeState>>, Notes) {
+        let (device, fake) = FakeDevice::new();
+        state(&fake).caps = vec!["io".into(), "update max=65536".into()];
+        let noted = Arc::new(Mutex::new(Vec::new()));
+        let port = Noted(device, noted.clone());
+        let osrp = manage(port, Options::default().over(Transport::Serial)).unwrap();
+        (osrp, fake, noted)
+    }
+
+    #[test]
+    fn a_block_goes_out_as_soon_as_the_one_before_is_answered() {
+        let (osrp, fake, noted) = managed_noted();
+        let image = vec![0x5A; 20_000];
+        osrp.controller.update(&image, None, &mut |_| {}).unwrap();
+        let noted = noted.lock().unwrap();
+        let data = |line: &String| line.contains("UPDATE DATA");
+        let first = noted.iter().position(data).unwrap();
+        let last = noted.iter().rposition(data).unwrap();
+        let blocks = image.len().div_ceil(state(&fake).update_chunk);
+        assert_eq!(
+            noted[first..=last].iter().filter(|l| data(l)).count(),
+            blocks
+        );
+        // No read of the port waited for news in between.
+        let idle = noted[first..=last].iter().filter(|l| *l == "idle").count();
+        assert_eq!(idle, 0);
+        osrp.controller.close();
+    }
+
+    #[test]
+    fn a_long_update_leaves_room_for_the_pings() {
+        let (osrp, _fake, noted) = managed_noted();
+        let begun = Instant::now();
+        // Slow enough for a ping to fall due meanwhile.
+        let slow: Guard = Arc::new(|| {
+            thread::sleep(Duration::from_millis(15));
+            true
+        });
+        osrp.controller
+            .update(&vec![0x5A; 14_400], Some(slow), &mut |_| {})
+            .unwrap();
+        let took = begun.elapsed();
+        let noted = noted.lock().unwrap();
+        let data = |line: &String| line.contains("UPDATE DATA");
+        let first = noted.iter().position(data).unwrap();
+        let last = noted.iter().rposition(data).unwrap();
+        assert!(took >= Duration::from_millis(1_100), "{took:?}");
+        assert!(noted[first..=last].iter().any(|l| l.contains("PING")));
+        osrp.controller.close();
+    }
+
+    #[test]
+    fn a_block_refused_is_the_last_one_sent() {
+        let (osrp, fake, _noted) = managed_noted();
+        let asked = std::sync::atomic::AtomicUsize::new(0);
+        // `BEGIN` and two blocks, then no more.
+        let guard: Guard =
+            Arc::new(move || asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst) < 3);
+        assert!(matches!(
+            osrp.controller
+                .update(&vec![0x5A; 14_400], Some(guard), &mut |_| {}),
+            Err(SettingsError::Request(RequestError::NotNow))
+        ));
+        assert_eq!(state(&fake).received_starting("UPDATE DATA").len(), 2);
+        // The device refuses the next one: it knows of no update.
+        let guard: Guard = {
+            let fake = fake.clone();
+            Arc::new(move || {
+                let mut fake = state(&fake);
+                if fake.received_starting("UPDATE DATA").len() == 4 {
+                    fake.caps.retain(|cap| !cap.starts_with("update"));
+                }
+                true
+            })
+        };
+        assert!(matches!(
+            osrp.controller
+                .update(&vec![0x5A; 14_400], Some(guard), &mut |_| {}),
+            Err(SettingsError::Request(RequestError::Refused(..)))
+        ));
+        thread::sleep(Duration::from_millis(50));
+        assert_eq!(state(&fake).received_starting("UPDATE DATA").len(), 5);
+        assert!(state(&fake).received_starting("UPDATE END").is_empty());
         osrp.controller.close();
     }
 

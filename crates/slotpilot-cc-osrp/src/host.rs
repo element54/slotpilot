@@ -442,6 +442,12 @@ impl Host {
         ticket
     }
 
+    /// Sends what is due without running the timers, e.g. a request just
+    /// queued; nothing while a command is in flight.
+    pub fn send_due(&mut self, now: Instant) {
+        self.drive(now);
+    }
+
     /// Takes a request back that has not gone out yet; whether it was.
     pub fn cancel(&mut self, ticket: u64) -> bool {
         let before = self.requests.len();
