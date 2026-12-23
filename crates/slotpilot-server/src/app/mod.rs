@@ -146,6 +146,9 @@ pub struct App {
     /// The revision of the presets of race views, as the status tells
     /// every page ([`App::presets_changed`]).
     presets_revision: Arc<AtomicU64>,
+    /// The revision of the drivers, teams and cars, as the status tells
+    /// race control's setup ([`App::roster_changed`]).
+    roster_revision: Arc<AtomicU64>,
     /// The log of each plugin (`plugin_log.rs`).
     plugin_logs: PluginLogs,
     /// The series table last worked out for the winner screen: of which
@@ -243,6 +246,7 @@ impl App {
             })),
             views_revision: Arc::new(AtomicU64::new(first_revision(SystemTime::now()))),
             presets_revision: Arc::new(AtomicU64::new(first_revision(SystemTime::now()))),
+            roster_revision: Arc::new(AtomicU64::new(first_revision(SystemTime::now()))),
             plugin_logs: PluginLogs::default(),
             podium_series: Arc::default(),
             evening: Arc::default(),

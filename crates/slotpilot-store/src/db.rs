@@ -255,7 +255,13 @@ CREATE INDEX signups_state ON signups (state);
 /// brings a database to schema version `OLDEST_VERSION + 1`, and so on.
 /// Each is applied once and counted in `PRAGMA user_version`. Only ever
 /// append to this list.
-const MIGRATIONS: &[&str] = &[EXTENSION_STATE, PRESETS_IN_MENU, RUN_NAMES, BIRTH_DATES];
+const MIGRATIONS: &[&str] = &[
+    EXTENSION_STATE,
+    PRESETS_IN_MENU,
+    RUN_NAMES,
+    BIRTH_DATES,
+    GUESTS,
+];
 
 /// What the service keeps of an extension package beside its files: on or
 /// off, and what else its kind needs (`data`, JSON). A package without a
@@ -289,6 +295,11 @@ CREATE TABLE run_names (
 /// drivers saved before have none.
 const BIRTH_DATES: &str = "
 ALTER TABLE drivers ADD COLUMN birth_date TEXT;
+";
+
+/// Whether a driver is a guest; the drivers saved before are regular ones.
+const GUESTS: &str = "
+ALTER TABLE drivers ADD COLUMN guest INTEGER NOT NULL DEFAULT 0 CHECK (guest IN (0, 1));
 ";
 
 /// How long to wait for another process (e.g. the command line next to the
@@ -705,10 +716,26 @@ mod tests {
     }
 
     #[test]
+    fn drivers_of_before_the_guests_are_regular() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join(FILE_NAME);
+        write_version(
+            &path,
+            version_before(GUESTS),
+            "INSERT INTO drivers (first_name, last_name, short_name, birth_date)
+             VALUES ('Jonas', 'Keller', 'JKE', '1987-05-03')",
+        );
+        let db = Database::open(&path).unwrap();
+        let jonas = db.drivers().unwrap().remove(0);
+        assert!(!jonas.guest);
+        assert_eq!(jonas.birth_date.unwrap().as_str(), "1987-05-03");
+    }
+
+    #[test]
     fn a_new_database_gets_every_migration() {
         let db = Database::open_in_memory().unwrap();
         assert_eq!(db.schema_version().unwrap(), LATEST_VERSION as i64);
-        assert_eq!(LATEST_VERSION, 13);
+        assert_eq!(LATEST_VERSION, 14);
     }
 
     #[test]

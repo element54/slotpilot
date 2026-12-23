@@ -1239,7 +1239,7 @@ async fn import(
     body: Result<Json<ImportBody>, JsonRejection>,
 ) -> ApiResult<(StatusCode, Json<ImportedDto>)> {
     let Json(body) = body?;
-    with_app(&state, &headers, true, move |app| {
+    let reply = with_app(&state, &headers, true, move |app| {
         let db = app.roster().db();
         let series = find(&db, id)?;
         let (result, name) = read_file(&series, &body.file)?;
@@ -1283,6 +1283,7 @@ async fn import(
                         short_name: short_name_for(&foreign.name, &foreign.short_name),
                         spoken_name: None,
                         birth_date: None,
+                        guest: None,
                     };
                     if !input.is_valid() {
                         return Err(ApiError::Code(ErrorCode::InvalidResultFile));
@@ -1366,7 +1367,14 @@ async fn import(
             }),
         ))
     })
-    .await
+    .await?;
+    if reply.1.created > 0 {
+        let app = state.app.clone();
+        tokio::task::spawn_blocking(move || app.roster_changed())
+            .await
+            .map_err(internal)?;
+    }
+    Ok(reply)
 }
 
 /// Assigns result `id` (`result`, just saved) to the series and round of
@@ -1851,6 +1859,7 @@ mod tests {
                 short_name: "ANN".to_owned(),
                 spoken_name: None,
                 birth_date: None,
+                guest: None,
             })
             .unwrap();
         let file = serde_json::to_value(race(&[(51, "anna  BERG"), (52, "Cleo Neu")])).unwrap();

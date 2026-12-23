@@ -53,6 +53,13 @@ pub struct Status {
     /// start of the service, so compare it for being different, not
     /// larger.
     pub presets_revision: u64,
+    /// The revision of the drivers, teams and cars: race control's setup
+    /// loads `GET /api/drivers`, `/api/teams` and `/api/cars` again when it
+    /// changes, e.g. for a guest entered in another browser. It changes
+    /// whenever one of them is made, changed or deleted, and when a backup
+    /// is restored. It starts anew at each start of the service, so compare
+    /// it for being different, not larger.
+    pub roster_revision: u64,
     /// On a track whose main device is a Carrera Control Unit, how the run
     /// under way keeps its fuel (else how the next would); `null` on any
     /// other track.

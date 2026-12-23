@@ -584,7 +584,7 @@ async fn decide(
                 .ok_or(ApiError::Code(ErrorCode::UnknownSignup))?
         };
         // A new driver or car: lanes and lists show it.
-        app.refresh_lanes();
+        app.roster_changed();
         app.refresh_signups();
         Ok(Json(signup_dto(app, signup)?))
     })

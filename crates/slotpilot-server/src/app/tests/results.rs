@@ -105,7 +105,7 @@ fn the_name_of_the_next_run_survives_a_restart_of_the_service() {
     assert_eq!(snapshot(&app).get("next_run_name"), None);
 }
 
-/// Two drivers named Jonas Keller born 1987 and 2001 and Anna Berg born
+/// Three guests: two drivers named Jonas Keller born 1987 and 2001 and Anna Berg born
 /// 1990, on the first three lanes.
 fn same_named_drivers(app: &App) {
     for (lane, (name, date)) in [
@@ -120,6 +120,7 @@ fn same_named_drivers(app: &App) {
         let id = db
             .create_driver(&DriverInput {
                 birth_date: Some(date.to_owned()),
+                guest: Some(true),
                 ..DriverInput::named(name, "DRV")
             })
             .unwrap()
@@ -136,8 +137,9 @@ fn same_named_drivers(app: &App) {
     app.refresh_lanes();
 }
 
-/// What nothing public may have: the full dates, and Anna's year.
-const HIDDEN: [&str; 8] = [
+/// What nothing public may have: the full dates, Anna's year, and that
+/// the drivers are guests.
+const HIDDEN: [&str; 9] = [
     "1987-05-03",
     "2001-11-30",
     "1990-07-14",
@@ -146,6 +148,7 @@ const HIDDEN: [&str; 8] = [
     "year\": 1990",
     "birth_date",
     "known_year",
+    "guest\":",
 ];
 
 /// Neither a full birth date nor the year of anyone but the two of the

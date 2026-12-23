@@ -36,12 +36,15 @@ use crate::api::{
 use crate::app::App;
 use crate::auth::Auth;
 use crate::openapi::{CarsFormat, DriversFormat, NeedsLogin};
+use crate::statistics_api::StatisticsState;
 
 /// What the handlers need: the login check and the service state.
 #[derive(Clone)]
 pub struct RosterState {
     pub auth: Auth,
     pub app: App,
+    /// The facts of the saved results, for when drivers last drove.
+    pub statistics: StatisticsState,
 }
 
 pub fn router(state: RosterState) -> OpenApiRouter {
@@ -55,6 +58,7 @@ pub fn router(state: RosterState) -> OpenApiRouter {
 pub(crate) fn routes() -> OpenApiRouter<RosterState> {
     OpenApiRouter::new()
         .routes(routes!(drivers, create_driver))
+        .routes(routes!(last_driven))
         .routes(routes!(update_driver, delete_driver))
         // Room for the largest photo; bigger ones are refused below.
         .routes(large_bodies(
@@ -128,6 +132,10 @@ struct DriverDto {
     /// at most the year.
     #[schema(required = true)]
     birth_date: Option<String>,
+    /// Whether the driver is a guest: entered by name in setup or signed up
+    /// by QR code, and listed apart from the regular drivers. Only here and
+    /// in the drivers file.
+    guest: bool,
     /// Where the photo is served, versioned; `None` without a photo.
     #[schema(required = true)]
     photo: Option<String>,
@@ -266,7 +274,7 @@ async fn staff<T: Send + 'static>(
         let result = work(&app)?;
         if access == Access::Change {
             // Lanes show names, cars and photos: every browser sees the change.
-            app.refresh_lanes();
+            app.roster_changed();
         }
         Ok(result)
     })
@@ -289,6 +297,7 @@ fn driver_dto(app: &App, driver: &Driver) -> DriverDto {
         short_name: shown.short_name,
         spoken_name: driver.spoken_name.clone(),
         birth_date: date_text(driver),
+        guest: driver.guest,
         photo: shown.photo,
         melody: shown.melody,
         preferred_car: app
@@ -355,7 +364,56 @@ async fn drivers(
     .await
 }
 
+/// When a driver last drove.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = LastDriven)]
+struct LastDrivenDto {
+    driver: i64,
+    /// When their last run began, in UTC (RFC 3339).
+    started_at: String,
+}
+
+/// When the drivers last drove
+///
+/// The start of the last saved run each driver took part in, of any kind,
+/// also as a member of a team. Drivers without a saved run are left out.
+///
+/// Role: race control.
+#[utoipa::path(
+    get,
+    path = "/api/drivers/last-driven",
+    tag = "drivers",
+    operation_id = "listLastDriven",
+    extensions(("x-stability" = json!("experimental"))),
+    responses(
+        (status = OK, description = "The drivers with a saved run, by id",
+         body = Vec<LastDrivenDto>),
+        NeedsLogin,
+    )
+)]
+async fn last_driven(
+    State(state): State<RosterState>,
+    headers: HeaderMap,
+) -> ApiResult<Json<Vec<LastDrivenDto>>> {
+    let statistics = state.statistics.clone();
+    staff(&state, &headers, Access::Read, move |_| {
+        let runs = statistics.facts()?;
+        Ok(Json(
+            slotpilot_store::last_driven(&runs)
+                .into_iter()
+                .map(|(driver, started_at)| LastDrivenDto {
+                    driver,
+                    started_at: started_at.to_owned(),
+                })
+                .collect(),
+        ))
+    })
+    .await
+}
+
 /// Create a driver
+///
+/// With `guest` a guest, listed apart from the regular drivers.
 ///
 /// Role: race control.
 #[utoipa::path(
@@ -393,6 +451,9 @@ async fn create_driver(
 }
 
 /// Change a driver
+///
+/// Without `guest` a guest stays a guest; `false` makes them a regular
+/// driver.
 ///
 /// Role: race control.
 #[utoipa::path(
@@ -1656,7 +1717,8 @@ async fn export_drivers_csv(state: State<RosterState>, headers: HeaderMap) -> Ap
 /// birth dates make two drivers; where one is missing or several drivers
 /// fit, `decisions` say who it is, and without one the driver is skipped
 /// (`previewDriversImport` tells which these are). A replaced driver keeps
-/// a birth date the file does not give. Files of version 3, of SlotPilot
+/// a birth date the file does not give, and stays a guest or a regular
+/// driver if it does not say. Files of version 3, of SlotPilot
 /// 0.1.0 and 0.2.0, are read too; those of the versions 1 and 2, from
 /// before 0.1.0, are refused.
 ///
@@ -1844,6 +1906,8 @@ async fn import_cars(
 
 #[cfg(test)]
 mod tests {
+    use std::sync::{Arc, Mutex};
+
     use axum::Router;
     use axum::body::Body;
 
@@ -1855,9 +1919,11 @@ mod tests {
     use super::*;
     use crate::test_support;
 
-    use crate::app::tests::{app, snapshot};
+    use crate::app::tests::{app_on, snapshot};
 
     use crate::roster::tests::PNG;
+
+    const STAFF: Option<Role> = Some(Role::RaceControl);
 
     struct Fixture {
         service: Router,
@@ -1868,12 +1934,15 @@ mod tests {
     }
 
     fn fixture() -> Fixture {
-        let (app, _events, folder) = app();
+        let folder = tempfile::tempdir().unwrap();
+        let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
+        let (app, _events) = app_on(&folder, db.clone());
         let auth = Auth::new(Database::open_in_memory().unwrap());
         let token = auth.setup("Anna", "anna-password").unwrap().token;
         let (service, _) = router(RosterState {
             auth,
             app: app.clone(),
+            statistics: StatisticsState::new(db),
         })
         .split_for_parts();
         Fixture {
@@ -2028,7 +2097,7 @@ mod tests {
             reply.json(),
             json!({"id": 1, "name": "Anna Berg", "first_name": "Anna", "last_name": "Berg",
                    "short_name": "BER",
-                   "spoken_name": null, "birth_date": null, "photo": null, "melody": null,
+                   "spoken_name": null, "birth_date": null, "guest": false, "photo": null, "melody": null,
                    "preferred_car": null})
         );
 
@@ -2625,7 +2694,7 @@ mod tests {
         let csv = String::from_utf8(reply.bytes).unwrap();
         assert_eq!(
             csv,
-            "first_name,last_name,short_name,spoken_name,birth_date\r\nAnna,Berg,BER,,\r\n"
+            "first_name,last_name,short_name,spoken_name,birth_date,guest\r\nAnna,Berg,BER,,,false\r\n"
         );
         let reply = f.call(Method::GET, "/api/cars/export.csv", None).await;
         let csv = String::from_utf8(reply.bytes).unwrap();
@@ -2898,5 +2967,72 @@ mod tests {
                           "decisions": [{"index": 0, "action": "skip"}]});
         let reply = f.call(Method::POST, "/api/cars/import", Some(cars)).await;
         assert_eq!(reply.status, StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn guests_are_marked_for_race_control_and_made_regular() {
+        let f = fixture();
+        let pia = |guest: Value| json!({"first_name": "Pia", "last_name": "Lang", "short_name": "PIA", "guest": guest});
+        let status = || crate::app::tests::status(&f.app)["roster_revision"].take();
+        let before = status();
+        let reply = f
+            .call(Method::POST, "/api/drivers", Some(pia(json!(true))))
+            .await;
+        assert_eq!(reply.status, StatusCode::CREATED);
+        assert_eq!(reply.json()["guest"], true);
+        // Every browser in setup hears that there is someone new.
+        assert_ne!(status(), before);
+        // One who knows of no guests leaves them as they are.
+        let mut plain = pia(Value::Null);
+        plain.as_object_mut().unwrap().remove("guest");
+        for (body, guest) in [
+            (plain.clone(), true),
+            (pia(json!(false)), false),
+            (plain, false),
+        ] {
+            let reply = f.call(Method::PUT, "/api/drivers/1", Some(body)).await;
+            assert_eq!(reply.json()["guest"], guest);
+            let listed = f.call(Method::GET, "/api/drivers", None).await.json();
+            assert_eq!(listed[0]["guest"], guest);
+        }
+    }
+
+    #[tokio::test]
+    async fn race_control_hears_when_drivers_last_drove() {
+        let f = fixture();
+        for (name, short) in [("Pia", "PIA"), ("Tom", "TOM")] {
+            let input = json!({"first_name": name, "short_name": short});
+            f.call(Method::POST, "/api/drivers", Some(input)).await;
+        }
+        let reply = f.call(Method::GET, "/api/drivers/last-driven", None).await;
+        assert_eq!(reply.json(), json!([]));
+        f.app
+            .handle(
+                r#"{"type":"assign_lane","lane":0,"driver":1,"car":null}"#,
+                STAFF,
+            )
+            .unwrap();
+        f.app
+            .handle(r#"{"type":"select_kind","kind":"race"}"#, STAFF)
+            .unwrap();
+        for message in [r#"{"type":"start"}"#, r#"{"type":"end"}"#] {
+            f.app.handle(message, STAFF).unwrap();
+        }
+        let started = {
+            let db = f.app.roster().db();
+            db.results().unwrap().remove(0).result.started_at
+        };
+        let reply = f.call(Method::GET, "/api/drivers/last-driven", None).await;
+        assert_eq!(reply.json(), json!([{"driver": 1, "started_at": started}]));
+        let reply = f
+            .send(
+                Method::GET,
+                "/api/drivers/last-driven",
+                false,
+                "",
+                Vec::new(),
+            )
+            .await;
+        assert_eq!(reply.json(), test_support::problem_named("unauthorized"));
     }
 }

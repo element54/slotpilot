@@ -110,6 +110,7 @@ fn writes_the_status() {
         },
         views_revision: 1_766_000_000_007,
         presets_revision: 1_766_000_000_009,
+        roster_revision: 1_766_000_000_011,
         control_unit: None,
     };
     let value = serde_json::to_value(ServerMessage::Status(Box::new(status))).unwrap();
@@ -189,6 +190,7 @@ fn writes_the_status() {
                            "revision": 1_766_000_000_000u64},
             "views_revision": 1_766_000_000_007u64,
             "presets_revision": 1_766_000_000_009u64,
+            "roster_revision": 1_766_000_000_011u64,
             "control_unit": null,
         })
     );

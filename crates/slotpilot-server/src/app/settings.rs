@@ -173,6 +173,20 @@ impl App {
         self.publish_status();
     }
 
+    /// The revision of the drivers, teams and cars.
+    pub fn roster_revision(&self) -> u64 {
+        self.roster_revision.load(Ordering::SeqCst)
+    }
+
+    /// A driver, team or car was made, changed or deleted: lanes and the
+    /// drivers of a race in heats show it, and race control's setup loads
+    /// what there is to choose from again.
+    pub fn roster_changed(&self) {
+        self.refresh_lanes();
+        self.roster_revision.fetch_add(1, Ordering::SeqCst);
+        self.publish_status();
+    }
+
     /// The log of each plugin.
     pub fn plugin_logs(&self) -> &PluginLogs {
         &self.plugin_logs

@@ -155,7 +155,8 @@ impl App {
         self.views_revision.fetch_add(1, Ordering::SeqCst);
         // So are the presets.
         self.presets_revision.fetch_add(1, Ordering::SeqCst);
-        self.refresh_lanes();
+        // And so are the drivers, teams and cars.
+        self.roster_changed();
         Ok(safety)
     }
 }

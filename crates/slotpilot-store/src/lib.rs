@@ -226,8 +226,8 @@ pub use slideshow::{
 pub use statistics::{
     BestLap, CarRow, CarStatistics, CarUse, DriverRow, DriverStatistics, DriverUse, Duel, Figures,
     LapPoint, RunFacts, SpreadPoint, StatTeam, StatisticsFilter, StatisticsOverview, TeamRow,
-    TeamStatistics, TeamUse, car_statistics, driver_statistics, duel, overview, run_facts,
-    team_statistics, utc_instant,
+    TeamStatistics, TeamUse, car_statistics, driver_statistics, duel, last_driven, overview,
+    run_facts, team_statistics, utc_instant,
 };
 pub use svg::SvgError;
 pub use teams::{Team, TeamId, TeamInput};

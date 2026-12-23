@@ -631,8 +631,8 @@ impl Database {
         Ok(())
     }
 
-    /// Decides on a pending sign-up at `now`. Accepting creates the driver
-    /// with the guest's photo; merging gives the driver there is the photo
+    /// Decides on a pending sign-up at `now`. Accepting creates the driver,
+    /// marked as a guest, with the guest's photo; merging gives the driver there is the photo
     /// and spoken name only if they have none. Either way a new car is
     /// created with its photo, and the car becomes the driver's preferred
     /// one. The sign-up's photos go. Answers the driver it became.
@@ -670,6 +670,7 @@ impl Database {
                         short_name: short_name_for(&signup.name),
                         spoken_name: signup.spoken_name.clone(),
                         birth_date: None,
+                        guest: Some(true),
                     })?;
                     driver_photo = Some((driver.id, guest_photo));
                     Some(driver.id)
@@ -1069,6 +1070,7 @@ mod tests {
         assert_eq!(saved.name.full(), "Anna Berg");
         assert_eq!(saved.short_name, "BER");
         assert_eq!(saved.spoken_name.as_deref(), Some("Anni"));
+        assert!(saved.guest);
         assert!(f.photos.find(driver).unwrap().is_some());
         let car = *db.preferred_cars().unwrap().get(&driver).unwrap();
         let car_saved = db.car(car).unwrap().unwrap();
@@ -1136,6 +1138,7 @@ mod tests {
         assert_eq!(driver, Some(anna.id));
         let saved = db.driver(anna.id).unwrap().unwrap();
         assert_eq!(saved.name, anna.name);
+        assert!(!saved.guest);
         assert_eq!(saved.spoken_name.as_deref(), Some("Anni"));
         assert!(f.photos.find(anna.id).unwrap().is_some());
         assert_eq!(db.drivers().unwrap().len(), 1);

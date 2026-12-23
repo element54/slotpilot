@@ -1173,7 +1173,9 @@ export interface paths {
     put?: never;
     /**
      * Create a driver
-     * @description Role: race control.
+     * @description With `guest` a guest, listed apart from the regular drivers.
+     *
+     *     Role: race control.
      */
     post: operations['createDriver'];
     delete?: never;
@@ -1242,7 +1244,8 @@ export interface paths {
      *     birth dates make two drivers; where one is missing or several drivers
      *     fit, `decisions` say who it is, and without one the driver is skipped
      *     (`previewDriversImport` tells which these are). A replaced driver keeps
-     *     a birth date the file does not give. Files of version 3, of SlotPilot
+     *     a birth date the file does not give, and stays a guest or a regular
+     *     driver if it does not say. Files of version 3, of SlotPilot
      *     0.1.0 and 0.2.0, are read too; those of the versions 1 and 2, from
      *     before 0.1.0, are refused.
      *
@@ -1279,6 +1282,29 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/drivers/last-driven': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * When the drivers last drove
+     * @description The start of the last saved run each driver took part in, of any kind,
+     *     also as a member of a team. Drivers without a saved run are left out.
+     *
+     *     Role: race control.
+     */
+    get: operations['listLastDriven'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/drivers/{id}': {
     parameters: {
       query?: never;
@@ -1289,7 +1315,10 @@ export interface paths {
     get?: never;
     /**
      * Change a driver
-     * @description Role: race control.
+     * @description Without `guest` a guest stays a guest; `false` makes them a regular
+     *     driver.
+     *
+     *     Role: race control.
      */
     put: operations['updateDriver'];
     post?: never;
@@ -7128,6 +7157,12 @@ export interface components {
        */
       birth_date: string | null;
       first_name: string;
+      /**
+       * @description Whether the driver is a guest: entered by name in setup or signed up
+       *     by QR code, and listed apart from the regular drivers. Only here and
+       *     in the drivers file.
+       */
+      guest: boolean;
       /** Format: int64 */
       id: number;
       last_name: string | null;
@@ -7198,6 +7233,12 @@ export interface components {
       birth_date?: string | null;
       /** @description Not empty; trimmed, with single spaces between words. */
       first_name: string;
+      /**
+       * @description Whether the driver is a guest, listed apart from the regular
+       *     drivers. Not given: a new driver is none, one there stays what they
+       *     are.
+       */
+      guest?: boolean | null;
       /** @description Trimmed like the first name; empty counts as none. */
       last_name?: string | null;
       /** @description Exactly 3 characters, without spaces; saved in capitals. */
@@ -7259,7 +7300,7 @@ export interface components {
     };
     /**
      * SlotPilot drivers, format version 4
-     * @description Drivers with their photos and winner melodies, to move them to another SlotPilot. Ids are not part of the file. On import, drivers are matched by first and last name together, ignoring case and extra spaces, and by the birth date: two different ones make two drivers, and where one is missing race control says who it is. Texts are trimmed on import; empty optional texts count as not given. Files of version 3, written by SlotPilot 0.1.0 and 0.2.0, are the same without birth dates and are still read; those of versions 1 and 2, written only before 0.1.0, are refused. Birth dates are personal data: hand such a file only to those who need it.
+     * @description Drivers with their photos and winner melodies, to move them to another SlotPilot. Ids are not part of the file. On import, drivers are matched by first and last name together, ignoring case and extra spaces, and by the birth date: two different ones make two drivers, and where one is missing race control says who it is. Texts are trimmed on import; empty optional texts count as not given. Files of version 3, written by SlotPilot 0.1.0 and 0.2.0, are the same without birth dates and guests and are still read; those of versions 1 and 2, written only before 0.1.0, are refused. Birth dates are personal data: hand such a file only to those who need it.
      */
     DriversFile: {
       drivers: components['schemas']['DriversFileDriver'][];
@@ -7274,6 +7315,8 @@ export interface components {
       /** @description The birth date as YYYY-MM-DD, to tell drivers of the same name apart: a real date, not before 1900 and not in the future (which the import checks). */
       birth_date?: string | null;
       first_name: components['schemas']['DriversFileName'];
+      /** @description Whether the driver is a guest, listed apart from the regular drivers. Not given: a new driver is none, one replaced stays what they are. */
+      guest?: boolean | null;
       last_name?: components['schemas']['DriversFileOptionalText'];
       melody?: null | components['schemas']['DriversFileMelody'];
       photo?: null | components['schemas']['DriversFilePhoto'];
@@ -8571,6 +8614,13 @@ export interface components {
        *     kept through a pause).
        */
       splits_ms: (number | null)[];
+    };
+    /** @description When a driver last drove. */
+    LastDriven: {
+      /** Format: int64 */
+      driver: number;
+      /** @description When their last run began, in UTC (RFC 3339). */
+      started_at: string;
     };
     /** @description Whether passes are measured. */
     LatencySwitch: {
@@ -12743,6 +12793,16 @@ export interface components {
       /** @description The profiles to choose from in setup. */
       profiles: components['schemas']['ProfileLists'];
       recovery: components['schemas']['Recovery'] | null;
+      /**
+       * Format: int64
+       * @description The revision of the drivers, teams and cars: race control's setup
+       *     loads `GET /api/drivers`, `/api/teams` and `/api/cars` again when it
+       *     changes, e.g. for a guest entered in another browser. It changes
+       *     whenever one of them is made, changed or deleted, and when a backup
+       *     is restored. It starts anew at each start of the service, so compare
+       *     it for being different, not larger.
+       */
+      roster_revision: number;
       setup_length: components['schemas']['SetupLength'] | null;
       /**
        * @description Guests signing themselves up: whether the desk is open and how
@@ -17847,6 +17907,53 @@ export interface operations {
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_roster';
           };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+    };
+  };
+  listLastDriven: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The drivers with a saved run, by id */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['LastDriven'][];
         };
       };
       /** @description No valid login (`unauthorized`). */

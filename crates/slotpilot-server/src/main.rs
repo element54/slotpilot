@@ -729,6 +729,7 @@ async fn run(
         .merge(roster_api::router(RosterState {
             auth: auth.clone(),
             app: app.clone(),
+            statistics: statistics.clone(),
         }))
         .merge(profile_api::router(ProfileState {
             auth: auth.clone(),

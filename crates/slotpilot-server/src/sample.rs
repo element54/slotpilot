@@ -274,6 +274,7 @@ mod tests {
                         short_name: (*short).to_owned(),
                         spoken_name: None,
                         birth_date: None,
+                        guest: None,
                     })
                     .unwrap();
                 let car = db

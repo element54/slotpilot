@@ -72,6 +72,9 @@ pub struct Driver {
     pub spoken_name: Option<String>,
     /// Only for race control; what is public gets at most the year.
     pub birth_date: Option<BirthDate>,
+    /// Made for a run by typing a name or by a sign-up, not (yet) a
+    /// regular driver. Counts like any other; only race control sees it.
+    pub guest: bool,
 }
 
 /// A driver to create, or a driver's new fields. Texts are trimmed and
@@ -95,6 +98,11 @@ pub struct DriverInput {
     #[serde(default)]
     #[cfg_attr(feature = "openapi", schema(example = "1987-05-03"))]
     pub birth_date: Option<String>,
+    /// Whether the driver is a guest, listed apart from the regular
+    /// drivers. Not given: a new driver is none, one there stays what they
+    /// are.
+    #[serde(default)]
+    pub guest: Option<bool>,
 }
 
 /// A short name to offer for `name` ("First Last"): the first 3 letters or
@@ -130,6 +138,7 @@ impl DriverInput {
             short_name: short_name.to_owned(),
             spoken_name: None,
             birth_date: None,
+            guest: None,
         }
     }
 
@@ -159,21 +168,23 @@ impl DriverInput {
             short_name: short_name(&self.short_name)?,
             spoken_name: optional_text(self.spoken_name.as_deref()),
             birth_date,
+            guest: self.guest,
         })
     }
 
-    fn with_id(self, id: DriverId) -> Driver {
+    fn with_id(self, id: DriverId, guest: bool) -> Driver {
         Driver {
             id,
             name: self.name(),
             short_name: self.short_name,
             spoken_name: self.spoken_name,
             birth_date: self.birth_date.as_deref().and_then(BirthDate::stored),
+            guest,
         }
     }
 }
 
-const COLUMNS: &str = "id, first_name, last_name, short_name, spoken_name, birth_date";
+const COLUMNS: &str = "id, first_name, last_name, short_name, spoken_name, birth_date, guest";
 
 fn from_row(row: &Row<'_>) -> rusqlite::Result<Driver> {
     Ok(Driver {
@@ -188,24 +199,28 @@ fn from_row(row: &Row<'_>) -> rusqlite::Result<Driver> {
             .get::<_, Option<String>>(5)?
             .as_deref()
             .and_then(BirthDate::stored),
+        guest: row.get(6)?,
     })
 }
 
 impl Database {
     pub fn create_driver(&self, input: &DriverInput) -> Result<Driver, RecordError> {
         let input = input.checked()?;
+        let guest = input.guest.unwrap_or(false);
         self.conn().execute(
-            "INSERT INTO drivers (first_name, last_name, short_name, spoken_name, birth_date)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
+            "INSERT INTO drivers
+                 (first_name, last_name, short_name, spoken_name, birth_date, guest)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             params![
                 input.first_name,
                 input.last_name,
                 input.short_name,
                 input.spoken_name,
-                input.birth_date
+                input.birth_date,
+                guest
             ],
         )?;
-        Ok(input.with_id(DriverId(self.conn().last_insert_rowid())))
+        Ok(input.with_id(DriverId(self.conn().last_insert_rowid()), guest))
     }
 
     pub fn driver(&self, id: DriverId) -> Result<Option<Driver>, DbError> {
@@ -240,24 +255,28 @@ impl Database {
 
     pub fn update_driver(&self, id: DriverId, input: &DriverInput) -> Result<Driver, RecordError> {
         let input = input.checked()?;
-        let changed = self.conn().execute(
-            "UPDATE drivers
+        let guest = self
+            .conn()
+            .query_row(
+                "UPDATE drivers
              SET first_name = ?2, last_name = ?3, short_name = ?4, spoken_name = ?5,
-                 birth_date = ?6
-             WHERE id = ?1",
-            params![
-                id.0,
-                input.first_name,
-                input.last_name,
-                input.short_name,
-                input.spoken_name,
-                input.birth_date
-            ],
-        )?;
-        if changed == 0 {
-            return Err(RecordError::NotFound);
-        }
-        Ok(input.with_id(id))
+                 birth_date = ?6, guest = coalesce(?7, guest)
+             WHERE id = ?1
+             RETURNING guest",
+                params![
+                    id.0,
+                    input.first_name,
+                    input.last_name,
+                    input.short_name,
+                    input.spoken_name,
+                    input.birth_date,
+                    input.guest
+                ],
+                |row| row.get(0),
+            )
+            .optional()?
+            .ok_or(RecordError::NotFound)?;
+        Ok(input.with_id(id, guest))
     }
 
     /// Deletes the driver and their photo, and takes them off any lane.
@@ -325,6 +344,7 @@ mod tests {
                 short_name: "SMI".to_owned(),
                 spoken_name: Some("Anna Schmitt".to_owned()),
                 birth_date: None,
+                guest: None,
             })
             .unwrap();
         assert_eq!(created.name, DriverName::new("Anna", Some("Schmidt")));
@@ -343,6 +363,7 @@ mod tests {
                 short_name: " öz1 ".to_owned(),
                 spoken_name: Some("   ".to_owned()),
                 birth_date: None,
+                guest: None,
             })
             .unwrap();
         assert_eq!(driver.name.first, "Jörg Uwe");
@@ -431,6 +452,7 @@ mod tests {
                 short_name: "BER".to_owned(),
                 spoken_name: None,
                 birth_date: None,
+                guest: false,
             }
         );
         assert_eq!(db.driver(driver.id).unwrap(), Some(updated));
@@ -532,5 +554,23 @@ mod tests {
         let jonas = db.update_driver(jonas.id, &dated("")).unwrap();
         assert_eq!(jonas.birth_date, None);
         assert_eq!(db.driver(jonas.id).unwrap().unwrap().birth_date, None);
+    }
+
+    #[test]
+    fn a_guest_stays_one_until_told_otherwise() {
+        let db = Database::open_in_memory().unwrap();
+        assert!(!db.create_driver(&input("Anna", "ANN")).unwrap().guest);
+        let guest = |guest: Option<bool>| DriverInput {
+            guest,
+            ..input("Pia Lang", "PIA")
+        };
+        let pia = db.create_driver(&guest(Some(true))).unwrap();
+        assert!(pia.guest);
+        assert_eq!(db.driver(pia.id).unwrap().unwrap(), pia);
+        // Changed by one who knows of no guests.
+        assert!(db.update_driver(pia.id, &guest(None)).unwrap().guest);
+        assert!(!db.update_driver(pia.id, &guest(Some(false))).unwrap().guest);
+        assert!(!db.driver(pia.id).unwrap().unwrap().guest);
+        assert!(!db.update_driver(pia.id, &guest(None)).unwrap().guest);
     }
 }

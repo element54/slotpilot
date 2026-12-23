@@ -11,8 +11,10 @@ export const MAX_PHOTO_BYTES = limits.photo_bytes;
 
 /** A driver as its form edits it. The service takes `spoken_name` (and
  * the fields of cars and teams below) missing too; the UI always sends
- * them all. */
-export type DriverInput = Required<Schemas['DriverInput']>;
+ * them all, but `guest` only where it is meant to change: a driver saved
+ * without it stays a guest or a regular driver. */
+export type DriverInput = Required<Omit<Schemas['DriverInput'], 'guest'>> &
+  Pick<Schemas['DriverInput'], 'guest'>;
 
 /** A driver; `photo` is where the photo is served, `null` without one. */
 export type Driver = Schemas['Driver'];

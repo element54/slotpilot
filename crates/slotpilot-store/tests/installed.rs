@@ -420,6 +420,7 @@ fn the_database_of_version_0_1_0_gets_the_schema_of_a_new_one() {
 }
 
 /// A database of 0.2.0 gets the birth dates of drivers, who have none, and
+/// the mark of guests, which nobody has, and
 /// then has the very schema of a new one.
 #[test]
 fn the_database_of_version_0_2_0_gets_the_schema_of_a_new_one() {
@@ -440,12 +441,13 @@ fn the_database_of_version_0_2_0_gets_the_schema_of_a_new_one() {
     .unwrap();
     drop(conn);
     let pending = pending_migrations(&path).unwrap().unwrap();
-    assert_eq!((pending.from, pending.to), (12, 13));
+    assert_eq!((pending.from, pending.to), (12, 14));
     let db = Database::open(&path).unwrap();
     assert!(db.presets().unwrap()[0].in_menu);
     let jonas = db.drivers().unwrap().remove(0);
     assert_eq!(jonas.name.full(), "Jonas Keller");
     assert_eq!(jonas.birth_date, None);
+    assert!(!jonas.guest);
     drop(db);
     assert_eq!(schema_of(&path), new_schema());
     assert_eq!(pending_migrations(&path).unwrap(), None);

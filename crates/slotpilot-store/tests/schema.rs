@@ -2320,6 +2320,9 @@ fn the_drivers_schema_and_parser_agree() {
     kind.agree(&set(&base, "drivers/0/last_name", json!(" ")), true);
     kind.agree(&without(&base, "drivers/0/birth_date"), true);
     kind.agree(&set(&base, "drivers/0/birth_date", json!(" ")), true);
+    for guest in [json!(true), json!(false), Value::Null] {
+        kind.agree(&set(&base, "drivers/0/guest", guest), true);
+    }
     kind.agree(&without(&base, "exported_at"), true);
     kind.agree(&set(&base, "drivers", json!([])), true);
     kind.agree(
@@ -2338,6 +2341,7 @@ fn the_drivers_schema_and_parser_agree() {
         set(&base, "drivers/0/birth_date", json!("1987-13-03")),
         set(&base, "drivers/0/birth_date", json!("1899-12-31")),
         set(&base, "drivers/0/birth_date", json!(1987)),
+        set(&base, "drivers/0/guest", json!("yes")),
         // Files of versions before 0.1.0.
         set(&base, "version", json!(2)),
         set(&base, "version", json!(1)),
@@ -2375,6 +2379,7 @@ fn the_older_drivers_schema_and_parser_agree() {
         base = without(&base, &format!("drivers/{index}/birth_date"));
     }
     kind.agree(&base, true);
+    kind.agree(&set(&base, "drivers/0/guest", json!(true)), false);
     kind.agree(&set(&base, "version", json!(4)), false);
 }
 

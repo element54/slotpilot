@@ -2234,6 +2234,16 @@ export type Status = {
   /** @description The profiles to choose from in setup. */
   profiles: ProfileLists;
   recovery: Recovery | null;
+  /**
+   * Format: int64
+   * @description The revision of the drivers, teams and cars: race control's setup
+   *     loads `GET /api/drivers`, `/api/teams` and `/api/cars` again when it
+   *     changes, e.g. for a guest entered in another browser. It changes
+   *     whenever one of them is made, changed or deleted, and when a backup
+   *     is restored. It starts anew at each start of the service, so compare
+   *     it for being different, not larger.
+   */
+  roster_revision: number;
   setup_length: SetupLength | null;
   /**
    * @description Guests signing themselves up: whether the desk is open and how

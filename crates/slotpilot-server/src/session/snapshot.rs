@@ -258,6 +258,7 @@ impl Session {
             appearance: Default::default(),
             views_revision: 0,
             presets_revision: 0,
+            roster_revision: 0,
             control_unit: self.control_unit_now().map(|run| ControlUnitRunDto {
                 fuel: if run.fuel {
                     FuelSourceDto::ControlUnit

@@ -107,6 +107,7 @@ impl App {
         status.appearance = self.appearance();
         status.views_revision = self.views_revision();
         status.presets_revision = self.presets_revision();
+        status.roster_revision = self.roster_revision();
         status
     }
 

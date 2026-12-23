@@ -5860,6 +5860,10 @@
           "first_name": {
             "type": "string"
           },
+          "guest": {
+            "description": "Whether the driver is a guest: entered by name in setup or signed up\nby QR code, and listed apart from the regular drivers. Only here and\nin the drivers file.",
+            "type": "boolean"
+          },
           "id": {
             "format": "int64",
             "type": "integer"
@@ -5916,6 +5920,7 @@
           "short_name",
           "spoken_name",
           "birth_date",
+          "guest",
           "photo",
           "melody",
           "preferred_car"
@@ -6049,6 +6054,13 @@
           "first_name": {
             "description": "Not empty; trimmed, with single spaces between words.",
             "type": "string"
+          },
+          "guest": {
+            "description": "Whether the driver is a guest, listed apart from the regular\ndrivers. Not given: a new driver is none, one there stays what they\nare.",
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "last_name": {
             "description": "Trimmed like the first name; empty counts as none.",
@@ -6197,7 +6209,7 @@
       },
       "DriversFile": {
         "additionalProperties": false,
-        "description": "Drivers with their photos and winner melodies, to move them to another SlotPilot. Ids are not part of the file. On import, drivers are matched by first and last name together, ignoring case and extra spaces, and by the birth date: two different ones make two drivers, and where one is missing race control says who it is. Texts are trimmed on import; empty optional texts count as not given. Files of version 3, written by SlotPilot 0.1.0 and 0.2.0, are the same without birth dates and are still read; those of versions 1 and 2, written only before 0.1.0, are refused. Birth dates are personal data: hand such a file only to those who need it.",
+        "description": "Drivers with their photos and winner melodies, to move them to another SlotPilot. Ids are not part of the file. On import, drivers are matched by first and last name together, ignoring case and extra spaces, and by the birth date: two different ones make two drivers, and where one is missing race control says who it is. Texts are trimmed on import; empty optional texts count as not given. Files of version 3, written by SlotPilot 0.1.0 and 0.2.0, are the same without birth dates and guests and are still read; those of versions 1 and 2, written only before 0.1.0, are refused. Birth dates are personal data: hand such a file only to those who need it.",
         "properties": {
           "drivers": {
             "items": {
@@ -6240,6 +6252,13 @@
           },
           "first_name": {
             "$ref": "#/components/schemas/DriversFileName"
+          },
+          "guest": {
+            "description": "Whether the driver is a guest, listed apart from the regular drivers. Not given: a new driver is none, one replaced stays what they are.",
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "last_name": {
             "$ref": "#/components/schemas/DriversFileOptionalText"
@@ -8602,6 +8621,24 @@
           "running_ms",
           "splits_ms",
           "last_whole"
+        ],
+        "type": "object"
+      },
+      "LastDriven": {
+        "description": "When a driver last drove.",
+        "properties": {
+          "driver": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "started_at": {
+            "description": "When their last run began, in UTC (RFC 3339).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "driver",
+          "started_at"
         ],
         "type": "object"
       },
@@ -18847,6 +18884,12 @@
               }
             ]
           },
+          "roster_revision": {
+            "description": "The revision of the drivers, teams and cars: race control's setup\nloads `GET /api/drivers`, `/api/teams` and `/api/cars` again when it\nchanges, e.g. for a guest entered in another browser. It changes\nwhenever one of them is made, changed or deleted, and when a backup\nis restored. It starts anew at each start of the service, so compare\nit for being different, not larger.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
           "setup_length": {
             "oneOf": [
               {
@@ -18886,6 +18929,7 @@
           "appearance",
           "views_revision",
           "presets_revision",
+          "roster_revision",
           "control_unit"
         ],
         "type": "object"
@@ -28706,7 +28750,7 @@
         "x-stability": "stable"
       },
       "post": {
-        "description": "Role: race control.",
+        "description": "With `guest` a guest, listed apart from the regular drivers.\n\nRole: race control.",
         "operationId": "createDriver",
         "requestBody": {
           "content": {
@@ -29003,7 +29047,7 @@
     },
     "/api/drivers/import": {
       "post": {
-        "description": "Adds the drivers of a `slotpilot.drivers` file; a name that exists\nalready is replaced if listed in `replace`, else skipped. Two different\nbirth dates make two drivers; where one is missing or several drivers\nfit, `decisions` say who it is, and without one the driver is skipped\n(`previewDriversImport` tells which these are). A replaced driver keeps\na birth date the file does not give. Files of version 3, of SlotPilot\n0.1.0 and 0.2.0, are read too; those of the versions 1 and 2, from\nbefore 0.1.0, are refused.\n\nRole: race control.",
+        "description": "Adds the drivers of a `slotpilot.drivers` file; a name that exists\nalready is replaced if listed in `replace`, else skipped. Two different\nbirth dates make two drivers; where one is missing or several drivers\nfit, `decisions` say who it is, and without one the driver is skipped\n(`previewDriversImport` tells which these are). A replaced driver keeps\na birth date the file does not give, and stays a guest or a regular\ndriver if it does not say. Files of version 3, of SlotPilot\n0.1.0 and 0.2.0, are read too; those of the versions 1 and 2, from\nbefore 0.1.0, are refused.\n\nRole: race control.",
         "operationId": "importDrivers",
         "requestBody": {
           "content": {
@@ -29238,6 +29282,90 @@
         "x-stability": "experimental"
       }
     },
+    "/api/drivers/last-driven": {
+      "get": {
+        "description": "The start of the last saved run each driver took part in, of any kind,\nalso as a member of a team. Drivers without a saved run are left out.\n\nRole: race control.",
+        "operationId": "listLastDriven",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LastDriven"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "The drivers with a saved run, by id"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "When the drivers last drove",
+        "tags": [
+          "drivers"
+        ],
+        "x-stability": "experimental"
+      }
+    },
     "/api/drivers/{id}": {
       "delete": {
         "description": "With their photo and melody; they leave their teams and lanes.\n\nRole: race control.",
@@ -29349,7 +29477,7 @@
         "x-stability": "stable"
       },
       "put": {
-        "description": "Role: race control.",
+        "description": "Without `guest` a guest stays a guest; `false` makes them a regular\ndriver.\n\nRole: race control.",
         "operationId": "updateDriver",
         "parameters": [
           {

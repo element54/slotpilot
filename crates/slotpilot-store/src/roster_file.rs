@@ -8,7 +8,7 @@
 //! before 0.1.0 wrote, are refused as too old
 //! ([`RosterFileError::TooOld`]).
 //!
-//! Version 4 of the drivers file has the birth dates; version 3, which
+//! Version 4 of the drivers file has the birth dates and says who is a guest; version 3, which
 //! 0.1.0 and 0.2.0 wrote, still reads.
 //!
 //! Importing matches drivers (by "First Last") and cars by name, ignoring
@@ -41,7 +41,7 @@ pub const CARS_FORMAT: &str = "slotpilot.cars";
 /// The version of drivers files that this SlotPilot writes.
 pub const DRIVERS_VERSION: u32 = 4;
 /// The oldest version of drivers files that this SlotPilot reads, that of
-/// 0.1.0 and 0.2.0: without birth dates.
+/// 0.1.0 and 0.2.0: without birth dates and guests.
 pub const OLDEST_DRIVERS_VERSION: u32 = 3;
 /// The version of cars files that this SlotPilot writes and reads.
 pub const CARS_VERSION: u32 = 1;
@@ -83,6 +83,10 @@ pub struct RosterDriver {
     /// As `YYYY-MM-DD`; since version 4.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub birth_date: Option<String>,
+    /// Whether the driver is a guest, always written; since version 4. Not
+    /// given: a new driver is none, one replaced stays what they are.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guest: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub photo: Option<RosterPhoto>,
     /// The winner melody.
@@ -352,6 +356,7 @@ impl RosterDriver {
             short_name: self.short_name.clone(),
             spoken_name: self.spoken_name.clone(),
             birth_date: self.birth_date.clone(),
+            guest: self.guest,
         }
     }
 
@@ -437,9 +442,10 @@ impl DriversFile {
     pub fn from_json(json: &str) -> Result<Self, RosterFileError> {
         let versions = OLDEST_DRIVERS_VERSION..=DRIVERS_VERSION;
         let file: DriversFile = parse(read_version(json, DRIVERS_FORMAT, versions)?)?;
-        if file.version < 4 && file.drivers.iter().any(|d| d.birth_date.is_some()) {
+        let of_version_4 = |d: &RosterDriver| d.birth_date.is_some() || d.guest.is_some();
+        if file.version < 4 && file.drivers.iter().any(of_version_4) {
             return Err(RosterFileError::Malformed(
-                "a birth date before version 4".to_owned(),
+                "a birth date or a guest before version 4".to_owned(),
             ));
         }
         check_entries(&file.drivers, RosterDriver::check)?;
@@ -460,6 +466,7 @@ impl DriversFile {
                 "short_name",
                 "spoken_name",
                 "birth_date",
+                "guest",
             ]
             .map(str::to_owned),
         );
@@ -470,6 +477,7 @@ impl DriversFile {
                 driver.short_name.clone(),
                 driver.spoken_name.clone().unwrap_or_default(),
                 driver.birth_date.clone().unwrap_or_default(),
+                driver.guest.unwrap_or(false).to_string(),
             ]));
         }
         csv
@@ -587,6 +595,7 @@ impl Database {
                 short_name: driver.short_name,
                 spoken_name: driver.spoken_name,
                 birth_date: driver.birth_date.map(|date| date.as_str().to_owned()),
+                guest: Some(driver.guest),
                 photo,
                 melody,
             });
@@ -640,7 +649,8 @@ impl Database {
     /// replaced if `replace` names them, else skipped, and one who may be
     /// here ([`Match::Open`]) is skipped, never guessed. A replaced driver
     /// gets the photo and the melody of the file, or none, but keeps a
-    /// birth date the file does not give. The database changes all at once
+    /// birth date the file does not give, and stays a guest or a regular
+    /// driver if the file does not say. The database changes all at once
     /// or not at all; photos and melodies are written afterwards.
     pub fn import_drivers(
         &self,
@@ -831,7 +841,11 @@ mod tests {
                 ..driver("Anna Schmidt", "SMI")
             })
             .unwrap();
-        db.create_driver(&driver("Bert", "BER")).unwrap();
+        db.create_driver(&DriverInput {
+            guest: Some(true),
+            ..driver("Bert", "BER")
+        })
+        .unwrap();
         photos.save(anna.id, &png()).unwrap();
         melodies.save(anna.id, MP3).unwrap();
         let porsche = db.create_car(&car("Porsche 911", Some("Carrera"))).unwrap();
@@ -898,9 +912,9 @@ mod tests {
         assert_eq!(
             lines(drivers.to_csv()),
             [
-                "first_name,last_name,short_name,spoken_name,birth_date",
-                "Anna,Schmidt,SMI,Anna Schmitt,1987-05-03",
-                "Bert,,BER,,",
+                "first_name,last_name,short_name,spoken_name,birth_date,guest",
+                "Anna,Schmidt,SMI,Anna Schmitt,1987-05-03,false",
+                "Bert,,BER,,,true",
             ]
         );
         let cars = db.export_cars(&photos.cars(), "x").unwrap();
@@ -916,7 +930,7 @@ mod tests {
         db.create_driver(&DriverInput::named("=1+1", "ONE"))
             .unwrap();
         let drivers = db.export_drivers(&photos, &melodies, "x").unwrap();
-        assert!(lines(drivers.to_csv()).contains(&"'=1+1,,ONE,,".to_owned()));
+        assert!(lines(drivers.to_csv()).contains(&"'=1+1,,ONE,,,false".to_owned()));
     }
 
     #[test]
@@ -1483,5 +1497,31 @@ mod tests {
             DriversFile::from_json(&version_3(dated)),
             Err(RosterFileError::Malformed(_))
         ));
+    }
+
+    #[test]
+    fn a_file_makes_guests_only_where_it_says_so() {
+        let (folder, db) = known(&[("Jonas Keller", "JKE", A), ("Pia Lang", "PIA", None)]);
+        let (photos, melodies) = (Photos::new(folder.path()), Melodies::new(folder.path()));
+        let pia = DriverInput {
+            guest: Some(true),
+            ..driver("Pia Lang", "PIA")
+        };
+        db.update_driver(DriverId(2), &pia).unwrap();
+        let import = |guest: serde_json::Value| {
+            let file = DriversFile::from_json(&drivers_json(json!([
+                {"first_name": "Jonas", "last_name": "Keller", "short_name": "JKE",
+                 "birth_date": "1987-05-03", "guest": guest},
+                {"first_name": "Pia", "last_name": "Lang", "short_name": "PIA", "guest": guest},
+            ])))
+            .unwrap();
+            let all = Replace::new(["Jonas Keller", "Pia Lang"]);
+            db.import_drivers(&file, &all, &HashMap::new(), &photos, &melodies)
+                .unwrap();
+            [1, 2].map(|id| db.driver(DriverId(id)).unwrap().unwrap().guest)
+        };
+        assert_eq!(import(serde_json::Value::Null), [false, true]);
+        assert_eq!(import(json!(true)), [true, true]);
+        assert_eq!(import(json!(false)), [false, false]);
     }
 }

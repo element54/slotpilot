@@ -247,6 +247,19 @@ pub fn run_facts(results: &[SavedResult], outlier_percent: u32) -> Vec<RunFacts>
         .collect()
 }
 
+/// When each driver in `runs` last drove, by id: the start of their last
+/// run, of any kind, alone or in a team.
+pub fn last_driven(runs: &[RunFacts]) -> BTreeMap<i64, &str> {
+    let mut last: BTreeMap<i64, &str> = BTreeMap::new();
+    for run in runs {
+        for driver in run.entries.iter().flat_map(EntryFacts::people) {
+            let at = last.entry(driver.id).or_default();
+            *at = (*at).max(&run.started_at);
+        }
+    }
+    last
+}
+
 fn facts_of(saved: &SavedResult, outlier_percent: u32) -> RunFacts {
     let result = &saved.result;
     let race = matches!(result.kind, ResultKind::Race | ResultKind::Meeting);
@@ -2027,5 +2040,24 @@ mod tests {
         // Saved before reaction times were kept: none.
         assert_eq!(reactions(&anna.figures), (None, None));
         assert_eq!(duel(&runs, &all(), 2, 1).second_ahead, 1);
+    }
+
+    #[test]
+    fn drivers_last_drove_in_any_run_alone_or_in_a_team() {
+        let mut team = entry(1, Some(anna()), &[9.0]);
+        team.drivers = vec![anna(), ben()];
+        let runs = run_facts(
+            &saved(vec![
+                race(ResultKind::Practice, DAY_2, vec![team]),
+                race(
+                    ResultKind::Race,
+                    DAY_1,
+                    vec![entry(1, Some(ben()), &[9.0]), entry(2, Some(cleo()), &[])],
+                ),
+            ]),
+            10,
+        );
+        let last: Vec<_> = last_driven(&runs).into_iter().collect();
+        assert_eq!(last, [(1, DAY_2), (2, DAY_2), (3, DAY_1)]);
     }
 }
