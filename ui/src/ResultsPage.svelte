@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { shownName } from './lib/driverNames';
   import { lapsWithMetreLap } from './lib/metreLaps';
   import HelpTip from './HelpTip.svelte';
   import { untrack } from 'svelte';
@@ -157,8 +158,8 @@
     {
       id: 'winner',
       label: t('results.column.winner'),
-      sort: (row) => row.winner?.name ?? null,
-      text: (row) => row.winner?.name ?? '',
+      sort: (row) => (row.winner && shownName(row.winner)) ?? null,
+      text: (row) => (row.winner && shownName(row.winner)) ?? '',
     },
     {
       id: 'entries',
@@ -186,10 +187,12 @@
 
   /** Who may get a penalty or a correction: the entries by index. */
   const entryTargets = $derived(
-    (open?.result.entries ?? []).map((entry, index) => ({
-      id: index,
-      label: entryName(entry) ?? `${t('results.column.lane')} ${entry.lane ?? ''}`,
-    })),
+    (open?.result.entries ?? []).map((entry, index, entries) => {
+      const name = entryName(entry) ?? `${t('results.column.lane')} ${entry.lane ?? ''}`;
+      // Drivers of the same name without a birth date: the place tells.
+      const shared = entries.filter((other) => entryName(other) === name).length > 1;
+      return { id: index, label: shared ? `${name} (${entry.position}.)` : name };
+    }),
   );
   const kinds = $derived(open ? resultPenaltyKinds(open.result.kind) : []);
   /** The catalog and stop-and-go replacement of the result's race profile,
@@ -259,7 +262,9 @@
   const penaltyItems = $derived(
     (open?.result.penalties ?? []).map((given) => ({
       id: given.id,
-      who: given.driver?.name ?? (given.lane === null ? '' : nameOf(given.lane - 1)),
+      who:
+        (given.driver && shownName(given.driver)) ??
+        (given.lane === null ? '' : nameOf(given.lane - 1)),
       what: resultPenaltyText(given.penalty, t) + (given.name ? ` · ${given.name}` : ''),
       meta: [
         given.at_s === null ? t('results.penalty_after') : t('penalties.lap', { lap: given.lap }),
@@ -288,7 +293,9 @@
   const correctionItems = $derived(
     (open?.result.corrections ?? []).map((made) => ({
       id: made.id,
-      who: made.driver?.name ?? (made.lane === null ? '' : nameOf(made.lane - 1)),
+      who:
+        (made.driver && shownName(made.driver)) ??
+        (made.lane === null ? '' : nameOf(made.lane - 1)),
       what: correctionText(made.correction, t),
       meta: [
         made.at_s === null ? t('results.penalty_after') : formatLogClock(made.at_s),
@@ -724,7 +731,7 @@
                     <div class="muted">
                       {lapsPerDriver(entry)
                         .map((row) =>
-                          t('results.team_laps', { name: row.driver.name, laps: row.laps }),
+                          t('results.team_laps', { name: shownName(row.driver), laps: row.laps }),
                         )
                         .join(' · ')}
                     </div>
@@ -1063,7 +1070,7 @@
           {:else if column.id === 'race_profile'}
             {raceProfileName(result, t)}
           {:else if column.id === 'winner'}
-            {result.winner?.name ?? ''}
+            {(result.winner && shownName(result.winner)) ?? ''}
           {:else if column.id === 'entries'}
             {result.entries}
           {:else if column.id === 'actions'}

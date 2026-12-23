@@ -4,6 +4,7 @@
   // sector of each lane and the highest top speed of each driver, each
   // with the run it was driven in. The service works them out from the
   // saved results.
+  import { shownName } from './lib/driverNames';
   import Tabs from './Tabs.svelte';
   import DataTable from './DataTable.svelte';
   import { analysisUrl } from './lib/analysis';
@@ -99,7 +100,8 @@
     {
       id: 'with',
       label: t(list === 'cars' ? 'records.column.driver' : 'records.column.car'),
-      sort: (row) => (list === 'cars' ? row.lap.driver?.name : row.lap.car?.name) ?? null,
+      sort: (row) =>
+        (list === 'cars' ? row.lap.driver && shownName(row.lap.driver) : row.lap.car?.name) ?? null,
     },
     ...(list === 'lanes' || list === 'sectors'
       ? []
@@ -149,7 +151,7 @@
       <strong class="time">{formatLapTime(ms(fastest.time_s))}</strong>
       <span>
         {[
-          fastest.driver?.name,
+          fastest.driver && shownName(fastest.driver),
           fastest.car?.name,
           fastest.lane === null ? null : laneNumber(t, fastest.lane),
           formatWhen(fastest.started_at, language),
@@ -190,7 +192,9 @@
             {:else if column.id === 'gap'}
               {row.gap_s === null ? '' : `+${formatSeconds(row.gap_s)}`}
             {:else if column.id === 'with'}
-              {(list === 'cars' ? row.lap.driver?.name : row.lap.car?.name) ?? ''}
+              {(list === 'cars'
+                ? row.lap.driver && shownName(row.lap.driver)
+                : row.lap.car?.name) ?? ''}
             {:else if column.id === 'lane'}
               {row.lap.lane ?? ''}
             {:else if column.id === 'run'}

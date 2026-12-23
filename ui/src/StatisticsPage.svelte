@@ -4,6 +4,7 @@
   // each driver, car and team with a page of its own. A filter of period
   // and track profile applies to all of it. The service works the
   // statistics out from the saved results.
+  import { shownName } from './lib/driverNames';
   import DataTable from './DataTable.svelte';
   import StatisticsCompare from './StatisticsCompare.svelte';
   import StatisticsDetail from './StatisticsDetail.svelte';
@@ -138,7 +139,7 @@
 
   const driverColumns = $derived(
     withLabel(
-      figureColumns<StatisticsDriverRow>((row) => row.driver.name),
+      figureColumns<StatisticsDriverRow>((row) => shownName(row.driver)),
       t('statistics.column.driver'),
     ),
   );
@@ -276,7 +277,7 @@
                 href={statisticsUrl('driver', row.driver.id)}
                 onclick={(event) => follow(event, 'driver', row.driver.id)}
               >
-                {row.driver.name}
+                {shownName(row.driver)}
               </a>
             {:else}
               {@render figureCell(row.figures, row.best_lap_s, column, true)}

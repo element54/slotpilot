@@ -3,6 +3,7 @@
   // and how the start order is decided. Without the drivers and cars to
   // choose from (nobody logged in, or not loaded) the table only tells who
   // takes part.
+  import { shownName, withPickNames } from './lib/driverNames';
   import type { Car, Driver, Team } from './lib/api';
   import type { MessageKey, Params } from './lib/i18n';
   import {
@@ -39,7 +40,7 @@
     t: (key: MessageKey, params?: Params) => string;
   } = $props();
 
-  const drivers = $derived(roster?.drivers ?? []);
+  const drivers = $derived(withPickNames(roster?.drivers ?? []));
   const teams = $derived(roster?.teams ?? []);
   const cars = $derived(roster?.cars ?? []);
 
@@ -136,7 +137,7 @@
                 {entrantName(entrant)}
                 {#if entrant.team}
                   <span class="cell-detail">
-                    {(entrant.drivers ?? []).map((d) => d.name).join(', ')}
+                    {(entrant.drivers ?? []).map(shownName).join(', ')}
                   </span>
                 {/if}
               </td>

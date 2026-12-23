@@ -4,6 +4,7 @@
 // view offers; the designs are in `src/certificates/`, the print view is
 // `src/CertificatePrint.svelte`.
 
+import { shownName } from './driverNames';
 import { lapsWithMetreLap } from './metreLaps';
 import type {
   CertificateDesignSummary,
@@ -191,7 +192,7 @@ export function certificatesOf(
       // A shared place of a tournament bracket as its best.
       place: entry.shared_place?.from ?? entry.position,
       name: entryName(entry) ?? (entry.lane === null ? '' : laneNumber(t, entry.lane)),
-      drivers: team ? (entry.drivers ?? []).map((driver) => driver.name) : [],
+      drivers: team ? (entry.drivers ?? []).map(shownName) : [],
       team,
       car: carOf(entry),
       photoDriver: team ? null : (entry.driver?.id ?? null),
@@ -213,7 +214,7 @@ export function seriesCertificatesOf(
   return detail.table.rows.map((row, index) => ({
     index,
     place: row.place,
-    name: row.competitor.name,
+    name: shownName(row.competitor),
     drivers: [],
     team,
     car: null,

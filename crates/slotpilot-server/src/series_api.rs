@@ -1441,6 +1441,7 @@ pub(crate) fn podium_series(db: &Database, run: &str) -> Option<PodiumSeriesDto>
                     id: row.competitor.id,
                     name: row.competitor.name.clone(),
                     short_name: row.competitor.short_name.clone(),
+                    birth_year: row.competitor.birth_year,
                     points: row.total,
                     gained: cell.points.filter(|_| !cell.missed),
                 }

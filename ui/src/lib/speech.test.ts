@@ -51,9 +51,9 @@ describe('spokenText', () => {
     );
   });
 
-  it('never says a last name, whatever the event', () => {
-    const anna = driverRef(1, 'Anna Berg');
-    const bea = driverRef(2, 'Bea Berg');
+  it('never says a last name or a year of birth, whatever the event', () => {
+    const anna = driverRef(1, 'Anna Berg', { birth_year: 1987 });
+    const bea = driverRef(2, 'Bea Berg', { birth_year: 2001 });
     const team = { id: 4, name: 'Racers', short_name: 'RAC', spoken_name: null, melody: null };
     const drivers = [anna, bea];
     const t = (key: MessageKey, params?: Params) => translate('en', key, params);
@@ -73,6 +73,7 @@ describe('spokenText', () => {
         const text = spokenText(event, name, t, 'en', 'race', short);
         expect(text).toMatch(/Anna|Bea/);
         expect(text).not.toContain('Berg');
+        expect(text).not.toMatch(/1987|2001/);
       }
     }
   });

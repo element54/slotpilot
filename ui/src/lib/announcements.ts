@@ -1,3 +1,4 @@
+import { shownName } from './driverNames';
 import { formatLapTime, formatStand } from './format';
 import type { MessageKey, Params } from './i18n';
 import { penaltyText } from './penalties';
@@ -57,7 +58,7 @@ export function announcementText(
     case 'meeting_over':
       return event.winner === null
         ? t('announce.race_over')
-        : t('announce.race_over_winner', { name: event.winner.name });
+        : t('announce.race_over_winner', { name: shownName(event.winner) });
     case 'personal_best':
     case 'fastest_lap':
     case 'track_record':
@@ -66,19 +67,22 @@ export function announcementText(
         time: time(event.time_ms),
       });
     case 'driver_change':
-      return t('announce.driver_change', { name: event.driver.name });
+      return t('announce.driver_change', { name: shownName(event.driver) });
     case 'driver_change_due':
-      return t('announce.driver_change_due', { team: event.team.name, name: event.driver.name });
+      return t('announce.driver_change_due', {
+        team: event.team.name,
+        name: shownName(event.driver),
+      });
     case 'driver_change_rule':
       return t(`announce.change_rule.${event.rule}`, {
         name: name(event.lane),
-        driver: event.driver?.name ?? '',
+        driver: event.driver ? shownName(event.driver) : '',
       });
     case 'driver_change_soon':
       return t('announce.driver_change_soon', {
         team: event.team.name,
         time: changeIn(event.in_s, t),
-        name: event.driver.name,
+        name: shownName(event.driver),
       });
     case 'pit_stop':
       return t('announce.pit_stop', {

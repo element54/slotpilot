@@ -1543,6 +1543,11 @@ export type PodiumSeries = {
 export type PodiumSeriesRow = {
   /**
    * Format: int32
+   * @description The driver's year of birth, as the series' table shows it.
+   */
+  birth_year?: number;
+  /**
+   * Format: int32
    * @description The points of this round; `None` if the competitor did not drive it.
    */
   gained: number | null;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { shownName } from './lib/driverNames';
   import { limitParams, limits } from './lib/limits';
   // Race evenings: the list of evenings (the open one first) and of the
   // templates, a form for a template (its sections in order, each practice,
@@ -540,7 +541,7 @@
                 <tr>
                   <td class="num total">{placeText(row, t)}</td>
                   <td>
-                    {row.competitor.name}
+                    {shownName(row.competitor)}
                     {#if row.pole}
                       <span class="mark" title={t('evening.pole_mark')}>
                         {t('evening.column.pole')}

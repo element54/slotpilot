@@ -23,12 +23,15 @@
   const first = $derived(name.first);
   const last = $derived(name.last);
   const alone = $derived(name.alone);
+  const year = $derived(name.year);
 
   let box: HTMLElement;
   let top: HTMLElement;
   let bottom = $state<HTMLElement>();
   /** The font size, in CSS pixels. */
   let size = $state(0);
+  /** Where a line with a year begins, as the view aligns its text. */
+  let align = $state('flex-start');
   const two = $derived(showsLast(size, lines));
   const below = $derived(two ? (last ?? (hold ? '' : null)) : null);
 
@@ -51,18 +54,25 @@
   }
 
   function fit() {
-    fitLine(top, two && below === null);
+    fitLine(top, two && below === null && year === undefined);
     if (bottom) fitLine(bottom, false);
   }
 
   function measure() {
-    size = parseFloat(getComputedStyle(box).fontSize);
+    const { fontSize, textAlign } = getComputedStyle(box);
+    size = parseFloat(fontSize);
+    align =
+      textAlign === 'center'
+        ? 'center'
+        : textAlign === 'right' || textAlign === 'end'
+          ? 'flex-end'
+          : 'flex-start';
     fit();
   }
 
   $effect(() => {
     // The texts and lines shown; the sizes are read from the page.
-    void [first, alone, below, two];
+    void [first, alone, below, two, year];
     untrack(fit);
   });
 
@@ -76,9 +86,22 @@
   });
 </script>
 
-<span class="driver-name" bind:this={box} style:--last={LAST_SHARE}>
-  <span class="line" bind:this={top}>{two ? first : alone}</span>
-  {#if below !== null}<span class="line last" bind:this={bottom}>{below}</span>{/if}
+<!-- The last line shown has the year of birth, if any; of a long name the
+  letters are cut, not the year. -->
+{#snippet line(text: string, last: boolean)}
+  {#if year !== undefined && last}<span class="letters">{text}</span>
+    <span class="year">({year})</span>{:else}{text}{/if}
+{/snippet}
+
+<span class="driver-name" bind:this={box} style:--last={LAST_SHARE} style:--align={align}>
+  <span class="line" class:dated={year !== undefined && !below} bind:this={top}>
+    {@render line(two ? first : alone, !below)}
+  </span>
+  {#if below !== null}
+    <span class="line last" class:dated={year !== undefined && below} bind:this={bottom}>
+      {@render line(below, below !== '')}
+    </span>
+  {/if}
 </span>
 
 <style>
@@ -95,6 +118,22 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .dated {
+    display: flex;
+    justify-content: var(--align);
+    gap: 0.3em;
+  }
+
+  .letters {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .year {
+    flex: none;
   }
 
   .last {

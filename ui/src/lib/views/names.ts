@@ -4,6 +4,7 @@
 // last name as tells apart drivers of the run with the same first name:
 // "Max M.".
 
+import { shownTeam } from '../driverNames';
 import { laneName } from '../lanes';
 import type { Translate } from '../i18n';
 import type { DriverRef, Entrant, PodiumEntry, Snapshot } from '../protocol';
@@ -17,9 +18,12 @@ export interface ViewName {
   last: string | null;
   /** What stands there alone where the smaller line has no room. */
   alone: string;
+  /** The year of birth behind the last of these lines, never cut; only
+   * where another driver of the run has the same name. */
+  year?: number;
 }
 
-type Named = Pick<DriverRef, 'id' | 'first_name' | 'last_name'>;
+type Named = Pick<DriverRef, 'id' | 'first_name' | 'last_name' | 'birth_year'>;
 
 /** A name in one piece, as of a team or a lane. */
 export function oneLine(text: string): ViewName {
@@ -40,12 +44,16 @@ const key = (text: string) => text.toLocaleLowerCase();
 
 /** The first name, followed by the start of the last name if another of
  * `drivers` has the same first name: as many letters as no other of them
- * starts with. */
+ * starts with. One of the very same name is told apart by the year of
+ * birth, not by letters. */
 function aloneName(driver: Named, drivers: readonly Named[]): string {
   const { first_name: first, last_name: last } = driver;
   if (!last) return first;
   const namesakes = drivers.filter(
-    (other) => other.id !== driver.id && key(other.first_name) === key(first),
+    (other) =>
+      other.id !== driver.id &&
+      key(other.first_name) === key(first) &&
+      key(other.last_name ?? '') !== key(last),
   );
   if (namesakes.length === 0) return first;
   const others = namesakes.map((other) => key(other.last_name ?? ''));
@@ -63,6 +71,7 @@ export function driverViewName(driver: Named, drivers: readonly Named[]): ViewNa
     first: driver.first_name,
     last: driver.last_name,
     alone: aloneName(driver, drivers),
+    ...(driver.birth_year == null ? {} : { year: driver.birth_year }),
   };
 }
 
@@ -86,7 +95,9 @@ export function anyLastName(snapshot: Pick<Snapshot, 'track'>, lanes: readonly n
 /** The name of an entrant of a race in heats: the team's, else the
  * driver's. */
 export function entrantViewName(entrant: Entrant, drivers: readonly Named[]): ViewName {
-  return entrant.team ? oneLine(entrant.team.name) : driverViewName(entrant.driver, drivers);
+  return entrant.team
+    ? oneLine(shownTeam(entrant.team, entrant.drivers))
+    : driverViewName(entrant.driver, drivers);
 }
 
 /** The name of a classified `entry`: the team's, else the driver's, else

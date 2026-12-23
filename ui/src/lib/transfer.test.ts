@@ -10,7 +10,11 @@ import {
   profileIdFromFileName,
   replaceList,
   rosterClashes,
-  rosterNames,
+  carNames,
+  driverClashes,
+  firstChoices,
+  importDecisions,
+  takenDrivers,
   sameName,
 } from './transfer';
 
@@ -76,36 +80,48 @@ describe('profile files', () => {
 });
 
 describe('roster files', () => {
-  const drivers = {
-    format: 'slotpilot.drivers',
-    version: 2,
-    drivers: [
-      { first_name: 'Anna', last_name: 'Berg', short_name: 'ANN' },
-      { first_name: 'Bert', last_name: null, short_name: 'BER' },
-      { first_name: 'Cleo', short_name: 'CLE' },
-    ],
-  };
-  const cars = { format: 'slotpilot.cars', version: 1, cars: [{ name: 'GT3' }] };
-
-  it('are recognised by kind, format and version', () => {
-    expect(rosterNames('drivers', drivers)).toEqual(['Anna Berg', 'Bert', 'Cleo']);
-    expect(rosterNames('cars', cars)).toEqual(['GT3']);
-    expect(rosterNames('cars', drivers)).toBe(null);
-    expect(rosterNames('drivers', cars)).toBe(null);
-    expect(rosterNames('drivers', { ...drivers, format: 'slotpilot.roster', cars: [] })).toBe(null);
-    expect(rosterNames('drivers', { ...drivers, version: 3 })).toBe(null);
-    expect(rosterNames('cars', { ...cars, version: 2 })).toBe(null);
-    expect(rosterNames('drivers', { ...drivers, drivers: 'x' })).toBe(null);
-    expect(rosterNames('drivers', null)).toBe(null);
+  it('of cars are recognised by format and version', () => {
+    const cars = { format: 'slotpilot.cars', version: 1, cars: [{ name: ' GT3  Cup' }] };
+    expect(carNames(cars)).toEqual(['GT3 Cup']);
+    expect(carNames({ ...cars, format: 'slotpilot.drivers' })).toBe(null);
+    expect(carNames({ ...cars, version: 2 })).toBe(null);
+    expect(carNames({ ...cars, cars: 'x' })).toBe(null);
+    expect(carNames(null)).toBe(null);
   });
 
-  it('of drivers with one name each are still read', () => {
-    const old = {
-      format: 'slotpilot.drivers',
-      version: 1,
-      drivers: [{ name: ' Anna  Berg', short_name: 'ANN' }],
-    };
-    expect(rosterNames('drivers', old)).toEqual(['Anna Berg']);
+  it('of drivers ask about who is here or may be', () => {
+    const known = (id: number) => ({
+      id,
+      name: 'Jonas Keller',
+      short_name: 'KEL',
+      birth_date: null,
+    });
+    const entry = (index: number, match: 'new' | 'same' | 'open', ids: number[]) => ({
+      index,
+      name: 'Jonas Keller',
+      short_name: 'KEL',
+      birth_date: '1987-05-03',
+      match,
+      drivers: ids.map(known),
+    });
+    const clashes = driverClashes([
+      entry(0, 'new', []),
+      entry(1, 'same', [4]),
+      entry(2, 'open', [5, 6]),
+      entry(3, 'open', [5]),
+    ]);
+    expect(clashes.map((clash) => clash.key)).toEqual(['1', '2', '3']);
+    // Nobody is guessed: the open ones begin without a choice.
+    const first = firstChoices(clashes);
+    expect(first).toEqual({ 1: 'skip' });
+    const choices = { ...first, 1: 'replace', 2: 'driver:6', 3: 'create' } as const;
+    expect(takenDrivers(clashes, choices, '3')).toEqual([4, 6]);
+    expect(takenDrivers(clashes, choices, '2')).toEqual([4]);
+    expect(importDecisions(clashes, choices)).toEqual([
+      { index: 1, action: 'replace', driver: 4 },
+      { index: 2, action: 'replace', driver: 6 },
+      { index: 3, action: 'create' },
+    ]);
   });
 
   it('clash where one of that name exists', () => {

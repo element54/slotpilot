@@ -353,7 +353,7 @@
 
   /** Profile files read for an import, some clashing with existing ones. */
   let pending = $state<{ plan: ProfileImport; profile: unknown }[] | null>(null);
-  let choices = $state<Record<string, ClashChoice>>({});
+  let choices = $state<Record<string, ClashChoice | undefined>>({});
   /** The files of the import that are no profile of this kind, said. */
   let refusal: string | null = null;
 

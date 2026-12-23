@@ -76,6 +76,8 @@ import type {
   Car,
   CarInput,
   Driver,
+  DriverImportDecision,
+  DriverImportEntry,
   DriverInput,
   GuestSignup,
   ImportCounts,
@@ -361,10 +363,21 @@ export class Api {
     return this.#request('DELETE', `/api/cars/${id}/photo`);
   }
 
-  /** Adds the drivers of a drivers file, or the cars of a cars file;
-   * clashing names in `replace` are replaced, other clashes skipped. */
-  importRoster(kind: RosterKind, file: unknown, replace: string[]): Promise<ImportCounts> {
-    return this.#request('POST', `/api/${kind}/import`, { file, replace });
+  /** Who the drivers of a drivers file are here; nothing is saved. */
+  previewDriversImport(file: unknown): Promise<DriverImportEntry[]> {
+    return this.#request('POST', '/api/drivers/import/preview', { file });
+  }
+
+  /** Adds the drivers of a drivers file: new ones, and of the others those
+   * `decisions` say. */
+  importDrivers(file: unknown, decisions: DriverImportDecision[]): Promise<ImportCounts> {
+    return this.#request('POST', '/api/drivers/import', { file, decisions });
+  }
+
+  /** Adds the cars of a cars file; clashing names in `replace` are
+   * replaced, other clashes skipped. */
+  importCars(file: unknown, replace: string[]): Promise<ImportCounts> {
+    return this.#request('POST', '/api/cars/import', { file, replace });
   }
 
   /** Imports a profile file under `id`; without `replace`, an existing id

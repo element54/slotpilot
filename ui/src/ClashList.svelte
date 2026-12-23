@@ -1,6 +1,7 @@
 <script lang="ts">
   // Asks what to do with imported items that exist already: skip or
-  // replace, for each one or for all at once.
+  // replace, for each one or for all at once. One that brings `options` of
+  // its own is open: nothing is chosen for it until race control does.
   import X from '@lucide/svelte/icons/x';
   import SkipForward from '@lucide/svelte/icons/skip-forward';
   import Replace from '@lucide/svelte/icons/replace';
@@ -12,11 +13,13 @@
     key: string;
     label: string;
     detail?: string;
+    /** What else than skip can be chosen, in place of replace. */
+    options?: { value: ClashChoice; label: string; disabled?: boolean }[];
   }
 
   interface Props {
     items: Item[];
-    choices: Record<string, ClashChoice>;
+    choices: Record<string, ClashChoice | undefined>;
     t: (key: MessageKey, params?: Params) => string;
     onconfirm: () => void;
     oncancel: () => void;
@@ -24,14 +27,24 @@
 
   let { items, choices = $bindable(), t, onconfirm, oncancel }: Props = $props();
 
-  function setAll(choice: ClashChoice) {
-    choices = Object.fromEntries(items.map((item) => [item.key, choice]));
+  const open = $derived(items.filter((item) => item.options));
+  const undecided = $derived(items.filter((item) => !choices[item.key]).length);
+
+  /** Chooses `choice` for every item it fits: an open one is never
+   * replaced without saying by whom. */
+  function setAll(choice: 'skip' | 'replace') {
+    const fitting = items.filter((item) => choice === 'skip' || !item.options);
+    choices = {
+      ...choices,
+      ...Object.fromEntries(fitting.map((item) => [item.key, choice])),
+    };
   }
 </script>
 
 <div class="clashes panel" role="group" aria-labelledby="clash-title">
   <h3 id="clash-title">{t('clash.title')}</h3>
   <p class="hint">{t('clash.hint')}</p>
+  {#if open.length > 0}<p class="hint">{t('clash.open_hint')}</p>{/if}
   <div class="buttons">
     <button type="button" onclick={() => setAll('skip')}>
       <SkipForward />{t('clash.skip_all')}
@@ -42,7 +55,7 @@
   </div>
   <ul>
     {#each items as item (item.key)}
-      <li>
+      <li class:open={item.options} role="group" aria-label={item.label}>
         <div class="what">
           <strong>{item.label}</strong>
           {#if item.detail}
@@ -53,15 +66,27 @@
           <input type="radio" value="skip" bind:group={choices[item.key]} />
           {t('clash.skip')}
         </label>
-        <label>
-          <input type="radio" value="replace" bind:group={choices[item.key]} />
-          {t('clash.replace')}
-        </label>
+        {#each item.options ?? [{ value: 'replace' as const, label: t('clash.replace'), disabled: false }] as option (option.value)}
+          <label>
+            <input
+              type="radio"
+              value={option.value}
+              disabled={option.disabled}
+              bind:group={choices[item.key]}
+            />
+            {option.label}
+          </label>
+        {/each}
       </li>
     {/each}
   </ul>
+  {#if undecided > 0}
+    <p class="warning" role="status">{t('clash.undecided', { count: undecided })}</p>
+  {/if}
   <div class="buttons">
-    <button class="primary" type="button" onclick={onconfirm}><Upload />{t('clash.import')}</button>
+    <button class="primary" type="button" disabled={undecided > 0} onclick={onconfirm}>
+      <Upload />{t('clash.import')}
+    </button>
     <button type="button" onclick={oncancel}><X />{t('action.cancel')}</button>
   </div>
 </div>

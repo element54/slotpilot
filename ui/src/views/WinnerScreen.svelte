@@ -4,6 +4,7 @@
   // to setup. Up to three drivers stand on a podium (second, first, third);
   // with more, the winner gets a large card beside the list of all. The
   // finish screen of a heat (HeatScreen) looks the same.
+  import { shownName } from '../lib/driverNames';
   import { lapsWithMetreLap } from '../lib/metreLaps';
   import type { Snippet } from 'svelte';
   import Trophy from '@lucide/svelte/icons/trophy';
@@ -116,7 +117,7 @@
       {#each seriesRows as row (row.id)}
         <li class:own={ownRow(row.id)}>
           <span class="mono pos">{row.place}</span>
-          <span class="series-name">{row.name}</span>
+          <span class="series-name">{shownName(row)}</span>
           <span class="mono points">{row.points}</span>
           <span class="mono gained">
             {row.gained === null ? '' : t('series.gained', { points: row.gained })}

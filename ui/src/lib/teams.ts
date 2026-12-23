@@ -3,6 +3,7 @@
 // to another driver during a run; results name the team and the driver of
 // each lap.
 
+import { shownName, shownTeam } from './driverNames';
 import type { Driver, ResultDriver, ResultEntry, Team } from './api';
 import { formatCountdown } from './format';
 import type { MessageKey, Params } from './i18n';
@@ -119,13 +120,14 @@ export function changeBadge(
 ): string | null {
   const next = standing.next_change;
   if (!next) return null;
-  if (next.in_ms <= 0) return t('race.change_due', { name: next.driver.name });
-  return t('race.next_change', { time: formatCountdown(next.in_ms), name: next.driver.name });
+  if (next.in_ms <= 0) return t('race.change_due', { name: shownName(next.driver) });
+  return t('race.next_change', { time: formatCountdown(next.in_ms), name: shownName(next.driver) });
 }
 
 /** What a result calls an entry: its team, else its driver. */
 export function entryName(entry: ResultEntry): string | null {
-  return entry.team?.name ?? entry.driver?.name ?? null;
+  if (entry.team) return shownTeam(entry.team, entry.drivers);
+  return entry.driver ? shownName(entry.driver) : null;
 }
 
 /** Every team driver of a result's entries, to name the driver an event
@@ -144,6 +146,10 @@ export function lapsPerDriver(entry: ResultEntry): { driver: ResultDriver; laps:
 }
 
 /** The name of driver `id` among `drivers`; `–` if not there. */
-export function driverName(drivers: readonly { id: number; name: string }[], id: number): string {
-  return drivers.find((driver) => driver.id === id)?.name ?? '–';
+export function driverName(
+  drivers: readonly { id: number; name: string; birth_year?: number }[],
+  id: number,
+): string {
+  const found = drivers.find((driver) => driver.id === id);
+  return found ? shownName(found) : '–';
 }

@@ -2,6 +2,7 @@
 // drives there, whether they are ready, and what else belongs to the lane
 // before the start: its start gap in a pursuit race and what its tank holds.
 
+import { shownName } from './driverNames';
 import type { Translate } from './i18n';
 import { laneName } from './lanes';
 import type { Fuel, Lane, PursuitGap, Snapshot } from './protocol';
@@ -54,5 +55,5 @@ export function crewNames(entry: Pick<Lane, 'driver' | 'drivers'>): string[] {
   const { driver, drivers } = entry;
   if (drivers.length === 0) return [];
   const others = drivers.filter((each) => each.id !== driver?.id);
-  return [...(driver ? [driver] : []), ...others].map((each) => each.name);
+  return [...(driver ? [driver] : []), ...others].map(shownName);
 }

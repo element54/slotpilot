@@ -10,6 +10,7 @@
 // reach the directory of the views (docs/development/views.md, "No way
 // back to the directory").
 
+import { shownName, shownTeam } from '../driverNames';
 import { CERTIFICATE_WORDS } from '../certificateDesign/vocabulary';
 import { formatClock, formatDate, formatLapTime, formatRaceClock } from '../format';
 import type { Language, MessageKey, Translate } from '../i18n';
@@ -122,7 +123,8 @@ const DATE_STYLES = { short: 'medium', weekday: 'weekday' } as const;
  * the lane. */
 function entrantName(lanes: Lane[], index: number, t: Translate): string {
   const lane = lanes[index];
-  return lane?.team?.name ?? lane?.driver?.name ?? laneName(lanes, index, t);
+  if (lane?.team) return shownTeam(lane.team, lane.drivers);
+  return lane?.driver ? shownName(lane.driver) : laneName(lanes, index, t);
 }
 
 /** Whether laps were driven in the run shown: before that it has no

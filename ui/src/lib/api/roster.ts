@@ -47,5 +47,10 @@ export function rosterExportUrl(kind: RosterKind, format: 'json' | 'csv'): strin
   return `/api/${kind}/export.${format}`;
 }
 
+/** A driver of a drivers file and who they are here, before the import. */
+export type DriverImportEntry = Schemas['DriverImportEntry'];
+/** What becomes of one of them. */
+export type DriverImportDecision = Schemas['DriverImportDecision'];
+
 /** How a roster import went. */
 export type ImportCounts = Schemas['ImportCounts'];

@@ -1,6 +1,7 @@
 // Logic of the records page: which track it shows and the rows of its
 // lists. The service works the records out from the saved results.
 
+import { shownName } from './driverNames';
 import type { RecordLap, TrackRecords } from './api';
 import type { Translate } from './i18n';
 import { laneNumber } from './lanes';
@@ -57,7 +58,7 @@ export function recordRows(track: TrackRecords, list: RecordList): RecordRow[] {
 export function recordName(lap: RecordLap, list: RecordList, t: Translate): string {
   switch (list) {
     case 'drivers':
-      return lap.driver?.name ?? '–';
+      return lap.driver ? shownName(lap.driver) : '–';
     case 'cars':
       return lap.car?.name ?? '–';
     case 'lanes':
@@ -68,6 +69,6 @@ export function recordName(lap: RecordLap, list: RecordList, t: Translate): stri
         sector: lap.sector ?? 0,
       });
     case 'top_speeds':
-      return lap.driver?.name ?? '–';
+      return lap.driver ? shownName(lap.driver) : '–';
   }
 }

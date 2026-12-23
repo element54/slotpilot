@@ -6,6 +6,7 @@
   // pixel, --u; the view sets the cards' padding and corner and the size of
   // the big values (--card-padding, --card-radius, --card-big) and the
   // tank's bar (--fuel-bar-height).
+  import { shownName } from '../lib/driverNames';
   import ConsumptionLine from '../ConsumptionLine.svelte';
   import FuelBar from '../FuelBar.svelte';
   import TireBar from '../TireBar.svelte';
@@ -180,7 +181,7 @@
   <div class="driver-card pits" class:urgent={entry.next_change.in_ms <= 60_000}>
     <div class="driver-card-label">{t('cockpit.next_change')}</div>
     <div class="big mono">{formatCountdown(entry.next_change.in_ms)}</div>
-    <div class="hint">{entry.next_change.driver.name}</div>
+    <div class="hint">{shownName(entry.next_change.driver)}</div>
   </div>
 {/if}
 

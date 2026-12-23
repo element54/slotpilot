@@ -49,6 +49,44 @@ describe('a name that stands alone', () => {
   });
 });
 
+describe('drivers of the same name', () => {
+  const jonas = driverRef(1, 'Jonas Keller', { birth_year: 1987 });
+  const other = driverRef(2, 'jonas keller');
+
+  it('carry the year of birth of whom it is known, apart from the letters', () => {
+    const run = [jonas, other];
+    expect(driverViewName(jonas, run)).toEqual({
+      first: 'Jonas',
+      last: 'Keller',
+      alone: 'Jonas',
+      year: 1987,
+    });
+    expect(driverViewName(other, run)).toEqual({ first: 'jonas', last: 'keller', alone: 'jonas' });
+  });
+
+  it('still get letters against others of the first name', () => {
+    const run = [jonas, other, driverRef(3, 'Jonas Berg')];
+    expect(run.map((driver) => driverViewName(driver, run).alone)).toEqual([
+      'Jonas K.',
+      'jonas k.',
+      'Jonas B.',
+    ]);
+  });
+
+  it('in a team put together show it in the name of the team', () => {
+    const team = {
+      id: null,
+      name: 'Jonas Keller / Bea',
+      short_name: 'J/B',
+      spoken_name: null,
+      melody: null,
+    };
+    const drivers = [jonas, driverRef(4, 'Bea')];
+    const entrant = { driver: jonas, car: null, team, drivers } as Entrant;
+    expect(entrantViewName(entrant, drivers).first).toBe('Jonas Keller (1987) / Bea');
+  });
+});
+
 describe('names of lanes, entrants and classified entries', () => {
   const lane = (driver: Lane['driver'], drivers: Lane['drivers'] = []) =>
     ({ name: null, driver, drivers }) as Lane;

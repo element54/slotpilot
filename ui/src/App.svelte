@@ -817,6 +817,7 @@
           kind={page}
           {api}
           {t}
+          {language}
           {editor}
           onopen={openEditor}
           onclose={closeEditor}

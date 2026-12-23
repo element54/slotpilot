@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { shownName, withPickNames } from './lib/driverNames';
   import { limits } from './lib/limits';
   // Race series: a list of the open ones and those closed, a form to
   // create or change one (kind, points scheme from a template, bonuses,
@@ -332,7 +333,8 @@
   let importFile = $state<unknown>(null);
   let preview = $state<ImportPreview | null>(null);
   /** Who each driver of the file is here: a driver's id, or `''` for a new
-   * driver. */
+   * driver; `UNDECIDED` where several may be meant until one is chosen. */
+  const UNDECIDED = 'undecided';
   let importDrivers = $state<Record<number, string>>({});
   let importRound = $state('');
   let localDrivers = $state<{ id: number; name: string }[]>([]);
@@ -349,11 +351,15 @@
       ]);
       importFile = parsed;
       preview = found;
-      localDrivers = drivers.map((driver) => ({ id: driver.id, name: driver.name }));
+      localDrivers = withPickNames(drivers);
       importDrivers = Object.fromEntries(
         found.drivers.map((driver) => [
           driver.key,
-          driver.driver === null ? '' : String(driver.driver),
+          driver.driver !== null
+            ? String(driver.driver)
+            : driver.same_name.length > 0
+              ? UNDECIDED
+              : '',
         ]),
       );
       importRound = '';
@@ -363,13 +369,15 @@
     }
   }
 
+  const importUndecided = $derived(Object.values(importDrivers).includes(UNDECIDED));
+
   function cancelImport() {
     importFile = null;
     preview = null;
   }
 
   async function runImport() {
-    if (!shown || preview === null) return;
+    if (!shown || preview === null || importUndecided) return;
     const id = shown.id;
     const file = importFile;
     const drivers = preview.drivers.map((driver) => ({
@@ -717,7 +725,7 @@
               {#each detail.table.rows as row (row.competitor.id)}
                 <tr>
                   <td class="num">{row.place}.</td>
-                  <td>{row.competitor.name}</td>
+                  <td>{shownName(row.competitor)}</td>
                   <td class="num total">{row.total}</td>
                   {#each row.cells as cell, index (index)}
                     <td
@@ -899,12 +907,15 @@
               <tbody>
                 {#each preview.drivers as driver (driver.key)}
                   <tr>
-                    <td>{driver.name}</td>
+                    <td>{shownName(driver)}</td>
                     <td>
                       <select
                         bind:value={importDrivers[driver.key]}
                         aria-label={t('series.import_here')}
                       >
+                        {#if driver.driver === null && driver.same_name.length > 0}
+                          <option value={UNDECIDED} disabled>{t('clash.choose')}</option>
+                        {/if}
                         <option value="">{t('series.import_new_driver')}</option>
                         {#each localDrivers as local (local.id)}
                           <option value={String(local.id)}>{local.name}</option>
@@ -925,8 +936,13 @@
               {/each}
             </select>
           </label>
+          {#if importUndecided}
+            <p class="warning" role="status">{t('series.import_undecided')}</p>
+          {/if}
           <div class="buttons">
-            <button class="primary" onclick={runImport}><Upload />{t('series.import_run')}</button>
+            <button class="primary" disabled={importUndecided} onclick={runImport}>
+              <Upload />{t('series.import_run')}
+            </button>
             <button onclick={cancelImport}><X />{t('action.cancel')}</button>
           </div>
         {/if}

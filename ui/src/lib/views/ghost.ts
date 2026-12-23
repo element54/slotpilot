@@ -6,6 +6,7 @@
 // compares at each pass. Only in practice and qualifying, off by default,
 // switched on per display with the reference to drive against.
 
+import { shownName } from '../driverNames';
 import type { GhostLaps } from '../api';
 import type { SessionKind, Snapshot, Standing } from '../protocol';
 import { viewEntry, type ViewId } from './directory';
@@ -88,8 +89,10 @@ function faster(a: ReferenceLap | null, b: ReferenceLap | null): ReferenceLap | 
 }
 
 /** The name of the driver on lane `lane` of the snapshot, if any. */
-const driverName = (snapshot: Pick<Snapshot, 'track'>, lane: number) =>
-  snapshot.track.lanes[lane]?.driver?.name ?? null;
+const driverName = (snapshot: Pick<Snapshot, 'track'>, lane: number) => {
+  const driver = snapshot.track.lanes[lane]?.driver;
+  return driver ? shownName(driver) : null;
+};
 
 /** The references of `standing` (by its lane's driver): its best lap of
  * the run, its best on the track (saved or in this run) and the track
@@ -124,7 +127,11 @@ export function referenceLaps(
   const savedOwn = driver === null ? null : saved?.drivers.find((lap) => lap.driver?.id === driver);
   const fromSaved = (lap: GhostLaps['drivers'][number] | null | undefined): ReferenceLap | null =>
     lap
-      ? { timeMs: lap.time_ms, sectorsMs: lap.sectors_ms, holder: lap.driver?.name ?? null }
+      ? {
+          timeMs: lap.time_ms,
+          sectorsMs: lap.sectors_ms,
+          holder: lap.driver ? shownName(lap.driver) : null,
+        }
       : null;
   // Without a driver there is no own best on the track.
   const track = driver === null ? null : faster(fromSaved(savedOwn), run);

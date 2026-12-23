@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { withPickNames } from './lib/driverNames';
   import { limitParams, limits } from './lib/limits';
   // Guests signing themselves up, for race control: the sign-up desk
   // (open for some hours with a new key, closed by hand or by itself), its
@@ -77,7 +78,7 @@
       signups = overview.signups;
       hours ??= overview.desk.hours;
       const merging = overview.signups.some((signup) => signup.same_name.length > 0);
-      if (merging) drivers = await api.drivers();
+      if (merging) drivers = withPickNames(await api.drivers());
       loadError = null;
     } catch (problem) {
       loadError = failed(problem);
@@ -154,9 +155,12 @@
     );
   }
 
-  function mergeTarget(signup: Signup): number {
-    const chosen = mergeWith[signup.id];
-    return chosen === undefined ? signup.same_name[0] : Number(chosen);
+  /** The driver to merge with; `null` while several have the name and none
+   * is chosen. */
+  function mergeTarget(signup: Signup): number | null {
+    if (signup.same_name.length === 1) return signup.same_name[0];
+    const chosen = Number(mergeWith[signup.id]);
+    return signup.same_name.includes(chosen) ? chosen : null;
   }
 
   function carText(signup: Signup): string {
@@ -328,23 +332,29 @@
             <Check />{t('signup.list.accept')}
           </button>
           {#if signup.same_name.length > 0}
+            {@const target = mergeTarget(signup)}
             {#if signup.same_name.length > 1}
               <select
                 aria-label={t('signup.list.merge_with')}
-                value={String(mergeTarget(signup))}
+                value={target === null ? '' : String(target)}
                 onchange={(event) => (mergeWith[signup.id] = event.currentTarget.value)}
               >
+                <option value="" disabled>{t('clash.choose')}</option>
                 {#each signup.same_name as id (id)}
-                  <option value={String(id)}>{driverName(id)} (#{id})</option>
+                  <option value={String(id)}>{driverName(id)}</option>
                 {/each}
               </select>
             {/if}
             <button
               type="button"
-              disabled={busy}
-              onclick={() => decide(signup, { action: 'merge', driver: mergeTarget(signup) })}
+              disabled={busy || target === null}
+              onclick={() => {
+                if (target !== null) void decide(signup, { action: 'merge', driver: target });
+              }}
             >
-              <Merge />{t('signup.list.merge', { name: driverName(mergeTarget(signup)) })}
+              <Merge />{t('signup.list.merge', {
+                name: target === null ? signup.name : driverName(target),
+              })}
             </button>
           {/if}
           <button

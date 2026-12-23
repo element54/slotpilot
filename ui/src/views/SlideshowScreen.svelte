@@ -5,6 +5,7 @@
   // highlights of the statistics, an image of race control's own or the QR
   // codes of the guests' sign-up while it is open (`SignupPoster.svelte`). In
   // the look of the winner screen (`ResultFrame.svelte`).
+  import { shownName } from '../lib/driverNames';
   import type { Snippet } from 'svelte';
   import type { RecentResult } from '../lib/api';
   import { formatSeconds, formatSpread, formatWhen } from '../lib/format';
@@ -87,7 +88,9 @@
       <div class="record big-record">
         <span class="label">{t('slideshow.track_record')}</span>
         <span class="time">{formatSeconds(fastest.time_s)}</span>
-        <span class="who">{fastest.driver?.name ?? fastest.car?.name ?? '–'}</span>
+        <span class="who">
+          {(fastest.driver && shownName(fastest.driver)) ?? fastest.car?.name ?? '–'}
+        </span>
         <span class="when">{formatWhen(fastest.started_at, language)}</span>
       </div>
       <div class="list">
@@ -96,7 +99,7 @@
           <div class="row lane-row" style:--lane-color={laneColor(lap.lane)}>
             <span class="chip">{lap.lane}</span>
             <span>{lap.lane === null ? '–' : laneNumber(t, lap.lane)}</span>
-            <span class="name">{lap.driver?.name ?? '–'}</span>
+            <span class="name">{lap.driver ? shownName(lap.driver) : '–'}</span>
             <span class="right gold">{formatSeconds(lap.time_s)}</span>
           </div>
         {/each}
@@ -136,7 +139,7 @@
         {#each series.table.rows.slice(0, SERIES_ROWS) as row (row.competitor.id)}
           <div class="row series-row" class:first={row.place === 1}>
             <span class="pos">{row.place}</span>
-            <span class="name">{row.competitor.name}</span>
+            <span class="name">{shownName(row.competitor)}</span>
             <span class="right gold">{t('slideshow.points', { count: row.total })}</span>
           </div>
         {/each}
@@ -150,7 +153,7 @@
               {t(`slideshow.highlight.${highlight.kind}`)} ·
               {highlightPeriod(highlight.kind, now, language)}
             </span>
-            <span class="who">{highlight.driver.name}</span>
+            <span class="who">{shownName(highlight.driver)}</span>
             <span class="value gold">
               {#if highlight.kind === 'most_consistent'}
                 {t('slideshow.consistent_value', {

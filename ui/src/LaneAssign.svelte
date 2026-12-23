@@ -3,6 +3,7 @@
   // team and its car, to choose with a `roster`, else only to read; the
   // drivers of a team lane below, and a button that brings the field to add
   // one.
+  import { shownName, shownTeam, withPickNames } from './lib/driverNames';
   import { tick } from 'svelte';
   import Avatar from './Avatar.svelte';
   import FuelBar from './FuelBar.svelte';
@@ -48,7 +49,7 @@
   let { row, roster, withGaps, withReady, canMark, send, t }: Props = $props();
 
   const id = $props.id();
-  const drivers = $derived(roster?.drivers ?? []);
+  const drivers = $derived(withPickNames(roster?.drivers ?? []));
   const teams = $derived(roster?.teams ?? []);
   const cars = $derived(roster?.cars ?? []);
   const name = $derived(row.name);
@@ -143,7 +144,7 @@
       <div class="shown">
         <Avatar driver={lane.driver} />
         <div>
-          {lane.team?.name ?? lane.driver.name}
+          {lane.team ? shownTeam(lane.team, lane.drivers) : shownName(lane.driver)}
           <!-- Drivers put together on the lane are its name already. -->
           {#if lane.team && lane.team.id !== null}
             <span class="cell-detail">{crewNames(lane).join(', ')}</span>

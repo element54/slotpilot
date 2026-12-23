@@ -6,6 +6,7 @@
 // saved teams) among them as on the winner screen (`winnerRows`). It reads the table again whenever the series, its
 // round or the race's state changes, so a result just saved shows.
 
+import { shownName } from '../driverNames';
 import type { SeriesDetail } from '../api';
 import type { FormDescription } from '../form/described';
 import type { Translate } from '../i18n';
@@ -55,7 +56,7 @@ export function seriesLines(
   const rows = detail.table.rows.map((row) => ({
     id: row.competitor.id,
     place: row.place,
-    name: row.competitor.name,
+    name: shownName(row.competitor),
     total: row.total,
     own: own.includes(row.competitor.id),
   }));

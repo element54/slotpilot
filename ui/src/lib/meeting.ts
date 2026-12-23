@@ -1,6 +1,7 @@
 // A race in heats as race control sets it up and follows it: the list of
 // drivers sent to the service, and how the heat plan is shown.
 
+import { shownName, shownTeam } from './driverNames';
 import type { MessageKey, Params, Translate } from './i18n';
 import type { Entrant, EntrantInput, Heat, Meeting, RaceStatus } from './protocol';
 
@@ -41,7 +42,7 @@ export function teamEntrant(
 
 /** What a race in heats calls an entrant: its team, else its driver. */
 export function entrantName(entrant: Entrant): string {
-  return entrant.team?.name ?? entrant.driver.name;
+  return entrant.team ? shownTeam(entrant.team, entrant.drivers) : shownName(entrant.driver);
 }
 
 /** The saved teams that can still enter: with members, none of them in

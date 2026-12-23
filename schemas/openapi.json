@@ -11442,6 +11442,11 @@
       "PodiumSeriesRow": {
         "description": "A row of the series' table on the winner screen.",
         "properties": {
+          "birth_year": {
+            "description": "The driver's year of birth, as the series' table shows it.",
+            "format": "int32",
+            "type": "integer"
+          },
           "gained": {
             "description": "The points of this round; `None` if the competitor did not drive it.",
             "format": "int32",

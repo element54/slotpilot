@@ -3,6 +3,7 @@
   // best lap on each track profile, the development of the best lap, a
   // driver's consistency over time, and the cars, teams or drivers that
   // went with them. The service works them out from the saved results.
+  import { shownName } from './lib/driverNames';
   import HelpTip from './HelpTip.svelte';
   import BestLapDevelopment from './BestLapDevelopment.svelte';
   import StatisticsChart from './StatisticsChart.svelte';
@@ -94,7 +95,7 @@
     shown === null
       ? ''
       : shown.kind === 'driver'
-        ? shown.stats.driver.name
+        ? shownName(shown.stats.driver)
         : shown.kind === 'car'
           ? shown.stats.car.name
           : shown.stats.team.name,
@@ -145,7 +146,9 @@
                 <td>{trackName(lap.track, t)}</td>
                 <td class="num best">{formatSeconds(lap.time_s)}</td>
                 <td class="num">{lap.lane ?? ''}</td>
-                <td>{(kind === 'driver' ? lap.car?.name : lap.driver?.name) ?? ''}</td>
+                <td>
+                  {(kind === 'driver' ? lap.car?.name : lap.driver && shownName(lap.driver)) ?? ''}
+                </td>
                 <td>
                   <a class="title" href={analysisUrl(lap.result)}>
                     {resultTitle(lap, t, lap.name)}
@@ -275,7 +278,7 @@
                     href={statisticsUrl('driver', used.driver.id)}
                     onclick={(event) => follow(event, 'driver', used.driver.id)}
                   >
-                    {used.driver.name}
+                    {shownName(used.driver)}
                   </a>
                 </td>
                 <td class="num">{used.races}</td>

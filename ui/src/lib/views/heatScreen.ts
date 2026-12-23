@@ -2,6 +2,7 @@
 // heats, until the next one starts, every race view shows the result of the
 // heat just driven, who drives next and the standings of its round so far.
 
+import { shownTeam } from '../driverNames';
 import { entrantOf } from '../meeting';
 import type { DriverRef, Heat, Meeting, Podium, PodiumEntry, Snapshot } from '../protocol';
 import { entrantViewName, oneLine, type ViewName } from './names';
@@ -29,7 +30,7 @@ export function roundSoFar(meeting: Meeting, heat: number): Podium {
       position: index + 1,
       lane: null,
       driver: entrant?.driver ?? null,
-      team: entrant?.team?.name ?? null,
+      team: entrant?.team ? shownTeam(entrant.team, entrant.drivers) : null,
       // As the winner screen has it: a team's own, never its starter's.
       melody: (entrant?.team ? entrant.team.melody : entrant?.driver.melody) ?? null,
       car: entrant?.car ?? null,

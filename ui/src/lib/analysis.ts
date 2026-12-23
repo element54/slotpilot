@@ -3,6 +3,7 @@
 // result in the `slotpilot.result` format. The event log and the results
 // share its event texts.
 
+import { shownName } from './driverNames';
 import type {
   ResultCorrection,
   ResultDriver,
@@ -174,6 +175,7 @@ export function eventLabel(
   drivers: readonly ResultDriver[] = [],
 ): string {
   const lane = eventLane(event);
+  const eventDriver = drivers.find((d) => d.id === event.driver);
   const params: Params = {
     name: lane === null ? '' : name(lane),
     time: formatLapTime(event.time_s === null ? null : Math.round(event.time_s * 1_000)),
@@ -181,7 +183,7 @@ export function eventLabel(
     duration: event.duration_s === null ? '' : formatStand(Math.round(event.duration_s * 1_000)),
     sector: event.sector ?? 0,
     speed: event.speed_m_s === undefined ? '' : formatModelSpeed(event.speed_m_s),
-    driver: drivers.find((d) => d.id === event.driver)?.name ?? '',
+    driver: eventDriver ? shownName(eventDriver) : '',
     lane: event.lane ?? '',
   };
   const penalty = penalties.find((p) => p.id === event.penalty);

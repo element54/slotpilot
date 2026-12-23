@@ -5,6 +5,7 @@
   // to another driver here, and buttons open the form for a penalty or a
   // correction of the row's driver (RaceRun.svelte).
 
+  import { shownTeam, withPickNames } from './lib/driverNames';
   import { tick } from 'svelte';
   import { lapsWithMetreLap } from './lib/metreLaps';
   import Avatar from './Avatar.svelte';
@@ -176,7 +177,7 @@
                           : 'standing.finished',
                     )}
                   </span>{/if}
-                {#if entry?.team}<div class="team">{entry.team.name}</div>{/if}
+                {#if entry?.team}<div class="team">{shownTeam(entry.team, entry.drivers)}</div>{/if}
                 {#if entry?.car}<div class="car">{entry.car.name}</div>{/if}
                 {#if countdown}
                   <div class="lane-start"><LaneStartMark start={countdown} {t} /></div>
@@ -186,7 +187,7 @@
                     <span>{t('race.at_controller')}</span>
                     <PickBox
                       value={entry.driver ? String(entry.driver.id) : ''}
-                      entries={idEntries(entry.drivers ?? [])}
+                      entries={idEntries(withPickNames(entry.drivers ?? []))}
                       label={`${lane(standing.lane)}: ${t('race.at_controller')}`}
                       onchange={(value) =>
                         connection.send({

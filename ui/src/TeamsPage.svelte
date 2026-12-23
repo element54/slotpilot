@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { withPickNames } from './lib/driverNames';
   import { limitParams, limits } from './lib/limits';
   import HelpTip from './HelpTip.svelte';
   import { untrack } from 'svelte';
@@ -108,7 +109,9 @@
 
   /** The lists as the service has them, and what went wrong. */
   const lists = new ListPage(async () => {
-    [teams, drivers] = await Promise.all([api.teams(), api.drivers()]);
+    const [saved, known] = await Promise.all([api.teams(), api.drivers()]);
+    teams = saved;
+    drivers = withPickNames(known);
   }, failed);
 
   void lists.change();

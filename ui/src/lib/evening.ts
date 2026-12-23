@@ -5,6 +5,7 @@
 // `src/EveningsPage.svelte`, race control's panel `src/EveningPanel.svelte`,
 // the race views' screen `src/views/EveningScreen.svelte`.
 
+import { shownName } from './driverNames';
 import { limits } from './limits';
 import type {
   CertificateTexts,
@@ -171,7 +172,7 @@ export function eveningCertificatesOf(
       {
         index,
         place: row.place,
-        name: row.competitor.name,
+        name: shownName(row.competitor),
         drivers: [],
         team: row.competitor.team,
         car: null,

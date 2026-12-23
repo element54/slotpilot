@@ -30,6 +30,8 @@ export type {
   Car,
   CarInput,
   Driver,
+  DriverImportDecision,
+  DriverImportEntry,
   DriverInput,
   GuestSignup,
   ImportCounts,

@@ -29,6 +29,10 @@ pub struct PodiumSeriesRowDto {
     pub id: i64,
     pub name: String,
     pub short_name: String,
+    /// The driver's year of birth, as the series' table shows it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub birth_year: Option<i32>,
     /// The points now.
     pub points: u32,
     /// The points of this round; `None` if the competitor did not drive it.

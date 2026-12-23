@@ -13,26 +13,34 @@
   import { carClasses, carMakers, carModels, matchingValues } from './lib/carChoice';
   import type { ComboOption } from './lib/combo';
   import {
+    ApiError,
     rosterExportUrl,
     type Api,
     type Car,
     type CarInput,
     type Driver,
+    type DriverImportEntry,
     type DriverInput,
     type ImportCounts,
     failureText,
   } from './lib/api';
-  import type { MessageKey, Params } from './lib/i18n';
+  import { formatDate } from './lib/format';
+  import type { Language, MessageKey, Params } from './lib/i18n';
   import { suggestShortName } from './lib/lanes';
   import type { Editor } from './lib/menu';
   import { EditorFill, ListPage } from './lib/listPage.svelte';
   import {
     allChoices,
+    carNames,
+    driverClashes,
+    firstChoices,
+    importDecisions,
     replaceList,
     rosterClashes,
-    rosterNames,
+    takenDrivers,
     type Clash,
     type ClashChoice,
+    type DriverClash,
     type RosterKind,
   } from './lib/transfer';
   import type { Column } from './lib/table';
@@ -56,6 +64,7 @@
     kind: RosterKind;
     api: Api;
     t: (key: MessageKey, params?: Params) => string;
+    language: Language;
     /** The form shown instead of the table, as the address names it
      * (`null`: the table). */
     editor: Editor | null;
@@ -67,7 +76,7 @@
     onloginchange: () => void;
   }
 
-  let { kind, api, t, editor, onopen, onclose, onloginchange }: Props = $props();
+  let { kind, api, t, language, editor, onopen, onclose, onloginchange }: Props = $props();
 
   let drivers = $state<Driver[]>([]);
   let cars = $state<Car[]>([]);
@@ -165,6 +174,15 @@
     });
   });
 
+  const bornOn = (row: Driver) =>
+    row.birth_date === null ? '' : formatDate(row.birth_date, language);
+
+  /** The latest birth date the form takes: today, where the browser is. */
+  const today = () => {
+    const now = new Date();
+    return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+  };
+
   const driverColumns = $derived<Column<Driver>[]>([
     { id: 'photo', label: '' },
     {
@@ -181,6 +199,12 @@
     },
     { id: 'short_name', label: t('roster.short_name'), sort: (row) => row.short_name },
     { id: 'spoken_name', label: t('driver.spoken_name'), sort: (row) => row.spoken_name },
+    {
+      id: 'birth_date',
+      label: t('driver.birth_date'),
+      sort: (row) => row.birth_date,
+      text: (row) => bornOn(row),
+    },
     { id: 'actions', label: '' },
   ]);
 
@@ -210,48 +234,94 @@
 
   void lists.change();
 
-  /** A roster file waiting for the clash choices, and what was imported. */
-  let pending = $state<{ file: unknown; clashes: Clash[] } | null>(null);
-  let choices = $state<Record<string, ClashChoice>>({});
+  /** A cars or drivers file waiting for the clash choices. */
+  let pending = $state<{ file: unknown; clashes: Clash[]; drivers: DriverClash[] } | null>(null);
+  let choices = $state<Record<string, ClashChoice | undefined>>({});
+
+  /** What the list of clashes shows: cars by name, drivers with the birth
+   * dates and, where it is open who they are, everyone they may be. */
+  const clashItems = $derived.by(() => {
+    const waiting = pending;
+    if (waiting === null) return [];
+    return [
+      ...waiting.clashes.map((clash) => ({ key: clash.key, label: clash.name })),
+      ...waiting.drivers.map(({ key, entry }) => ({
+        key,
+        label: `${entry.name} (${entry.short_name})`,
+        detail: entry.birth_date === null ? t('clash.no_birth_date') : bornText(entry),
+        ...(entry.match === 'open'
+          ? {
+              options: [
+                ...entry.drivers.map((known) => ({
+                  value: `driver:${known.id}` as const,
+                  label: t('clash.is_driver', {
+                    name: `${known.name} (${known.short_name})`,
+                    born:
+                      known.birth_date === null ? t('clash.without_birth_date') : bornText(known),
+                  }),
+                  disabled: takenDrivers(waiting.drivers, choices, key).includes(known.id),
+                })),
+                { value: 'create' as const, label: t('clash.new_driver') },
+              ],
+            }
+          : {}),
+      })),
+    ];
+  });
+
+  const bornText = (driver: { birth_date: string | null }) =>
+    t('clash.born', { date: formatDate(driver.birth_date ?? '', language) });
 
   async function chooseImport(chosen: File) {
     lists.error = null;
     lists.notice = null;
+    pending = null;
     let file: unknown = null;
     try {
       file = JSON.parse(await chosen.text());
     } catch {
       file = null;
     }
-    const names = rosterNames(kind, file);
-    if (names === null) {
-      lists.error = t(kind === 'drivers' ? 'roster.import_not_drivers' : 'roster.import_not_cars', {
-        file: chosen.name,
-      });
-      return;
-    }
-    if (names.length === 0) {
-      lists.error = t(kind === 'drivers' ? 'roster.import_no_drivers' : 'roster.import_no_cars', {
-        file: chosen.name,
-      });
-      return;
-    }
-    const clashes = rosterClashes(names, kind === 'drivers' ? drivers : cars);
-    if (clashes.length === 0) {
-      void runImport(file, []);
+    const refuse = (problem: 'not' | 'no') => {
+      lists.error = t(`roster.import_${problem}_${kind}`, { file: chosen.name });
+    };
+    let clashes: Clash[] = [];
+    let known: DriverClash[] = [];
+    if (kind === 'drivers') {
+      let entries: DriverImportEntry[];
+      try {
+        entries = file === null ? [] : await api.previewDriversImport(file);
+      } catch (problem) {
+        if (problem instanceof ApiError && problem.code === 'invalid_roster') refuse('not');
+        else lists.error = failed(problem);
+        return;
+      }
+      if (entries.length === 0) return refuse(file === null ? 'not' : 'no');
+      known = driverClashes(entries);
+      choices = firstChoices(known);
     } else {
+      const names = carNames(file);
+      if (names === null || names.length === 0) return refuse(names === null ? 'not' : 'no');
+      clashes = rosterClashes(names, cars);
       choices = allChoices(clashes, 'skip');
-      pending = { file, clashes };
     }
+    const waiting = { file, clashes, drivers: known };
+    if (clashes.length + known.length === 0) void runImport(waiting);
+    else pending = waiting;
   }
 
-  async function runImport(file: unknown, clashes: Clash[]) {
-    pending = null;
+  /** Imports; the choices stay on the page if that fails. */
+  async function runImport(waiting: NonNullable<typeof pending>) {
     let counts: ImportCounts | null = null;
     await lists.change(async () => {
-      counts = await api.importRoster(kind, file, replaceList(clashes, choices));
+      counts =
+        kind === 'drivers'
+          ? await api.importDrivers(waiting.file, importDecisions(waiting.drivers, choices))
+          : await api.importCars(waiting.file, replaceList(waiting.clashes, choices));
     });
-    if (counts !== null) lists.notice = importText(counts);
+    if (counts === null) return;
+    pending = null;
+    lists.notice = importText(counts);
   }
 
   function importText(counts: ImportCounts): string {
@@ -291,6 +361,7 @@
       ...driver,
       last_name: driver.last_name?.trim() || null,
       spoken_name: driver.spoken_name?.trim() || null,
+      birth_date: driver.birth_date || null,
     };
     const id = editingDriver;
     const sound = melody;
@@ -376,10 +447,10 @@
 {#if pending}
   {@const waiting = pending}
   <ClashList
-    items={waiting.clashes.map((clash) => ({ key: clash.key, label: clash.name }))}
+    items={clashItems}
     bind:choices
     {t}
-    onconfirm={() => runImport(waiting.file, waiting.clashes)}
+    onconfirm={() => runImport(waiting)}
     oncancel={() => (pending = null)}
   />
 {/if}
@@ -429,6 +500,8 @@
             {existing.short_name}
           {:else if column.id === 'spoken_name'}
             {existing.spoken_name ?? ''}
+          {:else if column.id === 'birth_date'}
+            {bornOn(existing)}
           {:else}
             <div class="row-actions">
               <ImageUpload
@@ -555,6 +628,19 @@
         autocomplete="off"
       />
     </label>
+    <div class="combo-labelled">
+      <label for="driver-birth-date">
+        {t('driver.birth_date')}<HelpTip {t} text={t('driver.birth_date_help')} />
+      </label>
+      <input
+        id="driver-birth-date"
+        type="date"
+        min="1900-01-01"
+        max={today()}
+        value={driver.birth_date ?? ''}
+        oninput={(event) => (driver.birth_date = event.currentTarget.value || null)}
+      />
+    </div>
     <fieldset class="plain">
       <legend>{t('melody.title')}<HelpTip {t} text={t('melody.hint', limitParams)} /></legend>
       <ImageUpload

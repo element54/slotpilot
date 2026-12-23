@@ -1,3 +1,4 @@
+import { shownName } from './driverNames';
 import type { Translate } from './i18n';
 import { limits } from './limits';
 import type { DriverRef, Lane } from './protocol';
@@ -21,7 +22,8 @@ export function laneName(lanes: Lane[], index: number, t: Translate): string {
 
 /** What a race view calls a lane: its driver, else the lane's name. */
 export function laneLabel(lanes: Lane[], index: number, t: Translate): string {
-  return lanes[index]?.driver?.name ?? laneName(lanes, index, t);
+  const driver = lanes[index]?.driver;
+  return driver ? shownName(driver) : laneName(lanes, index, t);
 }
 
 /** What announcements call a driver: the spoken name, else the first name,

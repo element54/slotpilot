@@ -2,6 +2,8 @@
 // cars, and backups. Mirrors the clash rules of
 // crates/slotpilot-store/src/roster_file.rs and profile_api.rs.
 
+import type { DriverImportDecision, DriverImportEntry } from './api';
+
 /** Whether two names count as the same driver, car or profile: ignoring
  * case and extra spaces. */
 export function sameName(a: string, b: string): boolean {
@@ -63,34 +65,31 @@ export function importError(
  * file format of its own (`slotpilot.drivers`, `slotpilot.cars`). */
 export type RosterKind = 'drivers' | 'cars';
 
-/** The versions this version reads: drivers files had one `name` per
- * driver in version 1. */
-const READ_VERSIONS: Record<RosterKind, readonly unknown[]> = { drivers: [1, 2], cars: [1] };
-
-/** The names in `file` on one line, if it is a file of `kind` this version
- * reads; the service checks the rest. */
-export function rosterNames(kind: RosterKind, file: unknown): string[] | null {
+/** The names in `file`, if it is a file of cars this version reads; the
+ * service checks the rest. Files of drivers are checked by the service
+ * alone, which also tells who the drivers are here. */
+export function carNames(file: unknown): string[] | null {
   if (typeof file !== 'object' || file === null) return null;
-  const { format, version, [kind]: items } = file as Record<string, unknown>;
-  if (format !== `slotpilot.${kind}` || !READ_VERSIONS[kind].includes(version)) return null;
-  if (!Array.isArray(items)) return null;
-  const parts = kind === 'drivers' && version !== 1 ? ['first_name', 'last_name'] : ['name'];
-  return items.map((item: Record<string, unknown> | null) =>
-    parts
-      .flatMap((part) => String(item?.[part] ?? '').split(/\s+/))
+  const { format, version, cars } = file as Record<string, unknown>;
+  if (format !== 'slotpilot.cars' || version !== 1 || !Array.isArray(cars)) return null;
+  return cars.map((item: Record<string, unknown> | null) =>
+    String(item?.name ?? '')
+      .split(/\s+/)
       .filter(Boolean)
       .join(' '),
   );
 }
 
-/** A driver or car in the file whose name exists already. */
+/** A car in the file whose name exists already. */
 export interface Clash {
   /** Unique per name, ignoring case. */
   key: string;
   name: string;
 }
 
-export type ClashChoice = 'skip' | 'replace';
+/** What becomes of an item that exists already. A driver of whom it is open
+ * who they are is a new one (`create`) or the driver here with that id. */
+export type ClashChoice = 'skip' | 'replace' | 'create' | `driver:${number}`;
 
 /** The names in a roster file that exist already among `known`, each name
  * once. */
@@ -108,13 +107,16 @@ export function rosterClashes(names: string[], known: { name: string }[]): Clash
 export function allChoices(
   clashes: { key: string }[],
   choice: ClashChoice,
-): Record<string, ClashChoice> {
+): Record<string, ClashChoice | undefined> {
   return Object.fromEntries(clashes.map((clash) => [clash.key, choice]));
 }
 
 /** The names to replace, as the import sends them; any other clash is
  * skipped. */
-export function replaceList(clashes: Clash[], choices: Record<string, ClashChoice>): string[] {
+export function replaceList(
+  clashes: Clash[],
+  choices: Record<string, ClashChoice | undefined>,
+): string[] {
   return clashes.filter((clash) => choices[clash.key] === 'replace').map((clash) => clash.name);
 }
 
@@ -152,4 +154,61 @@ export function downloadUrl(url: string, fileName: string) {
   link.href = url;
   link.download = fileName;
   link.click();
+}
+
+/** A driver of a drivers file that needs a choice: they are here already,
+ * or may be. */
+export interface DriverClash {
+  /** Their place in the file, as a key. */
+  key: string;
+  entry: DriverImportEntry;
+}
+
+/** The drivers of the service's preview that need a choice. */
+export function driverClashes(entries: readonly DriverImportEntry[]): DriverClash[] {
+  return entries
+    .filter((entry) => entry.match !== 'new')
+    .map((entry) => ({ key: String(entry.index), entry }));
+}
+
+/** The choices to begin with: who is here is skipped, who is open stays
+ * undecided. */
+export function firstChoices(clashes: readonly DriverClash[]): Record<string, ClashChoice> {
+  return Object.fromEntries(
+    clashes.filter(({ entry }) => entry.match === 'same').map(({ key }) => [key, 'skip' as const]),
+  );
+}
+
+/** The driver here that `clash` is, as chosen; `null` for a new one, one
+ * skipped or still undecided. */
+function chosenDriver(clash: DriverClash, choice: ClashChoice | undefined): number | null {
+  if (choice === 'replace') return clash.entry.drivers[0].id;
+  return choice?.startsWith('driver:') ? Number(choice.slice('driver:'.length)) : null;
+}
+
+/** The drivers here chosen for others of the file than `key`: nobody can
+ * be two of them. */
+export function takenDrivers(
+  clashes: readonly DriverClash[],
+  choices: Record<string, ClashChoice | undefined>,
+  key: string,
+): number[] {
+  return clashes
+    .filter((clash) => clash.key !== key)
+    .map((clash) => chosenDriver(clash, choices[clash.key]))
+    .filter((id) => id !== null);
+}
+
+/** What the import does with each of `clashes`, as it is sent. */
+export function importDecisions(
+  clashes: readonly DriverClash[],
+  choices: Record<string, ClashChoice | undefined>,
+): DriverImportDecision[] {
+  return clashes.map((clash) => {
+    const { index } = clash.entry;
+    const choice = choices[clash.key];
+    const driver = chosenDriver(clash, choice);
+    if (driver !== null) return { index, action: 'replace', driver };
+    return { index, action: choice === 'create' ? 'create' : 'skip' };
+  });
 }

@@ -2,6 +2,7 @@
   // Race control enters the metre laps once the time of a race (or heat)
   // ending with them ran out: for each lane with a driver how far its car
   // got on the last lap, in marks. Only then is the race or heat over.
+  import { withYear } from './lib/driverNames';
   import Check from '@lucide/svelte/icons/check';
   import HelpTip from './HelpTip.svelte';
   import type { MessageKey, Params } from './lib/i18n';
@@ -27,7 +28,11 @@
   const marks = $derived(metreLapMarks(fields, snapshot.track.lanes.length));
 
   const named = (lane: number) => laneName(snapshot.track.lanes, lane, t);
-  const driver = (lane: number) => snapshot.track.lanes[lane]?.driver?.name ?? '';
+  const driver = (lane: number) =>
+    withYear(
+      snapshot.track.lanes[lane]?.driver?.name ?? '',
+      snapshot.track.lanes[lane]?.driver?.birth_year,
+    );
 
   function confirm(event: SubmitEvent) {
     event.preventDefault();

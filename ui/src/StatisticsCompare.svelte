@@ -2,6 +2,7 @@
   // Two drivers side by side: their duel record from the races they both
   // drove, their key figures and best lap on each track profile, and both
   // developments of the best lap in one chart.
+  import { withPickNames } from './lib/driverNames';
   import BestLapDevelopment from './BestLapDevelopment.svelte';
   import PickBox from './PickBox.svelte';
   import {
@@ -47,9 +48,7 @@
   } | null>(null);
   let error = $state<string | null>(null);
 
-  const entries = $derived(
-    idEntries(drivers.map((row) => ({ id: row.driver.id, name: row.driver.name }))),
-  );
+  const entries = $derived(idEntries(withPickNames(drivers.map((row) => row.driver))));
   const asked = $derived(first !== '' && second !== '' && first !== second);
   const key = $derived(`${first}:${second}`);
 
@@ -125,10 +124,11 @@
     <p class="muted" role="status">{t('state.loading')}</p>
   {:else}
     {@const [a, b] = shown.stats}
+    {@const [one, other] = withPickNames([a.driver, b.driver])}
     <div class="duel" aria-label={t('statistics.compare.duel')}>
-      <span class="name" style:color={COLORS[0]}>{a.driver.name}</span>
+      <span class="name" style:color={COLORS[0]}>{one.name}</span>
       <strong class="score mono">{shown.duel.first_ahead} : {shown.duel.second_ahead}</strong>
-      <span class="name" style:color={COLORS[1]}>{b.driver.name}</span>
+      <span class="name" style:color={COLORS[1]}>{other.name}</span>
       <span class="muted races">
         {shown.duel.races === 0
           ? t('statistics.compare.no_duel')
@@ -141,8 +141,8 @@
         <thead>
           <tr>
             <th>{t('statistics.compare.figure')}</th>
-            <th class="num">{a.driver.name}</th>
-            <th class="num">{b.driver.name}</th>
+            <th class="num">{one.name}</th>
+            <th class="num">{other.name}</th>
           </tr>
         </thead>
         <tbody>
@@ -169,8 +169,8 @@
     <h3 class="subhead">{t('statistics.development')}</h3>
     <BestLapDevelopment
       subjects={[
-        { id: 'first', name: a.driver.name, color: COLORS[0], laps: a.laps },
-        { id: 'second', name: b.driver.name, color: COLORS[1], laps: b.laps },
+        { id: 'first', name: one.name, color: COLORS[0], laps: a.laps },
+        { id: 'second', name: other.name, color: COLORS[1], laps: b.laps },
       ]}
       {tracks}
       {filterTrack}
