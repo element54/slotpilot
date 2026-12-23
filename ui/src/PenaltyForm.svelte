@@ -228,7 +228,8 @@
 
   .combo-labelled {
     gap: 4px;
-    width: 200px;
+    width: 280px;
+    max-width: 100%;
   }
 
   .give label > span {
