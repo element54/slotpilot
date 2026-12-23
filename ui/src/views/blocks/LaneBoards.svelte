@@ -255,7 +255,7 @@
     {:else if name === 'position'}
       {#if photos}
         <div class="field picture">
-          {#if info?.driver?.photo}<img class="photo" src={info.driver.photo} alt="" />{/if}
+          {#if info?.driver?.photo}<img src={info.driver.photo} alt="" />{/if}
         </div>
       {/if}
       <div class="field place" class:first={ranked && entry?.position === 1}>
@@ -263,7 +263,7 @@
       </div>
       {#if cars}
         <div class="field picture">
-          {#if info?.car?.photo}<img class="car-photo" src={info.car.photo} alt="" />{/if}
+          {#if info?.car?.photo}<img src={info.car.photo} alt="" />{/if}
         </div>
       {/if}
     {:else if name === 'time'}
@@ -666,9 +666,18 @@
     box-shadow: inset 0 0 0 calc(5 * var(--u)) var(--boards-yellow);
   }
 
+  /* As wide as a picture of the usual shape is at the row's height, so that
+     a wide board gives the rest to the position. */
   .picture {
     position: relative;
+    flex: 0 1 auto;
+    aspect-ratio: 4 / 3;
+    max-width: 29%;
     padding: 0;
+  }
+
+  .narrow .picture {
+    max-width: 42%;
   }
 
   .picture img {
@@ -676,10 +685,7 @@
     inset: 0;
     width: 100%;
     height: 100%;
-    object-fit: cover;
-  }
-
-  .picture .car-photo {
+    /* Whole and centred, whatever its shape. */
     object-fit: contain;
   }
 
