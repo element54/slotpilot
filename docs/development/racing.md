@@ -179,12 +179,13 @@ Fuel goes with the driver from heat to heat unless the race profile's `fuel.carr
 
 ### Race control's page
 
-On race control's page (`RacePage.svelte`) the plan (`ui/src/HeatPlan.svelte`) stands above the lane table, except:
+On race control's page (`RacePage.svelte`) the plan (`ui/src/HeatPlan.svelte`) stands:
 
-- In setup it stands between the choice of drivers and the table, so that adding drivers does not push their list down.
-- While a heat is under way, start lights and pauses included, it stands below the table.
+- in setup below the choice of drivers over the whole width, with who is ready at the seats of the first heat ([Setup on the race page](ui.md#setup-on-the-race-page));
+- between heats and at the end above the standings of the lanes;
+- while a heat is under way, start lights and pauses included, below them.
 
-`heatPlanPlace` in `ui/src/lib/meeting.ts` decides this. The standings (`ui/src/MeetingStandings.svelte`) always stand below.
+`heatPlanPlace` in `ui/src/lib/meeting.ts` decides this outside setup. The standings (`ui/src/MeetingStandings.svelte`) always stand below.
 
 ### Announcements
 
@@ -757,7 +758,7 @@ The race tab of the race profile editor has a **Pursuit start** switch with the 
 Race control shows the pursuit start as follows:
 
 - **Notice:** `race.pursuit_without_qualifying` while the snapshot's `pursuit_without_qualifying` is set; without any qualifying time nothing else shows.
-- **Preview:** otherwise the race page lists the snapshot's `pursuit_preview` below the drivers and cars (`PursuitPreview.svelte`, a `.table-frame` table titled **Start gaps** with a help button): lane (with its `.lane-dot`), driver (and team), the best lap of the qualifying or **No time**, and the gap as the standings write one, `+4.200`, or **With the first green**; in the order the lanes start (`pursuitPreview`, `startGapText` and `qualifyingBestText` in `ui/src/lib/pursuit.ts`). The race views show no preview: in setup they have no place for it.
+- **Preview:** otherwise the lanes' rows in setup show the snapshot's `pursuit_preview` ([Setup on the race page](ui.md#setup-on-the-race-page)): the gap as the standings write one, `+4.200`, or **With the first green**, and below it the best lap of the qualifying or **No time** (`pursuitGap`, `startGapText` and `qualifyingBestText` in `ui/src/lib/pursuit.ts`); the help stands in the box's head. The race views show no preview: in setup they have no place for it.
 - **Announcement:** `lane_go` is in the start group of the sound settings (`say.ts`, `soundGroups.ts`; no tone in `signals.ts`, its beep comes with the start lights' tones below); its text names the lane number and the driver (`announce.lane_go`), prepared for speech per lane (`prepare.ts`).
 - **Event log:** `lane_green` goes with the start lights (`eventLog.ts`), and a pass `before_green` is named `log.pass.before_green` and not counted (`isCounted`).
 

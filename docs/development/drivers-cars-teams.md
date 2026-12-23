@@ -149,7 +149,7 @@ A `LaneAssignment` has the starting `driver`, the `car`, an optional saved `team
 
 - `/api/teams` (in `roster_api.rs`, race control and administrators) creates, lists, changes and deletes teams.
 - `ui/src/TeamsPage.svelte` (`/teams`) edits them; a click on a row opens the team's form (`rowOpen`), and each row links to its statistics.
-- `ui/src/LaneAssign.svelte` (logic in `ui/src/lib/teams.ts`) puts a team or several drivers on a lane in setup.
+- `ui/src/LaneAssign.svelte` (logic in `ui/src/lib/teams.ts`), a lane's row in setup, puts a team or several drivers on the lane; the field that adds a driver comes with the row's **Team** button.
 
 ### Driver changes by hand
 

@@ -6,7 +6,7 @@ This page explains how the browser UI works: race views and presets, the slide s
 
 The UI is one Svelte app in `ui/`: `ui/src/main.ts` picks by path a race view, a preset, the guests' sign-up page, the interface's sample page or the app of race control with its side menu and pages. Where its parts live:
 
-- **Race control's app:** `ui/src/App.svelte` is the shell with the routing, the side menu, the login, the header, race control's command bar, keys and notices, and what lives as long as the app (the connection, the name of the next run). The race page is `ui/src/RacePage.svelte` (setup, lanes, heat plan, the list of keys, penalties and corrections), with its standings in `ui/src/RaceStandings.svelte`. Setup's field of the length below the race profile is `ui/src/SetupLength.svelte` (the status's `setup_length`, words and commands in `ui/src/lib/setupLength.ts`; sent once the field is left, see [The length in setup](racing.md#the-length-in-setup)).
+- **Race control's app:** `ui/src/App.svelte` is the shell with the routing, the side menu, the login, the header, race control's command bar, keys and notices, and what lives as long as the app (the connection, the name of the next run). The race page is `ui/src/RacePage.svelte`: before the start the setup, `ui/src/RaceSetup.svelte` ([Setup on the race page](#setup-on-the-race-page)), from the start on the standings (`ui/src/RaceStandings.svelte`), the heat plan, penalties and corrections; and the list of keys. Setup's field of the length below the race profile is `ui/src/SetupLength.svelte` (the status's `setup_length`, words and commands in `ui/src/lib/setupLength.ts`; sent once the field is left, see [The length in setup](racing.md#the-length-in-setup)).
 - **Race views** live in `ui/src/views/` with their logic in `ui/src/lib/views/`; they follow the snapshot the service sends and need no login. What each view is and can do is in the directory of the views ([views.md](views.md)).
 - **Sound:** the service speaks announcements (`speech.rs`, Piper or eSpeak NG) or leaves them to the browser, and the browser adds signal tones.
 - **Slide show and winner screen** cover a race view while it is idle or a run is over.
@@ -575,9 +575,20 @@ In the views it says beside the buttons what the race page says in notices (why 
 
 While a run waits to be recovered, it links to the race page instead of offering a start, which would throw that run away.
 
-Before a start that not everyone is ready for while the race profile waits for everyone (`holdingStart` in `ui/src/lib/ready.ts`), `giveCommand` asks "Not everyone is ready (Lane 2 waits) – start anyway?" (`notReadyQuestion`, by the lanes' names) and then sends `start` with `anyway: true`; the shortcut Enter asks the same. Race control's race page lists the lanes asked below the lane assignments (`ui/src/ReadyPanel.svelte`, `readyRows`: each lane with its driver at the next start, in a race in heats the next heat's, a team by its name, and whether it is ready), with a button to mark each ready or not ready (`set_ready`) for race control.
+Before a start that not everyone is ready for while the race profile waits for everyone (`holdingStart` in `ui/src/lib/ready.ts`), `giveCommand` asks "Not everyone is ready (Lane 2 waits) – start anyway?" (`notReadyQuestion`, by the lanes' names) and then sends `start` with `anyway: true`; the shortcut Enter asks the same. Race control's race page shows who is ready in setup at the lanes or at the first heat's seats ([Setup on the race page](#setup-on-the-race-page)), between heats in a list above the plan (`ui/src/ReadyPanel.svelte`, `readyRows`: each lane asked with its driver in the next heat, a team by its name), each with a button to mark the lane ready or not ready (`set_ready`) for race control.
 
 Race control's shortcuts **Enter**, **Space** and **Esc** work in the views too, also during a run (`keyCommand`), but not on `chaos` nor on a layout that has race control's buttons in place of its chaos button; while a display still asks about its sound only a pause does.
+
+### Setup on the race page
+
+While the snapshot's `state` is `setup` and no start lights count down, the race page shows `ui/src/RaceSetup.svelte` in place of the standings, which have nothing to tell before the start. The race page is up to 1640 px wide (`main.race` in `App.svelte`).
+
+- **Left:** the box **Race** with the kind, the profiles, the length or the mini race's settings, the series and the run's name (`choose_profiles`); below it the race evening (`EveningPanel.svelte` with `setup`: begin one, or what comes next with the plan folded).
+- **Right:** `LaneSetup.svelte`, a row per lane (`LaneAssign.svelte`, its data from `laneRows` in `ui/src/lib/laneRows.ts`): driver or team, car, start gap of a pursuit race, whether the lane is ready, and a button that brings the field to add a driver. The columns for start gaps and ready show only when a lane has something in them. What a Carrera Control Unit reports of a tank in setup stands below the car. In a race in heats `MeetingSetup.svelte` lists its drivers there.
+- **Below, over the whole width,** in a race in heats: the heat plan (`HeatPlan.svelte` with `setup`), whose first heat is marked as next (`nextHeat` in `ui/src/lib/meeting.ts`) and says at each seat who is ready; of a tournament the bracket above it, the plan folded unless it tells who is ready.
+- **Ready:** `ReadyToggle.svelte` is the badge, for race control a button (`set_ready`); `ReadyCount.svelte` the count with the help in the box's head.
+- **Without the right to assign drivers**, or until they are loaded, both boxes on the right get no `roster` and show the same rows as text.
+- **Width:** `RaceSetup.svelte` is a container, as the side menu takes room or not: two columns from 1000 px, else one below the other, the race evening last. The tables of the right column (`.setup-table`) are containers of their own: below 1000 px the start gap goes below the driver, below 860 px the ready and team buttons show only their icon (`.compact-text`, still read out), below 560 px each row stands on several lines.
 
 ### Keys on the race page
 
@@ -670,8 +681,11 @@ Forms and pages share global building blocks in `app.css`; components add only w
 - `.subhead` for an h3 in a panel;
 - `button.small` for quick switches beside other content (a group's all on and all off);
 - `.section-head` for race control's small headings;
+- `.panel-head` for a panel's title with something for the whole panel at its end (a count, a choice);
+- `.form.field-grid` for a form's fields in two columns, `.full` for one over both; `.with-button` for a field with a button beside it;
+- `.setup-table` on a `.table-frame` for race control's tables of setup, with fields in their rows ([Setup on the race page](#setup-on-the-race-page));
 - `a.title` for the title of a result, a series or an evening as a link to it (the results list, a series' calendar, an evening's sections, the statistics' best laps);
-- `.lane-dot` for a lane's colour (`--lane-color`) before its name or number in a table cell, as in the event log and race control's start gaps;
+- `.lane-dot` for a lane's colour (`--lane-color`) before its name or number in a table cell, as in the event log;
 - `.lane-swatch` for a lane's number on its colour (`--lane-color`) before its name where lanes are chosen: the lane choice of **Set up a display** and the phone's;
 - the race views' `.view-head` and `.view-message`.
 
