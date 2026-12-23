@@ -833,7 +833,8 @@ export interface paths {
     /**
      * Start a connector test
      * @description Only in setup, since a test of a controller takes the service's
-     *     connection until it ends.
+     *     connections to it, the race's and the OSRP devices page's, until it
+     *     ends.
      *
      *     Role: administrator.
      */
@@ -7534,6 +7535,8 @@ export interface components {
      *     - `unknown_lane` (404): The track has no such lane.
      *     - `no_relay` (409): The lane has no relay in the track profile.
      *     - `test_running` (409): A connector test runs already.
+     *     - `device_in_test` (409): A connector test has the OSRP device found, or one that may be it: it can be managed again once the test is over.
+     *     - `device_busy` (409): The OSRP devices page is still working with a device, which a connector test would cut off.
      *     - `test_not_running` (409): No connector test runs.
      *     - `unsupported` (409): The controller, or the connector under test, cannot do this.
      *     - `unknown_setting` (404): The OSRP device has no setting with that key.
@@ -7692,6 +7695,8 @@ export interface components {
       | 'unknown_lane'
       | 'no_relay'
       | 'test_running'
+      | 'device_in_test'
+      | 'device_busy'
       | 'test_not_running'
       | 'unsupported'
       | 'unknown_setting'
@@ -10091,6 +10096,8 @@ export interface components {
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_lane'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#no_relay'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#test_running'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#device_in_test'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#device_busy'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#test_not_running'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unsupported'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_setting'
@@ -15823,7 +15830,7 @@ export interface operations {
           };
         };
       };
-      /** @description A device found (`device`) needs a connection of its own: not while a run is under way (`not_in_setup`) or a firmware update runs (`update_running`), not while it cannot be reached (`not_connected`), never the track profile's device (`profile_device`); on a serial port, no OSRP device answers (`no_osrp_device`); it runs a firmware of an older OSRP, to be updated over USB first (`old_firmware`) */
+      /** @description A device found (`device`) needs a connection of its own: not while a run is under way (`not_in_setup`) or a firmware update runs (`update_running`), not while it cannot be reached (`not_connected`), never the track profile's device (`profile_device`); on a serial port, no OSRP device answers (`no_osrp_device`); it runs a firmware of an older OSRP, to be updated over USB first (`old_firmware`); a connector test has it (`device_in_test`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -15837,7 +15844,8 @@ export interface operations {
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_connected'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#profile_device'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#no_osrp_device'
-              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#old_firmware';
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#old_firmware'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#device_in_test';
           };
         };
       };
@@ -16008,7 +16016,7 @@ export interface operations {
           };
         };
       };
-      /** @description A run is under way or the start lights count down (`not_in_setup`), an update or another upload runs (`update_running`), no OSRP device is connected (`not_connected`), it cannot be updated (`unsupported`), only over a serial link (`serial_only`), the image mark names another board (`wrong_board`), the image is a firmware of an older OSRP (`old_osrp_image`), the firmware it runs is still on trial (`firmware_on_trial`), the device holds a configuration that is not SlotPilot's (`foreign_configuration`), or the image cannot be sent as an update, as an Arduino Due image linked to be flashed by cable (`not_update_image`). For a device found (`device`): it is the track profile's device (`profile_device`), or it runs a firmware of an older OSRP (`old_firmware`) */
+      /** @description A run is under way or the start lights count down (`not_in_setup`), an update or another upload runs (`update_running`), no OSRP device is connected (`not_connected`), it cannot be updated (`unsupported`), only over a serial link (`serial_only`), the image mark names another board (`wrong_board`), the image is a firmware of an older OSRP (`old_osrp_image`), the firmware it runs is still on trial (`firmware_on_trial`), the device holds a configuration that is not SlotPilot's (`foreign_configuration`), or the image cannot be sent as an update, as an Arduino Due image linked to be flashed by cable (`not_update_image`). For a device found (`device`): it is the track profile's device (`profile_device`), or it runs a firmware of an older OSRP (`old_firmware`), or a connector test has it (`device_in_test`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -16028,7 +16036,8 @@ export interface operations {
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#foreign_configuration'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_update_image'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#profile_device'
-              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#old_firmware';
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#old_firmware'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#device_in_test';
           };
         };
       };
@@ -16118,7 +16127,7 @@ export interface operations {
           };
         };
       };
-      /** @description No OSRP device is connected (`not_connected`), it cannot be updated (`unsupported`), or another upload runs (`update_running`). For a device found (`device`): it is the track profile's device (`profile_device`), or it runs a firmware of an older OSRP (`old_firmware`) */
+      /** @description No OSRP device is connected (`not_connected`), it cannot be updated (`unsupported`), or another upload runs (`update_running`). For a device found (`device`): it is the track profile's device (`profile_device`), or it runs a firmware of an older OSRP (`old_firmware`), or a connector test has it (`device_in_test`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -16131,7 +16140,8 @@ export interface operations {
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unsupported'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#update_running'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#profile_device'
-              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#old_firmware';
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#old_firmware'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#device_in_test';
           };
         };
       };
@@ -16220,7 +16230,7 @@ export interface operations {
           };
         };
       };
-      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), or it stores no name (`unsupported`). For a device found (`device`): it is the track profile's device (`profile_device`), or it runs a firmware of an older OSRP (`old_firmware`) */
+      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), or it stores no name (`unsupported`). For a device found (`device`): it is the track profile's device (`profile_device`), or it runs a firmware of an older OSRP (`old_firmware`), or a connector test has it (`device_in_test`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -16234,7 +16244,8 @@ export interface operations {
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_connected'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unsupported'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#profile_device'
-              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#old_firmware';
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#old_firmware'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#device_in_test';
           };
         };
       };
@@ -16317,7 +16328,7 @@ export interface operations {
           };
         };
       };
-      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), or it holds a configuration that is not SlotPilot's (`foreign_configuration`). For a device found (`device`): it is the track profile's device (`profile_device`), or it runs a firmware of an older OSRP (`old_firmware`) */
+      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), or it holds a configuration that is not SlotPilot's (`foreign_configuration`). For a device found (`device`): it is the track profile's device (`profile_device`), or it runs a firmware of an older OSRP (`old_firmware`), or a connector test has it (`device_in_test`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -16331,7 +16342,8 @@ export interface operations {
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_connected'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#foreign_configuration'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#profile_device'
-              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#old_firmware';
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#old_firmware'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#device_in_test';
           };
         };
       };
@@ -16434,7 +16446,7 @@ export interface operations {
           };
         };
       };
-      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), or it has no settings (`unsupported`). For a device found (`device`): it is the track profile's device (`profile_device`), or it runs a firmware of an older OSRP (`old_firmware`) */
+      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), or it has no settings (`unsupported`). For a device found (`device`): it is the track profile's device (`profile_device`), or it runs a firmware of an older OSRP (`old_firmware`), or a connector test has it (`device_in_test`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -16448,7 +16460,8 @@ export interface operations {
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_connected'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unsupported'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#profile_device'
-              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#old_firmware';
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#old_firmware'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#device_in_test';
           };
         };
       };
@@ -16795,7 +16808,7 @@ export interface operations {
           };
         };
       };
-      /** @description Not in setup (`not_in_setup`), a test runs (`test_running`), or the connector has no test, as an LED start light (`unsupported`) */
+      /** @description Not in setup (`not_in_setup`), a test runs (`test_running`), the connector has no test, as an LED start light (`unsupported`), or, for a controller, a firmware update runs (`update_running`) or a request is still working with an OSRP device found (`device_busy`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -16806,7 +16819,9 @@ export interface operations {
             type?:
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_in_setup'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#test_running'
-              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unsupported';
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unsupported'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#update_running'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#device_busy';
           };
         };
       };

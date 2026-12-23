@@ -41,7 +41,7 @@ use crate::firmware::{
     fits_board, inspect,
 };
 use crate::openapi::NeedsLogin;
-use crate::osrp_devices::{DeviceTarget, FoundDevices, Reach};
+use crate::osrp_devices::{DeviceTarget, FoundDevices, ManageError, Managed, Reach};
 
 /// How long a serial port may stay taken after the service's own
 /// connection to the device let go of it.
@@ -75,6 +75,12 @@ impl ControllerState {
             {
                 let firmware = firmware.clone();
                 Arc::new(move || firmware.running())
+            },
+            {
+                let app = app.clone();
+                Arc::new(move |target, uid| {
+                    profile_device(&app, target).is_some() || profile_uid(&app, uid).is_some()
+                })
             },
         );
         ControllerState {
@@ -653,7 +659,7 @@ fn device_of(
             (`update_running`), not while it cannot be reached (`not_connected`), never the \
             track profile's device (`profile_device`); on a serial port, no OSRP device \
             answers (`no_osrp_device`); it runs a firmware of an older OSRP, to be updated \
-            over USB first (`old_firmware`)"),
+            over USB first (`old_firmware`); a connector test has it (`device_in_test`)"),
         NeedsLogin,
     )
 )]
@@ -958,21 +964,47 @@ fn may_change(state: &ControllerState) -> Result<(), ApiError> {
     Ok(())
 }
 
+/// A device a request works with. A device found is kept from a connector
+/// test and the race's connection until the request is done.
+struct Worked {
+    osrp: Arc<OsrpController>,
+    _found: Option<Managed>,
+}
+
+impl Worked {
+    fn of_profile(osrp: Arc<OsrpController>) -> Worked {
+        Worked { osrp, _found: None }
+    }
+
+    fn found(managed: Managed) -> Worked {
+        Worked {
+            osrp: managed.controller.clone(),
+            _found: Some(managed),
+        }
+    }
+}
+
+impl std::ops::Deref for Worked {
+    type Target = OsrpController;
+
+    fn deref(&self) -> &OsrpController {
+        &self.osrp
+    }
+}
+
 /// The device a request is about, while nothing runs: no run, no
 /// countdown, no firmware update. A device found gets a connection of its
 /// own.
-fn device_to_change(
-    state: &ControllerState,
-    choice: &Choice,
-) -> Result<Arc<OsrpController>, ApiError> {
+fn device_to_change(state: &ControllerState, choice: &Choice) -> Result<Worked, ApiError> {
     match choice {
         Choice::Profile(id) => {
             may_change(state)?;
             link_of(&state.app, id)?
                 .osrp()
+                .map(Worked::of_profile)
                 .ok_or(ApiError::Code(ErrorCode::NotConnected))
         }
-        Choice::Found(target) => Ok(found_to_change(state, target)?.controller),
+        Choice::Found(target) => found_to_change(state, target).map(Worked::found),
     }
 }
 
@@ -980,15 +1012,15 @@ fn device_to_change(
 /// serial port is first known to have an OSRP device here. A device that
 /// turns out to be one of the track profile's is left at once, without
 /// `BYE`, and refused: the race's connection takes it back.
-fn found_to_change(
-    state: &ControllerState,
-    target: &DeviceTarget,
-) -> Result<crate::osrp_devices::Managed, ApiError> {
+fn found_to_change(state: &ControllerState, target: &DeviceTarget) -> Result<Managed, ApiError> {
     may_change(state)?;
     let managed = state
         .found_devices
         .open(target)
-        .map_err(|error| open_error(target, error))?;
+        .map_err(|error| match error {
+            ManageError::InTest => ApiError::Code(ErrorCode::DeviceInTest),
+            ManageError::Open(error) => open_error(target, error),
+        })?;
     if profile_uid(&state.app, &managed.controller.hello().uid).is_some() {
         state.found_devices.close(target);
         return Err(ApiError::Code(ErrorCode::ProfileDevice));
@@ -999,10 +1031,11 @@ fn found_to_change(
 /// The device a request is about, for what changes nothing on it: the
 /// track profile's whatever runs; a device found only while nothing runs,
 /// since it needs a connection of its own.
-fn device_for(state: &ControllerState, choice: &Choice) -> Result<Arc<OsrpController>, ApiError> {
+fn device_for(state: &ControllerState, choice: &Choice) -> Result<Worked, ApiError> {
     match choice {
         Choice::Profile(id) => link_of(&state.app, id)?
             .osrp()
+            .map(Worked::of_profile)
             .ok_or(ApiError::Code(ErrorCode::NotConnected)),
         Choice::Found(_) => device_to_change(state, choice),
     }
@@ -1063,7 +1096,8 @@ fn settings_error(error: SettingsError) -> ApiError {
             (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is \
             connected (`not_connected`), or it has no settings (`unsupported`). \
             For a device found (`device`): it is the track profile's device \
-            (`profile_device`), or it runs a firmware of an older OSRP (`old_firmware`)"),
+            (`profile_device`), or it runs a firmware of an older OSRP (`old_firmware`), or a \
+            connector test has it (`device_in_test`)"),
         (status = BAD_GATEWAY, description = "The device refused or did not answer \
             (`device_refused`)"),
         NeedsLogin,
@@ -1116,7 +1150,8 @@ async fn change_settings(
             connected (`not_connected`), or it holds a configuration that is not SlotPilot's \
             (`foreign_configuration`). \
             For a device found (`device`): it is the track profile's device \
-            (`profile_device`), or it runs a firmware of an older OSRP (`old_firmware`)"),
+            (`profile_device`), or it runs a firmware of an older OSRP (`old_firmware`), or a \
+            connector test has it (`device_in_test`)"),
         (status = BAD_GATEWAY, description = "The device refused or did not answer \
             (`device_refused`)"),
         NeedsLogin,
@@ -1191,7 +1226,8 @@ struct NameBody {
             (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is \
             connected (`not_connected`), or it stores no name (`unsupported`). \
             For a device found (`device`): it is the track profile's device \
-            (`profile_device`), or it runs a firmware of an older OSRP (`old_firmware`)"),
+            (`profile_device`), or it runs a firmware of an older OSRP (`old_firmware`), or a \
+            connector test has it (`device_in_test`)"),
         (status = BAD_GATEWAY, description = "The device refused or did not answer \
             (`device_refused`)"),
         NeedsLogin,
@@ -1311,7 +1347,8 @@ async fn image_body(
         (status = CONFLICT, description = "No OSRP device is connected (`not_connected`), it \
             cannot be updated (`unsupported`), or another upload runs (`update_running`). \
             For a device found (`device`): it is the track profile's device \
-            (`profile_device`), or it runs a firmware of an older OSRP (`old_firmware`)"),
+            (`profile_device`), or it runs a firmware of an older OSRP (`old_firmware`), or a \
+            connector test has it (`device_in_test`)"),
         (status = PAYLOAD_TOO_LARGE, description = "Larger than 16 MiB (`image_too_large`)"),
         NeedsLogin,
     )
@@ -1402,7 +1439,8 @@ struct UpdateQuery {
             cannot be sent as an update, as an Arduino Due image linked to be flashed by \
             cable (`not_update_image`). \
             For a device found (`device`): it is the track profile's device \
-            (`profile_device`), or it runs a firmware of an older OSRP (`old_firmware`)"),
+            (`profile_device`), or it runs a firmware of an older OSRP (`old_firmware`), or a \
+            connector test has it (`device_in_test`)"),
         (status = PAYLOAD_TOO_LARGE, description = "Larger than 16 MiB or than the device takes \
             (`image_too_large`)"),
         NeedsLogin,
@@ -1530,6 +1568,7 @@ mod tests {
         /// The devices found, on fake ports and a fake network.
         reach: Arc<crate::osrp_devices::tests::FakeReach>,
         service: Router,
+        found: FoundDevices,
         app: App,
         admin: String,
         race_control: String,
@@ -1547,11 +1586,11 @@ mod tests {
             .unwrap()
             .token;
         let reach = Arc::new(crate::osrp_devices::tests::FakeReach::default());
+        let state = ControllerState::new(auth, app.clone(), reach.clone());
         Fixture {
-            reach: reach.clone(),
-            service: router(ControllerState::new(auth, app.clone(), reach))
-                .split_for_parts()
-                .0,
+            reach,
+            found: state.found_devices.clone(),
+            service: router(state).split_for_parts().0,
             app,
             admin,
             race_control,
@@ -2128,6 +2167,40 @@ mod tests {
         assert_eq!(other.name, "Club");
         assert!(other.received_starting("BYE").is_empty());
         assert_eq!(other.cfg.as_deref(), Some("club2"));
+    }
+
+    #[tokio::test]
+    async fn a_found_device_makes_way_for_a_connector_test_and_the_track_profile() {
+        let f = fixture();
+        let other = crate::osrp_devices::tests::fake_device("5BA2");
+        f.reach
+            .ports
+            .lock()
+            .unwrap()
+            .insert("COM7".into(), other.clone());
+        let admin = Some(f.admin.as_str());
+        let path = "/api/controller?device=serial:COM7";
+        let (status, _) = f.send(admin, Method::GET, path, None).await;
+        assert_eq!(status, StatusCode::OK);
+        f.found.take_for_test(&Device::Osrp("COM7".into())).unwrap();
+        assert!(f.found.current().is_none());
+        // A page still open is told why, and gets the device back after.
+        let (status, json) = f.send(admin, Method::GET, path, None).await;
+        assert_eq!(
+            (status, &test_support::code_of(&json)),
+            (StatusCode::CONFLICT, &json!("device_in_test"))
+        );
+        f.found.test_over();
+        let (status, _) = f.send(admin, Method::GET, path, None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(f.found.current().is_some());
+        // The track profile uses the port now: let go long before it idles.
+        let _osrp = f.connect_on(&f.app.link(), "COM7", |_| {});
+        let until = Instant::now() + Duration::from_secs(10);
+        while f.found.current().is_some() {
+            assert!(Instant::now() < until, "the port is still held");
+            thread::sleep(Duration::from_millis(10));
+        }
     }
 
     #[tokio::test]

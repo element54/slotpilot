@@ -25,7 +25,7 @@ On **Overview**:
 
 The track profile's devices are shown through the race's connection. Any other device gets a connection of its own while the page shows it, and SlotPilot leaves its setup as it is. So you can prepare a spare without touching your track.
 
-> **Note:** Nothing can be changed during a run or while the start lights count down. A device that holds another program's setup is not restarted or updated.
+> **Note:** Nothing can be changed during a run or while the start lights count down. A device that holds another program's setup is not restarted or updated. While **Test connector** has the device, the page says so and shows it again once the test has ended.
 
 ![The OSRP devices page listing the chosen track profile's device "Track" on the network with its board, firmware and address, the Open button beside it, and the buttons Search again, Bluetooth search and Connect by hand above.](../../images/operations/osrp-devices-list.png)
 

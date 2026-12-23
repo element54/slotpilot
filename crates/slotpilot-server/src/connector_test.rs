@@ -10,7 +10,8 @@
 //! connections that may be to it are suspended
 //! ([`Links::suspend_matching`]: the same port, USB box, uid or address)
 //! until the test ends, while the other devices of the track stay
-//! connected; a simulator test takes none.
+//! connected; a simulator test takes none. The OSRP devices page lets go
+//! of the device too ([`FoundDevices::take_for_test`]).
 //! A test nobody looks at any more ends by itself.
 
 use std::collections::{BTreeMap, VecDeque};
@@ -40,6 +41,7 @@ use crate::app::{IoDto, PinNameDto};
 use crate::bytes::spaced_hex;
 use crate::connector::{Device, Failure, Links, OsrpBluetooth, OsrpNetwork};
 use crate::devices::DeviceId;
+use crate::osrp_devices::{FoundDevices, TakeError};
 use crate::protocol::ControllerError;
 
 /// The most log entries kept; older ones are dropped.
@@ -136,6 +138,10 @@ pub enum TestError {
     Unsupported,
     /// The settings make no sense, e.g. no lanes.
     Invalid,
+    /// A firmware update runs, which a test would cut off.
+    UpdateRunning,
+    /// The OSRP devices page is still doing something with a device.
+    DeviceBusy,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
@@ -794,6 +800,8 @@ pub struct ConnectorTest {
     opener: TestOpener,
     timing: TestTiming,
     connected: Option<Seen>,
+    /// The OSRP devices page's connection, which may hold the device.
+    page: Option<FoundDevices>,
 }
 
 /// Told what a controller is once a test connected it, e.g. to keep the
@@ -827,7 +835,15 @@ impl ConnectorTest {
             opener,
             timing,
             connected: None,
+            page: None,
         }
+    }
+
+    /// Has the OSRP devices page's connections (`page`) make way for the
+    /// device under test.
+    pub fn beside(mut self, page: FoundDevices) -> ConnectorTest {
+        self.page = Some(page);
+        self
     }
 
     /// Tells `seen` what each controller a test connects is.
@@ -884,6 +900,18 @@ impl ConnectorTest {
                 return Err(TestError::Running);
             }
             inner.running = true;
+        }
+        if let (TestSpec::Hardware { device }, Some(page)) = (&spec, &self.page)
+            && let Err(refused) = page.take_for_test(device)
+        {
+            self.over();
+            return Err(match refused {
+                TakeError::Updating => TestError::UpdateRunning,
+                TakeError::Working => TestError::DeviceBusy,
+            });
+        }
+        {
+            let mut inner = self.lock();
             let now = Instant::now();
             inner.spec = Some(spec.clone());
             inner.device = device;
@@ -930,11 +958,16 @@ impl ConnectorTest {
                     Some(connection) => test.run_simulator(&connection),
                     None => test.run_hardware(&spec),
                 }
-                test.lock().running = false;
-                test.finished.notify_all();
+                test.over();
             })
             .expect("the connector test thread starts");
         Ok(())
+    }
+
+    /// The test is over, or did not begin: another may start.
+    fn over(&self) {
+        self.lock().running = false;
+        self.finished.notify_all();
     }
 
     /// Ends the test under way and waits until it is over: its port
@@ -1186,6 +1219,9 @@ impl ConnectorTest {
         for link in suspended {
             link.suspend(false);
         }
+        if let Some(page) = &self.page {
+            page.test_over();
+        }
     }
 
     /// Tests the controller until the test ends (`false`) or its pins are
@@ -1236,6 +1272,9 @@ impl ConnectorTest {
         let mut inputs = opened.hardware.inputs();
         if let Some(seen) = &self.connected {
             seen(&opened.hardware.controller().info());
+        }
+        if let (Hardware::Osrp(osrp), Some(page)) = (&opened.hardware, &self.page) {
+            page.tested_uid(&osrp.hello().uid);
         }
         {
             let mut inner = self.lock();
@@ -1745,7 +1784,10 @@ pub(crate) mod tests {
     }
 
     /// Waits until the status meets `condition`, reading the whole log.
-    fn wait_for(test: &ConnectorTest, condition: impl Fn(&TestStatus) -> bool) -> TestStatus {
+    pub(super) fn wait_for(
+        test: &ConnectorTest,
+        condition: impl Fn(&TestStatus) -> bool,
+    ) -> TestStatus {
         let deadline = Instant::now() + WAIT;
         loop {
             let status = test.status(0);
@@ -2227,5 +2269,129 @@ pub(crate) mod tests {
         ));
         assert_eq!(test.status(later.next).entries, []);
         test.stop().unwrap();
+    }
+}
+
+/// The test beside the OSRP devices page, whose connection may hold the
+/// device.
+#[cfg(test)]
+mod page_tests {
+    use slotpilot_cc_osrp::fake::{FakeDevice, FakeState};
+    use slotpilot_cc_wiring::Tap;
+
+    use super::tests::wait_for;
+    use super::*;
+    use crate::osrp_devices::tests::{FakeReach, fake_device};
+    use crate::osrp_devices::{DeviceTarget, ManageError};
+
+    const WAIT: Duration = Duration::from_secs(10);
+
+    /// The connector test of the OSRP device on the port `name`, which
+    /// takes one connection at a time as a real port does, and the OSRP
+    /// devices page beside it, whose connections never idle here.
+    fn beside_the_page(name: &str) -> (ConnectorTest, FoundDevices, Arc<Mutex<FakeState>>) {
+        let reach = FakeReach::default();
+        let fake = fake_device("5BA2");
+        reach.ports.lock().unwrap().extend([
+            (name.into(), fake.clone()),
+            ("COM9".into(), fake_device("7C1F")),
+        ]);
+        let found = FoundDevices::idling(Arc::new(reach), Duration::from_secs(3600));
+        let port = fake.clone();
+        // Held by nobody: this function's caller, the page's port and the
+        // opener know the device.
+        let free = 3;
+        let opener: TestOpener = Arc::new(move |_, config, sink| {
+            if Arc::strong_count(&port) > free {
+                let busy = serialport::Error::new(serialport::ErrorKind::NoDevice, "busy");
+                return Err(slotpilot_cc_osrp::OpenError::Port(busy).into());
+            }
+            slotpilot_cc_osrp::start(
+                Tap::new(FakeDevice::connect(&port).unwrap(), sink),
+                config,
+                slotpilot_cc_osrp::Options::default(),
+            )
+            .map(Opened::from)
+            .map_err(Failure::from)
+        });
+        let timing = TestTiming {
+            idle_stop: WAIT,
+            port_retry: Duration::from_millis(500),
+        };
+        let test = ConnectorTest::new(Links::default(), opener, timing).beside(found.clone());
+        (test, found, fake)
+    }
+
+    fn osrp_on(port: &str) -> TestSpec {
+        TestSpec::Hardware {
+            device: Device::Osrp(port.into()),
+        }
+    }
+
+    #[test]
+    fn a_test_takes_the_device_from_the_devices_page_until_it_ends() {
+        let (test, found, fake) = beside_the_page("COM7");
+        let page = DeviceTarget::Serial("COM7".into());
+        drop(found.open(&page).unwrap());
+        test.start(osrp_on("com7"), false, None).unwrap();
+        let status = wait_for(&test, |s| s.state != TestState::Connecting);
+        assert_eq!(status.state, TestState::Connected, "{:?}", status.entries);
+        assert_eq!(fake.lock().unwrap().received_starting("BYE").len(), 1);
+        // A page still open does not take it back, but manages others.
+        assert!(matches!(found.open(&page), Err(ManageError::InTest)));
+        let by_uid = DeviceTarget::Ble("5BA2".into());
+        assert!(matches!(found.open(&by_uid), Err(ManageError::InTest)));
+        assert!(found.open(&DeviceTarget::Serial("COM9".into())).is_ok());
+        assert_eq!(test.status(0).state, TestState::Connected);
+        test.stop().unwrap();
+        assert!(found.open(&page).is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_test_takes_the_port_the_page_knows_by_another_name() {
+        let folder = tempfile::tempdir().unwrap();
+        let port = folder.path().join("ttyACM0");
+        let by_id = folder.path().join("usb-Espressif-if00");
+        std::fs::write(&port, "").unwrap();
+        std::os::unix::fs::symlink(&port, &by_id).unwrap();
+        let (test, found, _fake) = beside_the_page(by_id.to_str().unwrap());
+        let page = DeviceTarget::Serial(by_id.to_str().unwrap().into());
+        drop(found.open(&page).unwrap());
+        test.start(osrp_on(port.to_str().unwrap()), false, None)
+            .unwrap();
+        let status = wait_for(&test, |s| s.state != TestState::Connecting);
+        assert_eq!(status.state, TestState::Connected, "{:?}", status.entries);
+        assert!(matches!(found.open(&page), Err(ManageError::InTest)));
+    }
+
+    #[test]
+    fn a_test_never_cuts_off_an_update_or_what_the_page_is_doing() {
+        let (test, found, fake) = beside_the_page("COM7");
+        let page = DeviceTarget::Serial("COM7".into());
+        let working = found.open(&page).unwrap();
+        assert_eq!(
+            test.start(osrp_on("COM7"), false, None),
+            Err(TestError::DeviceBusy)
+        );
+        assert!(working.controller.ended().is_none());
+        drop(working);
+        let updating = Arc::new(AtomicBool::new(true));
+        let busy = updating.clone();
+        found.set_rules(
+            Arc::new(|| true),
+            Arc::new(move || busy.load(Ordering::SeqCst)),
+            Arc::new(|_, _| false),
+        );
+        assert_eq!(
+            test.start(osrp_on("COM7"), false, None),
+            Err(TestError::UpdateRunning)
+        );
+        // Refused, so nothing is taken from the page.
+        assert!(found.open(&page).is_ok());
+        assert!(fake.lock().unwrap().received_starting("BYE").is_empty());
+        updating.store(false, Ordering::SeqCst);
+        test.start(osrp_on("COM7"), false, None).unwrap();
+        wait_for(&test, |s| s.state == TestState::Connected);
     }
 }

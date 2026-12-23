@@ -3602,6 +3602,10 @@ const de = {
     'Diesen Namen nimmt die Zentrale nicht: höchstens {device_name_bytes} Byte, ohne Anführungszeichen, Backslash und Steuerzeichen.',
   'api_error.invalid_setting_value': 'Diesen Wert nimmt die Einstellung nicht.',
   'api_error.device_refused': 'Die Zentrale hat abgelehnt oder nicht geantwortet.',
+  'api_error.device_in_test':
+    'Ein Connector-Test nutzt diese Zentrale oder eine, die dieselbe sein kann. Sie erscheint hier wieder, sobald der Test beendet ist.',
+  'api_error.device_busy':
+    'Die Seite „OSRP-Geräte“ arbeitet noch mit einer Zentrale. Gleich noch einmal versuchen.',
   'api_error.update_running': 'Es läuft bereits ein Firmware-Update oder Hochladen.',
   'api_error.profile_device':
     'Das ist die Zentrale des gewählten Bahnprofils; sie wird oben als diese verwaltet.',

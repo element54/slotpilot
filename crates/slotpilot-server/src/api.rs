@@ -510,6 +510,12 @@ error_codes! {
     NoRelay = (CONFLICT, "No relay"),
     /// A connector test runs already.
     TestRunning = (CONFLICT, "Test running"),
+    /// A connector test has the OSRP device found, or one that may be it:
+    /// it can be managed again once the test is over.
+    DeviceInTest = (CONFLICT, "Device in a connector test"),
+    /// The OSRP devices page is still working with a device, which a
+    /// connector test would cut off.
+    DeviceBusy = (CONFLICT, "Device busy"),
     /// No connector test runs.
     TestNotRunning = (CONFLICT, "No test running"),
     /// The controller, or the connector under test, cannot do this.

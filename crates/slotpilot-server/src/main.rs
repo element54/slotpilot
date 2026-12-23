@@ -666,6 +666,15 @@ async fn run(
     // The facts of the saved results, shared by the statistics and the
     // slide show's highlights.
     let statistics = StatisticsState::new(db.clone());
+    let controllers = controller_api::ControllerState::new(
+        auth.clone(),
+        app.clone(),
+        std::sync::Arc::new(osrp_devices::HardwareReach {
+            network: osrp_network.clone(),
+            bluetooth: osrp_bluetooth.clone(),
+        }),
+    );
+    let found_devices = controllers.found_devices.clone();
     let described = OpenApiRouter::new()
         .merge(about_api::router())
         .merge(api::router(auth.clone()))
@@ -803,16 +812,7 @@ async fn run(
             auth: auth.clone(),
             app: app.clone(),
         }))
-        .merge(controller_api::router(
-            controller_api::ControllerState::new(
-                auth.clone(),
-                app.clone(),
-                std::sync::Arc::new(osrp_devices::HardwareReach {
-                    network: osrp_network.clone(),
-                    bluetooth: osrp_bluetooth.clone(),
-                }),
-            ),
-        ))
+        .merge(controller_api::router(controllers))
         .merge(diag_api::router(DiagState {
             auth: auth.clone(),
             app: app.clone(),
@@ -825,6 +825,7 @@ async fn run(
                 ),
                 TestTiming::default(),
             )
+            .beside(found_devices)
             .on_connected({
                 let app = app.clone();
                 std::sync::Arc::new(move |info: &slotpilot_cc::ControllerInfo| {

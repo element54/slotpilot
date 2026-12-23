@@ -6,7 +6,8 @@
 //! page started), never connected to for the list; and one connection at
 //! a time to manage one of them (settings, name, restart), opened only
 //! when a page opens the device, only in setup, without the race's wiring,
-//! and closed once the page stops using it or a run begins.
+//! and closed once the page stops using it, a run begins, the track
+//! profile wants the device or a connector test takes it.
 
 use std::sync::{Arc, Mutex, Weak};
 use std::thread;
@@ -17,14 +18,11 @@ use slotpilot_cc_wiring::serial::{self, PortName};
 use slotpilot_core::{LockExt, device_id::normalize_uid};
 use slotpilot_store::OsrpTarget;
 
-use crate::connector::{OsrpBluetooth, OsrpNetwork};
+use crate::connector::{Device, OsrpBluetooth, OsrpNetwork, same_port};
 use crate::osrp_ble::BleDeviceDto;
 
 /// How long a session nobody used stays open.
-#[cfg(not(test))]
 const IDLE: Duration = Duration::from_secs(60);
-#[cfg(test)]
-const IDLE: Duration = Duration::from_secs(2);
 
 /// A device found or named, by how it is reached: `serial:<port>`,
 /// `tcp:<uid>`, `tcp:<host>:<port>` (an IPv6 address in brackets) or
@@ -195,6 +193,68 @@ impl Reach for HardwareReach {
 /// Asks whether something holds now.
 pub type Check = Arc<dyn Fn() -> bool + Send + Sync>;
 
+/// Asks whether the track profile uses the device a target names or whose
+/// uid is given.
+pub type Wanted = Arc<dyn Fn(&DeviceTarget, &str) -> bool + Send + Sync>;
+
+/// How long a connector test waits for what a page is doing with a device.
+const WORK_WAIT: Duration = Duration::from_secs(3);
+
+/// Why a device found cannot be managed.
+#[derive(Debug)]
+pub enum ManageError {
+    /// A connector test has it, or one that may be it.
+    InTest,
+    /// It could not be connected to.
+    Open(OpenError),
+}
+
+/// Why a connector test cannot take its device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TakeError {
+    /// A firmware update runs.
+    Updating,
+    /// A page is still doing something with a device.
+    Working,
+}
+
+/// The device a connector test has.
+struct Tested {
+    device: Device,
+    /// Its uid, once the test connected it.
+    uid: Option<String>,
+}
+
+impl Tested {
+    /// Whether the device `target` names (of `uid`, if known) may be the
+    /// one tested, so that a connection to it would disturb the test: on
+    /// the same serial port, whatever is tested there, or an OSRP device
+    /// not known to be another one. A device takes the host that greeted
+    /// it last, over whichever transport.
+    fn may_be(&self, target: &DeviceTarget, uid: Option<&str>) -> bool {
+        let port = match target {
+            DeviceTarget::Serial(port) => Some(port.as_str()),
+            _ => None,
+        };
+        let ports = port.zip(self.device.port());
+        if ports.is_some_and(|(a, b)| same_port(a, b)) {
+            return true;
+        }
+        if !matches!(
+            self.device,
+            Device::Osrp(_) | Device::OsrpTcp(_) | Device::OsrpBle(_)
+        ) {
+            return false;
+        }
+        let tested = self.uid.as_deref().or(self.device.uid());
+        match uid.or(target.uid()).zip(tested) {
+            Some((a, b)) => a.eq_ignore_ascii_case(b),
+            // Two ports are two devices.
+            None => ports.is_none(),
+        }
+    }
+}
+
 /// The connection to manage a device found, one at a time.
 #[derive(Clone)]
 pub struct FoundDevices {
@@ -203,6 +263,8 @@ pub struct FoundDevices {
 
 struct Inner {
     reach: Arc<dyn Reach>,
+    /// How long a session nobody used stays open.
+    idle: Duration,
     /// Held only briefly: never while connecting or saying goodbye.
     session: Mutex<Option<Session>>,
     /// Held while a session is opened, so that one opens at a time.
@@ -212,6 +274,29 @@ struct Inner {
     /// Whether the session must stay open whatever else: a firmware
     /// update of the device runs.
     busy: Mutex<Check>,
+    /// Whether the track profile uses a device: the race's connection
+    /// needs it then.
+    wanted: Mutex<Wanted>,
+    /// The device a connector test has, until it is over.
+    tested: Mutex<Option<Tested>>,
+    /// Held by everyone working with a device ([`Managed`]).
+    work: Arc<()>,
+}
+
+impl Inner {
+    /// Whether nobody works with a device now.
+    fn at_rest(&self) -> bool {
+        Arc::strong_count(&self.work) == 1
+    }
+
+    /// Whether a connector test has the device `target` names, or one that
+    /// may be it.
+    fn in_test(&self, target: &DeviceTarget, uid: Option<&str>) -> bool {
+        let tested = self.tested.lock_or_recover();
+        tested
+            .as_ref()
+            .is_some_and(|tested| tested.may_be(target, uid))
+    }
 }
 
 struct Session {
@@ -221,24 +306,42 @@ struct Session {
     used: Instant,
 }
 
-/// A device managed now.
+impl Session {
+    fn uid(&self) -> String {
+        self.device.controller.hello().uid
+    }
+}
+
+/// A device managed now. While one is held, no connector test and no
+/// connection of the race takes the device away.
 pub struct Managed {
     pub target: DeviceTarget,
     pub controller: Arc<OsrpController>,
     /// The network address connected to, if any.
     pub address: Option<String>,
+    /// Marks the work with it ([`Inner::work`]).
+    _work: Arc<()>,
 }
 
 impl FoundDevices {
     /// Sessions over `reach`; a thread closes one nobody uses, one whose
     /// connection ended and one open when a run begins.
     pub fn new(reach: Arc<dyn Reach>) -> FoundDevices {
+        FoundDevices::idling(reach, IDLE)
+    }
+
+    /// As [`new`](Self::new), with a session nobody used for `idle` closed.
+    pub(crate) fn idling(reach: Arc<dyn Reach>, idle: Duration) -> FoundDevices {
         let inner = Arc::new(Inner {
             reach,
+            idle,
             session: Mutex::new(None),
             opening: Mutex::new(()),
             allowed: Mutex::new(Arc::new(|| true)),
             busy: Mutex::new(Arc::new(|| false)),
+            wanted: Mutex::new(Arc::new(|_, _| false)),
+            tested: Mutex::new(None),
+            work: Arc::new(()),
         });
         let weak = Arc::downgrade(&inner);
         let _ = thread::Builder::new()
@@ -247,11 +350,13 @@ impl FoundDevices {
         FoundDevices { inner }
     }
 
-    /// Sets what says whether a session may be open (in setup) and
-    /// whether it must stay open (an update of the device runs).
-    pub fn set_rules(&self, allowed: Check, busy: Check) {
+    /// Sets what says whether a session may be open (in setup), whether
+    /// it must stay open (an update of the device runs) and whether the
+    /// track profile uses its device.
+    pub fn set_rules(&self, allowed: Check, busy: Check, wanted: Wanted) {
         *self.inner.allowed.lock_or_recover() = allowed;
         *self.inner.busy.lock_or_recover() = busy;
+        *self.inner.wanted.lock_or_recover() = wanted;
     }
 
     /// The device managed now, if its session is open.
@@ -267,25 +372,32 @@ impl FoundDevices {
                 target: session.target.clone(),
                 controller: session.device.controller.clone(),
                 address: session.address.clone(),
+                _work: self.inner.work.clone(),
             })
     }
 
     /// The session with `target`: the one open, or a new one (which ends
     /// any other). Connecting takes up to seconds; meanwhile no session
-    /// is open, and nothing else waits for it but another `open`.
-    pub fn open(&self, target: &DeviceTarget) -> Result<Managed, OpenError> {
+    /// is open, and nothing else waits for it but another `open`. Refused
+    /// for a device a connector test has.
+    pub fn open(&self, target: &DeviceTarget) -> Result<Managed, ManageError> {
         let _opening = self.inner.opening.lock_or_recover();
         let old = {
             let mut session = self.inner.session.lock_or_recover();
-            if let Some(open) = session.as_mut()
-                && open.target == *target
-                && open.device.controller.ended().is_none()
-            {
+            let open = session
+                .as_mut()
+                .filter(|open| open.target == *target && open.device.controller.ended().is_none());
+            let uid = open.as_ref().map(|open| open.uid());
+            if self.inner.in_test(target, uid.as_deref()) {
+                return Err(ManageError::InTest);
+            }
+            if let Some(open) = open {
                 open.used = Instant::now();
                 return Ok(Managed {
                     target: target.clone(),
                     controller: open.device.controller.clone(),
                     address: open.address.clone(),
+                    _work: self.inner.work.clone(),
                 });
             }
             session.take()
@@ -293,7 +405,11 @@ impl FoundDevices {
         if let Some(old) = old {
             end(old);
         }
-        let (device, address) = self.inner.reach.manage(target, osrp::Timing::default())?;
+        let (device, address) = self
+            .inner
+            .reach
+            .manage(target, osrp::Timing::default())
+            .map_err(ManageError::Open)?;
         let hello = device.controller.hello();
         tracing::info!(
             "OSRP device {} ({}) on {}: connected to manage it",
@@ -305,6 +421,7 @@ impl FoundDevices {
             target: target.clone(),
             controller: device.controller.clone(),
             address: address.clone(),
+            _work: self.inner.work.clone(),
         };
         *self.inner.session.lock_or_recover() = Some(Session {
             target: target.clone(),
@@ -328,10 +445,70 @@ impl FoundDevices {
             end(old);
         }
     }
+
+    /// Leaves `device` to a connector test until [`test_over`]: ends the
+    /// session that may be with it, by whatever name or transport, and
+    /// opens none meanwhile. Waits for one being opened and for what a
+    /// page is doing; refused, with everything left as it was, if that
+    /// takes too long or a firmware update runs.
+    ///
+    /// [`test_over`]: Self::test_over
+    pub fn take_for_test(&self, device: &Device) -> Result<(), TakeError> {
+        // Named first, so that no page begins anything new with it.
+        *self.inner.tested.lock_or_recover() = Some(Tested {
+            device: device.clone(),
+            uid: None,
+        });
+        let taken = self.end_for_test();
+        if taken.is_err() {
+            self.test_over();
+        }
+        taken
+    }
+
+    fn end_for_test(&self) -> Result<(), TakeError> {
+        drop(self.inner.opening.lock_or_recover());
+        let deadline = Instant::now() + WORK_WAIT;
+        while !self.inner.at_rest() {
+            if Instant::now() >= deadline {
+                return Err(TakeError::Working);
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        // An update a page asked for has begun by now.
+        let busy = self.inner.busy.lock_or_recover().clone();
+        if busy() {
+            return Err(TakeError::Updating);
+        }
+        let _opening = self.inner.opening.lock_or_recover();
+        let old = self
+            .inner
+            .session
+            .lock_or_recover()
+            .take_if(|open| self.inner.in_test(&open.target, Some(&open.uid())));
+        if let Some(old) = old {
+            tracing::debug!("the session with {} ends for a test", old.target.link());
+            end(old);
+        }
+        Ok(())
+    }
+
+    /// The device tested has this uid, so others can be told from it.
+    pub fn tested_uid(&self, uid: &str) {
+        if let Some(tested) = self.inner.tested.lock_or_recover().as_mut() {
+            tested.uid = Some(uid.to_owned());
+        }
+    }
+
+    /// The connector test is over: its device can be managed again.
+    pub fn test_over(&self) {
+        *self.inner.tested.lock_or_recover() = None;
+    }
 }
 
-/// Closes the session when nobody used it for a while, when a run begins
-/// or when its connection ended; ends with the sessions.
+/// Closes the session when nobody used it for a while, when a run begins,
+/// when the track profile uses its device (whose port the race's
+/// connection needs) or when its connection ended; ends with the sessions.
 fn reap(inner: &Weak<Inner>) {
     loop {
         thread::sleep(Duration::from_millis(100));
@@ -340,11 +517,15 @@ fn reap(inner: &Weak<Inner>) {
         };
         let allowed = inner.allowed.lock_or_recover().clone();
         let busy = inner.busy.lock_or_recover().clone();
+        let wanted = inner.wanted.lock_or_recover().clone();
         // Not while a session is opened or closed by hand.
         let _opening = inner.opening.lock_or_recover();
         let over = inner.session.lock_or_recover().take_if(|session| {
             session.device.controller.ended().is_some()
-                || (!busy() && (!allowed() || session.used.elapsed() >= IDLE))
+                || (!busy()
+                    && (!allowed()
+                        || session.used.elapsed() >= inner.idle
+                        || (inner.at_rest() && wanted(&session.target, &session.uid()))))
         });
         if let Some(session) = over {
             tracing::debug!("the session with {} ends", session.target.link());
@@ -541,12 +722,13 @@ pub(crate) mod tests {
             .ports
             .lock_or_recover()
             .insert("COM7".into(), fake.clone());
-        let found_devices = FoundDevices::new(Arc::new(reach));
+        let found_devices = FoundDevices::idling(Arc::new(reach), Duration::from_secs(1));
         let in_setup = Arc::new(AtomicBool::new(true));
         let allowed = in_setup.clone();
         found_devices.set_rules(
             Arc::new(move || allowed.load(Ordering::SeqCst)),
             Arc::new(|| false),
+            Arc::new(|_, _| false),
         );
         let target = DeviceTarget::Serial("COM7".into());
         let first = found_devices.open(&target).unwrap();
@@ -571,6 +753,64 @@ pub(crate) mod tests {
         // Said once the session is taken away.
         while fake.lock().unwrap().received_starting("BYE").len() < 2 {
             assert!(Instant::now() < until, "no BYE");
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    #[test]
+    fn a_device_tested_is_told_from_others_where_it_can_be() {
+        let tested = |device: Device, uid: Option<&str>| Tested {
+            device,
+            uid: uid.map(str::to_owned),
+        };
+        let at = |link: &str| DeviceTarget::parse(link).unwrap();
+        let usb = tested(Device::Osrp("COM7".into()), None);
+        assert!(usb.may_be(&at(r"serial:\\.\com7"), None));
+        assert!(!usb.may_be(&at("serial:COM8"), Some("5BA2")));
+        // Until its uid is known, it may be any on the network.
+        assert!(usb.may_be(&at("tcp:5BA2"), None));
+        let usb = tested(Device::Osrp("COM7".into()), Some("5BA2"));
+        assert!(usb.may_be(&at("tcp:5BA2"), None));
+        assert!(usb.may_be(&at("ble:5BA2"), None));
+        assert!(!usb.may_be(&at("tcp:7C1F"), None));
+        assert!(usb.may_be(&at("tcp:192.0.2.9:7350"), None));
+        assert!(!usb.may_be(&at("tcp:192.0.2.9:7350"), Some("7C1F")));
+        let network = Device::OsrpTcp(OsrpTarget::Uid("5BA2".into()));
+        let network = tested(network, None);
+        assert!(network.may_be(&at("serial:COM7"), Some("5BA2")));
+        assert!(network.may_be(&at("serial:COM7"), None));
+        assert!(!network.may_be(&at("ble:7C1F"), None));
+        // Another kind of controller only shares a port.
+        let legacy = tested(Device::LegacyDue("COM7".into()), None);
+        assert!(legacy.may_be(&at("serial:COM7"), Some("5BA2")));
+        assert!(!legacy.may_be(&at("tcp:5BA2"), None));
+        assert!(!tested(Device::RpiGpio, None).may_be(&at("serial:COM7"), None));
+    }
+
+    #[test]
+    fn a_session_ends_once_the_track_profile_uses_its_device() {
+        let reach = FakeReach::default();
+        let fake = fake_device("5BA2");
+        reach
+            .ports
+            .lock_or_recover()
+            .insert("COM7".into(), fake.clone());
+        let found_devices = FoundDevices::idling(Arc::new(reach), Duration::from_secs(3600));
+        let target = DeviceTarget::Serial("COM7".into());
+        let managed = found_devices.open(&target).unwrap();
+        let wanted = target.clone();
+        found_devices.set_rules(
+            Arc::new(|| true),
+            Arc::new(|| false),
+            Arc::new(move |target, uid| *target == wanted && uid == "5BA2"),
+        );
+        // Not in the middle of what a page does with it.
+        thread::sleep(Duration::from_millis(300));
+        assert!(managed.controller.ended().is_none());
+        drop(managed);
+        let until = Instant::now() + Duration::from_secs(10);
+        while fake.lock().unwrap().received_starting("BYE").is_empty() {
+            assert!(Instant::now() < until, "still open");
             thread::sleep(Duration::from_millis(10));
         }
     }

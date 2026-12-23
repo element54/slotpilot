@@ -705,13 +705,16 @@ fn test_error(error: TestError) -> ApiError {
         TestError::NotRunning => ErrorCode::TestNotRunning,
         TestError::Unsupported => ErrorCode::Unsupported,
         TestError::Invalid => ErrorCode::BadRequest,
+        TestError::UpdateRunning => ErrorCode::UpdateRunning,
+        TestError::DeviceBusy => ErrorCode::DeviceBusy,
     })
 }
 
 /// Start a connector test
 ///
 /// Only in setup, since a test of a controller takes the service's
-/// connection until it ends.
+/// connections to it, the race's and the OSRP devices page's, until it
+/// ends.
 ///
 /// Role: administrator.
 #[utoipa::path(
@@ -726,8 +729,11 @@ fn test_error(error: TestError) -> ApiError {
         (status = BAD_REQUEST, description = "Not the expected JSON, or settings that make no \
                                               sense (`bad_request`)"),
         (status = CONFLICT, description = "Not in setup (`not_in_setup`), a test runs \
-                                           (`test_running`), or the connector has no test, as \
-                                           an LED start light (`unsupported`)"),
+                                           (`test_running`), the connector has no test, as \
+                                           an LED start light (`unsupported`), or, for a \
+                                           controller, a firmware update runs \
+                                           (`update_running`) or a request is still working \
+                                           with an OSRP device found (`device_busy`)"),
         NeedsLogin,
     )
 )]

@@ -430,6 +430,7 @@ What follows:
 
 - The state `testing` is set for those devices only; start is refused while the main device or a pausing one is tested.
 - A simulator test suspends none.
+- The connection the OSRP devices page has to a device found makes way too (`FoundDevices::take_for_test`, below).
 - The connections resume once the port is closed again; stopping a test (`ConnectorTest::stop`) waits until that is done, so another may start at once.
 - A test no page asks about for 30 s ends.
 
@@ -663,11 +664,18 @@ The connection is opened only in setup and while no update runs. A thread closes
 
 - when a run begins;
 - after a minute unused;
+- once the track profile uses the device (`Wanted`), as after choosing a profile with its port, so the race's connection gets it within its next try;
 - or when its connection ended.
 
 It is closed before an update of it, which opens a connection of its own.
 
-`FoundDevices` connects and says goodbye outside the lock of the session (one opening at a time apart), so listing the devices never waits for a connection. Settings, name, restart and firmware work as for the track profile's devices.
+`FoundDevices` connects and says goodbye outside the lock of the session (one opening at a time apart), so listing the devices never waits for a connection. A connector test of a controller takes the device first (`take_for_test`, called by `ConnectorTest::start`):
+
+- The session ends if it may be with the device tested (`Tested::may_be`): the same port by any name (`same_port`), or an OSRP device not known to be another one, as a device takes whichever host greeted it last, over any transport.
+- Until the test is over such a device is not opened again: a page still open gets `device_in_test`, asks on and shows the device again after the test. Once the test connected, its uid tells the others apart.
+- Work under way is never cut off (`Managed` marks it while a request holds one): the test waits up to 3 s for it, then is refused with `device_busy`, and with `update_running` while a firmware update runs.
+
+Settings, name, restart and firmware work as for the track profile's devices.
 
 ### Firmware tab
 

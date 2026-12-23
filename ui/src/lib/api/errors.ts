@@ -93,6 +93,8 @@ const knownCodes: Record<ApiErrorCode, true> = {
   invalid_device_name: true,
   serial_only: true,
   device_refused: true,
+  device_in_test: true,
+  device_busy: true,
   update_running: true,
   old_firmware: true,
   foreign_configuration: true,

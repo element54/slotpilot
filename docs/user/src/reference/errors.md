@@ -78,6 +78,14 @@ Each code with its HTTP status and what it means, in alphabetical order. Each op
 
 **409 Conflict.** This kind of result takes no corrections: practice and the overall result of a race in heats.
 
+### device_busy
+
+**409 Conflict.** The OSRP devices page is still working with a device, which a connector test would cut off: try again in a moment.
+
+### device_in_test
+
+**409 Conflict.** A connector test has the OSRP device found, or one that may be it: it can be managed again once the test is over.
+
 ### device_refused
 
 **502 Bad Gateway.** The device refused or did not answer.
