@@ -17838,6 +17838,12 @@
             "description": "Whether the track power should be on: in setup and between runs,\nso cars can drive to the grid, while a run runs and, unless the race\nprofile says otherwise, while the start lights count down; off\nduring a pause, after the end and while an interrupted run is\noffered.",
             "type": "boolean"
           },
+          "track_record_ms": {
+            "description": "The track record: the fastest lap saved on the track profile, in ms,\nor a faster one of the run (the heat) shown. Missing without a lap\nsaved, and in a replay.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
           "weather": {
             "$ref": "#/components/schemas/Weather",
             "description": "The weather, if races and practice under the race profile have\nrain; missing without, and on a track without a refuel point.\nDry before the start and in qualifying."
@@ -18131,6 +18137,11 @@
               "integer",
               "null"
             ]
+          },
+          "best_lap_number": {
+            "description": "The number of the best lap (`best_lap_ms`) among the timed laps,\ncounted from 1 as `timed_laps` counts them; of equal times the\nfirst. Missing without a best lap.",
+            "minimum": 0,
+            "type": "integer"
           },
           "best_reaction": {
             "description": "The driver's reaction (`reaction_ms`) is the best of the standings\nshown (every driver on exactly that time has it). Missing when\nfalse.",

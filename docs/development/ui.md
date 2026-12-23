@@ -409,7 +409,8 @@ Views live in `ui/src/views/`, their logic in `ui/src/lib/views/`. The frame of 
 
 For the cockpit and the fuel gauge:
 
-- each standing carries its last laps (`recent_laps_ms`, at most `RECENT_LAPS`), how many laps have a time (`timed_laps`: the last of `recent_laps_ms` is that one; `laps` counts after penalties and with laps added by hand, so it can differ) and the best lap before the last (`previous_best_lap_ms`);
+- each standing carries its last laps (`recent_laps_ms`, at most `RECENT_LAPS`), how many laps have a time (`timed_laps`: the last of `recent_laps_ms` is that one; `laps` counts after penalties and with laps added by hand, so it can differ) the number of the best lap among them (`best_lap_number`, of equal laps the first, worked out from every lap with each snapshot, so right after a correction and a restart) and the best lap before the last (`previous_best_lap_ms`);
+- the snapshot carries the track record (`track_record_ms`, [results.md](results.md#the-track-record-during-a-run));
 - a tank carries its range (`laps_left`) and the race profile's low level (`low_level`).
 
 ### Driver names

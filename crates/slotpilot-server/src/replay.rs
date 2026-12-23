@@ -42,7 +42,7 @@ use crate::protocol::{
     PracticeDto, ProfileRef, QualifyingDto, RECENT_LAPS, RaceStatus, RankingDto, RefuelDto,
     ReplayDto, ReplayScope, RoundDto, RoundStandingsDto, SeatDto, SessionKind, Snapshot,
     StandingDto, StartLightsDto, StartModeDto, StartOrder, TeamRef, ThirstDto, TireRulesDto,
-    TiresDto, TrackDto, WeatherComingDto, WeatherDto,
+    TiresDto, TrackDto, WeatherComingDto, WeatherDto, lap_number,
 };
 
 /// The speeds a replay plays at.
@@ -1586,6 +1586,7 @@ impl Part {
             }),
             knockout: None,
             elapsed_ms,
+            track_record_ms: None,
             standings,
             practice: PracticeDto {
                 ranking: RankingDto::BestLap,
@@ -1754,6 +1755,7 @@ impl Part {
                         penalty_ms,
                         recent_laps_ms: recent,
                         timed_laps: times.len(),
+                        best_lap_number: lap_number(&times, best),
                         previous_best_lap_ms: previous_best,
                         laps_deducted: deducted,
                         disqualified,
@@ -2286,6 +2288,9 @@ mod tests {
         assert_eq!(podium.ranking, PodiumRanking::Race);
         assert_eq!(podium.entries[0].driver.as_ref().map(|d| d.id), Some(7));
         assert_eq!(over.standings[1].recent_laps_ms, [4_500, 4_500, 4_500]);
+        // Of equal laps the first is the best; before one there is none.
+        assert_eq!(over.standings[1].best_lap_number, Some(1));
+        assert_eq!(start.standings[1].best_lap_number, None);
     }
 
     #[test]

@@ -84,6 +84,7 @@ impl App {
             podium.series = self.podium_series();
         }
         snapshot.evening = self.evening_dto();
+        snapshot.track_record_ms = self.shown_track_record(&snapshot);
         to_json(&ServerMessage::Snapshot(Box::new(snapshot)))
     }
 
@@ -258,6 +259,7 @@ impl App {
             self.store_choices(choices);
         }
         snapshot.evening = self.evening_dto();
+        snapshot.track_record_ms = self.shown_track_record(&snapshot);
         self.look_up_track_record();
         self.publish_status();
         let busy = counting_down || !matches!(snapshot.state, RaceStatus::Setup | RaceStatus::Over);

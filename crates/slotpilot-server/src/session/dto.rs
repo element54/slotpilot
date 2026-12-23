@@ -82,6 +82,7 @@ pub(super) fn empty_standing(lane: usize) -> StandingDto {
         penalty_ms: 0,
         recent_laps_ms: Vec::new(),
         timed_laps: 0,
+        best_lap_number: None,
         previous_best_lap_ms: None,
         laps_deducted: 0,
         disqualified: false,
@@ -233,14 +234,17 @@ fn stop_and_go_dto(due: StopAndGoDue) -> StopAndGoDto {
     }
 }
 
-/// `standing` with the recent laps, the number of timed laps and the best
-/// lap before the last, from all of its lap times in order.
+/// `standing` with the recent laps, the number of timed laps, the number of
+/// its best lap and the best lap before the last, from all of its lap
+/// times in order.
 pub(super) fn with_laps(standing: StandingDto, laps: &[Duration]) -> StandingDto {
     let recent = &laps[laps.len().saturating_sub(RECENT_LAPS)..];
     let before_last = &laps[..laps.len().saturating_sub(1)];
+    let times: Vec<u64> = laps.iter().copied().map(saturating_millis).collect();
     StandingDto {
         recent_laps_ms: recent.iter().copied().map(saturating_millis).collect(),
         timed_laps: laps.len(),
+        best_lap_number: lap_number(&times, standing.best_lap_ms),
         previous_best_lap_ms: before_last.iter().copied().min().map(saturating_millis),
         ..standing
     }
@@ -316,6 +320,7 @@ pub(super) fn standing_dto(standing: &Standing) -> StandingDto {
         penalty_ms: saturating_millis(standing.penalty),
         recent_laps_ms: Vec::new(),
         timed_laps: 0,
+        best_lap_number: None,
         previous_best_lap_ms: None,
         laps_deducted: standing.laps_deducted,
         disqualified: standing.disqualified,

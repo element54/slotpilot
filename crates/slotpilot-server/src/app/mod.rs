@@ -154,6 +154,8 @@ pub struct App {
     /// The series table last worked out for the winner screen: of which
     /// run, at which results stamp.
     podium_series: Arc<Mutex<Option<KeptSeries>>>,
+    /// The track record last read from the saved results.
+    saved_record: Arc<Mutex<Option<KeptRecord>>>,
     /// The race evening open, if any, and its section set up last.
     pub(crate) evening: Arc<Mutex<crate::evening::EveningRuntime>>,
     /// The replay race control plays on every display, if any.
@@ -164,6 +166,10 @@ pub struct App {
 /// was worked out at, and the table (none if the run counts for no
 /// series).
 type KeptSeries = (String, u64, Option<PodiumSeriesDto>);
+
+/// The fastest lap saved on a track profile: the track's id, the results
+/// stamp it was read at, and the lap in ms (none without a lap saved).
+type KeptRecord = (String, u64, Option<u64>);
 
 /// Who sends a command: what their login lets them do, and the name the
 /// logs keep.
@@ -249,6 +255,7 @@ impl App {
             roster_revision: Arc::new(AtomicU64::new(first_revision(SystemTime::now()))),
             plugin_logs: PluginLogs::default(),
             podium_series: Arc::default(),
+            saved_record: Arc::default(),
             evening: Arc::default(),
             replay: Arc::default(),
         };

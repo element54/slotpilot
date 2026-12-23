@@ -87,6 +87,8 @@ A Le Mans start begins with the announcement `to_start_positions`; a start by ra
 - the announcement `best_start` (`lane`, `reaction_ms`) names the fastest once per start, as soon as everyone taking part reacted or 10 s after the green; of a tie, the driver on the first lane;
 - saved results have `reaction_s` per entry and a `reaction` event per driver (`time_s`); the results CSV has a `reaction_s` column once an entry has one.
 
+**Best laps and the track record.** Each standing with a best lap has `best_lap_number`, the number of that lap among the timed ones (counting from 1, as `timed_laps` counts them). The snapshot has `track_record_ms`, the fastest lap saved on the track profile, or a faster one of the run shown; it is missing without a lap saved and in a replay.
+
 **Start buttons at the track.** A track profile may wire start buttons (entries of `buttons` with `"action": "start"`, held for `start_button_hold_s` before they fire). One held starts what race control's `start` would (in setup, and between heats or qualifying runs) or resumes a pause, with the same checks and without a login; during a run and a countdown it does nothing.
 
 - When it can start nothing, the announcement `start_refused` comes with its `reason` (component `StartRefusal`): `not_connected` (a device the run needs is missing or still matching its clock), `update_running`, `chaos_switch_on`, `no_entrants` (a race in heats without drivers), `recovery_offered` (a run interrupted by a crash waits for race control), `run_over` (a button never restarts), `not_ready` (the race profile starts only once everyone is ready, see below) or `not_allowed`.

@@ -77,6 +77,7 @@ fn writes_snapshots() {
         fuel: true,
         fuel_reminders: vec![20, 10],
         elapsed_ms: 8_100,
+        track_record_ms: Some(3_950),
         standings: vec![
             StandingDto {
                 tires: None,
@@ -98,6 +99,7 @@ fn writes_snapshots() {
                 penalty_ms: 0,
                 recent_laps_ms: vec![4_000, 4_100],
                 timed_laps: 2,
+                best_lap_number: Some(1),
                 previous_best_lap_ms: Some(4_000),
                 disqualified: false,
                 laps_deducted: 0,
@@ -131,6 +133,7 @@ fn writes_snapshots() {
                 penalty_ms: 2_000,
                 recent_laps_ms: vec![4_500],
                 timed_laps: 2,
+                best_lap_number: None,
                 previous_best_lap_ms: None,
                 disqualified: false,
                 laps_deducted: 1,
@@ -261,8 +264,11 @@ fn writes_snapshots() {
         next_run_name: None,
         evening: None,
     };
-    let value = serde_json::to_value(ServerMessage::Snapshot(Box::new(snapshot))).unwrap();
+    let mut value = serde_json::to_value(ServerMessage::Snapshot(Box::new(snapshot))).unwrap();
     assert_message(&value);
+    // Apart: `json!` takes no more fields at once.
+    let record = value.as_object_mut().unwrap().remove("track_record_ms");
+    assert_eq!(record, Some(json!(3950)));
     assert_eq!(
         value,
         json!({
@@ -298,6 +304,7 @@ fn writes_snapshots() {
                  "fuel": {"percent": 64, "refuelling": true, "low": false, "empty": false,
                           "laps_left": 7, "low_level": 20},
                  "penalty_ms": 0, "recent_laps_ms": [4000, 4100], "timed_laps": 2,
+                 "best_lap_number": 1,
                  "previous_best_lap_ms": 4000, "laps_deducted": 0, "disqualified": false,
                  "stop_and_go": null, "pit_stops": 0, "pit_stops_open": null,
                  "next_change": null, "best_sectors_ms": [1500, null, 1200],

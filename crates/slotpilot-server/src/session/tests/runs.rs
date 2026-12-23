@@ -154,6 +154,64 @@ fn standings_carry_the_recent_laps_and_the_best_before_the_last() {
     );
 }
 
+/// Each lane's best lap and its number, by lane.
+fn best_numbers(snapshot: &Snapshot) -> Vec<(usize, Option<u64>, Option<usize>)> {
+    let mut laps: Vec<_> = snapshot
+        .standings
+        .iter()
+        .map(|s| (s.lane, s.best_lap_ms, s.best_lap_number))
+        .collect();
+    laps.sort_by_key(|(lane, _, _)| *lane);
+    laps
+}
+
+#[test]
+fn standings_carry_the_number_of_the_best_lap() {
+    for kind in [
+        SessionKind::Practice,
+        SessionKind::Qualifying,
+        SessionKind::Race,
+    ] {
+        let mut setup = Setup::new(RaceMode::Laps(20));
+        setup.session.select_kind(kind).unwrap();
+        setup.command_at(0, Command::Start).unwrap();
+        // In qualifying the first pass only starts the clock.
+        assert_eq!(
+            best_numbers(&setup.session.snapshot()),
+            [(0, None, None), (1, None, None)]
+        );
+        let mut at = 0;
+        // Of equal laps the first is the best; more than six follow it.
+        for time in [3_000, 2_500, 2_800, 2_500, 2_900, 2_900, 2_900, 2_900] {
+            at += time;
+            setup.pass(0, at);
+        }
+        let best = best_numbers(&setup.session.snapshot());
+        assert_eq!(best[0], (0, Some(2_500), Some(2)), "{kind:?}");
+        assert_eq!(best[1], (1, None, None));
+    }
+}
+
+#[test]
+fn a_correction_and_a_recovery_keep_the_number_of_the_best_lap_right() {
+    let mut setup = Setup::new(RaceMode::Laps(20));
+    setup.command_at(0, Command::Start).unwrap();
+    for at in [3_000, 5_000, 7_900, 10_700] {
+        setup.pass(0, at);
+    }
+    let best = |setup: &Setup| best_numbers(&setup.session.snapshot())[0];
+    assert_eq!(best(&setup), (0, Some(2_000), Some(2)));
+    // The short lap was no lap: it goes into the one after it.
+    correct(&mut setup, 11_000, 0, CorrectionDto::RemoveLap { lap: 2 });
+    assert_eq!(best(&setup), (0, Some(2_800), Some(3)));
+    let mut journal = Vec::new();
+    journal_of(&mut setup, &mut journal);
+    let mut after = Setup::new(RaceMode::Laps(20));
+    after.session.offer_recovery(journal, Some(11_100));
+    after.session.recover().unwrap();
+    assert_eq!(best(&after), (0, Some(2_800), Some(3)));
+}
+
 #[test]
 fn only_the_last_six_laps_are_sent() {
     let mut setup = Setup::new(RaceMode::Laps(20));

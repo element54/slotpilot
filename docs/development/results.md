@@ -311,6 +311,10 @@ Lap records are the track record and the best lap of each driver, car and lane p
 - The journal's `Begin` keeps the record from before the run (`track_record_ms`, left out without one), and a replay holds the laps against it (no announcements, as always in a replay).
   - So a run continued after a crash has its record in the log and on the winner screen and does not announce it again.
   - A journal without it (written before it was kept) replays no records, as before.
+- The snapshot has the record as `track_record_ms` for the race views, so a display polls nothing. `App::shown_track_record` fills it in as `evening` is, not the session:
+  - It is the fastest lap saved on the track, read again only when the results stamp or the track changed (`saved_track_record`, which `look_up_track_record` uses too), or a faster lap of the run (the heat) in the snapshot's standings until the run is over, disqualified drivers left out.
+  - So a record that falls shows with the lap that broke it, and none is left behind by a lap corrected away, a run thrown away or a result deleted or corrected. A change of saved results alone sends no snapshot: a display has it with the next one.
+  - Missing without a lap saved (as nothing is announced then either) and in a replay.
 
 ## Statistics
 

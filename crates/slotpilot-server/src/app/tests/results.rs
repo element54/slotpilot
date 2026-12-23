@@ -342,6 +342,66 @@ fn the_session_learns_the_track_record_from_the_saved_results() {
 }
 
 #[test]
+fn the_snapshot_carries_the_track_record_as_it_stands() {
+    let (app, events, folder) = app();
+    let track = r##"{
+        "format": "slotpilot.track", "version": 2, "name": "Quick",
+        "grid": "past_line",
+        "devices": [{"id": "sim", "name": "Simulator", "main": true,
+                     "connection": {"kind": "simulator"}}],
+        "lanes": [{"color": "#3b82f6", "min_lap_s": 0.01}]}"##;
+    fs::write(folder.path().join("tracks/quick.json"), track).unwrap();
+    app.handle(r#"{"type":"reload_profiles"}"#, STAFF).unwrap();
+    app.handle(r#"{"type":"select_track","id":"quick"}"#, STAFF)
+        .unwrap();
+    let practice = |app: &App| {
+        app.handle(r#"{"type":"select_kind","kind":"practice"}"#, STAFF)
+            .unwrap();
+        app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+        // One lap, longer than the shortest one counted.
+        std::thread::sleep(Duration::from_millis(30));
+        app.handle(r#"{"type":"sim_pass","lane":0}"#, STAFF)
+            .unwrap();
+        app.main_event(events.try_recv().unwrap());
+    };
+    // Without a saved lap there is none, also not once laps are driven.
+    assert!(snapshot(&app).get("track_record_ms").is_none());
+    practice(&app);
+    assert!(snapshot(&app)["standings"][0]["best_lap_ms"].is_u64());
+    assert!(snapshot(&app).get("track_record_ms").is_none());
+    app.handle(r#"{"type":"end"}"#, STAFF).unwrap();
+    // The run saved, its best lap is the record.
+    let mut saved = app.roster().db().results().unwrap().remove(0);
+    let record = |app: &App| snapshot(app)["track_record_ms"].as_u64();
+    assert!(record(&app).is_some());
+    // As the saved result is corrected, though nothing else happens.
+    let keep = |saved: &slotpilot_store::SavedResult| {
+        app.roster()
+            .db()
+            .update_result(saved.id, &saved.result)
+            .unwrap();
+    };
+    saved.result.entries[0].lap_times_s = vec![9_000.0];
+    keep(&saved);
+    assert_eq!(record(&app), Some(9_000_000));
+    app.handle(r#"{"type":"back_to_setup"}"#, STAFF).unwrap();
+    assert_eq!(record(&app), Some(9_000_000));
+    // A faster lap of the run under way is the record at once, and no
+    // longer once the run is thrown away.
+    practice(&app);
+    let best = snapshot(&app)["standings"][0]["best_lap_ms"].as_u64();
+    assert!(best.is_some_and(|best| best < 9_000_000));
+    assert_eq!(record(&app), best);
+    app.handle(r#"{"type":"end"}"#, STAFF).unwrap();
+    assert_eq!(record(&app), best);
+    app.handle(r#"{"type":"discard"}"#, STAFF).unwrap();
+    assert_eq!(record(&app), Some(9_000_000));
+    // The last result deleted, no record is left.
+    app.roster().db().delete_result(saved.id).unwrap();
+    assert_eq!(record(&app), None);
+}
+
+#[test]
 fn a_race_saved_goes_to_the_series_chosen_and_shows_its_table() {
     use slotpilot_store::{PointsScheme, RoundInput, SeriesId, SeriesInput};
     let (app, events, _folder) = app();

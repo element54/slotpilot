@@ -41,6 +41,12 @@ pub struct StandingDto {
     /// with the last of them. Unlike `laps`, penalties take none off and
     /// laps added by hand do not count.
     pub timed_laps: usize,
+    /// The number of the best lap (`best_lap_ms`) among the timed laps,
+    /// counted from 1 as `timed_laps` counts them; of equal times the
+    /// first. Missing without a best lap.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub best_lap_number: Option<usize>,
     /// The best lap before the last one, to show how the last lap compares;
     /// `None` before the second lap.
     #[schema(required = true)]
@@ -121,6 +127,13 @@ pub struct StandingDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub reaction_at_ms: Option<u64>,
+}
+
+/// The number, counted from 1, of the first of the lap `times` (in ms, in
+/// order) that is `best`.
+pub fn lap_number(times: &[u64], best: Option<u64>) -> Option<usize> {
+    let best = best?;
+    Some(times.iter().position(|time| *time == best)? + 1)
 }
 
 /// A driver's lap under way, for the race views' ghost, which drives a

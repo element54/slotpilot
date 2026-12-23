@@ -170,20 +170,56 @@ impl App {
         table
     }
 
+    /// The fastest lap saved on the track profile `track`, in ms, read
+    /// again only when the saved results changed.
+    fn saved_track_record(&self, track: &str) -> Option<u64> {
+        let db = self.roster.db();
+        let stamp = db.results_stamp();
+        let mut kept = self.saved_record.lock_or_recover();
+        if let Some((held, held_stamp, record)) = kept.as_ref()
+            && held == track
+            && *held_stamp == stamp
+        {
+            return *record;
+        }
+        let record = match db.results() {
+            Ok(results) => slotpilot_store::track_record(&results, track)
+                .map(|seconds| (seconds * 1_000.0).round() as u64),
+            Err(error) => {
+                tracing::error!("cannot read the results for the track record: {error}");
+                return None;
+            }
+        };
+        *kept = Some((track.to_owned(), stamp, record));
+        record
+    }
+
+    /// The track record the race views show with `snapshot`: the fastest
+    /// lap saved on its track, or a faster one of the run it shows until
+    /// that is over and saved itself. Worked out anew each time, so a
+    /// record lap corrected away, a run thrown away or a result deleted
+    /// leaves none behind. None without a lap saved, as nothing is a
+    /// record then.
+    pub(super) fn shown_track_record(&self, snapshot: &Snapshot) -> Option<u64> {
+        let saved = self.saved_track_record(&snapshot.track.id)?;
+        if snapshot.state == RaceStatus::Over {
+            return Some(saved);
+        }
+        let driven = snapshot
+            .standings
+            .iter()
+            .filter(|standing| !standing.disqualified)
+            .filter_map(|standing| standing.best_lap_ms);
+        Some(driven.fold(saved, u64::min))
+    }
+
     /// Tells the session the track record of the chosen track profile if
     /// it asks: after a result was saved or another track chosen.
     pub(super) fn look_up_track_record(&self) {
         let Some(track) = self.session().wants_track_record().map(str::to_owned) else {
             return;
         };
-        let record = match self.roster.db().results() {
-            Ok(results) => slotpilot_store::track_record(&results, &track)
-                .map(|seconds| (seconds * 1_000.0).round() as u64),
-            Err(error) => {
-                tracing::error!("cannot read the results for the track record: {error}");
-                None
-            }
-        };
+        let record = self.saved_track_record(&track);
         self.session().set_track_record(&track, record);
     }
 }

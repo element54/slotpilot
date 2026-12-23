@@ -40,6 +40,12 @@ pub struct Snapshot {
     pub knockout: Option<KnockoutDto>,
     /// Race time in milliseconds.
     pub elapsed_ms: u64,
+    /// The track record: the fastest lap saved on the track profile, in ms,
+    /// or a faster one of the run (the heat) shown. Missing without a lap
+    /// saved, and in a replay.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub track_record_ms: Option<u64>,
     /// Leader first. Before the start, every lane in lane order.
     pub standings: Vec<StandingDto>,
     pub practice: PracticeDto,

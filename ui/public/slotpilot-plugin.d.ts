@@ -1938,6 +1938,13 @@ export type Snapshot = {
    */
   track_power: boolean;
   /**
+   * Format: int64
+   * @description The track record: the fastest lap saved on the track profile, in ms,
+   *     or a faster one of the run (the heat) shown. Missing without a lap
+   *     saved, and in a replay.
+   */
+  track_record_ms?: number;
+  /**
    * @description The weather, if races and practice under the race profile have
    *     rain; missing without, and on a track without a refuel point.
    *     Dry before the start and in qualifying.
@@ -2002,6 +2009,12 @@ export type SpeechOutput = 'auto' | 'server' | 'browser' | 'off';
 export type Standing = {
   /** Format: int64 */
   best_lap_ms: number | null;
+  /**
+   * @description The number of the best lap (`best_lap_ms`) among the timed laps,
+   *     counted from 1 as `timed_laps` counts them; of equal times the
+   *     first. Missing without a best lap.
+   */
+  best_lap_number?: number;
   /**
    * @description The driver's reaction (`reaction_ms`) is the best of the standings
    *     shown (every driver on exactly that time has it). Missing when

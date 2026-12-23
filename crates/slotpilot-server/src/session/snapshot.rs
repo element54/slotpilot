@@ -166,6 +166,8 @@ impl Session {
             tires: self.tire_rules_dto(),
             weather: self.weather_dto(now),
             elapsed_ms,
+            // Filled in by the app, which has the saved results.
+            track_record_ms: None,
             standings,
             practice: PracticeDto {
                 ranking: match profile.practice.ranking {

@@ -48,7 +48,7 @@ use crate::protocol::{
     RECENT_LAPS, RaceStatus, RankingDto, RecordBeatenDto, RecoveryDto, RefuelDto, RoundDto,
     RoundStandingsDto, SeatDto, SeriesChoice, SessionKind, SetupLengthDto, Snapshot, SpeechDto,
     StandingDto, StartLightsDto, StartOrder, Status, StopAndGoDto, StopAndGoRulesDto, TeamRef,
-    ThirstDto, TireRulesDto, TiresDto, TrackDto, WeatherComingDto, WeatherDto,
+    ThirstDto, TireRulesDto, TiresDto, TrackDto, WeatherComingDto, WeatherDto, lap_number,
 };
 use serde::{Deserialize, Serialize};
 
