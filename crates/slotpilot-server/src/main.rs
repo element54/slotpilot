@@ -110,6 +110,7 @@ mod test_support;
 mod theme_api;
 mod token_api;
 mod ui;
+mod update_check;
 mod views_api;
 mod voice_api;
 mod voice_install;
@@ -836,6 +837,7 @@ async fn run(
         }))
         .merge(service_api::router(service_api::ServiceState {
             auth: auth.clone(),
+            updates: update_check::UpdateChecker::new(),
             started: Arc::new(service_api::Started {
                 at: started_at,
                 instant: started_instant,

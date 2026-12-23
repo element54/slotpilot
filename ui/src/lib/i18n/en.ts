@@ -3558,6 +3558,11 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.invalid_voice':
     'This is no Piper voice: it takes the model (.onnx) and its config (.onnx.json).',
   'api_error.voice_too_large': 'The voice is too large.',
+  'api_error.updates_unreachable': 'Cannot reach GitHub. Does the service machine have internet?',
+  'api_error.updates_refused':
+    'GitHub takes no more requests from this internet connection for now. Try again in an hour, or look at the releases page on GitHub.',
+  'api_error.updates_unreadable':
+    'GitHub answered something unexpected. Try again later, or look at the releases page on GitHub.',
   'api_error.shutting_down': 'The service is stopping or restarting already.',
   'api_error.signup_closed': 'Sign-up is closed, or the link is from an earlier opening.',
   'api_error.too_many_signups': 'Too many sign-ups just now. Please try again later.',

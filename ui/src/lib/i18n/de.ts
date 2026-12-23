@@ -3607,6 +3607,12 @@ const de = {
   'api_error.invalid_voice':
     'Das ist keine Piper-Stimme: nötig sind das Modell (.onnx) und seine Konfiguration (.onnx.json).',
   'api_error.voice_too_large': 'Die Stimme ist zu groß.',
+  'api_error.updates_unreachable':
+    'GitHub ist nicht erreichbar. Hat der Rechner des Dienstes Internet?',
+  'api_error.updates_refused':
+    'GitHub nimmt von diesem Internetanschluss gerade keine Anfragen mehr an. Bitte in einer Stunde noch einmal versuchen oder die Release-Seite auf GitHub ansehen.',
+  'api_error.updates_unreadable':
+    'GitHub hat etwas Unerwartetes geantwortet. Bitte später noch einmal versuchen oder die Release-Seite auf GitHub ansehen.',
   'api_error.shutting_down': 'Der Dienst wird bereits beendet oder neu gestartet.',
   'api_error.signup_closed':
     'Die Anmeldung ist geschlossen, oder der Link stammt von einer früheren Öffnung.',

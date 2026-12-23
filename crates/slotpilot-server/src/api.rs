@@ -606,6 +606,14 @@ error_codes! {
     InvalidVoice = (BAD_REQUEST, "Invalid voice"),
     /// The voice is larger than the service accepts.
     VoiceTooLarge = (PAYLOAD_TOO_LARGE, "Voice too large"),
+    /// GitHub, asked for new versions of SlotPilot, cannot be reached.
+    UpdatesUnreachable = (BAD_GATEWAY, "Updates unreachable"),
+    /// GitHub, asked for new versions of SlotPilot, refuses to answer:
+    /// too many requests came from this internet connection.
+    UpdatesRefused = (BAD_GATEWAY, "Updates refused"),
+    /// GitHub, asked for new versions of SlotPilot, answered something
+    /// this version cannot read.
+    UpdatesUnreadable = (BAD_GATEWAY, "Updates unreadable"),
     /// The service stops or restarts already.
     ShuttingDown = (CONFLICT, "Shutting down"),
     /// Guests cannot sign up now: race control closed the sign-up, or the

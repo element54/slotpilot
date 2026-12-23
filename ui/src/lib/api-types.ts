@@ -3316,6 +3316,32 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/service/update-check': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Look for a new version
+     * @description Asks GitHub for the finished versions of SlotPilot newer than the one
+     *     running, with their release notes and the packages for the system the
+     *     service runs on. Pre-releases are left out. The service asks only when
+     *     this is called, sends nothing about the installation, and downloads
+     *     and installs nothing; an answer is used again for 10 minutes.
+     *
+     *     Role: administrator.
+     */
+    post: operations['checkForUpdate'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/settings': {
     parameters: {
       query?: never;
@@ -7550,6 +7576,9 @@ export interface components {
      *     - `download_running` (409): A voice download runs already.
      *     - `invalid_voice` (400): The uploaded files are no Piper voice (a `.onnx` model and its config).
      *     - `voice_too_large` (413): The voice is larger than the service accepts.
+     *     - `updates_unreachable` (502): GitHub, asked for new versions of SlotPilot, cannot be reached.
+     *     - `updates_refused` (502): GitHub, asked for new versions of SlotPilot, refuses to answer: too many requests came from this internet connection.
+     *     - `updates_unreadable` (502): GitHub, asked for new versions of SlotPilot, answered something this version cannot read.
      *     - `shutting_down` (409): The service stops or restarts already.
      *     - `signup_closed` (410): Guests cannot sign up now: race control closed the sign-up, or the link is from an earlier opening.
      *     - `too_many_signups` (429): Too many sign-ups in the last hour or at the same time, from this device or in all; try again later.
@@ -7705,6 +7734,9 @@ export interface components {
       | 'download_running'
       | 'invalid_voice'
       | 'voice_too_large'
+      | 'updates_unreachable'
+      | 'updates_refused'
+      | 'updates_unreadable'
       | 'shutting_down'
       | 'signup_closed'
       | 'too_many_signups'
@@ -8443,6 +8475,11 @@ export interface components {
       /** @description The track, as the other installation named it. */
       track: components['schemas']['ResultProfile'];
     };
+    /**
+     * @description How SlotPilot was installed, as far as its files tell.
+     * @enum {string}
+     */
+    Installation: 'windows_setup' | 'archive' | 'app_image' | 'deb' | 'deb_desktop' | 'arch';
     /** @description A Piper voice in the voices folder, whether or not Piper is installed. */
     InstalledVoice: {
       id: string;
@@ -10096,6 +10133,9 @@ export interface components {
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#download_running'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_voice'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#voice_too_large'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#updates_unreachable'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#updates_refused'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#updates_unreadable'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#shutting_down'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#signup_closed'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#too_many_signups'
@@ -13668,6 +13708,54 @@ export interface components {
      * @enum {string}
      */
     Transport: 'serial' | 'tcp' | 'ble';
+    /** @description What the check for a new version found. */
+    UpdateCheck: {
+      /** @description The checksums of the newest version's files, if it has them. */
+      checksums_url: string | null;
+      /** @description The version running. */
+      current: string;
+      installation: components['schemas']['Installation'] | null;
+      /**
+       * @description The packages of the newest version that update this installation, or
+       *     every one for the service's system if `installation` is `null`.
+       *     Empty if the version has none that fits.
+       */
+      packages: components['schemas']['UpdatePackage'][];
+      /**
+       * @description The finished versions newer than it, the newest first; empty if
+       *     there is none.
+       */
+      releases: components['schemas']['UpdateRelease'][];
+    };
+    /** @description A package of the newest version. */
+    UpdatePackage: {
+      kind: components['schemas']['UpdatePackageKind'];
+      /** @description The file's name. */
+      name: string;
+      /** Format: int64 */
+      size_bytes: number;
+      /** @description Where to download it, on github.com. */
+      url: string;
+    };
+    /**
+     * @description What kind of package a file of a release is.
+     * @enum {string}
+     */
+    UpdatePackageKind: 'windows_setup' | 'archive' | 'app_image' | 'deb' | 'deb_desktop';
+    /** @description A finished version newer than the one running. */
+    UpdateRelease: {
+      /** @description What changed: Markdown, in English. */
+      notes: string;
+      /** @description When it was published, in UTC (RFC 3339). */
+      published_at: string;
+      /** @description Its page on github.com. */
+      url: string;
+      /**
+       * @description The version (SemVer, without a pre-release).
+       * @example 1.2.3
+       */
+      version: string;
+    };
     /**
      * @description How a firmware update stands.
      * @enum {string}
@@ -24562,6 +24650,68 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
             type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#shutting_down';
+          };
+        };
+      };
+    };
+  };
+  checkForUpdate: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The newer versions, none if this is the newest */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UpdateCheck'];
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description GitHub cannot be reached (`updates_unreachable`), refuses (`updates_refused`) or answered something unexpected (`updates_unreadable`) */
+      502: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#updates_unreachable'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#updates_refused'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#updates_unreadable';
           };
         };
       };

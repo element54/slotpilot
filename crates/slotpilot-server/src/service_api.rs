@@ -1,9 +1,11 @@
 //! The service page, for administrators: how the service runs (version,
 //! since when, where it listens and keeps its data, its memory use), the
-//! last lines of its log, and stopping or restarting it (see `shutdown.rs`).
+//! last lines of its log, the check for a new version (see
+//! `update_check.rs`), and stopping or restarting it (see `shutdown.rs`).
 //!
 //! `GET /api/service`, `GET /api/service/log`, `GET /api/service/log.txt`,
-//! `POST /api/service/restart` and `POST /api/service/stop`.
+//! `POST /api/service/update-check`, `POST /api/service/restart` and
+//! `POST /api/service/stop`.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -25,6 +27,7 @@ use crate::auth::Auth;
 use crate::logging::LogBuffer;
 use crate::openapi::NeedsLogin;
 use crate::shutdown::{Action, Shutdown};
+use crate::update_check::{CheckError, UpdateCheck, UpdateChecker};
 
 /// What does not change while the service runs.
 #[derive(Clone)]
@@ -42,6 +45,7 @@ pub type LogDir = Arc<dyn Fn() -> Option<PathBuf> + Send + Sync>;
 #[derive(Clone)]
 pub struct ServiceState {
     pub auth: Auth,
+    pub updates: UpdateChecker,
     pub started: Arc<Started>,
     pub log_dir: LogDir,
     pub logs: LogBuffer,
@@ -69,6 +73,7 @@ pub(crate) fn routes() -> OpenApiRouter<ServiceState> {
         .routes(routes!(status))
         .routes(routes!(log))
         .routes(routes!(log_text))
+        .routes(routes!(update_check))
         .routes(routes!(restart))
         .routes(routes!(stop))
 }
@@ -252,6 +257,49 @@ async fn log_text(
     ))
 }
 
+impl From<CheckError> for ApiError {
+    fn from(error: CheckError) -> Self {
+        ApiError::Code(match error {
+            CheckError::Unreachable => ErrorCode::UpdatesUnreachable,
+            CheckError::Refused => ErrorCode::UpdatesRefused,
+            CheckError::Unreadable => ErrorCode::UpdatesUnreadable,
+        })
+    }
+}
+
+/// Look for a new version
+///
+/// Asks GitHub for the finished versions of SlotPilot newer than the one
+/// running, with their release notes and the packages for the system the
+/// service runs on. Pre-releases are left out. The service asks only when
+/// this is called, sends nothing about the installation, and downloads
+/// and installs nothing; an answer is used again for 10 minutes.
+///
+/// Role: administrator.
+#[utoipa::path(
+    post,
+    path = "/api/service/update-check",
+    tag = "service",
+    operation_id = "checkForUpdate",
+    extensions(("x-stability" = json!("experimental"))),
+    responses(
+        (status = OK, description = "The newer versions, none if this is the newest",
+         body = UpdateCheck),
+        (status = BAD_GATEWAY, description = "GitHub cannot be reached \
+                                              (`updates_unreachable`), refuses \
+                                              (`updates_refused`) or answered something \
+                                              unexpected (`updates_unreadable`)"),
+        NeedsLogin,
+    )
+)]
+async fn update_check(
+    State(state): State<ServiceState>,
+    headers: HeaderMap,
+) -> ApiResult<Json<UpdateCheck>> {
+    as_admin(&state, &headers).await?;
+    Ok(Json(state.updates.check().await?))
+}
+
 fn ask(state: &ServiceState, action: Action) -> ApiResult<StatusCode> {
     if !state.shutdown.request(action) {
         return Err(ApiError::Code(ErrorCode::ShuttingDown));
@@ -322,9 +370,11 @@ mod tests {
 
     use super::*;
     use crate::test_support::{self, Login};
+    use crate::update_check::tests::{FakeGithub, release};
 
     struct Fixture {
         service: Router,
+        github: FakeGithub,
         shutdown: Shutdown,
         busy: Arc<AtomicBool>,
         log_dir: Arc<Mutex<Option<PathBuf>>>,
@@ -353,8 +403,10 @@ mod tests {
         let shutdown = Shutdown::default();
         let busy = Arc::new(AtomicBool::new(false));
         let log_dir = Arc::new(Mutex::new(None));
+        let github = FakeGithub::start();
         let state = ServiceState {
             auth,
+            updates: github.checker("0.2.0"),
             started: Arc::new(Started {
                 at: SystemTime::now(),
                 instant: Instant::now(),
@@ -375,6 +427,7 @@ mod tests {
         };
         Fixture {
             service: router(state).split_for_parts().0,
+            github,
             shutdown,
             busy,
             log_dir,
@@ -502,6 +555,7 @@ mod tests {
             (Method::GET, "/api/service"),
             (Method::GET, "/api/service/log"),
             (Method::GET, "/api/service/log.txt"),
+            (Method::POST, "/api/service/update-check"),
             (Method::POST, "/api/service/restart"),
             (Method::POST, "/api/service/stop"),
         ] {
@@ -513,6 +567,48 @@ mod tests {
             assert_eq!(body, test_support::problem_named("forbidden"));
         }
         assert_eq!(f.shutdown.asked(), None);
+        assert_eq!(f.github.asked(), 0);
+    }
+
+    #[tokio::test]
+    async fn an_administrator_looks_for_a_new_version() {
+        let f = fixture();
+        // Nothing is asked by itself, nor by looking at the page.
+        f.call(Method::GET, "/api/service", Some(f.admin.as_str()))
+            .await;
+        assert_eq!(f.github.asked(), 0);
+
+        f.github
+            .answers(200, &json!([release("0.3.0")]).to_string());
+        let path = "/api/service/update-check";
+        let (status, body) = f.call(Method::POST, path, Some(f.admin.as_str())).await;
+        assert_eq!(status, StatusCode::OK);
+        crate::openapi::assert_matches(json!({"$ref": "#/components/schemas/UpdateCheck"}), &body);
+        assert_eq!(body["current"], "0.2.0");
+        assert_eq!(body["releases"][0]["version"], "0.3.0");
+        assert_eq!(f.github.asked(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_failed_check_says_why() {
+        for (status, answer, code) in [
+            (403, "{}", "updates_refused"),
+            (200, "<html>", "updates_unreadable"),
+            // Hangs up without an answer.
+            (0, "", "updates_unreachable"),
+        ] {
+            let f = fixture();
+            f.github.answers(status, answer);
+            let (status, body) = f
+                .call(
+                    Method::POST,
+                    "/api/service/update-check",
+                    Some(f.admin.as_str()),
+                )
+                .await;
+            assert_eq!(status, StatusCode::BAD_GATEWAY);
+            assert_eq!(body, test_support::problem_named(code));
+        }
     }
 
     #[tokio::test]

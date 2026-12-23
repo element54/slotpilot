@@ -640,6 +640,18 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 **409 Conflict.** A firmware update, or the upload of an image, runs already.
 
+### updates_refused
+
+**502 Bad Gateway.** GitHub, asked for new versions of SlotPilot, refuses to answer: too many requests came from this internet connection. Try again in an hour.
+
+### updates_unreachable
+
+**502 Bad Gateway.** GitHub, asked for new versions of SlotPilot, cannot be reached: the computer the service runs on has no internet, or GitHub did not answer in time.
+
+### updates_unreadable
+
+**502 Bad Gateway.** GitHub, asked for new versions of SlotPilot, answered something this version cannot read; the service's log says what.
+
 ### voice_exists
 
 **409 Conflict.** A voice of this name is installed already.

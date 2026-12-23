@@ -366,8 +366,13 @@ mod tests {
         variables_named_in(&crates.join("slotpilot-server/src"), &mut names);
         variables_named_in(&crates.join("slotpilot-control/src"), &mut names);
         assert!(names.contains("SLOTPILOT_ADDR"), "found only {names:?}");
-        // Not for people: set by the tray, or read by a test only.
-        let unlisted = ["SLOTPILOT_CONTROL_LOG_DIR", "SLOTPILOT_TEST_PIPER_VOICES"];
+        // Not for people: set by the tray, or read by a test or by debug
+        // builds only.
+        let unlisted = [
+            "SLOTPILOT_CONTROL_LOG_DIR",
+            "SLOTPILOT_DEV_RELEASES_URL",
+            "SLOTPILOT_TEST_PIPER_VOICES",
+        ];
         let missing: Vec<_> = names
             .iter()
             .map(String::as_str)
