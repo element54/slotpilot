@@ -58,6 +58,7 @@ mod evening;
 mod evening_api;
 mod extension_api;
 mod firmware;
+mod https;
 mod journal;
 mod json_errors;
 mod keep_awake;
