@@ -81,3 +81,7 @@ The position tower and the lap counter display are not driven by SlotPilot yet.
 
 - **Test track profile** shows the Control Unit's firmware, its start lights, its fuel switch and whether a pit lane adapter is connected.
 - **Test connector** connects it on its own and logs what it reports: passes, timing points, the start key, the start lights, fuel and the pit lane, and with **Raw bytes** what goes over the cable.
+
+## Independence from Carrera
+
+SlotPilot is an independent project, not affiliated with or endorsed by Carrera. Carrera is a trademark of its owner.
