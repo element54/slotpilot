@@ -544,7 +544,7 @@
   />
 {/if}
 
-{#snippet driverFilter()}
+{#snippet driverFilter(shown: readonly Driver[])}
   <select
     value={filter}
     aria-label={t('guest.filter')}
@@ -554,9 +554,6 @@
       <option value={choice}>{t(`guest.filter.${choice}`)}</option>
     {/each}
   </select>
-{/snippet}
-
-{#snippet driverTools(shown: readonly Driver[])}
   {#if filter === 'guests'}
     {@const ids = shown.map((row) => row.id)}
     <label class="check">
@@ -571,7 +568,6 @@
       <Trash2 />{t('guest.delete', { count: chosen.length })}
     </button>
   {/if}
-  {@render tools()}
 {/snippet}
 
 {#snippet tools()}
@@ -611,7 +607,7 @@
         )}
         loading={!lists.loaded && lists.error === null}
         filter={driverFilter}
-        toolbar={driverTools}
+        toolbar={tools}
         initialSort={{ column: 'first_name', direction: 'asc' }}
         rowOpen={(existing) => onopen({ kind: 'edit', id: String(existing.id) })}
       >
@@ -641,7 +637,7 @@
           {:else if column.id === 'birth_date'}
             {bornOn(existing)}
           {:else}
-            <div class="row-actions">
+            <div class="row-actions nowrap">
               <ImageUpload
                 {t}
                 compact

@@ -479,7 +479,8 @@ button.danger {
 
 /* What something is, in a word beside its name, e.g. a guest. */
 .tag {
-  padding: 2px 8px;
+  padding: 1px 8px;
+  border: 1px solid var(--border);
   border-radius: 999px;
   background: var(--bg);
   color: var(--muted);
@@ -801,6 +802,8 @@ button.help-tip-button[aria-expanded='true'] {
   background: var(--surface);
   color: var(--accent);
   font-weight: 600;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .combo-list li.creates:first-child {

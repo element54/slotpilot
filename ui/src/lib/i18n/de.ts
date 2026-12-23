@@ -141,7 +141,7 @@ const de = {
   'guest.exists': 'Wer ist gemeint?',
   'guest.new': 'Jemand anderes',
   'guest.new_detail': 'wird als neuer Gast eingetragen',
-  'guest.birth_date': 'Geburtsdatum (optional, unterscheidet die beiden)',
+  'guest.birth_date': 'Geburtsdatum (optional)',
   'guest.take': 'Übernehmen',
   'guest.taken': 'schon dabei',
   'guest.filter': 'Zeigen',

@@ -24,10 +24,11 @@
     empty: string;
     /** The rows are still being loaded: says so instead of `empty`. */
     loading?: boolean;
-    /** What narrows the rows given besides the search, after it. */
-    filter?: Snippet;
-    /** Buttons of the page, beside the search; gets the rows shown. */
-    toolbar?: Snippet<[readonly T[]]>;
+    /** What narrows the rows given besides the search, after it, and what
+     * is done with the rows shown, which it gets. */
+    filter?: Snippet<[readonly T[]]>;
+    /** Buttons of the page, beside the search. */
+    toolbar?: Snippet;
     /** Classes of a row, e.g. to grey it out. */
     rowClass?: (row: T) => string;
     /** Opens a row, e.g. its detail page: a click anywhere on the row
@@ -92,9 +93,9 @@
           <span class="muted">{t('table.count', { shown: shown.length, total: rows.length })}</span>
         {/if}
       {/if}
-      {@render filter?.()}
+      {@render filter?.(shown)}
       {#if toolbar}
-        <div class="tools">{@render toolbar(shown)}</div>
+        <div class="tools">{@render toolbar()}</div>
       {/if}
     </div>
   {/if}

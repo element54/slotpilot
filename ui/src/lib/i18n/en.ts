@@ -142,7 +142,7 @@ const en: Record<keyof typeof de, Message> = {
   'guest.exists': 'Who is it?',
   'guest.new': 'Somebody else',
   'guest.new_detail': 'is entered as a new guest',
-  'guest.birth_date': 'Birth date (optional, tells the two apart)',
+  'guest.birth_date': 'Birth date (optional)',
   'guest.take': 'Use',
   'guest.taken': 'already in',
   'guest.filter': 'Show',
