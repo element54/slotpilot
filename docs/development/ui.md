@@ -605,7 +605,7 @@ From the start lights on the race page shows `ui/src/RaceRun.svelte`:
 - A row that moves would lose the focus in the browser; the standings give it back, as the next Space would pause the race.
 - While the start lights count down the buttons are hidden but keep their room.
 
-**Width:** `RaceRun.svelte` is a container with two columns from 1000 px, else the form and the metre laps stand above the standings and the rest below. The standings are a container too: with less room the buttons show only their icon, then the type is smaller and the photos go, and below 560 px each row stands on several lines. Tank and tires share a column.
+**Width:** `RaceRun.svelte` is a container with two columns from 1000 px, else the form and the metre laps stand above the standings and the rest below. The standings are a container too: with less room the buttons show only their icon, then the type is smaller and the photos go (the class `compact`, by the measured width: below 860 px, with the buttons beside a tank or tires below 1200 px), and below 690 px each row stands on several lines. Tank and tires share a column.
 
 ### Keys on the race page
 

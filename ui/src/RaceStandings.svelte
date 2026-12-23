@@ -85,6 +85,14 @@
       }
     });
   });
+
+  /** The room for the standings, once known. */
+  let width = $state(0);
+  /** Below it the type is smaller: with the buttons beside a tank or tires
+   * every column needs more room. A class rather than a container query, as
+   * it goes by the columns too. */
+  const compactBelow = $derived(withBars && withActions ? 1200 : 860);
+  const compact = $derived(width > 0 && width < compactBelow);
 </script>
 
 {#snippet action(kind: RaceFormKind, row: number)}
@@ -104,7 +112,13 @@
   </button>
 {/snippet}
 
-<div class="standings" class:with-bars={withBars} class:with-tires={withTires}>
+<div
+  class="standings"
+  class:compact
+  class:with-bars={withBars}
+  class:with-tires={withTires}
+  bind:clientWidth={width}
+>
   <table bind:this={table}>
     <thead>
       <tr>
@@ -470,75 +484,74 @@
     }
   }
 
-  /* Beside the forms on a laptop: smaller type and no photos, so that every
-     column still fits. */
-  @container (width < 860px) {
-    table {
-      font-size: var(--text-xl);
-    }
+  /* Where not every column fits (`compactBelow`): smaller type and no
+     photos. As light as the plain rules, so that the rows of a phone below
+     still win. */
+  :where(.compact) table {
+    font-size: var(--text-xl);
+  }
 
-    th,
-    td {
-      padding-inline: 5px;
-    }
+  :where(.compact) th,
+  :where(.compact) td {
+    padding-inline: 5px;
+  }
 
-    td.gap {
-      min-width: 5.5em;
-    }
+  :where(.compact) td.gap {
+    min-width: 5.5em;
+  }
 
-    td.fuel,
-    th.fuel {
-      --fuel-bar-min: 2em;
-      min-width: 5.5em;
-    }
+  :where(.compact) td.fuel,
+  :where(.compact) th.fuel {
+    --fuel-bar-min: 2em;
+    min-width: 5.5em;
+  }
 
-    .at-controller {
-      flex-direction: column;
-      align-items: start;
-    }
+  :where(.compact) .at-controller {
+    flex-direction: column;
+    align-items: start;
+  }
 
-    /* Two bars make a row high enough for a button above the other. */
-    .with-tires .act > div {
-      flex-direction: column;
-      align-items: end;
-    }
+  /* Two bars make a row high enough for a button above the other. */
+  :where(.compact).with-tires .act > div {
+    flex-direction: column;
+    align-items: end;
+  }
 
-    th {
-      font-size: var(--text-md);
-    }
+  :where(.compact) th {
+    font-size: var(--text-md);
+  }
 
-    td {
-      padding-block: 12px;
-    }
+  :where(.compact) td {
+    padding-block: 12px;
+  }
 
-    tr.open td {
-      padding-block: 10px;
-    }
+  :where(.compact) tr.open td {
+    padding-block: 10px;
+  }
 
-    .car,
-    .team {
-      font-size: var(--text-md);
-    }
+  :where(.compact) .car,
+  :where(.compact) .team {
+    font-size: var(--text-md);
+  }
 
-    .who {
-      --avatar-size: 0px;
-      gap: 0;
-    }
+  :where(.compact) .who {
+    --avatar-size: 0px;
+    gap: 0;
+  }
 
-    .who > :global(.avatar) {
-      display: none;
-    }
+  :where(.compact) .who > :global(.avatar) {
+    display: none;
+  }
 
-    .finished {
-      margin-left: 0;
-      padding: 2px 8px;
-      font-size: var(--text-sm);
-    }
+  :where(.compact) .finished {
+    margin-left: 0;
+    padding: 2px 8px;
+    font-size: var(--text-sm);
   }
 
   /* A phone or a narrow tablet: each row on several lines, the figures with
      their names above them. */
-  @container (width < 560px) {
+  @container (width < 690px) {
     table,
     tbody {
       display: block;
