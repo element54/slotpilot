@@ -169,6 +169,15 @@ impl Command {
         }
     }
 
+    /// The command for messages and the log, without the value of a `SET`:
+    /// it may be a secret, such as a Wi-Fi password.
+    pub fn described(&self) -> String {
+        match self {
+            Command::Set { key, .. } => format!("SET {key}=<redacted>"),
+            command => command.words().join(" "),
+        }
+    }
+
     /// The command as line number `id`.
     pub fn line(&self, id: u16) -> Line {
         Line::new(Kind::Command, Some(u32::from(id)), self.words())
@@ -501,6 +510,16 @@ mod tests {
         let crc = crate::line::crc16(text.as_bytes());
         let line = Line::parse(&format!("{text} *{crc:04X}")).unwrap();
         FromDevice::from_line(line).unwrap()
+    }
+
+    #[test]
+    fn a_command_described_never_tells_the_value_of_a_setting() {
+        let set = Command::Set {
+            key: "wifi_password".into(),
+            value: "\"race night 24\"".into(),
+        };
+        assert_eq!(set.described(), "SET wifi_password=<redacted>");
+        assert_eq!(Command::CfgBegin.described(), "CFG BEGIN");
     }
 
     #[test]

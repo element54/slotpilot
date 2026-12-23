@@ -241,7 +241,7 @@ enum What {
 struct Pending {
     number: u16,
     what: What,
-    /// The words of the command, for messages.
+    /// The command for messages, see [`Command::described`].
     command: String,
     sent_at: Instant,
     /// When the last line of its response came, or it was sent.
@@ -1093,7 +1093,7 @@ impl Host {
         self.pending = Some(Pending {
             number,
             what,
-            command: command.words().join(" "),
+            command: command.described(),
             sent_at: now,
             last_line: now,
             waiting: false,
