@@ -645,8 +645,8 @@ mod tests {
                 }
             }
         }
-        // Only one run needed the years; driver 3 shares no name.
-        let (_, first) = results.values_mut().next().unwrap();
+        // Only the oldest run needed the years; driver 3 shares no name.
+        let (_, first) = results.get_mut("p").unwrap();
         for entry in &mut first.entries {
             let driver = entry.driver.as_mut().unwrap();
             driver.birth_year = Some(1980 + driver.id as i32);
