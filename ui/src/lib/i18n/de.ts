@@ -3147,7 +3147,7 @@ const de = {
   'series.import_new_driver': 'Neuer Fahrer',
   'series.import_round': 'Wertungslauf',
   'series.import_run': 'Importieren',
-  'series.next_open_round': 'Nächster offener Wertungslauf',
+  'series.next_open_round': 'Nächster offener',
   'series.assigned': 'Serie',
   'series.assign_to': 'Einer Serie zuordnen',
   'series.assign': 'Zuordnen',

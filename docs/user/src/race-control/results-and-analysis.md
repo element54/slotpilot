@@ -92,7 +92,7 @@ The overall result of a race in heats has no **Analysis** and **Event log** of i
 Race control assigns a race, the overall result of a race in heats or a qualifying to a race series right on its result:
 
 1. Choose the series in **Assign to series**.
-2. Choose the **Round** (or **Next open round**).
+2. Choose the **Round** (or **Next open one**).
 3. Click **Assign**.
 
 The cross beside a series under **Series** at the top (**Take out of the series**) takes it out again.

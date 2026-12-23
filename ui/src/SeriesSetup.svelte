@@ -47,7 +47,8 @@
 </script>
 
 {#if list.length > 0 || choice}
-  <div class="labelled" class:full={!(chosen && choice)}>
+  <!-- Each over the whole width: the names are too long for half a box. -->
+  <div class="labelled full">
     <span class="with-help">
       <label for="{id}-series">{t('series.setup')}</label>
       <HelpTip {t} topic={t('series.setup')} text={t('series.setup_hint')} />
@@ -67,7 +68,7 @@
     </select>
   </div>
   {#if chosen && choice}
-    <label>
+    <label class="full">
       <span>{t('series.setup_round')}</span>
       <select
         value={choice.round === null ? '' : String(choice.round)}

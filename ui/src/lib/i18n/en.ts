@@ -3105,7 +3105,7 @@ const en: Record<keyof typeof de, Message> = {
   'series.import_new_driver': 'New driver',
   'series.import_round': 'Round',
   'series.import_run': 'Import',
-  'series.next_open_round': 'Next open round',
+  'series.next_open_round': 'Next open one',
   'series.assigned': 'Series',
   'series.assign_to': 'Assign to series',
   'series.assign': 'Assign',
