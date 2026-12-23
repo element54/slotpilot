@@ -905,7 +905,7 @@ export type DeviceStartLight = {
  * @description How the connection to a device stands.
  * @enum {string}
  */
-export type DeviceState = 'connecting' | 'connected' | 'failed' | 'testing';
+export type DeviceState = 'connecting' | 'connected' | 'failed' | 'testing' | 'updating';
 
 /** @description A driver as race views show them. */
 export type DriverRef = {

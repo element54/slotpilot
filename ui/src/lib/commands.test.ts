@@ -172,6 +172,10 @@ describe('stateBadge', () => {
   it('says not connected instead of ready while devices keep the start back', () => {
     expect(stateBadge('setup', true)).toEqual({ key: 'devices.state.off', look: 'paused' });
     expect(stateBadge('between_runs', true)).toEqual({ key: 'devices.state.off', look: 'paused' });
+    expect(stateBadge('setup', true, true)).toEqual({
+      key: 'devices.state.updating',
+      look: 'paused',
+    });
     expect(stateBadge('over', true)).toEqual({ key: 'status.over', look: null });
   });
 });

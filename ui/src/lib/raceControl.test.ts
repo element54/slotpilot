@@ -92,6 +92,7 @@ describe('blockedBy', () => {
   it('names the devices a start waits for', () => {
     expect(blockedBy('start', snapshot({}), [device('failed')], t)).toContain('Box');
     expect(blockedBy('start', snapshot({}), [device('connected')], t)).toBeNull();
+    expect(blockedBy('start', snapshot({}), [device('updating')], t)).toContain('firmware update');
   });
 
   it('names the chaos switches that are on', () => {

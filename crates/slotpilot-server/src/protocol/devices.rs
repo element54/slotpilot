@@ -150,6 +150,9 @@ pub enum DeviceState {
     /// An administrator tests a connector, which may need the port; the
     /// service connects again when the test is over.
     Testing,
+    /// Its firmware is being updated on a connection of its own; the
+    /// service connects again when the update is over.
+    Updating,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]

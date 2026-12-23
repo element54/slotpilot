@@ -350,7 +350,7 @@ Every client (browsers and other programs alike) sees the race through two WebSo
 The device list is made by `devices::device_list`: every device of the chosen track profile as a `DeviceDto` with
 
 - its id, name, kind, `main`, `on_failure`, error and where it is;
-- `state` (`DeviceState`), the state of its own link: `connecting`, `connected`, `failed` or `testing`;
+- `state` (`DeviceState`), the state of its own link: `connecting`, `connected`, `failed`, `testing` or `updating` (its firmware);
 - `clock` (`DeviceClock`: `main`, `synced`, `syncing`, `unsynced`);
 - `timing_inputs`;
 - `accuracy_ms`: ± ms once synced, with both fits' errors added, else null.

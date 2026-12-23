@@ -470,6 +470,7 @@ const en: Record<keyof typeof de, Message> = {
   'devices.state.connected': 'Connected',
   'devices.state.failed': 'Failed',
   'devices.state.testing': 'Under test',
+  'devices.state.updating': 'Firmware update',
   'devices.state.off': 'Not connected',
   'devices.accuracy': '±{ms} ms',
   'devices.clock.synced': 'Clock matched',
@@ -479,6 +480,8 @@ const en: Record<keyof typeof de, Message> = {
   'devices.title': 'Devices',
   'controller.testing':
     'An administrator is testing a connector. The track is connected again when the test ends.',
+  'controller.updating':
+    'A firmware update runs. Nothing starts until it is done; SlotPilot then connects to the device again.',
   'controller.connecting': 'Connecting to {device} at {place} …',
   'controller.connecting_kind': 'Connecting to {device} …',
   'controller.connecting_uid': 'Looking for the OSRP device {uid} on the network …',
@@ -4060,6 +4063,7 @@ const en: Record<keyof typeof de, Message> = {
   'osrp_devices.badge.profile_named': 'track profile’s device “{name}”',
   'osrp_devices.badge.manual': 'entered by hand',
   'osrp_devices.badge.unopened': 'an OSRP device? Known once opened',
+  'osrp_devices.badge.updating': 'its firmware is being updated',
   'osrp_devices.col.device': 'Device',
   'osrp_devices.col.board': 'Board',
   'osrp_devices.col.firmware': 'Firmware',
@@ -4077,6 +4081,7 @@ const en: Record<keyof typeof de, Message> = {
   'osrp_devices.profile_none': 'The chosen track profile uses {kind}, no OSRP device.',
   'controller_page.not_connected':
     'The controller of the chosen track profile ({kind}) is not connected. Race control shows how it stands.',
+  'controller_page.reconnecting': 'SlotPilot is connecting to the controller again …',
   'controller_page.found.search': 'Search again',
   'controller_page.found.ble': 'Bluetooth search',
   'controller_page.found.chosen':
@@ -4170,14 +4175,27 @@ const en: Record<keyof typeof de, Message> = {
     'Whether the image fits the board cannot be told from it.',
   'controller_page.firmware.update': 'Update firmware',
   'controller_page.firmware.confirm':
-    'Update the firmware from {from} to {to}? The controller restarts afterwards.',
-  'controller_page.firmware.started': 'The update runs.',
-  'controller_page.firmware.progress': '{sent} of {total} sent (attempt {attempt})',
+    'Update the firmware from {from} to {to}? This takes several minutes, and the controller restarts meanwhile. Leave it connected and powered until the page says that it is done.',
+  'controller_page.firmware.progress_title': 'Firmware update',
+  'controller_page.firmware.step.uploading': 'The file is being uploaded to SlotPilot …',
+  'controller_page.firmware.step.sending': 'Step 1 of 3: sending the firmware to the controller',
+  'controller_page.firmware.step.checking': 'Step 1 of 3: the controller checks the firmware …',
+  'controller_page.firmware.step.restarting':
+    'Step 2 of 3: the controller restarts with the new firmware …',
+  'controller_page.firmware.step.trial': 'Step 3 of 3: the new firmware runs on trial',
+  'controller_page.firmware.leave_alone':
+    'Leave the controller connected and powered, also while it restarts.',
+  'controller_page.firmware.takes_minutes': 'The whole update takes several minutes.',
+  'controller_page.firmware.left_min': 'about {minutes} min left',
+  'controller_page.firmware.left_s': 'about {seconds} s left',
+  'controller_page.firmware.again':
+    'The connection broke: sending again from the start (attempt {attempt}).',
+  'controller_page.firmware.keep_soon': 'The controller keeps it any moment.',
   'controller_page.firmware.confirming':
-    'The controller runs firmware {after} on trial; SlotPilot keeps talking to it until it keeps it. Leave it connected and powered. Nothing starts meanwhile.',
-  'controller_page.firmware.keep_in': 'It keeps it in about {seconds} s.',
+    'If firmware {after} runs well for a minute, the controller keeps it; otherwise it goes back to the old one. Nothing starts meanwhile.',
+  'controller_page.firmware.keep_in': 'The controller keeps it in about {seconds} s.',
   'controller_page.firmware.leave_confirm':
-    'The controller has not kept the new firmware yet. Leave this page anyway? The update goes on in the service; keep the controller connected and powered.',
+    'The firmware update is not done yet. Leave this page anyway? The update goes on in SlotPilot; leave the controller connected and powered.',
   'controller_page.firmware.needs_usb':
     'A firmware update goes over USB only. Connect the controller by its USB cable and open it on its serial port.',
   'controller_page.firmware.done': 'Done: firmware {before} → {after}.',

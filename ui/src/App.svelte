@@ -96,6 +96,7 @@
     deviceLevel,
     missingDevices,
     missingDevicesNotices,
+    updatingNotice,
   } from './lib/deviceStatus';
   import { deviceTestFrom } from './lib/connectorTest';
   import { shortcutFor, usesKey } from './lib/shortcuts';
@@ -362,6 +363,8 @@
   /** Whether devices a run cannot start without are not connected (rather
    * than only matching their clocks), for the state badge. */
   const devicesAbsent = $derived(missingDevices(devices).blocking.length > 0);
+  /** Whether a device is gone because its firmware is being updated. */
+  const deviceUpdating = $derived(updatingNotice(devices, t) !== null);
   /** The devices whose times are not closely on the main device's clock. */
   const deviceClockNotices = $derived(clockNotices(devices, running, t));
   /** What race control is told while chaos switches are on. */
@@ -546,7 +549,7 @@
 />
 
 {#snippet state(current: Snapshot)}
-  {@const badge = stateBadge(current.state, devicesAbsent)}
+  {@const badge = stateBadge(current.state, devicesAbsent, deviceUpdating)}
   <div
     class="state-badge"
     class:running={badge.look === 'running'}

@@ -242,6 +242,7 @@ describe('devices found', () => {
     proto: null,
     profile: false,
     managed: false,
+    updating: false,
     profile_device: null,
     profile_name: null,
     ...fields,

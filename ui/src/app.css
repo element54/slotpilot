@@ -1054,6 +1054,20 @@ ul.error {
   padding-left: 32px;
 }
 
+/* How far something got, as wide as its place, and below it in numbers. */
+progress {
+  width: 100%;
+}
+
+.progress-amount {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 16px;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
 /* Something to heed that keeps nothing from going on, e.g. a form's
    warnings, which do not keep it from being saved. */
 .warning {

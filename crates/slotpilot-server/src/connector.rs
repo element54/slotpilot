@@ -610,8 +610,16 @@ enum State {
     Connecting,
     Connected,
     Failed(Failure),
-    /// A connector test has the port.
-    Suspended,
+    /// A connector test, a firmware update or a restart of the device has
+    /// the port.
+    Suspended(Suspension),
+}
+
+/// What a link is suspended for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Suspension {
+    Test,
+    Update,
 }
 
 struct Inner {
@@ -775,6 +783,17 @@ impl Link {
     /// Closes the controller while a connector test runs (`true`), so
     /// that the test may open its port, and opens it again after (`false`).
     pub fn suspend(&self, suspended: bool) {
+        self.set_suspended(suspended.then_some(Suspension::Test));
+    }
+
+    /// Closes the controller as [`suspend`](Self::suspend) does, for a
+    /// firmware update of the device, so that its state says so.
+    pub fn suspend_for_update(&self) {
+        self.set_suspended(Some(Suspension::Update));
+    }
+
+    fn set_suspended(&self, suspension: Option<Suspension>) {
+        let suspended = suspension.is_some();
         let mut inner = self.lock();
         if inner.suspended == suspended {
             return;
@@ -784,11 +803,7 @@ impl Link {
         inner.osrp = None;
         inner.leds = None;
         inner.cu = None;
-        inner.state = if suspended {
-            State::Suspended
-        } else {
-            State::Connecting
-        };
+        inner.state = suspension.map_or(State::Connecting, State::Suspended);
         self.inner.1.notify_all();
     }
 
@@ -883,7 +898,8 @@ impl Link {
         let (state, failure) = match &inner.state {
             State::Connecting => (DeviceState::Connecting, None),
             State::Connected => (DeviceState::Connected, None),
-            State::Suspended => (DeviceState::Testing, None),
+            State::Suspended(Suspension::Test) => (DeviceState::Testing, None),
+            State::Suspended(Suspension::Update) => (DeviceState::Updating, None),
             State::Failed(failure) => (DeviceState::Failed, Some(failure.clone())),
         };
         let found = if inner.state == State::Connected {

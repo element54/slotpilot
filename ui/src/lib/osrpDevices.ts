@@ -35,6 +35,8 @@ export interface DeviceRow {
   profile: boolean;
   /** The name the track profile gives it, for one of its devices. */
   profileName: string | null;
+  /** Its firmware is being updated. */
+  updating: boolean;
   /** Entered by hand and remembered in this browser. */
   manual: boolean;
   /** Remembered, but not found when the list was made. */
@@ -118,9 +120,11 @@ export function deviceRows(
       device.address ??
       (device.profile ? null : (parseLink(device.link)?.where ?? null)),
     usb: device.usb,
-    unopened: !device.profile && device.transport === 'serial' && device.uid === null,
+    unopened:
+      !device.profile && !device.updating && device.transport === 'serial' && device.uid === null,
     profile: device.profile,
     profileName: device.profile_name,
+    updating: device.updating,
     manual: remembered.includes(device.link),
     missing: false,
   }));
@@ -139,6 +143,7 @@ export function deviceRows(
       unopened: false,
       profile: false,
       profileName: null,
+      updating: false,
       manual: true,
       missing: true,
     });

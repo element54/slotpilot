@@ -12,6 +12,7 @@ import {
   configNotice,
   missingDevices,
   missingDevicesNotices,
+  updatingNotice,
 } from './deviceStatus';
 import { translate } from './i18n';
 import type { DeviceStatus } from './protocol';
@@ -166,6 +167,28 @@ describe('missingDevices', () => {
       syncing: [],
       missing: [],
     });
+  });
+});
+
+describe('a device whose firmware is updated', () => {
+  const updated: DeviceStatus = { ...due, state: 'updating' };
+
+  it('is yellow and says so', () => {
+    expect(deviceLevel(updated)).toBe('warn');
+    expect(deviceStateText('updating', t)).toBe('Firmware update');
+  });
+
+  it('holds the start, but is not called missing', () => {
+    expect(missingDevices([updated, { ...relays, state: 'connected' }]).blocking).toEqual(['Due']);
+    expect(missingDevicesNotices([updated, { ...relays, state: 'connected' }], t)).toEqual({
+      blocking: null,
+      missing: null,
+    });
+    expect(updatingNotice([relays, updated], t)).toContain('firmware update');
+    expect(updatingNotice([relays, due], t)).toBeNull();
+    // Another one that is really gone still is.
+    const lost: DeviceStatus = { ...relays, on_failure: 'pause', state: 'failed', error: 'lost' };
+    expect(missingDevicesNotices([updated, lost], t).blocking).toContain('Relays');
   });
 });
 

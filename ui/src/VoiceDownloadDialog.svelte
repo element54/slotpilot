@@ -43,7 +43,7 @@
       value={downloadPercent(download)}
       aria-label={t('voice_install.dialog_title')}
     ></progress>
-    <p class="amount">
+    <p class="progress-amount">
       <span>{downloadPercent(download)} %</span>
       <span class="muted">
         {formatSize(download.done_bytes, language)} / {formatSize(download.total_bytes, language)}
@@ -64,17 +64,7 @@
 </Modal>
 
 <style>
-  progress {
-    width: 100%;
-  }
-
   .mono {
     overflow-wrap: anywhere;
-  }
-
-  .amount {
-    display: flex;
-    justify-content: space-between;
-    font-variant-numeric: tabular-nums;
   }
 </style>

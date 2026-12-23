@@ -5086,10 +5086,15 @@
               "string",
               "null"
             ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/DeviceState",
+            "description": "How the connection to it stands: `updating` while a firmware update\nhas the device, `testing` while a connector test has it."
           }
         },
         "required": [
           "kind",
+          "state",
           "device",
           "may_change",
           "old_firmware",
@@ -5617,7 +5622,8 @@
           "connecting",
           "connected",
           "failed",
-          "testing"
+          "testing",
+          "updating"
         ],
         "type": "string"
       },
@@ -7637,6 +7643,15 @@
               "null"
             ]
           },
+          "sending_left_s": {
+            "description": "While the image is sent: about how many seconds that still takes, by\nhow fast it went so far in this attempt; `null` until it can be\ntold.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "sent": {
             "description": "Bytes sent of the image in this attempt, and in all.",
             "format": "int64",
@@ -7645,6 +7660,10 @@
           },
           "state": {
             "$ref": "#/components/schemas/UpdateState"
+          },
+          "this_device": {
+            "description": "Whether that is the device the request is about (`device`), also\nwhile it is not connected.",
+            "type": "boolean"
           },
           "total": {
             "format": "int64",
@@ -7676,8 +7695,10 @@
         "required": [
           "state",
           "uid",
+          "this_device",
           "sent",
           "total",
+          "sending_left_s",
           "attempt",
           "firmware_before",
           "version",
@@ -7813,6 +7834,10 @@
               "null"
             ]
           },
+          "updating": {
+            "description": "Its firmware is being updated, so it is not connected otherwise.",
+            "type": "boolean"
+          },
           "usb": {
             "oneOf": [
               {
@@ -7838,6 +7863,7 @@
           "proto",
           "profile",
           "managed",
+          "updating",
           "profile_device",
           "profile_name"
         ],
@@ -21790,6 +21816,7 @@
         "enum": [
           "idle",
           "running",
+          "restarting",
           "confirming",
           "done",
           "failed"
@@ -25655,8 +25682,19 @@
     },
     "/api/controller/firmware": {
       "get": {
-        "description": "The last update since the service started: running with its progress,\non trial until the device keeps the new firmware, done with the\nfirmware the device reports now, or failed and why.\n\nRole: administrator.",
+        "description": "The last update since the service started, of whichever device\n(`this_device`: of the one `device` names): running with its progress,\nrestarting, on trial until the device keeps the new firmware, done with the\nfirmware the device reports now, or failed and why.\n\nRole: administrator.",
         "operationId": "getControllerFirmwareUpdate",
+        "parameters": [
+          {
+            "description": "A device by its `link` from `GET /api/controller/devices`: one of\nthe chosen track profile (`profile:<device id>`) or one found\n(`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); or a device named by\nhow it is reached (`serial:<port>`, `tcp:<host>:<port>`). The track\nprofile's main device if left out; a device of the track profile\nhowever the link names it.",
+            "in": "query",
+            "name": "device",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -25667,6 +25705,31 @@
               }
             },
             "description": "The update"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Not a device's link (`bad_request`)"
           },
           "401": {
             "content": {

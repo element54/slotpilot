@@ -7,7 +7,7 @@ import type { MessageKey, Params } from './i18n';
 import type { DeviceState, DeviceStatus } from './protocol';
 
 /** How a device's dot looks: green (connected), yellow (connecting, under
- * test, or a device with timing inputs whose clock is not closely matched,
+ * test, its firmware being updated, or a device with timing inputs whose clock is not closely matched,
  * `clockIssue`), red (failed), grey (not connected in any other way, e.g.
  * a state this UI does not know). */
 export type DeviceLevel = 'ok' | 'warn' | 'error' | 'off';
@@ -42,6 +42,7 @@ export function deviceLevel(device: Pick<DeviceStatus, ClockFields>): DeviceLeve
       return clockIssue(device) === null ? 'ok' : 'warn';
     case 'connecting':
     case 'testing':
+    case 'updating':
       return 'warn';
     case 'failed':
       return 'error';
@@ -57,6 +58,7 @@ const STATE_KEYS: Partial<Record<string, MessageKey>> = {
   connected: 'devices.state.connected',
   failed: 'devices.state.failed',
   testing: 'devices.state.testing',
+  updating: 'devices.state.updating',
 };
 
 /** A device's state in words, e.g. `Connected`; `Not connected` for a
@@ -153,13 +155,18 @@ export function missingDevices(
 
 /** What race control says of the devices a run waits for or goes on
  * without (`missingDevices`): which keep a run from starting, which it goes
- * on without; `null` for none. */
+ * on without; `null` for none. A device whose firmware is being updated is
+ * not among them: its own notice says that nothing starts until then
+ * (`controllerNotice`), and it is not missing. */
 export function missingDevicesNotices(
   devices: readonly DeviceStatus[],
   t: (key: MessageKey, params?: Params) => string,
   running = false,
 ): { blocking: string | null; missing: string | null } {
-  const { blocking, syncing, missing } = missingDevices(devices, running);
+  const { blocking, syncing, missing } = missingDevices(
+    devices.filter((device) => device.state !== 'updating'),
+    running,
+  );
   const waiting = [...blocking, ...syncing.map((name) => t('race.devices.syncing_name', { name }))];
   return {
     blocking:
@@ -171,6 +178,15 @@ export function missingDevicesNotices(
     missing:
       missing.length === 0 ? null : t('race.devices.missing', { devices: missing.join(', ') }),
   };
+}
+
+/** Why nothing starts while the firmware of one of the `devices` is being
+ * updated; `null` while none is. */
+export function updatingNotice(
+  devices: readonly Pick<DeviceStatus, 'state'>[],
+  t: (key: MessageKey, params?: Params) => string,
+): string | null {
+  return devices.some((device) => device.state === 'updating') ? t('controller.updating') : null;
 }
 
 const CLOCK_NOTICE_KEYS: Record<ClockIssue, MessageKey> = {

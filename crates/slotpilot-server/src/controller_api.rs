@@ -43,6 +43,7 @@ use crate::firmware::{
 };
 use crate::openapi::NeedsLogin;
 use crate::osrp_devices::{DeviceTarget, FoundDevices, ManageError, Managed, Reach};
+use crate::protocol::DeviceState;
 
 /// How long a serial port may stay taken after the service's own
 /// connection to the device let go of it.
@@ -225,6 +226,40 @@ fn is_linked_device(link: &Link, target: &DeviceTarget) -> bool {
     }
 }
 
+/// Whether `choice` is the device of the last firmware update: by its uid
+/// while it is connected, else, as during the update, by how the request
+/// that began it named it.
+fn is_updated(state: &ControllerState, choice: &Choice) -> bool {
+    let Some((link, uid)) = state.firmware.device() else {
+        return false;
+    };
+    let is_uid = |other: &str| other.eq_ignore_ascii_case(&uid);
+    match choice {
+        Choice::Profile(id) => state.app.links().get(id).is_some_and(|device| {
+            device.osrp().map_or_else(
+                || link == profile_link(id) || has_uid(&device, &uid),
+                |osrp| is_uid(&osrp.hello().uid),
+            )
+        }),
+        Choice::Found(target) => state
+            .found_devices
+            .current()
+            .filter(|managed| managed.target == *target)
+            .map_or_else(
+                || {
+                    target.uid().is_some_and(is_uid)
+                        || match (target, DeviceTarget::parse(&link)) {
+                            (DeviceTarget::Serial(a), Some(DeviceTarget::Serial(b))) => {
+                                same_port(a, &b)
+                            }
+                            (target, other) => other.as_ref() == Some(target),
+                        }
+                },
+                |managed| is_uid(&managed.controller.hello().uid),
+            ),
+    }
+}
+
 /// Whether `uid` is the uid of the device `link` connects: as the track
 /// profile names it, or as the device connected says.
 fn has_uid(link: &Link, uid: &str) -> bool {
@@ -302,11 +337,11 @@ fn open_apart(
 }
 
 /// Lets go of the track profile's device `link`: its connection is
-/// suspended and ended (with `BYE`, so the race's configuration ends) until
+/// suspended with `suspend` and ended (with `BYE`, so the race's configuration ends) until
 /// [`Link::suspend`] gives it back.
-fn let_go(link: &Link) {
+fn let_go(link: &Link, suspend: impl FnOnce(&Link)) {
     let connected = link.osrp();
-    link.suspend(true);
+    suspend(link);
     if let Some(connected) = connected {
         connected.close();
     }
@@ -321,7 +356,7 @@ fn apart<T>(
     work: impl FnOnce(&OsrpController) -> Result<T, ApiError>,
 ) -> Result<T, ApiError> {
     let target = profile_target(link).ok_or(ApiError::Code(ErrorCode::NotConnected))?;
-    let_go(link);
+    let_go(link, |link| link.suspend(true));
     let result = open_apart(state.reach.as_ref(), &target, osrp::Timing::default())
         .map_err(|error| open_error(&target, error))
         .and_then(|device| {
@@ -377,6 +412,9 @@ async fn with_role<T: Send + 'static>(
 #[schema(as = ControllerPage)]
 pub struct ControllerPageDto {
     pub kind: ControllerKind,
+    /// How the connection to it stands: `updating` while a firmware update
+    /// has the device, `testing` while a connector test has it.
+    pub state: DeviceState,
     /// The OSRP device connected for the chosen track profile; `null` for
     /// another kind of controller or while none is connected.
     #[schema(required = true)]
@@ -677,6 +715,7 @@ async fn get_controller(
                 let status = link.status();
                 Ok(Json(ControllerPageDto {
                     kind: status.kind,
+                    state: status.state,
                     device: link.osrp().map(|osrp| {
                         device_of(
                             &osrp,
@@ -701,6 +740,7 @@ async fn get_controller(
                 };
                 Ok(Json(ControllerPageDto {
                     kind: found_kind(&target),
+                    state: DeviceState::Connected,
                     device: Some(device_of(osrp, false, port, managed.address)),
                     may_change: app.waits_in_setup(),
                     old_firmware: false,
@@ -758,6 +798,8 @@ pub struct FoundDeviceDto {
     pub profile: bool,
     /// This page manages it now, through a connection of its own.
     pub managed: bool,
+    /// Its firmware is being updated, so it is not connected otherwise.
+    pub updating: bool,
     /// The id of the track profile's device it is, for one.
     #[schema(required = true, value_type = Option<String>)]
     pub profile_device: Option<DeviceId>,
@@ -784,6 +826,7 @@ impl FoundDeviceDto {
             proto: None,
             profile: false,
             managed: false,
+            updating: false,
             profile_device: None,
             profile_name: None,
         }
@@ -805,6 +848,7 @@ impl FoundDeviceDto {
             proto: None,
             profile: true,
             managed: false,
+            updating: status.state == DeviceState::Updating,
             profile_device: Some(id),
             profile_name: app.device_name(&id),
         };
@@ -866,6 +910,8 @@ fn find_devices(state: &ControllerState) -> Vec<FoundDeviceDto> {
             found.managed = true;
             found.address = found.address.or(managed.address.clone());
         }
+        found.updating =
+            state.firmware.running() && is_updated(state, &Choice::Found(target.clone()));
         found
     };
     for port in reach.ports() {
@@ -1498,25 +1544,42 @@ async fn update_firmware(
         if matches!(choice, Choice::Found(_)) && before.cfg.is_some() {
             return Err(ApiError::Code(ErrorCode::ForeignConfiguration));
         }
-        let (target, finish): (DeviceTarget, Box<dyn FnOnce() + Send>) = match &choice {
+        // The device's connection is let go of only once the update counts
+        // as running, so that every page can say why it is gone.
+        type Once = Box<dyn FnOnce() + Send>;
+        let (link, target, release, finish): (String, DeviceTarget, Once, Once) = match &choice {
             Choice::Profile(id) => {
                 let link = link_of(&state.app, id)?;
                 let target =
                     profile_target(&link).ok_or(ApiError::Code(ErrorCode::NotConnected))?;
-                let_go(&link);
-                (target, Box::new(move || link.suspend(false)))
+                let again = link.clone();
+                (
+                    profile_link(id),
+                    target,
+                    Box::new(move || let_go(&link, Link::suspend_for_update)),
+                    Box::new(move || again.suspend(false)),
+                )
             }
             Choice::Found(target) => {
-                state.found_devices.close(target);
-                (target.clone(), Box::new(|| {}))
+                let (found, own) = (state.found_devices.clone(), target.clone());
+                (
+                    target.link(),
+                    target.clone(),
+                    Box::new(move || found.close(&own)),
+                    Box::new(|| {}),
+                )
             }
         };
         let reach = state.reach.clone();
         let job = UpdateJob {
+            link,
             image: body.to_vec(),
             image_version: checked.image.version,
             named_version: query.version,
-            open: Box::new(move || open_apart(reach.as_ref(), &target, UPDATE_TIMING)),
+            open: Box::new(move || {
+                release();
+                open_apart(reach.as_ref(), &target, UPDATE_TIMING)
+            }),
             finish,
             guard: in_setup(&state.app),
         };
@@ -1530,8 +1593,9 @@ async fn update_firmware(
 
 /// How the firmware update stands
 ///
-/// The last update since the service started: running with its progress,
-/// on trial until the device keeps the new firmware, done with the
+/// The last update since the service started, of whichever device
+/// (`this_device`: of the one `device` names): running with its progress,
+/// restarting, on trial until the device keeps the new firmware, done with the
 /// firmware the device reports now, or failed and why.
 ///
 /// Role: administrator.
@@ -1541,14 +1605,24 @@ async fn update_firmware(
     tag = "controller",
     operation_id = "getControllerFirmwareUpdate",
     extensions(("x-stability" = json!("experimental"))),
-    responses((status = OK, description = "The update", body = UpdateStatus), NeedsLogin)
+    params(Chosen),
+    responses(
+        (status = OK, description = "The update", body = UpdateStatus),
+        (status = BAD_REQUEST, description = "Not a device's link (`bad_request`)"),
+        NeedsLogin,
+    )
 )]
 async fn firmware_status(
     State(state): State<ControllerState>,
+    Query(chosen): Query<Chosen>,
     headers: HeaderMap,
 ) -> ApiResult<Json<UpdateStatus>> {
     with_role(&state, &headers, Role::Admin, move |state, _| {
-        Ok(Json(state.firmware.status()))
+        let choice = choose(&state.app, chosen.device.as_deref())?;
+        Ok(Json(UpdateStatus {
+            this_device: is_updated(state, &choice),
+            ..state.firmware.status()
+        }))
     })
     .await
 }
@@ -1733,6 +1807,7 @@ mod tests {
             json,
             json!({
                 "kind": "simulator",
+                "state": "connected",
                 "device": null,
                 "may_change": true,
                 "old_firmware": false,
@@ -2698,7 +2773,7 @@ mod tests {
                     None,
                 )
                 .await;
-            if status["state"] != "running" && status["state"] != "confirming" {
+            if ["done", "failed"].contains(&status["state"].as_str().unwrap()) {
                 return status;
             }
             assert!(
@@ -2732,6 +2807,135 @@ mod tests {
         }
     }
 
+    /// Waits until the connection to the main device stands as `state`.
+    async fn link_in(f: &Fixture, state: DeviceState) {
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while f.app.link().status().state != state {
+            assert!(std::time::Instant::now() < deadline, "never {state:?}");
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    }
+
+    async fn get(f: &Fixture, path: &str) -> (StatusCode, Value) {
+        f.send(Some(&f.admin), Method::GET, path, None).await
+    }
+
+    #[tokio::test]
+    async fn the_page_knows_its_devices_update_while_the_device_is_gone() {
+        let f = fixture();
+        let (_osrp, _start, pit) = two_devices(&f, |fake| {
+            never_keeping(fake);
+            fake.image_firmware = Some("0.2.0".into());
+        });
+        let (_, before) = get(&f, "/api/controller/firmware?device=profile:pit").await;
+        assert_eq!(before["state"], "idle");
+        assert_eq!(before["this_device"], false);
+        f.send_bytes(
+            "/api/controller/firmware?device=profile:pit",
+            versioned_image(),
+        )
+        .await;
+        update_in(&f, "confirming").await;
+        // Its page has no device, and says why.
+        let (status, page) = get(&f, "/api/controller?device=profile:pit").await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(page["device"], Value::Null);
+        assert_eq!(page["state"], "updating");
+        let (_, update) = get(&f, "/api/controller/firmware?device=profile:pit").await;
+        assert_eq!(update["this_device"], true, "{update}");
+        // The other device's page is as ever.
+        let (_, page) = get(&f, "/api/controller?device=profile:start").await;
+        assert_eq!(page["state"], "connected");
+        let (_, update) = get(&f, "/api/controller/firmware?device=profile:start").await;
+        assert_eq!(update["this_device"], false);
+        assert_eq!(update["state"], "confirming");
+        let (_, found) = get(&f, "/api/controller/devices").await;
+        assert_eq!(by_link(&found, "profile:pit")["updating"], true);
+        assert_eq!(by_link(&found, "profile:start")["updating"], false);
+        // Still so with the result, when it is not connected again yet.
+        pit.lock().unwrap().crash();
+        update_ended(&f).await;
+        let (_, update) = get(&f, "/api/controller/firmware?device=profile:pit").await;
+        assert_eq!(update["this_device"], true);
+        assert_eq!(update["error"], "rolled_back");
+        let (status, _) = get(&f, "/api/controller/firmware?device=nonsense").await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn the_page_knows_the_update_of_a_found_device() {
+        let f = fixture();
+        let other = crate::osrp_devices::tests::fake_device("5BA2");
+        {
+            let mut other = other.lock().unwrap();
+            never_keeping(&mut other);
+            other.image_firmware = Some("0.2.0".into());
+        }
+        let ports = &f.reach.ports;
+        ports.lock().unwrap().insert("COM7".into(), other.clone());
+        f.send_bytes(
+            "/api/controller/firmware?device=serial:COM7",
+            versioned_image(),
+        )
+        .await;
+        update_in(&f, "confirming").await;
+        let (status, json) = get(&f, "/api/controller?device=serial:COM7").await;
+        assert_eq!(
+            (status, &test_support::code_of(&json)),
+            (StatusCode::CONFLICT, &json!("update_running"))
+        );
+        // The same port in another spelling is the same device.
+        for port in ["COM7", "com7"] {
+            let path = format!("/api/controller/firmware?device=serial:{port}");
+            assert_eq!(get(&f, &path).await.1["this_device"], true, "{port}");
+        }
+        let (_, update) = get(&f, "/api/controller/firmware?device=serial:COM8").await;
+        assert_eq!(update["this_device"], false);
+        let (_, update) = get(&f, "/api/controller/firmware").await;
+        assert_eq!(update["this_device"], false);
+        let (_, found) = get(&f, "/api/controller/devices").await;
+        assert_eq!(by_link(&found, "serial:COM7")["updating"], true);
+        other.lock().unwrap().keep();
+        update_ended(&f).await;
+        // Open again, it is known by its uid.
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while get(&f, "/api/controller?device=serial:COM7").await.0 != StatusCode::OK {
+            assert!(std::time::Instant::now() < deadline, "never opened again");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let (_, update) = get(&f, "/api/controller/firmware?device=serial:COM7").await;
+        assert_eq!(update["this_device"], true);
+        let (_, found) = get(&f, "/api/controller/devices").await;
+        assert_eq!(by_link(&found, "serial:COM7")["updating"], false);
+    }
+
+    #[tokio::test]
+    async fn an_update_restarts_the_device_before_its_trial() {
+        let f = fixture();
+        let (_osrp, fake) = f.connect_with(|fake| {
+            updatable(fake);
+            fake.image_firmware = Some("0.2.0".into());
+        });
+        // Away for a while once it took the image.
+        let guarded = fake.clone();
+        let away = std::thread::spawn(move || {
+            let deadline = std::time::Instant::now() + Duration::from_secs(10);
+            while guarded.lock().unwrap().applied == 0 {
+                assert!(std::time::Instant::now() < deadline, "never applied");
+                std::thread::sleep(Duration::from_micros(200));
+            }
+            guarded.lock().unwrap().refuse_connections = 2;
+        });
+        f.send_bytes("/api/controller/firmware", versioned_image())
+            .await;
+        let status = update_in(&f, "restarting").await;
+        assert_eq!(status["sent"], status["total"]);
+        assert_eq!(status["firmware_after"], Value::Null);
+        assert_eq!(status["sending_left_s"], Value::Null);
+        assert_eq!(update_ended(&f).await["state"], "done");
+        away.join().unwrap();
+    }
+
     #[tokio::test]
     async fn the_firmware_is_checked_updated_and_kept() {
         let f = fixture();
@@ -2752,12 +2956,9 @@ mod tests {
             .send_bytes("/api/controller/firmware?version=0.2.0", image)
             .await;
         assert_eq!(status, StatusCode::ACCEPTED, "{json}");
-        // The race's connection let go of the device, with BYE, while the
-        // update has a connection of its own.
-        assert_eq!(
-            f.app.link().status().state,
-            crate::protocol::DeviceState::Testing
-        );
+        // The race's connection lets go of the device, with BYE, while the
+        // update has a connection of its own, and says why.
+        link_in(&f, DeviceState::Updating).await;
         let status = update_ended(&f).await;
         assert_eq!(status["state"], "done", "{status}");
         assert_eq!(status["firmware_before"], "0.1.0");
@@ -2771,11 +2972,7 @@ mod tests {
             assert!(!fake.received_starting("BYE").is_empty());
         }
         // The race's connection comes back once the update let go.
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
-        while f.app.link().status().state == crate::protocol::DeviceState::Testing {
-            assert!(std::time::Instant::now() < deadline, "still suspended");
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
+        link_in(&f, DeviceState::Connecting).await;
         let schema = |name: &str| json!({"$ref": format!("#/components/schemas/{name}")});
         assert_matches(schema("FirmwareUpdate"), &status);
         assert_matches(schema("FirmwareCheck"), &check);
@@ -3060,6 +3257,7 @@ mod tests {
         let opened = fake.clone();
         let (finished, ended) = std::sync::mpsc::channel();
         let job = UpdateJob {
+            link: "serial:COM7".into(),
             image: (0..4_000).map(|i| (i % 251) as u8).collect(),
             image_version: None,
             named_version: Some("0.2.0".into()),

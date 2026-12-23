@@ -107,7 +107,7 @@ The `Link` also keeps the connected OSRP device's `OsrpController` for the OSRP 
 
 - It is kept only while connected, held weakly and forgotten as soon as something else is wanted or a connector test runs.
 - The connection thread then closes it (`OsrpController::close`, [architecture.md](architecture.md#the-device-thread-devicers)).
-- `Link::suspend` lets that page take the device apart from the race for a restart or a firmware update (the race's connection says `BYE` and comes back afterwards).
+- `Link::suspend` lets that page take the device apart from the race for a restart, and `Link::suspend_for_update` for a firmware update (the race's connection says `BYE` and comes back afterwards). Its state is `testing` meanwhile, or `updating` for an update, which race control shows as an update running, not as a device missing.
 
 ### The session's devices
 
@@ -559,7 +559,7 @@ The page is in **Admin** → **Track & devices**, for administrators only (`mana
 
 `controller_api.rs` (tag `controller`, experimental) serves:
 
-- `GET /api/controller`: the kind of controller, `may_change` = `App::waits_in_setup`, `old_firmware` while the device runs a firmware of an older OSRP, and the device:
+- `GET /api/controller`: the kind of controller, the `state` of its connection (`DeviceState`), `may_change` = `App::waits_in_setup`, `old_firmware` while the device runs a firmware of an older OSRP, and the device:
   - what `HELLO` said (uid, name, board, firmware, proto, boot, `trial`, `cfg`; `foreign_cfg` when the configuration in force is not SlotPilot's, `found_cfg` for one found and replaced),
   - transport, port or address, capabilities, `update_max`,
   - its settings read afresh with `SETTINGS`, as `ControllerSetting` (none with `brief`, which the devices list uses, so it asks the track profile's devices nothing),
@@ -626,14 +626,16 @@ Further refusals:
 - `firmware_on_trial` while the device still runs the last update's firmware on trial (`trial` in `HELLO`);
 - `foreign_configuration` for a device found with another program's configuration.
 
-It runs the update as a job in memory (`FirmwareUpdates`, `UpdateJob` with an `open` for a connection of its own, a `finish` and a `Guard`): a track profile's device is let go by the race's connection first and handed back by `finish`.
+It runs the update as a job in memory (`FirmwareUpdates`, `UpdateJob` with an `open` for a connection of its own, a `finish` and a `Guard`): once it counts as running, `open` first lets a track profile's device go from the race's connection, and `finish` hands it back.
 
-1. `OsrpController::update` sends the image; a broken connection begins again from `UPDATE BEGIN`, up to three times.
-2. After `APPLY`, also one whose answer is lost, it waits for the device to greet with another `boot`.
+1. `OsrpController::update` sends the image (state `running`; with everything `sent`, the device checks it); a broken connection begins again from `UPDATE BEGIN`, up to three times. `sending_left_s` says about how long sending still takes, by the pace of this attempt, from three seconds on.
+2. After `APPLY`, also one whose answer is lost, it waits for the device to greet with another `boot` (state `restarting`).
 3. Then (state `confirming`, `keep_in_s`) it waits for its `KEPT`, which a device sends for the first valid line at least 60 s after `HELLO`. A restart meanwhile or the firmware before is `rolled_back`; no `KEPT` within `TRIAL_LIMIT` is `not_kept`.
 4. Then the image's own version (else the one `?version=` gives, which only ever warns) is done, else done with a `warning`.
 
-While it runs `App::firmware_updating` refuses start and resume with `update_running`. It is followed with `GET /api/controller/firmware` (`FirmwareUpdate`). The update is not kept over a restart of the service.
+While it runs `App::firmware_updating` refuses start and resume with `update_running`. It is followed with `GET /api/controller/firmware` (`FirmwareUpdate`), which gives the last update of whichever device; `this_device` says whether it is that of the device the request names (`?device=`), which has no connection of its own to be known by meanwhile (`is_updated`: by its uid while it is connected, else by the link that began the update, a serial port under any of its names). In the list of devices it is marked `updating`. The update is not kept over a restart of the service.
+
+The blocks go one at a time, as OSRP asks, but each as soon as the one before is answered: they are handed to the connection's thread together (`Follow` in `device.rs`), which sends the next one itself. Handed over singly, each would wait out reads of the port without news (20 ms each). What the race's side of the connection needs and the `PING` every second still go in between.
 
 ### Devices found
 
@@ -692,8 +694,15 @@ The firmware tab (`ui/src/ControllerFirmware.svelte`, `showsFirmware`, `updatesH
 - shows only for a device that can be updated and says to connect it over USB while it is reached otherwise;
 - offers the update only where the service takes it (`takesUpdate`): not while the last update's firmware is on trial or another program's configuration is in force, each said in a hint, nor for an image the check finds wrong;
 - shows the check of the image chosen last only (`Latest`), as the answer for one chosen before may come after it;
-- stays mounted while another tab is shown, so an update is followed until the device kept the new firmware;
-- asks first when the page is left meanwhile (back, the side menu, the browser's buttons, or closing the tab), through the editor frame's `guard`.
+- stays mounted while another tab is shown, with the image chosen.
+
+The page itself (`OsrpDeviceDetail.svelte`) hands the image over and follows the update, since it has no device meanwhile; what it shows is worked out in `ui/src/lib/firmwareUpdate.ts` (`pageShows`):
+
+- from the click to the result, `FirmwareUpdateStatus.svelte` above the tabs: a step with a progress bar (uploading, sending with percent, bytes and the time left, checking, restarting, the trial with its countdown), then done or why it failed. Only the step and the result are announced to screen readers;
+- the same when it is opened or loaded again in the middle, in any browser, by `this_device`;
+- no tabs and no "not connected" while the update has the device; afterwards that SlotPilot connects again, then the device with the firmware tab and the result. A device still missing after that is said to be not connected as ever;
+- the result of an update from before the page was opened only in the firmware tab;
+- it asks first when the page is left meanwhile (back, the side menu, the browser's buttons, or closing the tab), through the editor frame's `guard`.
 
 Settings changed or a name typed and not saved ask as in any editor.
 

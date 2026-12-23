@@ -25,6 +25,7 @@ const found = (link: string, fields: Partial<FoundDevice> = {}): FoundDevice => 
   proto: null,
   profile: false,
   managed: false,
+  updating: false,
   profile_device: null,
   profile_name: null,
   ...fields,
@@ -178,5 +179,13 @@ describe('deviceRows', () => {
     expect(rowName(away)).toBe('Pit lane');
     expect(rowName(spare)).toBe('5BA2');
     expect(rowName(byHand)).toBe('osc.local:9000');
+  });
+});
+
+describe('a device whose firmware is updated', () => {
+  it('says so, not that it was never opened', () => {
+    const [row] = deviceRows([found('serial:COM7', { updating: true })], []);
+    expect(row.updating).toBe(true);
+    expect(row.unopened).toBe(false);
   });
 });

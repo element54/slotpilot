@@ -477,6 +477,7 @@ const de = {
   'devices.state.connected': 'Verbunden',
   'devices.state.failed': 'Fehler',
   'devices.state.testing': 'Im Test',
+  'devices.state.updating': 'Firmware-Update',
   'devices.state.off': 'Nicht verbunden',
   'devices.accuracy': '±{ms} ms',
   'devices.clock.synced': 'Uhr abgeglichen',
@@ -486,6 +487,8 @@ const de = {
   'devices.title': 'Geräte',
   'controller.testing':
     'Connector-Test läuft: Ein Administrator testet einen Connector. Die Bahn wird danach wieder verbunden.',
+  'controller.updating':
+    'Ein Firmware-Update läuft. Bis es fertig ist, startet nichts; danach verbindet sich SlotPilot wieder mit dem Gerät.',
   'controller.connecting': 'Verbinde mit {device} an {place} …',
   'controller.connecting_kind': 'Verbinde mit {device} …',
   'controller.connecting_uid': 'Suche das OSRP-Gerät {uid} im Netzwerk …',
@@ -4120,6 +4123,7 @@ const de = {
   'osrp_devices.badge.profile_named': 'Gerät „{name}“ des Bahnprofils',
   'osrp_devices.badge.manual': 'von Hand angegeben',
   'osrp_devices.badge.unopened': 'ein OSRP-Gerät? Zeigt sich beim Öffnen',
+  'osrp_devices.badge.updating': 'Firmware wird gerade aktualisiert',
   'osrp_devices.col.device': 'Gerät',
   'osrp_devices.col.board': 'Board',
   'osrp_devices.col.firmware': 'Firmware',
@@ -4138,6 +4142,7 @@ const de = {
   'osrp_devices.profile_none': 'Das gewählte Bahnprofil nutzt {kind}, kein OSRP-Gerät.',
   'controller_page.not_connected':
     'Die Zentrale des gewählten Bahnprofils ({kind}) ist nicht verbunden. Ihr Zustand steht in der Rennleitung.',
+  'controller_page.reconnecting': 'SlotPilot verbindet sich wieder mit der Zentrale …',
   'controller_page.found.search': 'Neu suchen',
   'controller_page.found.ble': 'Bluetooth-Suche',
   'controller_page.found.chosen':
@@ -4233,14 +4238,28 @@ const de = {
     'Ob das Abbild zur Platine passt, lässt sich an ihm nicht erkennen.',
   'controller_page.firmware.update': 'Firmware aktualisieren',
   'controller_page.firmware.confirm':
-    'Die Firmware von {from} auf {to} aktualisieren? Die Zentrale startet danach neu.',
-  'controller_page.firmware.started': 'Das Update läuft.',
-  'controller_page.firmware.progress': '{sent} von {total} gesendet (Versuch {attempt})',
+    'Die Firmware von {from} auf {to} aktualisieren? Das dauert einige Minuten, die Zentrale startet dabei neu. Sie angeschlossen und eingeschaltet lassen, bis die Seite meldet, dass es fertig ist.',
+  'controller_page.firmware.progress_title': 'Firmware-Update',
+  'controller_page.firmware.step.uploading': 'Die Datei wird zu SlotPilot hochgeladen …',
+  'controller_page.firmware.step.sending':
+    'Schritt 1 von 3: Die Firmware wird an die Zentrale übertragen',
+  'controller_page.firmware.step.checking': 'Schritt 1 von 3: Die Zentrale prüft die Firmware …',
+  'controller_page.firmware.step.restarting':
+    'Schritt 2 von 3: Die Zentrale startet mit der neuen Firmware …',
+  'controller_page.firmware.step.trial': 'Schritt 3 von 3: Die neue Firmware läuft zur Probe',
+  'controller_page.firmware.leave_alone':
+    'Die Zentrale angeschlossen und eingeschaltet lassen, auch während sie neu startet.',
+  'controller_page.firmware.takes_minutes': 'Das ganze Update dauert einige Minuten.',
+  'controller_page.firmware.left_min': 'noch etwa {minutes} min',
+  'controller_page.firmware.left_s': 'noch etwa {seconds} s',
+  'controller_page.firmware.again':
+    'Die Verbindung war unterbrochen: Die Übertragung beginnt von vorn (Versuch {attempt}).',
+  'controller_page.firmware.keep_soon': 'Die Zentrale behält sie jeden Moment.',
   'controller_page.firmware.confirming':
-    'Die Zentrale läuft mit Firmware {after} zur Probe; SlotPilot spricht weiter mit ihr, bis sie sie behält. Sie angeschlossen und eingeschaltet lassen. Bis dahin startet nichts.',
-  'controller_page.firmware.keep_in': 'Sie behält sie in etwa {seconds} s.',
+    'Läuft Firmware {after} eine Minute lang gut, behält die Zentrale sie; sonst kehrt sie zur alten zurück. Bis dahin startet nichts.',
+  'controller_page.firmware.keep_in': 'Die Zentrale behält sie in etwa {seconds} s.',
   'controller_page.firmware.leave_confirm':
-    'Die Zentrale hat die neue Firmware noch nicht behalten. Die Seite trotzdem verlassen? Das Update läuft im Dienst weiter; die Zentrale angeschlossen und eingeschaltet lassen.',
+    'Das Firmware-Update ist noch nicht fertig. Die Seite trotzdem verlassen? Das Update läuft in SlotPilot weiter; die Zentrale angeschlossen und eingeschaltet lassen.',
   'controller_page.firmware.needs_usb':
     'Ein Firmware-Update geht nur über USB. Die Zentrale per USB-Kabel anschließen und an ihrem seriellen Port öffnen.',
   'controller_page.firmware.done': 'Fertig: Firmware {before} → {after}.',

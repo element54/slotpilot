@@ -211,8 +211,12 @@ pub fn fits_board(image: &ImageInfo, board: &str) -> Option<bool> {
 pub enum UpdateState {
     /// None ran yet.
     Idle,
-    /// The image is being sent.
+    /// The image is being sent, or, with everything sent, checked by the
+    /// device.
     Running,
+    /// The device took the image and restarts with it: it is gone until it
+    /// greets the service again.
+    Restarting,
     /// The device came back with the new image and runs it on trial: the
     /// service keeps the connection and waits for the device to keep it
     /// (`KEPT`, a little over a minute after it greeted the device again).
@@ -231,9 +235,17 @@ pub struct UpdateStatus {
     /// The device updated.
     #[schema(required = true)]
     pub uid: Option<String>,
+    /// Whether that is the device the request is about (`device`), also
+    /// while it is not connected.
+    pub this_device: bool,
     /// Bytes sent of the image in this attempt, and in all.
     pub sent: u64,
     pub total: u64,
+    /// While the image is sent: about how many seconds that still takes, by
+    /// how fast it went so far in this attempt; `null` until it can be
+    /// told.
+    #[schema(required = true)]
+    pub sending_left_s: Option<u64>,
     /// The attempt under way, from 1; one begins again from the start
     /// after the connection broke.
     pub attempt: u32,
@@ -278,8 +290,10 @@ impl Default for UpdateStatus {
         UpdateStatus {
             state: UpdateState::Idle,
             uid: None,
+            this_device: false,
             sent: 0,
             total: 0,
+            sending_left_s: None,
             attempt: 0,
             firmware_before: None,
             version: None,
@@ -290,6 +304,19 @@ impl Default for UpdateStatus {
             detail: None,
         }
     }
+}
+
+/// How long an image is sent before the time left is told.
+const TELL_AFTER: Duration = Duration::from_secs(3);
+
+/// About how many seconds sending the rest of an image takes, with `sent`
+/// of `total` bytes sent in `elapsed`; `None` while that says too little.
+fn time_left(sent: u64, total: u64, elapsed: Duration) -> Option<u64> {
+    if sent == 0 || elapsed < TELL_AFTER {
+        return None;
+    }
+    let left = total.saturating_sub(sent) as f64;
+    Some((elapsed.as_secs_f64() * left / sent as f64).ceil() as u64)
 }
 
 /// The versions an update is judged by.
@@ -330,16 +357,19 @@ pub const UPDATE_TIMING: osrp::Timing = osrp::Timing {
 
 /// What an update needs.
 pub struct UpdateJob {
+    /// The link that names the device in requests.
+    pub link: String,
     pub image: Vec<u8>,
     /// The version the image itself says.
     pub image_version: Option<String>,
     /// The version the file's name says, used only without one in the
     /// image: never enough to call an update rolled back.
     pub named_version: Option<String>,
-    /// Opens the connection the update runs on.
+    /// Opens the connection the update runs on, once the update counts as
+    /// running; lets go of any other connection to the device first.
     pub open: Open,
     /// Runs once the update is over, whatever came of it: e.g. gives the
-    /// race its connection to the device back.
+    /// race its connection to the device back. Not if it never began.
     pub finish: Box<dyn FnOnce() + Send>,
     /// Asked right before each command goes out: in setup.
     pub guard: Guard,
@@ -359,9 +389,19 @@ impl UpdateJob {
 /// image by its own rules).
 #[derive(Clone, Default)]
 pub struct FirmwareUpdates {
-    status: Arc<Mutex<UpdateStatus>>,
+    status: Arc<Mutex<Followed>>,
     /// Set while one runs, for the race, which starts nothing meanwhile.
     running: Arc<AtomicBool>,
+}
+
+/// The last update, with what its status is worked out from.
+#[derive(Default)]
+struct Followed {
+    status: UpdateStatus,
+    /// The link that named the device when the update began.
+    link: Option<String>,
+    /// When the first block of this attempt went out.
+    sending_since: Option<Instant>,
 }
 
 /// Marks the update over as failed unless it ended otherwise, also when
@@ -371,8 +411,11 @@ struct Ending<'a>(&'a FirmwareUpdates);
 impl Drop for Ending<'_> {
     fn drop(&mut self) {
         let unfinished = {
-            let status = self.0.lock();
-            matches!(status.state, UpdateState::Running | UpdateState::Confirming)
+            let state = self.0.lock().status.state;
+            matches!(
+                state,
+                UpdateState::Running | UpdateState::Restarting | UpdateState::Confirming
+            )
         };
         if unfinished {
             self.0
@@ -392,12 +435,27 @@ impl FirmwareUpdates {
         }
     }
 
-    fn lock(&self) -> MutexGuard<'_, UpdateStatus> {
+    fn lock(&self) -> MutexGuard<'_, Followed> {
         self.status.lock_or_recover()
     }
 
+    /// How the last update stands; whether it is that of the device asked
+    /// about is for the caller to say.
     pub fn status(&self) -> UpdateStatus {
-        self.lock().clone()
+        let followed = self.lock();
+        let mut status = followed.status.clone();
+        if status.state == UpdateState::Running && status.sent < status.total {
+            status.sending_left_s = followed
+                .sending_since
+                .and_then(|since| time_left(status.sent, status.total, since.elapsed()));
+        }
+        status
+    }
+
+    /// The device of the last update: the link that named it, and its uid.
+    pub fn device(&self) -> Option<(String, String)> {
+        let followed = self.lock();
+        followed.link.clone().zip(followed.status.uid.clone())
     }
 
     pub fn running(&self) -> bool {
@@ -416,16 +474,19 @@ impl FirmwareUpdates {
             .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
             .is_err()
         {
-            (job.finish)();
             return false;
         }
-        *self.lock() = UpdateStatus {
-            state: UpdateState::Running,
-            uid: Some(before.uid.clone()),
-            total: job.image.len() as u64,
-            firmware_before: Some(before.firmware.clone()),
-            version: job.versions().version().map(str::to_owned),
-            ..UpdateStatus::default()
+        *self.lock() = Followed {
+            status: UpdateStatus {
+                state: UpdateState::Running,
+                uid: Some(before.uid.clone()),
+                total: job.image.len() as u64,
+                firmware_before: Some(before.firmware.clone()),
+                version: job.versions().version().map(str::to_owned),
+                ..UpdateStatus::default()
+            },
+            link: Some(job.link.clone()),
+            sending_since: None,
         };
         let updates = self.clone();
         let uid = before.uid.clone();
@@ -439,6 +500,7 @@ impl FirmwareUpdates {
                     open,
                     finish,
                     guard,
+                    link: _,
                 } = job;
                 let versions = Versions {
                     image: image_version,
@@ -484,14 +546,17 @@ impl FirmwareUpdates {
         let before = hello.firmware.clone();
         for attempt in 1..=ATTEMPTS {
             {
-                let mut status = self.lock();
-                status.attempt = attempt as u32;
-                status.sent = 0;
+                let mut followed = self.lock();
+                followed.status.attempt = attempt as u32;
+                followed.status.sent = 0;
+                followed.sending_since = None;
             }
             let restarts = device.restarts();
             let result = device.update(image, Some(guard.clone()), &mut |step| {
                 if let UpdateProgress::Sent { sent, .. } = step {
-                    self.lock().sent = sent as u64;
+                    let mut followed = self.lock();
+                    followed.status.sent = sent as u64;
+                    followed.sending_since.get_or_insert_with(Instant::now);
                 }
             });
             match result {
@@ -550,6 +615,7 @@ impl FirmwareUpdates {
         versions: &Versions,
         restarts: u64,
     ) {
+        self.lock().status.state = UpdateState::Restarting;
         let until = Instant::now() + RECONNECT_WAIT;
         while device.restarts() == restarts || !device.is_ready() {
             if device.ended().is_some() || Instant::now() >= until {
@@ -560,7 +626,7 @@ impl FirmwareUpdates {
         let hello = device.hello();
         let firmware = hello.firmware.clone();
         tracing::info!("OSRP device {uid}: back with firmware {firmware}");
-        self.lock().firmware_after = Some(firmware.clone());
+        self.lock().status.firmware_after = Some(firmware.clone());
         // Back with the old firmware at once: the image did not start.
         if versions
             .image
@@ -573,7 +639,7 @@ impl FirmwareUpdates {
         if hello.trial != Some(true) {
             return self.judge(before, versions, firmware);
         }
-        self.lock().state = UpdateState::Confirming;
+        self.lock().status.state = UpdateState::Confirming;
         device.watch_events();
         let restarted = device.restarts();
         let since = Instant::now();
@@ -584,7 +650,7 @@ impl FirmwareUpdates {
             }
             if device.restarts() != restarted {
                 tracing::warn!("OSRP device {uid}: restarted on trial; the old firmware runs");
-                self.lock().firmware_after = Some(device.hello().firmware);
+                self.lock().status.firmware_after = Some(device.hello().firmware);
                 return self.fail("rolled_back", None);
             }
             if device.ended().is_some() {
@@ -599,7 +665,7 @@ impl FirmwareUpdates {
                 );
                 return self.fail("not_kept", None);
             }
-            self.lock().keep_in_s = Some(KEEP_AFTER.saturating_sub(waited).as_secs());
+            self.lock().status.keep_in_s = Some(KEEP_AFTER.saturating_sub(waited).as_secs());
             thread::sleep(POLL);
         }
     }
@@ -610,7 +676,7 @@ impl FirmwareUpdates {
     /// from the file's name gives warnings at most, since the name may be
     /// wrong.
     fn judge(&self, before: &str, versions: &Versions, after: String) {
-        let mut status = self.lock();
+        let status = &mut self.lock().status;
         status.firmware_after = Some(after.clone());
         status.keep_in_s = None;
         status.state = UpdateState::Done;
@@ -632,7 +698,7 @@ impl FirmwareUpdates {
     }
 
     fn fail(&self, code: &str, detail: Option<String>) {
-        let mut status = self.lock();
+        let status = &mut self.lock().status;
         status.state = UpdateState::Failed;
         status.keep_in_s = None;
         status.error = Some(code.to_owned());
@@ -687,6 +753,16 @@ pub(crate) mod tests {
         let mut plain = esp_image(9, "0.3.1", "osc");
         plain[32] = 0;
         assert_eq!(inspect(&plain).version, None);
+    }
+
+    #[test]
+    fn the_time_left_is_told_by_how_fast_it_went_so_far() {
+        let secs = Duration::from_secs;
+        assert_eq!(time_left(0, 1_000, secs(10)), None);
+        assert_eq!(time_left(100, 1_000, secs(2)), None, "too early");
+        assert_eq!(time_left(100, 1_000, secs(5)), Some(45));
+        assert_eq!(time_left(999, 1_000, secs(5)), Some(1));
+        assert_eq!(time_left(1_000, 1_000, secs(5)), Some(0));
     }
 
     fn chip(chip: &str) -> ImageInfo {

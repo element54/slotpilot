@@ -3,7 +3,7 @@
 
 import { chaosSwitchNotice, commandBlockedBy, commandsFor } from './commands';
 import { confirmDialog } from './confirm';
-import { missingDevicesNotices } from './deviceStatus';
+import { missingDevicesNotices, updatingNotice } from './deviceStatus';
 import type { MessageKey, Translate } from './i18n';
 import { laneLabel, laneName } from './lanes';
 import type { ClientMessage, DeviceStatus, RaceCommand, Snapshot } from './protocol';
@@ -41,8 +41,8 @@ export function weatherCall(
   return { rain: !coming };
 }
 
-/** Why `command` is held back now (devices not connected, chaos switches
- * on), as race control's notices say; `null` when it is not. */
+/** Why `command` is held back now (a firmware update, devices not
+ * connected, chaos switches on), as race control's notices say; `null` when it is not. */
 export function blockedBy(
   command: RaceCommand,
   snapshot: Pick<Snapshot, 'state' | 'track' | 'chaos_switches'>,
@@ -51,6 +51,7 @@ export function blockedBy(
 ): string | null {
   const lane = (index: number) => laneLabel(snapshot.track.lanes, index, t);
   return commandBlockedBy(command, [
+    updatingNotice(devices, t),
     missingDevicesNotices(devices, t, snapshot.state === 'running').blocking,
     chaosSwitchNotice(snapshot.chaos_switches ?? [], lane, t),
   ]);

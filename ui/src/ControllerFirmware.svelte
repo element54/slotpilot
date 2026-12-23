@@ -1,17 +1,11 @@
 <script lang="ts">
-  // The firmware tab of an OSRP device's page: an image checked and sent
-  // as an update, over USB only, followed until the device kept the new
-  // firmware. Shown only for a device that can be updated; nothing changes
+  // The firmware tab of an OSRP device's page: an image checked and handed
+  // over as an update, over USB only; the page itself follows the update
+  // (FirmwareUpdateStatus.svelte), as the device is gone meanwhile. Shown only for a device that can be updated; nothing changes
   // while a run is under way.
   import FilePicker from './FilePicker.svelte';
   import HelpTip from './HelpTip.svelte';
-  import {
-    type Api,
-    type ControllerDevice,
-    type FirmwareCheck,
-    type FirmwareUpdate,
-    failureText,
-  } from './lib/api';
+  import { type Api, type ControllerDevice, type FirmwareCheck, failureText } from './lib/api';
   import { confirmDialog } from './lib/confirm';
   import { Latest } from './lib/latest';
   import {
@@ -21,11 +15,10 @@
     versionFromFileName,
   } from './lib/controllerPage';
   import type { MessageKey, Params } from './lib/i18n';
-  import { poll } from './lib/poll';
   import FolderOpen from '@lucide/svelte/icons/folder-open';
   import Upload from '@lucide/svelte/icons/upload';
   import Notice from './Notice.svelte';
-  import { fail, ok, type Outcome } from './lib/notice';
+  import { fail, type Outcome } from './lib/notice';
 
   interface Props {
     api: Api;
@@ -35,12 +28,11 @@
     chosen?: string | null;
     /** Whether anything may change now: no run, no countdown. */
     mayChange: boolean;
-    /** Called when the device may have changed. */
-    onchanged: () => void;
+    /** Whether an update runs, of whichever device. */
+    running: boolean;
+    /** Begins the update with the image; fails if the service refuses. */
+    onupdate: (image: File, version: string | null) => Promise<void>;
     onloginchange: () => void;
-    /** Whether an update of this device is under way: sent, or waiting
-     * for the device to keep the new firmware. */
-    updating?: boolean;
   }
 
   let {
@@ -49,45 +41,22 @@
     device,
     chosen = null,
     mayChange,
-    onchanged,
+    running,
+    onupdate,
     onloginchange,
-    updating = $bindable(false),
   }: Props = $props();
-
-  /** How often a running update is asked about. */
-  const POLL_MS = 500;
 
   let message = $state<Outcome | null>(null);
   let busy = $state(false);
   let image = $state<File | null>(null);
   let check = $state<FirmwareCheck | null>(null);
-  let update = $state<FirmwareUpdate | null>(null);
 
   const serial = $derived(updatesHere(device));
   const version = $derived(
     check?.image.version ?? (image ? versionFromFileName(image.name) : null),
   );
-  const going = (state: string | undefined) => state === 'running' || state === 'confirming';
-  const running = $derived(going(update?.state));
-  $effect(() => {
-    updating = running && update?.uid === device.uid;
-  });
 
   const failed = (problem: unknown) => failureText(problem, t, onloginchange);
-
-  async function act(work: () => Promise<unknown>, done: MessageKey) {
-    busy = true;
-    message = null;
-    try {
-      await work();
-      message = ok(t(done));
-      onchanged();
-    } catch (problem) {
-      message = fail(failed(problem));
-    } finally {
-      busy = false;
-    }
-  }
 
   /** The checks asked for: only the answer for the image chosen last
    * counts, as an earlier one's may come after it. */
@@ -117,42 +86,16 @@
       }),
     );
     if (!sure) return;
-    await act(
-      () => api.updateFirmware(image!, version, chosen),
-      'controller_page.firmware.started',
-    );
-    await follow();
-  }
-
-  async function follow() {
+    busy = true;
+    message = null;
     try {
-      const next = await api.firmwareUpdate();
-      const ended = going(update?.state) && !going(next.state);
-      update = next;
-      if (ended) onchanged();
+      await onupdate(image, version);
     } catch (problem) {
       message = fail(failed(problem));
+    } finally {
+      busy = false;
     }
   }
-
-  $effect(() => poll(follow, POLL_MS));
-
-  const updateError = (code: string): string =>
-    ({
-      update_failed: t('controller_page.firmware.error.update_failed'),
-      rolled_back: t('controller_page.firmware.error.rolled_back', {
-        before: update?.firmware_before ?? '–',
-      }),
-      busy: t('api_error.foreign_configuration'),
-      not_in_setup: t('api_error.not_in_setup'),
-      too_large: t('api_error.image_too_large'),
-      too_long: t('api_error.image_too_large'),
-      not_connected: t('controller_page.firmware.error.not_connected'),
-      on_trial: t('api_error.firmware_on_trial'),
-      not_kept: t('controller_page.firmware.error.not_kept', {
-        after: update?.firmware_after ?? '–',
-      }),
-    })[code] ?? t('api_error.device_refused');
 
   const kib = (bytes: number) => `${Math.ceil(bytes / 1024)} KiB`;
 </script>
@@ -243,52 +186,6 @@
           </button>
         </div>
       {/if}
-      {#if update && update.state !== 'idle' && update.uid === device.uid}
-        <div role="status">
-          {#if update.state === 'confirming'}
-            <p class="hint">
-              {t('controller_page.firmware.confirming', { after: update.firmware_after ?? '–' })}
-            </p>
-            {#if update.keep_in_s !== null}
-              <p class="hint">
-                {t('controller_page.firmware.keep_in', { seconds: update.keep_in_s })}
-              </p>
-            {/if}
-          {:else if update.state === 'running'}
-            <progress max={update.total} value={update.sent}></progress>
-            <p class="hint">
-              {t('controller_page.firmware.progress', {
-                sent: kib(update.sent),
-                total: kib(update.total),
-                attempt: update.attempt,
-              })}
-            </p>
-          {:else if update.state === 'done'}
-            <p class="success">
-              {t('controller_page.firmware.done', {
-                before: update.firmware_before ?? '–',
-                after: update.firmware_after ?? '–',
-              })}
-            </p>
-            {#if update.warning}
-              <p class="hint">
-                {t(
-                  update.warning === 'firmware_unchanged'
-                    ? 'controller_page.firmware.warning.unchanged'
-                    : 'controller_page.firmware.warning.other_version',
-                  { version: update.version ?? '–' },
-                )}
-              </p>
-            {/if}
-          {:else}
-            <p class="error">
-              {updateError(update.error ?? '')}{#if update.detail}<br /><code>
-                  {update.detail}
-                </code>{/if}
-            </p>
-          {/if}
-        </div>
-      {/if}
     {/if}
   </section>
 {/if}
@@ -300,13 +197,5 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-  }
-
-  code {
-    overflow-wrap: anywhere;
-  }
-
-  progress {
-    width: 100%;
   }
 </style>

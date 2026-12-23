@@ -4,11 +4,18 @@
   // the race's connection) or another, through a session of its own. In
   // tabs: what it says about itself (renaming and restarting it), its
   // settings as it describes them (grouped, changed together in one form)
-  // and its firmware. Tabs show only for the capabilities the device
+  // and its firmware. While its firmware is updated the page has no device
+  // and shows how the update stands instead. Tabs show only for the capabilities the device
   // reports. Administrators only; nothing changes while a run is under way
   // or the start lights count down.
   import HelpTip from './HelpTip.svelte';
-  import { type Api, type ControllerPage, type ControllerSetting, failureText } from './lib/api';
+  import {
+    type Api,
+    type ControllerPage,
+    type ControllerSetting,
+    type FirmwareUpdate,
+    failureText,
+  } from './lib/api';
   import { confirmDialog } from './lib/confirm';
   import { controllerKindKey } from './lib/controller';
   import {
@@ -25,9 +32,11 @@
   import type { MessageKey, Params } from './lib/i18n';
   import { choiceLabel, groupLabel, settingHelp, settingLabel } from './lib/oscSettings';
   import { isProfileId, linkOf } from './lib/osrpDevices';
+  import { pageShows, underWay } from './lib/firmwareUpdate';
   import { poll } from './lib/poll';
   import { showsFirmware } from './lib/controllerPage';
   import ControllerFirmware from './ControllerFirmware.svelte';
+  import FirmwareUpdateStatus from './FirmwareUpdateStatus.svelte';
   import OsrpDeviceName from './OsrpDeviceName.svelte';
   import EditorPanel from './EditorPanel.svelte';
   import { EditorForm } from './lib/editorForm.svelte';
@@ -55,6 +64,8 @@
 
   /** How often the device is asked again. */
   const POLL_MS = 3_000;
+  /** How often an update under way is asked about. */
+  const UPDATE_POLL_MS = 500;
 
   let page = $state<ControllerPage | null>(null);
   let form = $state<Record<string, string>>({});
@@ -70,9 +81,18 @@
   /** Whether the device shown is one of the track profile's. */
   // svelte-ignore state_referenced_locally
   const ofProfile = isProfileId(id);
-  /** Whether an update of the device is under way (sent, or waiting for
-   * the device to keep the new firmware). */
-  let updating = $state(false);
+  /** The service's last firmware update, of whichever device. */
+  let update = $state<FirmwareUpdate | null>(null);
+  /** Why the update cannot be asked about. */
+  let followError = $state<string | null>(null);
+  /** The image of an update is on its way to the service. */
+  let uploading = $state(false);
+  /** An update of this device was under way while the page showed it. */
+  let followed = $state(false);
+  /** What the device was last called. */
+  let known = $state<string | null>(null);
+  /** Whether an update of this device is under way. */
+  const updating = $derived((update?.this_device ?? false) && underWay(update));
 
   const device = $derived(page?.device ?? null);
   const settings = $derived(device?.settings ?? []);
@@ -92,28 +112,77 @@
   );
   const pending = $derived(settings.some((setting) => setting.pending));
 
+  type Tab = 'overview' | 'settings' | 'firmware';
+  let tab = $state<Tab>('overview');
+
+  const shows = $derived(
+    pageShows({
+      page,
+      update,
+      uploading,
+      followed,
+      failed: error !== null,
+      firmwareTab: tab === 'firmware',
+    }),
+  );
+
   const failed = (problem: unknown) => failureText(problem, t, onloginchange);
 
   /** The device's name being changed; `null` while it is only shown. Kept
    * here, so it stays while another tab is shown. */
   let nameDraft = $state<string | null>(null);
 
-  async function ask() {
-    const asked = selected;
+  /** Asks how the firmware update stands; back with its device once one of
+   * this device has ended. */
+  async function follow() {
+    const before = updating;
     try {
-      const next = await api.controllerPage(asked);
-      if (asked !== selected) return;
+      update = await api.firmwareUpdate(selected);
+      followError = null;
+    } catch (problem) {
+      followError = failed(problem);
+      return;
+    }
+    if (updating && !followed) {
+      followed = true;
+      // Where its result belongs.
+      tab = 'firmware';
+    }
+    if (before && !updating) void ask();
+  }
+
+  async function ask() {
+    // First, so that a device gone for an update is never called lost.
+    if (!updating) await follow();
+    try {
+      const next = await api.controllerPage(selected);
+      // The update began in between.
+      if (next.device === null && next.state === 'updating' && !updating) await follow();
       form = refreshForm(next.device?.settings ?? [], form, settings);
       cleared = stillCleared(next.device?.settings ?? [], cleared);
       page = next;
+      known = next.device?.name || next.device?.uid || known;
       error = null;
     } catch (problem) {
-      if (asked !== selected) return;
       error = failed(problem);
     }
   }
 
   $effect(() => poll(ask, POLL_MS));
+  $effect(() => {
+    if (updating) return poll(follow, UPDATE_POLL_MS, { immediately: false });
+  });
+
+  /** Hands the image to the service, which updates the device with it. */
+  async function startUpdate(image: File, version: string | null) {
+    uploading = true;
+    try {
+      await api.updateFirmware(image, version, selected);
+      await follow();
+    } finally {
+      uploading = false;
+    }
+  }
 
   /** The settings changed and the name typed but not saved yet, to ask
    * before they are lost. */
@@ -126,7 +195,7 @@
    * only once confirmed, since the device should stay connected and
    * powered until then. */
   function updateQuestion(): LeaveQuestion | null {
-    return updating
+    return updating || uploading
       ? {
           text: t('controller_page.firmware.leave_confirm'),
           confirm: t('action.ok'),
@@ -169,8 +238,6 @@
 
   const yesNo = (value: boolean) => t(value ? 'controller_page.yes' : 'controller_page.no');
 
-  type Tab = 'overview' | 'settings' | 'firmware';
-  let tab = $state<Tab>('overview');
   const tabs = $derived(
     device === null
       ? []
@@ -188,8 +255,11 @@
   const title = $derived(
     device?.name ||
       device?.uid ||
+      known ||
       page?.profile_name ||
-      (ofProfile ? t('osrp_devices.badge.profile') : (selected ?? '')),
+      (ofProfile
+        ? t('osrp_devices.badge.profile')
+        : ((update?.this_device ? update.uid : null) ?? selected ?? '')),
   );
 
   /** What a locked setting says why; a run and the role say it elsewhere. */
@@ -213,8 +283,8 @@
   }
 </script>
 
-{#if error}
-  <p class="error" role="alert">{error}</p>
+{#if followError !== null || shows.error}
+  <p class="error" role="alert">{followError ?? error}</p>
 {/if}
 
 {#snippet settingTip(setting: ControllerSetting)}
@@ -232,19 +302,24 @@
       {t('controller_page.found.chosen')}
     {/if}
   </p>
-  {#if page === null}
-    {#if !error}<p class="muted" role="status">{t('state.loading')}</p>{/if}
-  {:else if device === null}
-    {#if page.old_firmware}
-      <p class="error" role="alert">{t('api_error.old_firmware')}</p>
-    {:else}
-      <p class="muted">
-        {page.kind.startsWith('osrp_')
-          ? t('controller_page.not_connected', { kind: t(controllerKindKey(page.kind)) })
-          : t('controller_page.no_osrp', { kind: t(controllerKindKey(page.kind)) })}
-      </p>
-    {/if}
-  {:else}
+  {#if shows.update}
+    <FirmwareUpdateStatus {t} {update} {uploading} />
+  {/if}
+  {#if shows.content === 'loading'}
+    <p class="muted" role="status">{t('state.loading')}</p>
+  {:else if shows.content === 'reconnecting'}
+    <p class="muted" role="status">{t('controller_page.reconnecting')}</p>
+  {:else if shows.content === 'old_firmware'}
+    <p class="error" role="alert">{t('api_error.old_firmware')}</p>
+  {:else if shows.content === 'not_connected' && page !== null}
+    <p class="muted">
+      {t('controller_page.not_connected', { kind: t(controllerKindKey(page.kind)) })}
+    </p>
+  {:else if shows.content === 'no_osrp' && page !== null}
+    <p class="muted">
+      {t('controller_page.no_osrp', { kind: t(controllerKindKey(page.kind)) })}
+    </p>
+  {:else if shows.content === 'device' && page !== null && device !== null}
     {#if !page.may_change}
       <p class="hint">{t('controller_page.during_run')}</p>
     {/if}
@@ -458,18 +533,17 @@
             {/if}
           </form>
         {/if}
-        <!-- Kept while another tab is shown, so an update is followed
-             until the device kept the new firmware. -->
+        <!-- Kept while another tab is shown, with the image chosen. -->
         {#if showsFirmware(device)}
           <div class="tab-part" hidden={tab !== 'firmware'}>
             <ControllerFirmware
               {api}
               {t}
               {device}
-              bind:updating
+              running={uploading || underWay(update)}
               chosen={selected}
               mayChange={page.may_change}
-              onchanged={() => void ask()}
+              onupdate={startUpdate}
               {onloginchange}
             />
           </div>

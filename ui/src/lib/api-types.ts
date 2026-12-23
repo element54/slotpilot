@@ -620,8 +620,9 @@ export interface paths {
     };
     /**
      * How the firmware update stands
-     * @description The last update since the service started: running with its progress,
-     *     on trial until the device keeps the new firmware, done with the
+     * @description The last update since the service started, of whichever device
+     *     (`this_device`: of the one `device` names): running with its progress,
+     *     restarting, on trial until the device keeps the new firmware, done with the
      *     firmware the device reports now, or failed and why.
      *
      *     Role: administrator.
@@ -6895,6 +6896,11 @@ export interface components {
        *     device found.
        */
       profile_name: string | null;
+      /**
+       * @description How the connection to it stands: `updating` while a firmware update
+       *     has the device, `testing` while a connector test has it.
+       */
+      state: components['schemas']['DeviceState'];
     };
     /** @description A setting as the device describes it. */
     ControllerSetting: {
@@ -7095,7 +7101,7 @@ export interface components {
      * @description How the connection to a device stands.
      * @enum {string}
      */
-    DeviceState: 'connecting' | 'connected' | 'failed' | 'testing';
+    DeviceState: 'connecting' | 'connected' | 'failed' | 'testing' | 'updating';
     /** @description What the page for testing the track profile shows. */
     Diagnostics: {
       /**
@@ -8224,10 +8230,22 @@ export interface components {
       keep_in_s: number | null;
       /**
        * Format: int64
+       * @description While the image is sent: about how many seconds that still takes, by
+       *     how fast it went so far in this attempt; `null` until it can be
+       *     told.
+       */
+      sending_left_s: number | null;
+      /**
+       * Format: int64
        * @description Bytes sent of the image in this attempt, and in all.
        */
       sent: number;
       state: components['schemas']['UpdateState'];
+      /**
+       * @description Whether that is the device the request is about (`device`), also
+       *     while it is not connected.
+       */
+      this_device: boolean;
       /** Format: int64 */
       total: number;
       /** @description The device updated. */
@@ -8310,6 +8328,8 @@ export interface components {
        *     a serial port nothing is known until the device is opened.
        */
       uid: string | null;
+      /** @description Its firmware is being updated, so it is not connected otherwise. */
+      updating: boolean;
       usb: components['schemas']['UsbDevice'] | null;
     };
     /** @description A tank as the race views show it. */
@@ -13807,7 +13827,7 @@ export interface components {
      * @description How a firmware update stands.
      * @enum {string}
      */
-    UpdateState: 'idle' | 'running' | 'confirming' | 'done' | 'failed';
+    UpdateState: 'idle' | 'running' | 'restarting' | 'confirming' | 'done' | 'failed';
     /**
      * @description An extension package as an upload took it, and whether the approval of
      *     its plugins was withdrawn.
@@ -15928,7 +15948,17 @@ export interface operations {
   };
   getControllerFirmwareUpdate: {
     parameters: {
-      query?: never;
+      query?: {
+        /**
+         * @description A device by its `link` from `GET /api/controller/devices`: one of
+         *     the chosen track profile (`profile:<device id>`) or one found
+         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); or a device named by
+         *     how it is reached (`serial:<port>`, `tcp:<host>:<port>`). The track
+         *     profile's main device if left out; a device of the track profile
+         *     however the link names it.
+         */
+        device?: string;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -15942,6 +15972,18 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['FirmwareUpdate'];
+        };
+      };
+      /** @description Not a device's link (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
+          };
         };
       };
       /** @description No valid login (`unauthorized`). */

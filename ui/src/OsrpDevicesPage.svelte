@@ -266,6 +266,9 @@
           {#if row.manual}
             <br /><span class="muted">{t('osrp_devices.badge.manual')}</span>
           {/if}
+          {#if row.updating}
+            <br /><span class="muted">{t('osrp_devices.badge.updating')}</span>
+          {/if}
           {#if row.unopened}
             <br /><span class="muted">{t('osrp_devices.badge.unopened')}</span>
           {/if}

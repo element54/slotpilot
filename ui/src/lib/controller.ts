@@ -85,6 +85,7 @@ export function controllerNotice(
     controller === null ||
     (controller.state !== 'connecting' &&
       controller.state !== 'testing' &&
+      controller.state !== 'updating' &&
       controller.state !== 'failed')
   )
     return null;
@@ -95,6 +96,9 @@ export function controllerNotice(
   const uid = controller.uid;
   if (controller.state === 'testing') {
     return { alert: false, text: t('controller.testing'), detail: null };
+  }
+  if (controller.state === 'updating') {
+    return { alert: false, text: t('controller.updating'), detail: null };
   }
   if (controller.state === 'connecting') {
     return {

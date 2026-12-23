@@ -1477,9 +1477,10 @@ export class Api {
     });
   }
 
-  /** How the firmware update stands. */
-  firmwareUpdate(): Promise<FirmwareUpdate> {
-    return this.#request('GET', '/api/controller/firmware');
+  /** How the last firmware update stands, of whichever device, and whether
+   * that is `device` (`null`: the track profile's main device). */
+  firmwareUpdate(device: string | null = null): Promise<FirmwareUpdate> {
+    return this.#request('GET', withDevice('/api/controller/firmware', device));
   }
 
   /** Names the OSRP device (empty for none). Administrators, in setup

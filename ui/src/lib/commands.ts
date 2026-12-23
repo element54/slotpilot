@@ -82,13 +82,15 @@ export function commandBlockedBy(
 
 /** The badge of the run's state in race control's header: its text and
  * look. In setup and between runs, `devicesBlocking` (devices keep the
- * start back) says not connected rather than ready. */
+ * start back) says not connected rather than ready, or, while one is
+ * `updating` its firmware, that. */
 export function stateBadge(
   state: RaceStatus,
   devicesBlocking: boolean,
+  updating = false,
 ): { key: MessageKey; look: 'running' | 'paused' | null } {
   if (devicesBlocking && (state === 'setup' || state === 'between_runs')) {
-    return { key: 'devices.state.off', look: 'paused' };
+    return { key: updating ? 'devices.state.updating' : 'devices.state.off', look: 'paused' };
   }
   const look = state === 'running' || state === 'paused' ? state : null;
   return { key: `status.${state}`, look };

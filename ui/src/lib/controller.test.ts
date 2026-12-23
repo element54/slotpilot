@@ -89,6 +89,12 @@ describe('controllerNotice', () => {
     });
   });
 
+  it('shows that its firmware is updated, which is no failure', () => {
+    const notice = controllerNotice({ ...legacy, state: 'updating' }, t);
+    expect(notice?.alert).toBe(false);
+    expect(notice?.text).toContain('firmware update');
+  });
+
   it('shows that it connects', () => {
     expect(controllerNotice({ ...legacy, state: 'connecting' }, t)).toEqual({
       alert: false,

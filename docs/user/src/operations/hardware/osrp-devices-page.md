@@ -59,17 +59,27 @@ A firmware update goes over USB only. The **Firmware** tab of a device reached o
 2. Open the device on the **OSRP devices** page over USB, in setup, and go to **Firmware**.
 3. Click **Choose firmware image …** and pick the file. The page shows its size, version and the board it is made for.
 4. Click **Update firmware** and confirm.
-5. Wait, and leave the device connected and powered. The page shows the progress.
+5. Wait, and leave the device connected and powered, also while it restarts. The whole update takes several minutes, one of them for the trial.
 
 The image is checked against the device first: an image made for another board, or for a firmware that does not speak this OSRP, is refused.
+
+The page shows how the update stands:
+
+| Step | What you see |
+|---|---|
+| **1 of 3**: sending the firmware | A progress bar with the percent and size sent and, after a few seconds, about how long it still takes. Then the device checks the firmware. |
+| **2 of 3**: restarting | The device restarts with the new firmware. It is gone for a few seconds, which is expected. |
+| **3 of 3**: the trial | A countdown until the device keeps the new firmware. |
+
+You may leave the page or close the browser: the update goes on in SlotPilot. Open the device again, in any browser, to see how it stands.
 
 While you wait:
 
 - If the connection breaks, the transfer begins again.
 - The device checks the image, restarts with it and runs it on trial. SlotPilot keeps talking to it until the device keeps the new firmware, after a minute of a good connection.
-- Nothing starts meanwhile, and no update runs during a run.
+- Race control says that a firmware update runs, and nothing starts meanwhile. No update runs during a run.
 
-When it is done the page says **Done** with the old and new firmware.
+When it is done the page says **Done** with the old and new firmware, and SlotPilot connects to the device again by itself.
 
 If the new firmware does not start, the device goes back to the old one and the page says so. A device that comes back with its old firmware, or restarts during the trial, is reported as rolled back.
 
