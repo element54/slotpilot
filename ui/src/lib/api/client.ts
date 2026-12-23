@@ -81,6 +81,7 @@ import type {
   DriverInput,
   GuestSignup,
   ImportCounts,
+  LastDriven,
   SignedUp,
   Signup,
   SignupCodes,
@@ -269,6 +270,12 @@ export class Api {
 
   drivers(): Promise<Driver[]> {
     return this.#request('GET', '/api/drivers');
+  }
+
+  /** When the drivers last drove; those without a saved run are left
+   * out. */
+  lastDriven(): Promise<LastDriven[]> {
+    return this.#request('GET', '/api/drivers/last-driven');
   }
 
   createDriver(driver: DriverInput): Promise<Driver> {

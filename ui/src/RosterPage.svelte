@@ -4,7 +4,18 @@
   import FilePicker from './FilePicker.svelte';
   import HelpTip from './HelpTip.svelte';
   import { untrack } from 'svelte';
-  import { confirmDelete } from './lib/confirm';
+  import { confirmDelete, confirmDialog } from './lib/confirm';
+  import { deleteChoice } from './lib/deleteQuestion';
+  import { withPickNames } from './lib/driverNames';
+  import {
+    asRegular,
+    deleteEach,
+    driverFilters,
+    filterDrivers,
+    nameList,
+    type DriverFilter,
+  } from './lib/guests';
+  import { EARLIEST_BIRTH_DATE, latestBirthDate } from './lib/birthDate';
   import ClashList from './ClashList.svelte';
   import ComboBox from './ComboBox.svelte';
   import DataTable from './DataTable.svelte';
@@ -57,7 +68,9 @@
   import FileSpreadsheet from '@lucide/svelte/icons/file-spreadsheet';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Plus from '@lucide/svelte/icons/plus';
+  import Trash2 from '@lucide/svelte/icons/trash-2';
   import Upload from '@lucide/svelte/icons/upload';
+  import UserCheck from '@lucide/svelte/icons/user-check';
 
   interface Props {
     /** Whether the page shows the drivers or the cars. */
@@ -177,13 +190,71 @@
   const bornOn = (row: Driver) =>
     row.birth_date === null ? '' : formatDate(row.birth_date, language);
 
-  /** The latest birth date the form takes: today, where the browser is. */
-  const today = () => {
-    const now = new Date();
-    return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+  /** Which drivers the table shows. */
+  let filter = $state<DriverFilter>('all');
+  const shownDrivers = $derived(filterDrivers(drivers, filter));
+  /** When each driver last drove, only read for the guests' table; `null`
+   * until it is. */
+  let lastDriven = $state<Map<number, string> | null>(null);
+  const lastDrove = (row: Driver) => lastDriven?.get(row.id) ?? null;
+  const lastDroveText = (row: Driver) => {
+    if (lastDriven === null) return '';
+    const when = lastDrove(row);
+    return when === null ? t('guest.never') : formatDate(when, language);
   };
 
+  /** The ids of the guests ticked to be deleted. */
+  let ticked = $state<number[]>([]);
+  const chosen = $derived(
+    withPickNames(drivers).filter((row) => row.guest && ticked.includes(row.id)),
+  );
+  let deleting = $state(false);
+
+  function tick(ids: readonly number[], on: boolean) {
+    const others = ticked.filter((id) => !ids.includes(id));
+    ticked = on ? [...others, ...ids] : others;
+  }
+
+  function show(next: DriverFilter) {
+    filter = next;
+    ticked = [];
+    if (next === 'guests') void lists.refresh();
+  }
+
+  async function deleteChosen() {
+    const guests = chosen;
+    const names = guests.map((guest) => guest.name);
+    const yes = await confirmDialog(t, t('guest.delete_question', { count: guests.length }), {
+      ...deleteChoice(t),
+      detail: t('guest.delete_detail', { names: nameList(names, t) }),
+    });
+    if (!yes || deleting) return;
+    deleting = true;
+    let result: Awaited<ReturnType<typeof deleteEach>> | null = null;
+    await lists.change(async () => {
+      result = await deleteEach(guests, (id) => api.deleteDriver(id));
+    });
+    deleting = false;
+    const { gone, left, reason } = result ?? { gone: 0, left: names, reason: null };
+    const deleted = t('guest.deleted', { count: gone });
+    if (left.length === 0) {
+      lists.notice = deleted;
+      return;
+    }
+    lists.error = t('guest.not_deleted', {
+      deleted,
+      names: nameList(left, t),
+      reason: reason === null ? '' : failed(reason),
+    }).trim();
+  }
+
+  async function makeRegular(existing: Driver) {
+    const done = await lists.change(() => api.updateDriver(existing.id, asRegular(existing)));
+    if (done) lists.notice = t('guest.made_regular', { name: existing.name });
+  }
+
   const driverColumns = $derived<Column<Driver>[]>([
+    ...(filter === 'guests' ? [{ id: 'tick', label: '' }] : []),
     { id: 'photo', label: '' },
     {
       id: 'first_name',
@@ -205,6 +276,17 @@
       sort: (row) => row.birth_date,
       text: (row) => bornOn(row),
     },
+    ...(filter === 'guests'
+      ? [
+          {
+            id: 'last_driven',
+            label: t('guest.last_driven'),
+            // Who never drove comes before the first who did.
+            sort: (row: Driver) => lastDrove(row) ?? '',
+            text: lastDroveText,
+          },
+        ]
+      : []),
     { id: 'actions', label: '' },
   ]);
 
@@ -229,7 +311,14 @@
   /** The lists as the service has them, what went wrong and what an
    * import did. */
   const lists = new ListPage(async () => {
-    [drivers, cars] = await Promise.all([api.drivers(), api.cars()]);
+    const guests = kind === 'drivers' && filter === 'guests';
+    const [known, saved, driven] = await Promise.all([
+      api.drivers(),
+      api.cars(),
+      guests ? api.lastDriven() : null,
+    ]);
+    [drivers, cars] = [known, saved];
+    if (driven) lastDriven = new Map(driven.map((last) => [last.driver, last.started_at]));
   }, failed);
 
   void lists.change();
@@ -455,6 +544,36 @@
   />
 {/if}
 
+{#snippet driverFilter()}
+  <select
+    value={filter}
+    aria-label={t('guest.filter')}
+    onchange={(event) => show(event.currentTarget.value as DriverFilter)}
+  >
+    {#each driverFilters as choice (choice)}
+      <option value={choice}>{t(`guest.filter.${choice}`)}</option>
+    {/each}
+  </select>
+{/snippet}
+
+{#snippet driverTools(shown: readonly Driver[])}
+  {#if filter === 'guests'}
+    {@const ids = shown.map((row) => row.id)}
+    <label class="check">
+      <input
+        type="checkbox"
+        checked={ids.length > 0 && ids.every((id) => ticked.includes(id))}
+        disabled={ids.length === 0}
+        onchange={(event) => tick(ids, event.currentTarget.checked)}
+      />{t('guest.select_all')}
+    </label>
+    <button class="danger" disabled={chosen.length === 0 || deleting} onclick={deleteChosen}>
+      <Trash2 />{t('guest.delete', { count: chosen.length })}
+    </button>
+  {/if}
+  {@render tools()}
+{/snippet}
+
 {#snippet tools()}
   <button class="primary" onclick={() => onopen({ kind: 'new' })}>
     <Plus />{t(kind === 'drivers' ? 'roster.new_driver' : 'roster.new_car')}
@@ -478,22 +597,41 @@
     <h2>{t(kind === 'drivers' ? 'roster.drivers' : 'roster.cars')}</h2>
     {#if kind === 'drivers'}
       <DataTable
-        rows={drivers}
+        rows={shownDrivers}
         columns={driverColumns}
         key={(row) => row.id}
         {t}
         label={t('roster.drivers')}
-        empty={t('roster.no_drivers')}
+        empty={t(
+          drivers.length === 0 || filter === 'all'
+            ? 'roster.no_drivers'
+            : filter === 'guests'
+              ? 'guest.none'
+              : 'guest.no_regular',
+        )}
         loading={!lists.loaded && lists.error === null}
-        toolbar={tools}
+        filter={driverFilter}
+        toolbar={driverTools}
         initialSort={{ column: 'first_name', direction: 'asc' }}
         rowOpen={(existing) => onopen({ kind: 'edit', id: String(existing.id) })}
       >
         {#snippet cell(existing, column)}
-          {#if column.id === 'photo'}
+          {#if column.id === 'tick'}
+            <input
+              type="checkbox"
+              aria-label={t('guest.select', { name: existing.name })}
+              checked={ticked.includes(existing.id)}
+              onchange={(event) => tick([existing.id], event.currentTarget.checked)}
+            />
+          {:else if column.id === 'last_driven'}
+            {lastDroveText(existing)}
+          {:else if column.id === 'photo'}
             <Avatar driver={existing} />
           {:else if column.id === 'first_name'}
             <strong>{existing.first_name}</strong>
+            {#if existing.guest && filter !== 'guests'}
+              <span class="tag">{t('guest.mark')}</span>
+            {/if}
           {:else if column.id === 'last_name'}
             <strong>{existing.last_name ?? ''}</strong>
           {:else if column.id === 'short_name'}
@@ -516,6 +654,13 @@
                 onpick={(photo) => void lists.change(() => api.uploadPhoto(existing.id, photo))}
                 onremove={() => lists.change(() => api.deletePhoto(existing.id))}
               />
+              {#if existing.guest}
+                <IconButton
+                  icon={UserCheck}
+                  label={t('guest.make_regular')}
+                  onclick={() => makeRegular(existing)}
+                />
+              {/if}
               <a
                 class="button icon-only"
                 href={statisticsUrl('driver', existing.id)}
@@ -636,8 +781,8 @@
       <input
         id="driver-birth-date"
         type="date"
-        min="1900-01-01"
-        max={today()}
+        min={EARLIEST_BIRTH_DATE}
+        max={latestBirthDate()}
         value={driver.birth_date ?? ''}
         oninput={(event) => (driver.birth_date = event.currentTarget.value || null)}
       />

@@ -17,7 +17,9 @@
   import SetupLength from './SetupLength.svelte';
   import { failureText, type Api, type Car, type Driver, type Role, type Team } from './lib/api';
   import type { Connection } from './lib/connection.svelte';
+  import { askNamesake } from './lib/confirm';
   import { onControlUnit } from './lib/controller';
+  import { enterGuest, namesakesOf } from './lib/guests';
   import type { MessageKey, Params } from './lib/i18n';
   import { Latest } from './lib/latest';
   import { limits } from './lib/limits';
@@ -66,7 +68,11 @@
   /** An answer to an earlier request may be out of date. */
   const rosterRequests = new Latest();
   const assigning = $derived(choosing && can(role, 'manage_roster'));
+  /** Changes with every driver, team or car made, changed or deleted,
+   * also in another browser. */
+  const revision = $derived(status?.roster_revision);
   $effect(() => {
+    void revision;
     if (!assigning) {
       rosterRequests.drop();
       roster = null;
@@ -89,6 +95,35 @@
     );
     return () => rosterRequests.drop();
   });
+
+  /** Why a guest could not be entered, until the next one is. */
+  let guestError = $state<string | null>(null);
+  /** The names are entered one after the other, so that one typed twice
+   * finds the guest made the first time. */
+  let entering: Promise<unknown> = Promise.resolve();
+
+  function enter(name: string, taken: readonly number[]): Promise<number | null> {
+    const entered = entering.then(async () => {
+      guestError = null;
+      try {
+        const found = await enterGuest(name, api, (drivers) =>
+          askNamesake(t, name.trim(), namesakesOf(name, drivers, taken, t)),
+        );
+        if (found === null) return null;
+        // In the lists at once, not only when they are loaded again.
+        if (roster) roster = { ...roster, drivers: found.drivers };
+        return found.driver.id;
+      } catch (problem) {
+        guestError = failureText(problem, t, onloginchange);
+        return null;
+      }
+    });
+    entering = entered;
+    return entered;
+  }
+
+  /** Changes when a choice sent may not have been taken. */
+  const resync = $derived(`${connection.refusals} ${connection.connected}`);
 
   const kinds: SessionKind[] = ['practice', 'qualifying', 'race', 'mini'];
   const mini = $derived(snapshot.kind === 'mini');
@@ -191,10 +226,13 @@
         <!-- The drivers, teams and cars to choose from could not be loaded. -->
         <p class="error" role="alert">{rosterError}</p>
       {/if}
+      {#if assigning && guestError}
+        <p class="error" role="alert">{guestError}</p>
+      {/if}
       {#if meeting}
-        <MeetingSetup {meeting} {roster} {send} {t} />
+        <MeetingSetup {meeting} {roster} {enter} {send} {t} />
       {:else}
-        <LaneSetup {snapshot} {roster} {canMark} {send} {t} />
+        <LaneSetup {snapshot} {roster} {canMark} {enter} {resync} {send} {t} />
       {/if}
     </div>
 

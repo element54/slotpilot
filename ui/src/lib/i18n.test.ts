@@ -71,10 +71,10 @@ describe('translate', () => {
 
   it('sends to the menu entries for drivers and cars by their names', () => {
     expect(translate('en', 'setup.no_drivers_yet')).toBe(
-      `Add drivers under “${translate('en', 'roster.drivers')}” and cars under “${translate('en', 'roster.cars')}”.`,
+      `Type a name to enter a guest. Add regular drivers under “${translate('en', 'roster.drivers')}” and cars under “${translate('en', 'roster.cars')}”.`,
     );
     expect(translate('de', 'setup.no_drivers_yet')).toBe(
-      `Fahrer legst du unter „${translate('de', 'roster.drivers')}“ an, Autos unter „${translate('de', 'roster.cars')}“.`,
+      `Tippe einen Namen, um einen Gast einzutragen. Feste Fahrer legst du unter „${translate('de', 'roster.drivers')}“ an, Autos unter „${translate('de', 'roster.cars')}“.`,
     );
   });
 

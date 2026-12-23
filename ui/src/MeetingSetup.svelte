@@ -18,6 +18,7 @@
     teamEntrant,
   } from './lib/meeting';
   import type { ClientMessage, EntrantInput, Meeting, StartOrder } from './lib/protocol';
+  import { driverEntries, typedGuest } from './lib/guests';
   import IconButton from './IconButton.svelte';
   import PickBox from './PickBox.svelte';
   import { idEntries } from './lib/pick';
@@ -30,12 +31,16 @@
   let {
     meeting,
     roster,
+    enter,
     send,
     t,
   }: {
     meeting: Meeting;
     /** What to choose from; `null` for who may not, or until it is loaded. */
     roster: { drivers: Driver[]; teams: Team[]; cars: Car[] } | null;
+    /** Makes a guest of a name typed and answers the driver's id
+     * (RaceSetup.svelte). */
+    enter: (name: string, taken: readonly number[]) => Promise<number | null>;
     send: (message: ClientMessage) => void;
     t: (key: MessageKey, params?: Params) => string;
   } = $props();
@@ -50,14 +55,31 @@
   const list = $derived(entrantInputs(meeting.entrants));
   const available = $derived(availableDrivers(drivers, list));
   const availableTeamList = $derived(availableTeams(teams, list));
-  const addable = $derived(available.length > 0 || availableTeamList.length > 0);
+  /** Whoever may choose may always enter a guest. */
+  const addable = $derived(roster !== null);
 
   const carEntries = $derived([{ value: '', text: t('setup.no_car') }, ...idEntries(cars)]);
   const newEntries = $derived([
     { value: '', text: t('setup.no_driver') },
     ...idEntries(availableTeamList, { prefix: 'team:', group: t('teams.title') }),
-    ...idEntries(available, { prefix: 'driver:', group: t('roster.drivers') }),
+    ...driverEntries(available, t, 'driver:'),
   ]);
+
+  /** Everyone in the race, a team's drivers too. */
+  const taken = $derived(
+    list.flatMap((entrant) => [entrant.driver, ...(entrant.co_drivers ?? [])]),
+  );
+  const guest = {
+    label: (text: string) => {
+      const name = typedGuest(text, roster?.drivers ?? [], drivers);
+      return name === null ? null : t('guest.enter', { name });
+    },
+    run: async (text: string) => {
+      const driver = await enter(text, taken);
+      return driver === null ? null : `driver:${driver}`;
+    },
+  };
+  const isGuest = (id: number) => drivers.some((driver) => driver.id === id && driver.guest);
 
   let newDriver = $state('');
   let newCar = $state('');
@@ -135,6 +157,9 @@
               <td class="lead">{index + 1}</td>
               <td class="who name">
                 {entrantName(entrant)}
+                {#if !entrant.team && isGuest(entrant.driver.id)}
+                  <span class="tag">{t('guest.mark')}</span>
+                {/if}
                 {#if entrant.team}
                   <span class="cell-detail">
                     {(entrant.drivers ?? []).map(shownName).join(', ')}
@@ -191,6 +216,7 @@
                   bind:value={newDriver}
                   entries={newEntries}
                   label={t('setup.driver')}
+                  create={guest}
                   {t}
                 />
               </td>

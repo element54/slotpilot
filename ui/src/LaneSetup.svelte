@@ -14,6 +14,8 @@
   let {
     snapshot,
     roster,
+    enter,
+    resync,
     canMark,
     send,
     t,
@@ -21,6 +23,11 @@
     snapshot: Snapshot;
     /** What to choose from; `null` for who may not, or until it is loaded. */
     roster: { drivers: Driver[]; teams: Team[]; cars: Car[] } | null;
+    /** Makes a guest of a name typed and answers the driver's id
+     * (RaceSetup.svelte). */
+    enter: (name: string, taken: readonly number[]) => Promise<number | null>;
+    /** Changes when a choice sent may not have been taken. */
+    resync: unknown;
     /** Race control may mark lanes ready or not ready. */
     canMark: boolean;
     send: (message: ClientMessage) => void;
@@ -58,7 +65,7 @@
       </thead>
       <tbody>
         {#each rows as row (row.lane)}
-          <LaneAssign {row} {roster} {withGaps} {withReady} {canMark} {send} {t} />
+          <LaneAssign {row} {roster} {withGaps} {withReady} {canMark} {enter} {resync} {send} {t} />
         {/each}
       </tbody>
     </table>

@@ -477,6 +477,17 @@ button.danger {
   font-size: var(--text-xl);
 }
 
+/* What something is, in a word beside its name, e.g. a guest. */
+.tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
 /* A panel that waits for race control's input (a penalty, metre laps): it
    stands out, with the lane's colour (`--lane-color`) at its edge if it is
    about one lane. */
@@ -777,6 +788,31 @@ button.help-tip-button[aria-expanded='true'] {
   font-family: inherit;
   font-size: 0.85em;
   font-weight: 400;
+}
+
+/* The entry at the end that makes something new of what was typed; in
+   sight however long the list. */
+.combo-list li.creates {
+  position: sticky;
+  bottom: -4px;
+  margin-top: 4px;
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 6px 6px;
+  background: var(--surface);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.combo-list li.creates:first-child {
+  margin-top: 0;
+  border-top: none;
+  border-radius: 6px;
+}
+
+.combo-list li.creates svg.lucide {
+  width: 1.1em;
+  height: 1.1em;
+  vertical-align: -0.2em;
 }
 
 /* An entry heading the list that runs something, e.g. a search. */

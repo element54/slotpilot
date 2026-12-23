@@ -8,6 +8,7 @@
   // and free text the page's own font, as `pick` does.
   import { untrack } from 'svelte';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
+  import UserPlus from '@lucide/svelte/icons/user-plus';
   import {
     activeAfterKey,
     firstPickable,
@@ -315,9 +316,11 @@
             class:active={lead + index === active}
             class:chosen={option.value === marked}
             class:disabled={option.disabled}
+            class:creates={option.creates}
             onpointerdown={(event) => event.preventDefault()}
             onclick={() => choose(option)}
           >
+            {#if option.creates}<UserPlus aria-hidden="true" />{/if}
             {option.text}
             {#if option.detail}
               <span class="combo-detail">{option.detail}</span>

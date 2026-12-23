@@ -12,6 +12,7 @@
   import ReadyToggle from './ReadyToggle.svelte';
   import type { Car, Driver, Team } from './lib/api';
   import type { MessageKey, Params } from './lib/i18n';
+  import { driverEntries, typedGuest } from './lib/guests';
   import { crewNames, type LaneRow } from './lib/laneRows';
   import { idEntries } from './lib/pick';
   import type { ClientMessage } from './lib/protocol';
@@ -42,11 +43,17 @@
     withReady: boolean;
     /** Race control may mark the lane ready or not ready. */
     canMark: boolean;
+    /** Makes a guest of a name typed (or takes the driver of the name race
+     * control says it is) and answers the driver's id; `taken` are those
+     * who cannot be picked. */
+    enter: (name: string, taken: readonly number[]) => Promise<number | null>;
+    /** Changes when a choice sent may not have been taken. */
+    resync: unknown;
     send: (message: ClientMessage) => void;
     t: (key: MessageKey, params?: Params) => string;
   }
 
-  let { row, roster, withGaps, withReady, canMark, send, t }: Props = $props();
+  let { row, roster, withGaps, withReady, canMark, enter, resync, send, t }: Props = $props();
 
   const id = $props.id();
   const drivers = $derived(withPickNames(roster?.drivers ?? []));
@@ -61,10 +68,27 @@
   const whoEntries = $derived([
     { value: '', text: t('setup.no_driver') },
     ...idEntries(teams, { prefix: 'team:', group: t('teams.title') }),
-    ...idEntries(drivers, { prefix: 'driver:', group: t('roster.drivers') }),
+    ...driverEntries(drivers, t, 'driver:'),
   ]);
   const carEntries = $derived([{ value: '', text: t('setup.no_car') }, ...idEntries(cars)]);
-  const addEntries = $derived(idEntries(drivers.filter((d) => !crew.includes(d.id))));
+  const addEntries = $derived(
+    driverEntries(
+      drivers.filter((d) => !crew.includes(d.id)),
+      t,
+    ),
+  );
+
+  /** What a pick box offers for a name it does not have. */
+  const guest = (prefix: string, taken: () => readonly number[]) => ({
+    label: (text: string) => {
+      const name = typedGuest(text, roster?.drivers ?? [], drivers);
+      return name === null ? null : t('guest.enter', { name });
+    },
+    run: async (text: string) => {
+      const driver = await enter(text, taken());
+      return driver === null ? null : `${prefix}${driver}`;
+    },
+  });
 
   function assign(next: Assignment) {
     send({ type: 'assign_lane', lane: row.lane, ...next });
@@ -95,11 +119,13 @@
   <td class="who">
     {#if roster}
       <PickBox
-        value={choiceOf(assignment)}
+        bind:value={() => choiceOf(assignment), () => {}}
         entries={whoEntries}
         label={`${name}: ${t('setup.driver')}`}
         onchange={(value) =>
           assign(withPreferredCar(choose(assignment, value, teams), drivers, cars))}
+        create={guest('driver:', () => [])}
+        {resync}
         {t}
       />
       {#if assignment.driver !== null && isTeam(assignment)}
@@ -136,6 +162,7 @@
             placeholder={t('setup.add_driver')}
             resets
             onchange={add}
+            create={guest('', () => crew)}
             {t}
           />
         </div>
@@ -159,10 +186,11 @@
   <td class="car">
     {#if roster}
       <PickBox
-        value={assignment.car === null ? '' : String(assignment.car)}
+        bind:value={() => (assignment.car === null ? '' : String(assignment.car)), () => {}}
         entries={carEntries}
         label={`${name}: ${t('setup.car')}`}
         onchange={(value) => assign({ ...assignment, car: idOf(value) })}
+        {resync}
         {t}
       />
     {:else if lane.car}

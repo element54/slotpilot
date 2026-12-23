@@ -39,7 +39,7 @@ export function laneSpokenLabel(lanes: Lane[], index: number, t: Translate): str
 }
 
 /** Letters and digits of `text`, uppercased ("ß" becomes "SS"). */
-function letters(text: string): string[] {
+export function letters(text: string): string[] {
   return [...text].filter((c) => /[\p{L}\p{N}]/u.test(c)).flatMap((c) => [...c.toUpperCase()]);
 }
 

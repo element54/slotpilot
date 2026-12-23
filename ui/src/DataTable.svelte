@@ -24,8 +24,10 @@
     empty: string;
     /** The rows are still being loaded: says so instead of `empty`. */
     loading?: boolean;
-    /** Buttons of the page, beside the search. */
-    toolbar?: Snippet;
+    /** What narrows the rows given besides the search, after it. */
+    filter?: Snippet;
+    /** Buttons of the page, beside the search; gets the rows shown. */
+    toolbar?: Snippet<[readonly T[]]>;
     /** Classes of a row, e.g. to grey it out. */
     rowClass?: (row: T) => string;
     /** Opens a row, e.g. its detail page: a click anywhere on the row
@@ -49,6 +51,7 @@
     label,
     empty,
     loading = false,
+    filter,
     toolbar,
     rowClass,
     rowOpen,
@@ -72,7 +75,7 @@
 </script>
 
 <div class="data-table">
-  {#if search || toolbar}
+  {#if search || filter || toolbar}
     <div class="bar">
       {#if search}
         <label class="search">
@@ -89,8 +92,9 @@
           <span class="muted">{t('table.count', { shown: shown.length, total: rows.length })}</span>
         {/if}
       {/if}
+      {@render filter?.()}
       {#if toolbar}
-        <div class="tools">{@render toolbar()}</div>
+        <div class="tools">{@render toolbar(shown)}</div>
       {/if}
     </div>
   {/if}

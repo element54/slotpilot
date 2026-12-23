@@ -13,6 +13,9 @@ export interface ComboOption {
   group?: string;
   /** Shown, but cannot be picked. */
   disabled?: boolean;
+  /** Makes something new of what was typed, at the end of the list: never
+   * active by itself, so Enter alone does not pick it. */
+  creates?: boolean;
 }
 
 /** An entry heading a combo box's list that does something instead of
@@ -47,9 +50,9 @@ export function activeAfterKey(
   return -1;
 }
 
-/** The first entry that can be picked (`-1`: none). */
+/** The first entry that typing makes active (`-1`: none). */
 export function firstPickable(options: ComboOption[]): number {
-  return options.findIndex((option) => !option.disabled);
+  return options.findIndex((option) => !option.disabled && !option.creates);
 }
 
 /** Where the list floats (fixed, in pixels of the window): below the

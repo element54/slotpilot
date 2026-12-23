@@ -20,7 +20,7 @@
   import { suggestShortName } from './lib/lanes';
   import type { Editor } from './lib/menu';
   import { EditorFill, ListPage } from './lib/listPage.svelte';
-  import { idEntries } from './lib/pick';
+  import { driverEntries } from './lib/guests';
   import type { Column } from './lib/table';
   import { driverName } from './lib/teams';
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
@@ -277,7 +277,10 @@
       </ol>
       <PickBox
         value=""
-        entries={idEntries(drivers.filter((d) => !team.members.includes(d.id)))}
+        entries={driverEntries(
+          drivers.filter((d) => !team.members.includes(d.id)),
+          t,
+        )}
         label={t('teams.add_member')}
         placeholder={t('teams.add_member')}
         resets

@@ -10,6 +10,7 @@ import { driverRef } from './lib/testDrivers';
 
 const t = (key: MessageKey, params?: Params) => translate('en', key, params);
 const send = () => {};
+const enter = () => Promise.resolve(null);
 
 const [anna, bert, cleo] = ['Anna', 'Bert', 'Cleo'].map((name, id) => driverRef(id + 1, name));
 const car = { id: 7, name: 'Red Comet', scale: null, photo: null };
@@ -53,7 +54,15 @@ const ready = { lanes: [0, 1], ready: [0], required: false };
 describe('the lanes in setup', () => {
   const html = (shown: Snapshot, canMark = true, choose = true) =>
     render(LaneSetup, {
-      props: { snapshot: shown, roster: choose ? roster : null, canMark, send, t },
+      props: {
+        snapshot: shown,
+        roster: choose ? roster : null,
+        canMark,
+        enter,
+        resync: '',
+        send,
+        t,
+      },
     }).body;
 
   it('have a button in the row that turns ready over', () => {
@@ -164,12 +173,29 @@ describe('a race in heats in setup', () => {
   it('lists its drivers, to change only for who may', () => {
     const list = (choose: boolean) =>
       render(MeetingSetup, {
-        props: { meeting: meeting(), roster: choose ? roster : null, send, t },
+        props: { meeting: meeting(), roster: choose ? roster : null, enter, send, t },
       }).body;
     expect(list(true)).toContain(t('meeting.move_down'));
     expect(list(true)).toContain(t('meeting.add'));
     const read = list(false);
     expect(read).toMatch(/Anna[^]*Bert/);
     expect(read).not.toMatch(/<input|<button|<select/);
+  });
+
+  it('marks guests for race control, and takes them with nobody to choose', () => {
+    const list = (drivers: Driver[] | null) =>
+      render(MeetingSetup, {
+        props: {
+          meeting: meeting(),
+          roster: drivers && { ...roster, drivers },
+          enter,
+          send,
+          t,
+        },
+      }).body;
+    const guest = roster.drivers.map((driver) => ({ ...driver, guest: driver.id === 1 }));
+    expect(list(guest).split(`class="tag"`)).toHaveLength(2);
+    expect(list(null)).not.toContain(`class="tag"`);
+    expect(list([])).toContain(t('meeting.add'));
   });
 });

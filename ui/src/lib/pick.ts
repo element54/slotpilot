@@ -4,6 +4,9 @@
 
 import type { ComboOption } from './combo';
 
+/** The value of the entry that makes something new; no id. */
+export const CREATE = '+';
+
 /** The entries whose text contains `query` (any case; empty: all). */
 export function pickOptions(entries: ComboOption[], query: string): ComboOption[] {
   const wanted = query.trim().toLocaleLowerCase();

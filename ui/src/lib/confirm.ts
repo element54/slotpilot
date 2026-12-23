@@ -1,10 +1,13 @@
 // Asking before something that cannot be undone (ConfirmDialog.svelte),
-// and before the plugins of a package are approved (PluginApproval.svelte).
+// before the plugins of a package are approved (PluginApproval.svelte), and
+// who a name typed in setup is (NamesakeDialog.svelte).
 import { mount, unmount } from 'svelte';
 import ConfirmDialog from '../ConfirmDialog.svelte';
+import NamesakeDialog from '../NamesakeDialog.svelte';
 import PluginApproval from '../PluginApproval.svelte';
 import type { ApprovalWithdrawn, Plugin } from './api';
 import { deleteQuestion } from './deleteQuestion';
+import type { Namesake, NamesakeAnswer } from './guests';
 import type { MessageKey, Params } from './i18n';
 import { mayLeave } from './leaveGuard';
 
@@ -86,6 +89,29 @@ export function confirmApproval(
         onanswer: (yes: boolean) => {
           void unmount(dialog);
           resolve(yes);
+        },
+      },
+    });
+  });
+}
+
+/** Asks who `name`, typed in setup, is: one of `namesakes` or a new guest;
+ * `null` if cancelled. */
+export function askNamesake(
+  t: (key: MessageKey, params?: Params) => string,
+  name: string,
+  namesakes: Namesake[],
+): Promise<NamesakeAnswer | null> {
+  return new Promise((resolve) => {
+    const dialog = mount(NamesakeDialog, {
+      target: document.body,
+      props: {
+        t,
+        name,
+        namesakes,
+        onanswer: (answer: NamesakeAnswer | null) => {
+          void unmount(dialog);
+          resolve(answer);
         },
       },
     });

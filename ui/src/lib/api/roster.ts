@@ -19,6 +19,9 @@ export type DriverInput = Required<Omit<Schemas['DriverInput'], 'guest'>> &
 /** A driver; `photo` is where the photo is served, `null` without one. */
 export type Driver = Schemas['Driver'];
 
+/** When a driver last drove. */
+export type LastDriven = Schemas['LastDriven'];
+
 /** A team as its form edits it; `members` are driver ids in the order
  * they usually drive. */
 export type TeamInput = Required<Schemas['TeamInput']>;

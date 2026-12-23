@@ -41,6 +41,12 @@ describe('firstPickable', () => {
     expect(firstPickable([options[0]])).toBe(-1);
     expect(firstPickable([])).toBe(-1);
   });
+
+  it('never makes something new by itself', () => {
+    const create = { value: '+', text: 'Enter as a guest', creates: true };
+    expect(firstPickable([create])).toBe(-1);
+    expect(firstPickable([{ value: 'a', text: 'A' }, create])).toBe(0);
+  });
 });
 
 describe('listPlace', () => {

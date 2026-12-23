@@ -47,7 +47,7 @@ interface Pickable extends Named {
 }
 
 /** The language of the page, as `App.svelte` sets it. */
-const pageLanguage = () =>
+export const pageLanguage = () =>
   (typeof document === 'undefined' ? '' : document.documentElement.lang) || 'en';
 
 /** `drivers` with a `name` that tells each from the others: those of one

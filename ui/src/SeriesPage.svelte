@@ -1,5 +1,6 @@
 <script lang="ts">
   import { shownName, withPickNames } from './lib/driverNames';
+  import { filterDrivers } from './lib/guests';
   import { limits } from './lib/limits';
   // Race series: a list of the open ones and those closed, a form to
   // create or change one (kind, points scheme from a template, bonuses,
@@ -337,7 +338,16 @@
   const UNDECIDED = 'undecided';
   let importDrivers = $state<Record<number, string>>({});
   let importRound = $state('');
-  let localDrivers = $state<{ id: number; name: string }[]>([]);
+  let localDrivers = $state<{ id: number; name: string; guest: boolean }[]>([]);
+  /** Them as the lists show them: the regular ones, then the guests. */
+  const localGroups = $derived(
+    (
+      [
+        [t('roster.drivers'), filterDrivers(localDrivers, 'regular')],
+        [t('guest.group'), filterDrivers(localDrivers, 'guests')],
+      ] as const
+    ).filter(([, drivers]) => drivers.length > 0),
+  );
 
   async function pickImport(file: File) {
     if (!shown) return;
@@ -917,8 +927,12 @@
                           <option value={UNDECIDED} disabled>{t('clash.choose')}</option>
                         {/if}
                         <option value="">{t('series.import_new_driver')}</option>
-                        {#each localDrivers as local (local.id)}
-                          <option value={String(local.id)}>{local.name}</option>
+                        {#each localGroups as [heading, drivers] (heading)}
+                          <optgroup label={heading}>
+                            {#each drivers as local (local.id)}
+                              <option value={String(local.id)}>{local.name}</option>
+                            {/each}
+                          </optgroup>
                         {/each}
                       </select>
                     </td>
