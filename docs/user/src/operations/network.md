@@ -6,6 +6,7 @@ This page helps you make SlotPilot reachable for the displays, phones and other 
 - [Phones and displays](#phones-and-displays): opening a view by link or QR code
 - [The address for displays](#the-address-for-displays): the address in links and QR codes
 - [Other programs and web pages](#other-programs-and-web-pages): the API, stream overlays and race views in frames of other pages
+- [What goes to the internet](#what-goes-to-the-internet): nothing, unless an administrator asks for it
 
 ## Where the service listens
 
@@ -26,7 +27,7 @@ Only one program can listen on a port. If another one uses it, the tray says "An
 
 > **Note:** A firewall on the computer must let other devices in. On Windows, allow access in private networks when the firewall asks at the first start (see [Windows](installation/windows.md)).
 
-SlotPilot speaks plain HTTP. It has no HTTPS and no certificates of its own, and it loads nothing from the internet.
+SlotPilot speaks plain HTTP. It has no HTTPS and no certificates of its own, and it loads nothing from the internet by itself (see [What goes to the internet](#what-goes-to-the-internet)).
 
 SlotPilot does not announce itself on the network: there is no `slotpilot.local` of its own. It only searches the network for [OSRP devices](hardware/osrp.md). Phones and displays reach it by its IP address, or by a host name that your network gives the computer.
 
@@ -99,3 +100,16 @@ Pages from an allowed address may call every part of the API in the browser, but
 > - Only an administrator logged in as a user can change this list, not a program with a token.
 
 Another page may also show SlotPilot's pages in a frame, for example a race view on the club's own page; that needs no setting. SlotPilot's pages themselves load everything only from SlotPilot: scripts, styles, fonts, images and sounds from other addresses are refused by the browser.
+
+## What goes to the internet
+
+SlotPilot runs without the internet. The service connects to it only when an administrator clicks one of these:
+
+| Click | Where the service connects | What it sends |
+|---|---|---|
+| **Check for a new version** on the **Service** page | `api.github.com`, over HTTPS | A request for the list of SlotPilot's versions, with the program name "SlotPilot". Not your version, your system, or anything about your track or users. |
+| **Load the voice list** and **Download** in the speech settings | The official Piper voice collection on `huggingface.co`, over HTTPS | A request for the list or the voice, with SlotPilot's version (see [Installing voices](../race-control/announcements.md#installing-voices)). |
+
+As with every connection, the other side sees your internet address. The links to a new version open in your browser and lead to `github.com`.
+
+Announcements spoken by the browser may go over the internet too, depending on the browser (see [Announcements](../race-control/announcements.md)).

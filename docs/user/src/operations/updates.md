@@ -8,6 +8,30 @@ SlotPilot updates from version 0.1.0 on. An installation of a version before 0.1
 
 New versions are on the [releases](https://github.com/element54/slotpilot/releases) page. Download the same kind of file you installed from. On macOS you build the new version yourself.
 
+## Checking for a new version
+
+SlotPilot never looks for a new version by itself. Administrators check by hand:
+
+1. Open **Admin** → **System** → **Service**.
+2. Click **Check for a new version** beside the **Version**. The computer the service runs on needs internet for this.
+
+If there is a newer version, the page shows:
+
+- **The package** to download, for the computer the service runs on, not for the device you look at the page with. SlotPilot offers the kind it was installed from, for example the Windows installer. If it cannot tell, it lists every kind for that system: choose the one you installed from. With `slotpilot-desktop` on Debian and Ubuntu, you need both packages listed. Where there is no ready-made package (macOS, Arch Linux), only the release page is linked.
+- **Release page on GitHub**, with every file of the version.
+- **Checksums (SHA256SUMS)**, to [check what you downloaded](installation.md#programs-without-a-signature).
+- **Changes in …**: click it to read what changed, in English. If you skipped versions, each one is listed.
+
+Release candidates and other pre-releases are never offered. If you run one, SlotPilot offers its finished version once that is out.
+
+SlotPilot only offers the download. It downloads and installs nothing itself: update as described below. What the check sends is on the page [Network and display address](network.md#what-goes-to-the-internet).
+
+| If the page says | What to do |
+|---|---|
+| "Cannot reach GitHub." | Check the internet connection of the computer the service runs on. Without one, look at the releases page on another device. |
+| "GitHub takes no more requests from this internet connection for now." | GitHub limits the requests per hour from one connection. Try again in an hour, or open the releases page. |
+| "GitHub answered something unexpected." | Try again later, or open the releases page. |
+
 ## Before you update
 
 1. **Pick a moment between races.** No package ends a race under way, but the new version only starts with the next start of the service.

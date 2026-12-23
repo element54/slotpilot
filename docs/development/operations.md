@@ -18,7 +18,7 @@ Sections:
 ## Overview
 
 - Administrators back up the whole data folder into one ZIP file and restore it, by hand or from the backups the service makes on its own. The store's `backup.rs` and `auto_backup.rs` do the work, the server's `backup_api.rs` serves it and `BackupPage.svelte` shows it.
-- The service page (`ui/src/ServicePage.svelte`, served by `service_api.rs`) shows how the service runs and restarts or stops it through one graceful shutdown path in `shutdown.rs`.
+- The service page (`ui/src/ServicePage.svelte`, served by `service_api.rs`) shows how the service runs, checks for a new version when asked (`update_check.rs`) and restarts or stops the service through one graceful shutdown path in `shutdown.rs`.
 - The desktop tray (`slotpilot-tray`) starts the service as its child and talks to it over its pipes in the line protocol of `slotpilot-control`.
 - The packages are built by the bash scripts in `packaging/`, the same way locally and in CI, and so are the online docs on GitHub Pages.
 
@@ -192,7 +192,34 @@ The service page (`/service`) lets administrators see how the service runs, read
 
 - `GET /api/service`: `ServiceStatus` with version, commit, `started_at`, `uptime_s`, `address`, `data_dir`, `log_dir`, `os`, `arch`, `memory_bytes` (from `memory-stats`, or null), `busy` (= not `App::in_setup`) and `supervised`;
 - `GET /api/service/log` and `log.txt` (download);
+- `POST /api/service/update-check`: `UpdateCheck` (see [The check for a new version](#the-check-for-a-new-version));
 - `POST /api/service/restart` and `/stop`: 202, then the shutdown; `shutting_down` 409 once one was asked for.
+
+### The check for a new version
+
+`update_check.rs` (`UpdateChecker`) asks GitHub for the releases, only when `POST /api/service/update-check` is called; a POST, so that `same_origin_only` keeps pages of other sites from causing it.
+
+- **The request**: one `GET` of `RELEASES_URL` (fixed, the newest 100 releases) with ureq and the TLS settings it shares with the voices (`https.rs`); `Accept` and the `User-Agent` `SlotPilot` are its only headers besides `Host`. Https only, no redirects, 20 s in all, at most 16 MiB. A proxy of the environment is used, as for the voices.
+- **Which versions**: drafts, releases marked as pre-releases and every tag that is not exactly `v<major>.<minor>.<patch>` are dropped; the rest count if they are newer than the version running by SemVer, so a release candidate is offered its finished version. A development build counts as the version in `Cargo.toml`.
+- **Links** must be exactly those of the repository's releases: a package with another address is not offered, and a release with its page elsewhere makes the answer unreadable rather than "up to date".
+- **The package**: `installation` finds out how the program was installed, once at the start, from its place and the files beside it:
+
+  | Found | Installation |
+  |---|---|
+  | `unins000.exe` beside the program (Windows) | `windows_setup` |
+  | the program lies below `APPDIR` | `app_image` |
+  | `/usr/bin` and dpkg's list of the package `slotpilot`, or of `slotpilot-desktop` too | `deb`, `deb_desktop` |
+  | `/usr/bin` and `/usr/share/licenses/slotpilot` | `arch` (built from the source: no package) |
+  | `LICENSE`, `README.md`, `third-party` and the tray beside the program | `archive` |
+  | anything else | `null`: every package for the system is offered |
+
+  `package_names` has the names of the files; it follows the scripts in `packaging/`, so change both together.
+- **Failures**: `updates_unreachable`, `updates_refused` (403 and 429, the rate limit) and `updates_unreadable`; the log has the details.
+- **Kept**: an answer for 10 minutes in memory, a failure not at all. Clicks during a request wait for its answer.
+
+`UpdateCheck.svelte` shows the button beside the version and `UpdateResult.svelte` what was found. The release notes are Markdown from the internet: `releaseNotes.ts` reads them into data and `ReleaseNotes.svelte` shows them as elements, never through `{@html}`; HTML stays text, and only https links become links.
+
+The tests run against a server of their own (`FakeGithub`). To try the page by hand, a debug build asks the address in `SLOTPILOT_DEV_RELEASES_URL` instead of GitHub (plain HTTP too), e.g. a file served by `python3 -m http.server`; release builds do not know the variable.
 
 ### Shutdown
 

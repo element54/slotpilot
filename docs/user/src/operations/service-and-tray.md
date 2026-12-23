@@ -96,11 +96,11 @@ Each ticked page opens once in the default browser of the computer the service r
 
 Administrators see how the service runs, read its log and restart or stop it on **Admin** → **System** → **Service**.
 
-![The service page: the status with version, start, running time, address, data folder, system and memory, the Restart and Stop buttons, and the start of the log.](../images/operations/service-page.png)
+![The service page: the status with version, the button to check for a new one, start, running time, address, data folder, system and memory, the Restart and Stop buttons, and the start of the log.](../images/operations/service-page.png)
 
 The page has three parts:
 
-- **Status**: the **Version**, when it **Started**, how long it is **Running for**, the address it **Listens on**, the **Data folder**, the folder of the **Log files** if it writes any, the **System** and the **Memory** it uses. A line says when a run is under way.
+- **Status**: the **Version**, when it **Started**, how long it is **Running for**, the address it **Listens on**, the **Data folder**, the folder of the **Log files** if it writes any, the **System** and the **Memory** it uses. A line says when a run is under way. **Check for a new version** beside the version looks for a newer SlotPilot on the internet, see [Checking for a new version](updates.md#checking-for-a-new-version).
 - **Restart and stop**: the buttons **Restart** and **Stop**. Each asks first, and warns more strongly while a run is under way.
 - **Log**: the last lines of the console log, see [Log on the Service page](logs.md#log-on-the-service-page).
 
