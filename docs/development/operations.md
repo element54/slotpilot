@@ -320,7 +320,7 @@ A new log line must not hold a secret in the first place; the scrubbing is only 
 
 ### Placeholders
 
-With `replace_names`, one `Scrubber` goes through all files, so the same name or address always has the same placeholder. Drivers, teams and users have their id in the database as the number, the one that the commands in the log show too; so do guests waiting in the sign-up (`Guest 3`). Everything else is numbered as it comes: `ip-1`, `mac-1`, `host-1`, `device-1` (the uid of an OSRP device), `id-1`. Loopback addresses and the public hosts SlotPilot itself asks stay.
+With `replace_names`, one `Scrubber` goes through all files, so the same name or address always has the same placeholder. Drivers, teams and users have their id in the database as the number, the one that the commands in the log show too; so do guests waiting in the sign-up (`Guest 3`). Everything else is numbered as it comes: `ip-1`, `mac-1`, `host-1`, `device-1` (the uid of an OSRP device), `device-name-1` (the name it was given), `id-1`. Loopback addresses and the public hosts SlotPilot itself asks stay.
 
 `names.rs` compares whole words, the longest name first, in any case, also joined (`AnnaMuster`, `anna-muster`), with umlauts spelt out and with a genitive s. A name that may be an ordinary word has a stricter rule:
 
@@ -329,6 +329,10 @@ With `replace_names`, one `Scrubber` goes through all files, so the same name or
 | Four letters and more, or several words | everywhere |
 | Up to three letters (`Max`) | as it is saved, with any capital letter, or joined with a hyphen (`max-bahn`); `max` alone and `max_laps` stay |
 | One character, only digits, or a word of the logs (`LOG_WORDS`: `Start`, `ERR`, `admin`) | only as a text of its own: in quotes, or where the log names a user (`… logged in from`) |
+
+The names of OSRP devices come from the logs, since a device may be gone or renamed: before anything is replaced, `device_names.rs` looks through all logs of the package for the lines that tell one (connected, found, gone, renamed), and `connector_log.rs` through the bytes (`HELLO`'s answer, `NAME`). In these lines a name is always replaced, elsewhere by the rules above, but only as a whole: its single words may be anything. A name that a person has too keeps the person's placeholder. **A new log line with a device's name needs its form in `FORMS`.**
+
+Names of our own profiles (the track profile, its devices and lanes, the race profile), of runs, views and plugins stay, except for the names above within them: the logs name devices and profiles by ids made from them, they are often plain words (`Relays`), and without them nobody could tell which device a line is about.
 
 The time, level and target at the beginning of a log line are never touched. If the logs get a word that a driver may be called, add it to `LOG_WORDS`.
 

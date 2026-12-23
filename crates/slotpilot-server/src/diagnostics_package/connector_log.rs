@@ -11,6 +11,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use super::device_names;
 use super::scrub::Scrubber;
 
 /// Overwrites a byte that must not get out: `x`.
@@ -32,17 +33,7 @@ struct Stream {
 /// missing, so that the first bytes may be the end of anything.
 pub fn scrub(text: &str, cut: bool, scrubber: &Scrubber) -> String {
     let lines: Vec<&str> = text.lines().collect();
-    let mut streams: HashMap<&str, Stream> = HashMap::new();
-    for (index, line) in lines.iter().enumerate() {
-        if let Some((prefix, hex)) = split_bytes(line) {
-            // The device and the arrow, without the time.
-            let who = prefix.splitn(3, '\t').last().unwrap_or(prefix);
-            let stream = streams.entry(who).or_default();
-            let before = stream.bytes.len();
-            stream.bytes.extend(hex.split(' ').filter_map(byte));
-            stream.pieces.push((index, stream.bytes.len() - before));
-        }
-    }
+    let mut streams = streams(&lines);
     let mut covered: HashMap<usize, String> = HashMap::new();
     for stream in streams.values_mut() {
         cover(&mut stream.bytes, cut, scrubber);
@@ -65,6 +56,51 @@ pub fn scrub(text: &str, cut: bool, scrubber: &Scrubber) -> String {
         out.push('\n');
     }
     out
+}
+
+/// The names of OSRP devices that `text`, a connector log, tells: in its
+/// lines and in the bytes.
+pub fn device_names(text: &str) -> Vec<String> {
+    static NAME: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"(?m)^(?:R[0-9]+ OK .*\bname=|C[0-9]+ NAME )(?:"([^"\r\n]+)"|([^"\s]+))"#)
+            .expect("the pattern is valid")
+    });
+    let lines: Vec<&str> = text.lines().collect();
+    let mut names: Vec<String> = lines
+        .iter()
+        .flat_map(|line| device_names::in_line(line))
+        .map(|(_, name)| name)
+        .collect();
+    let mut streams: Vec<_> = streams(&lines).into_iter().collect();
+    // The same order every time.
+    streams.sort_unstable_by_key(|(who, _)| *who);
+    for (_, stream) in streams {
+        let said = String::from_utf8_lossy(&stream.bytes);
+        let told = NAME.captures_iter(&said).filter_map(|captures| {
+            let name = captures.get(1).or_else(|| captures.get(2))?.as_str();
+            // Not from bytes that are no text.
+            let is_text = !name.contains(char::REPLACEMENT_CHARACTER);
+            is_text.then(|| name.to_owned())
+        });
+        names.extend(told);
+    }
+    names
+}
+
+/// The bytes in the lines, for each device and direction.
+fn streams<'a>(lines: &[&'a str]) -> HashMap<&'a str, Stream> {
+    let mut streams: HashMap<&str, Stream> = HashMap::new();
+    for (index, line) in lines.iter().enumerate() {
+        if let Some((prefix, hex)) = split_bytes(line) {
+            // The device and the arrow, without the time.
+            let who = prefix.splitn(3, '\t').last().unwrap_or(prefix);
+            let stream = streams.entry(who).or_default();
+            let before = stream.bytes.len();
+            stream.bytes.extend(hex.split(' ').filter_map(byte));
+            stream.pieces.push((index, stream.bytes.len() - before));
+        }
+    }
+    streams
 }
 
 /// A line with bytes: what stands before them, with the arrow, and the
@@ -214,6 +250,22 @@ mod tests {
             assert_eq!(scrubbed.len(), log.len());
             assert_eq!(scrub(&log, false, &scrubber(false)), log);
         }
+    }
+
+    #[test]
+    fn names_are_learnt_from_lines_and_bytes() {
+        let said = format!("{HELLO}R9 OK name= boot=1\nR9 OK name=Cellar boot=1\n");
+        let mut text = log("osrp", '←', said.as_bytes(), 7);
+        text += &log(
+            "osrp",
+            '→',
+            "C2 NAME \"Büro 2\" *0000\nC3 NAME \"cut".as_bytes(),
+            5,
+        );
+        text += "2026-12-23T10:00:00.000Z\t\t[osrp] connected: esp32 \"Wave\", uid 7C1F0A93\n";
+        let mut names = device_names(&text);
+        names.sort_unstable();
+        assert_eq!(names, ["Büro 2", "Cellar", "Keller", "Wave"]);
     }
 
     #[test]

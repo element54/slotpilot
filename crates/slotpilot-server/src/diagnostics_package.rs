@@ -14,12 +14,14 @@
 //! needs from the race and the database is gathered before ([`Facts`]).
 
 mod connector_log;
+mod device_names;
 mod known;
 mod names;
 mod profile_fields;
 mod scrub;
 mod shorten;
 
+use std::collections::HashSet;
 use std::fmt::Write as _;
 use std::fs::{self, File};
 use std::io::{self, Seek, SeekFrom, Write};
@@ -101,18 +103,25 @@ pub fn write(
     replace_names: bool,
     now: SystemTime,
 ) -> io::Result<u64> {
-    let scrubber = Scrubber::new(&facts.known, replace_names);
-    write_within(out, facts, &scrubber, now, LOG_BYTES, MAX_BYTES)
+    let mut scrubber = Scrubber::new(&facts.known, replace_names);
+    write_within(out, facts, &mut scrubber, now, LOG_BYTES, MAX_BYTES)
 }
 
 fn write_within(
     out: &mut File,
     facts: &Facts,
-    scrubber: &Scrubber,
+    scrubber: &mut Scrubber,
     now: SystemTime,
     log_bytes: [usize; 2],
     max_bytes: u64,
 ) -> io::Result<u64> {
+    // Read once and whole before anything is replaced: a name may stand
+    // before the line that tells whose it is.
+    let logs = Logs::read(facts, now, log_bytes[0]);
+    if scrubber.replaces_names() {
+        scrubber.learn(&logs.device_names(&facts.console));
+    }
+    let scrubber = &*scrubber;
     let mut size = 0;
     for bytes in log_bytes {
         out.set_len(0)?;
@@ -122,7 +131,7 @@ fn write_within(
             scrubber,
             contents: Vec::new(),
         };
-        package.fill(facts, now, bytes)?;
+        package.fill(facts, &logs, now, bytes)?;
         size = out.seek(SeekFrom::End(0))?;
         if size <= max_bytes {
             return Ok(size);
@@ -133,6 +142,137 @@ fn write_within(
     )))
 }
 
+#[derive(Clone, Copy)]
+enum LogKind {
+    Service,
+    Connector,
+}
+
+/// The end of a log file as it was read.
+enum Log {
+    File {
+        /// In the package.
+        name: String,
+        kind: LogKind,
+        tail: shorten::Tail,
+    },
+    /// Why there is none, for the summary.
+    Missing(String),
+}
+
+impl Log {
+    /// Reads the end of `path`. A file that is gone or cannot be read is
+    /// only noted: the rest is worth having.
+    fn read(path: &Path, file: &str, kind: LogKind, max: usize) -> Log {
+        let name = format!("logs/{file}");
+        match shorten::read_tail(path, max) {
+            Ok(tail) => Log::File { name, kind, tail },
+            Err(error) => Log::Missing(format!("{name}: left out, cannot be read ({error})")),
+        }
+    }
+}
+
+/// The logs in files.
+struct Logs {
+    /// The service's, the newest first.
+    files: Vec<Log>,
+    errors: Log,
+    connector: Log,
+}
+
+impl Logs {
+    /// Reads at most `max` bytes of the service's log files together, and
+    /// of the connector log.
+    fn read(facts: &Facts, now: SystemTime, max: usize) -> Logs {
+        Logs {
+            files: Logs::files(facts.logs.files.as_deref(), now, max),
+            errors: Logs::errors(&facts.logs.errors_folders),
+            connector: Logs::connector(&facts.logs, max),
+        }
+    }
+
+    fn files(folder: Option<&Path>, now: SystemTime, max: usize) -> Vec<Log> {
+        let none = |why: String| vec![Log::Missing(format!("log files: {why}"))];
+        let Some(folder) = folder else {
+            return none("none, the service writes no log files".to_owned());
+        };
+        let files = match newest_log_files(folder, now) {
+            Ok(files) => files,
+            Err(error) => {
+                return none(format!("left out, their folder cannot be read ({error})"));
+            }
+        };
+        if files.is_empty() {
+            return none(format!("none of the last {DAYS} days"));
+        }
+        // The newest first, so that the oldest lose out.
+        let mut left = max;
+        files
+            .iter()
+            .map(|file| {
+                if left == 0 {
+                    return Log::Missing(format!("logs/{file}: left out, too large"));
+                }
+                let log = Log::read(&folder.join(file), file, LogKind::Service, left);
+                if let Log::File { tail, .. } = &log {
+                    left = match tail.left_out {
+                        0 => left - tail.text.len().min(left),
+                        _ => 0,
+                    };
+                }
+                log
+            })
+            .collect()
+    }
+
+    fn errors(folders: &[PathBuf]) -> Log {
+        let found = folders
+            .iter()
+            .map(|folder| folder.join(ERRORS_FILE))
+            .find(|path| path.is_file());
+        found.map_or_else(
+            || Log::Missing(format!("{ERRORS_FILE}: none")),
+            |path| Log::read(&path, ERRORS_FILE, LogKind::Service, SMALL_BYTES),
+        )
+    }
+
+    fn connector(logs: &LogPlaces, max: usize) -> Log {
+        let newest = logs
+            .controller
+            .clone()
+            .or_else(|| controller_log::newest(&logs.controller_folders));
+        newest
+            .as_deref()
+            .and_then(|path| Some((path, path.file_name()?.to_str()?)))
+            .map_or_else(
+                || Log::Missing("connector log: none".to_owned()),
+                |(path, file)| Log::read(path, file, LogKind::Connector, max),
+            )
+    }
+
+    /// The names of OSRP devices that these logs and the console tell.
+    fn device_names(&self, console: &str) -> Vec<String> {
+        let of_service = |text: &str| -> Vec<String> {
+            text.lines()
+                .flat_map(device_names::in_line)
+                .map(|(_, name)| name)
+                .collect()
+        };
+        let mut names = of_service(console);
+        for log in self.files.iter().chain([&self.errors, &self.connector]) {
+            if let Log::File { kind, tail, .. } = log {
+                names.extend(match kind {
+                    LogKind::Service => of_service(&tail.text),
+                    LogKind::Connector => connector_log::device_names(&tail.text),
+                });
+            }
+        }
+        let mut seen = HashSet::new();
+        names.retain(|name| seen.insert(name.clone()));
+        names
+    }
+}
+
 struct Package<'a, W: Write + Seek> {
     zip: ZipWriter<W>,
     scrubber: &'a Scrubber,
@@ -141,15 +281,24 @@ struct Package<'a, W: Write + Seek> {
 }
 
 impl<W: Write + Seek> Package<'_, W> {
-    fn fill(mut self, facts: &Facts, now: SystemTime, log_bytes: usize) -> io::Result<()> {
+    fn fill(
+        mut self,
+        facts: &Facts,
+        logs: &Logs,
+        now: SystemTime,
+        log_bytes: usize,
+    ) -> io::Result<()> {
         for (name, profile) in [("track", &facts.track), ("race", &facts.race)] {
             self.profile(&format!("profiles/{name}.json"), profile)?;
         }
         let console = self.scrubber.log(&facts.console);
         self.text("logs/console.txt", console, 0, SMALL_BYTES)?;
-        self.log_files(facts.logs.files.as_deref(), now, log_bytes)?;
-        self.errors(&facts.logs.errors_folders)?;
-        self.connector_log(&facts.logs, log_bytes)?;
+        let mut left = log_bytes;
+        for log in &logs.files {
+            left = left.saturating_sub(self.log(log, left)?);
+        }
+        self.log(&logs.errors, SMALL_BYTES)?;
+        self.log(&logs.connector, log_bytes)?;
         let summary = self.summary(facts, now);
         self.add("summary.txt", &summary)?;
         self.zip.finish()?;
@@ -194,91 +343,28 @@ impl<W: Write + Seek> Package<'_, W> {
         Ok(text.len())
     }
 
-    /// Reads the end of `path`. A file that is gone or cannot be read is
-    /// only noted: the rest is worth having.
-    fn read(&mut self, name: &str, path: &Path, max: usize) -> Option<shorten::Tail> {
-        match shorten::read_tail(path, max) {
-            Ok(tail) => Some(tail),
-            Err(error) => {
-                self.contents
-                    .push(format!("{name}: left out, cannot be read ({error})"));
-                None
+    fn log(&mut self, log: &Log, max: usize) -> io::Result<usize> {
+        match log {
+            Log::Missing(why) => {
+                self.contents.push(why.clone());
+                Ok(0)
             }
-        }
-    }
-
-    fn log_files(&mut self, folder: Option<&Path>, now: SystemTime, max: usize) -> io::Result<()> {
-        let Some(folder) = folder else {
-            self.contents
-                .push("log files: none, the service writes no log files".to_owned());
-            return Ok(());
-        };
-        let files = match newest_log_files(folder, now) {
-            Ok(files) => files,
-            Err(error) => {
-                self.contents.push(format!(
-                    "log files: left out, their folder cannot be read ({error})"
-                ));
-                return Ok(());
-            }
-        };
-        if files.is_empty() {
-            self.contents
-                .push(format!("log files: none of the last {DAYS} days"));
-        }
-        // The newest first, so that the oldest lose out.
-        let mut left = max;
-        for file in files {
-            let name = format!("logs/{file}");
-            if left == 0 {
+            Log::File { name, .. } if max == 0 => {
                 self.contents.push(format!("{name}: left out, too large"));
-                continue;
+                Ok(0)
             }
-            if let Some(tail) = self.read(&name, &folder.join(&file), left) {
-                let text = self.scrubber.log(&tail.text);
-                let took = self.text(&name, text, tail.left_out, left)?;
+            Log::File { name, kind, tail } => {
+                let (text, more) = shorten::keep_newest(tail.text.clone(), max);
+                let left_out = tail.left_out + more;
+                let text = match kind {
+                    LogKind::Service => self.scrubber.log(&text),
+                    LogKind::Connector => connector_log::scrub(&text, left_out > 0, self.scrubber),
+                };
+                let took = self.text(name, text, left_out, max)?;
                 // A file that was shortened used up the rest.
-                left = if tail.left_out > 0 { 0 } else { left - took };
+                Ok(if left_out > 0 { max } else { took })
             }
         }
-        Ok(())
-    }
-
-    fn errors(&mut self, folders: &[PathBuf]) -> io::Result<()> {
-        let found = folders
-            .iter()
-            .map(|folder| folder.join(ERRORS_FILE))
-            .find(|path| path.is_file());
-        let Some(path) = found else {
-            self.contents.push(format!("{ERRORS_FILE}: none"));
-            return Ok(());
-        };
-        let name = format!("logs/{ERRORS_FILE}");
-        if let Some(tail) = self.read(&name, &path, SMALL_BYTES) {
-            let text = self.scrubber.log(&tail.text);
-            self.text(&name, text, tail.left_out, SMALL_BYTES)?;
-        }
-        Ok(())
-    }
-
-    fn connector_log(&mut self, logs: &LogPlaces, max: usize) -> io::Result<()> {
-        let newest = logs
-            .controller
-            .clone()
-            .or_else(|| controller_log::newest(&logs.controller_folders));
-        let file = newest
-            .as_deref()
-            .and_then(|path| Some((path, path.file_name()?.to_str()?)));
-        let Some((path, file)) = file else {
-            self.contents.push("connector log: none".to_owned());
-            return Ok(());
-        };
-        let name = format!("logs/{file}");
-        if let Some(tail) = self.read(&name, path, max) {
-            let text = connector_log::scrub(&tail.text, tail.left_out > 0, self.scrubber);
-            self.text(&name, text, tail.left_out, max)?;
-        }
-        Ok(())
     }
 
     fn summary(&self, facts: &Facts, now: SystemTime) -> String {
@@ -287,13 +373,14 @@ impl<W: Write + Seek> Package<'_, W> {
             utc_timestamp(now)
         );
         text.push_str(if self.scrubber.replaces_names() {
-            "\nNames of drivers, teams and users, addresses and host names were replaced by \
-             placeholders:\nthe same placeholder always stands for the same name. Misspelt names \
-             or those of deleted\ndrivers may remain. In the connector log's bytes, names and \
+            "\nNames of drivers, teams, users and OSRP devices, addresses and host names were \
+             replaced by\nplaceholders: the same placeholder always stands for the same name. \
+             Misspelt names, those of\ndeleted drivers, short names in lower case and free texts \
+             (e.g. a club in the name of a\nprofile) may remain. In the connector log's bytes, names and \
              addresses are overwritten with\n78 (x), so the checksums of these lines no longer \
              fit.\n"
         } else {
-            "\nNames of drivers, teams and users, addresses and host names were NOT replaced.\n"
+            "\nNames of drivers, teams, users and OSRP devices, addresses and host names were NOT replaced.\n"
         });
         text.push_str("Passwords, tokens and keys are always left out (<removed>).\n");
         text.push_str("\nService\n");

@@ -77,10 +77,13 @@ Passwords, tokens, Wi-Fi keys, the key of the sign-up link, photos and logos are
 With **Replace names and addresses** ticked, which it is at every visit:
 
 - Drivers, teams and users become `Driver 1`, `Team 1` or `User 2`, the same one always the same.
+- The names given to OSRP devices become `device-name-1`, also those of devices that are gone or renamed since, as far as the logs in the package tell them.
 - Addresses in the network, device addresses and names of computers become `ip-1`, `mac-1` or `host-1`.
 - Your user name in the paths of folders becomes `home-user`.
 
-> **Warning:** Look through the file before you pass it on. SlotPilot replaces only the names it knows: misspelt names or those of deleted drivers may remain. So may a name that is also an ordinary word (`max`) or a word of the logs (`start`), a short code of only digits, and names you wrote into other texts, such as the club in a profile's name.
+What you called other things stays, because the logs cannot be understood without it: the names of the track profile, its devices and lanes, the race profile, runs, views and plugins. Only the names above are replaced within them, e.g. `Annas Keller` becomes `Driver 1s Keller`.
+
+> **Warning:** Look through the file before you pass it on. SlotPilot replaces only the names it knows: misspelt names or those of deleted drivers may remain. So may a name that is also an ordinary word (`max`) or a word of the logs (`start`), a short code of only digits, and free text, such as the club in a profile's name.
 
 ## Log files
 

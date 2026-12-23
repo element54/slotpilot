@@ -21,13 +21,13 @@ const LOG_WORDS: &str = "\
     check class clock close closed code color com command computer config connect connected connecting \
     connection connector console control controller core correct count cpu create created cu data \
     database db debug default delete deleted detail device diagnostics directory discard display \
-    dns done down driver drivers due end ended ends entrants entry err error esp ethernet evening \
+    dns done down driver drivers due end ended ends entrants entry err error esp esp32 ethernet evening \
     event events exit failed false fan file files final finish finished firmware flag folder for \
     found from fuel gone got gpio green group guest has heat hello home host http https id idle in \
     info input inputs install is it json key kind lan lane lanes lap laps layout led legacy length \
     level light lights line linux list listening live local lock log logged login logs lost low \
     main manual measure memory message mini mode name needs net network new next no node none not \
-    nothing now ok old on once open opened osrp out output outputs page panic pass password path \
+    nothing now ok old on once open opened osc osrp out output outputs page panic pass password path \
     pause paused penalty photo pi pico pin ping pins pit place plugin podium point port position \
     power practice press preset preview print profile profiles protocol pull qualifying race radio \
     rain raspberry raspberrypi ready recover red refuel refused relay relays remove removed \
@@ -97,10 +97,30 @@ impl Names {
                 }
             }
         }
-        for same_word in names.by_word.values_mut() {
+        names.sort();
+        names
+    }
+
+    /// Adds the names of things, each with its placeholder. Unlike those of
+    /// people, their single words do not count.
+    pub fn extend(&mut self, things: &[(String, String)]) {
+        for (name, placeholder) in things {
+            self.add(name, placeholder);
+        }
+        self.sort();
+    }
+
+    fn sort(&mut self) {
+        for same_word in self.by_word.values_mut() {
             same_word.sort_by_key(|name| std::cmp::Reverse(name.rest.len()));
         }
-        names
+    }
+
+    /// The placeholder of `name` if all of it is a name known.
+    pub fn whole(&self, name: &str) -> Option<&str> {
+        let found = self.find(name, 0..name.len(), true);
+        let (range, placeholder) = found.first()?;
+        (*range == (0..name.len())).then_some(*placeholder)
     }
 
     fn spelling(&self, words: &[String]) -> Spelling {

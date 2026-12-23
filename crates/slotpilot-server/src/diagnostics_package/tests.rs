@@ -172,6 +172,49 @@ fn names_are_the_same_placeholder_everywhere_or_kept() {
 }
 
 #[test]
+fn a_device_renamed_and_gone_since_is_replaced_everywhere() {
+    let folder = tempfile::tempdir().unwrap();
+    fs::write(
+        folder.path().join("slotpilot.2026-12-23.log"),
+        "2026-12-23T10:00:00Z  INFO slotpilot_server::x: later Wave123\n\
+         2026-12-23T10:00:01Z  INFO slotpilot_cc_osrp::device: OSRP: esp32-s3 \"Wave\" \
+         (uid 7C1F0A93D2E4), firmware 0.1.0, protocol 1.0\n\
+         2026-12-23T10:00:02Z  INFO slotpilot_server::controller_api: OSRP device 7C1F0A93D2E4: \
+         named \"Wave123\"\n",
+    )
+    .unwrap();
+    fs::write(
+        folder.path().join("controller-2026-12-23T10-00-00Z.log"),
+        "2026-12-23T10:00:00.000Z\t\t[box] connected: esp32-s3 \"Wave123\", uid 7C1F0A93D2E4\n",
+    )
+    .unwrap();
+    let mut facts = facts(folder.path());
+    facts.track = json!({"name": "Wave Club", "devices": [{"id": "wave123", "name": "Relays"}]});
+    let files = made(&facts, true);
+    for (name, text) in &files {
+        assert!(!text.to_lowercase().contains("wave"), "{name}: {text}");
+    }
+    let log = &files["logs/slotpilot.2026-12-23.log"];
+    assert!(
+        log.contains("esp32-s3 \"device-name-1\" (uid device-1)"),
+        "{log}"
+    );
+    assert!(log.contains("later device-name-2\n"), "{log}");
+    assert!(
+        files["logs/controller-2026-12-23T10-00-00Z.log"]
+            .contains("esp32-s3 \"device-name-2\", uid device-1")
+    );
+    let track = &files["profiles/track.json"];
+    // What a profile calls things stays, but for the names known.
+    assert!(
+        track.contains("device-name-1 Club") && track.contains("Relays"),
+        "{track}"
+    );
+    let kept = made(&facts, false);
+    assert!(kept["logs/slotpilot.2026-12-23.log"].contains("\"Wave123\""));
+}
+
+#[test]
 fn missing_logs_are_only_noted() {
     let folder = tempfile::tempdir().unwrap();
     let gone = folder.path().join("gone");
@@ -227,13 +270,13 @@ fn large_logs_lose_their_oldest_lines() {
         fs::write(folder.path().join(name), &text).unwrap();
     }
     let facts = facts(folder.path());
-    let scrubber = Scrubber::new(&facts.known, true);
+    let mut scrubber = Scrubber::new(&facts.known, true);
     let mut file = tempfile::tempfile().unwrap();
     // The first try is too large, the second fits.
     let size = write_within(
         &mut file,
         &facts,
-        &scrubber,
+        &mut scrubber,
         now(),
         [100_000, 40_000],
         50_000,
@@ -260,7 +303,7 @@ fn large_logs_lose_their_oldest_lines() {
         write_within(
             &mut tempfile::tempfile().unwrap(),
             &facts,
-            &scrubber,
+            &mut scrubber,
             now(),
             [9000; 2],
             100

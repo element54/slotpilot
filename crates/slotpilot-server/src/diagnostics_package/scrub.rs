@@ -10,6 +10,7 @@ use std::sync::{LazyLock, Mutex};
 use regex::{Regex, RegexSet};
 use slotpilot_core::LockExt;
 
+use super::device_names;
 use super::names::{Names, overlap};
 
 /// Stands where a secret was.
@@ -183,6 +184,23 @@ impl Scrubber {
         format!("{kind}-{number}")
     }
 
+    /// Learns the names of OSRP devices, so that they are replaced
+    /// wherever they stand. One that a person has too stays theirs.
+    pub fn learn(&mut self, names: &[String]) {
+        let things: Vec<_> = names
+            .iter()
+            .map(|name| (name.clone(), self.device_name(name)))
+            .collect();
+        if let Some(names) = &mut self.names {
+            names.extend(&things);
+        }
+    }
+
+    fn device_name(&self, name: &str) -> String {
+        let known = self.names.as_ref().and_then(|names| names.whole(name));
+        known.map_or_else(|| self.numbered("device-name", name), str::to_owned)
+    }
+
     /// What to replace in the line `line`, in order and without overlaps.
     /// Names count only from `names_from` on; `alone` says that the line
     /// is a text of its own, such as a profile's name.
@@ -191,6 +209,11 @@ impl Scrubber {
         for secret in &self.secrets {
             for (start, _) in line.match_indices(secret.as_str()) {
                 add(&mut found, start..start + secret.len(), REMOVED.to_owned());
+            }
+        }
+        if self.names.is_some() {
+            for (range, name) in device_names::in_line(line) {
+                add(&mut found, range, self.device_name(&name));
             }
         }
         for index in ANY.matches(line) {
@@ -524,6 +547,46 @@ mod tests {
              no head: Driver 1\n\nlast ERR"
         );
         assert_eq!(keeps.log(log), log);
+    }
+
+    #[test]
+    fn a_device_keeps_its_placeholder_wherever_its_name_stands() {
+        let [mut scrubber, mut keeps] = both();
+        let learnt = ["Wave123", "Box", "Lab", "Anna", "Keller West"].map(str::to_owned);
+        scrubber.learn(&learnt);
+        keeps.learn(&learnt);
+        for (line, expected) in [
+            (
+                "[simulator] connected: esp32-s3-8di-8ro \"Wave123\", uid 7C1F0A93D2E4, firmware 0.1.0",
+                "[simulator] connected: esp32-s3-8di-8ro \"device-name-1\", uid device-1, firmware 0.1.0",
+            ),
+            ("the wave123 is back", "the device-name-1 is back"),
+            // Words of the logs only on their own, short ones not in lower case.
+            (
+                "OSRP: a box \"Box\" (uid 7C1F0A93D2E4)",
+                "OSRP: a box \"device-name-2\" (uid device-1)",
+            ),
+            ("Lab and lab", "device-name-3 and lab"),
+            // A driver's name stays the driver's.
+            (
+                "OSRP device 7C1F0A93D2E4: named \"Anna\"",
+                "OSRP device device-1: named \"Driver 1\"",
+            ),
+            // Only the whole name counts.
+            ("keller-west, Keller", "device-name-4, Keller"),
+            (
+                "connected: esp32 \"\", uid 7C1F0A93D2E4",
+                "connected: esp32 \"\", uid device-1",
+            ),
+            // Not learnt before.
+            (
+                "OSRP device 7C1F0A93D2E4: named \"a \\\"b\\\" Ünit\"",
+                "OSRP device device-1: named \"device-name-5\"",
+            ),
+        ] {
+            assert_eq!(scrubber.line(line), expected);
+            assert_eq!(keeps.line(line), line);
+        }
     }
 
     #[test]
