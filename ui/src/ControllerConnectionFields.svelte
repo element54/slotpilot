@@ -14,6 +14,7 @@
     MAX_BOX_NUMBER,
     connectionKinds,
     hasPort,
+    untriedKey,
   } from './lib/controllerConnection';
   import type { MessageKey, Params } from './lib/i18n';
   import CarreraCuBleFields from './CarreraCuBleFields.svelte';
@@ -72,6 +73,7 @@
   }: Props = $props();
 
   const id = $props.id();
+  const untried = $derived(untriedKey(kind));
 
   async function chooseKind(select: HTMLSelectElement) {
     const next = select.value as ConnectionKind;
@@ -144,4 +146,7 @@
     />
   </p>
   <p class="hint">{t('profiles.gpio_power_hint')}</p>
+{/if}
+{#if untried}
+  <p class="hint">{t(untried)}</p>
 {/if}

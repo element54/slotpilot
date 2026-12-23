@@ -3,6 +3,7 @@
 // profile editor, the connector test and the OSRP devices page.
 
 import type { ControllerKind, TrackController } from './api';
+import type { MessageKey } from './i18n';
 import {
   OSRP_TCP_PORT,
   isOsrp,
@@ -56,6 +57,12 @@ export const testKinds = connectionKinds.filter((kind) => kind !== 'adalight');
  * Bluetooth LE: always the main device, without pins. */
 export function isCarreraCu(kind: ConnectionKind): boolean {
   return kind === 'carrera_cu_serial' || kind === 'carrera_cu_ble';
+}
+
+/** The hint that the kind was not tried on real hardware yet, or `null` for
+ * the others. */
+export function untriedKey(kind: ConnectionKind): MessageKey | null {
+  return isCarreraCu(kind) ? 'profiles.carrera_cu.untried' : null;
 }
 
 /** The kinds that speak OSRP, in the order they are offered. */

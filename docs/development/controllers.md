@@ -517,7 +517,8 @@ Logic is in `ui/src/lib/controllerConnection.ts`:
 
 - `connectionValid`;
 - `controllerFile` for a device's `connection` in the track profile;
-- `deviceLink` for an OSRP device's link.
+- `deviceLink` for an OSRP device's link;
+- `untriedKey` for the hint below the fields that a kind was not tried on real hardware yet (now both Control Unit kinds).
 
 ### Connector test page
 

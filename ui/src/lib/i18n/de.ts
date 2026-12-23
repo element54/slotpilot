@@ -1446,6 +1446,7 @@ const de = {
     'Die Adresse von Carrera AppConnect an der Control Unit (unter macOS die Kennung des Systems). Leer lassen nimmt die erste gefundene Control Unit; „Suchen“ listet die in der Nähe.',
   'profiles.carrera_cu.ttl_warning':
     'Nur mit einem USB-Seriell-Adapter mit TTL-Pegel (5 V) an die PC-Unit-Buchse der Control Unit anschließen. Ein RS-232-Adapter oder ein verdreht gesteckter Stecker zerstört die Control Unit.',
+  'profiles.carrera_cu.untried': 'Noch nicht an einer echten Control Unit getestet.',
   'profiles.carrera_cu.lights_note':
     'Die gewählte Bahn läuft an einer Carrera Control Unit: Vor jedem Start und nach jeder Pause zählt ihre eigene Startampel herunter. Startarten, Fortsetzen ohne Startampel und der Le-Mans-Start wirken dort nicht; die Einstellungen bleiben für andere Bahnen erhalten. Ein Fehlstart bricht den Countdown ab und startet ihn neu, ohne Strafe.',
   'profiles.carrera_cu.power_note':

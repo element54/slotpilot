@@ -1423,6 +1423,7 @@ const en: Record<keyof typeof de, Message> = {
     'The address of Carrera AppConnect at the Control Unit (on macOS the system’s id of it). Left empty, the first Control Unit found is taken; Search lists those nearby.',
   'profiles.carrera_cu.ttl_warning':
     'Connect only a USB to serial adapter with TTL levels (5 V) to the Control Unit’s PC unit socket. An RS-232 adapter, or a plug turned the wrong way, destroys the Control Unit.',
+  'profiles.carrera_cu.untried': 'Not tried on a real Control Unit yet.',
   'profiles.carrera_cu.lights_note':
     'The chosen track runs on a Carrera Control Unit: its own start lights count down before every start and after every pause. Start modes, resuming without start lights and the Le Mans start have no effect there; the settings are kept for other tracks. A false start calls the countdown off and starts it again, without a penalty.',
   'profiles.carrera_cu.power_note':

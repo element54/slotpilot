@@ -9,6 +9,7 @@ import {
   isCarreraCu,
   offeredKinds,
   osrpKinds,
+  untriedKey,
   validBoxNumber,
 } from './controllerConnection';
 
@@ -73,6 +74,15 @@ describe('controllerConnection', () => {
     expect(connectionValid(form({ kind: 'carrera_cu_serial' }))).toBe(false);
     expect(connectionValid(form({ kind: 'carrera_cu_ble' }))).toBe(true);
     expect(connectionValid(form({ kind: 'carrera_cu_ble', address: 'C0 FF' }))).toBe(false);
+  });
+
+  it('says which kinds were not tried on real hardware yet', () => {
+    expect(untriedKey('carrera_cu_serial')).toBe('profiles.carrera_cu.untried');
+    expect(untriedKey('carrera_cu_ble')).toBe('profiles.carrera_cu.untried');
+    expect(connectionKinds.filter((kind) => untriedKey(kind) !== null)).toEqual([
+      'carrera_cu_serial',
+      'carrera_cu_ble',
+    ]);
   });
 
   it('knows which kinds are found by their port', () => {
