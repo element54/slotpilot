@@ -79,8 +79,8 @@ pub struct FakeState {
     pub boot: String,
     /// What `NAME` stored.
     pub name: String,
-    /// `NAME` answers `unsupported`.
-    pub no_name: bool,
+    /// `NAME` is refused with this code, e.g. `unsupported`.
+    pub refuse_name: Option<String>,
     /// The `CAP` lines, without `CAP`, e.g. `io` or `update max=4096`.
     pub caps: Vec<String>,
     /// Pin, label and caps (`in,out,pullup,pulldown`).
@@ -456,8 +456,8 @@ impl FakeState {
                 self.restarting = true;
             }
             "NAME" => {
-                if self.no_name {
-                    return self.err(number, "unsupported");
+                if let Some(code) = self.refuse_name.clone() {
+                    return self.err(number, &code);
                 }
                 match rest {
                     [name] if name.len() <= 32 => {
@@ -871,7 +871,7 @@ impl FakeDevice {
             uid: "F00D".into(),
             boot: "B0070000".into(),
             name: String::new(),
-            no_name: false,
+            refuse_name: None,
             caps: vec!["io".into()],
             pins: (1..=8)
                 .map(|pin| (pin, format!("P{pin}"), "in,out,pullup,pulldown".into()))

@@ -14,7 +14,6 @@
   import {
     changesOf,
     chosen,
-    deviceNameProblem,
     groupSettings,
     lockedBecause,
     refreshForm,
@@ -24,12 +23,12 @@
     type Locked,
   } from './lib/controllerPage';
   import type { MessageKey, Params } from './lib/i18n';
-  import { limitParams } from './lib/limits';
   import { choiceLabel, groupLabel, settingHelp, settingLabel } from './lib/oscSettings';
   import { isProfileId, linkOf } from './lib/osrpDevices';
   import { poll } from './lib/poll';
   import { showsFirmware } from './lib/controllerPage';
   import ControllerFirmware from './ControllerFirmware.svelte';
+  import OsrpDeviceName from './OsrpDeviceName.svelte';
   import EditorPanel from './EditorPanel.svelte';
   import { EditorForm } from './lib/editorForm.svelte';
   import type { LeaveQuestion } from './lib/leaveGuard';
@@ -95,36 +94,9 @@
 
   const failed = (problem: unknown) => failureText(problem, t, onloginchange);
 
-  // The device's name: shown, or being changed.
-  let naming = $state(false);
-  let nameDraft = $state('');
-  let nameBusy = $state(false);
-  let nameMessage = $state<Outcome | null>(null);
-  const canName = $derived(device?.capabilities.some((cap) => cap.name === 'persist') ?? false);
-  const nameProblem = $derived(naming ? deviceNameProblem(nameDraft) : null);
-
-  function startNaming() {
-    nameDraft = device?.name ?? '';
-    nameMessage = null;
-    naming = true;
-  }
-
-  async function saveName(event: SubmitEvent) {
-    event.preventDefault();
-    if (nameProblem !== null) return;
-    nameBusy = true;
-    nameMessage = null;
-    try {
-      await api.nameController(nameDraft.trim(), selected);
-      naming = false;
-      nameMessage = ok(t('controller_page.name_saved'));
-      page = await api.controllerPage(selected);
-    } catch (problem) {
-      nameMessage = fail(failed(problem));
-    } finally {
-      nameBusy = false;
-    }
-  }
+  /** The device's name being changed; `null` while it is only shown. Kept
+   * here, so it stays while another tab is shown. */
+  let nameDraft = $state<string | null>(null);
 
   async function ask() {
     const asked = selected;
@@ -147,7 +119,7 @@
    * before they are lost. */
   const editorForm = new EditorForm(() => [
     changes,
-    naming && nameDraft.trim() !== (device?.name ?? '') ? nameDraft : null,
+    nameDraft !== null && nameDraft.trim() !== (device?.name ?? '') ? nameDraft : null,
   ]);
 
   /** While an update waits for the device to keep the new firmware, leaving
@@ -296,51 +268,18 @@
           <dl class="facts">
             <dt>{t('controller_page.uid')}</dt>
             <dd class="mono">{device.uid}</dd>
-            <dt>
-              {t('controller_page.name')}{#if canName}<HelpTip
-                  {t}
-                  topic={t('controller_page.name')}
-                  text={t('controller_page.name_hint')}
-                />{/if}
-            </dt>
-            <dd class="name-field">
-              {#if naming}
-                <form class="rename" onsubmit={saveName}>
-                  <input
-                    bind:value={nameDraft}
-                    aria-label={t('controller_page.name')}
-                    aria-invalid={nameProblem !== null}
-                    autocomplete="off"
-                    spellcheck="false"
-                  />
-                  <button
-                    type="submit"
-                    class="primary"
-                    disabled={nameProblem !== null || nameBusy || !page.may_change}
-                  >
-                    {t('controller_page.name_save')}
-                  </button>
-                  <button type="button" onclick={() => (naming = false)}>
-                    {t('controller_page.name_cancel')}
-                  </button>
-                </form>
-                {#if nameProblem !== null}
-                  <span class="error" role="alert">
-                    {t(`controller_page.name_${nameProblem}`, limitParams)}
-                  </span>
-                {/if}
-              {:else}
-                <span class="rename">
-                  {device.name || '–'}
-                  {#if canName}
-                    <button type="button" disabled={!page.may_change} onclick={startNaming}>
-                      {t('controller_page.rename')}
-                    </button>
-                  {/if}
-                </span>
-              {/if}
-              <Notice notice={nameMessage} />
-            </dd>
+            <OsrpDeviceName
+              {api}
+              {t}
+              {device}
+              link={selected}
+              mayChange={page.may_change}
+              bind:draft={nameDraft}
+              onnamed={async () => {
+                page = await api.controllerPage(selected);
+              }}
+              {onloginchange}
+            />
             <dt>{t('controller_page.board')}</dt>
             <dd>{device.board}</dd>
             <dt>{t('controller_page.firmware')}</dt>
@@ -541,29 +480,6 @@
 </EditorPanel>
 
 <style>
-  .name-field {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .rename {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
-  .rename input {
-    flex: 1;
-    min-width: 12rem;
-    max-width: 24rem;
-  }
-
-  .rename input[aria-invalid='true'] {
-    border-color: var(--fuel-empty);
-  }
-
   .tab-part {
     display: flex;
     flex-direction: column;

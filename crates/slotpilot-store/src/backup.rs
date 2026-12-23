@@ -380,9 +380,8 @@ pub struct StagedRestore {
 /// Unpacks the backup `archive` into a hidden folder in `data_dir` and
 /// checks it, changing nothing else. The database is brought up to date,
 /// its journal cleared (a run under way when the backup was made is not
-/// offered to continue), and the firmware update and the OSRP session kept
-/// in it forgotten (neither is taken up again: the session would be
-/// stale).
+/// offered to continue), and the firmware update kept in it forgotten (it
+/// is not taken up again).
 pub fn stage_restore<R: Read + Seek>(
     data_dir: &Path,
     archive: R,

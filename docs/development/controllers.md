@@ -582,8 +582,9 @@ A device found with another program's configuration gives `foreign_configuration
 
 `PUT /api/controller/name` (`{name}`, outer spaces dropped, in setup only): `OsrpController::set_name` sends `NAME`.
 
-- `unsupported` when the device answers that it cannot store one;
-- `invalid_device_name` for more than 32 bytes or a quote, backslash or control character, checked before sending and in the page by `deviceNameProblem`.
+- Every device takes `NAME`, whatever its capabilities, so the page (`ui/src/OsrpDeviceName.svelte`) offers **Rename** for each, also with another program's configuration in force, which a name does not touch.
+- `unsupported` when the device answers that it cannot store one (`nameFailureText` says so);
+- `invalid_device_name` for more than 32 bytes or a quote, backslash or control character, checked before sending and in the page by `deviceNameProblem`, or when the device answers `too_long` or `bad_args`.
 
 ### Firmware check
 

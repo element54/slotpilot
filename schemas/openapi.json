@@ -26641,7 +26641,7 @@
     },
     "/api/diagnostics/ble": {
       "get": {
-        "description": "The last search for OSRP devices nearby over Bluetooth LE: their\nadvertised names, the uid of each that answered and whether connecting\nworked; `searching` while one runs.\n\nRole: administrator.",
+        "description": "The last search for OSRP devices nearby over Bluetooth LE: their\nadvertised names, their uids where known and how each is known;\n`searching` while one runs.\n\nRole: administrator.",
         "operationId": "getBleSearch",
         "responses": {
           "200": {
@@ -26720,7 +26720,7 @@
         "x-stability": "experimental"
       },
       "post": {
-        "description": "Scans for a few seconds for devices offering the OSRP service and\nlearns each one's uid from its scan response, or else by connecting and\nasking `INFO`, which disturbs no race; a device the service is connected\nto is left alone. `GET` tells how it goes. Not while a run is under\nway.\n\nRole: administrator.",
+        "description": "Scans for a few seconds for devices offering the OSRP service, without\nconnecting to any: each one's uid comes from its scan response, or else\nfrom when the service last reached it. `GET` tells how it goes. Not\nwhile a run is under way.\n\nRole: administrator.",
         "operationId": "searchBleDevices",
         "responses": {
           "204": {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ControllerSetting, FoundDevice } from './api';
+import { ApiError, type ControllerSetting, type FoundDevice } from './api';
 import {
   changesOf,
   chosen,
@@ -16,7 +16,9 @@ import {
   toggled,
   valueProblem,
   deviceNameProblem,
+  nameFailureText,
 } from './controllerPage';
+import { translate, type Language, type MessageKey, type Params } from './i18n';
 
 function setting(fields: Partial<ControllerSetting>): ControllerSetting {
   return {
@@ -280,5 +282,25 @@ describe('deviceNameProblem', () => {
 
   it('judges the name as sent, without outer spaces', () => {
     expect(deviceNameProblem(`  ${'x'.repeat(32)}  `)).toBeNull();
+  });
+});
+
+describe('nameFailureText', () => {
+  const text = (code: ApiError['code'], language: Language) =>
+    nameFailureText(
+      new ApiError(code),
+      (key: MessageKey, params?: Params) => translate(language, key, params),
+      () => {},
+    );
+
+  it('says when the device stores no name', () => {
+    expect(text('unsupported', 'en')).toBe('This controller cannot store a name.');
+    expect(text('unsupported', 'de')).toBe('Diese Zentrale kann keinen Namen speichern.');
+  });
+
+  it('says what a name may be, and other failures as everywhere', () => {
+    expect(text('invalid_device_name', 'en')).toContain('at most 32 bytes');
+    expect(text('invalid_device_name', 'de')).toContain('höchstens 32 Byte');
+    expect(text('not_in_setup', 'en')).toBe(translate('en', 'api_error.not_in_setup'));
   });
 });

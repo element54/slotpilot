@@ -4078,6 +4078,7 @@ const en: Record<keyof typeof de, Message> = {
   'controller_page.name_too_long':
     'At most {device_name_bytes} bytes (accented letters count twice).',
   'controller_page.name_bad_chars': 'Without quotes, backslashes and control characters.',
+  'controller_page.name_unsupported': 'This controller cannot store a name.',
   'controller_page.name': 'Name',
   'controller_page.board': 'Board',
   'controller_page.firmware': 'Firmware',

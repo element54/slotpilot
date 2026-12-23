@@ -4138,6 +4138,7 @@ const de = {
     'Die Zentrale meldet sich damit im WLAN und über Bluetooth LE. Leer für keinen Namen. Bahnprofile erkennen sie weiter an ihrer uid.',
   'controller_page.name_too_long': 'Höchstens {device_name_bytes} Byte (Umlaute zählen doppelt).',
   'controller_page.name_bad_chars': 'Ohne Anführungszeichen, Backslash und Steuerzeichen.',
+  'controller_page.name_unsupported': 'Diese Zentrale kann keinen Namen speichern.',
   'controller_page.name': 'Name',
   'controller_page.board': 'Platine',
   'controller_page.firmware': 'Firmware',

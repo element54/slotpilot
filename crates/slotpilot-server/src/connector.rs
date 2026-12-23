@@ -853,7 +853,7 @@ impl Link {
     }
 
     /// Ends the thread that keeps the connection, which closes the
-    /// controller (an OSRP device's session with `BYE`): the device is no
+    /// controller (an OSRP device with `BYE`): the device is no
     /// longer wanted, the service shuts down, or a test is over.
     pub fn stop(&self) {
         let mut inner = self.lock();

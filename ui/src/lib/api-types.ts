@@ -761,8 +761,8 @@ export interface paths {
     /**
      * OSRP devices over Bluetooth LE
      * @description The last search for OSRP devices nearby over Bluetooth LE: their
-     *     advertised names, the uid of each that answered and whether connecting
-     *     worked; `searching` while one runs.
+     *     advertised names, their uids where known and how each is known;
+     *     `searching` while one runs.
      *
      *     Role: administrator.
      */
@@ -770,11 +770,10 @@ export interface paths {
     put?: never;
     /**
      * Search for OSRP devices over Bluetooth LE
-     * @description Scans for a few seconds for devices offering the OSRP service and
-     *     learns each one's uid from its scan response, or else by connecting and
-     *     asking `INFO`, which disturbs no race; a device the service is connected
-     *     to is left alone. `GET` tells how it goes. Not while a run is under
-     *     way.
+     * @description Scans for a few seconds for devices offering the OSRP service, without
+     *     connecting to any: each one's uid comes from its scan response, or else
+     *     from when the service last reached it. `GET` tells how it goes. Not
+     *     while a run is under way.
      *
      *     Role: administrator.
      */

@@ -3,7 +3,15 @@
 // and changed in a form. The service checks the same on its side
 // (controller_api.rs).
 
-import type { ControllerDevice, ControllerSetting, FirmwareCheck, FoundDevice } from './api';
+import {
+  ApiError,
+  failureText,
+  type ControllerDevice,
+  type ControllerSetting,
+  type FirmwareCheck,
+  type FoundDevice,
+} from './api';
+import type { Translate } from './i18n';
 import { limits } from './limits';
 
 /** Settings under one heading; `group` `null` for those without one. */
@@ -203,4 +211,13 @@ export function deviceNameProblem(name: string): 'too_long' | 'bad_chars' | null
   if (/["\\\u0000-\u001f\u007f-\u009f]/.test(trimmed)) return 'bad_chars';
   if (new TextEncoder().encode(trimmed).length > MAX_DEVICE_NAME_BYTES) return 'too_long';
   return null;
+}
+
+/** Why the device did not take a name, as `failureText`: one that stores
+ * no name says so (`ERR unsupported`). */
+export function nameFailureText(error: unknown, t: Translate, onloginchange: () => void): string {
+  if (error instanceof ApiError && error.code === 'unsupported') {
+    return t('controller_page.name_unsupported');
+  }
+  return failureText(error, t, onloginchange);
 }

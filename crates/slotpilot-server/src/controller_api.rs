@@ -1212,6 +1212,11 @@ async fn set_name(
                 SettingsError::Request(RequestError::Refused(code, _)) if code == "unsupported" => {
                     ApiError::Code(ErrorCode::Unsupported)
                 }
+                SettingsError::Request(RequestError::Refused(code, _))
+                    if code == "too_long" || code == "bad_args" =>
+                {
+                    ApiError::Code(ErrorCode::InvalidDeviceName)
+                }
                 error => settings_error(error),
             })?;
         tracing::info!("OSRP device {}: named {name:?}", osrp.hello().uid);
@@ -1856,16 +1861,25 @@ mod tests {
             (status, &test_support::code_of(&json)),
             (StatusCode::CONFLICT, &json!("not_connected"))
         );
-        // A device that stores no name takes none.
-        let (osrp, _) = f.connect_with(|fake| fake.no_name = true);
-        let (status, json) = f
-            .send(Some(&f.admin), Method::PUT, path, body("Bahn"))
-            .await;
-        assert_eq!(
-            (status, &test_support::code_of(&json)),
-            (StatusCode::CONFLICT, &json!("unsupported"))
-        );
-        drop(osrp);
+        // A device that stores no name takes none, and one may refuse a
+        // name the service would let pass.
+        for (refusal, status, code) in [
+            ("unsupported", StatusCode::CONFLICT, "unsupported"),
+            ("too_long", StatusCode::BAD_REQUEST, "invalid_device_name"),
+            ("bad_args", StatusCode::BAD_REQUEST, "invalid_device_name"),
+            ("storage", StatusCode::BAD_GATEWAY, "device_refused"),
+        ] {
+            let (osrp, _) = f.connect_with(|fake| fake.refuse_name = Some(refusal.into()));
+            let (answered, json) = f
+                .send(Some(&f.admin), Method::PUT, path, body("Bahn"))
+                .await;
+            assert_eq!(
+                (answered, &test_support::code_of(&json)),
+                (status, &json!(code)),
+                "{refusal}"
+            );
+            drop(osrp);
+        }
         let (_osrp, fake) = f.connect_device();
         let (status, _) = f
             .send(Some(&f.race_control), Method::PUT, path, body("Bahn"))
@@ -2090,8 +2104,28 @@ mod tests {
             (status, &test_support::code_of(&json)),
             (StatusCode::CONFLICT, &json!("foreign_configuration"))
         );
+        // A name does not touch its configuration, so it takes one.
+        let (status, _) = f
+            .send(
+                admin,
+                Method::PUT,
+                "/api/controller/name?device=serial:COM7",
+                Some(json!({"name": "Club"})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        let (_, page) = f
+            .send(
+                admin,
+                Method::GET,
+                "/api/controller?device=serial:COM7",
+                None,
+            )
+            .await;
+        assert_eq!(page["device"]["name"], "Club");
         // Its configuration stays.
         let other = other.lock().unwrap();
+        assert_eq!(other.name, "Club");
         assert!(other.received_starting("BYE").is_empty());
         assert_eq!(other.cfg.as_deref(), Some("club2"));
     }
