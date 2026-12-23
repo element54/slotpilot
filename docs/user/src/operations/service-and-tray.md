@@ -102,7 +102,7 @@ The page has three parts:
 
 - **Status**: the **Version**, when it **Started**, how long it is **Running for**, the address it **Listens on**, the **Data folder**, the folder of the **Log files** if it writes any, the **System** and the **Memory** it uses. A line says when a run is under way. **Check for a new version** beside the version looks for a newer SlotPilot on the internet, see [Checking for a new version](updates.md#checking-for-a-new-version).
 - **Restart and stop**: the buttons **Restart** and **Stop**. Each asks first, and warns more strongly while a run is under way.
-- **Log**: the last lines of the console log, see [Log on the Service page](logs.md#log-on-the-service-page).
+- **Log**: the last lines of the console log, see [Log on the Service page](logs.md#log-on-the-service-page), and the **Diagnostics package**, one file to attach to a bug report, see [Diagnostics package](logs.md#diagnostics-package).
 
 After **Restart**, the page waits until the service is back and says "The service is running again." After **Stop**, it says that the service has stopped.
 

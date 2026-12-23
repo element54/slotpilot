@@ -12,6 +12,8 @@ This page helps you find out what the service did and why something went wrong. 
 
 The tray switches the log files on and off: see [Logs in the tray](#logs-in-the-tray).
 
+To report a bug, download the [diagnostics package](#diagnostics-package): it holds all of these but the race control log in one file.
+
 ## Console log
 
 The service prints the address it listens on when it starts, and writes warnings and errors to the console (stderr). Start it with `-v` and more to see more:
@@ -42,7 +44,43 @@ Administrators see the last 200 lines of the console on **Admin** → **System**
 
 It shows what the console shows, so start the service with `-v` to see more there. See [The Service page](service-and-tray.md#the-service-page) for the rest of the page.
 
-![The Log box on the service page with Follow and Download log, showing the last lines of the console.](../images/operations/logs-service-log.png)
+![The Log box on the service page with Follow and Download log, showing the last lines of the console; below it the diagnostics package with Replace names and addresses ticked.](../images/operations/logs-service-log.png)
+
+## Diagnostics package
+
+The diagnostics package is one ZIP file with what helps to find the cause of a bug. Administrators download it on **Admin** → **System** → **Service**, under **Log**:
+
+1. Leave **Replace names and addresses** ticked, unless you know who gets the file.
+2. Click **Download diagnostics package**.
+3. Unpack the file and look through it.
+4. Attach the ZIP file to your [bug report](https://github.com/element54/slotpilot/issues/new/choose).
+
+SlotPilot itself sends the file nowhere.
+
+What is in it:
+
+| File | What it holds |
+|---|---|
+| `summary.txt` | Version, system, how SlotPilot was installed, start options, the devices and their state, and what was shortened or left out |
+| `profiles/track.json`, `profiles/race.json` | The chosen track profile and race profile, without the logo |
+| `logs/console.txt` | The last 200 lines of the console |
+| `logs/slotpilot.<date>.log` | The [log files](#log-files) of the last 3 days, if the service writes any |
+| `logs/service-errors.txt` | The tray's file of that name, if there is one |
+| `logs/controller-<time>.log` | The newest [connector log](#connector-log), if there is one |
+
+If a device misbehaves, switch the connector log on, let it happen again and then download the package.
+
+The package stays below 25 MB, the most GitHub takes. Of large logs, only the newest lines get in; the first line of such a file says so.
+
+Passwords, tokens, Wi-Fi keys, the key of the sign-up link, photos and logos are never in it, whether the box is ticked or not. `<removed>` stands in their place in the logs.
+
+With **Replace names and addresses** ticked, which it is at every visit:
+
+- Drivers, teams and users become `Driver 1`, `Team 1` or `User 2`, the same one always the same.
+- Addresses in the network, device addresses and names of computers become `ip-1`, `mac-1` or `host-1`.
+- Your user name in the paths of folders becomes `home-user`.
+
+> **Warning:** Look through the file before you pass it on. SlotPilot replaces only the names it knows: misspelt names or those of deleted drivers may remain. So may a name that is also an ordinary word (`max`) or a word of the logs (`start`), a short code of only digits, and names you wrote into other texts, such as the club in a profile's name.
 
 ## Log files
 
@@ -74,7 +112,7 @@ The text is one of two things:
 
 A file begun while devices are already connected (see [Logs in the tray](#logs-in-the-tray)) first names them (`connected already`).
 
-The values of settings sent to an OSRP device are left out, so that no secret ends up in the file.
+The values of settings sent to an OSRP device are left out, so that no secret ends up in the file. What the device itself says about its settings, such as the name of its Wi-Fi, is in it; it never says a password.
 
 > **Note:** The file grows by several megabytes per hour. The simulator writes nothing. The service never deletes files in a folder given with `--controller-log`; only the tray's own are deleted after 30 days.
 

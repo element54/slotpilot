@@ -78,10 +78,15 @@ body:
       label: What you expected
       description: What should have happened instead.
   - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics package
+      description: Drag the ZIP file here that administrators download on the **Service** page, under **Log**. The handbook's [Logs](https://element54.github.io/slotpilot/latest/operations/logs.html) page says what is in it. Leave **Replace names and addresses** ticked and look through the file first, since everyone can download it here.
+  - type: textarea
     id: logs
     attributes:
       label: Log excerpt
-      description: The lines around the problem. Where to find the logs is on the handbook's [Logs](https://element54.github.io/slotpilot/latest/operations/logs.html) page. Please remove names, addresses and tokens first.
+      description: Without a diagnostics package, or to point at some lines of it. Where to find the logs is on the handbook's [Logs](https://element54.github.io/slotpilot/latest/operations/logs.html) page. Please remove names, addresses and tokens first.
       render: shell
   - type: textarea
     id: screenshots
