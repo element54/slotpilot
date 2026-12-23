@@ -40,11 +40,11 @@ With **Heats and final**, the final can also be a knock-out race: switch on **Fi
 
 ## Choosing the drivers and the start order
 
-When the race profile has heats, the **Race** page shows **Drivers in the race** in place of the lane table.
+When the race profile has heats, the **Race** page shows **Drivers in the race** in place of **Drivers and cars**.
 
 1. In the empty row at the end of the list, choose a driver or a saved team, and a car.
 2. Click **Add**. Repeat for every driver.
-3. Under **Start order**, choose how the order is decided:
+3. Under **Start order**, at the top of the list, choose how the order is decided:
    - **drawn**: at random. Click **Draw again** for a new draw.
    - **by hand**: move drivers with **Move up** and **Move down**.
    - **by qualifying**: by the last qualifying. Drivers not in it start last. Without a qualifying yet, the order of the list applies.
@@ -52,7 +52,7 @@ When the race profile has heats, the **Race** page shows **Drivers in the race**
 
 A saved team enters a race in heats like a driver: choose it from the teams in the list. See [Drivers, cars and teams](drivers-cars-teams.md).
 
-![The Race page in setup of a race in heats: six drivers in the race, each with a car, the start order by hand and the plan of two heats on three lanes.](../images/race-control/heats-setup.png)
+![The Race page in setup of a race in heats: six drivers in the race, each with a car, the start order by hand, and below them the plan of two heats on three lanes.](../images/race-control/heats-setup.png)
 
 ## The heat plan
 
@@ -66,8 +66,11 @@ From twice as many drivers as lanes, nobody drives two heats in a row.
 
 The plan, **Heats**, shows each heat with its drivers on their lanes and whether it is **running**, **next** or **driven**. Where it stands:
 
-- In setup and between heats: below the drivers in setup and above the standings, so the list of drivers stays in place while the plan grows.
-- While a heat is under way, start lights and pauses included: below the standings.
+- In setup: below the drivers, over the whole width.
+- Between heats: above the standings of the heat just driven.
+- While a heat is under way, start lights and pauses included, and once the race is over: below the standings.
+
+With [ready buttons](practice-qualifying-race.md#ready-to-start) at the track, the plan shows in setup and between heats who of the next heat is ready.
 
 ## Running the heats
 
@@ -81,6 +84,8 @@ While a heat runs:
 - **End with result** ends the whole race: the heat under way keeps its result, and heats not driven yet count nothing.
 
 The end of each heat is announced as "Heat … over", the end of the whole race with the overall winner.
+
+![The Race page between two heats: the heat plan with the heat driven and the next one, below it the standings of the heat just driven, and beside them the overall standings and the list of penalties and corrections.](../images/race-control/heats-between.png)
 
 Penalties and lap corrections go to the heat on show (see [Penalties in races in heats](penalties-and-corrections.md#penalties-in-races-in-heats)).
 
@@ -98,11 +103,12 @@ Each display can switch it off with its winner screen. See [The winner screen](r
 
 ## Overall standings
 
-**Overall standings** below the **Race** page's table list every driver with the heats driven, the laps, the time and the best lap.
+**Overall standings** beside the standings of the heat on the **Race** page list every driver with the heats driven, the laps, the time and the best lap.
 
 - **Places**: by laps over all heats, then by the time: the sum of the race clock at each driver's last lap of every heat. A driver with laps of a heat added by hand comes after those with as many laps driven.
 - **Final**: once the final is seeded, the finalists come first, in the order of the final; everyone else follows in the order of the heats.
-- **Consistency race**: the standings add a **Spread** column and place by it, over the heats driven (the final alone for finalists).
+- **Rounds**: with a final or a bracket, click a round below the overall standings to see its standings.
+- **Consistency race**: the standings add the **Spread** and place by it, over the heats driven (the final alone for finalists).
 
 ## Fuel and tires between heats
 

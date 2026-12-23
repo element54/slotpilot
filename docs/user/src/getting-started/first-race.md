@@ -19,7 +19,7 @@ On the very first visit, SlotPilot shows only the **Create administrator** page.
 
 You are now logged in as administrator and see the **Race** page, where race control sets up and runs every run.
 
-![The Race page in setup right after the first login, with the default track profile "2 lanes", the race profile "10 laps" and no drivers on the lanes yet.](../images/getting-started/first-race-setup.png)
+![The Race page in setup right after the first login, with the default track profile "2 lanes" and the race profile "10 laps" on the left and the two lanes without drivers on the right.](../images/getting-started/first-race-setup.png)
 
 ## The default profiles
 
@@ -102,7 +102,7 @@ Once both drivers have finished, the race is over. The other buttons while a rac
 
 Details: [Practice, qualifying and race](../race-control/practice-qualifying-race.md).
 
-![The Race page during a race on the simulator, with both lanes driving, the command bar above, penalties and lap corrections below and the hint line with the simulator keys at the bottom.](../images/getting-started/first-race-running.png)
+![The Race page during a race on the simulator, with the command bar above, the standings of both lanes with the buttons for a penalty and a correction at each row, the list of penalties and corrections beside them, and the hint line with the simulator keys below.](../images/getting-started/first-race-running.png)
 
 ## Watch it on a race view
 

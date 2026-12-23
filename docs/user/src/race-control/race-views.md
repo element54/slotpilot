@@ -242,7 +242,7 @@ Where a view marks a driver at the finish, it also shows:
 
 ### Ready to start
 
-With ready buttons at the track, every view shows before a race **Ready** with green lamps on each lane whose driver is ready, and a quieter, outlined **Not ready** on each lane still asked, in the place of the start mark (see [Ready to start](practice-qualifying-race.md#ready-to-start)). Between the heats of a race in heats the views still show the heat driven last until race control calls up the next one, so they show no ready marks there; race control's **Race** page lists who is ready for the next heat. When the last driver is ready, displays with sound announce "Everyone is ready" with a bell (**Everyone ready to start** in **Start & course**).
+With ready buttons at the track, every view shows before a race **Ready** with green lamps on each lane whose driver is ready, and a quieter, outlined **Not ready** on each lane still asked, in the place of the start mark (see [Ready to start](practice-qualifying-race.md#ready-to-start)). Between the heats of a race in heats the views still show the heat driven last until race control calls up the next one, so they show no ready marks there; race control's **Race** page shows in the heat plan who is ready for the next heat. When the last driver is ready, displays with sound announce "Everyone is ready" with a bell (**Everyone ready to start** in **Start & course**).
 
 **Start lights on the display** off hides only the lights: the tones and the false start marks still show, and the phone and the chaos button still follow the countdown.
 

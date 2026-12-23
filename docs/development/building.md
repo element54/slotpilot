@@ -53,7 +53,7 @@ To raise mdBook, renew those licences together with the version in the workflows
 
 ### Screenshots
 
-The pages mark the screenshots they want with an HTML comment, `<!-- screenshot: what it shows -->`. `ui/scripts/screenshots.ts` takes those it knows how to and writes them as PNG files to `docs/user/src/images/`, one per marker under a fixed name (such as `race-control/race-views-tv.png`), in a 1280×800 window (taller for a few long pages) with the English UI. It is run by hand, never in CI:
+The pages mark the screenshots they want with an HTML comment, `<!-- screenshot: what it shows -->`. `ui/scripts/screenshots.ts` takes those it knows how to and writes them as PNG files to `docs/user/src/images/`, one per marker under a fixed name (such as `race-control/race-views-tv.png`), in a 1280×800 window (taller for a few long pages, 1440 wide or more for the **Race** page, so that it stands in two columns) with the English UI. It is run by hand, never in CI:
 
 ```sh
 cd ui

@@ -92,6 +92,8 @@ Before a run, race control puts drivers and cars on the lanes on the **Race** pa
 - **Driver**: a driver, or a saved team (the list has both, under **Teams** and **Drivers**). **– no driver –** leaves the lane empty.
 - **Car**: the car on the lane, or **– no car –**.
 
+The button **Team** at the end of a lane with a driver adds another driver (see [A team put together on a lane](#a-team-put-together-on-a-lane)). With less room it shows only its icon.
+
 A lane may stay empty; how runs treat it is in [Setting up a run](practice-qualifying-race.md#setting-up-a-run).
 
 For a race with more drivers than lanes you choose the drivers and their start order instead: see [Races in heats](heats.md).
@@ -128,7 +130,7 @@ To race, choose the team in the **Driver** box of a lane.
 For a team just for tonight, put several drivers on one lane:
 
 1. Choose the first driver in the lane's **Driver** box.
-2. Add more with **Add a driver …** below it.
+2. Click **Team** at the end of the lane and choose the next one under **Add a driver …**. Do the same for more.
 
 The lane then lists its drivers in order, the first marked **starts**.
 

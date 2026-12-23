@@ -15,14 +15,16 @@ The start lights and the race formats have pages of their own: see [Start lights
 
 Race control works on the **Race** page (**Public** → **Race**). Everyone can open it and watch the standings. Logged in as race control or administrator, you also see:
 
-- **Setup**: while nothing runs, what runs, the profiles and the drivers on the lanes;
+- **Setup**: while nothing runs, what runs on the left and the drivers on the lanes on the right (see [Setting up a run](#setting-up-a-run));
 - **Command bar**: below the header, the state of the run, the race clock and the buttons;
 - **Notices**: about the devices, chaos switches, sensors and guests waiting to be accepted;
-- **Penalties** and **Lap corrections**: once a run has started (see [Penalties and corrections](penalties-and-corrections.md)).
+- **Penalties and corrections**: once a run has started, the buttons at each driver's row of the standings to give one, and beside the standings the list of those given (see [Penalties and corrections](penalties-and-corrections.md)).
+
+In a narrow window or on a phone, everything stands in one column, one below the other.
 
 The header also shows **Track power on** or **Track power off** when the track has power relays, and the state of each device.
 
-![The Race page in setup, logged in as race control, with the kind of run, the track and race profiles, the name of the race filled in, the drivers and cars on four lanes and the standings below.](../images/race-control/practice-qualifying-race-setup.png)
+![The Race page in setup, logged in as race control, with the kind of run, the track and race profiles, the laps and the name of the race on the left, Begin race evening below them, and the drivers and cars on four lanes on the right.](../images/race-control/practice-qualifying-race-setup.png)
 
 ## Setting up a run
 
@@ -31,11 +33,11 @@ The header also shows **Track power on** or **Track power off** when the track h
 3. Choose the **Track profile** (see [Track profiles](track-profiles.md)).
 4. Choose the **Race profile** (see [Race profiles](race-profiles.md)). A mini race has a few fields of its own instead (see [Mini races](#mini-races)). Below it, change how long the run lasts if you like (see [Changing the length](#changing-the-length)).
 5. For a qualifying or a race, choose the **Series** and **Round** the result should count for, or **No series** (see [Race series](series.md)).
-6. Under **Drivers and cars**, choose a driver and a car for each lane (see [Drivers, cars and teams](drivers-cars-teams.md)). A race in heats has a list of **Drivers in the race** instead (see [Races in heats](heats.md)).
-7. Optionally, give the run a name under **Name of the race**, e.g. "Club race December" (at most 60 characters).
+6. Optionally, give the run a name under **Name of the race**, e.g. "Club race December" (at most 60 characters).
+7. Under **Drivers and cars**, choose a driver and a car for each lane (see [Drivers, cars and teams](drivers-cars-teams.md)). A race in heats has a list of **Drivers in the race** instead (see [Races in heats](heats.md)).
 8. Click **Start**.
 
-If you changed a profile file by hand, click **Reload profiles** to read the profiles again.
+If you changed a profile file by hand, click **Reload profiles**, the button beside the race profile, to read the profiles again.
 
 SlotPilot keeps what you chose in setup, also over a restart of the service: the profiles, the length set there, what runs, the drivers and cars, the start order, the series and the name of the race.
 
@@ -108,7 +110,7 @@ The race profile's **Finish** setting says when the others finish (not with the 
 - **Everyone completes their own distance**: each driver finishes on reaching the goal.
 - **After the leader: finish at the next pass**: once the leader has finished, everyone else finishes at their next pass.
 
-With a [pursuit start](race-formats.md#pursuit-start), the setup lists the **Start gaps** each lane would get from the qualifying, below the drivers and cars, and once the race runs, the standings count down under each lane's name until its own green, e.g. "Start in 3.2" (see [Racing it](race-formats.md#racing-it)).
+With a [pursuit start](race-formats.md#pursuit-start), the setup shows at each lane the **Start gap** it would get from the qualifying, and once the race runs, the standings count down under each lane's name until its own green, e.g. "Start in 3.2" (see [Racing it](race-formats.md#racing-it)).
 
 #### The metre lap
 
@@ -116,8 +118,8 @@ With **At time end** set to **Power off, enter the metre lap**, a time race stop
 
 1. The track power goes off on every lane, and passes after that no longer count. Without relays, the drivers stop at the "Time is up" announcement.
 2. The race views show **Entering metre laps** with the standings so far. Pause, chaos and the start buttons do nothing now.
-3. On the **Race** page, the **Metre lap** box has a field for every lane with a driver. Enter in each how far the car got on its last lap, in marks along the track: a whole number from 0, without an upper limit. An empty field counts 0.
-4. Choose **Confirm**. Only now is the race over, and the winner announced. The values cannot be changed afterwards.
+3. On the **Race** page, the **Metre lap** box beside the standings has a field for every lane with a driver. Enter in each how far the car got on its last lap, in marks along the track: a whole number from 0, without an upper limit. An empty field counts 0.
+4. Click **Confirm**. Only now is the race over, and the winner announced. The values cannot be changed afterwards.
 
 ![The Metre lap box on the Race page once the time is up: a field per lane with its driver, three of them filled in with marks and the fourth empty, and the Confirm button.](../images/race-control/metre-lap.png)
 
@@ -186,7 +188,7 @@ On the **Race** page (in the race views too while you are logged in as race cont
 
 - **Enter**: start, next run or next heat (asking first while not everyone is ready, see [Ready to start](#ready-to-start));
 - **Space**: pause and resume;
-- **Esc**: pause; it also calls off the start lights' countdown;
+- **Esc**: pause; it also calls off the start lights' countdown. In the form for a penalty or a correction it closes the form instead, and the run goes on;
 - **?**: the list of shortcuts.
 
 With the simulator, the list also shows the keys that stand in for the track's sensors (see [Your first race with the simulator](../getting-started/first-race.md)).
@@ -218,7 +220,7 @@ When a press can start nothing, the race views sound a warning and say why (the 
 With ready buttons at the drivers' stands (see [Ready buttons](track-profiles.md#ready-buttons)), the drivers say when they are ready: before a race starts from setup, and before each heat of a race in heats. Practice, qualifying and mini races ask nobody, and neither does a resume after a pause or chaos.
 
 - Each lane with a driver and a ready button is asked. A race without any driver asks every lane with a ready button.
-- The **Race** page lists them under **Ready to start: 2 of 3**, with the driver or team (in a race in heats, the one of the next heat) and **Ready** or **Not ready**. **Mark ready** and **Mark not ready** set a lane by hand, e.g. for a driver without a button; the log of commands keeps that.
+- The **Race** page shows **Ready** or **Not ready** at each lane asked, and how many are ready, e.g. **Ready to start: 2 of 3**. In a race in heats it shows them in the heat plan, at the drivers of the next heat. Click the mark to set a lane ready or not ready by hand, e.g. for a driver without a button; the log of commands keeps that.
 - Before a race the race views show **Ready** or **Not ready** on each lane until the start (see [Race views](race-views.md#ready-to-start)); between heats only the **Race** page shows it. The views announce "Everyone is ready" when the last one is (the event **Everyone ready to start** in the group **Start & course**).
 - A lane is not ready any more after a start, and when it gets another driver or car, even if it gets the first one back afterwards. A countdown of the start lights called off with a pause keeps who was ready. After a crash of the service everyone presses again.
 

@@ -21,14 +21,16 @@ Races and mini races take every kind. A qualifying takes only laps deducted and 
 
 ## Giving a penalty during a run
 
-Once a run has started, the **Race** page shows **Penalties** below the standings (**Penalties · heat …** in a race in heats).
+Once a run has started, each driver's row in the standings of the **Race** page has the buttons **Penalty** and **Correction** at its end, with less room only their icons, a hammer and a pencil.
 
-1. Choose the **Driver**.
+1. Click **Penalty** at the driver's row. The form **Penalty for …** opens beside the standings, in a narrow window above them, and the row is marked.
 2. Either click a penalty of the race profile's **Penalty catalog**, which gives it at once, or give one freely:
    1. Choose the **Kind of penalty**.
-   2. Enter the seconds or laps. For a stop and go you can change the time penalty given instead (**Stop and go afterwards: time instead**).
+   2. Enter the seconds or laps.
    3. Enter a **Reason (optional)**, at most 60 characters.
    4. Click **Give penalty**.
+
+The form closes once the penalty is given. **Cancel**, the cross or **Esc** close it without one; the run goes on meanwhile. The form stays with its driver when the places change, and closes when the run or heat it was opened for is gone.
 
 A disqualification asks first. The penalty is announced with the driver's name.
 
@@ -39,9 +41,9 @@ The standings show what a driver has:
 - a stop and go to serve;
 - or **DSQ**.
 
-The list below the form shows every penalty of the run with the lap it was given in, where it came from if automatic, and its status: **in force**, **to serve**, **served**, **not served, time added** or **taken back**.
+The list **Penalties and corrections** beside the standings (**Penalties and corrections · heat …** in a race in heats) shows every penalty of the run, the latest first, with the lap it was given in, where it came from if automatic, and its status: **in force**, **to serve**, **served**, **not served, time added** or **taken back**. The lap corrections follow below the penalties.
 
-![The penalties panel with a button per catalog penalty, the form for a free penalty and a time penalty given, with its button to take it back.](../images/race-control/penalties-panel.png)
+![The standings with the row of Mia Lindqvist marked, and beside them the form for a penalty for this driver, with a button per catalog penalty and the fields for a free one, above the list of penalties and corrections, each with its button to take it back.](../images/race-control/penalties-panel.png)
 
 ## Stop and go
 
@@ -107,14 +109,14 @@ You can correct laps in races, mini races, heats and qualifying, during the run 
 
 To correct laps during a run:
 
-1. Under **Lap corrections** on the **Race** page (**Lap corrections · heat …** in a race in heats), choose the **Driver**.
+1. Click **Correction** at the driver's row in the standings of the **Race** page. The form **Correction for …** opens as the one for a penalty does.
 2. Choose the **Correction**.
 3. Enter the **Lap**, and the **Time (s)** for a changed lap time or the **Laps (+/−)** to add or take off. "Last laps: …" shows the driver's last laps, to find the lap.
 4. Click **Correct**.
 
 Laps count from 1 as they stand now, with the corrections made before.
 
-![The lap corrections panel with the driver, the kind of correction and the lap, the driver's last laps below and a split lap in the list, with its button to take it back.](../images/race-control/corrections-panel.png)
+![The form for a correction with the kind of correction, the lap and the driver's last laps, and below it the list with a penalty and a split lap, each with its button to take it back.](../images/race-control/corrections-panel.png)
 
 What else to know:
 
@@ -139,5 +141,6 @@ Where you give and take back penalties and corrections depends on where the run 
 
 In a saved result:
 
-- a stop and go is turned into its time penalty at once;
+- you choose the **Driver** in the form;
+- a stop and go is turned into a time penalty at once, of the seconds under **Stop and go afterwards: time instead**;
 - the overall result of a race in heats takes only a disqualification; give time and laps on its heats.

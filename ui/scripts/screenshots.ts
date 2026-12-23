@@ -86,6 +86,8 @@ const handbookDir = join(repoDir, 'docs', 'user', 'src');
 const imagesDir = join(handbookDir, 'images');
 const readmeImagesDir = join(repoDir, 'assets', 'screenshots');
 const viewport = { width: 1280, height: 800 };
+/** Wide enough for the race page's two columns beside the side menu. */
+const raceWidth = 1440;
 /** The window of the pictures of the race view designs. */
 const designSize = { width: 1280, height: 720 };
 
@@ -529,6 +531,7 @@ async function tour(browser: Browser, base: string, camera: Camera, dataDir: str
     page,
     'getting-started/first-race-setup.png',
     'Race page right after creating the administrator, in setup with the default profiles chosen',
+    { width: raceWidth },
   );
 
   // Drivers, cars, a team, a user for race control.
@@ -604,7 +607,7 @@ async function racing(browser: Browser, base: string, camera: Camera, seeded: Se
     page,
     'getting-started/first-race-running.png',
     'Race page during a race with the simulator, both lanes driving, the hint line with the simulator keys',
-    { height: 880 },
+    { width: raceWidth },
   );
   await camera.intro(page, 'race-control', {
     window: { width: 1000, height: 800 },
@@ -648,7 +651,7 @@ async function racing(browser: Browser, base: string, camera: Camera, seeded: Se
     page,
     'race-control/drivers-cars-teams-lanes.png',
     'Race page in setup, Drivers and cars with a driver and a car on lane 1 and a team of two on lane 2',
-    { height: 1000 },
+    { width: raceWidth, element: '.race-setup .drivers' },
   );
   await camera.intro(page, 'drivers', {
     window: { width: 840, height: 1300 },
@@ -663,7 +666,7 @@ async function racing(browser: Browser, base: string, camera: Camera, seeded: Se
     marshal.page,
     'race-control/practice-qualifying-race-setup.png',
     'Race page in setup, logged in as race control, with kind, profiles and lane table',
-    { height: 1230 },
+    { width: raceWidth, height: 900 },
   );
   await marshal.context.close();
 
@@ -747,9 +750,8 @@ async function racing(browser: Browser, base: string, camera: Camera, seeded: Se
         'Race page command bar while a race runs, with Pause, End with result, Restart and Discard',
         { element: 'nav.controls' },
       );
-      // The forms opened at the driver's row, the list of both below them:
-      // beside the standings only in a wide window.
-      await page.setViewportSize({ width: 1600, height: viewport.height });
+      // The forms opened at the driver's row, the list of both below them.
+      await page.setViewportSize({ width: raceWidth, height: 1000 });
       const form = page.locator('.race-form');
       const openForm = (name: string) => page.getByRole('button', { name }).first().click();
       await openForm('Penalty for ');
@@ -757,7 +759,7 @@ async function racing(browser: Browser, base: string, camera: Camera, seeded: Se
         page,
         'race-control/penalties-panel.png',
         'Race page with the penalty form of a driver open beside the standings: the catalog buttons, the free form and the list of penalties and corrections',
-        { element: '.race-run .side' },
+        { element: '.race-run .columns' },
       );
       await form.press('Escape');
       await openForm('Correction for ');
@@ -1299,13 +1301,21 @@ async function heatsAndBracket(
     page,
     'race-control/heats-setup.png',
     'Race page in setup of a race in heats, with Drivers in the race, start order and heat plan',
-    { height: 1040 },
+    { width: raceWidth, height: 960 },
   );
   await command(api, { type: 'start' });
-  for (;;) {
+  for (let heat = 1; ; heat += 1) {
     await driveSeated(api, watch, driverIds, 3);
     await watch.until('the heat to end', (s) => s.state === 'between_runs' || s.state === 'over');
     if (watch.snapshot?.state === 'over') break;
+    if (heat === 1) {
+      await camera.shot(
+        page,
+        'race-control/heats-between.png',
+        'Race page between two heats, with the heat plan, the last heat and the overall standings',
+        { width: raceWidth, height: 960 },
+      );
+    }
     await command(api, { type: 'start' });
   }
   await backToSetup(api, watch);
@@ -1388,7 +1398,7 @@ async function wetAndDry(camera: Camera, seeded: Seeded): Promise<number> {
           page,
           'race-control/fuel-rain.png',
           'Race page during rain, with the weather banner, the Dry button and the tire column',
-          { width: 1600, height: 1000 },
+          { width: 1600, height: 900 },
         );
         await camera.intro(page, 'fuel-rain', {
           // The rain badge, all of race control's buttons with Dry among
@@ -1431,7 +1441,7 @@ async function metreLap(camera: Camera, seeded: Seeded) {
     page,
     'race-control/metre-lap.png',
     'Race page once the time of a race ending with the metre lap is up, the Metre lap box with the marks typed in',
-    { element: 'section.metre-laps' },
+    { width: raceWidth, element: 'section.metre-laps' },
   );
   await command(api, { type: 'discard' });
   await watch.until('setup', (s) => s.state === 'setup');
@@ -1471,11 +1481,12 @@ async function raceEvening(camera: Camera, seeded: Seeded) {
   await backToSetup(api, watch);
   await sleep(500);
   await open(page, '/');
+  await page.locator('section.evening summary').click();
   await camera.shot(
     page,
     'race-control/race-evenings-plan.png',
     'Race page with the race evening below the choices of the race',
-    { height: 1000 },
+    { width: raceWidth, height: 1060 },
   );
   await command(api, { type: 'start' });
   await driveSeated(api, watch, driverIds, 3);

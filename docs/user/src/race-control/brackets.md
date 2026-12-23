@@ -24,7 +24,7 @@ A tournament bracket is a race with more drivers than lanes, run as duels in sin
 
 ## On the screens
 
-- The **Race** page shows the bracket beside the heat plan. In setup, its help button explains the seeding.
+- The **Race** page shows the bracket over the whole width: in setup below the drivers, from the start on below the standings. The heat plan is folded, except while it shows who is ready; click **Heats** to open it. In setup, the bracket's help button explains the seeding.
 - The race views show the bracket between duels, and there is a race view design of its own for it.
 - The result keeps the bracket.
 

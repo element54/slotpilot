@@ -103,7 +103,7 @@ Tire wear is off unless the race profile switches it on: the heading of the **Ti
 | **By driving style** | Fast laps wear more, slow ones less. | off |
 
 - **Changing**: the tires are changed once per stop, while refuelling goes on, and the stop counts as a pit stop. A pause starts the stand again. A stop beyond the most pit stops allowed gets no change.
-- **Shown**: the **Race** page and most race views show the tires as a bar with their type, a sun for **Slicks** or a rain cloud for **Rain tires**, and **worn** or **changing**. The sports gauges, the chronograph and the vintage board show only the type, while the race has rain (see [Rain](#rain)); the chaos view shows no tires.
+- **Shown**: the **Race** page, in one column with the tank, and most race views show the tires as a bar with their type, a sun for **Slicks** or a rain cloud for **Rain tires**, and **worn** or **changing**. The sports gauges, the chronograph and the vintage board show only the type, while the race has rain (see [Rain](#rain)); the chaos view shows no tires.
 - **Announced**: "Tires Anna: 20 %" at each reminder, "Anna: tires worn", and "Anna: tires changed, slicks" or "…, rain tires".
 
 ## Rain
@@ -150,7 +150,7 @@ What everyone sees and hears:
 
 See [Race views and presets](race-views.md) and [Announcements and tones](announcements.md).
 
-![The Race page while it rains: Rain beside the race clock, the Dry button in the command bar, and the tire column beside the fuel, with time penalties for laps on slicks.](../images/race-control/fuel-rain.png)
+![The Race page while it rains: Rain beside the race clock, the Dry button in the command bar, and a bar for the fuel and one for the tires at each lane, with time penalties for laps on slicks.](../images/race-control/fuel-rain.png)
 
 ## Consumption by driving style
 

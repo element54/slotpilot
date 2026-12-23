@@ -45,13 +45,15 @@ See [Races in heats](heats.md) and [Tournament brackets](brackets.md) for races 
 1. Open **Public** → **Race** and make sure nothing runs.
 2. Choose the drivers in setup (see [Practice, qualifying and race](practice-qualifying-race.md)). They drive every section.
 3. Under **Begin race evening**, choose the **Template**, and enter a name under **Name (else the template’s)** if you like.
-4. Click **Begin race evening**.
+4. Click **Begin**.
 
 Only one evening is open at a time. If there is no template yet, the **Race** page links to the **Race evenings** page to make one.
 
 ## During the evening
 
-The evening's plan stands above the setup on the **Race** page, with each section as **to drive**, **under way**, **driven** or **skipped**.
+In setup, the **Race** page shows the evening and its next section below the choices of the race. During a run and after it, they stand beside the standings.
+
+Click **Plan** there to see every section: **to drive**, **under way**, **driven** or **skipped**.
 
 1. SlotPilot sets up the next section in setup: what runs and the race profile, and the start order **by qualifying** for a race after a qualifying of the evening.
 2. Check the drivers. You can add or remove drivers before each section.
@@ -62,11 +64,11 @@ While an evening is open, the race views show its plan and what comes next while
 
 > **Note:** Race control may still choose something else in setup. A run counts for the section if it is of the section's kind; a mini race never counts.
 
-![The Race page in setup with the evening's plan above it: the practice driven, the qualifying next and the race still to drive, with Finish evening below.](../images/race-control/race-evenings-plan.png)
+![The Race page in setup with the evening below the choices of the race and its plan open: the practice driven, the qualifying next and the race still to drive, with Finish evening below.](../images/race-control/race-evenings-plan.png)
 
 ### Skipping, repeating and finishing
 
-Beside each section:
+Beside each section of the plan:
 
 - **Skip**: leaves out a section still to drive, or a driven section you began to repeat.
 - **Repeat**: drives a driven or skipped section again. The old result counts until the new one is saved.
