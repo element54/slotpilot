@@ -89,7 +89,7 @@ A round may be driven on another track with another SlotPilot. Bring its result 
 
 1. On the other installation, export the result as **JSON** from its page under **Results**.
 2. On the series' page, under **Import a result of another installation**, click **Choose a result file** and choose the file (at most 16 MiB, with at most 256 entries).
-3. Check the drivers: **In the file** beside **Here**. Drivers are matched by their full name, ignoring case and extra spaces; choose another driver by hand, or **New driver**.
+3. Check the drivers: **In the file** beside **Here**. Drivers are matched by their full name, ignoring case and extra spaces; choose another driver by hand, or **New driver**. If several drivers may be meant, here or in the file, nobody is chosen: pick who it is before you import.
 4. Choose the **Round** and click **Import**.
 
 The imported result counts for the series and the statistics, not for the records. It shows as **imported**. If the file carries the name of its run, the imported result keeps it.

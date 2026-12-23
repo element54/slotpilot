@@ -28,7 +28,7 @@ Race views speak announcements of race events, either with a voice of the servic
 
 ### Names
 
-Announcements call a driver by the spoken name, else by the first name, never by the last name (`spokenDriver` and `laneSpokenLabel` in `ui/src/lib/lanes.ts`).
+Announcements call a driver by the spoken name, else by the first name, never by the last name and never with a year of birth (`spokenDriver` and `laneSpokenLabel` in `ui/src/lib/lanes.ts`).
 
 ### Synthesis and cache
 
@@ -419,7 +419,8 @@ A driver's name is written by `DriverName.svelte` in every view, on the finish s
 - the last name smaller below the first;
 - where the view has no second line (`nameLines` in `tower.ts`) or the last name would be too small to read, the first name alone, as "Max M." when another driver of the run has the same one;
 - long names shrink before they are cut;
-- a team's name takes two lines.
+- a team's name takes two lines;
+- the year of birth the service gives with drivers of the same name (`ViewName.year`) stands behind the last line shown and is never cut; see [drivers-cars-teams.md](drivers-cars-teams.md#birth-dates-and-drivers-of-the-same-name).
 
 ### Finish mark
 

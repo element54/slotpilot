@@ -33,7 +33,7 @@ Users log in with a password; what they may do depends on their role. Programs u
   - an exported result with a penalty and a correction;
   - a database at schema version 9 with users, drivers, a car, a team, a lane, a preset, results and the command log.
 
-  The profiles load and stay as they are, the result reads and matches its schema, the database migrates and reads, and gets the schema of a new database, which is also that of 0.2.0 (`tests/data/v0.2.0/schema.sql`).
+  The profiles load and stay as they are, the result reads and matches its schema, the database migrates and reads, and gets the schema of a new database. So does a database of 0.2.0 (schema version 12, `tests/data/v0.2.0/schema.sql`); version 13 added the drivers' birth dates.
 
 ### Passwords, sessions and refused logins
 

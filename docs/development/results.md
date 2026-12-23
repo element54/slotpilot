@@ -93,6 +93,7 @@ Every CSV export (results, events, timing, drivers, cars, series, evenings) writ
 
 The results CSV (`RaceResult::to_csv`) has columns only some results need only where they are used: `race_spread_s` in a consistency race, the tire columns with tires (tire wear, or rain without it), the knock-out and bracket columns, `reaction_s` once an entry has a reaction time, `start_gap_s` once an entry has a start gap (a pursuit race), and `metre_lap` once an entry has a metre lap ([The metre lap](racing.md#the-metre-lap)). The events CSV has a row per event, a `reaction` with its time in `time_s`.
 
+- A driver's name has the year of birth behind it where the result gives one (`ResultDriver::shown_name`); in the JSON it is the optional field `birth_year` of the driver, which results without it still match, so the format stays at version 1.
 - Fields are quoted per RFC 4180.
 - A field beginning with `=`, `+`, `-`, `@`, a tab or a carriage return gets a `'` in front unless it is a plain number such as `-1.5`, since names may come from guests without a login.
 
@@ -460,7 +461,8 @@ The import takes a `slotpilot.result` file of another installation, at most 16 M
 1. It is checked against the result schema and its places against its entries (`places_fit`: positions and shared places from 1 to the number of entries, which the schema cannot say); `invalid_result_file` else.
    - `entries` and `standings_after` have at most `MAX_RESULT_ENTRIES` entries each, 256 (`MAX_LANES` squared: a full track's drivers in as many heats as it has lanes), in the schema (`maxItems`) and in `places_fit`; `a_result_file_has_no_more_entries_than_a_run_can_have` keeps the two equal. Results saved here have no such limit.
 2. `result_import.rs` in the store lists its drivers and replaces every id of the file:
-   - drivers as chosen, else the driver of the same full name, ignoring case and extra spaces, else a new one;
+   - drivers as chosen, else the driver of the same full name, ignoring case and extra spaces, else a new one; where several have the name, here or in the file, or the year of birth says otherwise, the preview gives no `driver` but everyone of the name (`same_name`), and an import without a choice is refused (`ambiguous_driver`);
+   - the years of birth show as in a run of here ([drivers-cars-teams.md](drivers-cars-teams.md#birth-dates-and-drivers-of-the-same-name));
    - saved teams and cars by name, an unknown team losing its id and an unknown car left out.
 3. It is saved with `save_imported_result` under a run id `import-<random>`, its track never a round's track.
 4. The new drivers are checked before anything is made; then they are made, the result saved and assigned in one `Database::atomically`, so a refusal on the way leaves no driver behind.

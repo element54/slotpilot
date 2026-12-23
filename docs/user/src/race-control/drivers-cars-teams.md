@@ -13,7 +13,7 @@ Guests can also sign themselves up from their phones: see [Guest sign-up by QR c
 
 ## Drivers
 
-Open **Race control** → **Drivers**. The list shows each driver's photo (or short name), **First name**, **Last name**, **Short name** and **Spoken name**.
+Open **Race control** → **Drivers**. The list shows each driver's photo (or short name), **First name**, **Last name**, **Short name**, **Spoken name** and **Birth date**.
 
 To add a driver:
 
@@ -27,6 +27,7 @@ To add a driver:
 | **Last name** | Optional. Race views show it smaller below the first name. It is only shown, never announced. |
 | **Short name (3 characters)** | Required, exactly 3 characters without spaces. Filled in from the name as you type; change it if you like. Shown where there is little room, e.g. in place of a missing photo. |
 | **Spoken name** | Optional. Only if announcements should not say the first name, e.g. a nickname or a spelling that sounds right. |
+| **Birth date** | Optional. It tells drivers of the same name apart, see [Drivers of the same name](#drivers-of-the-same-name). |
 | **Winner melody** | Optional. See [Winner melodies](#winner-melodies). |
 
 In a driver's row:
@@ -34,6 +35,16 @@ In a driver's row:
 - the photo button (**Choose photo**) adds or changes the driver's photo, and **Remove photo** takes it off;
 - **Statistics** opens the driver's statistics (see [Records, statistics and certificates](records-statistics-certificates.md));
 - **Edit** and **Delete**; a click elsewhere in the row edits the driver too.
+
+### Drivers of the same name
+
+Two drivers may have the same name (upper and lower case and extra spaces do not count). Give them a birth date, and SlotPilot tells them apart:
+
+- **Where you pick a driver**, e.g. on a lane or in a team, the year of birth stands behind the name: "Jonas Keller (1987)". A driver without a birth date gets the short name there: "Jonas Keller (JKE)". If that is not enough, more follows, up to the full date.
+- **In race views, results and tables**, the year stands behind the name if both drive in the same run: on its lanes, in a race in heats, or in its teams. A driver without a birth date shows the name alone. A saved result keeps the names and years as they were at the run.
+- **Announcements** never say the year. Give one of the two a **Spoken name**.
+
+> **Privacy:** Only race control and administrators see the full birth date: on the **Drivers** page, in its exports and when importing drivers. If race control is open to everyone, so is the birth date. Everyone who can open the race views and results sees at most the year of birth, and only of drivers who share their name with another in the same run. The birth date is also in SlotPilot's backups. Enter it only if you need it, and keep exports and backups safe.
 
 ### Photos
 
@@ -81,7 +92,19 @@ To import:
 
 1. Click **Import…** and choose the file.
 2. Names that are there already are listed under **Already there** (case and extra spaces do not count). Choose **Skip** or **Replace** for each, or **Skip all** or **Replace all**.
-3. Click **Import**. The page then says how many were new, replaced and skipped.
+3. For some drivers it may be open who they are. Choose for each: one of the drivers here, **A new driver** or **Skip**. **Import** waits until none is open.
+4. Click **Import**. The page then says how many were new, replaced and skipped.
+
+For drivers the birth date counts too:
+
+| In the file and here | What it means |
+|---|---|
+| Same name, same birth date | The same driver. |
+| Same name, two different birth dates | Two drivers: the one in the file is new. |
+| Same name, the birth date missing on one side, or several drivers who fit | Open: you choose. |
+| Same name, no birth date on either side | The same driver, if there is only one of the name. |
+
+Replacing a driver from a file without a birth date, such as one of SlotPilot 0.1.0 or 0.2.0, keeps the one here.
 
 > **Note:** Drivers files of SlotPilot versions before 0.1.0 are refused. Import such a file into SlotPilot 0.2.0 and export it again there.
 

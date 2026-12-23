@@ -27,6 +27,25 @@ A driver has a first name and an optional last name (`DriverName` in the store).
 
 A name on one line is split by one rule, `DriverName::split` (the last of several words is the last name), where only such a name is known, as in results and series, which keep only `name`.
 
+### Birth dates and drivers of the same name
+
+A driver has an optional birth date (`BirthDate` in `birth_date.rs`, the column `drivers.birth_date` as ISO text): a real date, from `MIN_BIRTH_YEAR` (1900) to today, else `invalid_birth_date`. Its only use is to tell drivers of the same name apart. "Same name" is `same_name` of `roster_file.rs`: the full name, ignoring case and extra spaces.
+
+**Who sees what.** The full date is for race control: `GET /api/drivers` (`Driver.birth_date`), the drivers file, its CSV and the import's preview. Anything public has at most the year, as `birth_year`, and only where the run needs it. `BirthDate`'s `Debug` prints the year only, so no log gets the date.
+
+**The service decides**, not a view:
+
+- `show_needed_years` (`namesakes.rs` in the store) takes everyone of one run (or table) and gives those who share their name with another driver there their year, if they have one, and takes it from everybody else.
+- `DriverRef` carries the year as known in `known_year`, which is never serialised, and the year to show in `birth_year`. `Roster::entrants` fills it for a race in heats over all entrants and the members of their teams; `Session::name_lanes` over the drivers on the lanes the track has.
+- A result takes `birth_year` over with the driver (`ResultDriver::from`), so it keeps the year as at the run; the journal does too, so a recovered run shows it again. The winner screen and a replay take the driver from the drivers list as it is now, but the year from the result (`podium::known_driver`).
+- The tables over several results (series, evenings, statistics) take the year a result gave and show it only among the drivers of that table.
+
+A new place that sends a driver to everyone uses `DriverRef` or `ResultDriver`, never `Driver`. `what_is_public_has_at_most_the_years_of_namesakes` checks the snapshot, the messages and the result files.
+
+**In the UI**, `ui/src/lib/driverNames.ts` writes the names: `shownName` and `shownTeam` for what the service gives, and `withPickNames` for the lists race control picks from (the year or the short name, then both, then the full date, at last the id). Announcements use `spokenDriver`, which knows no year.
+
+**Nobody is guessed.** A place that finds a driver by name asks when several fit: the import of drivers (`match_drivers`, below), that of a result into a series (`match_local` in `series_api.rs`, `ambiguous_driver`) and merging a sign-up.
+
 ### Photos and car images
 
 Driver photos are files in `<data dir>/photos/` and car images in `<data dir>/photos/cars/` (`photos.rs`: `Photos`, `CarPhotos` from `Photos::cars`, so backups hold both), up to 25 MiB as uploaded.
@@ -118,16 +137,23 @@ Drivers and cars have a page each (`/drivers`, `/cars`, both `RosterPage.svelte`
 
 A click on a row opens the driver's or car's form (`rowOpen` of `DataTable.svelte`); each row also links to its statistics ([results.md](results.md#statistics)).
 
-Both file formats are in `roster_file.rs` in the store, with `schemas/slotpilot.drivers.v3.schema.json` and `slotpilot.cars.v1.schema.json`, kept in step by `tests/schema.rs`.
+Both file formats are in `roster_file.rs` in the store, with `schemas/slotpilot.drivers.v4.schema.json` and `slotpilot.cars.v1.schema.json`, kept in step by `tests/schema.rs`.
 
-Drivers files of versions 1 (with one `name`) and 2 (without melodies) were written only before 0.1.0; they are refused as too old (`RosterFileError::TooOld`, logged with a hint to import them into 0.2.0 and export them again; the API answers `invalid_roster`). Replacing a driver from a file without a melody removes theirs.
+Drivers files have the version 4 since the birth dates. Version 3, which 0.1.0 and 0.2.0 wrote, still reads (`OLDEST_DRIVERS_VERSION`, its schema `slotpilot.drivers.v3.schema.json`). Drivers files of versions 1 (with one `name`) and 2 (without melodies) were written only before 0.1.0; they are refused as too old (`RosterFileError::TooOld`, logged with a hint to import them into 0.2.0 and export them again; the API answers `invalid_roster`). Replacing a driver from a file without a melody removes theirs; without a birth date it keeps theirs.
 
 Routes:
 
 - `/api/drivers/export.json|csv`, `/api/cars/export.json|csv`
-- `POST /api/drivers/import` or `/api/cars/import` (`{file, replace: [names]}`, answers `{created, replaced, skipped}`; a file of the other kind is refused)
+- `POST /api/drivers/import` or `/api/cars/import` (`{file, replace: [names]}`, answers `{created, replaced, skipped}`; a file of the other kind is refused); for drivers also `decisions: [{index, action: skip|create|replace, driver}]`, which go before `replace`
+- `POST /api/drivers/import/preview` (`{file}`): who each driver of the file is here, `new`, `same` or `open` with the drivers they may be
 
 Names (a driver's on one line) clash ignoring case and extra spaces; clashes not listed in `replace` are skipped. The UI asks per item or for all (`ui/src/lib/transfer.ts`, `ClashList.svelte`).
+
+Drivers are matched by name and birth date (`match_drivers` in `roster_file.rs`), always against the drivers there were before the import:
+
+- Two different dates are two drivers. The same date is the same driver, and so is no date on either side if nobody else has the name.
+- A date missing on one side, several drivers who fit, or two drivers of the file who would be the same one here are `Match::Open`. The import skips them unless `decisions` say who they are; `replace` does not reach them.
+- The UI sends `decisions` only, made from the preview (`importDecisions`).
 
 ## Teams
 
@@ -259,7 +285,7 @@ Photos of a sign-up are `photos/signups/<id>` and `<id>.car` (`SignupPhotos`, so
 `Database::decide_signup`:
 
 - `Accept` makes a driver (short name from the last name, `short_name_for`) and the new car with their photos.
-- `Merge(driver)` fills only what the driver lacks (spoken name, photo).
+- `Merge(driver)` names the driver; with several of the name (`same_name`) the page waits for a choice. It fills only what the driver lacks (spoken name, photo).
 - Both set the preferred car.
 - `Reject` keeps nothing.
 
