@@ -5,6 +5,7 @@
   // to another driver here.
 
   import { lapsWithMetreLap } from './lib/metreLaps';
+  import Avatar from './Avatar.svelte';
   import FuelBar from './FuelBar.svelte';
   import PickBox from './PickBox.svelte';
   import TireBar from './TireBar.svelte';
@@ -87,11 +88,7 @@
           <td class="position">{index + 1}</td>
           <td class="lane">
             <div class="who">
-              {#if entry?.driver?.photo}
-                <img class="avatar" src={entry.driver.photo} alt="" />
-              {:else if entry?.driver}
-                <span class="avatar">{entry.driver.short_name}</span>
-              {/if}
+              {#if entry?.driver}<Avatar driver={entry.driver} />{/if}
               <div>
                 {lane(standing.lane)}
                 {#if mark}<span
@@ -191,23 +188,10 @@
 
 <style>
   .who {
+    --avatar-size: 48px;
     display: flex;
     align-items: center;
     gap: 14px;
-  }
-
-  .avatar {
-    width: 48px;
-    height: 48px;
-    flex: none;
-    border-radius: 50%;
-    object-fit: cover;
-    display: grid;
-    place-items: center;
-    font-size: var(--text-md);
-    font-weight: 700;
-    background: var(--bg);
-    border: 1px solid var(--border);
   }
 
   .car,

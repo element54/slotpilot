@@ -1,5 +1,6 @@
 <script lang="ts">
   import { limitParams, limits } from './lib/limits';
+  import Avatar from './Avatar.svelte';
   import FilePicker from './FilePicker.svelte';
   import HelpTip from './HelpTip.svelte';
   import { untrack } from 'svelte';
@@ -417,11 +418,7 @@
       >
         {#snippet cell(existing, column)}
           {#if column.id === 'photo'}
-            {#if existing.photo}
-              <img class="avatar" src={existing.photo} alt="" />
-            {:else}
-              <span class="avatar">{existing.short_name}</span>
-            {/if}
+            <Avatar driver={existing} />
           {:else if column.id === 'first_name'}
             <strong>{existing.first_name}</strong>
           {:else if column.id === 'last_name'}
@@ -656,18 +653,3 @@
     </fieldset>
   </EditorPanel>
 {/if}
-
-<style>
-  .avatar {
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
-    object-fit: cover;
-    display: grid;
-    place-items: center;
-    font-size: var(--text-sm);
-    font-weight: 700;
-    background: var(--bg);
-    border: 1px solid var(--border);
-  }
-</style>
