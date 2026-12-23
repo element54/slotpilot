@@ -15,6 +15,10 @@ import type { StatisticsTab } from './statistics';
 /** The start of the handbook. */
 export const HANDBOOK_URL = '/docs/';
 
+/** The handbook page about updates, which the check for a new version on
+ * the service page links to. */
+export const UPDATE_PAGE = 'operations/updates.html';
+
 /** What shows a "?" link: a page of race control's app or the page that
  * creates the first administrator. */
 export type HelpPlace = Page | 'setup';

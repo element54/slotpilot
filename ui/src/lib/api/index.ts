@@ -246,6 +246,8 @@ export type {
   Restored,
   ServiceLogLine,
   ServiceStatus,
+  UpdateCheck,
+  UpdatePackage,
 } from './service';
 export { withDevice } from './controllers';
 export type {

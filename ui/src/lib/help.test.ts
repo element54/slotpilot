@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import summary from '../../../docs/user/src/SUMMARY.md?raw';
-import { HANDBOOK_URL, handbookUrl, handbookPages, tabHandbookPages, type HelpPlace } from './help';
+import {
+  HANDBOOK_URL,
+  UPDATE_PAGE,
+  handbookUrl,
+  handbookPages,
+  tabHandbookPages,
+  type HelpPlace,
+} from './help';
 import { translate } from './i18n';
 import { BACKUP_TABS } from './backup';
 import { extensionTabs, pages } from './menu';
@@ -66,6 +73,7 @@ function headingAnchors(page: string): Set<string> {
  * for the tabs of a page. */
 const allLinks: [string, string][] = [
   ...Object.entries(handbookPages),
+  ['service/update', UPDATE_PAGE],
   ...Object.entries(tabHandbookPages).flatMap(([place, tabs]) =>
     Object.entries(tabs).map(([tab, link]): [string, string] => [`${place}/${tab}`, link]),
   ),

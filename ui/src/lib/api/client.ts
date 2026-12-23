@@ -114,6 +114,7 @@ import type {
   Restored,
   ServiceLogLine,
   ServiceStatus,
+  UpdateCheck,
 } from './service';
 import type {
   BrowserSettings,
@@ -569,6 +570,11 @@ export class Api {
   async serviceLog(): Promise<ServiceLogLine[]> {
     const log: Schemas['ServiceLog'] = await this.#request('GET', '/api/service/log');
     return log.lines;
+  }
+
+  /** Has the service ask GitHub for newer versions (administrators). */
+  checkForUpdate(): Promise<UpdateCheck> {
+    return this.#request('POST', '/api/service/update-check');
   }
 
   /** Asks the service to restart; it answers before it goes. */

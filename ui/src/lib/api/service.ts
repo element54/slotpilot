@@ -19,6 +19,10 @@ export type BackupFailureKind = Schemas['BackupFailureKind'];
 /** How the service runs, for the service page. */
 export type ServiceStatus = Schemas['ServiceStatus'];
 
+/** What the check for a new version found. */
+export type UpdateCheck = Schemas['UpdateCheck'];
+export type UpdatePackage = Schemas['UpdatePackage'];
+
 /** A line of the service's log. */
 export type ServiceLogLine = Schemas['ServiceLogLine'];
 

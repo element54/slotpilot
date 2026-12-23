@@ -1,6 +1,7 @@
 <script lang="ts">
   // The service page (administrators): how the service runs, its last log
-  // lines live, and restarting or stopping it. Logic in lib/servicePage.ts.
+  // lines live, the check for a new version (UpdateCheck.svelte), and
+  // restarting or stopping it. Logic in lib/servicePage.ts.
   import { tick } from 'svelte';
   import { confirmDialog } from './lib/confirm';
   import {
@@ -23,6 +24,7 @@
     type Phase,
     type PhaseEvent,
   } from './lib/servicePage';
+  import UpdateCheck from './UpdateCheck.svelte';
   import Download from '@lucide/svelte/icons/download';
   import Power from '@lucide/svelte/icons/power';
   import RotateCw from '@lucide/svelte/icons/rotate-cw';
@@ -118,8 +120,16 @@
   <h2>{t('service.status')}</h2>
   {#if status}
     <dl class="facts">
-      <dt>{t('service.version')}</dt>
-      <dd>{status.commit ? `${status.version} (${status.commit})` : status.version}</dd>
+      <dt class="version">{t('service.version')}</dt>
+      <UpdateCheck
+        {api}
+        {t}
+        {language}
+        label={status.commit ? `${status.version} (${status.commit})` : status.version}
+        version={status.version}
+        {gone}
+        {onloginchange}
+      />
       <dt>{t('service.started')}</dt>
       <dd>{formatWhen(status.started_at, language)}</dd>
       <dt>{t('service.uptime')}</dt>
@@ -189,6 +199,11 @@
 <style>
   section + section {
     margin-top: 16px;
+  }
+
+  /* On one line with the version, whose button is taller. */
+  dt.version {
+    align-self: baseline;
   }
 
   .editor-head h2 {
