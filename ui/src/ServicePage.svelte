@@ -1,11 +1,12 @@
 <script lang="ts">
   // The service page (administrators): how the service runs, its last log
-  // lines live, the check for a new version (UpdateCheck.svelte), and
+  // lines live, the diagnostics package for a bug report, the check for a new version (UpdateCheck.svelte), and
   // restarting or stopping it. Logic in lib/servicePage.ts.
   import { tick } from 'svelte';
   import { confirmDialog } from './lib/confirm';
   import {
     SERVICE_LOG_URL,
+    diagnosticsUrl,
     type Api,
     type ServiceLogLine,
     type ServiceStatus,
@@ -45,6 +46,8 @@
   let error = $state<string | null>(null);
   let now = $state(Date.now());
   let follow = $state(true);
+  // On again with every visit, so that nobody passes names on by accident.
+  let replaceNames = $state(true);
   let logBox = $state<HTMLElement | null>(null);
 
   const changing = $derived(phase.kind === 'restarting' || phase.kind === 'stopping');
@@ -194,6 +197,18 @@
       <p class="muted">{t('service.log_empty')}</p>
     {/each}
   </div>
+  <div class="editor-head">
+    <h3>{t('service.diagnostics')}</h3>
+    <label class="check">
+      <input type="checkbox" bind:checked={replaceNames} />
+      {t('service.diagnostics_replace')}
+    </label>
+    <a class="button" href={diagnosticsUrl(replaceNames)} download>
+      <Download />{t('service.diagnostics_download')}
+    </a>
+  </div>
+  <p class="hint">{t('service.diagnostics_hint')}</p>
+  <p class="hint">{t('service.diagnostics_check')}</p>
 </section>
 
 <style>
@@ -206,7 +221,8 @@
     align-self: baseline;
   }
 
-  .editor-head h2 {
+  .editor-head h2,
+  .editor-head h3 {
     margin: 0 auto 0 0;
   }
 

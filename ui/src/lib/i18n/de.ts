@@ -3749,6 +3749,13 @@ const de = {
   'service.log_empty': 'Noch nichts im Log.',
   'service.follow': 'Mitlaufen',
   'service.download': 'Log herunterladen',
+  'service.diagnostics': 'Diagnosepaket',
+  'service.diagnostics_replace': 'Namen und Adressen ersetzen',
+  'service.diagnostics_download': 'Diagnosepaket herunterladen',
+  'service.diagnostics_hint':
+    'Eine ZIP-Datei als Anhang für eine Fehlermeldung: Version und System, verbundene Geräte, das gewählte Bahn- und Rennprofil und die Logs der letzten 3 Tage. Passwörter und Schlüssel sind nie enthalten. SlotPilot verschickt das Paket nicht selbst.',
+  'service.diagnostics_check':
+    'Die Datei vor dem Weitergeben durchsehen: Falsch geschriebene Namen oder die gelöschter Fahrer können noch darin stehen.',
   'update.check': 'Nach neuer Version suchen',
   'update.checking': 'Suche läuft …',
   'update.up_to_date': 'SlotPilot {version} ist die neueste Version.',

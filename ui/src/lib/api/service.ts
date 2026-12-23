@@ -28,3 +28,8 @@ export type ServiceLogLine = Schemas['ServiceLogLine'];
 
 /** Where administrators download the service's last log lines. */
 export const SERVICE_LOG_URL = '/api/service/log.txt';
+
+/** Where administrators download the diagnostics package for a bug report;
+ * names and addresses in it become placeholders if `replaceNames`. */
+export const diagnosticsUrl = (replaceNames: boolean): string =>
+  `/api/service/diagnostics?replace_names=${replaceNames}`;

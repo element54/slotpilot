@@ -3696,6 +3696,13 @@ const en: Record<keyof typeof de, Message> = {
   'service.log_empty': 'Nothing logged yet.',
   'service.follow': 'Follow',
   'service.download': 'Download log',
+  'service.diagnostics': 'Diagnostics package',
+  'service.diagnostics_replace': 'Replace names and addresses',
+  'service.diagnostics_download': 'Download diagnostics package',
+  'service.diagnostics_hint':
+    'A ZIP file to attach to a bug report: version and system, connected devices, the chosen track and race profile and the logs of the last 3 days. Passwords and keys are never in it. SlotPilot never sends the package anywhere itself.',
+  'service.diagnostics_check':
+    'Look through the file before you pass it on: misspelt names or those of deleted drivers may remain.',
   'update.check': 'Check for a new version',
   'update.checking': 'Checking…',
   'update.up_to_date': 'SlotPilot {version} is the newest version.',

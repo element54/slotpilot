@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { diagnosticsUrl } from './service';
 import { fakeApi, json } from './testApi';
 
 describe('Api', () => {
@@ -16,5 +17,10 @@ describe('Api', () => {
       'POST /api/service/restart',
       'POST /api/service/stop',
     ]);
+  });
+
+  it('says whether names are replaced in the diagnostics package', () => {
+    expect(diagnosticsUrl(true)).toBe('/api/service/diagnostics?replace_names=true');
+    expect(diagnosticsUrl(false)).toBe('/api/service/diagnostics?replace_names=false');
   });
 });

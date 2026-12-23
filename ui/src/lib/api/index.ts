@@ -236,7 +236,7 @@ export type {
   ResultSettings,
   Settings,
 } from './settings';
-export { BACKUP_URL, SERVICE_LOG_URL } from './service';
+export { BACKUP_URL, SERVICE_LOG_URL, diagnosticsUrl } from './service';
 export type {
   AutoBackupOverview,
   AutoBackupSettings,
