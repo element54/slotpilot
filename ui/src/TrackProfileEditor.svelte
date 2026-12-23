@@ -8,7 +8,7 @@
   import HelpTip from './HelpTip.svelte';
   import DevicePinInput from './DevicePinInput.svelte';
   import type { Api, KnownPins } from './lib/api';
-  import { pinHint } from './lib/wiring';
+  import PinHint from './PinHint.svelte';
   import DevicesPanel from './DevicesPanel.svelte';
   import OccupancyPanel from './OccupancyPanel.svelte';
   import StartLightsList from './StartLightsList.svelte';
@@ -165,14 +165,15 @@
 {#snippet pinCells(form: PinForm, label: string, level: MessageKey)}
   <!-- The same fields as `pinCell`, as two cells of a table row. -->
   {@const use = level === 'profiles.level.on' ? 'output' : 'input'}
-  {@const hint = pinHint(seen[form.device]?.pins ?? [], form.number, use)}
   <td>
     {@render devicePin(form, label, use)}
-    {#if hint !== null}
-      <small class="pin-hint" class:missing={'missing' in hint}>
-        {'label' in hint ? hint.label : t('profiles.pin_missing')}
-      </small>
-    {/if}
+    <PinHint
+      {t}
+      device={track.devices.find((device) => device.id === form.device)}
+      pins={seen[form.device]?.pins ?? []}
+      number={form.number}
+      {use}
+    />
   </td>
   <td>
     <select bind:value={form.level} aria-label={`${label}: ${t(level)}`}>

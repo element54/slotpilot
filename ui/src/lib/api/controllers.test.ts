@@ -8,9 +8,11 @@ describe('Api', () => {
     const { api, calls } = fakeApi(() => json(200, known));
     expect(await api.knownPins({ track: 'club 1' })).toEqual(known);
     await api.knownPins({ device: 'F00D' });
+    await api.knownPins({ port: '/dev/ttyACM0' });
     expect(calls.map((call) => call.url)).toEqual([
       '/api/diagnostics/pins?track=club+1',
       '/api/diagnostics/pins?device=F00D',
+      '/api/diagnostics/pins?port=%2Fdev%2FttyACM0',
     ]);
   });
 });

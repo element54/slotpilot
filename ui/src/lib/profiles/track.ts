@@ -5,6 +5,7 @@
 import { isCarreraCu } from '../controllerConnection';
 import { limitParams, limits } from '../limits';
 import { trackPins, type PinPurpose } from '../occupancy';
+import { isOsrp } from '../osrp';
 import { RPI_GPIO_FIRST, RPI_GPIO_LAST, gpioJobs, isGpioPin } from '../rpiGpio';
 import type { PinName } from '../wiring';
 import {
@@ -860,12 +861,16 @@ function wiringProblems(form: TrackForm, seen: SeenDevicePins): Problem[] {
   /** The devices without pins that pins are on. */
   const pinless = new Set<string>();
   let unnamed = false;
+  /** The OSRP devices whose pins are unknown, so no name can be told. */
+  const unseen = new Set<DeviceForm>();
   /** The pins in range a device lacks, by device and use. */
   const missing: { device: DeviceForm; use: 'input' | 'output'; number: number }[] = [];
   for (const pin of trackPins(form)) {
     if (pin.number === null) continue;
     if (Number.isNaN(pin.number)) {
-      unnamed = true;
+      const device = devices.get(pin.device);
+      if (device && isOsrp(device.kind) && !seen[device.id]?.pins.length) unseen.add(device);
+      else unnamed = true;
       continue;
     }
     const device = devices.get(pin.device);
@@ -933,6 +938,12 @@ function wiringProblems(form: TrackForm, seen: SeenDevicePins): Problem[] {
     }
   }
   if (unnamed) problems.push({ key: 'profiles.problem.pin_name' });
+  for (const device of unseen) {
+    problems.push({
+      key: 'profiles.problem.pin_names_unknown',
+      params: { device: device.name.trim() || device.id },
+    });
+  }
   problems.push(...gpioProblems(form));
   for (const device of form.devices) {
     const date = seen[device.id]?.seen ?? '';

@@ -4,7 +4,7 @@
 
   import type { Snippet } from 'svelte';
   import HelpTip from './HelpTip.svelte';
-  import { pinHint } from './lib/wiring';
+  import PinHint from './PinHint.svelte';
   import type { MessageKey, Params } from './lib/i18n';
   import { limitParams } from './lib/limits';
   import {
@@ -58,7 +58,6 @@
 {#snippet pinCell(form: PinForm, label: string, level: MessageKey)}
   <!-- A pin of a lane in one cell: number and level side by side. -->
   {@const use = level === 'profiles.level.on' ? 'output' : 'input'}
-  {@const hint = pinHint(seen[form.device]?.pins ?? [], form.number, use)}
   <div class="pin-cell">
     {@render devicePin(form, label, use)}
     <select bind:value={form.level} aria-label={`${label}: ${t(level)}`}>
@@ -66,11 +65,13 @@
       <option value="high">{t('profiles.level.high')}</option>
     </select>
   </div>
-  {#if hint !== null}
-    <small class="pin-hint" class:missing={'missing' in hint}>
-      {'label' in hint ? hint.label : t('profiles.pin_missing')}
-    </small>
-  {/if}
+  <PinHint
+    {t}
+    device={track.devices.find((device) => device.id === form.device)}
+    pins={seen[form.device]?.pins ?? []}
+    number={form.number}
+    {use}
+  />
 {/snippet}
 
 {#snippet pinHead(label: string, level: MessageKey)}

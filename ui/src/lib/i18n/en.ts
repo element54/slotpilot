@@ -1400,6 +1400,8 @@ const en: Record<keyof typeof de, Message> = {
     'Lane {number}: the controller needs the inputs of the refuel point.',
   'profiles.problem.pin_name':
     'A pin field holds neither a number nor a pin name the device knows: enter the number or pick the pin from the list.',
+  'profiles.problem.pin_names_unknown':
+    '{device}: the names of its pins are not known yet. Enter the number of the pin, or connect the device once on the page “Test connector”.',
   'profiles.controller.simulator': 'Simulator (no hardware)',
   'profiles.controller.legacy_arduino_due': 'Legacy Arduino Due',
   'profiles.controller.legacy_usb_box': 'Legacy USB-Box',
@@ -1552,6 +1554,8 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.pin_none': 'none',
   'profiles.pin_show': 'Show the pins',
   'profiles.pin_missing': 'not on the device',
+  'profiles.pin_names_unknown':
+    'Pin names not known yet: enter the number, or connect the device once on “Test connector”.',
   'profiles.pins_known':
     'The names of the pins come from device {device}, last connected on {date}.',
   'profiles.pins_unknown':

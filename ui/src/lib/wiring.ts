@@ -406,18 +406,25 @@ export function pinText(pins: PinName[], number: number): string {
   return label === null ? String(number) : `${number} (${label})`;
 }
 
+/** What the service is asked for the pins last seen of a device: the saved
+ * track profile, the device and the serial port (`GET
+ * /api/diagnostics/pins`). */
+export type PinsQuery = { track?: string; device?: string; port?: string };
+
 /** What to ask the service for the pins of a device of a track profile in
  * the editor: the device by its id if its fields name it (an OSRP
  * device's uid, the Legacy Arduino Due's port as `legacy-due:<port>`, the
- * USB box's number as `legacy-usb-box:<number>`), else the device the
- * saved profile `id` connected to last (pass `null` for any device but
- * the main one, the only one connected so far); `null` for the simulator,
- * the Raspberry Pi's pins (known without asking) or a profile not saved yet. */
+ * USB box's number as `legacy-usb-box:<number>`), an OSRP device on a
+ * serial port by that port (with the saved profile `id`, which stands in
+ * while the service has seen none there), else, for the main device, the
+ * device the saved profile `id` connected to last; `null` for the
+ * simulator, the Raspberry Pi's pins (known without asking) or a device
+ * nothing tells of yet, as in a profile not saved. */
 export function pinsQuery(
-  form: Pick<DeviceForm, 'kind' | 'tcpBy' | 'uid' | 'port' | 'boxNumber'>,
+  form: Pick<DeviceForm, 'id' | 'main' | 'kind' | 'tcpBy' | 'uid' | 'port' | 'boxNumber'>,
   id: string | null,
-): { track: string } | { device: string } | null {
-  const byTrack = id === null ? null : { track: id };
+): PinsQuery | null {
+  const byTrack = id === null || !form.main ? null : { track: id };
   switch (form.kind) {
     case 'simulator':
     case 'rpi_gpio':
@@ -432,6 +439,10 @@ export function pinsQuery(
     }
   }
   if (!isOsrp(form.kind)) return null;
+  const port = form.port.trim();
+  if (form.kind === 'osrp_serial' && port !== '') {
+    return id === null ? { port } : { port, track: id, device: form.id };
+  }
   const uid = form.uid.trim();
   const byUid = form.kind === 'osrp_ble' || (form.kind === 'osrp_tcp' && form.tcpBy === 'uid');
   if (byUid && validUid(uid)) {
@@ -441,16 +452,15 @@ export function pinsQuery(
 }
 
 /** What to ask the service for the pins of each device of a track profile
- * in the editor, by device id (`pinsQuery`; the saved profile `id` counts
- * for the main device only, the one device the service connects so far);
- * devices with nothing to ask are left out. */
+ * in the editor, by device id (`pinsQuery`); devices with nothing to ask
+ * are left out. */
 export function pinQueries(
   form: Pick<TrackForm, 'devices'>,
   id: string | null,
-): Record<string, { track: string } | { device: string }> {
+): Record<string, PinsQuery> {
   return Object.fromEntries(
     form.devices.flatMap((device) => {
-      const query = pinsQuery(device, device.main ? id : null);
+      const query = pinsQuery(device, id);
       return query === null ? [] : [[device.id, query]];
     }),
   );

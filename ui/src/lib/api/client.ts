@@ -4,6 +4,7 @@
 import { licenseEntries, type LicenseEntry } from '../about';
 import type { Profile, RaceFile, TrackFile } from '../profiles';
 import type { RosterKind } from '../transfer';
+import type { PinsQuery } from '../wiring';
 import {
   type CertificateDesignChange,
   type CertificateDesignDetail,
@@ -1536,9 +1537,10 @@ export class Api {
     return this.#request('POST', '/api/diagnostics/carrera-cu-ble');
   }
 
-  /** The pins a device named when it was last connected, by its uid or
-   * as the device a track profile connected to last; `null` if unknown. */
-  knownPins(query: { track: string } | { device: string }): Promise<KnownPins | null> {
+  /** The pins a device named when it was last connected, by its uid, by
+   * the serial port it was seen on or as the device a track profile
+   * connected to last; `null` if unknown. */
+  knownPins(query: PinsQuery): Promise<KnownPins | null> {
     return this.#request('GET', `/api/diagnostics/pins?${new URLSearchParams(query)}`);
   }
 

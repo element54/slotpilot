@@ -8,7 +8,7 @@
   import DataTable from './DataTable.svelte';
   import FilePicker from './FilePicker.svelte';
   import { type Api, type KnownPins, failureText } from './lib/api';
-  import { pinQueries } from './lib/wiring';
+  import { pinQueries, type PinsQuery } from './lib/wiring';
   import { deviceStatuses } from './lib/deviceStatus';
   import { devicesSummary } from './lib/devices';
   import type { DeviceStatus } from './lib/protocol';
@@ -138,15 +138,26 @@
   const pinsKey = $derived(
     kind === 'tracks' ? JSON.stringify(pinQueries(track, editingTrack)) : '{}',
   );
+  /** The queries `knownPins` answers, and how often the page was shown
+   * again after another tab. */
+  let pinsOf = '';
+  let shownAgain = $state(0);
+  // Asked anew whenever the form opens or its tab is shown again: a device
+  // may have been connected meanwhile, e.g. in the connector test.
   $effect(() => {
-    const queries = JSON.parse(pinsKey) as Record<string, { track: string } | { device: string }>;
-    knownPins = {};
+    void shownAgain;
+    if (!formOpen) return;
+    const queries = JSON.parse(pinsKey) as Record<string, PinsQuery>;
+    if (pinsOf !== pinsKey) knownPins = {};
+    pinsOf = pinsKey;
     let current = true;
     for (const [device, query] of Object.entries(queries)) {
       api
         .knownPins(query)
         .then((known) => {
-          if (current && known !== null) knownPins = { ...knownPins, [device]: known };
+          if (!current) return;
+          const { [device]: _, ...others } = knownPins;
+          knownPins = known === null ? others : { ...others, [device]: known };
         })
         .catch(() => {
           // Without them the fields show numbers only.
@@ -426,6 +437,12 @@
       : t('mode.time', { minutes: Math.round((file.mode.duration_s / 60) * 100) / 100 });
   }
 </script>
+
+<svelte:document
+  onvisibilitychange={() => {
+    if (document.visibilityState === 'visible') shownAgain += 1;
+  }}
+/>
 
 <Notice notice={lists.message} overEditor={formOpen && 'wide'} />
 

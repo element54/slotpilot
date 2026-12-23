@@ -549,10 +549,11 @@ describe('pins in the track profile editor', () => {
     { number: 49, label: 'RELAY1', input: false, output: true },
   ];
 
-  const form = (
-    kind: DeviceForm['kind'],
-    fields: Partial<Pick<DeviceForm, 'tcpBy' | 'uid' | 'port' | 'boxNumber'>> = {},
-  ) => ({ kind, tcpBy: 'uid' as const, uid: '', port: '', boxNumber: null, ...fields });
+  const form = (kind: DeviceForm['kind'], fields: Partial<DeviceForm> = {}): DeviceForm => ({
+    ...newDeviceForm('dev', 'Device', kind),
+    main: true,
+    ...fields,
+  });
 
   it('asks for a device by its uid, else for the device the track used last', () => {
     expect(pinsQuery(form('osrp_tcp', { uid: ' F00D ' }), 'club')).toEqual({ device: 'F00D' });
@@ -566,6 +567,19 @@ describe('pins in the track profile editor', () => {
     });
     expect(pinsQuery(form('osrp_ble'), 'club')).toEqual({ track: 'club' });
     expect(pinsQuery(form('simulator'), 'club')).toBeNull();
+  });
+
+  it('asks for a serial OSRP device by its port, also in a profile not saved yet', () => {
+    const relays = form('osrp_serial', { port: ' /dev/ttyACM0 ' });
+    expect(pinsQuery(relays, null)).toEqual({ port: '/dev/ttyACM0' });
+    // The saved track stands in for a port nothing was seen on yet.
+    for (const main of [true, false]) {
+      expect(pinsQuery({ ...relays, main }, 'club')).toEqual({
+        port: '/dev/ttyACM0',
+        track: 'club',
+        device: 'dev',
+      });
+    }
   });
 
   it('asks for a legacy controller by its port or box number, else by the track', () => {
@@ -585,13 +599,18 @@ describe('pins in the track profile editor', () => {
       { ...newDeviceForm('due', 'Due', 'legacy_arduino_due'), main: true },
       { ...newDeviceForm('relays', 'Relays', 'osrp_tcp'), uid: 'F00D' },
       newDeviceForm('lights', 'Lights', 'osrp_serial'),
+      { ...newDeviceForm('chaos', 'Chaos', 'osrp_serial'), port: 'COM3' },
       newDeviceForm('sim', 'Simulator', 'simulator'),
     ];
     expect(pinQueries({ devices }, 'club')).toEqual({
       due: { track: 'club' },
       relays: { device: 'F00D' },
+      chaos: { port: 'COM3', track: 'club', device: 'chaos' },
     });
-    expect(pinQueries({ devices }, null)).toEqual({ relays: { device: 'F00D' } });
+    expect(pinQueries({ devices }, null)).toEqual({
+      relays: { device: 'F00D' },
+      chaos: { port: 'COM3' },
+    });
   });
 
   it('names the pin typed, or says the device has no such pin', () => {

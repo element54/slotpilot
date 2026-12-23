@@ -1423,6 +1423,8 @@ const de = {
     'Spur {number}: Die Zentrale braucht die Eingänge des Tankpunkts.',
   'profiles.problem.pin_name':
     'Ein Pin-Feld enthält weder eine Nummer noch einen Pin-Namen, den das Gerät kennt: Nummer eingeben oder den Pin aus der Liste wählen.',
+  'profiles.problem.pin_names_unknown':
+    '{device}: Die Namen der Pins sind noch nicht bekannt. Die Nummer des Pins eingeben oder das Gerät einmal auf der Seite „Connector testen“ verbinden.',
   'profiles.controller.simulator': 'Simulator (ohne Hardware)',
   'profiles.controller.legacy_arduino_due': 'Legacy Arduino Due',
   'profiles.controller.legacy_usb_box': 'Legacy USB-Box',
@@ -1576,6 +1578,8 @@ const de = {
   'profiles.pin_none': 'keiner',
   'profiles.pin_show': 'Pins anzeigen',
   'profiles.pin_missing': 'nicht am Gerät',
+  'profiles.pin_names_unknown':
+    'Pin-Namen noch unbekannt: Nummer eingeben oder das Gerät einmal unter „Connector testen“ verbinden.',
   'profiles.pins_known':
     'Die Namen der Pins kommen von Gerät {device}, zuletzt verbunden am {date}.',
   'profiles.pins_unknown':

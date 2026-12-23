@@ -1387,6 +1387,8 @@ ul.warning {
 }
 
 .pin-hint.missing {
+  display: block;
+  max-width: 28ch;
   color: var(--fuel-empty);
 }
 

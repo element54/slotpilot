@@ -10,6 +10,7 @@
   import Plus from '@lucide/svelte/icons/plus';
   import Trash from '@lucide/svelte/icons/trash';
   import LedLightFields from './LedLightFields.svelte';
+  import PinHint from './PinHint.svelte';
   import PinInput from './PinInput.svelte';
   import { deviceName } from './lib/devices';
   import type { MessageKey, Params } from './lib/i18n';
@@ -40,7 +41,6 @@
     type LampSlot,
     type LightType,
   } from './lib/startLightList';
-  import { pinHint } from './lib/wiring';
 
   interface Props {
     t: (key: MessageKey, params?: Params) => string;
@@ -111,7 +111,6 @@
   {@const name = lampLabel(slot, light.type)}
   {@const label = `${t('profiles.lights.title', { number, device: deviceName(form, device.id) })}, ${name}`}
   {@const pins = seen[device.id]?.pins ?? []}
-  {@const hint = pinHint(pins, lamp.number, 'output')}
   <tr>
     <th scope="row">{name}</th>
     <td>
@@ -122,11 +121,7 @@
         options={pinOptions(device.kind, pins, 'output')}
         {label}
       />
-      {#if hint !== null}
-        <small class="pin-hint" class:missing={'missing' in hint}>
-          {'label' in hint ? hint.label : t('profiles.pin_missing')}
-        </small>
-      {/if}
+      <PinHint {t} {device} {pins} number={lamp.number} use="output" />
     </td>
     <td>
       <select

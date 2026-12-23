@@ -19,7 +19,9 @@ Choose one of three kinds for the device on the track profile's **Devices** tab 
 
 The uid is the device's fixed id. A track profile always knows the device by it, so renaming the device or giving it another address changes nothing in the track profile.
 
-An OSRP device names its pins itself, e.g. `DI1`. Once the device has been connected (with the track profile or on **Test connector**), the pin fields of the track profile editor list its pins with their names. You can then type a pin's number or its name. Until then, type the numbers.
+An OSRP device names its pins itself, e.g. `DI1`. Once the device has been connected (with a track profile, on **Test connector** or, for a device found there, by opening it on the [OSRP devices page](osrp-devices-page.md)), the pin fields of the track profile editor list its pins with their names, in a new track profile too. You can then type a pin's number or its name. Until then, type the numbers; a name typed gets a note that says so.
+
+Over USB a track profile knows the device only by its port, so the editor shows the pins of the device last seen on that port. If a different board is plugged in there now, it offers no pins until that board has been connected once. The device's settings on the **Devices** tab name the device the pins come from.
 
 ## Over USB
 

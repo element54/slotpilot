@@ -254,6 +254,21 @@ describe('track wiring', () => {
     expect(trackProblems(form)).toEqual([{ key: 'profiles.problem.pin_name' }]);
   });
 
+  it('says what to do about a pin name while the pins of its OSRP device are unknown', () => {
+    const form = trackFormFrom(on({ kind: 'osrp_serial', port: '/dev/ttyACM0' }));
+    form.lanes[0].sensor.number = NaN;
+    form.lanes[1].sensor.number = NaN;
+    const device = form.devices[0];
+    expect(trackProblems(form)).toEqual([
+      { key: 'profiles.problem.pin_names_unknown', params: { device: device.name } },
+    ]);
+    // Once they are known, the name is wrong.
+    const pins = [{ number: 4, label: 'DI1', input: true, output: true }];
+    expect(blocking(trackProblems(form, { [device.id]: { pins, seen: 'today' } }))).toEqual([
+      { key: 'profiles.problem.pin_name' },
+    ]);
+  });
+
   it('warns of pins the device lacked when last seen, without keeping it from being saved', () => {
     const form = trackFormFrom(on({ kind: 'legacy_usb_box' }));
     // As a USB box with 16 inputs and no outputs, but only 1 to 3 given.
