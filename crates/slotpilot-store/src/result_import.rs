@@ -22,6 +22,8 @@ pub struct ForeignDriver {
     pub key: i64,
     pub name: String,
     pub short_name: String,
+    /// The year of birth the file gives, if its run needed it.
+    pub birth_year: Option<i32>,
 }
 
 fn entries(result: &RaceResult) -> impl Iterator<Item = &ResultEntry> {
@@ -60,6 +62,7 @@ pub fn foreign_drivers(result: &RaceResult) -> Vec<ForeignDriver> {
                     key: driver.id,
                     name: driver.name.clone(),
                     short_name: driver.short_name.clone(),
+                    birth_year: driver.birth_year,
                 });
             }
         }
@@ -147,6 +150,7 @@ mod tests {
             id,
             name: name.to_owned(),
             short_name: name[..3].to_uppercase(),
+            birth_year: None,
         }
     }
 

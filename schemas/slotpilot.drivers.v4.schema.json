@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SlotPilot drivers, format version 4",
+  "description": "Drivers with their photos and winner melodies, to move them to another SlotPilot. Ids are not part of the file. On import, drivers are matched by first and last name together, ignoring case and extra spaces, and by the birth date: two different ones make two drivers, and where one is missing race control says who it is. Texts are trimmed on import; empty optional texts count as not given. Files of version 3, written by SlotPilot 0.1.0 and 0.2.0, are the same without birth dates and are still read; those of versions 1 and 2, written only before 0.1.0, are refused. Birth dates are personal data: hand such a file only to those who need it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "version", "drivers"],
+  "properties": {
+    "format": { "const": "slotpilot.drivers" },
+    "version": { "const": 4 },
+    "exported_at": {
+      "description": "When the file was written, in UTC, e.g. 2026-12-06T18:30:00Z.",
+      "type": ["string", "null"]
+    },
+    "drivers": { "type": "array", "items": { "$ref": "#/$defs/driver" } }
+  },
+  "$defs": {
+    "name": { "description": "Not empty after trimming.", "type": "string", "pattern": "\\S" },
+    "optional_text": { "type": ["string", "null"] },
+    "driver": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["first_name", "short_name"],
+      "properties": {
+        "first_name": { "$ref": "#/$defs/name" },
+        "last_name": { "$ref": "#/$defs/optional_text" },
+        "short_name": {
+          "description": "3 characters without spaces, for narrow displays; uppercased on import.",
+          "type": "string",
+          "pattern": "^\\s*[^\\s\\p{Cc}]{3}\\s*$"
+        },
+        "spoken_name": {
+          "description": "What announcements call the driver, if not by the first name.",
+          "$ref": "#/$defs/optional_text"
+        },
+        "birth_date": {
+          "description": "The birth date as YYYY-MM-DD, to tell drivers of the same name apart: a real date, not before 1900 and not in the future (which the import checks).",
+          "type": ["string", "null"],
+          "pattern": "^\\s*((19|[2-9][0-9])[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01]))?\\s*$"
+        },
+        "photo": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/photo" }] },
+        "melody": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/melody" }] }
+      }
+    },
+    "photo": {
+      "description": "A JPEG, PNG, WebP or SVG image of at most 25 MiB, of the type named. An SVG image is stored with only its harmless parts (no scripts, event attributes, foreign objects or references outside the image); one that cannot be read as SVG is refused.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "data"],
+      "properties": {
+        "type": { "enum": ["image/jpeg", "image/png", "image/webp", "image/svg+xml"] },
+        "data": {
+          "description": "The image, Base64-encoded (standard alphabet, with padding).",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]*={0,2}$"
+        }
+      }
+    },
+    "melody": {
+      "description": "The driver's winner melody, played instead of the fanfare when they win: an MP3, Ogg or WAV file of at most 2 MiB, of the type named (told by its first bytes), kept as it is.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "data"],
+      "properties": {
+        "type": { "enum": ["audio/mpeg", "audio/ogg", "audio/wav"] },
+        "data": {
+          "description": "The sound file, Base64-encoded (standard alphabet, with padding).",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]*={0,2}$"
+        }
+      }
+    }
+  }
+}

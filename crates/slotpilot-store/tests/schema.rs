@@ -1556,6 +1556,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                     id: 7,
                     name: "Anna".to_owned(),
                     short_name: "ANN".to_owned(),
+                    birth_year: None,
                 }),
                 car: Some(ResultCar {
                     id: 3,
@@ -2000,6 +2001,7 @@ fn written_results_match_the_schema() {
         id: 8,
         name: "Bea".to_owned(),
         short_name: "BEA".to_owned(),
+        birth_year: Some(1987),
     }];
     result.entries[0].driver_changes = vec![slotpilot_store::ResultDriverChange {
         at_s: 5.0,
@@ -2221,7 +2223,8 @@ fn the_result_schema_refuses_what_the_reader_refuses() {
     }
 }
 
-const DRIVERS_SCHEMA: &str = include_str!("../../../schemas/slotpilot.drivers.v3.schema.json");
+const DRIVERS_SCHEMA: &str = include_str!("../../../schemas/slotpilot.drivers.v4.schema.json");
+const DRIVERS_SCHEMA_V3: &str = include_str!("../../../schemas/slotpilot.drivers.v3.schema.json");
 const CARS_SCHEMA: &str = include_str!("../../../schemas/slotpilot.cars.v1.schema.json");
 
 /// A PNG's first bytes, Base64-encoded: enough to count as a PNG.
@@ -2240,6 +2243,16 @@ fn drivers() -> Kind {
     }
 }
 
+/// Drivers files as 0.1.0 and 0.2.0 wrote them, still read.
+fn drivers_v3() -> Kind {
+    Kind {
+        validator: validator(DRIVERS_SCHEMA_V3),
+        parse: |json| {
+            slotpilot_store::DriversFile::from_json(json).is_ok_and(|file| file.version == 3)
+        },
+    }
+}
+
 fn cars() -> Kind {
     Kind {
         validator: validator(CARS_SCHEMA),
@@ -2250,15 +2263,15 @@ fn cars() -> Kind {
 fn drivers_sample() -> Value {
     json!({
         "format": "slotpilot.drivers",
-        "version": 3,
+        "version": 4,
         "exported_at": "2026-12-06T18:30:00Z",
         "drivers": [
             {"first_name": "Anna", "last_name": "Schmidt", "short_name": "SMI",
-             "spoken_name": "Anna Schmitt",
+             "spoken_name": "Anna Schmitt", "birth_date": "1987-05-03",
              "photo": {"type": "image/png", "data": PNG_BASE64},
              "melody": {"type": "audio/mpeg", "data": MP3_BASE64}},
             {"first_name": "Bert", "last_name": null, "short_name": " ber ",
-             "spoken_name": null, "photo": null, "melody": null},
+             "spoken_name": null, "birth_date": null, "photo": null, "melody": null},
         ],
     })
 }
@@ -2284,7 +2297,8 @@ fn written_drivers_and_cars_match_their_schemas() {
     let melodies = slotpilot_store::Melodies::new(folder.path());
     let none = slotpilot_store::Replace::default();
     let file = slotpilot_store::DriversFile::from_json(&drivers_sample().to_string()).unwrap();
-    db.import_drivers(&file, &none, &photos, &melodies).unwrap();
+    db.import_drivers(&file, &none, &Default::default(), &photos, &melodies)
+        .unwrap();
     let file = slotpilot_store::CarsFile::from_json(&cars_sample().to_string()).unwrap();
     db.import_cars(&file, &none, &photos.cars()).unwrap();
     let written = db
@@ -2304,6 +2318,8 @@ fn the_drivers_schema_and_parser_agree() {
     kind.agree(&base, true);
     kind.agree(&without(&base, "drivers/0/last_name"), true);
     kind.agree(&set(&base, "drivers/0/last_name", json!(" ")), true);
+    kind.agree(&without(&base, "drivers/0/birth_date"), true);
+    kind.agree(&set(&base, "drivers/0/birth_date", json!(" ")), true);
     kind.agree(&without(&base, "exported_at"), true);
     kind.agree(&set(&base, "drivers", json!([])), true);
     kind.agree(
@@ -2317,7 +2333,11 @@ fn the_drivers_schema_and_parser_agree() {
     for invalid in [
         set(&base, "format", json!("slotpilot.cars")),
         set(&base, "format", json!("slotpilot.roster")),
-        set(&base, "version", json!(4)),
+        set(&base, "version", json!(5)),
+        set(&base, "drivers/0/birth_date", json!("03.05.1987")),
+        set(&base, "drivers/0/birth_date", json!("1987-13-03")),
+        set(&base, "drivers/0/birth_date", json!("1899-12-31")),
+        set(&base, "drivers/0/birth_date", json!(1987)),
         // Files of versions before 0.1.0.
         set(&base, "version", json!(2)),
         set(&base, "version", json!(1)),
@@ -2343,6 +2363,19 @@ fn the_drivers_schema_and_parser_agree() {
     ] {
         kind.agree(&invalid, false);
     }
+}
+
+#[test]
+fn the_older_drivers_schema_and_parser_agree() {
+    let kind = drivers_v3();
+    let mut base = set(&drivers_sample(), "version", json!(3));
+    // Version 3 knew no birth dates.
+    kind.agree(&base, false);
+    for index in [0, 1] {
+        base = without(&base, &format!("drivers/{index}/birth_date"));
+    }
+    kind.agree(&base, true);
+    kind.agree(&set(&base, "version", json!(4)), false);
 }
 
 #[test]
@@ -3202,6 +3235,7 @@ fn series_files_match_the_schema() {
                 id: 2,
                 name: "Blue".to_owned(),
                 short_name: "BLU".to_owned(),
+                birth_year: None,
             },
             total: 26,
             cells: vec![
@@ -3265,6 +3299,7 @@ fn evening_files_match_the_schema() {
                 short_name: "ANN".to_owned(),
                 driver: Some(1),
                 team: false,
+                birth_year: None,
             },
             place: Some(5),
             place_to: Some(8),

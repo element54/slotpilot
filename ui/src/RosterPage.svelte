@@ -77,6 +77,7 @@
     last_name: null,
     short_name: '',
     spoken_name: null,
+    birth_date: null,
   });
   const emptyCar = (): CarInput => ({
     name: '',
@@ -280,6 +281,7 @@
             last_name: existing.last_name,
             short_name: existing.short_name,
             spoken_name: existing.spoken_name,
+            birth_date: existing.birth_date,
           };
     shortNameSuggested = existing === null;
   }

@@ -48,6 +48,7 @@ pub mod api_tokens;
 pub mod atomic_file;
 pub mod auto_backup;
 pub mod backup;
+pub mod birth_date;
 pub mod builtin_themes;
 pub mod cars;
 pub mod certificate_file;
@@ -67,6 +68,7 @@ pub mod journal;
 pub mod lanes;
 pub mod layout_file;
 pub mod melodies;
+pub mod namesakes;
 pub mod photo_image;
 pub mod photos;
 pub mod placeholders;
@@ -111,6 +113,7 @@ pub use backup::{
     Manifest, Recovered, StagedRestore, recover_restore, stage_restore, write_backup,
     write_backup_of,
 };
+pub use birth_date::{BirthDate, MIN_BIRTH_YEAR};
 pub use cars::{Car, CarId, CarInput};
 pub use certificates::{CertificateDesign, CertificateTexts, MAX_CERTIFICATE_TEXT_CHARS};
 pub use command_log::{
@@ -147,6 +150,7 @@ pub use melodies::{
     AudioType, MAX_MELODY_BYTES, MELODIES_FOLDER, Melodies, Melody, MelodyError, MelodyFile,
     TeamMelodies, check_melody,
 };
+pub use namesakes::{Named, show_needed_years};
 pub use photo_image::MAX_PHOTO_EDGE;
 pub use photos::{
     CarPhotos, ImageType, MAX_PHOTO_BYTES, Photo, PhotoError, PhotoFile, PhotoOwner, Photos,
@@ -189,9 +193,9 @@ pub use results::{
     titled_csv, utc_timestamp,
 };
 pub use roster_file::{
-    CARS_FORMAT, CARS_VERSION, CarsFile, DRIVERS_FORMAT, DRIVERS_VERSION, DriversFile,
-    ImportCounts, ImportError, Replace, RosterCar, RosterDriver, RosterFileError, RosterPhoto,
-    same_name,
+    CARS_FORMAT, CARS_VERSION, CarsFile, DRIVERS_FORMAT, DRIVERS_VERSION, DriverChoice,
+    DriversFile, ImportCounts, ImportError, Match, OLDEST_DRIVERS_VERSION, Replace, RosterCar,
+    RosterDriver, RosterFileError, RosterPhoto, same_name,
 };
 pub use run_names::{MAX_RUN_NAME_CHARS, checked_run_name, run_name_slug};
 pub use scale::{SCALES, valid_scale};

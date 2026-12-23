@@ -19,6 +19,7 @@ use crate::command_log::CommandGiver;
 use crate::consistency::EntryConsistency;
 use crate::csv::csv_row;
 use crate::db::{Database, DbError};
+use crate::namesakes::with_year;
 use crate::profile::DeviceId;
 use crate::result_corrections::ResultCorrection;
 pub use crate::result_penalties::{
@@ -92,6 +93,19 @@ pub struct ResultDriver {
     pub id: i64,
     pub name: String,
     pub short_name: String,
+    /// The year of birth, only where another driver of the run has the
+    /// same name: it tells them apart. Missing otherwise, for a driver
+    /// without a birth date and in results saved before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "openapi", schema(required = false, nullable = false))]
+    pub birth_year: Option<i32>,
+}
+
+impl ResultDriver {
+    /// The name with the year of birth behind it, where the run needs it.
+    pub fn shown_name(&self) -> String {
+        with_year(&self.name, self.birth_year)
+    }
 }
 
 /// A team as it was named when the run was driven.
@@ -394,6 +408,26 @@ impl ResultEntry {
             .find(|change| change.at_s < end_s)
             .map(|change| change.driver)
             .or(self.driver.as_ref().map(|driver| driver.id))
+    }
+
+    /// The team's name as shown: that of drivers put together for the run
+    /// is their names, with the years of birth the run needs; `None`
+    /// without a team.
+    pub fn shown_team_name(&self) -> Option<String> {
+        let team = self.team.as_ref()?;
+        let joined = |name: fn(&ResultDriver) -> String| {
+            self.drivers
+                .iter()
+                .map(name)
+                .collect::<Vec<_>>()
+                .join(" / ")
+        };
+        // A team of another installation may be unknown here and keep its
+        // own name.
+        if team.id.is_none() && joined(|driver| driver.name.clone()) == team.name {
+            return Some(joined(ResultDriver::shown_name));
+        }
+        Some(team.name.clone())
     }
 
     fn team_driver(&self, id: i64) -> Option<&ResultDriver> {
@@ -1287,7 +1321,7 @@ impl RaceResult {
                 entry
                     .driver
                     .as_ref()
-                    .map_or_else(String::new, |d| d.name.clone()),
+                    .map_or_else(String::new, ResultDriver::shown_name),
                 entry
                     .driver
                     .as_ref()
@@ -1305,14 +1339,11 @@ impl RaceResult {
                 entry.laps_deducted.to_string(),
                 entry.disqualified.to_string(),
                 entry.pit_stops.len().to_string(),
-                entry
-                    .team
-                    .as_ref()
-                    .map_or_else(String::new, |t| t.name.clone()),
+                entry.shown_team_name().unwrap_or_default(),
                 entry
                     .drivers
                     .iter()
-                    .map(|d| d.name.as_str())
+                    .map(ResultDriver::shown_name)
                     .collect::<Vec<_>>()
                     .join(" / "),
                 optional(rating.and_then(|rating| rating.spread_s).map(seconds)),
@@ -1396,7 +1427,7 @@ impl RaceResult {
                     entry
                         .driver
                         .as_ref()
-                        .map_or_else(String::new, |d| d.name.clone()),
+                        .map_or_else(String::new, ResultDriver::shown_name),
                     lap.lap.to_string(),
                 ];
                 row.extend((0..sectors).map(|index| {
@@ -1447,7 +1478,7 @@ impl RaceResult {
                 .iter()
                 .find(|entry| entry.lane == Some(lane))
                 .and_then(|entry| entry.driver.as_ref())
-                .map_or_else(String::new, |driver| driver.name.clone())
+                .map_or_else(String::new, ResultDriver::shown_name)
         };
         let mut csv = csv_row(&header);
         for event in &self.events {
@@ -1571,6 +1602,7 @@ pub(crate) mod tests {
                         id: 7,
                         name: "Anna, \"the fast\"".to_owned(),
                         short_name: "ANN".to_owned(),
+                        birth_year: None,
                     }),
                     car: Some(ResultCar {
                         id: 3,
@@ -2061,11 +2093,13 @@ pub(crate) mod tests {
                 id: 1,
                 name: "Bea".to_owned(),
                 short_name: "BEA".to_owned(),
+                birth_year: None,
             },
             ResultDriver {
                 id: 2,
                 name: "Cleo".to_owned(),
                 short_name: "CLE".to_owned(),
+                birth_year: None,
             },
         ];
         let rating = EntryConsistency {
@@ -2336,5 +2370,45 @@ pub(crate) mod tests {
                 "2,1,,1,2.000,,3.000,",
             ]
         );
+    }
+
+    #[test]
+    fn a_year_of_birth_goes_into_the_file_and_the_csv_only_where_given() {
+        let mut result = sample();
+        assert!(!result.to_json().contains("birth_year"));
+        let driver = result.entries[0].driver.as_mut().unwrap();
+        driver.name = "Jonas Keller".to_owned();
+        driver.birth_year = Some(1987);
+        assert!(result.to_csv(&[]).contains("Jonas Keller (1987)"));
+        let json = result.to_json();
+        assert!(json.contains("\"birth_year\": 1987"));
+        let back: RaceResult = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, result);
+    }
+
+    #[test]
+    fn a_team_put_together_shows_the_years_its_drivers_need() {
+        let driver = |id, birth_year| ResultDriver {
+            id,
+            name: "Jonas Keller".to_owned(),
+            short_name: "JKE".to_owned(),
+            birth_year,
+        };
+        let mut entry = sample().entries.remove(0);
+        entry.drivers = vec![driver(1, Some(1987)), driver(2, None)];
+        entry.team = Some(ResultTeam {
+            id: None,
+            name: "Jonas Keller / Jonas Keller".to_owned(),
+            short_name: "J/J".to_owned(),
+        });
+        assert_eq!(
+            entry.shown_team_name().as_deref(),
+            Some("Jonas Keller (1987) / Jonas Keller")
+        );
+        // A team of another installation keeps the name it had there.
+        entry.team.as_mut().unwrap().name = "Red Racers".to_owned();
+        assert_eq!(entry.shown_team_name().as_deref(), Some("Red Racers"));
+        entry.team = None;
+        assert_eq!(entry.shown_team_name(), None);
     }
 }

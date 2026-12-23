@@ -33,6 +33,8 @@ const knownCodes: Record<ApiErrorCode, true> = {
   driver_twice: true,
   empty_name: true,
   invalid_short_name: true,
+  invalid_birth_date: true,
+  ambiguous_driver: true,
   invalid_scale: true,
   unsupported_photo: true,
   invalid_svg: true,

@@ -364,6 +364,7 @@ mod tests {
             id: 8,
             name: "Bea".to_owned(),
             short_name: "BEA".to_owned(),
+            birth_year: None,
         }];
         winner.driver_changes = vec![crate::results::ResultDriverChange {
             at_s: 5.0,

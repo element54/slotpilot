@@ -56,6 +56,7 @@ impl Session {
             self.ready.clear();
         }
         self.track = track;
+        self.name_lanes();
     }
 
     /// Takes the events and time of `controller` as device `id` from now

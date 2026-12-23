@@ -193,11 +193,7 @@ fn result(
                     }),
                     position: index + 1,
                     lane: row.lane.map(|lane| lane + 1),
-                    driver: entry.driver.map(|driver| ResultDriver {
-                        id: driver.id,
-                        name: driver.name,
-                        short_name: driver.short_name,
-                    }),
+                    driver: entry.driver.as_ref().map(ResultDriver::from),
                     car: entry.car.map(|car| ResultCar {
                         id: car.id,
                         name: car.name,
@@ -227,15 +223,7 @@ fn result(
                         name: team.name,
                         short_name: team.short_name,
                     }),
-                    drivers: entry
-                        .drivers
-                        .into_iter()
-                        .map(|driver| ResultDriver {
-                            id: driver.id,
-                            name: driver.name,
-                            short_name: driver.short_name,
-                        })
-                        .collect(),
+                    drivers: entry.drivers.iter().map(ResultDriver::from).collect(),
                     driver_changes: row
                         .driver_changes
                         .iter()

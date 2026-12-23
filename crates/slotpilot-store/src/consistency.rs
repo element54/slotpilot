@@ -434,6 +434,7 @@ mod tests {
             id: driver,
             name: format!("Driver {driver}"),
             short_name: String::new(),
+            birth_year: None,
         });
         result
     }

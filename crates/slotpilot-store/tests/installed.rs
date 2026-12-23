@@ -286,6 +286,7 @@ fn the_database_of_version_0_1_0_migrates_and_reads() {
     assert_eq!(drivers[0].name.last.as_deref(), Some("Schmidt"));
     assert_eq!(drivers[0].spoken_name.as_deref(), Some("Anna Schmitt"));
     assert_eq!(drivers[1].name.last, None);
+    assert!(drivers.iter().all(|driver| driver.birth_date.is_none()));
     let cars = db.cars().unwrap();
     assert_eq!(cars.len(), 1);
     assert_eq!(cars[0].scale, Some(32));
@@ -418,9 +419,10 @@ fn the_database_of_version_0_1_0_gets_the_schema_of_a_new_one() {
     assert_eq!(schema_of(&path), new_schema());
 }
 
-/// A database of 0.2.0 has the schema of a new one, and opens as it is.
+/// A database of 0.2.0 gets the birth dates of drivers, who have none, and
+/// then has the very schema of a new one.
 #[test]
-fn a_database_of_version_0_2_0_has_the_schema_of_a_new_one() {
+fn the_database_of_version_0_2_0_gets_the_schema_of_a_new_one() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("slotpilot.db");
     let conn = rusqlite::Connection::open(&path).unwrap();
@@ -431,17 +433,22 @@ fn a_database_of_version_0_2_0_has_the_schema_of_a_new_one() {
          INSERT INTO signup_desk (id) VALUES (1);
          INSERT INTO view_presets (slug, name, settings, in_menu)
              VALUES ('tv', 'TV', '{}', 1);
+         INSERT INTO drivers (first_name, last_name, short_name)
+             VALUES ('Jonas', 'Keller', 'JKE');
          PRAGMA user_version = 12;",
     )
     .unwrap();
     drop(conn);
-    let made = schema_of(&path);
-    assert_eq!(made, new_schema());
-    assert_eq!(pending_migrations(&path).unwrap(), None);
+    let pending = pending_migrations(&path).unwrap().unwrap();
+    assert_eq!((pending.from, pending.to), (12, 13));
     let db = Database::open(&path).unwrap();
     assert!(db.presets().unwrap()[0].in_menu);
+    let jonas = db.drivers().unwrap().remove(0);
+    assert_eq!(jonas.name.full(), "Jonas Keller");
+    assert_eq!(jonas.birth_date, None);
     drop(db);
-    assert_eq!(schema_of(&path), made);
+    assert_eq!(schema_of(&path), new_schema());
+    assert_eq!(pending_migrations(&path).unwrap(), None);
 }
 
 /// The design of the certificates printed last, as 0.1.0

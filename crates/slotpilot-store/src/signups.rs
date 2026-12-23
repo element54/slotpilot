@@ -669,6 +669,7 @@ impl Database {
                         last_name: signup.name.last.clone(),
                         short_name: short_name_for(&signup.name),
                         spoken_name: signup.spoken_name.clone(),
+                        birth_date: None,
                     })?;
                     driver_photo = Some((driver.id, guest_photo));
                     Some(driver.id)

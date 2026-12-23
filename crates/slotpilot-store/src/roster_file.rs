@@ -1,28 +1,35 @@
 //! Drivers and cars as files, to move them to another SlotPilot. Each kind
 //! has a format of its own: `slotpilot.drivers` and `slotpilot.cars`, JSON
 //! with the photos (a car's image) embedded, a driver's winner melody too
-//! (described by `schemas/slotpilot.drivers.v3.schema.json` and
+//! (described by `schemas/slotpilot.drivers.v4.schema.json` and
 //! `schemas/slotpilot.cars.v1.schema.json`), plus a CSV each without
 //! photos for spreadsheets. Ids are not part of them: they mean nothing
 //! elsewhere. Drivers files of versions 1 and 2, which only versions
 //! before 0.1.0 wrote, are refused as too old
 //! ([`RosterFileError::TooOld`]).
 //!
+//! Version 4 of the drivers file has the birth dates; version 3, which
+//! 0.1.0 and 0.2.0 wrote, still reads.
+//!
 //! Importing matches drivers (by "First Last") and cars by name, ignoring
-//! case and extra spaces. A name that exists already is skipped, unless the importer asks
-//! to replace it.
+//! case and extra spaces. A name that exists already is skipped, unless the
+//! importer asks to replace it. For drivers the birth date counts too: two
+//! different ones make two drivers, and where one is missing the importer
+//! has to say who it is ([`Match::Open`]).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
+use std::ops::RangeInclusive;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
+use crate::birth_date::BirthDate;
 use crate::cars::CarInput;
 use crate::db::{Database, DbError};
-use crate::drivers::{DriverId, DriverInput};
+use crate::drivers::{Driver, DriverId, DriverInput};
 use crate::melodies::{AudioType, MAX_MELODY_BYTES, Melodies, check_melody};
 use crate::photos::{CarPhotos, ImageType, MAX_PHOTO_BYTES, PhotoOwner, Photos};
 use crate::record::RecordError;
@@ -31,9 +38,11 @@ use crate::record::RecordError;
 pub const DRIVERS_FORMAT: &str = "slotpilot.drivers";
 /// The `format` of a cars file.
 pub const CARS_FORMAT: &str = "slotpilot.cars";
-/// The version of drivers files that this SlotPilot writes and reads; the
-/// one 0.1.0 wrote too.
-pub const DRIVERS_VERSION: u32 = 3;
+/// The version of drivers files that this SlotPilot writes.
+pub const DRIVERS_VERSION: u32 = 4;
+/// The oldest version of drivers files that this SlotPilot reads, that of
+/// 0.1.0 and 0.2.0: without birth dates.
+pub const OLDEST_DRIVERS_VERSION: u32 = 3;
 /// The version of cars files that this SlotPilot writes and reads.
 pub const CARS_VERSION: u32 = 1;
 
@@ -42,7 +51,7 @@ pub const CARS_VERSION: u32 = 1;
 #[serde(deny_unknown_fields)]
 pub struct DriversFile {
     pub format: String,
-    /// [`DRIVERS_VERSION`].
+    /// From [`OLDEST_DRIVERS_VERSION`] to [`DRIVERS_VERSION`].
     pub version: u32,
     /// When the file was written, in UTC.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -71,6 +80,9 @@ pub struct RosterDriver {
     pub short_name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spoken_name: Option<String>,
+    /// As `YYYY-MM-DD`; since version 4.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub birth_date: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub photo: Option<RosterPhoto>,
     /// The winner melody.
@@ -194,6 +206,91 @@ impl Replace {
     }
 }
 
+/// Who a driver of a drivers file is here.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Match {
+    /// Nobody here: the name is new, or everyone of the name has another
+    /// birth date.
+    New,
+    /// The driver here of the same name and the same birth date, or both
+    /// without one and nobody else of the name.
+    Same(DriverId),
+    /// Maybe one of these drivers here, of the same name: a birth date is
+    /// missing on one side, or several fit. Race control says who it is.
+    Open(Vec<DriverId>),
+}
+
+impl Match {
+    /// Whether the driver may be driver `id` here.
+    fn may_be(&self, id: DriverId) -> bool {
+        match self {
+            Match::New => false,
+            Match::Same(same) => *same == id,
+            Match::Open(ids) => ids.contains(&id),
+        }
+    }
+}
+
+/// What the importer does with a driver of the file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DriverChoice {
+    /// Leaves them out.
+    Skip,
+    /// Makes a new driver of them.
+    Create,
+    /// They are this driver here, who gets the file's fields.
+    Replace(DriverId),
+}
+
+/// The birth date of a driver of a file, if it gives one.
+fn birth_date_of(driver: &RosterDriver) -> Option<BirthDate> {
+    BirthDate::stored(driver.birth_date.as_deref()?.trim())
+}
+
+/// Who each of `drivers`, those of a file, is among those `known` here.
+fn match_drivers(drivers: &[RosterDriver], known: &[Driver]) -> Vec<Match> {
+    let matches: Vec<Match> = drivers
+        .iter()
+        .map(|driver| {
+            let date = birth_date_of(driver);
+            let name = driver.input().name().full();
+            let candidates: Vec<&Driver> = known
+                .iter()
+                .filter(|here| same_name(&here.name.full(), &name))
+                .filter(|here| match (&here.birth_date, &date) {
+                    (Some(here), Some(date)) => here == date,
+                    _ => true,
+                })
+                .collect();
+            let dated: Vec<&Driver> = candidates
+                .iter()
+                .copied()
+                .filter(|here| date.is_some() && here.birth_date == date)
+                .collect();
+            let fitting = if dated.is_empty() { candidates } else { dated };
+            match fitting.as_slice() {
+                [] => Match::New,
+                [here] if here.birth_date == date => Match::Same(here.id),
+                several => Match::Open(several.iter().map(|here| here.id).collect()),
+            }
+        })
+        .collect();
+    // Two drivers of the file cannot both be the same one here.
+    let same = |id: DriverId| {
+        matches
+            .iter()
+            .filter(|found| **found == Match::Same(id))
+            .count()
+    };
+    matches
+        .iter()
+        .map(|found| match found {
+            Match::Same(id) if same(*id) > 1 => Match::Open(vec![*id]),
+            found => found.clone(),
+        })
+        .collect()
+}
+
 /// How an import went.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -204,7 +301,7 @@ pub struct ImportCounts {
 }
 
 /// The key two names clash on: lowercased, without extra spaces.
-fn name_key(name: &str) -> String {
+pub(crate) fn name_key(name: &str) -> String {
     let words: Vec<&str> = name.split_whitespace().collect();
     words.join(" ").to_lowercase()
 }
@@ -254,6 +351,7 @@ impl RosterDriver {
             last_name: self.last_name.clone(),
             short_name: self.short_name.clone(),
             spoken_name: self.spoken_name.clone(),
+            birth_date: self.birth_date.clone(),
         }
     }
 
@@ -291,14 +389,14 @@ impl RosterCar {
     }
 }
 
-/// Reads a file of `format` of the version `version`: the format is
+/// Reads a file of `format` of one of the `versions`: the format is
 /// checked first, then the version, so a newer or a too old file is told
-/// apart from a broken one. Versions from 1 below `version` are
+/// apart from a broken one. Versions from 1 below them are
 /// [`RosterFileError::TooOld`].
 fn read_version(
     json: &str,
     format: &str,
-    version: u32,
+    versions: RangeInclusive<u32>,
 ) -> Result<serde_json::Value, RosterFileError> {
     let value: serde_json::Value = serde_json::from_str(json)
         .map_err(|error| RosterFileError::Malformed(error.to_string()))?;
@@ -310,8 +408,10 @@ fn read_version(
         .and_then(|v| v.as_u64())
         .ok_or_else(|| RosterFileError::Malformed("no version".to_owned()))?;
     match read {
-        _ if read == u64::from(version) => Ok(value),
-        1.. if read < u64::from(version) => Err(RosterFileError::TooOld(read)),
+        _ if (u64::from(*versions.start())..=u64::from(*versions.end())).contains(&read) => {
+            Ok(value)
+        }
+        1.. if read < u64::from(*versions.start()) => Err(RosterFileError::TooOld(read)),
         _ => Err(RosterFileError::UnsupportedVersion(read)),
     }
 }
@@ -335,7 +435,13 @@ fn check_entries<T>(
 impl DriversFile {
     /// Reads a drivers file and checks every driver, photo and melody.
     pub fn from_json(json: &str) -> Result<Self, RosterFileError> {
-        let file: DriversFile = parse(read_version(json, DRIVERS_FORMAT, DRIVERS_VERSION)?)?;
+        let versions = OLDEST_DRIVERS_VERSION..=DRIVERS_VERSION;
+        let file: DriversFile = parse(read_version(json, DRIVERS_FORMAT, versions)?)?;
+        if file.version < 4 && file.drivers.iter().any(|d| d.birth_date.is_some()) {
+            return Err(RosterFileError::Malformed(
+                "a birth date before version 4".to_owned(),
+            ));
+        }
         check_entries(&file.drivers, RosterDriver::check)?;
         Ok(file)
     }
@@ -348,7 +454,14 @@ impl DriversFile {
     /// then one row per driver.
     pub fn to_csv(&self) -> String {
         let mut csv = crate::csv::csv_row(
-            &["first_name", "last_name", "short_name", "spoken_name"].map(str::to_owned),
+            &[
+                "first_name",
+                "last_name",
+                "short_name",
+                "spoken_name",
+                "birth_date",
+            ]
+            .map(str::to_owned),
         );
         for driver in &self.drivers {
             csv.push_str(&crate::csv::csv_row(&[
@@ -356,6 +469,7 @@ impl DriversFile {
                 driver.last_name.clone().unwrap_or_default(),
                 driver.short_name.clone(),
                 driver.spoken_name.clone().unwrap_or_default(),
+                driver.birth_date.clone().unwrap_or_default(),
             ]));
         }
         csv
@@ -365,7 +479,11 @@ impl DriversFile {
 impl CarsFile {
     /// Reads a cars file and checks every car and image.
     pub fn from_json(json: &str) -> Result<Self, RosterFileError> {
-        let file: CarsFile = parse(read_version(json, CARS_FORMAT, CARS_VERSION)?)?;
+        let file: CarsFile = parse(read_version(
+            json,
+            CARS_FORMAT,
+            CARS_VERSION..=CARS_VERSION,
+        )?)?;
         check_entries(&file.cars, RosterCar::check)?;
         Ok(file)
     }
@@ -399,6 +517,11 @@ pub enum ImportError {
     Record(RecordError),
     /// A driver's photo or melody, or a car's image, is not usable.
     Photo(String),
+    /// A choice names no driver of the file, or a driver here the file's
+    /// driver cannot be.
+    Choice(usize),
+    /// Two drivers of the file were to replace the same one here.
+    ReplacedTwice(DriverId),
 }
 
 impl fmt::Display for ImportError {
@@ -406,6 +529,16 @@ impl fmt::Display for ImportError {
         match self {
             ImportError::Record(error) => write!(f, "{error}"),
             ImportError::Photo(why) => write!(f, "{why}"),
+            ImportError::Choice(index) => {
+                write!(
+                    f,
+                    "the choice for driver {} of the file does not fit",
+                    index + 1
+                )
+            }
+            ImportError::ReplacedTwice(id) => {
+                write!(f, "driver {} is to be replaced twice", id.0)
+            }
         }
     }
 }
@@ -453,6 +586,7 @@ impl Database {
                 last_name: driver.name.last,
                 short_name: driver.short_name,
                 spoken_name: driver.spoken_name,
+                birth_date: driver.birth_date.map(|date| date.as_str().to_owned()),
                 photo,
                 melody,
             });
@@ -494,25 +628,40 @@ impl Database {
         })
     }
 
+    /// Who each driver of `file` is here, in the order of the file, as
+    /// [`Database::import_drivers`] takes them.
+    pub fn match_drivers(&self, file: &DriversFile) -> Result<Vec<Match>, DbError> {
+        Ok(match_drivers(&file.drivers, &self.drivers()?))
+    }
+
     /// Adds the drivers of `file`, checked by [`DriversFile::from_json`].
-    /// One whose name exists already is replaced if `replace` names it,
-    /// else skipped. A replaced driver gets the photo and the melody of
-    /// the file, or none. The database changes all at once or not at all;
-    /// photos and melodies are written afterwards.
+    /// What becomes of each: as `choices` say, by the index in the file;
+    /// without a choice one who is here already ([`Match::Same`]) is
+    /// replaced if `replace` names them, else skipped, and one who may be
+    /// here ([`Match::Open`]) is skipped, never guessed. A replaced driver
+    /// gets the photo and the melody of the file, or none, but keeps a
+    /// birth date the file does not give. The database changes all at once
+    /// or not at all; photos and melodies are written afterwards.
     pub fn import_drivers(
         &self,
         file: &DriversFile,
         replace: &Replace,
+        choices: &HashMap<usize, DriverChoice>,
         photos: &Photos,
         melodies: &Melodies,
     ) -> Result<ImportCounts, ImportError> {
+        if let Some(&index) = choices.keys().find(|&&index| index >= file.drivers.len()) {
+            return Err(ImportError::Choice(index));
+        }
         let mut counts = ImportCounts::default();
         let mut new_photos: Vec<(DriverId, Option<Vec<u8>>)> = Vec::new();
         let mut new_melodies: Vec<(DriverId, Option<Vec<u8>>)> = Vec::new();
         self.atomically(|db| -> Result<(), ImportError> {
-            for driver in &file.drivers {
-                let input = driver.input();
-                let name = input.name().full();
+            let known = db.drivers()?;
+            let matches = match_drivers(&file.drivers, &known);
+            let mut replaced = HashSet::new();
+            for (index, (driver, found)) in file.drivers.iter().zip(&matches).enumerate() {
+                let mut input = driver.input();
                 let photo = match &driver.photo {
                     Some(photo) => Some(photo.bytes().map_err(ImportError::Photo)?),
                     None => None,
@@ -521,24 +670,40 @@ impl Database {
                     Some(melody) => Some(melody.bytes().map_err(ImportError::Photo)?),
                     None => None,
                 };
-                let existing = db
-                    .drivers()?
-                    .into_iter()
-                    .filter(|known| same_name(&known.name.full(), &name))
-                    .min_by_key(|known| known.id);
-                let id = match existing {
-                    Some(known) if replace.contains(&name) => {
-                        db.update_driver(known.id, &input)?;
-                        counts.replaced += 1;
-                        known.id
+                let choice = match (choices.get(&index), found) {
+                    (Some(&choice), _) => choice,
+                    (None, Match::New) => DriverChoice::Create,
+                    (None, Match::Same(id)) if replace.contains(&input.name().full()) => {
+                        DriverChoice::Replace(*id)
                     }
-                    Some(_) => {
+                    (None, _) => DriverChoice::Skip,
+                };
+                let id = match choice {
+                    DriverChoice::Skip => {
                         counts.skipped += 1;
                         continue;
                     }
-                    None => {
+                    DriverChoice::Create => {
                         counts.created += 1;
                         db.create_driver(&input)?.id
+                    }
+                    DriverChoice::Replace(id) => {
+                        let here = known
+                            .iter()
+                            .find(|here| here.id == id && found.may_be(id))
+                            .ok_or(ImportError::Choice(index))?;
+                        if !replaced.insert(id) {
+                            return Err(ImportError::ReplacedTwice(id));
+                        }
+                        if birth_date_of(driver).is_none() {
+                            input.birth_date = here
+                                .birth_date
+                                .as_ref()
+                                .map(|date| date.as_str().to_owned());
+                        }
+                        db.update_driver(id, &input)?;
+                        counts.replaced += 1;
+                        id
                     }
                 };
                 new_photos.push((id, photo));
@@ -662,6 +827,7 @@ mod tests {
         let anna = db
             .create_driver(&DriverInput {
                 spoken_name: Some("Anna Schmitt".to_owned()),
+                birth_date: Some("1987-05-03".to_owned()),
                 ..driver("Anna Schmidt", "SMI")
             })
             .unwrap();
@@ -674,7 +840,7 @@ mod tests {
     }
 
     fn drivers_json(drivers: serde_json::Value) -> String {
-        json!({"format": "slotpilot.drivers", "version": 3, "drivers": drivers}).to_string()
+        json!({"format": "slotpilot.drivers", "version": 4, "drivers": drivers}).to_string()
     }
 
     fn cars_json(cars: serde_json::Value) -> String {
@@ -692,7 +858,7 @@ mod tests {
             .export_drivers(&photos, &melodies, "2026-12-06T18:30:00Z")
             .unwrap();
         assert_eq!(file.format, "slotpilot.drivers");
-        assert_eq!(file.version, 3);
+        assert_eq!(file.version, 4);
         assert_eq!(file.exported_at.as_deref(), Some("2026-12-06T18:30:00Z"));
         assert_eq!(file.drivers.len(), 2);
         let anna = &file.drivers[0];
@@ -732,9 +898,9 @@ mod tests {
         assert_eq!(
             lines(drivers.to_csv()),
             [
-                "first_name,last_name,short_name,spoken_name",
-                "Anna,Schmidt,SMI,Anna Schmitt",
-                "Bert,,BER,",
+                "first_name,last_name,short_name,spoken_name,birth_date",
+                "Anna,Schmidt,SMI,Anna Schmitt,1987-05-03",
+                "Bert,,BER,,",
             ]
         );
         let cars = db.export_cars(&photos.cars(), "x").unwrap();
@@ -750,7 +916,7 @@ mod tests {
         db.create_driver(&DriverInput::named("=1+1", "ONE"))
             .unwrap();
         let drivers = db.export_drivers(&photos, &melodies, "x").unwrap();
-        assert!(lines(drivers.to_csv()).contains(&"'=1+1,,ONE,".to_owned()));
+        assert!(lines(drivers.to_csv()).contains(&"'=1+1,,ONE,,".to_owned()));
     }
 
     #[test]
@@ -795,10 +961,10 @@ mod tests {
             DriversFile::from_json(roster),
             Err(RosterFileError::WrongFormat)
         );
-        let newer = r#"{"format": "slotpilot.drivers", "version": 4, "drivers": []}"#;
+        let newer = r#"{"format": "slotpilot.drivers", "version": 5, "drivers": []}"#;
         assert_eq!(
             DriversFile::from_json(newer),
-            Err(RosterFileError::UnsupportedVersion(4))
+            Err(RosterFileError::UnsupportedVersion(5))
         );
         for version in [0, 5] {
             let cars = json!({"format": "slotpilot.cars", "version": version, "cars": []});
@@ -886,8 +1052,14 @@ mod tests {
         let photos = Photos::new(folder.path());
         let melodies = Melodies::new(folder.path());
         let db = Database::open_in_memory().unwrap();
-        db.import_drivers(&file, &Replace::default(), &photos, &melodies)
-            .unwrap();
+        db.import_drivers(
+            &file,
+            &Replace::default(),
+            &HashMap::new(),
+            &photos,
+            &melodies,
+        )
+        .unwrap();
         let anna = db.drivers().unwrap()[0].id;
         let photo = photos.read(anna).unwrap().unwrap();
         assert_eq!(photo.image_type, ImageType::Svg);
@@ -923,6 +1095,7 @@ mod tests {
             .import_drivers(
                 &drivers,
                 &Replace::default(),
+                &HashMap::new(),
                 &target_photos,
                 &target_melodies,
             )
@@ -955,13 +1128,20 @@ mod tests {
     fn clashing_drivers_are_skipped_unless_replaced() {
         let (_folder, photos, melodies, db) = sample();
         let file = DriversFile::from_json(&drivers_json(json!([
-            {"first_name": " anna", "last_name": " schmidt ", "short_name": "ANS"},
+            {"first_name": " anna", "last_name": " schmidt ", "short_name": "ANS",
+             "birth_date": "1987-05-03"},
             {"first_name": "BERT", "short_name": "BRT"},
             {"first_name": "Cleo", "short_name": "CLE"},
         ])))
         .unwrap();
         let counts = db
-            .import_drivers(&file, &Replace::new(["Anna Schmidt"]), &photos, &melodies)
+            .import_drivers(
+                &file,
+                &Replace::new(["Anna Schmidt"]),
+                &HashMap::new(),
+                &photos,
+                &melodies,
+            )
             .unwrap();
         assert_eq!(
             counts,
@@ -1036,7 +1216,7 @@ mod tests {
 
     fn with_melody(melody: serde_json::Value) -> serde_json::Value {
         json!([{"first_name": "Anna", "last_name": "Schmidt", "short_name": "ANS",
-                "melody": melody}])
+                "birth_date": "1987-05-03", "melody": melody}])
     }
 
     #[test]
@@ -1081,14 +1261,15 @@ mod tests {
             json!({"type": "audio/ogg", "data": BASE64.encode(OGG)}),
         )))
         .unwrap();
-        db.import_drivers(&ogg, &replace, &photos, &melodies)
+        db.import_drivers(&ogg, &replace, &HashMap::new(), &photos, &melodies)
             .unwrap();
         assert_eq!(melodies.read(anna).unwrap().unwrap().bytes, OGG);
         let none = DriversFile::from_json(&drivers_json(json!([
-            {"first_name": "Anna", "last_name": "Schmidt", "short_name": "ANS"},
+            {"first_name": "Anna", "last_name": "Schmidt", "short_name": "ANS",
+             "birth_date": "1987-05-03"},
         ])))
         .unwrap();
-        db.import_drivers(&none, &replace, &photos, &melodies)
+        db.import_drivers(&none, &replace, &HashMap::new(), &photos, &melodies)
             .unwrap();
         assert_eq!(melodies.find(anna).unwrap(), None);
     }
@@ -1106,5 +1287,201 @@ mod tests {
         let lena = read.drivers.iter().find(|d| d.short_name == "ANL").unwrap();
         assert_eq!(lena.first_name, "Anna Lena");
         assert_eq!(lena.last_name, None);
+    }
+
+    /// A database with these drivers, each with a birth date or none, and
+    /// the folders of their photos and melodies.
+    fn known(drivers: &[(&str, &str, Option<&str>)]) -> (tempfile::TempDir, Database) {
+        let db = Database::open_in_memory().unwrap();
+        for (name, short, date) in drivers {
+            db.create_driver(&DriverInput {
+                birth_date: date.map(str::to_owned),
+                ..driver(name, short)
+            })
+            .unwrap();
+        }
+        (tempfile::tempdir().unwrap(), db)
+    }
+
+    /// A file with a driver "Jonas Keller" per birth date.
+    fn kellers(dates: &[Option<&str>]) -> DriversFile {
+        let drivers: Vec<_> = dates
+            .iter()
+            .map(|date| {
+                json!({"first_name": "jonas ", "last_name": "KELLER", "short_name": "NEW",
+                       "birth_date": date})
+            })
+            .collect();
+        DriversFile::from_json(&drivers_json(json!(drivers))).unwrap()
+    }
+
+    const A: Option<&str> = Some("1987-05-03");
+    const B: Option<&str> = Some("2001-11-30");
+
+    #[test]
+    fn name_and_birth_date_say_who_a_driver_of_the_file_is() {
+        let (new, same, open) = (Match::New, Match::Same, Match::Open);
+        for (here, file, expected) in [
+            (vec![], vec![A], vec![new.clone()]),
+            (vec![A], vec![A], vec![same(DriverId(1))]),
+            (vec![A], vec![B], vec![new.clone()]),
+            (vec![None], vec![None], vec![same(DriverId(1))]),
+            // Missing on one side.
+            (vec![A], vec![None], vec![open(vec![DriverId(1)])]),
+            (vec![None], vec![A], vec![open(vec![DriverId(1)])]),
+            (
+                vec![A, None],
+                vec![None],
+                vec![open(vec![DriverId(1), DriverId(2)])],
+            ),
+            (vec![A, None], vec![B], vec![open(vec![DriverId(2)])]),
+            // The same date goes before a missing one.
+            (vec![None, A], vec![A], vec![same(DriverId(2))]),
+            // Several fit.
+            (
+                vec![None, None],
+                vec![None],
+                vec![open(vec![DriverId(1), DriverId(2)])],
+            ),
+            (
+                vec![A, A],
+                vec![A],
+                vec![open(vec![DriverId(1), DriverId(2)])],
+            ),
+            (
+                vec![A, B],
+                vec![B, A],
+                vec![same(DriverId(2)), same(DriverId(1))],
+            ),
+            // Two of the file cannot be the same one here.
+            (
+                vec![None],
+                vec![None, None],
+                vec![open(vec![DriverId(1)]), open(vec![DriverId(1)])],
+            ),
+        ] {
+            let here: Vec<_> = here
+                .into_iter()
+                .map(|d| ("Jonas Keller", "JKE", d))
+                .collect();
+            let (_folder, db) = known(&here);
+            assert_eq!(
+                db.match_drivers(&kellers(&file)).unwrap(),
+                expected,
+                "{here:?} {file:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_import_never_guesses_who_a_driver_is() {
+        let (folder, db) = known(&[("Jonas Keller", "JKE", A)]);
+        let (photos, melodies) = (Photos::new(folder.path()), Melodies::new(folder.path()));
+        let import = |file: &DriversFile, choices: &[(usize, DriverChoice)]| {
+            let choices = choices.iter().copied().collect();
+            db.import_drivers(
+                file,
+                &Replace::new(["Jonas Keller"]),
+                &choices,
+                &photos,
+                &melodies,
+            )
+        };
+        let shown = || -> Vec<(String, Option<String>)> {
+            db.drivers()
+                .unwrap()
+                .into_iter()
+                .map(|d| {
+                    (
+                        d.short_name,
+                        d.birth_date.map(|date| date.as_str().to_owned()),
+                    )
+                })
+                .collect()
+        };
+        let one = |short: &str, date: Option<&str>| (short.to_owned(), date.map(str::to_owned));
+        // Not said who it is: skipped, though the name is to be replaced.
+        let gap = kellers(&[None]);
+        assert_eq!(import(&gap, &[]).unwrap().skipped, 1);
+        assert_eq!(shown(), [one("JKE", A)]);
+        // The same driver: the date here stays.
+        let same = DriverChoice::Replace(DriverId(1));
+        assert_eq!(import(&gap, &[(0, same)]).unwrap().replaced, 1);
+        assert_eq!(shown(), [one("NEW", A)]);
+        // Another one.
+        assert_eq!(
+            import(&gap, &[(0, DriverChoice::Create)]).unwrap().created,
+            1
+        );
+        assert_eq!(shown(), [one("NEW", A), one("NEW", None)]);
+        // Two different dates are two drivers, without asking.
+        assert_eq!(
+            import(&kellers(&[A, B]), &[(0, DriverChoice::Skip)])
+                .unwrap()
+                .skipped,
+            2
+        );
+    }
+
+    #[test]
+    fn a_choice_that_does_not_fit_changes_nothing() {
+        let (folder, db) = known(&[("Jonas Keller", "JKE", A), ("Anna Berg", "ABE", None)]);
+        let (photos, melodies) = (Photos::new(folder.path()), Melodies::new(folder.path()));
+        let refused = |file: &DriversFile, choices: &[(usize, DriverChoice)]| {
+            let choices = choices.iter().copied().collect();
+            db.import_drivers(file, &Replace::default(), &choices, &photos, &melodies)
+                .unwrap_err()
+        };
+        let replace = |id| DriverChoice::Replace(DriverId(id));
+        let two = kellers(&[None, None]);
+        assert!(matches!(
+            refused(&two, &[(1, replace(2))]),
+            ImportError::Choice(1)
+        ));
+        assert!(matches!(
+            refused(&two, &[(0, replace(9))]),
+            ImportError::Choice(0)
+        ));
+        assert!(matches!(
+            refused(&two, &[(2, DriverChoice::Skip)]),
+            ImportError::Choice(2)
+        ));
+        assert!(matches!(
+            refused(&kellers(&[B]), &[(0, replace(1))]),
+            ImportError::Choice(0)
+        ));
+        assert!(matches!(
+            refused(&two, &[(0, replace(1)), (1, replace(1))]),
+            ImportError::ReplacedTwice(DriverId(1))
+        ));
+        let shorts: Vec<_> = db
+            .drivers()
+            .unwrap()
+            .into_iter()
+            .map(|d| d.short_name)
+            .collect();
+        assert_eq!(shorts, ["ABE", "JKE"]);
+    }
+
+    #[test]
+    fn files_of_0_1_0_and_0_2_0_still_import_and_leave_birth_dates() {
+        let (folder, db) = known(&[("Jonas Keller", "JKE", A)]);
+        let (photos, melodies) = (Photos::new(folder.path()), Melodies::new(folder.path()));
+        let version_3 = |driver: serde_json::Value| {
+            json!({"format": "slotpilot.drivers", "version": 3, "drivers": [driver]}).to_string()
+        };
+        let jonas = json!({"first_name": "Jonas", "last_name": "Keller", "short_name": "JON"});
+        let file = DriversFile::from_json(&version_3(jonas)).unwrap();
+        let choice = HashMap::from([(0, DriverChoice::Replace(DriverId(1)))]);
+        db.import_drivers(&file, &Replace::default(), &choice, &photos, &melodies)
+            .unwrap();
+        let jonas = db.drivers().unwrap().remove(0);
+        assert_eq!(jonas.short_name, "JON");
+        assert_eq!(jonas.birth_date.unwrap().as_str(), "1987-05-03");
+        let dated = json!({"first_name": "Jonas", "short_name": "JON", "birth_date": "1987-05-03"});
+        assert!(matches!(
+            DriversFile::from_json(&version_3(dated)),
+            Err(RosterFileError::Malformed(_))
+        ));
     }
 }

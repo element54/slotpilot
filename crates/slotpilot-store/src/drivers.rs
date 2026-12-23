@@ -1,8 +1,11 @@
 //! Drivers: created once, then put on a lane for any race.
 
+use std::time::SystemTime;
+
 use rusqlite::{OptionalExtension, Row, params};
 use serde::Deserialize;
 
+use crate::birth_date::BirthDate;
 use crate::db::{Database, DbError};
 use crate::photos::Photos;
 use crate::record::{Invalid, RecordError, optional_text, short_name};
@@ -67,6 +70,8 @@ pub struct Driver {
     pub short_name: String,
     /// What announcements call the driver, if not by the first name.
     pub spoken_name: Option<String>,
+    /// Only for race control; what is public gets at most the year.
+    pub birth_date: Option<BirthDate>,
 }
 
 /// A driver to create, or a driver's new fields. Texts are trimmed and
@@ -85,6 +90,11 @@ pub struct DriverInput {
     /// What announcements call the driver, if not by the first name.
     #[serde(default)]
     pub spoken_name: Option<String>,
+    /// The birth date as `YYYY-MM-DD`: a real date, not before 1900 and
+    /// not in the future; empty counts as none.
+    #[serde(default)]
+    #[cfg_attr(feature = "openapi", schema(example = "1987-05-03"))]
+    pub birth_date: Option<String>,
 }
 
 /// A short name to offer for `name` ("First Last"): the first 3 letters or
@@ -119,6 +129,7 @@ impl DriverInput {
             last_name: name.last,
             short_name: short_name.to_owned(),
             spoken_name: None,
+            birth_date: None,
         }
     }
 
@@ -138,11 +149,16 @@ impl DriverInput {
         if name.first.is_empty() {
             return Err(Invalid::EmptyName);
         }
+        let birth_date = optional_text(self.birth_date.as_deref());
+        if let Some(date) = &birth_date {
+            BirthDate::parse(date, SystemTime::now()).ok_or(Invalid::BirthDate)?;
+        }
         Ok(DriverInput {
             first_name: name.first,
             last_name: name.last,
             short_name: short_name(&self.short_name)?,
             spoken_name: optional_text(self.spoken_name.as_deref()),
+            birth_date,
         })
     }
 
@@ -152,11 +168,12 @@ impl DriverInput {
             name: self.name(),
             short_name: self.short_name,
             spoken_name: self.spoken_name,
+            birth_date: self.birth_date.as_deref().and_then(BirthDate::stored),
         }
     }
 }
 
-const COLUMNS: &str = "id, first_name, last_name, short_name, spoken_name";
+const COLUMNS: &str = "id, first_name, last_name, short_name, spoken_name, birth_date";
 
 fn from_row(row: &Row<'_>) -> rusqlite::Result<Driver> {
     Ok(Driver {
@@ -167,6 +184,10 @@ fn from_row(row: &Row<'_>) -> rusqlite::Result<Driver> {
         },
         short_name: row.get(3)?,
         spoken_name: row.get(4)?,
+        birth_date: row
+            .get::<_, Option<String>>(5)?
+            .as_deref()
+            .and_then(BirthDate::stored),
     })
 }
 
@@ -174,13 +195,14 @@ impl Database {
     pub fn create_driver(&self, input: &DriverInput) -> Result<Driver, RecordError> {
         let input = input.checked()?;
         self.conn().execute(
-            "INSERT INTO drivers (first_name, last_name, short_name, spoken_name)
-             VALUES (?1, ?2, ?3, ?4)",
+            "INSERT INTO drivers (first_name, last_name, short_name, spoken_name, birth_date)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
             params![
                 input.first_name,
                 input.last_name,
                 input.short_name,
-                input.spoken_name
+                input.spoken_name,
+                input.birth_date
             ],
         )?;
         Ok(input.with_id(DriverId(self.conn().last_insert_rowid())))
@@ -220,14 +242,16 @@ impl Database {
         let input = input.checked()?;
         let changed = self.conn().execute(
             "UPDATE drivers
-             SET first_name = ?2, last_name = ?3, short_name = ?4, spoken_name = ?5
+             SET first_name = ?2, last_name = ?3, short_name = ?4, spoken_name = ?5,
+                 birth_date = ?6
              WHERE id = ?1",
             params![
                 id.0,
                 input.first_name,
                 input.last_name,
                 input.short_name,
-                input.spoken_name
+                input.spoken_name,
+                input.birth_date
             ],
         )?;
         if changed == 0 {
@@ -300,6 +324,7 @@ mod tests {
                 last_name: Some("Schmidt".to_owned()),
                 short_name: "SMI".to_owned(),
                 spoken_name: Some("Anna Schmitt".to_owned()),
+                birth_date: None,
             })
             .unwrap();
         assert_eq!(created.name, DriverName::new("Anna", Some("Schmidt")));
@@ -317,6 +342,7 @@ mod tests {
                 last_name: Some(" von  Öztürk ".to_owned()),
                 short_name: " öz1 ".to_owned(),
                 spoken_name: Some("   ".to_owned()),
+                birth_date: None,
             })
             .unwrap();
         assert_eq!(driver.name.first, "Jörg Uwe");
@@ -404,6 +430,7 @@ mod tests {
                 name: DriverName::new("Anna", Some("Berg")),
                 short_name: "BER".to_owned(),
                 spoken_name: None,
+                birth_date: None,
             }
         );
         assert_eq!(db.driver(driver.id).unwrap(), Some(updated));
@@ -486,5 +513,24 @@ mod tests {
         let short_name = suggest_short_name(name).unwrap();
         let driver = db.create_driver(&input(name, &short_name)).unwrap();
         assert_eq!(driver.short_name, "GRO");
+    }
+
+    #[test]
+    fn a_birth_date_is_optional_and_a_real_date() {
+        let db = Database::open_in_memory().unwrap();
+        let dated = |date: &str| DriverInput {
+            birth_date: Some(date.to_owned()),
+            ..input("Jonas Keller", "JKE")
+        };
+        let jonas = db.create_driver(&dated(" 1987-05-03 ")).unwrap();
+        assert_eq!(jonas.birth_date.as_ref().unwrap().as_str(), "1987-05-03");
+        assert_eq!(db.driver(jonas.id).unwrap().unwrap(), jonas);
+        for date in ["1987-02-30", "1899-12-31", "2999-01-01", "3.5.1987"] {
+            assert_eq!(invalid(db.create_driver(&dated(date))), Invalid::BirthDate);
+        }
+        // Empty is none, as is none given.
+        let jonas = db.update_driver(jonas.id, &dated("")).unwrap();
+        assert_eq!(jonas.birth_date, None);
+        assert_eq!(db.driver(jonas.id).unwrap().unwrap().birth_date, None);
     }
 }

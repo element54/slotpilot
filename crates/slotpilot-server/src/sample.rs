@@ -273,6 +273,7 @@ mod tests {
                         last_name: Some((*last).to_owned()),
                         short_name: (*short).to_owned(),
                         spoken_name: None,
+                        birth_date: None,
                     })
                     .unwrap();
                 let car = db

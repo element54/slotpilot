@@ -29,6 +29,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 
+use crate::namesakes::{name_newest, show_needed_years};
 use crate::results::{ResultCar, ResultDriver, ResultHeat, ResultKind, ResultProfile, SavedResult};
 
 /// What of the saved results the statistics look at: the runs on a track
@@ -749,6 +750,17 @@ fn fastest<'a>(drove: impl Iterator<Item = &'a Drove>) -> Option<f64> {
         .min_by(f64::total_cmp)
 }
 
+/// The drivers held in `drivers`, with the years of birth those of the
+/// same name need.
+fn named(drivers: BTreeMap<i64, Option<ResultDriver>>) -> BTreeMap<i64, ResultDriver> {
+    let mut named: BTreeMap<i64, ResultDriver> = drivers
+        .into_iter()
+        .filter_map(|(id, driver)| Some((id, driver?)))
+        .collect();
+    show_needed_years(named.values_mut());
+    named
+}
+
 /// The names of drivers, cars and teams as the newest of `runs` gives
 /// them.
 #[derive(Default)]
@@ -762,15 +774,14 @@ struct Names {
 impl Names {
     fn of(runs: &[RunFacts]) -> Self {
         let mut names = Names::default();
+        let mut drivers: BTreeMap<i64, Option<ResultDriver>> = BTreeMap::new();
         for run in runs {
             let track = lap_track(run);
             names.tracks.insert(track.id.clone(), track);
             for entry in &run.entries {
-                for driver in entry.people().chain(entry.driver.as_ref()) {
-                    names.drivers.insert(driver.id, driver.clone());
-                }
-                for driver in entry.drove.iter().filter_map(|drove| drove.driver.as_ref()) {
-                    names.drivers.insert(driver.id, driver.clone());
+                let drove = entry.drove.iter().filter_map(|drove| drove.driver.as_ref());
+                for driver in entry.people().chain(entry.driver.as_ref()).chain(drove) {
+                    name_newest(drivers.entry(driver.id).or_default(), driver);
                 }
                 if let Some(car) = &entry.car {
                     names.cars.insert(car.id, car.clone());
@@ -780,6 +791,7 @@ impl Names {
                 }
             }
         }
+        names.drivers = named(drivers);
         names
     }
 }
@@ -978,21 +990,22 @@ pub fn driver_statistics(
 /// The drivers of `entries`, with their races and laps.
 fn drivers_of<'a>(entries: impl Iterator<Item = (&'a RunFacts, &'a EntryFacts)>) -> Vec<DriverUse> {
     let mut uses: BTreeMap<i64, (usize, usize)> = BTreeMap::new();
-    let mut names: BTreeMap<i64, ResultDriver> = BTreeMap::new();
+    let mut names: BTreeMap<i64, Option<ResultDriver>> = BTreeMap::new();
     for (run, entry) in entries {
         for driver in entry.people() {
-            names.insert(driver.id, driver.clone());
+            name_newest(names.entry(driver.id).or_default(), driver);
             use_of(&mut uses, driver.id, run.race, entry.laps_of(driver.id));
         }
         for drove in &entry.drove {
             if let Some(driver) = &drove.driver
                 && entry.driver_part(driver.id).is_none()
             {
-                names.insert(driver.id, driver.clone());
+                name_newest(names.entry(driver.id).or_default(), driver);
                 use_of(&mut uses, driver.id, false, drove.laps);
             }
         }
     }
+    let names = named(names);
     let mut list: Vec<DriverUse> = uses
         .into_iter()
         .map(|(id, (races, laps))| DriverUse {
@@ -1107,6 +1120,7 @@ mod tests {
             id,
             name: name.to_owned(),
             short_name: name[..3].to_uppercase(),
+            birth_year: None,
         }
     }
 

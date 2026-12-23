@@ -479,6 +479,7 @@ mod tests {
             id: 8,
             name: "Bert".to_owned(),
             short_name: "BER".to_owned(),
+            birth_year: None,
         });
         let results = [saved(1, run("home", &[4.1, 4.0], &[4.5])), saved(2, second)];
         let home = &track_records(&results)[0];
@@ -506,6 +507,7 @@ mod tests {
             id: 8,
             name: "Bea".to_owned(),
             short_name: "BEA".to_owned(),
+            birth_year: None,
         };
         let entry = &mut result.entries[0];
         entry.drivers = vec![entry.driver.clone().unwrap(), bea];
@@ -660,6 +662,7 @@ mod tests {
             id: 8,
             name: "Bert".to_owned(),
             short_name: "BER".to_owned(),
+            birth_year: None,
         });
         // A race: lap 1 struck by a correction, so the 3.9 was driven second.
         second.entries[1].timed_laps = vec![

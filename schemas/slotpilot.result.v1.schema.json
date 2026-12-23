@@ -235,6 +235,12 @@
     }
   },
   "$defs": {
+    "birth_year": {
+      "description": "The driver's year of birth, only where another driver of the run has the same name, to tell them apart; missing otherwise, for a driver without a birth date and in results saved before. The full date is never in a result.",
+      "type": "integer",
+      "minimum": 1900,
+      "maximum": 9999
+    },
     "tires": {
       "description": "A type of tires: slick for a dry track, rain for a wet one.",
       "enum": ["slick", "rain"]
@@ -296,7 +302,8 @@
               "properties": {
                 "id": { "type": "integer" },
                 "name": { "type": "string" },
-                "short_name": { "type": "string" }
+                "short_name": { "type": "string" },
+                "birth_year": { "$ref": "#/$defs/birth_year" }
               }
             }
           ]
@@ -415,7 +422,8 @@
             "properties": {
               "id": { "type": "integer" },
               "name": { "type": "string" },
-              "short_name": { "type": "string" }
+              "short_name": { "type": "string" },
+              "birth_year": { "$ref": "#/$defs/birth_year" }
             }
           }
         },
@@ -574,7 +582,8 @@
               "properties": {
                 "id": { "type": "integer" },
                 "name": { "type": "string" },
-                "short_name": { "type": "string" }
+                "short_name": { "type": "string" },
+                "birth_year": { "$ref": "#/$defs/birth_year" }
               }
             }
           ]
@@ -634,7 +643,8 @@
               "properties": {
                 "id": { "type": "integer" },
                 "name": { "type": "string" },
-                "short_name": { "type": "string" }
+                "short_name": { "type": "string" },
+                "birth_year": { "$ref": "#/$defs/birth_year" }
               }
             }
           ]

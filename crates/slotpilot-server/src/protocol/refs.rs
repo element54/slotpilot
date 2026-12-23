@@ -1,6 +1,8 @@
 //! Drivers, cars, teams and profiles as messages name them, and who
 //! drives on a lane.
 
+use slotpilot_store::{Named, ResultDriver};
+
 use super::*;
 
 /// A driver as race views show them.
@@ -26,6 +28,45 @@ pub struct DriverRef {
     /// without one.
     #[schema(required = true)]
     pub melody: Option<String>,
+    /// The year of birth, only where another driver of the run has the
+    /// same name, to tell them apart; missing otherwise. The full date is
+    /// for race control alone and in no message.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub birth_year: Option<i32>,
+    /// The year of birth as the drivers list has it, shown or not: never
+    /// in a message, a journal or a result, only to fill `birth_year`.
+    #[serde(skip)]
+    pub known_year: Option<i32>,
+}
+
+impl Named for DriverRef {
+    fn driver_id(&self) -> Option<i64> {
+        Some(self.id)
+    }
+    fn name(&self) -> &str {
+        &self.name
+    }
+    /// One read back from a journal knows only the year shown.
+    fn known_year(&self) -> Option<i32> {
+        self.known_year.or(self.birth_year)
+    }
+    fn show_year(&mut self, year: Option<i32>) {
+        self.known_year = self.known_year();
+        self.birth_year = year;
+    }
+}
+
+/// The driver as a result keeps them, with the year of birth if it shows.
+impl From<&DriverRef> for ResultDriver {
+    fn from(driver: &DriverRef) -> Self {
+        ResultDriver {
+            id: driver.id,
+            name: driver.name.clone(),
+            short_name: driver.short_name.clone(),
+            birth_year: driver.birth_year,
+        }
+    }
 }
 
 impl DriverRef {
@@ -42,6 +83,16 @@ impl DriverRef {
             spoken_name: None,
             photo: None,
             melody: None,
+            birth_year: None,
+            known_year: None,
+        }
+    }
+
+    /// The driver of a saved result, as it names them.
+    pub fn of_result(driver: &ResultDriver) -> Self {
+        DriverRef {
+            birth_year: driver.birth_year,
+            ..DriverRef::named(driver.id, &driver.name, &driver.short_name)
         }
     }
 

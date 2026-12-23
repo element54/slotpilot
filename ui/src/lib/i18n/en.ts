@@ -62,6 +62,10 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.empty_name': 'The name must not be empty.',
   'api_error.invalid_short_name':
     'The short name needs exactly {short_name_chars} characters without spaces.',
+  'api_error.invalid_birth_date':
+    'The birth date must be a real date, not before 1900 and not in the future.',
+  'api_error.ambiguous_driver':
+    'Several drivers may be meant by a name in the file. Choose who it is.',
   'api_error.invalid_scale': 'The scale must be from 1:1 to 1:{scale_max}.',
   'api_error.unsupported_photo':
     'The photo cannot be read. Photos must be JPEG, PNG, WebP, HEIC or SVG.',

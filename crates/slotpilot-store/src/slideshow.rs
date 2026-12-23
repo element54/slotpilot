@@ -474,6 +474,7 @@ mod tests {
             id,
             name: name.to_owned(),
             short_name: name[..3].to_uppercase(),
+            birth_year: None,
         }
     }
 

@@ -34,6 +34,8 @@ pub enum Invalid {
     PresetSettings,
     /// A short name is exactly 3 characters, without whitespace.
     ShortName,
+    /// A birth date is a real date from 1900 until today.
+    BirthDate,
     /// A car's scale is the denominator of 1:n, see [`crate::SCALES`].
     Scale,
     /// Lanes are numbered from 0 to 7.
@@ -76,6 +78,11 @@ impl fmt::Display for Invalid {
             Invalid::ShortName => {
                 write!(f, "the short name must be 3 characters without spaces")
             }
+            Invalid::BirthDate => write!(
+                f,
+                "the birth date must be a real date, not before {} and not in the future",
+                crate::MIN_BIRTH_YEAR
+            ),
             Invalid::Scale => write!(
                 f,
                 "the scale must be from 1:{} to 1:{}",

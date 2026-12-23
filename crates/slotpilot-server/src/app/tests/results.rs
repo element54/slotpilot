@@ -105,6 +105,168 @@ fn the_name_of_the_next_run_survives_a_restart_of_the_service() {
     assert_eq!(snapshot(&app).get("next_run_name"), None);
 }
 
+/// Two drivers named Jonas Keller born 1987 and 2001 and Anna Berg born
+/// 1990, on the first three lanes.
+fn same_named_drivers(app: &App) {
+    for (lane, (name, date)) in [
+        ("Jonas Keller", "1987-05-03"),
+        ("Jonas Keller", "2001-11-30"),
+        ("Anna Berg", "1990-07-14"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let db = app.roster().db();
+        let id = db
+            .create_driver(&DriverInput {
+                birth_date: Some(date.to_owned()),
+                ..DriverInput::named(name, "DRV")
+            })
+            .unwrap()
+            .id;
+        db.set_lane_assignment(
+            lane,
+            &LaneAssignment {
+                driver: Some(id),
+                ..LaneAssignment::default()
+            },
+        )
+        .unwrap();
+    }
+    app.refresh_lanes();
+}
+
+/// What nothing public may have: the full dates, and Anna's year.
+const HIDDEN: [&str; 8] = [
+    "1987-05-03",
+    "2001-11-30",
+    "1990-07-14",
+    "(1990)",
+    "year\":1990",
+    "year\": 1990",
+    "birth_date",
+    "known_year",
+];
+
+/// Neither a full birth date nor the year of anyone but the two of the
+/// same name is in `text`, whose names are said to be those of `what`.
+fn assert_only_needed_years(what: &str, text: &str) {
+    assert!(text.contains("Jonas Keller"), "{what} names nobody: {text}");
+    for hidden in HIDDEN {
+        assert!(!text.contains(hidden), "{hidden} in {what}: {text}");
+    }
+    for year in ["1987", "2001"] {
+        assert!(text.contains(year), "no {year} in {what}: {text}");
+    }
+}
+
+#[test]
+fn what_is_public_has_at_most_the_years_of_namesakes() {
+    let (app, _events, _folder) = app();
+    same_named_drivers(&app);
+    app.handle(r#"{"type":"select_kind","kind":"race"}"#, STAFF)
+        .unwrap();
+    let mut updates = app.subscribe();
+    assert_only_needed_years("setup", &snapshot(&app).to_string());
+    app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+    for lane in [0, 1, 2] {
+        let pass = json!({"type": "sim_pass", "lane": lane}).to_string();
+        app.handle(&pass, STAFF).unwrap();
+    }
+    let running = snapshot(&app);
+    assert_only_needed_years("race", &running.to_string());
+    let shown: Vec<_> = (0..3)
+        .map(|lane| &running["track"]["lanes"][lane]["driver"]["birth_year"])
+        .collect();
+    assert_eq!(shown, [&json!(1987), &json!(2001), &Value::Null]);
+    app.handle(r#"{"type":"end"}"#, STAFF).unwrap();
+    // Every message the displays and plugins got, announcements among them.
+    while let Ok(message) = updates.try_recv() {
+        for hidden in HIDDEN {
+            assert!(!message.contains(hidden), "{hidden} in {message}");
+        }
+    }
+    assert_only_needed_years("winner screen", &snapshot(&app)["podium"].to_string());
+    let saved = app.roster().db().results().unwrap().remove(0);
+    assert_only_needed_years("result file", &saved.result.to_file_json(None));
+    assert_only_needed_years("result CSV", &saved.result.to_csv(&[]));
+    // A driver renamed since: the result stays as it was at the run, and
+    // the replay shows it so.
+    {
+        let db = app.roster().db();
+        let mut driver = DriverInput::named("Jo Other", "JOO");
+        driver.birth_date = Some("1987-05-03".to_owned());
+        db.update_driver(DriverId(1), &driver).unwrap();
+    }
+    app.refresh_lanes();
+    app.handle(r#"{"type":"back_to_setup"}"#, STAFF).unwrap();
+    let setup = snapshot(&app)["track"].to_string();
+    assert!(
+        !setup.contains("birth_year"),
+        "nobody shares a name: {setup}"
+    );
+    let again = app.roster().db().results().unwrap().remove(0);
+    assert_eq!(again.result, saved.result);
+}
+
+#[test]
+fn a_driver_on_a_lane_the_track_does_not_have_needs_no_year() {
+    let (app, _events, _folder) = app();
+    same_named_drivers(&app);
+    let lanes = snapshot(&app)["track"]["lanes"].as_array().unwrap().len();
+    {
+        let db = app.roster().db();
+        db.set_lane_assignment(1, &LaneAssignment::default())
+            .unwrap();
+        db.set_lane_assignment(
+            lanes,
+            &LaneAssignment {
+                driver: Some(DriverId(2)),
+                ..LaneAssignment::default()
+            },
+        )
+        .unwrap();
+    }
+    app.refresh_lanes();
+    let setup = snapshot(&app)["track"].to_string();
+    assert!(setup.contains("Jonas Keller"));
+    assert!(!setup.contains("birth_year"), "{setup}");
+}
+
+#[test]
+fn drivers_of_a_race_in_heats_and_of_teams_show_the_years_they_need() {
+    let (app, _events, _folder) = app();
+    same_named_drivers(&app);
+    let entrant = |driver, co_drivers| EntrantInput {
+        driver,
+        car: None,
+        team: None,
+        co_drivers,
+    };
+    let years = |wanted: &[EntrantInput]| -> Vec<Vec<Option<i32>>> {
+        app.roster()
+            .entrants(wanted, false)
+            .unwrap()
+            .iter()
+            .map(|entrant| {
+                std::iter::once(&entrant.driver)
+                    .chain(&entrant.drivers)
+                    .map(|driver| driver.birth_year)
+                    .collect()
+            })
+            .collect()
+    };
+    assert_eq!(
+        years(&[entrant(1, vec![]), entrant(3, vec![])]),
+        [[None], [None]]
+    );
+    // The namesake is a member of another team.
+    assert_eq!(
+        years(&[entrant(1, vec![]), entrant(3, vec![2])]),
+        [vec![Some(1987)], vec![None, None, Some(2001)]]
+    );
+}
+
 #[test]
 fn finished_runs_are_saved_and_discarded_ones_deleted() {
     let (app, _events, _folder) = app();

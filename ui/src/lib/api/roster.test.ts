@@ -20,12 +20,14 @@ describe('Api', () => {
       last_name: null,
       short_name: 'ANN',
       spoken_name: null,
+      birth_date: null,
     });
     await api.updateDriver(2, {
       first_name: 'Anna',
       last_name: 'Berg',
       short_name: 'ANN',
       spoken_name: 'Anna',
+      birth_date: '1987-05-03',
     });
     await api.cars();
     const car = {

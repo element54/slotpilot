@@ -29,9 +29,10 @@ use std::collections::BTreeSet;
 use std::time::Instant;
 
 use slotpilot_store::{
-    LaneRotationFile, MeetingFormatFile, PassStatus, RaceResult, ResultEntry, ResultEvent,
-    ResultEventKind, ResultGauges, ResultKind, ResultLength, ResultLevel, ResultLevels,
-    ResultPenaltyKind, ResultPenaltyStatus, ResultRanking, ResultRound, SavedResult, TireKind,
+    LaneRotationFile, MeetingFormatFile, PassStatus, RaceResult, ResultDriver, ResultEntry,
+    ResultEvent, ResultEventKind, ResultGauges, ResultKind, ResultLength, ResultLevel,
+    ResultLevels, ResultPenaltyKind, ResultPenaltyStatus, ResultRanking, ResultRound, SavedResult,
+    TireKind,
 };
 
 use crate::podium::{self, Known as PodiumKnown};
@@ -80,12 +81,10 @@ pub struct Known {
 }
 
 impl Known {
-    fn driver(&self, id: i64, name: &str, short_name: &str) -> DriverRef {
-        self.drivers
-            .iter()
-            .find(|driver| driver.id == id)
-            .cloned()
-            .unwrap_or_else(|| DriverRef::named(id, name, short_name))
+    /// The driver of a result as the drivers list has them now; the year
+    /// of birth shows if it did at the run.
+    fn driver(&self, driver: &ResultDriver) -> DriverRef {
+        podium::known_driver(&self.drivers, driver)
     }
 
     fn car(&self, entry: &ResultEntry) -> Option<CarRef> {
@@ -255,7 +254,7 @@ impl Replay {
                         .and_then(|overall| overall.entries.first())
                         .filter(|entry| !entry.disqualified)
                         .and_then(|entry| entry.driver.as_ref())
-                        .map(|driver| known.driver(driver.id, &driver.name, &driver.short_name));
+                        .map(|driver| known.driver(driver));
                     cues.push((end, AnnouncementDto::MeetingOver { winner }));
                 }
                 (Some(_), _) => {
@@ -371,13 +370,13 @@ impl MeetingContext {
                     continue;
                 }
                 entrants.push(EntrantDto {
-                    driver: known.driver(driver.id, &driver.name, &driver.short_name),
+                    driver: known.driver(driver),
                     car: known.car(entry),
                     team: known.team(entry),
                     drivers: entry
                         .drivers
                         .iter()
-                        .map(|d| known.driver(d.id, &d.name, &d.short_name))
+                        .map(|driver| known.driver(driver))
                         .collect(),
                 });
             }
@@ -1488,7 +1487,7 @@ impl Part {
                         .iter()
                         .chain(entry.driver.as_ref())
                         .find(|driver| driver.id == id)?;
-                    Some(known.driver(id, &named.name, &named.short_name))
+                    Some(known.driver(named))
                 });
                 let car = entry.and_then(|entry| known.car(entry));
                 LaneDto {
@@ -1504,7 +1503,7 @@ impl Part {
                         entry
                             .drivers
                             .iter()
-                            .map(|d| known.driver(d.id, &d.name, &d.short_name))
+                            .map(|driver| known.driver(driver))
                             .collect()
                     }),
                     refuel: RefuelDto::None,
@@ -1905,7 +1904,7 @@ fn cue_of(
                 .find(|d| d.id == id)?;
             AnnouncementDto::DriverChange {
                 lane: lane?,
-                driver: known.driver(id, &driver.name, &driver.short_name),
+                driver: known.driver(driver),
             }
         }
         K::Penalty => {
@@ -2110,6 +2109,7 @@ mod tests {
                 id: driver,
                 name: format!("Driver {driver}"),
                 short_name: "DRV".into(),
+                birth_year: None,
             }),
             car: None,
             laps: ends.len(),

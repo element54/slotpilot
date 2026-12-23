@@ -21,10 +21,11 @@ use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use slotpilot_store::record::SHORT_NAME_CHARS;
 use slotpilot_store::{
-    BUILTIN_SCHEMES, Database, DriverInput, DriverName, ImportMap, PointsScheme, RaceResult,
-    ResultDriver, ResultId, ResultKind, ResultProfile, Role, RoundId, RoundInput, RoundSlot,
-    SchemeId, SchemeTemplate, Series, SeriesError, SeriesFile, SeriesId, SeriesInput, SeriesTable,
-    fits, foreign_drivers, localize, places_fit, same_name, series_csv, utc_timestamp,
+    BUILTIN_SCHEMES, BirthDate, Database, Driver, DriverInput, DriverName, ForeignDriver,
+    ImportMap, PointsScheme, RaceResult, ResultDriver, ResultId, ResultKind, ResultProfile, Role,
+    RoundId, RoundInput, RoundSlot, SchemeId, SchemeTemplate, Series, SeriesError, SeriesFile,
+    SeriesId, SeriesInput, SeriesTable, fits, foreign_drivers, localize, places_fit, same_name,
+    series_csv, show_needed_years, utc_timestamp,
 };
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
@@ -961,10 +962,59 @@ struct ImportDriverDto {
     key: i64,
     name: String,
     short_name: String,
+    /// The year of birth the file gives, if its run had several drivers of
+    /// the name; missing otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    birth_year: Option<i32>,
     /// The driver here of the same name (ignoring case and extra spaces),
-    /// if there is one.
+    /// if it is certain who they are.
     #[schema(required = true)]
     driver: Option<i64>,
+    /// Every driver here of the same name. Not empty while `driver` is
+    /// `null`: race control has to say who it is, one of them or a new
+    /// driver, for the import guesses nobody.
+    same_name: Vec<i64>,
+}
+
+/// Who a driver of an imported file is here.
+struct LocalMatch<'a> {
+    /// The driver here, if it is certain.
+    certain: Option<&'a Driver>,
+    /// Every driver here of the same name.
+    same_name: Vec<&'a Driver>,
+}
+
+/// Matches `foreign`, one of the file's drivers `all`, by the whole name:
+/// certain only if one driver here has it, no other of the file does, and
+/// the years of birth do not say otherwise.
+fn match_local<'a>(
+    foreign: &ForeignDriver,
+    all: &[ForeignDriver],
+    known: &'a [Driver],
+) -> LocalMatch<'a> {
+    let same: Vec<&Driver> = known
+        .iter()
+        .filter(|local| same_name(&local.name.full(), &foreign.name))
+        .collect();
+    let once = all
+        .iter()
+        .filter(|other| same_name(&other.name, &foreign.name))
+        .count()
+        == 1;
+    let certain = match same.as_slice() {
+        [local] if once => {
+            let year = local.birth_date.as_ref().map(BirthDate::year);
+            let other =
+                foreign.birth_year.is_some() && year.is_some() && foreign.birth_year != year;
+            (!other).then_some(*local)
+        }
+        _ => None,
+    };
+    LocalMatch {
+        certain,
+        same_name: same,
+    }
 }
 
 /// What an imported file holds.
@@ -1026,7 +1076,8 @@ fn read_file(
 ///
 /// Reads a `slotpilot.result` file of another installation and tells who
 /// its drivers are here, as the import would match them: by the whole
-/// name, ignoring case and extra spaces. Nothing is saved.
+/// name, ignoring case and extra spaces. Several drivers of one name, here
+/// or in the file, are never told apart by guessing. Nothing is saved.
 ///
 /// Role: race control.
 #[utoipa::path(
@@ -1061,16 +1112,19 @@ async fn import_preview(
         let series = find(&db, id)?;
         let (result, name) = read_file(&series, &file)?;
         let known = db.drivers().map_err(internal)?;
-        let drivers = foreign_drivers(&result)
-            .into_iter()
-            .map(|driver| ImportDriverDto {
-                driver: known
-                    .iter()
-                    .find(|local| same_name(&local.name.full(), &driver.name))
-                    .map(|local| local.id.0),
-                key: driver.key,
-                name: driver.name,
-                short_name: driver.short_name,
+        let foreign = foreign_drivers(&result);
+        let drivers = foreign
+            .iter()
+            .map(|driver| {
+                let local = match_local(driver, &foreign, &known);
+                ImportDriverDto {
+                    key: driver.key,
+                    name: driver.name.clone(),
+                    short_name: driver.short_name.clone(),
+                    birth_year: driver.birth_year,
+                    driver: local.certain.map(|local| local.id.0),
+                    same_name: local.same_name.iter().map(|local| local.id.0).collect(),
+                }
             })
             .collect();
         Ok(Json(ImportPreviewDto {
@@ -1103,7 +1157,8 @@ struct ImportBody {
     #[schema(value_type = ResultFormat)]
     file: serde_json::Value,
     /// Who the drivers of the file are here; a driver not listed is the
-    /// driver of the same name here, else a new one.
+    /// driver of the same name here, else a new one. One who may be
+    /// several here, by the preview, has to be listed.
     #[serde(default)]
     drivers: Vec<DriverChoice>,
     /// The round; missing or `null`: the first round without a race, else
@@ -1148,7 +1203,8 @@ fn short_name_for(name: &str, short_name: &str) -> String {
 /// here (listed with the others, counted in the statistics with its best
 /// laps under a track of its own, never in the records) and assigns it to
 /// a round. Every id of the file is replaced: drivers as `drivers` says
-/// (else by the whole name, else a new driver), saved teams and cars by
+/// (else by the whole name, else a new driver; where the name leaves open
+/// who it is, the import is refused), saved teams and cars by
 /// name (a team not known here counts as put together for the run, a car
 /// not known here is left out).
 ///
@@ -1168,8 +1224,10 @@ fn short_name_for(name: &str, short_name: &str) -> String {
         (status = NOT_FOUND, description = "No such series (`unknown_series`), round \
                                             (`unknown_round`) or driver (`unknown_driver`)"),
         (status = CONFLICT, description = "The series is closed (`series_closed`), the result \
-                                           counts for no series (`not_countable`) or its \
-                                           entrants do not fit the series (`wrong_entrants`)"),
+                                           counts for no series (`not_countable`), its \
+                                           entrants do not fit the series (`wrong_entrants`) \
+                                           or it is open who a driver not listed is \
+                                           (`ambiguous_driver`)"),
         (status = PAYLOAD_TOO_LARGE, description = "Larger than 16 MiB (`too_large`)"),
         NeedsLogin,
     )
@@ -1200,15 +1258,20 @@ async fn import(
         // Each driver of the file: one known here, else a new one, checked
         // before anything is made.
         let mut planned = Vec::new();
-        for foreign in foreign_drivers(&result) {
+        let all = foreign_drivers(&result);
+        for foreign in &all {
             let chosen = body.drivers.iter().find(|choice| choice.key == foreign.key);
             let local = match chosen {
                 Some(choice) => choice
                     .driver
                     .and_then(|driver| known.iter().find(|local| local.id.0 == driver)),
-                None => known
-                    .iter()
-                    .find(|local| same_name(&local.name.full(), &foreign.name)),
+                None => {
+                    let local = match_local(foreign, &all, &known);
+                    if local.certain.is_none() && !local.same_name.is_empty() {
+                        return Err(ApiError::Code(ErrorCode::AmbiguousDriver));
+                    }
+                    local.certain
+                }
             };
             let driver = match local {
                 Some(local) => Ok(local.clone()),
@@ -1219,6 +1282,7 @@ async fn import(
                         last_name: name.last,
                         short_name: short_name_for(&foreign.name, &foreign.short_name),
                         spoken_name: None,
+                        birth_date: None,
                     };
                     if !input.is_valid() {
                         return Err(ApiError::Code(ErrorCode::InvalidResultFile));
@@ -1226,7 +1290,7 @@ async fn import(
                     Err(input)
                 }
             };
-            planned.push((foreign.key, driver));
+            planned.push((foreign, driver));
         }
         let teams = db.teams().map_err(internal)?;
         let cars = db.cars().map_err(internal)?;
@@ -1235,7 +1299,7 @@ async fn import(
         let (saved, round, created) = db.atomically(|db| {
             let mut created = 0;
             let mut drivers: HashMap<i64, ResultDriver> = HashMap::new();
-            for (key, driver) in planned {
+            for (foreign, driver) in planned {
                 let local = match driver {
                     Ok(local) => local,
                     Err(input) => {
@@ -1245,14 +1309,20 @@ async fn import(
                     }
                 };
                 drivers.insert(
-                    key,
+                    foreign.key,
                     ResultDriver {
                         id: local.id.0,
                         name: local.name.full(),
                         short_name: local.short_name.clone(),
+                        birth_year: local
+                            .birth_date
+                            .as_ref()
+                            .map(BirthDate::year)
+                            .or(foreign.birth_year),
                     },
                 );
             }
+            show_needed_years(drivers.values_mut());
             let team = |name: &str| {
                 teams
                     .iter()
@@ -1779,6 +1849,7 @@ mod tests {
                 last_name: Some("Berg".to_owned()),
                 short_name: "ANN".to_owned(),
                 spoken_name: None,
+                birth_date: None,
             })
             .unwrap();
         let file = serde_json::to_value(race(&[(51, "anna  BERG"), (52, "Cleo Neu")])).unwrap();
@@ -1975,5 +2046,72 @@ mod tests {
         assert_eq!(short_name_for("Anna Berg", "abe"), "ABE");
         assert_eq!(short_name_for("Jo", "too long"), "JOX");
         assert_eq!(short_name_for("Émile Zola", ""), "ÉMI");
+    }
+
+    #[tokio::test]
+    async fn an_import_never_guesses_between_drivers_of_the_same_name() {
+        let f = fixture();
+        let (_, series) = f.call(Method::POST, "/api/series", Some(cup())).await;
+        let id = series["id"].as_i64().unwrap();
+        let jonas = |date: Option<&str>| {
+            let db = f.app.roster().db();
+            db.create_driver(&DriverInput {
+                birth_date: date.map(str::to_owned),
+                ..DriverInput::named("Jonas Keller", "JKE")
+            })
+            .unwrap()
+            .id
+            .0
+        };
+        let preview = async |file: &Value| {
+            let path = format!("/api/series/{id}/import/preview");
+            let (status, body) = f.call(Method::POST, &path, Some(file.clone())).await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            assert_matches(schema("ImportPreview"), &body);
+            body["drivers"].clone()
+        };
+        let import = async |body: Value| {
+            let path = format!("/api/series/{id}/import");
+            f.call(Method::POST, &path, Some(body)).await
+        };
+        let old = jonas(Some("1987-05-03"));
+        let one = serde_json::to_value(race(&[(51, "jonas keller"), (52, "Cleo Neu")])).unwrap();
+        let two = serde_json::to_value(race(&[(51, "Jonas Keller"), (52, "Jonas Keller")]));
+        let two = two.unwrap();
+        // One here and one in the file: certain.
+        assert_eq!(preview(&one).await[0]["driver"], old);
+        // A year that says otherwise, or two of the name in the file.
+        let mut other = one.clone();
+        other["entries"][0]["driver"]["birth_year"] = json!(2001);
+        for file in [&other, &two] {
+            let drivers = preview(file).await;
+            assert_eq!(drivers[0]["driver"], Value::Null);
+            assert_eq!(drivers[0]["same_name"], json!([old]));
+            let (status, body) = import(json!({"file": file})).await;
+            assert_eq!(status, StatusCode::CONFLICT);
+            assert_eq!(body, test_support::problem_named("ambiguous_driver"));
+        }
+        // Several here.
+        let young = jonas(None);
+        assert_eq!(preview(&one).await[0]["same_name"], json!([old, young]));
+        let (status, _) = import(json!({"file": one})).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        let choices = json!([{"key": 51, "driver": young}, {"key": 52, "driver": old}]);
+        let (status, body) = import(json!({"file": two, "drivers": choices})).await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        let saved = f
+            .app
+            .roster()
+            .db()
+            .result(ResultId(body["result"].as_i64().unwrap()))
+            .unwrap()
+            .unwrap()
+            .result;
+        let shown: Vec<_> = saved
+            .entries
+            .iter()
+            .map(|entry| entry.driver.as_ref().unwrap().shown_name())
+            .collect();
+        assert_eq!(shown, ["Jonas Keller", "Jonas Keller (1987)"]);
     }
 }

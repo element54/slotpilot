@@ -394,6 +394,12 @@ error_codes! {
     EmptyName = (BAD_REQUEST, "Empty name"),
     /// A short name has exactly 3 characters, without spaces.
     InvalidShortName = (BAD_REQUEST, "Invalid short name"),
+    /// The birth date is no real date as `YYYY-MM-DD`, before 1900 or in
+    /// the future.
+    InvalidBirthDate = (BAD_REQUEST, "Invalid birth date"),
+    /// Several drivers here may be the driver of the file: race control
+    /// has to say who it is.
+    AmbiguousDriver = (CONFLICT, "Ambiguous driver"),
     /// A car's scale is 1:1 to 1:1000.
     InvalidScale = (BAD_REQUEST, "Invalid scale"),
     /// Photos must be JPEG, PNG, WebP or SVG.

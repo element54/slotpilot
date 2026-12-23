@@ -1,6 +1,8 @@
 //! Setup: what runs next, the profiles, the entrants and their start
 //! order, and the choices kept across a restart.
 
+use slotpilot_store::show_needed_years;
+
 use super::*;
 
 impl Session {
@@ -44,7 +46,21 @@ impl Session {
     /// Sets who drives what on each lane, as the browsers should show it.
     pub fn set_lane_entries(&mut self, entries: Vec<LaneEntry>) {
         self.lane_entries = entries;
+        self.name_lanes();
         self.seats_changed();
+    }
+
+    /// Shows the years of birth of the drivers on the track's lanes who
+    /// share their name with another there; entries of lanes the track
+    /// does not have are in no run.
+    pub(super) fn name_lanes(&mut self) {
+        let lanes = self.track.lanes.len();
+        show_needed_years(
+            self.lane_entries
+                .iter_mut()
+                .take(lanes)
+                .flat_map(|entry| entry.drivers.iter_mut().chain(&mut entry.driver)),
+        );
     }
 
     /// Chooses who drives in a race in heats, in race control's order.

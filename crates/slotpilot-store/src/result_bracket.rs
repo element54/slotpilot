@@ -128,6 +128,7 @@ mod tests {
                     id,
                     name: format!("Driver {id}"),
                     short_name: format!("D{id}"),
+                    birth_year: None,
                 }),
                 shared_place: (index >= 4).then_some(ResultSharedPlace { from: 5, to: 8 }),
                 ..template.clone()

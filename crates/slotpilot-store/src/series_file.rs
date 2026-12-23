@@ -6,6 +6,7 @@
 use serde::Serialize;
 
 use crate::csv::csv_field;
+use crate::namesakes::with_year;
 use crate::series::{PointsScheme, Series, SeriesKind, TieBreak};
 use crate::series_table::{Cell, Competitor, Table};
 
@@ -116,7 +117,7 @@ pub fn series_csv(series: &Series, table: &Table) -> String {
         csv.push_str(&format!(
             "{},{},{},{}",
             row.place,
-            csv_field(&row.competitor.name),
+            csv_field(&with_year(&row.competitor.name, row.competitor.birth_year)),
             csv_field(&row.competitor.short_name),
             row.total
         ));
@@ -188,6 +189,7 @@ mod tests {
                     id: 7,
                     name: "Anna".to_owned(),
                     short_name: "ANN".to_owned(),
+                    birth_year: None,
                 },
                 total: 0,
                 cells: vec![

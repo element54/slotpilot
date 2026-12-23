@@ -1,7 +1,7 @@
 //! The winner screen's classification: a run's result as the race views
 //! show it once the run is over.
 
-use slotpilot_store::{RaceResult, ResultRanking};
+use slotpilot_store::{RaceResult, ResultDriver, ResultRanking};
 
 use crate::protocol::{
     CarRef, DriverRef, PodiumDto, PodiumEntryDto, PodiumRanking, RecordBeatenDto, TeamRef,
@@ -13,6 +13,18 @@ pub struct Known<'a> {
     pub drivers: &'a [DriverRef],
     pub cars: &'a [CarRef],
     pub teams: &'a [TeamRef],
+}
+
+/// The driver of a saved result as the race views show them: from `known`
+/// if there, but with the year of birth the result has, or none.
+pub fn known_driver(known: &[DriverRef], driver: &ResultDriver) -> DriverRef {
+    match known.iter().find(|known| known.id == driver.id) {
+        Some(known) => DriverRef {
+            birth_year: driver.birth_year,
+            ..known.clone()
+        },
+        None => DriverRef::of_result(driver),
+    }
 }
 
 /// The classification of `result`, with the drivers as the race views
@@ -33,15 +45,10 @@ pub fn podium(
         .entries
         .iter()
         .map(|entry| {
-            let driver = entry.driver.as_ref().map(|driver| {
-                drivers
-                    .iter()
-                    .find(|known| known.id == driver.id)
-                    .cloned()
-                    .unwrap_or_else(|| {
-                        DriverRef::named(driver.id, &driver.name, &driver.short_name)
-                    })
-            });
+            let driver = entry
+                .driver
+                .as_ref()
+                .map(|driver| known_driver(drivers, driver));
             // A team without a melody of its own has none, not its
             // starting driver's.
             let melody = match &entry.team {
@@ -57,7 +64,7 @@ pub fn podium(
             position: entry.position,
             lane: entry.lane.map(|lane| lane - 1),
             driver,
-            team: entry.team.as_ref().map(|team| team.name.clone()),
+            team: entry.shown_team_name(),
             melody,
             car: entry.car.as_ref().map(|car| {
                 cars.iter()
@@ -96,9 +103,7 @@ fn millis(seconds: f64) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use slotpilot_store::{
-        ResultCar, ResultDriver, ResultEntry, ResultKind, ResultProfile, ResultTeam,
-    };
+    use slotpilot_store::{ResultCar, ResultEntry, ResultKind, ResultProfile, ResultTeam};
 
     use super::*;
 
@@ -117,6 +122,7 @@ mod tests {
                 id,
                 name: format!("Saved {id}"),
                 short_name: "SAV".into(),
+                birth_year: None,
             }),
             car: None,
             laps: 3,
@@ -306,5 +312,25 @@ mod tests {
             [melody("drivers/7"), melody("teams/1"), None, None, None],
             "a team without one has none, a driver no longer known none"
         );
+    }
+
+    #[test]
+    fn years_of_birth_are_those_of_the_result() {
+        // Known by now, and shown in the run under way: not in this result.
+        let known = DriverRef {
+            birth_year: Some(1987),
+            known_year: Some(1987),
+            ..DriverRef::named(7, "Jonas", "JON")
+        };
+        let shown = |saved: ResultDriver| known_driver(std::slice::from_ref(&known), &saved);
+        let saved = |id, birth_year| ResultDriver {
+            id,
+            name: "Jonas".into(),
+            short_name: "JON".into(),
+            birth_year,
+        };
+        assert_eq!(shown(saved(7, None)).birth_year, None);
+        assert_eq!(shown(saved(7, Some(1988))).birth_year, Some(1988));
+        assert_eq!(shown(saved(8, Some(1990))).birth_year, Some(1990));
     }
 }

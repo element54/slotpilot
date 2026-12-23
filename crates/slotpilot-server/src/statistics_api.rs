@@ -308,6 +308,7 @@ async fn driver(
                 id,
                 name: driver.name.full(),
                 short_name: driver.short_name,
+                birth_year: None,
             }))
     };
     with_facts(state, filter, look_up, move |facts, filter, known| {
@@ -529,6 +530,7 @@ mod tests {
                 id,
                 name: name.to_owned(),
                 short_name: name[..3].to_uppercase(),
+                birth_year: None,
             }),
             car: Some(ResultCar {
                 id: position as i64 + 2,
@@ -811,6 +813,7 @@ mod tests {
                 id: 9,
                 name: "Dora".to_owned(),
                 short_name: "DOR".to_owned(),
+                birth_year: None,
             },
         ];
         teams.entries[0].lap_drivers = vec![7, 7, 7, 9, 9, 9];

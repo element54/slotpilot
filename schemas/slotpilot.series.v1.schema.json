@@ -97,7 +97,11 @@
           "properties": {
             "id": { "type": "integer" },
             "name": { "type": "string" },
-            "short_name": { "type": "string" }
+            "short_name": { "type": "string" },
+            "birth_year": {
+              "description": "The driver's year of birth, only where another driver of the series has the same name and a result gives it; missing otherwise.",
+              "type": "integer"
+            }
           }
         },
         "total": { "description": "The points of the rounds not dropped.", "$ref": "#/$defs/points" },

@@ -1238,12 +1238,41 @@ export interface paths {
     /**
      * Import drivers
      * @description Adds the drivers of a `slotpilot.drivers` file; a name that exists
-     *     already is replaced if listed in `replace`, else skipped. Files of the
-     *     versions 1 and 2, from before SlotPilot 0.1.0, are refused.
+     *     already is replaced if listed in `replace`, else skipped. Two different
+     *     birth dates make two drivers; where one is missing or several drivers
+     *     fit, `decisions` say who it is, and without one the driver is skipped
+     *     (`previewDriversImport` tells which these are). A replaced driver keeps
+     *     a birth date the file does not give. Files of version 3, of SlotPilot
+     *     0.1.0 and 0.2.0, are read too; those of the versions 1 and 2, from
+     *     before 0.1.0, are refused.
      *
      *     Role: race control.
      */
     post: operations['importDrivers'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/drivers/import/preview': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Check a drivers file to import
+     * @description Tells who each driver of a `slotpilot.drivers` file is here, as the
+     *     import would match them: by the whole name, ignoring case and extra
+     *     spaces, and the birth date. Nothing is saved.
+     *
+     *     Role: race control.
+     */
+    post: operations['previewDriversImport'];
     delete?: never;
     options?: never;
     head?: never;
@@ -3034,7 +3063,8 @@ export interface paths {
      *     here (listed with the others, counted in the statistics with its best
      *     laps under a track of its own, never in the records) and assigns it to
      *     a round. Every id of the file is replaced: drivers as `drivers` says
-     *     (else by the whole name, else a new driver), saved teams and cars by
+     *     (else by the whole name, else a new driver; where the name leaves open
+     *     who it is, the import is refused), saved teams and cars by
      *     name (a team not known here counts as put together for the run, a car
      *     not known here is left out).
      *
@@ -3060,7 +3090,8 @@ export interface paths {
      * Check a result file to import
      * @description Reads a `slotpilot.result` file of another installation and tells who
      *     its drivers are here, as the import would match them: by the whole
-     *     name, ignoring case and extra spaces. Nothing is saved.
+     *     name, ignoring case and extra spaces. Several drivers of one name, here
+     *     or in the file, are never told apart by guessing. Nothing is saved.
      *
      *     Role: race control.
      */
@@ -7086,10 +7117,16 @@ export interface components {
       total_bytes: number;
     };
     /**
-     * @description A driver as the management pages see them.
-     *     A driver.
+     * @description A driver as the management pages see them, with the full birth date:
+     *     for race control alone.
      */
     Driver: {
+      /**
+       * @description The birth date as `YYYY-MM-DD`, which tells drivers of the same
+       *     name apart. Only here and in the drivers file: public answers have
+       *     at most the year.
+       */
+      birth_date: string | null;
       first_name: string;
       /** Format: int64 */
       id: number;
@@ -7111,11 +7148,54 @@ export interface components {
       /** @description What announcements call the driver, if not by the first name. */
       spoken_name: string | null;
     };
+    /** @enum {string} */
+    DriverImportAction: 'skip' | 'create' | 'replace';
+    /** @description A driver here a driver of the file may be. */
+    DriverImportCandidate: {
+      birth_date: string | null;
+      /** Format: int64 */
+      id: number;
+      name: string;
+      short_name: string;
+    };
+    /** @description What becomes of one driver of a drivers file. */
+    DriverImportDecision: {
+      action: components['schemas']['DriverImportAction'];
+      /**
+       * Format: int64
+       * @description With `replace`: the driver here they are, one of the preview's
+       *     `drivers`.
+       */
+      driver?: number | null;
+      /** @description The driver's place in the file's `drivers`, counting from 0. */
+      index: number;
+    };
+    /** @description A driver of a drivers file, and who they are here. */
+    DriverImportEntry: {
+      birth_date: string | null;
+      drivers: components['schemas']['DriverImportCandidate'][];
+      /** @description The driver's place in the file's `drivers`, counting from 0. */
+      index: number;
+      match: components['schemas']['DriverImportMatch'];
+      name: string;
+      short_name: string;
+    };
+    /**
+     * @description Who a driver of a drivers file is here.
+     * @enum {string}
+     */
+    DriverImportMatch: 'new' | 'same' | 'open';
     /**
      * @description A driver to create, or a driver's new fields. Texts are trimmed and
      *     the short name is uppercased when saved.
      */
     DriverInput: {
+      /**
+       * @description The birth date as `YYYY-MM-DD`: a real date, not before 1900 and
+       *     not in the future; empty counts as none.
+       * @example 1987-05-03
+       */
+      birth_date?: string | null;
       /** @description Not empty; trimmed, with single spaces between words. */
       first_name: string;
       /** @description Trimmed like the first name; empty counts as none. */
@@ -7127,6 +7207,13 @@ export interface components {
     };
     /** @description A driver as race views show them. */
     DriverRef: {
+      /**
+       * Format: int32
+       * @description The year of birth, only where another driver of the run has the
+       *     same name, to tell them apart; missing otherwise. The full date is
+       *     for race control alone and in no message.
+       */
+      birth_year?: number;
       first_name: string;
       /** Format: int64 */
       id: number;
@@ -7171,8 +7258,8 @@ export interface components {
       teams: components['schemas']['StatisticsTeamUse'][];
     };
     /**
-     * SlotPilot drivers, format version 3
-     * @description Drivers with their photos and winner melodies, to move them to another SlotPilot. Ids are not part of the file. On import, drivers are matched by first and last name together, ignoring case and extra spaces. Texts are trimmed on import; empty optional texts count as not given. Files of versions 1 and 2, written only before SlotPilot 0.1.0, are refused.
+     * SlotPilot drivers, format version 4
+     * @description Drivers with their photos and winner melodies, to move them to another SlotPilot. Ids are not part of the file. On import, drivers are matched by first and last name together, ignoring case and extra spaces, and by the birth date: two different ones make two drivers, and where one is missing race control says who it is. Texts are trimmed on import; empty optional texts count as not given. Files of version 3, written by SlotPilot 0.1.0 and 0.2.0, are the same without birth dates and are still read; those of versions 1 and 2, written only before 0.1.0, are refused. Birth dates are personal data: hand such a file only to those who need it.
      */
     DriversFile: {
       drivers: components['schemas']['DriversFileDriver'][];
@@ -7181,9 +7268,11 @@ export interface components {
       /** @constant */
       format: 'slotpilot.drivers';
       /** @constant */
-      version: 3;
+      version: 4;
     };
     DriversFileDriver: {
+      /** @description The birth date as YYYY-MM-DD, to tell drivers of the same name apart: a real date, not before 1900 and not in the future (which the import checks). */
+      birth_date?: string | null;
       first_name: components['schemas']['DriversFileName'];
       last_name?: components['schemas']['DriversFileOptionalText'];
       melody?: null | components['schemas']['DriversFileMelody'];
@@ -7213,12 +7302,23 @@ export interface components {
     /**
      * @description Drivers to import: the file and which clashing names to replace (each
      *     on one line, "First Last"); other clashes are skipped. Names clash
-     *     ignoring case and extra spaces.
+     *     ignoring case and extra spaces; two different birth dates make two
+     *     drivers, and where it is open who a driver is (`open` in the preview),
+     *     only a decision imports them.
      */
     DriversImport: {
+      /**
+       * @description What becomes of single drivers of the file, before `replace`.
+       * @default []
+       */
+      decisions?: components['schemas']['DriverImportDecision'][];
       file: components['schemas']['DriversFile'];
       /** @default [] */
       replace?: string[];
+    };
+    /** @description A drivers file to check before importing it. */
+    DriversImportPreviewInput: {
+      file: components['schemas']['DriversFile'];
     };
     /** @description Who of two drivers came before the other in the races they both drove. */
     Duel: {
@@ -7313,6 +7413,8 @@ export interface components {
      *     - `driver_twice` (400): A driver is listed twice in a team or on a lane.
      *     - `empty_name` (400): A name must not be empty.
      *     - `invalid_short_name` (400): A short name has exactly 3 characters, without spaces.
+     *     - `invalid_birth_date` (400): The birth date is no real date as `YYYY-MM-DD`, before 1900 or in the future.
+     *     - `ambiguous_driver` (409): Several drivers here may be the driver of the file: race control has to say who it is.
      *     - `invalid_scale` (400): A car's scale is 1:1 to 1:1000.
      *     - `unsupported_photo` (415): Photos must be JPEG, PNG, WebP or SVG.
      *     - `invalid_svg` (415): An SVG image the service cannot read as SVG or make safe: not well-formed XML, no `svg` drawing, or a document type that declares entities.
@@ -7466,6 +7568,8 @@ export interface components {
       | 'driver_twice'
       | 'empty_name'
       | 'invalid_short_name'
+      | 'invalid_birth_date'
+      | 'ambiguous_driver'
       | 'invalid_scale'
       | 'unsupported_photo'
       | 'invalid_svg'
@@ -7626,13 +7730,19 @@ export interface components {
     /** @description Who a row is about. */
     EveningCompetitor: {
       /**
+       * Format: int32
+       * @description The driver's year of birth, only where another driver of the
+       *     evening has the same name and a result gives it; missing otherwise.
+       */
+      birth_year?: number;
+      /**
        * Format: int64
        * @description The driver's id; `None` for a team.
        */
       driver: number | null;
       /**
-       * @description Tells rows apart: `d<id>` a driver, `t<id>` a saved team, `n<name>`
-       *     a team put together for a race.
+       * @description Tells rows apart: `d<id>` a driver, `t<id>` a saved team,
+       *     `n<id>+<id>…` a team put together for a race, by its drivers.
        */
       key: string;
       name: string;
@@ -8239,9 +8349,15 @@ export interface components {
     /** @description A driver of an imported file, and who they are here. */
     ImportDriver: {
       /**
+       * Format: int32
+       * @description The year of birth the file gives, if its run had several drivers of
+       *     the name; missing otherwise.
+       */
+      birth_year?: number;
+      /**
        * Format: int64
        * @description The driver here of the same name (ignoring case and extra spaces),
-       *     if there is one.
+       *     if it is certain who they are.
        */
       driver: number | null;
       /**
@@ -8250,6 +8366,12 @@ export interface components {
        */
       key: number;
       name: string;
+      /**
+       * @description Every driver here of the same name. Not empty while `driver` is
+       *     `null`: race control has to say who it is, one of them or a new
+       *     driver, for the import guesses nobody.
+       */
+      same_name: number[];
       short_name: string;
     };
     /** @description Who a driver of the file is here. */
@@ -9825,6 +9947,8 @@ export interface components {
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#driver_twice'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#empty_name'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_short_name'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_birth_date'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#ambiguous_driver'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_scale'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unsupported_photo'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_svg'
@@ -10500,6 +10624,8 @@ export interface components {
       /** @constant */
       version: 1;
     };
+    /** @description The driver's year of birth, only where another driver of the run has the same name, to tell them apart; missing otherwise, for a driver without a birth date and in results saved before. The full date is never in a result. */
+    RaceResultBirthYear: number;
     RaceResultCorrection: {
       /** @description The race clock when it was made; null if made after the run. */
       at_s: number | null;
@@ -10523,6 +10649,7 @@ export interface components {
           };
       /** @description The driver of the entry it is for, as in the entries. */
       driver: null | {
+        birth_year?: components['schemas']['RaceResultBirthYear'];
         id: number;
         name: string;
         short_name: string;
@@ -10544,6 +10671,7 @@ export interface components {
       disqualified?: boolean;
       /** @description As named when the run was driven; null for a lane nobody was assigned to. */
       driver: null | {
+        birth_year?: components['schemas']['RaceResultBirthYear'];
         id: number;
         name: string;
         short_name: string;
@@ -10559,6 +10687,7 @@ export interface components {
       }[];
       /** @description Every driver of the team, in the order offered. Missing for a single driver. */
       drivers?: {
+        birth_year?: components['schemas']['RaceResultBirthYear'];
         id: number;
         name: string;
         short_name: string;
@@ -10794,6 +10923,7 @@ export interface components {
       at_s: number | null;
       /** @description The driver of the entry it is for, as in the entries. */
       driver: null | {
+        birth_year?: components['schemas']['RaceResultBirthYear'];
         id: number;
         name: string;
         short_name: string;
@@ -11071,6 +11201,13 @@ export interface components {
         };
     /** @description A driver as they were named when the run was driven. */
     ResultDriver: {
+      /**
+       * Format: int32
+       * @description The year of birth, only where another driver of the run has the
+       *     same name: it tells them apart. Missing otherwise, for a driver
+       *     without a birth date and in results saved before.
+       */
+      birth_year?: number;
       /** Format: int64 */
       id: number;
       name: string;
@@ -11425,6 +11562,12 @@ export interface components {
      */
     SeriesCompetitor: {
       /**
+       * Format: int32
+       * @description The driver's year of birth, only where another driver of the series
+       *     has the same name and a result gives it; missing otherwise.
+       */
+      birth_year?: number;
+      /**
        * Format: int64
        * @description The driver's or the saved team's id.
        */
@@ -11442,7 +11585,8 @@ export interface components {
     SeriesImportBody: {
       /**
        * @description Who the drivers of the file are here; a driver not listed is the
-       *     driver of the same name here, else a new one.
+       *     driver of the same name here, else a new one. One who may be
+       *     several here, by the preview, has to be listed.
        */
       drivers?: components['schemas']['ImportDriverChoice'][];
       /** @description The `slotpilot.result` file. */
@@ -17456,7 +17600,7 @@ export interface operations {
           'application/json': components['schemas']['Driver'];
         };
       };
-      /** @description Not the expected JSON (`bad_request`), an empty name (`empty_name`) or a short name not of 3 characters (`invalid_short_name`) */
+      /** @description Not the expected JSON (`bad_request`), an empty name (`empty_name`), a short name not of 3 characters (`invalid_short_name`) or an impossible birth date (`invalid_birth_date`) */
       400: {
         headers: {
           [name: string]: unknown;
@@ -17467,7 +17611,8 @@ export interface operations {
             type?:
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#empty_name'
-              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_short_name';
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_short_name'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_birth_date';
           };
         };
       };
@@ -17620,6 +17765,71 @@ export interface operations {
           'application/json': components['schemas']['ImportCounts'];
         };
       };
+      /** @description Not the expected JSON, larger than 200 MiB or a decision that does not fit (`bad_request`), or the file is no valid drivers file (`invalid_roster`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_roster';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+    };
+  };
+  previewDriversImport: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DriversImportPreviewInput'];
+      };
+    };
+    responses: {
+      /** @description The drivers, in the order of the file */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DriverImportEntry'][];
+        };
+      };
       /** @description Not the expected JSON or larger than 200 MiB (`bad_request`), or the file is no valid drivers file (`invalid_roster`) */
       400: {
         headers: {
@@ -17688,7 +17898,7 @@ export interface operations {
           'application/json': components['schemas']['Driver'];
         };
       };
-      /** @description Not the expected JSON (`bad_request`), an empty name (`empty_name`) or a short name not of 3 characters (`invalid_short_name`) */
+      /** @description Not the expected JSON (`bad_request`), an empty name (`empty_name`), a short name not of 3 characters (`invalid_short_name`) or an impossible birth date (`invalid_birth_date`) */
       400: {
         headers: {
           [name: string]: unknown;
@@ -17699,7 +17909,8 @@ export interface operations {
             type?:
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#empty_name'
-              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_short_name';
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_short_name'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_birth_date';
           };
         };
       };
@@ -23494,7 +23705,7 @@ export interface operations {
           };
         };
       };
-      /** @description The series is closed (`series_closed`), the result counts for no series (`not_countable`) or its entrants do not fit the series (`wrong_entrants`) */
+      /** @description The series is closed (`series_closed`), the result counts for no series (`not_countable`), its entrants do not fit the series (`wrong_entrants`) or it is open who a driver not listed is (`ambiguous_driver`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -23505,7 +23716,8 @@ export interface operations {
             type?:
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#series_closed'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_countable'
-              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#wrong_entrants';
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#wrong_entrants'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#ambiguous_driver';
           };
         };
       };

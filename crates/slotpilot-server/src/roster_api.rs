@@ -9,6 +9,8 @@
 //! After every change, the browsers get a new snapshot, so lanes show the new
 //! names at once.
 
+use std::collections::HashMap;
+
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::rejection::{BytesRejection, JsonRejection};
@@ -18,10 +20,10 @@ use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use slotpilot_store::{
-    Car, CarId, CarInput, CarsFile, Driver, DriverId, DriverInput, DriversFile, ImageType,
-    ImportCounts, ImportError, Invalid, MAX_MELODY_BYTES, MAX_PHOTO_BYTES, Melodies, Melody,
-    MelodyError, Photo, PhotoError, PhotoOwner, RecordError, Replace, Role, RosterFileError, Team,
-    TeamId, TeamInput, utc_timestamp,
+    Car, CarId, CarInput, CarsFile, DbError, Driver, DriverChoice, DriverId, DriverInput,
+    DriverName, DriversFile, ImageType, ImportCounts, ImportError, Invalid, MAX_MELODY_BYTES,
+    MAX_PHOTO_BYTES, Match, Melodies, Melody, MelodyError, Photo, PhotoError, PhotoOwner,
+    RecordError, Replace, Role, RosterFileError, Team, TeamId, TeamInput, utc_timestamp,
 };
 
 use utoipa::ToSchema;
@@ -88,6 +90,11 @@ pub(crate) fn routes() -> OpenApiRouter<RosterState> {
             Role::RaceControl,
             MAX_ROSTER_BYTES,
         ))
+        .routes(large_bodies(
+            routes!(preview_drivers_import),
+            Role::RaceControl,
+            MAX_ROSTER_BYTES,
+        ))
         .routes(routes!(export_cars_json))
         .routes(routes!(export_cars_csv))
         .routes(large_bodies(
@@ -100,8 +107,8 @@ pub(crate) fn routes() -> OpenApiRouter<RosterState> {
 /// The largest roster file accepted for an import.
 const MAX_ROSTER_BYTES: usize = 200 * 1024 * 1024;
 
-/// A driver as the management pages see them.
-/// A driver.
+/// A driver as the management pages see them, with the full birth date:
+/// for race control alone.
 #[derive(Debug, Serialize, ToSchema)]
 #[schema(as = Driver)]
 struct DriverDto {
@@ -116,6 +123,11 @@ struct DriverDto {
     /// What announcements call the driver, if not by the first name.
     #[schema(required = true)]
     spoken_name: Option<String>,
+    /// The birth date as `YYYY-MM-DD`, which tells drivers of the same
+    /// name apart. Only here and in the drivers file: public answers have
+    /// at most the year.
+    #[schema(required = true)]
+    birth_date: Option<String>,
     /// Where the photo is served, versioned; `None` without a photo.
     #[schema(required = true)]
     photo: Option<String>,
@@ -213,6 +225,7 @@ fn record_error(error: RecordError, unknown: ErrorCode) -> ApiError {
             Invalid::EmptyName => ErrorCode::EmptyName,
             Invalid::NameTooLong => ErrorCode::NameTooLong,
             Invalid::ShortName => ErrorCode::InvalidShortName,
+            Invalid::BirthDate => ErrorCode::InvalidBirthDate,
             Invalid::Scale => ErrorCode::InvalidScale,
             Invalid::UnknownDriver(_) => ErrorCode::UnknownDriver,
             Invalid::UnknownCar(_) => ErrorCode::UnknownCar,
@@ -261,6 +274,11 @@ async fn staff<T: Send + 'static>(
     result.unwrap_or_else(|error| Err(ApiError::Code(internal(error))))
 }
 
+fn date_text(driver: &Driver) -> Option<String> {
+    let date = driver.birth_date.as_ref()?;
+    Some(date.as_str().to_owned())
+}
+
 fn driver_dto(app: &App, driver: &Driver) -> DriverDto {
     let shown = app.roster().driver_ref(driver);
     DriverDto {
@@ -270,6 +288,7 @@ fn driver_dto(app: &App, driver: &Driver) -> DriverDto {
         last_name: shown.last_name,
         short_name: shown.short_name,
         spoken_name: driver.spoken_name.clone(),
+        birth_date: date_text(driver),
         photo: shown.photo,
         melody: shown.melody,
         preferred_car: app
@@ -349,8 +368,10 @@ async fn drivers(
     responses(
         (status = CREATED, description = "The new driver", body = DriverDto),
         (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), an empty \
-                                              name (`empty_name`) or a short name not of 3 \
-                                              characters (`invalid_short_name`)"),
+                                              name (`empty_name`), a short name not of 3 \
+                                              characters (`invalid_short_name`) or an \
+                                              impossible birth date \
+                                              (`invalid_birth_date`)"),
         NeedsLogin,
     )
 )]
@@ -385,8 +406,10 @@ async fn create_driver(
     responses(
         (status = OK, description = "The driver as changed", body = DriverDto),
         (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), an empty \
-                                              name (`empty_name`) or a short name not of 3 \
-                                              characters (`invalid_short_name`)"),
+                                              name (`empty_name`), a short name not of 3 \
+                                              characters (`invalid_short_name`) or an \
+                                              impossible birth date \
+                                              (`invalid_birth_date`)"),
         (status = NOT_FOUND, description = "No such driver (`unknown_driver`)"),
         NeedsLogin,
     )
@@ -1397,19 +1420,126 @@ struct ImportBody {
     file: serde_json::Value,
     #[serde(default)]
     replace: Vec<String>,
+    /// Only for drivers.
+    #[serde(default)]
+    decisions: Vec<ImportDecision>,
+}
+
+/// What becomes of one driver of a drivers file.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+#[schema(as = DriverImportDecision)]
+struct ImportDecision {
+    /// The driver's place in the file's `drivers`, counting from 0.
+    index: usize,
+    action: ImportAction,
+    /// With `replace`: the driver here they are, one of the preview's
+    /// `drivers`.
+    #[serde(default)]
+    driver: Option<i64>,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = DriverImportAction)]
+enum ImportAction {
+    /// Leaves them out.
+    Skip,
+    /// Makes a new driver of them, though one of the name is here.
+    Create,
+    /// They are `driver`, who gets the file's fields; a birth date the
+    /// file does not give stays.
+    Replace,
+}
+
+/// The decisions by the index in the file; each driver once, and
+/// `replace` with a driver.
+fn choices(decisions: &[ImportDecision]) -> Result<HashMap<usize, DriverChoice>, ApiError> {
+    let wrong = |index: usize| {
+        ApiError::Code(ErrorCode::BadRequest)
+            .with_detail(format!("the decision for driver {index} does not fit"))
+    };
+    let mut choices = HashMap::new();
+    for decision in decisions {
+        let choice = match (decision.action, decision.driver) {
+            (ImportAction::Skip, None) => DriverChoice::Skip,
+            (ImportAction::Create, None) => DriverChoice::Create,
+            (ImportAction::Replace, Some(id)) => DriverChoice::Replace(DriverId(id)),
+            _ => return Err(wrong(decision.index)),
+        };
+        if choices.insert(decision.index, choice).is_some() {
+            return Err(wrong(decision.index));
+        }
+    }
+    Ok(choices)
 }
 
 // What the import takes, by kind, for the specification only.
 
 /// Drivers to import: the file and which clashing names to replace (each
 /// on one line, "First Last"); other clashes are skipped. Names clash
-/// ignoring case and extra spaces.
+/// ignoring case and extra spaces; two different birth dates make two
+/// drivers, and where it is open who a driver is (`open` in the preview),
+/// only a decision imports them.
 #[derive(ToSchema)]
 #[allow(dead_code)]
 struct DriversImport {
     file: DriversFormat,
     #[schema(default = json!([]), required = false)]
     replace: Vec<String>,
+    /// What becomes of single drivers of the file, before `replace`.
+    #[schema(default = json!([]), required = false)]
+    decisions: Vec<ImportDecision>,
+}
+
+/// A drivers file to check before importing it.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+#[schema(as = DriversImportPreviewInput)]
+struct PreviewBody {
+    #[schema(value_type = DriversFormat)]
+    file: serde_json::Value,
+}
+
+/// Who a driver of a drivers file is here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = DriverImportMatch)]
+enum ImportMatch {
+    /// Nobody here: created unless a decision says otherwise.
+    New,
+    /// The one driver of `drivers`: same name and same birth date, or
+    /// both without one.
+    Same,
+    /// Maybe one of `drivers`: the birth date is missing on one side, or
+    /// several fit. Skipped without a decision.
+    Open,
+}
+
+/// A driver here a driver of the file may be.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = DriverImportCandidate)]
+struct CandidateDto {
+    id: i64,
+    name: String,
+    short_name: String,
+    #[schema(required = true)]
+    birth_date: Option<String>,
+}
+
+/// A driver of a drivers file, and who they are here.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = DriverImportEntry)]
+struct PreviewEntryDto {
+    /// The driver's place in the file's `drivers`, counting from 0.
+    index: usize,
+    name: String,
+    short_name: String,
+    #[schema(required = true)]
+    birth_date: Option<String>,
+    #[serde(rename = "match")]
+    found: ImportMatch,
+    drivers: Vec<CandidateDto>,
 }
 
 /// Cars to import: the file and which clashing names to replace (each as
@@ -1437,7 +1567,17 @@ async fn import(
             tracing::warn!("{} file refused: {error}", kind.name());
             ApiError::Code(ErrorCode::InvalidRoster)
         };
-        let failed = |error: ImportError| ApiError::Code(internal(error));
+        let failed = |error: ImportError| match error {
+            ImportError::Choice(_) | ImportError::ReplacedTwice(_) => {
+                ApiError::Code(ErrorCode::BadRequest).with_detail(error.to_string())
+            }
+            error => ApiError::Code(internal(error)),
+        };
+        let choices = choices(&body.decisions)?;
+        if kind == Kind::Cars && !choices.is_empty() {
+            return Err(ApiError::Code(ErrorCode::BadRequest)
+                .with_detail("cars take no decisions".to_owned()));
+        }
         let json = body.file.to_string();
         let replace = Replace::new(body.replace.iter().map(String::as_str));
         let roster = app.roster();
@@ -1445,8 +1585,14 @@ async fn import(
         let counts = match kind {
             Kind::Drivers => {
                 let file = DriversFile::from_json(&json).map_err(refused)?;
-                db.import_drivers(&file, &replace, roster.photos(), roster.melodies())
-                    .map_err(failed)?
+                db.import_drivers(
+                    &file,
+                    &replace,
+                    &choices,
+                    roster.photos(),
+                    roster.melodies(),
+                )
+                .map_err(failed)?
             }
             Kind::Cars => {
                 let file = CarsFile::from_json(&json).map_err(refused)?;
@@ -1506,8 +1652,13 @@ async fn export_drivers_csv(state: State<RosterState>, headers: HeaderMap) -> Ap
 /// Import drivers
 ///
 /// Adds the drivers of a `slotpilot.drivers` file; a name that exists
-/// already is replaced if listed in `replace`, else skipped. Files of the
-/// versions 1 and 2, from before SlotPilot 0.1.0, are refused.
+/// already is replaced if listed in `replace`, else skipped. Two different
+/// birth dates make two drivers; where one is missing or several drivers
+/// fit, `decisions` say who it is, and without one the driver is skipped
+/// (`previewDriversImport` tells which these are). A replaced driver keeps
+/// a birth date the file does not give. Files of version 3, of SlotPilot
+/// 0.1.0 and 0.2.0, are read too; those of the versions 1 and 2, from
+/// before 0.1.0, are refused.
 ///
 /// Role: race control.
 #[utoipa::path(
@@ -1520,7 +1671,8 @@ async fn export_drivers_csv(state: State<RosterState>, headers: HeaderMap) -> Ap
     responses(
         (status = OK, description = "How many were created, replaced and skipped",
          body = ImportCounts),
-        (status = BAD_REQUEST, description = "Not the expected JSON or larger than 200 MiB \
+        (status = BAD_REQUEST, description = "Not the expected JSON, larger than 200 MiB or a \
+                                              decision that does not fit \
                                               (`bad_request`), or the file is no valid drivers \
                                               file (`invalid_roster`)"),
         NeedsLogin,
@@ -1532,6 +1684,88 @@ async fn import_drivers(
     body: Result<Json<ImportBody>, JsonRejection>,
 ) -> ApiResult<Json<ImportCounts>> {
     import(state, headers, body, Kind::Drivers).await
+}
+
+/// Check a drivers file to import
+///
+/// Tells who each driver of a `slotpilot.drivers` file is here, as the
+/// import would match them: by the whole name, ignoring case and extra
+/// spaces, and the birth date. Nothing is saved.
+///
+/// Role: race control.
+#[utoipa::path(
+    post,
+    path = "/api/drivers/import/preview",
+    tag = "drivers",
+    operation_id = "previewDriversImport",
+    extensions(("x-stability" = json!("experimental"))),
+    request_body = PreviewBody,
+    responses(
+        (status = OK, description = "The drivers, in the order of the file",
+         body = Vec<PreviewEntryDto>),
+        (status = BAD_REQUEST, description = "Not the expected JSON or larger than 200 MiB \
+                                              (`bad_request`), or the file is no valid drivers \
+                                              file (`invalid_roster`)"),
+        NeedsLogin,
+    )
+)]
+async fn preview_drivers_import(
+    State(state): State<RosterState>,
+    headers: HeaderMap,
+    body: Result<Json<PreviewBody>, JsonRejection>,
+) -> ApiResult<Json<Vec<PreviewEntryDto>>> {
+    let Json(body) = body?;
+    staff(&state, &headers, Access::Read, move |app| {
+        let file = DriversFile::from_json(&body.file.to_string()).map_err(|error| {
+            tracing::warn!("drivers file refused: {error}");
+            ApiError::Code(ErrorCode::InvalidRoster)
+        })?;
+        let failed = |error: DbError| ApiError::Code(internal(error));
+        let db = app.roster().db();
+        let matches = db.match_drivers(&file).map_err(failed)?;
+        let known: HashMap<DriverId, Driver> = db
+            .drivers()
+            .map_err(failed)?
+            .into_iter()
+            .map(|driver| (driver.id, driver))
+            .collect();
+        let entries = file.drivers.iter().zip(matches).enumerate();
+        Ok(Json(
+            entries
+                .map(|(index, (driver, found))| {
+                    let (found, ids) = match found {
+                        Match::New => (ImportMatch::New, Vec::new()),
+                        Match::Same(id) => (ImportMatch::Same, vec![id]),
+                        Match::Open(ids) => (ImportMatch::Open, ids),
+                    };
+                    let name = DriverName::new(&driver.first_name, driver.last_name.as_deref());
+                    PreviewEntryDto {
+                        index,
+                        name: name.full(),
+                        short_name: driver.short_name.trim().to_uppercase(),
+                        birth_date: driver
+                            .birth_date
+                            .as_deref()
+                            .map(str::trim)
+                            .filter(|date| !date.is_empty())
+                            .map(str::to_owned),
+                        found,
+                        drivers: ids
+                            .iter()
+                            .filter_map(|id| known.get(id))
+                            .map(|driver| CandidateDto {
+                                id: driver.id.0,
+                                name: driver.name.full(),
+                                short_name: driver.short_name.clone(),
+                                birth_date: date_text(driver),
+                            })
+                            .collect(),
+                    }
+                })
+                .collect(),
+        ))
+    })
+    .await
 }
 
 /// Export the cars as JSON
@@ -1709,6 +1943,11 @@ mod tests {
             (Method::PUT, "/api/teams/1/melody", "audio/mpeg"),
             (Method::PUT, "/api/cars/1/photo", "image/png"),
             (Method::POST, "/api/drivers/import", "application/json"),
+            (
+                Method::POST,
+                "/api/drivers/import/preview",
+                "application/json",
+            ),
             (Method::POST, "/api/cars/import", "application/json"),
         ] {
             test_support::assert_refused_unread(
@@ -1789,7 +2028,8 @@ mod tests {
             reply.json(),
             json!({"id": 1, "name": "Anna Berg", "first_name": "Anna", "last_name": "Berg",
                    "short_name": "BER",
-                   "spoken_name": null, "photo": null, "melody": null, "preferred_car": null})
+                   "spoken_name": null, "birth_date": null, "photo": null, "melody": null,
+                   "preferred_car": null})
         );
 
         let reply = f
@@ -2364,7 +2604,7 @@ mod tests {
         assert_eq!(reply.status, StatusCode::OK);
         let drivers_file = reply.json();
         assert_eq!(drivers_file["format"], "slotpilot.drivers");
-        assert_eq!(drivers_file["version"], 3);
+        assert_eq!(drivers_file["version"], 4);
         assert_eq!(drivers_file["drivers"][0]["first_name"], "Anna");
         assert_eq!(drivers_file["drivers"][0]["last_name"], "Berg");
         assert_eq!(drivers_file["drivers"][0]["photo"]["type"], "image/png");
@@ -2385,7 +2625,7 @@ mod tests {
         let csv = String::from_utf8(reply.bytes).unwrap();
         assert_eq!(
             csv,
-            "first_name,last_name,short_name,spoken_name\r\nAnna,Berg,BER,\r\n"
+            "first_name,last_name,short_name,spoken_name,birth_date\r\nAnna,Berg,BER,,\r\n"
         );
         let reply = f.call(Method::GET, "/api/cars/export.csv", None).await;
         let csv = String::from_utf8(reply.bytes).unwrap();
@@ -2535,6 +2775,7 @@ mod tests {
             (Method::GET, "/api/drivers/export.json"),
             (Method::GET, "/api/drivers/export.csv"),
             (Method::POST, "/api/drivers/import"),
+            (Method::POST, "/api/drivers/import/preview"),
             (Method::GET, "/api/cars/export.json"),
             (Method::GET, "/api/cars/export.csv"),
             (Method::POST, "/api/cars/import"),
@@ -2543,5 +2784,119 @@ mod tests {
             let reply = f.send(method, path, false, "application/json", body).await;
             assert_eq!(reply.status, StatusCode::UNAUTHORIZED, "{path}");
         }
+    }
+
+    #[tokio::test]
+    async fn birth_dates_are_checked_and_listed_for_race_control_alone() {
+        let f = fixture();
+        let jonas = |date: Value| {
+            json!({"first_name": "Jonas", "last_name": "Keller", "short_name": "JKE",
+                   "birth_date": date})
+        };
+        for date in ["1987-02-30", "1899-12-31", "2999-01-01", "03.05.1987"] {
+            let reply = f
+                .call(Method::POST, "/api/drivers", Some(jonas(json!(date))))
+                .await;
+            assert_eq!(reply.status, StatusCode::BAD_REQUEST, "{date}");
+            assert_eq!(
+                reply.json(),
+                test_support::problem_named("invalid_birth_date")
+            );
+        }
+        let reply = f
+            .call(
+                Method::POST,
+                "/api/drivers",
+                Some(jonas(json!("1987-05-03"))),
+            )
+            .await;
+        assert_eq!(reply.json()["birth_date"], "1987-05-03");
+        let reply = f
+            .send(
+                Method::GET,
+                "/api/drivers",
+                false,
+                "application/json",
+                Vec::new(),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
+        assert!(!String::from_utf8_lossy(&reply.bytes).contains("1987"));
+        let reply = f
+            .call(Method::PUT, "/api/drivers/1", Some(jonas(Value::Null)))
+            .await;
+        assert_eq!(reply.json()["birth_date"], Value::Null);
+    }
+
+    #[tokio::test]
+    async fn an_open_driver_of_a_file_is_imported_as_decided() {
+        use crate::openapi::assert_matches;
+        let f = fixture();
+        let jonas = json!({"first_name": "Jonas", "last_name": "Keller", "short_name": "JKE",
+                           "birth_date": "1987-05-03"});
+        f.call(Method::POST, "/api/drivers", Some(jonas)).await;
+        let file = json!({"format": "slotpilot.drivers", "version": 4, "drivers": [
+            {"first_name": "jonas", "last_name": "keller", "short_name": "jon"},
+            {"first_name": "Jonas", "last_name": "Keller", "short_name": "JK2",
+             "birth_date": "2001-11-30"},
+        ]});
+        let reply = f
+            .call(
+                Method::POST,
+                "/api/drivers/import/preview",
+                Some(json!({"file": file})),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::OK);
+        let entry = json!({"$ref": "#/components/schemas/DriverImportEntry"});
+        assert_matches(json!({"type": "array", "items": entry}), &reply.json());
+        assert_eq!(
+            reply.json(),
+            json!([
+                {"index": 0, "name": "jonas keller", "short_name": "JON", "birth_date": null,
+                 "match": "open", "drivers": [{"id": 1, "name": "Jonas Keller",
+                    "short_name": "JKE", "birth_date": "1987-05-03"}]},
+                {"index": 1, "name": "Jonas Keller", "short_name": "JK2",
+                 "birth_date": "2001-11-30", "match": "new", "drivers": []},
+            ])
+        );
+        let import = |decisions: Value| {
+            let body = json!({"file": file, "replace": ["Jonas Keller"], "decisions": decisions});
+            f.call(Method::POST, "/api/drivers/import", Some(body))
+        };
+        for wrong in [
+            json!([{"index": 0, "action": "replace"}]),
+            json!([{"index": 0, "action": "replace", "driver": 9}]),
+            json!([{"index": 1, "action": "replace", "driver": 1}]),
+            json!([{"index": 7, "action": "skip"}]),
+            json!([{"index": 0, "action": "skip"}, {"index": 0, "action": "create"}]),
+        ] {
+            let reply = import(wrong.clone()).await;
+            assert_eq!(reply.status, StatusCode::BAD_REQUEST, "{wrong}");
+        }
+        let decided = json!([{"index": 0, "action": "replace", "driver": 1}]);
+        assert_eq!(
+            import(decided).await.json(),
+            json!({"created": 1, "replaced": 1, "skipped": 0})
+        );
+        let list = f.call(Method::GET, "/api/drivers", None).await.json();
+        let dates: Vec<_> = list
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|driver| (&driver["short_name"], &driver["birth_date"]))
+            .collect();
+        assert!(dates.contains(&(&json!("JON"), &json!("1987-05-03"))));
+        assert!(dates.contains(&(&json!("JK2"), &json!("2001-11-30"))));
+        // Without a decision nobody is guessed.
+        let undecided = import(json!([])).await.json();
+        assert_eq!(
+            undecided,
+            json!({"created": 0, "replaced": 1, "skipped": 1})
+        );
+        let cars = json!({"file": {"format": "slotpilot.cars", "version": 1, "cars": []},
+                          "decisions": [{"index": 0, "action": "skip"}]});
+        let reply = f.call(Method::POST, "/api/cars/import", Some(cars)).await;
+        assert_eq!(reply.status, StatusCode::BAD_REQUEST);
     }
 }

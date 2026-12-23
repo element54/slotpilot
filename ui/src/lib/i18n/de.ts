@@ -61,6 +61,10 @@ const de = {
   'api_error.empty_name': 'Der Name darf nicht leer sein.',
   'api_error.invalid_short_name':
     'Das Kürzel muss genau {short_name_chars} Zeichen ohne Leerzeichen haben.',
+  'api_error.invalid_birth_date':
+    'Das Geburtsdatum muss ein echtes Datum sein, nicht vor 1900 und nicht in der Zukunft.',
+  'api_error.ambiguous_driver':
+    'Bei einem Namen in der Datei kommen mehrere Fahrer infrage. Wähle, wer es ist.',
   'api_error.invalid_scale': 'Der Maßstab muss zwischen 1:1 und 1:{scale_max} liegen.',
   'api_error.unsupported_photo':
     'Das Foto lässt sich nicht lesen. Fotos müssen JPEG, PNG, WebP, HEIC oder SVG sein.',

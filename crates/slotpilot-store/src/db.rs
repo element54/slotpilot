@@ -255,7 +255,7 @@ CREATE INDEX signups_state ON signups (state);
 /// brings a database to schema version `OLDEST_VERSION + 1`, and so on.
 /// Each is applied once and counted in `PRAGMA user_version`. Only ever
 /// append to this list.
-const MIGRATIONS: &[&str] = &[EXTENSION_STATE, PRESETS_IN_MENU, RUN_NAMES];
+const MIGRATIONS: &[&str] = &[EXTENSION_STATE, PRESETS_IN_MENU, RUN_NAMES, BIRTH_DATES];
 
 /// What the service keeps of an extension package beside its files: on or
 /// off, and what else its kind needs (`data`, JSON). A package without a
@@ -283,6 +283,12 @@ CREATE TABLE run_names (
     run TEXT PRIMARY KEY,
     name TEXT NOT NULL
 ) STRICT;
+";
+
+/// The drivers' birth dates as ISO text (`1987-05-03`), optional: the
+/// drivers saved before have none.
+const BIRTH_DATES: &str = "
+ALTER TABLE drivers ADD COLUMN birth_date TEXT;
 ";
 
 /// How long to wait for another process (e.g. the command line next to the
@@ -675,10 +681,34 @@ mod tests {
     }
 
     #[test]
+    fn drivers_of_before_the_birth_dates_have_none() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join(FILE_NAME);
+        assert_eq!(version_before(BIRTH_DATES), 12, "that of 0.2.0");
+        write_version(
+            &path,
+            version_before(BIRTH_DATES),
+            "INSERT INTO drivers (first_name, last_name, short_name)
+             VALUES ('Jonas', 'Keller', 'JKE')",
+        );
+        let db = Database::open(&path).unwrap();
+        let jonas = db.drivers().unwrap().remove(0);
+        assert_eq!(jonas.name.full(), "Jonas Keller");
+        assert_eq!(jonas.birth_date, None);
+        let dated = DriverInput {
+            birth_date: Some("1987-05-03".to_owned()),
+            ..DriverInput::named("Jonas Keller", "JKE")
+        };
+        db.update_driver(jonas.id, &dated).unwrap();
+        let jonas = db.driver(jonas.id).unwrap().unwrap();
+        assert_eq!(jonas.birth_date.unwrap().as_str(), "1987-05-03");
+    }
+
+    #[test]
     fn a_new_database_gets_every_migration() {
         let db = Database::open_in_memory().unwrap();
         assert_eq!(db.schema_version().unwrap(), LATEST_VERSION as i64);
-        assert_eq!(LATEST_VERSION, 12, "the schema version of 0.2.0 too");
+        assert_eq!(LATEST_VERSION, 13);
     }
 
     #[test]

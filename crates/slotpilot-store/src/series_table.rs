@@ -23,6 +23,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use serde::Serialize;
 
+use crate::namesakes::{Named, show_needed_years};
 use crate::results::{RaceResult, ResultEntry};
 use crate::series::{PointsScheme, Series, SeriesKind, TieBreak};
 
@@ -36,6 +37,26 @@ pub struct Competitor {
     pub id: i64,
     pub name: String,
     pub short_name: String,
+    /// The driver's year of birth, only where another driver of the series
+    /// has the same name and a result gives it; missing otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "openapi", schema(required = false, nullable = false))]
+    pub birth_year: Option<i32>,
+}
+
+impl Named for Competitor {
+    fn driver_id(&self) -> Option<i64> {
+        Some(self.id)
+    }
+    fn name(&self) -> &str {
+        &self.name
+    }
+    fn known_year(&self) -> Option<i32> {
+        self.birth_year
+    }
+    fn show_year(&mut self, year: Option<i32>) {
+        self.birth_year = year;
+    }
 }
 
 /// What a competitor got in one round.
@@ -97,12 +118,14 @@ pub fn competitor_of(kind: SeriesKind, entry: &ResultEntry) -> Option<Competitor
             id: driver.id,
             name: driver.name.clone(),
             short_name: driver.short_name.clone(),
+            birth_year: driver.birth_year,
         }),
         SeriesKind::Teams => entry.team.as_ref().and_then(|team| {
             team.id.map(|id| Competitor {
                 id,
                 name: team.name.clone(),
                 short_name: team.short_name.clone(),
+                birth_year: None,
             })
         }),
     }
@@ -291,7 +314,11 @@ pub fn series_table(series: &Series, results: &HashMap<i64, RaceResult>) -> Tabl
         for (competitor, _) in scores.iter().flatten() {
             // The newest name wins.
             match index_of.get(&competitor.id) {
-                Some(&index) => competitors[index] = competitor.clone(),
+                Some(&index) => {
+                    let known_year = competitors[index].birth_year;
+                    competitors[index] = competitor.clone();
+                    competitors[index].birth_year = competitor.birth_year.or(known_year);
+                }
                 None => {
                     index_of.insert(competitor.id, competitors.len());
                     competitors.push(competitor.clone());
@@ -304,6 +331,9 @@ pub fn series_table(series: &Series, results: &HashMap<i64, RaceResult>) -> Tabl
                 .map(|(competitor, score)| (competitor.id, score))
                 .collect()
         }));
+    }
+    if series.kind == SeriesKind::Drivers {
+        show_needed_years(&mut competitors);
     }
     let driven_count = driven.iter().filter(|scores| scores.is_some()).count();
     let drops = (series.drop_results as usize).min(driven_count.saturating_sub(1));
@@ -443,6 +473,7 @@ mod tests {
             id,
             name: format!("Driver {id}"),
             short_name: format!("D{id:02}"),
+            birth_year: None,
         }
     }
 
@@ -734,5 +765,21 @@ mod tests {
         let table = series_table(&cup, &results(vec![race(&[1])]));
         assert_eq!(table.rows[0].cells[1].points, None);
         assert!(!table.rows[0].cells[1].missed);
+    }
+
+    #[test]
+    fn drivers_of_the_same_name_show_the_year_a_result_gives() {
+        let mut first = race(&[1, 2, 3]);
+        for entry in &mut first.entries {
+            let driver = entry.driver.as_mut().unwrap();
+            driver.birth_year = Some(1980 + driver.id as i32);
+            driver.name = if driver.id == 3 { "Bea" } else { "Jonas" }.to_owned();
+        }
+        // The newest run needed no years.
+        let mut second = race(&[1]);
+        second.entries[0].driver.as_mut().unwrap().name = "Jonas".to_owned();
+        let table = series_table(&series(club(), 2), &results(vec![first, second]));
+        let year = |id| table.row(id).unwrap().competitor.birth_year;
+        assert_eq!((year(1), year(2), year(3)), (Some(1981), Some(1982), None));
     }
 }

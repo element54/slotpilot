@@ -474,6 +474,8 @@ mod tests {
             spoken_name: None,
             photo: None,
             melody: None,
+            birth_year: None,
+            known_year: None,
         };
         let json = serde_json::to_string(&lena).unwrap();
         assert_eq!(serde_json::from_str::<DriverRef>(&json).unwrap(), lena);

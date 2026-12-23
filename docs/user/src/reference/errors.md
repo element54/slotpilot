@@ -27,6 +27,10 @@ When the HTTP API under `/api/` refuses a request, it answers with an error stat
 
 Each code with its HTTP status and what it means, in alphabetical order. Each operation of the API lists the codes it may answer, in the [OpenAPI specification](api.md). Besides, any operation may answer `internal`, `bad_request` for a path or query parameter that does not parse, and `too_large` for a body over its limit.
 
+### ambiguous_driver
+
+**409 Conflict.** Several drivers may be the driver of the imported file, by the name: race control has to say who it is.
+
 ### backup_too_large
 
 **413 Content Too Large.** The backup is larger than the service accepts.
@@ -228,6 +232,10 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 ### invalid_setting_value
 
 **400 Bad Request.** A value the device's setting does not take.
+
+### invalid_birth_date
+
+**400 Bad Request.** A birth date is a real date, written as `YYYY-MM-DD`, not before 1900 and not in the future.
 
 ### invalid_short_name
 

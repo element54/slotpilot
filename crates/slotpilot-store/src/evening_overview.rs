@@ -26,6 +26,7 @@ use serde::Serialize;
 
 use crate::csv::csv_field;
 use crate::evening::{Evening, SectionKind, SectionStatus};
+use crate::namesakes::{show_needed_years, with_year};
 use crate::results::{RaceResult, ResultEntry};
 
 pub const EVENING_FORMAT: &str = "slotpilot.evening";
@@ -56,8 +57,8 @@ pub struct OverviewSection {
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "openapi", schema(as = EveningCompetitor))]
 pub struct OverviewCompetitor {
-    /// Tells rows apart: `d<id>` a driver, `t<id>` a saved team, `n<name>`
-    /// a team put together for a race.
+    /// Tells rows apart: `d<id>` a driver, `t<id>` a saved team,
+    /// `n<id>+<id>…` a team put together for a race, by its drivers.
     pub key: String,
     pub name: String,
     pub short_name: String,
@@ -65,6 +66,11 @@ pub struct OverviewCompetitor {
     #[cfg_attr(feature = "openapi", schema(required = true))]
     pub driver: Option<i64>,
     pub team: bool,
+    /// The driver's year of birth, only where another driver of the
+    /// evening has the same name and a result gives it; missing otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "openapi", schema(required = false, nullable = false))]
+    pub birth_year: Option<i32>,
 }
 
 /// What a row got in one section.
@@ -135,14 +141,20 @@ fn competitor_of(entry: &ResultEntry) -> Option<OverviewCompetitor> {
     if let Some(team) = &entry.team {
         let key = match team.id {
             Some(id) => format!("t{id}"),
+            // By its drivers: two such teams may have the same name.
+            None if !entry.drivers.is_empty() => {
+                let ids: Vec<String> = entry.drivers.iter().map(|d| d.id.to_string()).collect();
+                format!("n{}", ids.join("+"))
+            }
             None => format!("n{}", team.name),
         };
         return Some(OverviewCompetitor {
             key,
-            name: team.name.clone(),
+            name: entry.shown_team_name().unwrap_or_default(),
             short_name: team.short_name.clone(),
             driver: None,
             team: true,
+            birth_year: None,
         });
     }
     entry.driver.as_ref().map(|driver| OverviewCompetitor {
@@ -151,6 +163,7 @@ fn competitor_of(entry: &ResultEntry) -> Option<OverviewCompetitor> {
         short_name: driver.short_name.clone(),
         driver: Some(driver.id),
         team: false,
+        birth_year: driver.birth_year,
     })
 }
 
@@ -238,7 +251,9 @@ pub fn evening_overview(
             };
             let row = &mut rows[at];
             // Named as in the latest section.
+            let known_year = row.competitor.birth_year;
             row.competitor = competitor;
+            row.competitor.birth_year = row.competitor.birth_year.or(known_year);
             let cell = cell_of(entry);
             if !cell.disqualified
                 && let Some(best) = cell.best_lap_s
@@ -257,6 +272,7 @@ pub fn evening_overview(
             row.cells[index] = Some(cell);
         }
     }
+    show_needed_years(rows.iter_mut().map(|row| &mut row.competitor));
     let fastest_lap_s = rows
         .iter()
         .filter_map(|row| row.best_lap_s)
@@ -401,7 +417,7 @@ pub fn evening_csv(overview: &EveningOverview) -> String {
             .unwrap_or_default();
         csv.push_str(&format!(
             "{place},{},{},{},{},{}",
-            csv_field(&row.competitor.name),
+            csv_field(&with_year(&row.competitor.name, row.competitor.birth_year)),
             csv_field(&row.competitor.short_name),
             u8::from(row.pole),
             seconds(row.best_lap_s),
@@ -465,6 +481,7 @@ mod tests {
                     id,
                     name: format!("Driver {id}"),
                     short_name: format!("D{id:02}"),
+                    birth_year: None,
                 }),
                 best_lap_s: Some(best),
                 ..template.clone()
@@ -615,5 +632,34 @@ mod tests {
         );
         assert!(lines.contains(&"2-3,Driver 2,D02,0,3.900,1,3.900,2 4.100,1,2-3"));
         assert!(lines.iter().any(|line| line.starts_with("DSQ,Driver 3")));
+    }
+
+    #[test]
+    fn drivers_of_the_same_name_show_the_year_a_result_gives() {
+        let mut results = results();
+        for (_, result) in results.values_mut() {
+            for entry in &mut result.entries {
+                let driver = entry.driver.as_mut().unwrap();
+                if driver.id < 3 {
+                    driver.name = "Jonas Keller".to_owned();
+                }
+            }
+        }
+        // Only one run needed the years; driver 3 shares no name.
+        let (_, first) = results.values_mut().next().unwrap();
+        for entry in &mut first.entries {
+            let driver = entry.driver.as_mut().unwrap();
+            driver.birth_year = Some(1980 + driver.id as i32);
+        }
+        let overview = evening_overview(&evening(3), &results);
+        for row in &overview.rows {
+            let expected = match row.competitor.driver.unwrap() {
+                1 => Some(1981),
+                2 => Some(1982),
+                _ => None,
+            };
+            assert_eq!(row.competitor.birth_year, expected, "{row:?}");
+        }
+        assert!(evening_csv(&overview).contains("Jonas Keller (1981),D01"));
     }
 }

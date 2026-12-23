@@ -373,11 +373,7 @@ fn result_driver(
         lanes
             .get(row)
             .and_then(|entry| entry.driver.as_ref())
-            .map(|driver| ResultDriver {
-                id: driver.id,
-                name: driver.name.clone(),
-                short_name: driver.short_name.clone(),
-            })
+            .map(ResultDriver::from)
     } else {
         result
             .entries

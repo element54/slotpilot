@@ -7,8 +7,8 @@ use std::time::UNIX_EPOCH;
 
 use slotpilot_core::LockExt;
 use slotpilot_store::{
-    Car, CarId, CarPhotos, Database, DbError, Driver, Melodies, PhotoOwner, Photos, SlideImages,
-    Team, TeamMelodies,
+    BirthDate, Car, CarId, CarPhotos, Database, DbError, Driver, Melodies, PhotoOwner, Photos,
+    SlideImages, Team, TeamMelodies, show_needed_years,
 };
 
 use crate::protocol::{CarRef, DriverRef, EntrantDto, EntrantInput, LaneEntry, TeamRef};
@@ -99,12 +99,16 @@ impl Roster {
             spoken_name: driver.spoken_name.clone(),
             photo: photo_version(&self.photos, driver.id).map(|v| photo_url(driver.id.0, v)),
             melody: melody_version(&self.melodies, driver.id).map(|v| melody_url(driver.id.0, v)),
+            // Shown only by who knows everyone in the run.
+            birth_year: None,
+            known_year: driver.birth_date.as_ref().map(BirthDate::year),
         }
     }
 
     /// The drivers and cars of `wanted`, as race views show them. Unknown
     /// drivers and cars are refused, or left out if `lenient`, e.g. after
-    /// they were deleted.
+    /// they were deleted. Drivers of the same name show their years of
+    /// birth.
     pub fn entrants(
         &self,
         wanted: &[EntrantInput],
@@ -158,10 +162,16 @@ impl Roster {
                 team,
             });
         }
+        show_needed_years(
+            entrants
+                .iter_mut()
+                .flat_map(|entrant| entrant.drivers.iter_mut().chain([&mut entrant.driver])),
+        );
         Ok(entrants)
     }
 
-    /// Who drives what on each lane, for every lane that can exist.
+    /// Who drives what on each lane, for every lane that can exist. Which
+    /// years of birth show depends on the track, so none does here.
     pub fn lane_entries(&self) -> Result<Vec<LaneEntry>, DbError> {
         let (assignments, drivers, cars, teams) = {
             let db = self.db();
@@ -388,6 +398,8 @@ pub mod tests {
                 spoken_name: None,
                 photo: None,
                 melody: None,
+                birth_year: None,
+                known_year: None,
             }
         );
     }

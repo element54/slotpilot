@@ -80,13 +80,17 @@
       "required": ["key", "name", "short_name", "driver", "team"],
       "properties": {
         "key": {
-          "description": "Tells rows apart: d<id> a driver, t<id> a saved team, n<name> a team put together for a race.",
+          "description": "Tells rows apart: d<id> a driver, t<id> a saved team, n<id>+<id>… a team put together for a race, by its drivers.",
           "type": "string"
         },
         "name": { "type": "string" },
         "short_name": { "type": "string" },
         "driver": { "description": "The driver's id; null for a team.", "type": ["integer", "null"] },
-        "team": { "type": "boolean" }
+        "team": { "type": "boolean" },
+        "birth_year": {
+          "description": "The driver's year of birth, only where another driver of the evening has the same name and a result gives it; missing otherwise.",
+          "type": "integer"
+        }
       }
     },
     "cell": {

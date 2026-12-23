@@ -1514,6 +1514,7 @@ mod tests {
                     id: 7,
                     name: "Anna".to_owned(),
                     short_name: "ANN".to_owned(),
+                    birth_year: None,
                 }),
                 car: Some(ResultCar {
                     id: 3,

@@ -399,3 +399,38 @@ fn an_interrupted_race_keeps_its_tanks() {
     after.at(2_500);
     assert_eq!(tank(&after).percent, 85);
 }
+
+#[test]
+fn the_years_of_namesakes_survive_a_crash_and_go_into_the_result() {
+    let jonas = |id, year| {
+        let mut entry = driver(0);
+        entry.driver = Some(DriverRef {
+            known_year: year,
+            ..DriverRef::named(id, "Jonas Keller", "JKE")
+        });
+        entry
+    };
+    let years = |setup: &Setup| -> Vec<Option<i32>> {
+        let lanes = setup.session.snapshot().track.lanes;
+        lanes
+            .iter()
+            .map(|lane| lane.driver.as_ref().unwrap().birth_year)
+            .collect()
+    };
+    let mut before = Setup::new(RaceMode::Laps(1));
+    let mut journal = Vec::new();
+    before
+        .session
+        .set_lane_entries(vec![jonas(1, Some(1987)), jonas(2, None)]);
+    assert_eq!(years(&before), [Some(1987), None]);
+    before.command_at(0, Command::Start).unwrap();
+    before.pass(0, 4_000);
+    journal_of(&mut before, &mut journal);
+    let text = serde_json::to_string(&journal).unwrap();
+    assert!(!text.contains("known_year"));
+
+    let mut after = Setup::new(RaceMode::Laps(1));
+    after.session.offer_recovery(journal, Some(5_000));
+    after.session.recover().unwrap();
+    assert_eq!(years(&after), [Some(1987), None]);
+}

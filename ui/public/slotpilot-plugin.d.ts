@@ -909,6 +909,13 @@ export type DeviceState = 'connecting' | 'connected' | 'failed' | 'testing';
 
 /** @description A driver as race views show them. */
 export type DriverRef = {
+  /**
+   * Format: int32
+   * @description The year of birth, only where another driver of the run has the
+   *     same name, to tell them apart; missing otherwise. The full date is
+   *     for race control alone and in no message.
+   */
+  birth_year?: number;
   first_name: string;
   /** Format: int64 */
   id: number;
@@ -1670,6 +1677,13 @@ export type Refuel = 'start_finish' | 'sensor' | 'zone' | 'none';
 
 /** @description A driver as they were named when the run was driven. */
 export type ResultDriver = {
+  /**
+   * Format: int32
+   * @description The year of birth, only where another driver of the run has the
+   *     same name: it tells them apart. Missing otherwise, for a driver
+   *     without a birth date and in results saved before.
+   */
+  birth_year?: number;
   /** Format: int64 */
   id: number;
   name: string;
