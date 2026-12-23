@@ -65,6 +65,7 @@ const table = {
     logo: true,
     resultLook: 'vintage',
   }),
+  boards: row('big', 'wide', { ghost: true, rain: true, slideshow: true, logo: true }),
   bracket: row('other', 'wide', {
     lanes: false,
     rotation: false,
@@ -145,7 +146,7 @@ const sizes = {
 };
 
 describe('the built-in views as they behave', () => {
-  it('are the ten of the table, in the order of the arrow keys and the menu', () => {
+  it('are those of the table, in the order of the arrow keys and the menu', () => {
     expect(viewEntries().map((entry) => entry.id)).toEqual(ids(rows.map(([name]) => name)));
   });
 
@@ -236,9 +237,18 @@ describe('the directory', () => {
       const name = shortName(entry.id) as BuiltinViewName;
       expect(entry.layout, name).toBe(builtinLayout(name));
     }
-    // The seven views of a grid are made of blocks; the phone, the chaos
+    // The eight views of a grid are made of blocks; the phone, the chaos
     // button and the bracket stay components of their own.
-    const grids = ['tv', 'tower', 'cockpit', 'columns', 'sport', 'chrono', 'vintage'] as const;
+    const grids = [
+      'tv',
+      'tower',
+      'cockpit',
+      'columns',
+      'sport',
+      'chrono',
+      'vintage',
+      'boards',
+    ] as const;
     for (const name of grids) {
       const entry = viewEntry(builtinViewId(name))!;
       expect(entry.layout, name).not.toBeNull();
@@ -289,10 +299,13 @@ describe('the directory', () => {
   it('understands the older name of each view for good: links and presets hold them', () => {
     // Printed QR codes, bookmarks and saved presets still name the views
     // by their names of before their ids had `slotpilot-`; never drop one.
-    expect(viewEntries().map((entry) => [entry.id, entry.aliases])).toEqual(
-      rows.map(([name]) => [`slotpilot-${name}`, [name]]),
-    );
-    for (const entry of viewEntries()) expect(entry.aliases).toEqual([shortName(entry.id)]);
+    const first = 'tv tower cockpit columns phone sport chrono vintage bracket chaos'.split(' ');
+    expect(viewEntries().flatMap((entry) => entry.aliases)).toEqual(first);
+    // A view built in later never had such a name and gets none.
+    for (const entry of viewEntries()) {
+      const name = shortName(entry.id);
+      expect(entry.aliases).toEqual(first.includes(name) ? [name] : []);
+    }
   });
 
   it('keeps every older name from packages and apart from the ids', () => {
@@ -337,7 +350,7 @@ describe('the directory', () => {
     expect(viewGroups().map((group) => group.id)).toEqual(['big', 'driver', 'analog', 'other']);
     expect(viewGroups().map((group) => [group.id, group.entries.map((entry) => entry.id)])).toEqual(
       [
-        ['big', ids(['tv', 'tower'])],
+        ['big', ids(['tv', 'tower', 'boards'])],
         ['driver', ids(['cockpit', 'columns', 'phone'])],
         ['analog', ids(['sport', 'chrono', 'vintage'])],
         ['other', ids(['chaos', 'bracket'])],

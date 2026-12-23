@@ -109,6 +109,7 @@ const galleryViews = [
   ['sport', ''],
   ['chrono', ''],
   ['vintage', ''],
+  ['boards', ''],
   ['phone', '&lanes=1,2'],
   ['chaos', '&lanes=2'],
 ] as const satisfies readonly (readonly [BuiltinViewName, string])[];

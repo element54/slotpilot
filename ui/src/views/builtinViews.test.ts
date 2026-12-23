@@ -132,6 +132,7 @@ const propsOf: Record<BuiltinViewName, string[]> = {
   sport: ['layout', 'view'],
   chrono: ['layout', 'view'],
   vintage: ['layout', 'view'],
+  boards: ['layout', 'view'],
   phone: [
     'snapshot',
     'lanes',
@@ -245,7 +246,7 @@ describe('the built-in views', () => {
     expect(t('view.design.tv')).toBe(translate('de', 'view.design.tv'));
   });
 
-  it('draws the TV big screen, the tower, the cockpit, its columns, the sports gauges, the chronograph and the vintage board as their layouts from the directory, with the interface they are given', () => {
+  it('draws the TV big screen, the tower, the cockpit, its columns, the sports gauges, the chronograph, the vintage board and the lane boards as their layouts from the directory, with the interface they are given', () => {
     for (const name of [
       'tv',
       'tower',
@@ -254,6 +255,7 @@ describe('the built-in views', () => {
       'sport',
       'chrono',
       'vintage',
+      'boards',
     ] as const) {
       const { svelte, mounted } = fakeSvelte();
       const view = contextOf(frame());

@@ -41,6 +41,7 @@ import Rows3 from '@lucide/svelte/icons/rows-3';
 import Siren from '@lucide/svelte/icons/siren';
 import Smartphone from '@lucide/svelte/icons/smartphone';
 import Sparkles from '@lucide/svelte/icons/sparkles';
+import SquareKanban from '@lucide/svelte/icons/square-kanban';
 import Split from '@lucide/svelte/icons/split';
 import Timer from '@lucide/svelte/icons/timer';
 import Type from '@lucide/svelte/icons/type';
@@ -323,6 +324,43 @@ const builtinBlockEntries: readonly BlockEntry[] = [
     group: 'race',
     icon: AlarmClock,
     size: { min: [2, 4], preferred: [3, 12] },
+    lanes: false,
+  },
+  // The three parts of the lane boards.
+  {
+    ...builtin,
+    type: 'boards-header',
+    names: {
+      title: { key: 'blocks.boards_header.title' },
+      note: { key: 'blocks.boards_header.note' },
+    },
+    group: 'race',
+    icon: PanelTop,
+    size: { min: [6, 1], preferred: [12, 1] },
+    lanes: false,
+  },
+  {
+    ...builtin,
+    type: 'lane-boards',
+    names: {
+      title: { key: 'blocks.lane_boards.title' },
+      note: { key: 'blocks.lane_boards.note' },
+    },
+    group: 'race',
+    icon: SquareKanban,
+    size: { min: [4, 4], preferred: [12, 10] },
+    lanes: true,
+  },
+  {
+    ...builtin,
+    type: 'boards-footer',
+    names: {
+      title: { key: 'blocks.boards_footer.title' },
+      note: { key: 'blocks.boards_footer.note' },
+    },
+    group: 'race',
+    icon: PanelBottom,
+    size: { min: [6, 1], preferred: [12, 1] },
     lanes: false,
   },
   // The blocks of the race.

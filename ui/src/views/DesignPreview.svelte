@@ -121,6 +121,29 @@
     <rect class="vintage-board" x="116" y="8" width="38" height="74" rx="4" />
     <circle class="vintage-clock" cx="135" cy="40" r="13" />
     <line class="vintage-needle" {...needle(135, 40, 10, 0)} />
+  {:else if is('boards')}
+    <rect class="boards-ground" width="160" height="90" rx="6" />
+    <path
+      class="boards-flag"
+      d="M20 0h20v22H20zM60 0h20v22H60zM100 0h20v22h-20zM0 22h20v23H0zM40 22h20v23H40zM80 22h20v23H80zM120 22h20v23h-20zM20 45h20v23H20zM60 45h20v23H60zM100 45h20v23h-20zM140 45h20v23h-20zM0 68h20v22H0zM40 68h20v22H40zM80 68h20v22H80zM120 68h20v22h-20z"
+    />
+    <rect class="boards-bar" x="6" y="5" width="148" height="9" />
+    <rect class="boards-bar" x="6" y="76" width="148" height="9" />
+    <rect class="boards-clock" x="124" y="76" width="30" height="9" />
+    <rect class="boards-yellow" x="129" y="78.5" width="20" height="4" />
+    {#each [0, 1, 2] as board (board)}
+      {@const x = 6 + board * 51}
+      <rect class="boards-bar" {x} y="18" width="46" height="54" />
+      <rect class="boards-field" x={x + 4} y="21" width="38" height="7" />
+      <rect class={lanes[board]} x={x + 4} y="21" width="3" height="7" />
+      <rect class={lanes[board]} x={x + 39} y="21" width="3" height="7" />
+      <rect class="boards-field" x={x + 4} y="30" width="38" height="16" />
+      <rect class="boards-ink" x={x + 10} y="34" width="26" height="8" />
+      {#each [48, 56, 64] as y (y)}
+        <rect class="boards-field" x={x + 4} {y} width="38" height="6" />
+      {/each}
+      <rect class="boards-fuel" x={x + 4} y="56" width={30 - board * 8} height="6" />
+    {/each}
   {:else if is('bracket')}
     {#each [10, 26, 52, 68] as y (y)}
       <rect class="card" x="8" {y} width="36" height="11" rx="2" />
@@ -284,6 +307,35 @@
     fill: var(--vintage-meter);
     stroke: var(--vintage-brass);
     stroke-width: 2.5;
+  }
+
+  .boards-ground {
+    fill: var(--boards-field);
+  }
+
+  .boards-flag,
+  .boards-clock {
+    fill: var(--boards-dark);
+  }
+
+  .boards-bar {
+    fill: var(--boards-panel);
+  }
+
+  .boards-field {
+    fill: var(--boards-field);
+  }
+
+  .boards-ink {
+    fill: var(--boards-ink);
+  }
+
+  .boards-yellow {
+    fill: var(--boards-yellow);
+  }
+
+  .boards-fuel {
+    fill: var(--boards-fuel);
   }
 
   .l1 {

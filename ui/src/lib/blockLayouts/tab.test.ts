@@ -119,7 +119,7 @@ describe('what the tab offers at a width', () => {
 });
 
 describe('the templates', () => {
-  it('are the views built in that are made of blocks, today the TV big screen, the tower, the cockpit, its columns, the sports gauges, the chronograph and the vintage board', () => {
+  it('are the views built in that are made of blocks, today the TV big screen, the tower, the cockpit, its columns, the sports gauges, the chronograph, the vintage board and the lane boards', () => {
     const templates = layoutTemplates();
     expect(templates.map((template) => template.id)).toEqual([
       tv,
@@ -129,6 +129,7 @@ describe('the templates', () => {
       builtinViewId('sport'),
       builtinViewId('chrono'),
       builtinViewId('vintage'),
+      builtinViewId('boards'),
     ]);
     expect(templates[0].layout).toBe(builtinLayout('tv'));
     expect(templates[0].title).toEqual(viewEntry(tv)!.names.title);
@@ -138,6 +139,7 @@ describe('the templates', () => {
     expect(templates[4].layout).toBe(builtinLayout('sport'));
     expect(templates[5].layout).toBe(builtinLayout('chrono'));
     expect(templates[6].layout).toBe(builtinLayout('vintage'));
+    expect(templates[7].layout).toBe(builtinLayout('boards'));
   });
 
   it('leave out every entry without a layout', () => {

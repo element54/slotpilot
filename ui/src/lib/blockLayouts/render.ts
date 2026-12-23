@@ -21,8 +21,14 @@ import {
 export const PHONE_WIDTH = 600;
 
 /** The blocks whose layout may show the ghost: the ghost's own, and the
- * driver cockpit's cards and columns with their ghost bars. */
-const GHOST_BLOCKS: readonly string[] = ['ghost', 'cockpit-cards', 'cockpit-columns'];
+ * driver cockpit's cards and columns and the lane boards with their ghost
+ * bars. */
+const GHOST_BLOCKS: readonly string[] = [
+  'ghost',
+  'cockpit-cards',
+  'cockpit-columns',
+  'lane-boards',
+];
 /** The type of the block that shows the start lights. */
 const START_LIGHTS_BLOCK = 'start-lights';
 /** The block of race control's buttons. */

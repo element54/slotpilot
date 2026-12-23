@@ -205,13 +205,14 @@ describe('what a layout can do', () => {
     );
   });
 
-  it("shows the ghost when it has a block of the ghost, the cockpit's cards or columns or the phone, in any variant", () => {
+  it("shows the ghost when it has a block of the ghost, the cockpit's cards or columns, the lane boards or the phone, in any variant", () => {
     expect(layoutCapabilities(only({ wide }), lookup).ghost).toBe(false);
     expect(layoutCapabilities(only({ wide, tall: withBlock('ghost', tall!) }), lookup).ghost).toBe(
       true,
     );
     expect(withBlocks(['clock'], ['cockpit-cards']).ghost).toBe(true);
     expect(withBlocks(['clock'], ['cockpit-columns']).ghost).toBe(true);
+    expect(withBlocks(['clock'], ['lane-boards']).ghost).toBe(true);
     expect(withBlocks(['track-power']).ghost).toBe(false);
     expect(withBlocks(['clock'], ['phone']).ghost).toBe(true);
   });

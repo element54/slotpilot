@@ -22,6 +22,8 @@ import type { ViewAnnouncement } from '../lib/views/viewApi';
 import { getters, svelteView, type SvelteMounting } from './mounting';
 import BestLapsBlock from './blocks/BestLapsBlock.svelte';
 import BestNoticeBlock from './blocks/BestNoticeBlock.svelte';
+import BoardsFooter from './blocks/BoardsFooter.svelte';
+import BoardsHeader from './blocks/BoardsHeader.svelte';
 import BracketBlock from './blocks/BracketBlock.svelte';
 import ChronoHeader from './blocks/ChronoHeader.svelte';
 import ChronoWatches from './blocks/ChronoWatches.svelte';
@@ -33,6 +35,7 @@ import FuelBlock from './blocks/FuelBlock.svelte';
 import GhostBlock from './blocks/GhostBlock.svelte';
 import HeatPlanBlock from './blocks/HeatPlanBlock.svelte';
 import ImageBlock from './blocks/ImageBlock.svelte';
+import LaneBoards from './blocks/LaneBoards.svelte';
 import LaneCards from './blocks/LaneCards.svelte';
 import LapChartBlock from './blocks/LapChartBlock.svelte';
 import LapsBlock from './blocks/LapsBlock.svelte';
@@ -278,6 +281,41 @@ export function builtinBlocks(
       (block: BuiltinBlockApi) =>
         getters({
           snapshot: () => block.snapshot,
+          t: () => block.t,
+        }),
+      svelte,
+    ),
+    // The three parts of the lane boards: their head with the logo, the
+    // boards with the display's ghost, and their foot with the race events.
+    'boards-header': svelteView(
+      BoardsHeader,
+      (block: BuiltinBlockApi) =>
+        getters({
+          snapshot: () => block.snapshot,
+          trackLogo: () => block.look.trackLogo,
+          showLogo: () => block.look.shownLogo !== null,
+          t: () => block.t,
+        }),
+      svelte,
+    ),
+    'lane-boards': svelteView(
+      LaneBoards,
+      (block: BuiltinBlockApi) =>
+        getters({
+          snapshot: () => block.snapshot,
+          lanes: () => block.lanes.shown as number[],
+          speed: () => block.speed,
+          ghost: () => block.ghost,
+          t: () => block.t,
+        }),
+      svelte,
+    ),
+    'boards-footer': svelteView(
+      BoardsFooter,
+      (block: BuiltinBlockApi) =>
+        getters({
+          snapshot: () => block.snapshot,
+          log: () => block.log as LogEntry[],
           t: () => block.t,
         }),
       svelte,

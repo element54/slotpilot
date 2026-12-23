@@ -11,17 +11,18 @@ describe('stepDesign', () => {
     expect(stepDesign('slotpilot-cockpit', 1)).toBe('slotpilot-columns');
     expect(stepDesign('slotpilot-columns', 1)).toBe('slotpilot-phone');
     expect(stepDesign('slotpilot-sport', 1)).toBe('slotpilot-chrono');
-    expect(stepDesign('slotpilot-vintage', 1)).toBe('slotpilot-tv');
-    expect(stepDesign('slotpilot-tv', -1)).toBe('slotpilot-vintage');
+    expect(stepDesign('slotpilot-vintage', 1)).toBe('slotpilot-boards');
+    expect(stepDesign('slotpilot-boards', 1)).toBe('slotpilot-tv');
+    expect(stepDesign('slotpilot-tv', -1)).toBe('slotpilot-boards');
   });
 
   it('leaves the bracket out of the circle and never leaves it', () => {
-    expect(stepDesign('slotpilot-vintage', 1)).not.toBe('slotpilot-bracket');
+    expect(stepDesign('slotpilot-boards', 1)).not.toBe('slotpilot-bracket');
     expect(stepDesign('slotpilot-bracket', 1)).toBe('slotpilot-bracket');
   });
 
   it('leaves the chaos button out of the circle and never leaves it', () => {
-    expect(stepDesign('slotpilot-vintage', 1)).not.toBe('slotpilot-chaos');
+    expect(stepDesign('slotpilot-boards', 1)).not.toBe('slotpilot-chaos');
     expect(stepDesign('slotpilot-chaos', 1)).toBe('slotpilot-chaos');
     expect(stepDesign('slotpilot-chaos', -1)).toBe('slotpilot-chaos');
   });

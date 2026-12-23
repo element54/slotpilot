@@ -78,6 +78,27 @@
   --vintage-board-fg: #e9dfc8;
   --vintage-board-muted: #c9b48a;
   --vintage-done: #d6c7a6;
+  /* The lane boards: grey boards with light fields and dark figures, the
+     yellow of the clock, of the first place and of the progress on their
+     dark ground. */
+  --boards-panel: rgb(152 152 152 / 92%);
+  --boards-bar: rgb(145 145 145 / 96%);
+  --boards-field: #dedede;
+  --boards-ink: #3d3d3d;
+  --boards-soft: #4c4c4c;
+  --boards-caption: #222222;
+  --boards-title: #ffffff;
+  --boards-fastest: #7e22ce;
+  --boards-good: #0b6b2b;
+  --boards-slow: #9a3412;
+  --boards-bad: #b01212;
+  --boards-fuel: #0a7d1c;
+  --boards-tires: #4b6584;
+  --boards-low: #b91c1c;
+  --boards-on-fill: #ffffff;
+  --boards-yellow: #ffe600;
+  --boards-dark: #2b2b2b;
+  --boards-shadow: rgb(0 0 0 / 50%);
   /* Rain over a race view: its streaks (transparent at the top to this at
      the bottom) and a veil over the whole view. */
   --rain-streak: rgb(51 65 85 / 45%);
@@ -145,6 +166,24 @@
   --vintage-board-fg: #efe5cf;
   --vintage-board-muted: #c9b48a;
   --vintage-done: #5a4a33;
+  --boards-panel: rgb(38 40 44 / 93%);
+  --boards-bar: rgb(30 32 35 / 95%);
+  --boards-field: #4a4d53;
+  --boards-ink: #f1f1f1;
+  --boards-soft: #c9cbcf;
+  --boards-caption: #c3c5c9;
+  --boards-title: #ffffff;
+  --boards-fastest: #d8b4fe;
+  --boards-good: #86efac;
+  --boards-slow: #fdba74;
+  --boards-bad: #fca5a5;
+  --boards-fuel: #15803d;
+  --boards-tires: #2f6fb0;
+  --boards-low: #b91c1c;
+  --boards-on-fill: #ffffff;
+  --boards-yellow: #ffe600;
+  --boards-dark: #121315;
+  --boards-shadow: rgb(0 0 0 / 60%);
   --rain-streak: rgb(186 206 235 / 60%);
   --rain-veil: rgb(148 163 184 / 10%);
   --lightning-flash: rgb(226 236 255);

@@ -15,18 +15,33 @@ export const builtinViewNames = [
   'sport',
   'chrono',
   'vintage',
+  'boards',
   'bracket',
   'chaos',
 ] as const;
 export type BuiltinViewName = (typeof builtinViewNames)[number];
 
+/** The views whose short name alone, their name before the ids had
+ * `slotpilot-`, old links, QR codes, bookmarks and presets still hold: an
+ * alias never to be dropped. No view built in later joins them. */
+export const aliasedViewNames: readonly BuiltinViewName[] = [
+  'tv',
+  'tower',
+  'cockpit',
+  'columns',
+  'phone',
+  'sport',
+  'chrono',
+  'vintage',
+  'bracket',
+  'chaos',
+];
+
 /** The start of the ids of everything built into the program, views as
  * well as themes; no package in the data folder may have it. */
 const BUILTIN_PREFIX = 'slotpilot-';
 
-/** The id of a built-in view: `slotpilot-<name>`. Its short name stays an
- * alias that links and presets saved before still name it by
- * (`directory.ts`). */
+/** The id of a built-in view: `slotpilot-<name>`. */
 export const builtinViewId = (name: BuiltinViewName) => `${BUILTIN_PREFIX}${name}` as const;
 
 /** The id the layout editor's preview opens: the draft it is sent, drawn

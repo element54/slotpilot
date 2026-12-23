@@ -214,6 +214,33 @@ const VINTAGE_LAYOUT: BuiltinLayout = {
   root: 'vintage-view',
 };
 
+/** The lane boards: their head, the boards, one per lane shown in a grid of
+ * their own that takes the room left, and their foot, drawn as the stack of
+ * the three parts in their root, `.boards-view` (its styles, with the flag
+ * behind the boards, are in views/layoutRoots.css). Copied, it is a grid of
+ * the view's measures in design pixels, on the page's own background. */
+const BOARDS_LAYOUT: BuiltinLayout = {
+  layout: {
+    variants: {
+      wide: {
+        columns: 12,
+        rows: 12,
+        fit_rows: [0, 11],
+        fit_columns: [],
+        padding: [15, 15],
+        gap: 12,
+        blocks: [
+          { block: 'boards-header', x: 0, y: 0, w: 12, h: 1 },
+          { block: 'lane-boards', x: 0, y: 1, w: 12, h: 10 },
+          { block: 'boards-footer', x: 0, y: 11, w: 12, h: 1 },
+        ],
+      },
+    },
+  },
+  arrangement: 'stack',
+  root: 'boards-view',
+};
+
 /** The layouts of the views built in that are made of blocks. */
 const layouts: Partial<Record<BuiltinViewName, BuiltinLayout>> = {
   tv: TV_LAYOUT,
@@ -223,6 +250,7 @@ const layouts: Partial<Record<BuiltinViewName, BuiltinLayout>> = {
   sport: SPORT_LAYOUT,
   chrono: CHRONO_LAYOUT,
   vintage: VINTAGE_LAYOUT,
+  boards: BOARDS_LAYOUT,
 };
 
 /** The layout of the view built in named `name` (its short name), `null`

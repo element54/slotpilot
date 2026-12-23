@@ -324,10 +324,65 @@ describe('the layout of the vintage board', () => {
   });
 });
 
+describe('the layout of the lane boards', () => {
+  const boards = builtinLayout('boards')!;
+
+  it('is a layout without problems, of blocks built in, as the service would keep it', () => {
+    expect(layoutProblems(boards.layout)).toEqual([]);
+    expect(readLayout(boards.layout)).toEqual(boards.layout);
+    for (const { variant } of presentVariants(boards.layout)) {
+      for (const block of variant.blocks) {
+        expect(blockEntry(block.block), block.block).toMatchObject({ kind: 'builtin' });
+      }
+    }
+  });
+
+  it("is drawn as the stack of its head, its boards and its foot in the view's root", () => {
+    expect(boards.arrangement).toBe('stack');
+    expect(boards.root).toBe('boards-view');
+    expect(presentVariants(boards.layout).map(({ name }) => name)).toEqual(['wide']);
+    for (const area of [
+      { width: 1920, height: 1080 },
+      { width: 1080, height: 1920 },
+      { width: 390, height: 844 },
+    ]) {
+      const drawing = layoutDrawing(boards, area);
+      expect(drawing.arrangement).toBe('stack');
+      expect(drawing.root).toBe('boards-view');
+      expect(drawing.cells.map((cell) => cell.block.block)).toEqual([
+        'boards-header',
+        'lane-boards',
+        'boards-footer',
+      ]);
+    }
+  });
+
+  it("is copied as a grid of the view's measures: the head and the foot their height, the boards the rest", () => {
+    const wide = layoutToCopy(boards).variants.wide;
+    expect(wide).toMatchObject({ columns: 12, rows: 12, padding: [15, 15], gap: 12 });
+    expect(wide.fit_rows).toEqual([0, 11]);
+    expect(wide.fit_columns).toEqual([]);
+    expect(wide.blocks).toEqual([
+      { block: 'boards-header', x: 0, y: 0, w: 12, h: 1 },
+      { block: 'lane-boards', x: 0, y: 1, w: 12, h: 10 },
+      { block: 'boards-footer', x: 0, y: 11, w: 12, h: 1 },
+    ]);
+  });
+});
+
 describe('the views built in', () => {
-  it('are made of blocks: all seven views of a grid, from the TV big screen to the vintage board', () => {
+  it('are made of blocks: all eight views of a grid, from the TV big screen to the lane boards', () => {
     const made = builtinViewNames.filter((name) => builtinLayout(name) !== null);
-    expect(made).toEqual(['tv', 'tower', 'cockpit', 'columns', 'sport', 'chrono', 'vintage']);
+    expect(made).toEqual([
+      'tv',
+      'tower',
+      'cockpit',
+      'columns',
+      'sport',
+      'chrono',
+      'vintage',
+      'boards',
+    ]);
   });
 });
 

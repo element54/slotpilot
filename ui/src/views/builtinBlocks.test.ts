@@ -12,6 +12,8 @@ import type { SvelteMounting } from './mounting';
 import { allCardParts } from '../lib/blocks/laneCards';
 import BestLapsBlock from './blocks/BestLapsBlock.svelte';
 import BestNoticeBlock from './blocks/BestNoticeBlock.svelte';
+import BoardsFooter from './blocks/BoardsFooter.svelte';
+import BoardsHeader from './blocks/BoardsHeader.svelte';
 import BracketBlock from './blocks/BracketBlock.svelte';
 import ChronoHeader from './blocks/ChronoHeader.svelte';
 import ChronoWatches from './blocks/ChronoWatches.svelte';
@@ -34,6 +36,7 @@ import TextBlock from './blocks/TextBlock.svelte';
 import TickerBlock from './blocks/TickerBlock.svelte';
 import TimeOfDayBlock from './blocks/TimeOfDayBlock.svelte';
 import TiresBlock from './blocks/TiresBlock.svelte';
+import LaneBoards from './blocks/LaneBoards.svelte';
 import LaneCards from './blocks/LaneCards.svelte';
 import LapsBlock from './blocks/LapsBlock.svelte';
 import LogoBlock from './blocks/LogoBlock.svelte';
@@ -389,6 +392,45 @@ describe('the parts of the chronograph', () => {
     expect(t('chrono.lap')).toBe(translate('de', 'chrono.lap'));
     const watchesT = watches.t as (key: MessageKey) => string;
     expect(watchesT('chrono.fuel')).toBe(translate('de', 'chrono.fuel'));
+  });
+});
+
+describe('the parts of the lane boards', () => {
+  it('gives them the props they read, the logo to the head, the ghost to the boards, the events to the foot', () => {
+    const { svelte, mounted } = fakeSvelte();
+    const shown = frame();
+    const blocks = builtinBlocks(svelte);
+    for (const type of ['boards-header', 'lane-boards', 'boards-footer']) {
+      blocks.get(type)!.mount(target, blockOf(shown, type));
+    }
+    expect(mounted.map(({ component }) => component)).toEqual([
+      BoardsHeader,
+      LaneBoards,
+      BoardsFooter,
+    ]);
+    const [head, boards, foot] = mounted.map(({ props }) => props);
+    expect(Object.keys(head).sort()).toEqual(['showLogo', 'snapshot', 't', 'trackLogo']);
+    expect(Object.keys(boards).sort()).toEqual(['ghost', 'lanes', 'snapshot', 'speed', 't']);
+    expect(Object.keys(foot).sort()).toEqual(['log', 'snapshot', 't']);
+    expect(head.trackLogo).toBe('/api/track/logo');
+    expect(boards.ghost).toBeNull();
+
+    shown.snapshot = snapshot(4_000);
+    shown.lanes = [2];
+    shown.speed = 'off';
+    shown.showLogo = false;
+    shown.ghost = { source: 'run' } as GhostSetup;
+    shown.log = [{ id: 1, at_ms: 4_000, text: 'Fastest lap' }];
+    shown.language = 'de';
+
+    for (const props of [head, boards, foot]) expect(props.snapshot).toBe(shown.snapshot);
+    expect(head.showLogo).toBe(false);
+    expect(boards.lanes).toBe(shown.lanes);
+    expect(boards.speed).toBe('off');
+    expect(boards.ghost).toBe(shown.ghost);
+    expect(foot.log).toBe(shown.log);
+    const t = boards.t as (key: MessageKey) => string;
+    expect(t('boards.laps')).toBe(translate('de', 'boards.laps'));
   });
 });
 

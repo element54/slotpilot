@@ -39,9 +39,9 @@ const at: SceneTimes = { start_lights: 1000, racing: 20000, paused: 30000, finis
 const withLanes = viewNames.filter((view) => view !== 'chaos' && view !== 'bracket');
 
 describe('the shots', () => {
-  it('know the ten race views, eight of them with lanes', () => {
+  it('know the eleven race views, nine of them with lanes', () => {
     expect(viewNames).toEqual(builtinViewNames);
-    expect(withLanes).toHaveLength(8);
+    expect(withLanes).toHaveLength(9);
   });
 
   it('take each view at each scene of the sample race in both colour schemes at two sizes', () => {
@@ -98,8 +98,8 @@ describe('the shots', () => {
     );
   });
 
-  it('count 10 × 4 × 2 × 2 + 10 × 4 + 8 + 3 for the previews', () => {
-    expect(previewShots(at)).toHaveLength(160 + 40 + 8 + 3);
+  it('count 11 × 4 × 2 × 2 + 11 × 4 + 9 + 3 for the previews', () => {
+    expect(previewShots(at)).toHaveLength(176 + 44 + 9 + 3);
   });
 
   it('replay the sample race on each view on its own, paused while racing, not as a preview', () => {
@@ -180,11 +180,11 @@ describe('the shots', () => {
     );
   });
 
-  it('take the layout in set A after the views built in, the 241 others as before', () => {
+  it('take the layout in set A after the views built in, the 264 others as before', () => {
     const shots = allShots(at, 'club-layout/layout');
     const builtin = [...previewShots(at), ...replayShots(at), ...liveShots()];
-    expect(builtin).toHaveLength(241);
-    expect(shots).toHaveLength(241 + 29);
+    expect(builtin).toHaveLength(264);
+    expect(shots).toHaveLength(264 + 29);
     expect(shots.filter((shot) => shot.view !== LAYOUT_NAME)).toEqual(builtin);
     const previews = shots.filter((shot) => shot.set === 'preview');
     expect(previews.slice(-29)).toEqual(layoutShots(at, 'club-layout/layout'));

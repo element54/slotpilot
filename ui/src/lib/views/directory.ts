@@ -24,6 +24,7 @@ import Network from '@lucide/svelte/icons/network';
 import Puzzle from '@lucide/svelte/icons/puzzle';
 import Siren from '@lucide/svelte/icons/siren';
 import Smartphone from '@lucide/svelte/icons/smartphone';
+import SquareKanban from '@lucide/svelte/icons/square-kanban';
 import Timer from '@lucide/svelte/icons/timer';
 import Tv from '@lucide/svelte/icons/tv';
 import type { LayoutDetail, ViewPlugin as PackagePlugin } from '../api';
@@ -40,6 +41,7 @@ import type { PluginModuleSource } from './pluginModules';
 import { VIEW_API, VIEW_FEATURES, type ViewId, type ViewPlugin } from './viewApi';
 import {
   LAYOUT_DRAFT_VIEW,
+  aliasedViewNames,
   builtinViewId,
   builtinViewNames,
   type BuiltinViewName,
@@ -147,7 +149,7 @@ export type PackageLayout = Omit<LayoutDetail, 'layout'> & { layout: LayoutFile 
 /** The groups' views in the order of their tiles in the chooser; each
  * built-in view is in exactly one (checked when compiled and by a test). */
 const groupTiles = {
-  big: ['tv', 'tower'],
+  big: ['tv', 'tower', 'boards'],
   driver: ['cockpit', 'columns', 'phone'],
   analog: ['sport', 'chrono', 'vintage'],
   other: ['chaos', 'bracket'],
@@ -216,6 +218,14 @@ const builtins: Record<BuiltinViewName, Capabilities> = {
     logo: true,
     resultLook: 'vintage',
   },
+  boards: {
+    ...withLanes,
+    icon: SquareKanban,
+    ghost: true,
+    rain: true,
+    slideshow: true,
+    logo: true,
+  },
   // The bracket of a race with one, never covered by the frame's screens;
   // race control's commands are in its footer.
   bracket: {
@@ -248,9 +258,7 @@ const groupOf = (name: BuiltinViewName): BuiltinGroup =>
 
 const builtinEntries: readonly ViewEntry[] = builtinViewNames.map((name) => ({
   id: builtinViewId(name),
-  // Its name before the ids had `slotpilot-`, which old links, QR codes,
-  // bookmarks and presets still hold: never to be dropped.
-  aliases: [name],
+  aliases: aliasedViewNames.includes(name) ? [name] : [],
   kind: 'builtin',
   names: {
     title: { key: `view.design.${name}` },

@@ -69,6 +69,7 @@ export function builtinModules(svelte?: SvelteMounting): ReadonlyMap<ViewId, Bui
     sport: madeOfBlocks('sport'),
     chrono: madeOfBlocks('chrono'),
     vintage: madeOfBlocks('vintage'),
+    boards: madeOfBlocks('boards'),
     // Chaos for everyone, pause and resume for race control, and the
     // frame's lane choice where the driver may choose.
     phone: svelteView(

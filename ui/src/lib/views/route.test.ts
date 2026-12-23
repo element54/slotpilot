@@ -23,7 +23,7 @@ import type { LayoutDetail } from '../api';
 
 /** The ids of the views of the directory, in its order. */
 const viewIds = viewEntries().map((entry) => entry.id);
-import { LAYOUT_DRAFT_VIEW, builtinViewId, builtinViewNames } from './viewIds';
+import { LAYOUT_DRAFT_VIEW, aliasedViewNames, builtinViewId, builtinViewNames } from './viewIds';
 import { defaultSay } from './say';
 import { defaultTones } from './signals';
 import { stepDesign } from './switch';
@@ -807,6 +807,7 @@ describe('showsLogo', () => {
       'slotpilot-sport',
       'slotpilot-chrono',
       'slotpilot-vintage',
+      'slotpilot-boards',
       'slotpilot-bracket',
     ]);
   });
@@ -825,7 +826,7 @@ describe('the older names of the views', () => {
     'ghost=run&later=1';
 
   it('open every old link as before, with the view by its id', () => {
-    for (const name of builtinViewNames) {
+    for (const name of aliasedViewNames) {
       const id = builtinViewId(name);
       for (const search of ['', query, '?theme=dark', '?mode=light&theme=club', '?preview=1']) {
         const old = parseRoute(`/view/${name}`, search);
@@ -865,7 +866,7 @@ describe('the older names of the views', () => {
     // Unknown parameters and where a replay stands are kept letter by letter.
     const kept = '?replay=4&replay_at=9000&replay_paused=on&later=%C3%BC&&x';
     expect(canonicalViewAddress('/view/cockpit', kept)).toBe(`/view/slotpilot-cockpit${kept}`);
-    for (const name of builtinViewNames) {
+    for (const name of aliasedViewNames) {
       expect(canonicalViewAddress(`/view/${name}`, '?mode=dark')).toBe(
         `${viewPath(builtinViewId(name))}?mode=dark`,
       );
@@ -936,7 +937,7 @@ describe('the older names of the views', () => {
     expect(phone).toMatchObject({ design: 'slotpilot-phone', mode: 'dark', theme: null });
     expect(presetSettings(phone)).toMatchObject({ design: 'slotpilot-phone', mode: 'dark' });
     expect(presetSettings(phone)).not.toHaveProperty('options');
-    for (const name of builtinViewNames) {
+    for (const name of aliasedViewNames) {
       expect(viewFromPreset({ design: name }).design).toBe(builtinViewId(name));
       expect(viewFromPreset({ design: builtinViewId(name) }).design).toBe(builtinViewId(name));
     }

@@ -37,6 +37,7 @@ describe('hasRainEffect', () => {
       'slotpilot-sport',
       'slotpilot-chrono',
       'slotpilot-vintage',
+      'slotpilot-boards',
     ] as const) {
       expect(hasRainEffect(design)).toBe(true);
     }

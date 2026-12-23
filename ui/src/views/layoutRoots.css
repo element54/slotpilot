@@ -123,3 +123,56 @@
   color: var(--vintage-ink);
   overflow: hidden;
 }
+
+/* The lane boards: the whole window as a column of their head, the boards
+   (which take the room left) and their foot, on a chequered flag drawn
+   once. The view keeps its flag, also where a background image is
+   chosen. */
+.boards-view {
+  /* One pixel of the 1600 × 900 draft. */
+  --v: min(100vw / 1600, 100vh / 900);
+  width: 100vw;
+  height: 100vh;
+  box-sizing: border-box;
+  padding: calc(15 * var(--v));
+  display: flex;
+  flex-direction: column;
+  gap: calc(12 * var(--v));
+  font-family: var(--font-view);
+  --page-bg: url('./flag-light.svg') center / cover;
+  background: var(--page-bg);
+  color: var(--boards-ink);
+  overflow: hidden;
+}
+
+:root[data-theme='dark'] .boards-view {
+  --page-bg: url('./flag-dark.svg') center / cover;
+}
+
+/* An upright screen is narrow for its height: the head and the foot are
+   sized by its width alone, so that their parts have room. */
+@media (max-aspect-ratio: 1 / 1) {
+  .boards-view {
+    --v: min(100vw / 1125, 100vh / 1300);
+  }
+}
+
+/* What the three parts of the lane boards share, also where a copy draws
+   them in a grid: the boards' own colours for the marks, bars and pills
+   they have in common with the other views. */
+.boards-part {
+  --fg: var(--boards-ink);
+  --muted: var(--boards-soft);
+  --surface: var(--boards-field);
+  --fastest: var(--boards-fastest);
+  --personal-best: var(--boards-good);
+  --slower: var(--boards-bad);
+  --highlight: var(--boards-slow);
+  --fuel-empty: var(--boards-bad);
+  --tire-type: var(--boards-ink);
+  --finish-bg: var(--boards-title);
+  --finish-fg: var(--boards-dark);
+  color: var(--boards-ink);
+  font-family: var(--font-view);
+  font-variant-numeric: tabular-nums;
+}
