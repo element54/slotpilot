@@ -426,6 +426,7 @@ Statistics of drivers, cars and saved teams (races, wins, podiums, laps, best la
    - the drivers of a team (`members`, the starter added if missing), the saved team, the car;
    - the laps and best lap of each driver who drove (`Drove`, by `lap_driver`; none in the overall result, whose heats count; no best laps of the disqualified, as the records);
    - the consistency rating of an entry driven alone;
+   - for a race or heat driven with SlotPilot what its events and gauges tell (`moments`, `race_moments.rs`), for the [fun facts](ui.md#fun-facts);
    - the entry's reaction time at the start (`reaction_s`), for the driver who started it (`driver`, a team's starter), only from a race, mini race, heat or qualifying (`ResultKind::Race`, `Heat`, `Qualifying`; never the overall result, which repeats its heats), not of a disqualified entry and not of an imported result (`imported`: another installation's sensors and start light time otherwise; its best laps go to a track of its own instead).
 2. `overview`, `driver_statistics`, `car_statistics`, `team_statistics` and `duel` count the facts a `StatisticsFilter` lets through:
    - `from`/`to` as UTC instants compared as text with `started_at`, `utc_instant` normalising them;

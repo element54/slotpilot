@@ -159,7 +159,7 @@ Signal tones (Web Audio, made in `ui/src/lib/tones.ts`) are chosen per event apa
 
 ## Slide show
 
-Race views that are idle show a slide show of recent results, records, series tables, highlights, fun facts, the sign-up and own images.
+Race views that are idle show a slide show of recent results, records, series tables, highlights, fun facts, a quiz question, the sign-up and own images.
 
 ### Settings and content
 
@@ -231,6 +231,21 @@ Rules for all kinds:
 | `busiest_minute` | the most laps in a minute of a run | 10 laps, 5,000 with a known clock |
 | `most_driven_lane` | per track | 1,000 laps, 10 % more than an even share |
 | `longest_drive` | the most minutes in a row with a lap on a lane | 15 minutes |
+| `catch_up` | places gained from the end of the first lap to the result | 3 places, 10 laps, 10 races whose lead is known; all as good are told, no record is claimed |
+| `lead_changes` | the race with the most | 5, 20 races whose lead is known |
+| `start_to_finish` | most races won without giving the lead away | 3 wins, 20 races whose lead is known |
+| `fastest_reaction` | from the green to the first pass in a race, per track | 20 reactions of 0.1 to 1.5 s without a false start |
+| `chaos_record` | the race interrupted most often, naming nobody | 5 pauses that ended, one of them chaos; 20 races |
+| `undisturbed_race` | the longest without chaos, pause or lost connection | 10 minutes, 20 races, 5 of the others disturbed |
+| `fastest_pit_stop` | with new tires or fuel | half a tank or new tires, 10 such stops |
+| `last_drop` | the least fuel left at the finish | 0.05 to 5 %, refuelled on the way, never empty, 10 finishes with the fuel known |
+| `rain_king` | most wins in races it rained in | 3 wins, 5 such races |
+
+The last nine come from `RaceMoments` (`race_moments.rs`), what the events and gauges of a race or heat tell, worked out with the `run_facts`:
+
+- Only a result with a `Start` event has them, so none of another race program: that nothing happened in it is not known.
+- `lead` is `None` where the laps as timed do not tell the result: another ranking than by distance, corrections, a disqualification, laps deducted, a gap at the start or a metre lap.
+- Chaos called on a race view is logged as a pause, so `chaos_record` counts and words both together.
 
 A 29 February has its anniversary on a 29 February only. The lengths of what a way is compared with are in `ComparisonPlace::LENGTHS`, each with its source. The scale is the one all cars and race profiles have that have one (`one_scale`), else none.
 
@@ -238,6 +253,7 @@ A 29 February has its anniversary on a 29 February only. The lengths of what a w
 
 - The one on stays for a round of the slides less half a slide (`hold` in `slideshow_api.rs`), so displays that ask at about the same time get the same one, and one that asks once a round gets another each time.
 - None comes again until all had their turn, and the last three kinds wait if others are left.
+- A round (`Round`) has a fact and a quiz question, both begun at the same time and never of the same kind. `hold` is told which of the two are on, as a question lasts longer than a slide.
 - It is kept in memory only: after a restart the order of the day begins anew.
 
 **Adding a kind:**
@@ -246,6 +262,17 @@ A 29 February has its anniversary on a 29 February only. The lengths of what a w
 2. Test it in `fun_facts/tests.rs` with numbers worked out by hand, also just below the least amount, with a tie and with somebody unknown.
 3. Make the OpenAPI specification and the types anew ([Types in the UI](users-and-api.md#types-in-the-ui)); the type check then asks for the case in `factText`. Add its texts (`fun_fact.*`) in every language and an example to `funFacts.test.ts`.
 4. Add it to the table above and to the handbook's [Slide show](../user/src/race-control/slide-show.md#fun-facts) page.
+
+### Quiz
+
+`fun_facts/quiz.rs` makes a `Quiz` of a fact that suits one: the fact, three or four answers and which is right (`Found::quiz`). `quizText` in the UI's `lib/views/quiz.ts` asks the question, writes a number answer by putting it into the fact, and explains with the fact's own sentence.
+
+- **No wrong answer may be right too.** Only facts with one alone on top are asked for, so not `catch_up` or `last_drop`. Numbers are 1.6 times apart (1.35 for the speed) and at least 2. Whoever reacted as fast in any run is no answer to `fastest_reaction`, nor is a lane with too few starts to `lucky_lane`.
+- **Nobody is embarrassed:** wrong drivers are three of the eight with the most races, with 3 race days and 100 laps each, and never a namesake.
+- **The same everywhere:** the answers are drawn and shuffled by the hash of the day; numbers stay in ascending order, the right one at a place drawn.
+- **Times:** `SlideshowSettings::quiz_seconds` gives the question three fifths of a slide, 8 to 20 s, and the answer the rest, at least 6 s.
+
+To ask for another kind, add it to `quiz` in `quiz.rs` and its question to `quiz.ts` and the texts (`quiz.*`).
 
 ### API
 
@@ -256,6 +283,7 @@ The server's `slideshow_api.rs` (tag `slideshow`, experimental):
   - the tables of the open series that have rows (`open_series_tables`, by name);
   - `highlights`, its facts through the shared `StatisticsState`;
   - `fun_fact`: the fact of this round, `null` while none fits (see [Fun facts](#fun-facts));
+  - `quiz`: the question of this round with `question_s` and `answer_s`, `null` while none fits;
   - `signup`: the key and the Wi-Fi's name while the sign-up is open and its slide `signup` is on;
   - and always the `images` with versioned addresses.
 - `PUT /api/slideshow/settings`, `POST /api/slideshow/images` and `DELETE /api/slideshow/images/{id}` (race control; `invalid_slideshow`, `too_many_slide_images`, `unknown_slide_image`, the photo codes).
@@ -267,11 +295,11 @@ The server's `slideshow_api.rs` (tag `slideshow`, experimental):
 
 - `isIdle`: setup, no start lights, no podium or heat podium, no race evening open, no run offered for recovery;
 - `hasSlideshow`: designs with lanes but the phone, so not the chaos button or the bracket;
-- `slidesOf`: the slides in the order set, one per open series and per image, one with the fun fact, those empty left out;
+- `slidesOf`: the slides in the order set, one per open series and per image, one with the fun fact, one with the quiz question, those empty left out;
 - `runSlideshow`:
   1. asks the service when idle begins;
   2. waits `wait_s`;
-  3. shows each slide `slide_s`;
+  3. shows each slide `slide_s`, a quiz question `question_s` and then with its answer `answer_s`;
   4. asks again after each round, keeping what it had if that fails, `RETRY_MS` when there is nothing.
 
 `ViewPage.svelte` runs it while idle and shows `views/SlideshowScreen.svelte` (in `ResultFrame.svelte`'s look, race control's buttons at the bottom); the start lights end it at once.

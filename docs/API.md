@@ -11,7 +11,7 @@ The API is described as OpenAPI 3.1: every running service serves the specificat
 **Logging in.** Reading what anyone may see needs no login:
 
 - the run under way, results and their exports, records, statistics, race series and race evenings and their exports;
-- what the slide show of the race views shows (`GET /api/slideshow`), a fun fact among it, and its images;
+- what the slide show of the race views shows (`GET /api/slideshow`), a fun fact and a quiz question among it, and its images;
 - driver photos, car images, winner melodies and track profile logos;
 - presets, the certificate settings (`GET /api/settings/certificates`) and the certificate designs of packages (`GET /api/certificate-designs`, `GET /api/certificate-designs/{package}/{part}`);
 - the logos of printouts (`GET /api/settings/print`) and the logo for printouts (`GET /api/print-logo`);

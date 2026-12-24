@@ -2919,8 +2919,9 @@ async function lapLog(camera: Camera, page: Page) {
   for (const [url] of answers) await page.unroute(url);
 }
 
-/** A display showing the slide show's fun fact: an invented one, as the
- * few races driven here are not enough for any. */
+/** A display showing the slide show's fun fact and one with its quiz
+ * question: invented ones, as the few races driven here are not enough
+ * for any. */
 async function funFact(camera: Camera, browser: Browser, base: string, api: APIRequestContext) {
   const show = await call<components['schemas']['Slideshow']>(api, 'GET', '/api/slideshow');
   const fact: components['schemas']['FunFact'] = {
@@ -2932,6 +2933,15 @@ async function funFact(camera: Camera, browser: Browser, base: string, api: APIR
     comparison: { place: 'marathon', times: 30 },
     scaled: { scale: 32, metres: 40_507_200, comparison: { place: 'earth', times: 1 } },
   };
+  const [mia, jonas, elena, tom] = drivers.map((driver, index) => ({
+    kind: 'driver' as const,
+    driver: {
+      id: index + 1,
+      name: `${driver.first_name} ${driver.last_name}`,
+      short_name: driver.short_name,
+    },
+  }));
+  let quiz: components['schemas']['QuizSlide'] | null = null;
   const context = await browser.newContext({
     baseURL: base,
     viewport: designSize,
@@ -2945,7 +2955,8 @@ async function funFact(camera: Camera, browser: Browser, base: string, api: APIR
       json: {
         ...show,
         settings: { ...show.settings, slide_s: 300, wait_s: 0 },
-        fun_fact: fact,
+        fun_fact: quiz === null ? fact : null,
+        quiz,
         records: null,
         results: [],
         series: [],
@@ -2961,6 +2972,27 @@ async function funFact(camera: Camera, browser: Browser, base: string, api: APIR
     page,
     'race-control/race-views-fun-fact.png',
     'Slide show on the TV big screen with a fun fact',
+  );
+  quiz = {
+    fact: {
+      kind: 'winning_streak',
+      driver: elena.driver,
+      wins: 7,
+      first: '2026-09-12',
+      last: '2026-11-14',
+      running: false,
+    },
+    answers: [jonas, elena, mia, tom],
+    right: 1,
+    question_s: 1,
+    answer_s: 300,
+  };
+  await open(page, viewPath('tv'));
+  await page.locator('.quiz.answered').waitFor();
+  await camera.shot(
+    page,
+    'race-control/race-views-quiz.png',
+    'Slide show on the TV big screen with a quiz question and its answer',
   );
   await context.close();
 }
@@ -2982,7 +3014,7 @@ async function slideShow(camera: Camera, api: APIRequestContext, page: Page) {
     page,
     'race-control/race-views-slideshow.png',
     'Race control → Slide show with the slides, the times and two own images',
-    { height: 1220 },
+    { height: 1280 },
   );
 }
 
