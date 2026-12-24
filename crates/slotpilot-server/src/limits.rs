@@ -17,12 +17,14 @@ use slotpilot_store::{
     theme,
 };
 
+use crate::data_import_api::uploads::KEPT_FOR;
 use crate::{auth, command_log_api, cors, signup_api, speech, speech_settings_api};
 
 /// Each limit by the name the UI reads it by; the file has them sorted by
 /// name.
 fn limits() -> Vec<(&'static str, Value)> {
     let hours = |duration: std::time::Duration| duration.as_secs() / 3600;
+    let import_files = slotpilot_import::Limits::default();
     vec![
         // Race control.
         (
@@ -82,6 +84,11 @@ fn limits() -> Vec<(&'static str, Value)> {
         ),
         // Race profiles.
         ("style_factor", json!(profile::MAX_STYLE_FACTOR)),
+        // Data imports.
+        ("import_file_bytes", json!(import_files.file_bytes)),
+        ("import_total_bytes", json!(import_files.total_bytes)),
+        ("import_files", json!(import_files.files)),
+        ("import_upload_hours", json!(hours(KEPT_FOR))),
         // Drivers, guests and speech.
         ("short_name_chars", json!(record::SHORT_NAME_CHARS)),
         ("photo_bytes", json!(photos::MAX_PHOTO_BYTES)),

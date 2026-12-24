@@ -7,7 +7,7 @@
 //! `slotpilot_store::data_import`; this module holds the uploads
 //! ([`ImportUploads`]) and turns both into answers.
 
-mod uploads;
+pub mod uploads;
 mod zone;
 
 #[cfg(test)]
