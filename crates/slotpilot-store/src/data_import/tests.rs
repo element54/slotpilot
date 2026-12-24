@@ -785,6 +785,23 @@ fn laps_count_for_records_only_as_chosen() {
 }
 
 #[test]
+fn records_can_be_chosen_later_and_taken_back_alone() {
+    let club = Club::new();
+    let model = detailed();
+    club.import(&model);
+    let counts = || club.race_of("first").counts_for_records();
+    assert!(!counts());
+    let choice = Choice {
+        records: [(key("Oval").to_string(), 3_000)].into(),
+        ..everything()
+    };
+    let second = club.import_as(&model, &choice);
+    assert!(counts());
+    club.undo(second.import);
+    assert!(!counts());
+}
+
+#[test]
 fn day_totals_of_deleted_laps_go_with_their_import() {
     let club = Club::new();
     club.import(&plain());

@@ -17461,6 +17461,10 @@
                 "type": "null"
               }
             ]
+          },
+          "winner_team": {
+            "description": "The team in first place, if teams drove; of a result\nanother race program had its drivers may be unknown, so that\n`winner` is `null`.",
+            "type": "string"
           }
         },
         "required": [

@@ -4,7 +4,7 @@
 // each lap.
 
 import { shownName, shownTeam } from './driverNames';
-import type { Driver, ResultDriver, ResultEntry, Team } from './api';
+import type { Driver, ResultDriver, ResultEntry, ResultSummary, Team } from './api';
 import { formatCountdown } from './format';
 import type { MessageKey, Params } from './i18n';
 import type { Lane, Standing } from './protocol';
@@ -128,6 +128,12 @@ export function changeBadge(
 export function entryName(entry: ResultEntry): string | null {
   if (entry.team) return shownTeam(entry.team, entry.drivers);
   return entry.driver ? shownName(entry.driver) : null;
+}
+
+/** Who won the run of a results list: the driver, else the team, whose
+ * drivers another race program did not know. */
+export function winnerName(row: Pick<ResultSummary, 'winner' | 'winner_team'>): string | null {
+  return row.winner ? shownName(row.winner) : (row.winner_team ?? null);
 }
 
 /** Every team driver of a result's entries, to name the driver an event

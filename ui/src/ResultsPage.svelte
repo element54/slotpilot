@@ -6,7 +6,7 @@
   import { confirmDialog } from './lib/confirm';
   import { Latest } from './lib/latest';
   import { deleteChoice } from './lib/deleteQuestion';
-  import { entryName, lapsPerDriver, teamDrivers } from './lib/teams';
+  import { entryName, lapsPerDriver, teamDrivers, winnerName } from './lib/teams';
   import {
     ApiError,
     resultExportUrl,
@@ -158,8 +158,8 @@
     {
       id: 'winner',
       label: t('results.column.winner'),
-      sort: (row) => (row.winner && shownName(row.winner)) ?? null,
-      text: (row) => (row.winner && shownName(row.winner)) ?? '',
+      sort: (row) => winnerName(row),
+      text: (row) => winnerName(row) ?? '',
     },
     {
       id: 'entries',
@@ -1070,7 +1070,7 @@
           {:else if column.id === 'race_profile'}
             {raceProfileName(result, t)}
           {:else if column.id === 'winner'}
-            {(result.winner && shownName(result.winner)) ?? ''}
+            {winnerName(result) ?? ''}
           {:else if column.id === 'entries'}
             {result.entries}
           {:else if column.id === 'actions'}

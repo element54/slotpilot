@@ -12649,6 +12649,12 @@ export interface components {
       started_at: string;
       track: components['schemas']['ResultProfile'];
       winner: components['schemas']['ResultDriver'] | null;
+      /**
+       * @description The team in first place, if teams drove; of a result
+       *     another race program had its drivers may be unknown, so that
+       *     `winner` is `null`.
+       */
+      winner_team?: string;
     };
     /**
      * @description The role of a user: what they may do. Spectators and drivers have no

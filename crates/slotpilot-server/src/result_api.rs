@@ -26,9 +26,9 @@ use slotpilot_store::certificates::CertificateChoice;
 use slotpilot_store::{
     Assignment, CertificateTexts, CommandGiver, Database, EntryConsistency, Extensions, GhostLaps,
     Invalid, OUTLIER_PERCENTS, PenaltyTarget, RaceResult, RecordError, ResultCorrectionError,
-    ResultCorrectionKind, ResultDriver, ResultHeat, ResultId, ResultKind, ResultLength,
-    ResultPenaltyError, ResultPenaltyKind, ResultProfile, Role, RunEvening, SavedResult,
-    TrackRecords, ghost_laps, run_name_slug, titled_csv, track_records,
+    ResultCorrectionKind, ResultDriver, ResultEntry, ResultHeat, ResultId, ResultKind,
+    ResultLength, ResultPenaltyError, ResultPenaltyKind, ResultProfile, Role, RunEvening,
+    SavedResult, TrackRecords, ghost_laps, run_name_slug, titled_csv, track_records,
 };
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
@@ -127,6 +127,12 @@ struct Summary {
     /// The driver in first place, if any.
     #[schema(required = true)]
     winner: Option<ResultDriver>,
+    /// The team in first place, if teams drove; of a result
+    /// another race program had its drivers may be unknown, so that
+    /// `winner` is `null`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    winner_team: Option<String>,
     /// How many entries the result has.
     entries: usize,
     /// Imported from another installation (into a series).
@@ -159,6 +165,10 @@ impl From<SavedResult> for Summary {
                 .entries
                 .first()
                 .and_then(|entry| entry.driver.clone()),
+            winner_team: result
+                .entries
+                .first()
+                .and_then(ResultEntry::shown_team_name),
             entries: result.entries.len(),
             imported: saved.imported,
             data_import: saved.past.map(|past| past.import),

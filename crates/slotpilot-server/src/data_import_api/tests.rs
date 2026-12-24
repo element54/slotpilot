@@ -242,6 +242,75 @@ async fn new_tracks_and_race_profiles_can_be_chosen_at_once() {
     f.app.handle(&select, Some(Role::RaceControl)).unwrap();
 }
 
+/// Teams come without drivers, and a name left out is nobody: everything
+/// that shows results has to do without them.
+#[tokio::test]
+async fn results_without_known_drivers_are_shown_and_exported() {
+    let f = fixture();
+    let id = f.upload_of(fake::sqlite_files()).await;
+    let content = f
+        .ok(Method::GET, &format!("/uploads/{id}/formats/{NEW}"), None)
+        .await;
+    let names = content["names"].as_array().unwrap().iter();
+    let targets: serde_json::Map<String, Value> = names
+        .map(|name| {
+            let target = if name["name"] == "Jürgen Öhm" {
+                "team"
+            } else {
+                "leave_out"
+            };
+            let key = name["key"].as_str().unwrap().to_owned();
+            (key, json!({"as": target}))
+        })
+        .collect();
+    let mut choice = everything();
+    choice["names"] = Value::Object(targets);
+    let order = json!({"format": NEW, "choice": choice});
+    f.ok(Method::POST, &format!("/uploads/{id}/import"), Some(order))
+        .await;
+    let results = crate::result_api::router(crate::result_api::ResultState {
+        auth: Auth::shared(f.db.clone()),
+        db: f.db.clone(),
+        run_under_way: Arc::new(|| None),
+        replays: {
+            let app = f.app.clone();
+            Arc::new(move |id| app.replay_of(id))
+        },
+        ghosts: Default::default(),
+        extensions: f.app.extensions().clone(),
+        race_catalog: Arc::new(|_| Vec::new()),
+    });
+    let results = results.split_for_parts().0;
+    let get = async |path: String| {
+        let request = test_support::request(Method::GET, &path, Some(f.admin.as_str()));
+        let reply = test_support::send(&results, request.body(Body::empty()).unwrap()).await;
+        assert_eq!(reply.status, StatusCode::OK, "{path}");
+        reply
+    };
+    let list = get("/api/results".to_owned()).await.json();
+    let list = list.as_array().unwrap();
+    assert!(list.iter().all(|result| result["winner"].is_null()));
+    assert!(
+        list.iter()
+            .any(|result| result["winner_team"] == "Jürgen Öhm")
+    );
+    for result in list {
+        let id = &result["id"];
+        for path in [
+            "",
+            "/export.csv",
+            "/export.json",
+            "/events.csv",
+            "/timing.csv",
+            "/replay?at_ms=0",
+            "/replay?at_ms=4000",
+            "/replay?at_ms=99999999",
+        ] {
+            get(format!("/api/results/{id}{path}")).await;
+        }
+    }
+}
+
 #[tokio::test]
 async fn an_archive_with_both_formats_is_two_imports() {
     let f = fixture();
