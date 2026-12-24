@@ -268,6 +268,8 @@ pub struct Host {
     up: bool,
     next_number: u16,
     last_valid: Instant,
+    /// Whether a valid line came on this connection.
+    heard: bool,
     pending: Option<Pending>,
     /// `HELLO` is due (a new connection, or a response lost).
     need_hello: bool,
@@ -326,6 +328,7 @@ impl Host {
             up: false,
             next_number: 1,
             last_valid: now,
+            heard: false,
             pending: None,
             need_hello: false,
             hello: None,
@@ -413,6 +416,11 @@ impl Host {
         self.ready
     }
 
+    /// Whether a valid line came since the connection is up.
+    pub fn heard(&self) -> bool {
+        self.heard
+    }
+
     /// Whether the connection is up.
     pub fn is_up(&self) -> bool {
         self.up
@@ -473,6 +481,7 @@ impl Host {
         self.up = true;
         self.next_number = 1;
         self.last_valid = now;
+        self.heard = false;
         self.pending = None;
         self.need_hello = true;
         self.hello = None;
@@ -587,6 +596,7 @@ impl Host {
             return;
         }
         self.last_valid = now;
+        self.heard = true;
         let Ok(message) = FromDevice::from_line(line) else {
             return;
         };

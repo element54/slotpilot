@@ -388,6 +388,22 @@ impl Bluetooth {
     /// a few seconds.
     pub fn connect(&self, uid: &str, search: Search) -> Result<BleStream, BleError> {
         let until = (search == Search::Remembered).then(|| Instant::now() + self.again_within);
+        self.connect_until(uid, search, until)
+    }
+
+    /// Connects again after a break, as [`connect`](Self::connect) with
+    /// [`Search::Remembered`] does, giving up at `until` at the latest.
+    pub fn connect_again(&self, uid: &str, until: Instant) -> Result<BleStream, BleError> {
+        let until = until.min(Instant::now() + self.again_within);
+        self.connect_until(uid, Search::Remembered, Some(until))
+    }
+
+    fn connect_until(
+        &self,
+        uid: &str,
+        search: Search,
+        until: Option<Instant>,
+    ) -> Result<BleStream, BleError> {
         let uid = uid.to_ascii_uppercase();
         let mut tried = BTreeSet::new();
         let mut refused = None;
@@ -711,11 +727,8 @@ mod tests {
         let bluetooth = Arc::new(Bluetooth::new(air.clone(), timing()));
         let stream = bluetooth.connect("F00D", Search::Everywhere).unwrap();
         let again = bluetooth.clone();
-        let reopen: Reopen<BleStream> = Box::new(move || {
-            again
-                .connect("F00D", Search::Remembered)
-                .map_err(OpenError::Ble)
-        });
+        let reopen: Reopen<BleStream> =
+            Box::new(move |until| again.connect_again("F00D", until).map_err(OpenError::Ble));
         let options = Options::default().expecting(Some("F00D")).reopening(reopen);
         let osrp = start(stream, config(), options).unwrap();
         let scans = air.scans.load(Ordering::SeqCst);
@@ -765,6 +778,16 @@ mod tests {
         ble.lock().unwrap().connect_delay = Duration::from_secs(20);
         let began = Instant::now();
         assert!(bluetooth.connect("F00D", Search::Remembered).is_err());
+        assert!(
+            began.elapsed() < Duration::from_secs(2),
+            "{:?}",
+            began.elapsed()
+        );
+        // Less time is left before the connection ends.
+        let bluetooth = bluetooth.again_within(Duration::from_secs(20));
+        let began = Instant::now();
+        let until = began + Duration::from_millis(100);
+        assert!(bluetooth.connect_again("F00D", until).is_err());
         assert!(
             began.elapsed() < Duration::from_secs(2),
             "{:?}",

@@ -12,7 +12,8 @@
 //!
 //! Given a way to open the byte stream again, it comes back after a break:
 //! it connects again and greets the device, which kept its configuration
-//! and outputs and buffered its events, and goes on, unseen by the race.
+//! and outputs and buffered its events, and goes on, unseen by the race;
+//! meanwhile it says so ([`Controller::interruption`]).
 //! Only when that is not possible within [`Timing::resume_within`], or the
 //! device restarted meanwhile, does the connection end.
 //!
@@ -28,8 +29,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use slotpilot_cc::{
-    BestSample, ClockSample, Connection, Controller, ControllerInfo, Io, Lights, PinName,
-    TrackEvent,
+    BestSample, ClockSample, Connection, Controller, ControllerInfo, Interruption,
+    InterruptionFlag, Io, Lights, PinName, TrackEvent,
 };
 use slotpilot_cc_wiring::clock::ControllerClock;
 use slotpilot_cc_wiring::serial;
@@ -59,7 +60,7 @@ pub struct Timing {
     /// answering.
     pub startup: Duration,
     /// How long after a break to keep trying to come back before the
-    /// connection ends.
+    /// connection ends; an attempt under way is cut short then.
     pub resume_within: Duration,
     /// How long between two attempts to connect again.
     pub retry_every: Duration,
@@ -179,8 +180,9 @@ pub struct Osrp {
     pub inputs: Receiver<InputEvent>,
 }
 
-/// Opens the byte stream to the device again, to go on after a break.
-pub type Reopen<P> = Box<dyn FnMut() -> Result<P, OpenError> + Send>;
+/// Opens the byte stream to the device again, to go on after a break; it
+/// gives up at the time given, as the connection ends then.
+pub type Reopen<P> = Box<dyn FnMut(Instant) -> Result<P, OpenError> + Send>;
 
 /// Which way the bytes go to the device.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
@@ -249,7 +251,7 @@ impl<P> Options<P> {
 pub fn open(path: &str, config: WiringConfig) -> Result<Osrp, OpenError> {
     let again = path.to_owned();
     let options = Options::default()
-        .reopening(Box::new(move || open_port(&again)))
+        .reopening(Box::new(move |_| open_port(&again)))
         .over(Transport::Serial);
     start(open_port(path)?, config, options)
 }
@@ -324,6 +326,7 @@ where
             ready: false,
         }),
         samples: BestSample::new(),
+        interruption: InterruptionFlag::new(),
     });
     let (passes, passes_rx) = mpsc::channel();
     let (inputs, inputs_rx) = mpsc::channel();
@@ -346,6 +349,7 @@ where
         timing,
         manage,
         broken_since: None,
+        reopened: None,
         last_try: None,
         wanted: None,
         tickets: HashMap::new(),
@@ -539,6 +543,8 @@ struct Shared {
     state: Mutex<State>,
     /// The narrowest clock sample since the service last took one.
     samples: BestSample,
+    /// Set from a break until the device is caught up with.
+    interruption: InterruptionFlag,
 }
 
 impl Shared {
@@ -685,6 +691,12 @@ impl Controller for OsrpController {
     /// answered with the device time when it read the command.
     fn clock_sample(&self) -> Option<ClockSample> {
         self.shared.samples.take()
+    }
+
+    /// While the device is being reached again after a break. It buffers
+    /// its events with their times and hands them over then.
+    fn interruption(&self) -> Option<Interruption> {
+        self.shared.interruption.get()
     }
 }
 
@@ -1082,6 +1094,15 @@ impl OsrpController {
     }
 }
 
+/// How long a stream opened again just before the time to come back is
+/// over may take to bring the device's first line.
+const LAST_ANSWER: Duration = Duration::from_millis(500);
+
+/// The end of a connection that could not be made again.
+fn not_back() -> Ended {
+    Ended::Failed("the connection broke and could not be made again".into())
+}
+
 /// Why the runner stops.
 enum Stop {
     /// The connection is over.
@@ -1123,8 +1144,11 @@ struct Runner<P> {
     config: WiringConfig,
     timing: Timing,
     manage: bool,
-    /// When the connection broke, while it is broken.
+    /// When the connection broke, until it is set up again.
     broken_since: Option<Instant>,
+    /// When the stream was opened again after a break, until the
+    /// connection is set up.
+    reopened: Option<Instant>,
     last_try: Option<Instant>,
     /// The output levels last handed to the host.
     wanted: Option<BTreeMap<u8, Level>>,
@@ -1152,6 +1176,7 @@ impl<P: Read + Write> Runner<P> {
             }
         };
         ended.log(NAME);
+        self.shared.interruption.end();
         let mut state = self.shared.lock();
         state.ended = Some(ended);
         for job in state.jobs.drain(..) {
@@ -1182,6 +1207,9 @@ impl<P: Read + Write> Runner<P> {
             self.notes()?;
         }
         if self.port.is_some() {
+            if self.unanswered(now) {
+                return Err(Stop::Ended(not_back()));
+            }
             self.read(now);
         } else {
             self.come_back(now)?;
@@ -1304,11 +1332,30 @@ impl<P: Read + Write> Runner<P> {
     /// The connection broke: the port is let go of.
     fn lose(&mut self, why: &str, now: Instant) {
         tracing::info!("{NAME}: the connection broke: {why}");
+        if self.reopen.is_some() && !self.let_go() {
+            // First, as letting go of the port may take a moment.
+            self.shared.interruption.begin(true);
+        }
         self.port = None;
+        self.reopened = None;
         self.buffer.clear();
         self.dropping = false;
         self.broken_since.get_or_insert(now);
         self.host.disconnected(now);
+    }
+
+    /// Whether the time to come back is over while a stream opened again
+    /// has not brought a line (e.g. a device that takes connections but
+    /// does not answer), or the device answers but could not be set up
+    /// within [`Timing::startup`]. A stream opened at the last moment gets
+    /// [`LAST_ANSWER`] for its first line.
+    fn unanswered(&self, now: Instant) -> bool {
+        let (Some(since), Some(reopened)) = (self.broken_since, self.reopened) else {
+            return false;
+        };
+        let open = now.duration_since(reopened);
+        now.duration_since(since) >= self.timing.resume_within
+            && (open >= LAST_ANSWER && !self.host.heard() || open >= self.timing.startup)
     }
 
     /// Tries to connect again while the connection is broken.
@@ -1321,9 +1368,7 @@ impl<P: Read + Write> Runner<P> {
             return Err(Stop::Ended(Ended::Closed));
         }
         if now.duration_since(since) >= self.timing.resume_within {
-            return Err(Stop::Ended(Ended::Failed(
-                "the connection broke and could not be made again".into(),
-            )));
+            return Err(Stop::Ended(not_back()));
         }
         if self
             .last_try
@@ -1334,12 +1379,15 @@ impl<P: Read + Write> Runner<P> {
         }
         self.last_try = Some(now);
         let reopen = self.reopen.as_mut().expect("checked");
-        match reopen() {
+        match reopen(since + self.timing.resume_within) {
             Ok(port) => {
                 tracing::info!("{NAME}: connected again");
+                let now = Instant::now();
                 self.port = Some(port);
-                self.broken_since = None;
-                self.host.connected(Instant::now());
+                // The break is over only once the device answered and is
+                // caught up with (`notes`).
+                self.reopened = Some(now);
+                self.host.connected(now);
             }
             Err(e) => tracing::debug!("{NAME}: cannot connect again yet: {e}"),
         }
@@ -1358,6 +1406,10 @@ impl<P: Read + Write> Runner<P> {
             }
         }
         let ready = self.port.is_some() && self.host.is_ready();
+        if ready && self.broken_since.take().is_some() {
+            self.reopened = None;
+            self.shared.interruption.end();
+        }
         let mut state = self.shared.lock();
         state.outputs = self.host.outputs().clone();
         state.ready = ready;
@@ -1651,7 +1703,7 @@ mod tests {
         let (device, fake) = FakeDevice::new();
         let again = fake.clone();
         let options = Options::default()
-            .reopening(Box::new(move || {
+            .reopening(Box::new(move |_| {
                 FakeDevice::connect(&again).map_err(OpenError::Io)
             }))
             .over(Transport::Serial);
@@ -1817,6 +1869,116 @@ mod tests {
         assert_eq!(state(&fake).received_starting("CFG BEGIN").len(), 1);
         assert_eq!(state(&fake).outputs.get(&5), Some(&Level::High));
         osrp.controller.close();
+    }
+
+    /// Quick timing, a silence noticed after 200 ms and `resume_within`
+    /// to come back.
+    fn quick(resume_within: Duration) -> Timing {
+        let mut timing = Timing::default();
+        timing.host.silence = Duration::from_millis(200);
+        timing.host.ping_every = Duration::from_millis(50);
+        timing.resume_within = resume_within;
+        timing.retry_every = Duration::from_millis(10);
+        timing
+    }
+
+    #[test]
+    fn a_break_is_reported_until_the_events_are_handed_over() {
+        let (device, fake) = FakeDevice::new();
+        let again = fake.clone();
+        let reachable = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let open = reachable.clone();
+        let options = Options::new(quick(Duration::from_secs(10))).reopening(Box::new(move |_| {
+            if !open.load(std::sync::atomic::Ordering::Relaxed) {
+                return Err(OpenError::NoAnswer);
+            }
+            FakeDevice::connect(&again).map_err(OpenError::Io)
+        }));
+        let osrp = start(device, config(), options).unwrap();
+        assert_eq!(osrp.controller.interruption(), None);
+        state(&fake).silent = true;
+        wait_until("the break", || osrp.controller.interruption().is_some());
+        assert!(osrp.controller.interruption().unwrap().events_kept);
+        assert_eq!(osrp.controller.ended(), None);
+        // A car passes meanwhile.
+        {
+            let mut fake = state(&fake);
+            fake.cut();
+            fake.silent = false;
+            fake.set_input(1, Level::Low);
+        }
+        assert!(osrp.connection.events.try_recv().is_err());
+        reachable.store(true, std::sync::atomic::Ordering::Relaxed);
+        wait_until("the end of the break", || {
+            osrp.controller.interruption().is_none()
+        });
+        // Handed over before the break counts as over.
+        assert!(matches!(
+            osrp.connection.events.try_recv(),
+            Ok(TrackEvent::Pass { lane: 0, .. })
+        ));
+        assert_eq!(osrp.controller.ended(), None);
+        osrp.controller.close();
+        assert_eq!(osrp.controller.interruption(), None);
+    }
+
+    #[test]
+    fn an_attempt_to_connect_again_ends_with_the_time_to_come_back() {
+        let (device, fake) = FakeDevice::new();
+        let within = Duration::from_millis(500);
+        // Each attempt blocks as long as it may, 3 s at most, as a TCP
+        // connection to a device that is gone does.
+        let options = Options::new(quick(within)).reopening(Box::new(move |until: Instant| {
+            let left = until.saturating_duration_since(Instant::now());
+            thread::sleep(left.min(Duration::from_secs(3)));
+            Err(OpenError::NoAnswer)
+        }));
+        let osrp = start(device, config(), options).unwrap();
+        state(&fake).cut();
+        wait_until("the break", || osrp.controller.interruption().is_some());
+        let since = osrp.controller.interruption().unwrap().since;
+        wait_until("the end", || osrp.controller.ended().is_some());
+        let took = since.elapsed();
+        assert!(took >= within - Duration::from_millis(50), "{took:?}");
+        assert!(took < Duration::from_secs(2), "{took:?}");
+        assert_eq!(osrp.controller.interruption(), None);
+    }
+
+    #[test]
+    fn a_device_that_takes_connections_but_never_answers_ends_the_connection() {
+        // Silent altogether, or talking but not answering `HELLO`.
+        for silent in [true, false] {
+            let (device, fake) = FakeDevice::new();
+            let again = fake.clone();
+            let mut timing = quick(Duration::from_millis(700));
+            timing.startup = Duration::from_millis(900);
+            let options = Options::new(timing).reopening(Box::new(move |_| {
+                FakeDevice::connect(&again).map_err(OpenError::Io)
+            }));
+            let osrp = start(device, config(), options).unwrap();
+            {
+                let mut fake = state(&fake);
+                if silent {
+                    fake.silent = true;
+                } else {
+                    fake.mute.push("HELLO".into());
+                }
+                fake.cut();
+            }
+            wait_until("the end", || osrp.controller.ended().is_some());
+            assert_eq!(osrp.controller.ended(), Some(not_back()), "{silent}");
+        }
+    }
+
+    #[test]
+    fn closing_and_a_connection_not_made_again_are_no_interruption() {
+        let (device, fake) = FakeDevice::new();
+        let osrp = start(device, config(), Options::default()).unwrap();
+        state(&fake).cut();
+        wait_until("the end", || {
+            assert_eq!(osrp.controller.interruption(), None);
+            osrp.controller.ended().is_some()
+        });
     }
 
     #[test]
@@ -1986,7 +2148,7 @@ mod tests {
         }
         let again = fake.clone();
         let options = Options::default()
-            .reopening(Box::new(move || {
+            .reopening(Box::new(move |_| {
                 FakeDevice::connect(&again).map_err(OpenError::Io)
             }))
             .over(Transport::Serial);
@@ -2027,7 +2189,7 @@ mod tests {
         let (device, fake) = FakeDevice::new();
         state(&fake).now = LONG_RUNNING_US;
         let again = fake.clone();
-        let options = Options::default().reopening(Box::new(move || {
+        let options = Options::default().reopening(Box::new(move |_| {
             FakeDevice::connect(&again).map_err(OpenError::Io)
         }));
         let osrp = manage(device, options).unwrap();

@@ -12,6 +12,7 @@
 
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
+use std::time::Instant;
 
 use serde::Serialize;
 use slotpilot_cc_osrp::ble::{BleTiming, Central, Nearby, Reached, ScanAllowed, btle};
@@ -86,6 +87,14 @@ impl OsrpBluetooth {
     pub fn connect(&self, uid: &str, search: Search) -> Result<BleStream, OpenError> {
         self.bluetooth()
             .connect(uid, search)
+            .map_err(OpenError::Ble)
+    }
+
+    /// Connects to the device with `uid` again after a break, only where it
+    /// was reached last; gives up at `until`.
+    pub fn connect_again(&self, uid: &str, until: Instant) -> Result<BleStream, OpenError> {
+        self.bluetooth()
+            .connect_again(uid, until)
             .map_err(OpenError::Ble)
     }
 

@@ -160,18 +160,18 @@ impl Reach for HardwareReach {
                 let again = path.clone();
                 let options = osrp::Options::new(timing)
                     .over(transport)
-                    .reopening(Box::new(move || osrp::open_port(&again)));
+                    .reopening(Box::new(move |_| osrp::open_port(&again)));
                 Ok((osrp::manage(osrp::open_port(path)?, options)?, None))
             }
             DeviceTarget::Tcp(at) => {
                 let connected = self.network.connect(at)?;
-                let address = connected.address();
+                let (address, last) = (connected.address(), connected.peer());
                 let (network, again) = (self.network.clone(), at.clone());
                 let options = osrp::Options::new(timing)
                     .over(transport)
                     .expecting(connected.uid.as_deref())
-                    .reopening(Box::new(move || {
-                        network.connect(&again).map(|connected| connected.stream)
+                    .reopening(Box::new(move |until| {
+                        network.connect_again(&again, last, until)
                     }));
                 Ok((osrp::manage(connected.stream, options)?, address))
             }
@@ -181,8 +181,8 @@ impl Reach for HardwareReach {
                 let options = osrp::Options::new(timing)
                     .over(transport)
                     .expecting(Some(uid))
-                    .reopening(Box::new(move || {
-                        bluetooth.connect(&again, osrp::Search::Remembered)
+                    .reopening(Box::new(move |until| {
+                        bluetooth.connect_again(&again, until)
                     }));
                 Ok((osrp::manage(stream, options)?, None))
             }
@@ -638,7 +638,7 @@ pub(crate) mod tests {
             let stream = FakeDevice::connect(&fake).map_err(OpenError::Connect)?;
             let options = osrp::Options::new(timing)
                 .over(target.transport())
-                .reopening(Box::new(move || {
+                .reopening(Box::new(move |_| {
                     FakeDevice::connect(&fake).map_err(OpenError::Connect)
                 }));
             Ok((osrp::manage(stream, options)?, None))

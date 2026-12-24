@@ -21,7 +21,9 @@ use std::sync::{Arc, Mutex, Weak};
 use std::thread;
 use std::time::{Duration, SystemTime};
 
-use slotpilot_cc::{ClockSample, Controller, ControllerInfo, Drive, Io, Lights, TrackEvent};
+use slotpilot_cc::{
+    ClockSample, Controller, ControllerInfo, Drive, Interruption, Io, Lights, TrackEvent,
+};
 use slotpilot_cc_wiring::{InputEvent, Traffic};
 use slotpilot_core::{LockExt, Timestamp};
 use slotpilot_store::utc_timestamp;
@@ -457,6 +459,10 @@ impl Controller for LoggedController {
             self.log.entry(clock, &text);
         }
         Some(sample)
+    }
+
+    fn interruption(&self) -> Option<Interruption> {
+        self.inner.interruption()
     }
 }
 

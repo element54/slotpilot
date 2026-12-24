@@ -1409,14 +1409,12 @@ fn open_osrp_tcp_again<P: std::io::Read + std::io::Write + Send + 'static>(
     mut tap: impl FnMut(std::net::TcpStream) -> P + Send + 'static,
 ) -> Result<(osrp::Osrp, Option<String>), Failure> {
     let connected = network.connect(target)?;
-    let address = connected.address();
+    let (address, last) = (connected.address(), connected.peer());
     let uid = connected.uid.clone();
     let port = tap(connected.stream);
     let (network, target) = (network.clone(), target.clone());
-    let reopen: osrp::Reopen<P> = Box::new(move || {
-        let connected = network.connect(&target)?;
-        Ok(tap(connected.stream))
-    });
+    let reopen: osrp::Reopen<P> =
+        Box::new(move |until| network.connect_again(&target, last, until).map(&mut tap));
     let options = osrp::Options::default()
         .expecting(uid.as_deref())
         .reopening(reopen)
@@ -1450,11 +1448,8 @@ fn open_osrp_ble_again<P: std::io::Read + std::io::Write + Send + 'static>(
 ) -> Result<osrp::Osrp, Failure> {
     let stream = wrap(bluetooth.connect(uid, osrp::Search::Everywhere)?);
     let (bluetooth, again) = (bluetooth.clone(), uid.to_owned());
-    let reopen: osrp::Reopen<P> = Box::new(move || {
-        bluetooth
-            .connect(&again, osrp::Search::Remembered)
-            .map(&mut wrap)
-    });
+    let reopen: osrp::Reopen<P> =
+        Box::new(move |until| bluetooth.connect_again(&again, until).map(&mut wrap));
     let options = osrp::Options::default()
         .expecting(Some(uid))
         .reopening(reopen)
@@ -1472,7 +1467,7 @@ fn open_osrp_serial<P: std::io::Read + std::io::Write + Send + 'static>(
 ) -> Result<osrp::Osrp, osrp::OpenError> {
     let port = wrap(osrp::open_port(path)?);
     let path = path.to_owned();
-    let reopen: osrp::Reopen<P> = Box::new(move || osrp::open_port(&path).map(&mut wrap));
+    let reopen: osrp::Reopen<P> = Box::new(move |_| osrp::open_port(&path).map(&mut wrap));
     let options = osrp::Options::default()
         .reopening(reopen)
         .over(osrp::Transport::Serial);
@@ -3879,7 +3874,7 @@ pub(crate) mod tests {
             let stream =
                 osrp::fake::FakeDevice::connect(&fake).map_err(osrp::OpenError::Connect)?;
             let again = fake.clone();
-            let reopen: osrp::Reopen<osrp::fake::FakeDevice> = Box::new(move || {
+            let reopen: osrp::Reopen<osrp::fake::FakeDevice> = Box::new(move |_| {
                 osrp::fake::FakeDevice::connect(&again).map_err(osrp::OpenError::Connect)
             });
             let options = osrp::Options::new(quick_osrp()).reopening(reopen);

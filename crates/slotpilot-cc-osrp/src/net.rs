@@ -1,19 +1,35 @@
 //! OSRP over TCP: connecting to a device at an address.
 
 use std::io;
-use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
-use std::time::Duration;
+use std::net::{IpAddr, SocketAddr, TcpStream, ToSocketAddrs};
+use std::sync::mpsc;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use crate::device::OpenError;
 
 /// How long one attempt to connect to an address may take.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 
+/// How long the lookup of a name may take when going on after a break.
+const LOOKUP_TIMEOUT: Duration = Duration::from_secs(3);
+
 /// Connects to the first of `addresses` that answers.
 pub fn connect(addresses: &[SocketAddr]) -> Result<TcpStream, OpenError> {
+    connect_until(addresses, None)
+}
+
+/// As [`connect`], but gives up at `until` if given.
+pub fn connect_until(
+    addresses: &[SocketAddr],
+    until: Option<Instant>,
+) -> Result<TcpStream, OpenError> {
     let mut last = io::Error::new(io::ErrorKind::NotFound, "no address");
     for address in addresses {
-        match TcpStream::connect_timeout(address, CONNECT_TIMEOUT) {
+        let Some(limit) = left(until, CONNECT_TIMEOUT) else {
+            return Err(OpenError::Connect(io::ErrorKind::TimedOut.into()));
+        };
+        match TcpStream::connect_timeout(address, limit) {
             Ok(stream) => {
                 // Short reads, as on a serial port, so the reader thread
                 // also sends acknowledgements and keepalives in time.
@@ -28,6 +44,14 @@ pub fn connect(addresses: &[SocketAddr]) -> Result<TcpStream, OpenError> {
     Err(OpenError::Connect(last))
 }
 
+/// `limit`, or less if `until` comes before; `None` once it has passed.
+fn left(until: Option<Instant>, limit: Duration) -> Option<Duration> {
+    let left = until.map_or(limit, |until| {
+        until.saturating_duration_since(Instant::now()).min(limit)
+    });
+    (!left.is_zero()).then_some(left)
+}
+
 /// Connects to `host` (a name or an address) on `port`.
 pub fn connect_host(host: &str, port: u16) -> Result<TcpStream, OpenError> {
     let addresses: Vec<SocketAddr> = (host, port)
@@ -35,6 +59,30 @@ pub fn connect_host(host: &str, port: u16) -> Result<TcpStream, OpenError> {
         .map_err(OpenError::Connect)?
         .collect();
     connect(&addresses)
+}
+
+/// The addresses of `host` (a name or an address) on `port`, looked up
+/// until `until` at most. The system's lookup takes no limit and may wait
+/// for many seconds while the network is gone, so it runs on a thread of
+/// its own, which is left behind then.
+pub fn lookup_until(host: &str, port: u16, until: Instant) -> Result<Vec<SocketAddr>, OpenError> {
+    if let Ok(address) = host.parse::<IpAddr>() {
+        return Ok(vec![SocketAddr::new(address, port)]);
+    }
+    let timed_out = || OpenError::Connect(io::ErrorKind::TimedOut.into());
+    let limit = left(Some(until), LOOKUP_TIMEOUT).ok_or_else(timed_out)?;
+    let (found, answer) = mpsc::channel();
+    let host = host.to_owned();
+    thread::Builder::new()
+        .name("osrp-lookup".into())
+        .spawn(move || {
+            let addresses = (host.as_str(), port).to_socket_addrs();
+            let _ = found.send(addresses.map(Iterator::collect));
+        })?;
+    answer
+        .recv_timeout(limit)
+        .map_err(|_| timed_out())?
+        .map_err(OpenError::Connect)
 }
 
 #[cfg(test)]
@@ -53,7 +101,9 @@ mod tests {
     fn open_tcp(host: &str, port: u16, config: WiringConfig) -> Result<Osrp, OpenError> {
         let again = host.to_owned();
         let options = Options::default()
-            .reopening(Box::new(move || connect_host(&again, port)))
+            .reopening(Box::new(move |until| {
+                connect_until(&lookup_until(&again, port, until)?, Some(until))
+            }))
             .over(Transport::Tcp);
         start(connect_host(host, port)?, config, options)
     }
@@ -99,6 +149,34 @@ mod tests {
         let address = listener.local_addr().unwrap();
         drop(listener);
         assert!(matches!(connect(&[address]), Err(OpenError::Connect(_))));
+    }
+
+    #[test]
+    fn connecting_ends_at_the_time_given() {
+        // An address that never answers (one for documentation only); a
+        // network that says so at once is as good here.
+        let nowhere = SocketAddr::from(([192, 0, 2, 1], 9));
+        let began = Instant::now();
+        let until = began + Duration::from_millis(200);
+        assert!(connect_until(&[nowhere, nowhere, nowhere], Some(until)).is_err());
+        assert!(began.elapsed() < Duration::from_secs(2));
+        // Past it, not even a device that is there is tried.
+        let (address, state) = listening();
+        assert!(connect_until(&[address], Some(began)).is_err());
+        assert_eq!(state.lock().unwrap().connections, 1, "only the fake's own");
+        assert!(connect_until(&[address], Some(Instant::now() + LOOKUP_TIMEOUT)).is_ok());
+    }
+
+    #[test]
+    fn an_address_needs_no_lookup_and_a_name_is_looked_up_in_time() {
+        let past = Instant::now();
+        assert_eq!(
+            lookup_until("192.0.2.7", 9, past).unwrap(),
+            [SocketAddr::from(([192, 0, 2, 7], 9))]
+        );
+        assert!(lookup_until("localhost", 9, past).is_err());
+        let found = lookup_until("localhost", 9, past + Duration::from_secs(10)).unwrap();
+        assert!(found.iter().all(|address| address.ip().is_loopback()));
     }
 
     /// Against the OSC firmware's core, run by hand: start its simulator

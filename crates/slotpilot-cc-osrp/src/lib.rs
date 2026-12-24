@@ -38,7 +38,7 @@ pub use device::{
 pub use discovery::{Discovery, Found};
 pub use host::Guard;
 pub use message::{Cap, Hello, Pin};
-pub use net::{connect, connect_host};
+pub use net::{connect, connect_host, connect_until, lookup_until};
 pub use settings::Setting;
 
 // Only for its `vendored` feature, which builds libdbus for btleplug
