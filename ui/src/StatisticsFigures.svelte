@@ -68,41 +68,8 @@
       </dt>
       <dd class="mono">{tile.value}</dd>
       {#if teams && tile.inTeam > 0}
-        <dd class="muted in-team">{t('statistics.in_team', { count: tile.inTeam })}</dd>
+        <dd class="muted detail">{t('statistics.in_team', { count: tile.inTeam })}</dd>
       {/if}
     </div>
   {/each}
 </dl>
-
-<style>
-  .figures {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-    gap: 12px;
-    margin: 0;
-  }
-
-  .figures > div {
-    padding: 12px 16px;
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    background: var(--surface);
-  }
-
-  dt {
-    color: var(--muted);
-    font-size: var(--text-md);
-    font-weight: 600;
-  }
-
-  dd {
-    margin: 0;
-    font-size: var(--text-3xl);
-    font-weight: 700;
-  }
-
-  dd.in-team {
-    font-size: var(--text-sm);
-    font-weight: 400;
-  }
-</style>

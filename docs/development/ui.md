@@ -702,6 +702,7 @@ Forms and pages share global building blocks in `app.css`; components add only w
 - `.panel.wide` for a panel as wide as the page's content, as on the OSRP devices page and the connector test;
 - `.form`, `fieldset`, `fieldset.plain` and `fieldset.contents` (no box, only to switch its fields off together), `legend`, `label.check`, `.pair`, `.buttons`, `.muted`, `.hint`, `.num`, `.mono` (also every `code`);
 - `dl.facts` with `flow` for values with buttons beside them;
+- `dl.figures` for key figures as tiles, `wide` for those with longer lines (the statistics);
 - `.fields` for labels outside a panel;
 - `.subhead` for an h3 in a panel;
 - `button.small` for quick switches beside other content (a group's all on and all off);

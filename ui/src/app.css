@@ -871,6 +871,44 @@ button.help-tip-button[aria-expanded='true'] {
   cursor: default;
 }
 
+/* Key figures as tiles, each a name (`dt`), its value (`dd`) and small
+   lines about it (`dd.detail`); `wide` for values with longer lines (the
+   statistics). */
+dl.figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+dl.figures.wide {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+}
+
+dl.figures > div {
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+dl.figures dt {
+  color: var(--muted);
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+dl.figures dd {
+  margin: 0;
+  font-size: var(--text-3xl);
+  font-weight: 700;
+}
+
+dl.figures dd.detail {
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
+
 /* Facts about something, a name and its value per row, e.g. what a
    device says about itself. */
 dl.facts {
