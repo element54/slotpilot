@@ -5,7 +5,7 @@
 // "Max M.".
 
 import { shownTeam } from '../driverNames';
-import { laneName } from '../lanes';
+import { laneLabel } from '../lanes';
 import type { Translate } from '../i18n';
 import type { DriverRef, Entrant, PodiumEntry, Snapshot } from '../protocol';
 import { entryName } from './podium';
@@ -82,7 +82,7 @@ export function laneViewName(
   t: Translate,
 ): ViewName {
   const driver = snapshot.track.lanes[index]?.driver;
-  if (!driver) return oneLine(laneName(snapshot.track.lanes, index, t));
+  if (!driver) return oneLine(laneLabel(snapshot.track.lanes, index, t));
   return driverViewName(driver, runDrivers(snapshot));
 }
 

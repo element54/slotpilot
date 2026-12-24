@@ -99,6 +99,12 @@ The cross beside a series under **Series** at the top (**Take out of the series*
 
 Results go there by themselves when a series was chosen in setup. See [Assigning results](series.md#assigning-results).
 
+## Imported results
+
+Results from another race program (see [Data import](../operations/data-import.md)) are marked **imported** in the list. They are shown, printed, exported and replayed like the others, as far as the old program knew them: single lap times, the lane or the driver may be missing.
+
+A driver nobody knows shows as **Unknown** in results, printouts, certificates, records and replays. The CSV files leave the driver empty.
+
 ## Consistency rating
 
 Every result rates how evenly each driver lapped: the standard deviation of the lap times, in seconds. Smaller is more even.

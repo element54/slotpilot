@@ -13,7 +13,7 @@
   import { formatCountdown, formatLapTime } from '../../lib/format';
   import { fuelState } from '../../lib/fuel';
   import { raceMark } from '../../lib/knockout';
-  import { laneLabel, laneName, laneNumber } from '../../lib/lanes';
+  import { isDriven, laneLabel, laneName, laneNumber } from '../../lib/lanes';
   import { penaltyBadges } from '../../lib/penalties';
   import type { Fuel, Lane, Tires } from '../../lib/protocol';
   import { gapLabel } from '../../lib/session';
@@ -412,6 +412,8 @@
       <div class="field left" class:with-team={info?.team}>
         {#if info?.driver}
           <span class="line"><DriverName name={driverName(info.driver)} lines={1} /></span>
+        {:else if info?.driver_unknown && !info.team}
+          <span class="line"><DriverName name={oneLine(t('driver.unknown'))} lines={1} /></span>
         {/if}
         {#if info?.team}
           <span class="line team">
@@ -439,7 +441,7 @@
     {@const info = snapshot.track.lanes[lane]}
     {@const listed = rows.find((row) => row.lane === lane)}
     <!-- A lane nobody drives on has nothing to show. -->
-    {@const entry = info?.driver || (listed && listed.laps > 0) ? listed : undefined}
+    {@const entry = isDriven(info) || (listed && listed.laps > 0) ? listed : undefined}
     <section class="board" class:split={grid.split} style:--lane-color={info?.color}>
       {#each stacks as stack, index (index)}
         <div class="stack-rows">

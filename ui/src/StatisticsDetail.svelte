@@ -19,6 +19,7 @@
     type TeamStatistics,
   } from './lib/api';
   import { formatSeconds, formatSpread, formatWhen } from './lib/format';
+  import { recordDriver } from './lib/records';
   import { resultTitle } from './lib/results';
   import type { MessageKey, Params } from './lib/i18n';
   import type { Editor } from './lib/menu';
@@ -147,7 +148,7 @@
                 <td class="num best">{formatSeconds(lap.time_s)}</td>
                 <td class="num">{lap.lane ?? ''}</td>
                 <td>
-                  {(kind === 'driver' ? lap.car?.name : lap.driver && shownName(lap.driver)) ?? ''}
+                  {(kind === 'driver' ? lap.car?.name : recordDriver(lap, t)) ?? ''}
                 </td>
                 <td>
                   <a class="title" href={analysisUrl(lap.result)}>

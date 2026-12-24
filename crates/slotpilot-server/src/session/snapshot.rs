@@ -148,6 +148,7 @@ impl Session {
                             green_in_ms: self
                                 .green_in(index, now)
                                 .map(|left| u32::try_from(left.as_millis()).unwrap_or(u32::MAX)),
+                            driver_unknown: false,
                         }
                     })
                     .collect(),

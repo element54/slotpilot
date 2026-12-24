@@ -1134,6 +1134,13 @@ export type Lane = {
   color: string;
   driver: DriverRef | null;
   /**
+   * @description In the replay of a result brought by a data import: whether the
+   *     driver on the lane is not known. Race views then show the team, if
+   *     one drove, else that the driver is unknown, not the lane's name.
+   *     Missing otherwise.
+   */
+  driver_unknown?: boolean;
+  /**
    * @description Every driver of the team, in the order offered; empty for a single
    *     driver.
    */
@@ -1495,6 +1502,13 @@ export type PodiumEntry = {
   car: CarRef | null;
   disqualified: boolean;
   driver: DriverRef | null;
+  /**
+   * @description In the replay of a result brought by a data import: whether the
+   *     driver is not known. The winner screen then shows the team, if one
+   *     drove, else that the driver is unknown, not the lane. Missing
+   *     otherwise.
+   */
+  driver_unknown?: boolean;
   /** @description Counting from 0; `None` in the overall result of a race in heats. */
   lane: number | null;
   laps: number;

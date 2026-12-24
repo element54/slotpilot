@@ -52,6 +52,7 @@ fn writes_snapshots() {
                     }),
                     drivers: vec![DriverRef::named(8, "Bea", "BEA")],
                     green_in_ms: None,
+                    driver_unknown: false,
                 },
                 LaneDto {
                     name: None,
@@ -64,6 +65,7 @@ fn writes_snapshots() {
                     team: None,
                     drivers: Vec::new(),
                     green_in_ms: Some(2_500),
+                    driver_unknown: false,
                 },
             ],
             power_relays: true,
@@ -245,6 +247,7 @@ fn writes_snapshots() {
                 best_lap_ms: Some(5_874),
                 disqualified: false,
                 metre_lap: None,
+                driver_unknown: false,
             }],
             track_record: Some(RecordBeatenDto {
                 lane: Some(1),

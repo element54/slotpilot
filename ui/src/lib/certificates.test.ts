@@ -238,6 +238,11 @@ describe('certificates', () => {
     expect(nobody.photoDriver).toBeNull();
   });
 
+  it('says of an imported result that a driver is unknown', () => {
+    const saved = result({ entries: [entry({ driver: null })] });
+    expect(certificatesOf(saved, 'en', t, true)[0].name).toBe('Unknown');
+  });
+
   it('may show the photos of drivers, the images of cars and a logo', () => {
     const car = { id: 3, name: 'Porsche 917K' };
     const saved = result({

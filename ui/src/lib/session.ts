@@ -13,8 +13,19 @@ function modeLabel(mode: Mode, t: Translate): string {
     : t('mode.time', { minutes: minutes(mode.duration_ms) });
 }
 
-/** What runs: the kind with its length, from the race profile. */
+/** Whether `length` is that of a replay whose result does not say how long
+ * the run was, as those of a data import. */
+const notKnown = (length: Mode) => length.kind === 'laps' && length.laps === 0;
+
+/** What runs: the kind with its length, from the race profile; only the
+ * kind if the length is not known. */
 export function sessionLabel(current: Snapshot, t: Translate): string {
+  const { kind } = current;
+  if (kind !== 'practice' && !current.knockout) {
+    if (notKnown(kind === 'qualifying' ? current.qualifying.length : current.mode)) {
+      return t(`kind.${kind}`);
+    }
+  }
   switch (current.kind) {
     case 'race':
       if (current.knockout) {

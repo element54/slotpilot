@@ -32,7 +32,9 @@
   let { api, t, language, role, saved, onsaved, onback, onfailed }: Props = $props();
 
   const mayEdit = $derived(can(role, 'edit_certificates'));
-  const certificates = $derived(certificatesOf(saved.result, language, t));
+  const certificates = $derived(
+    certificatesOf(saved.result, language, t, saved.data_import != null),
+  );
 
   // The texts as the form shows them: from the result, again when another
   // result or language comes, and after a save.

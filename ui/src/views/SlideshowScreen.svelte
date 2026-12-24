@@ -12,6 +12,7 @@
   import type { MessageKey, Params } from '../lib/i18n';
   import { laneNumber } from '../lib/lanes';
   import type { Snapshot } from '../lib/protocol';
+  import { recordDriver } from '../lib/records';
   import { resultTitle, withName } from '../lib/results';
   import { highlightPeriod, SERIES_ROWS, type Slide } from '../lib/views/slideshow';
   import ResultFrame from './ResultFrame.svelte';
@@ -89,7 +90,7 @@
         <span class="label">{t('slideshow.track_record')}</span>
         <span class="time">{formatSeconds(fastest.time_s)}</span>
         <span class="who">
-          {(fastest.driver && shownName(fastest.driver)) ?? fastest.car?.name ?? '–'}
+          {recordDriver(fastest, t)}
         </span>
         <span class="when">{formatWhen(fastest.started_at, language)}</span>
       </div>
@@ -99,7 +100,7 @@
           <div class="row lane-row" style:--lane-color={laneColor(lap.lane)}>
             <span class="chip">{lap.lane}</span>
             <span>{lap.lane === null ? '–' : laneNumber(t, lap.lane)}</span>
-            <span class="name">{lap.driver ? shownName(lap.driver) : '–'}</span>
+            <span class="name">{recordDriver(lap, t)}</span>
             <span class="right gold">{formatSeconds(lap.time_s)}</span>
           </div>
         {/each}
@@ -114,7 +115,7 @@
               {#each result.podium as place (place.place)}
                 <li class:gold={place.place === 1}>
                   <span class="pos">{place.place}</span>
-                  <span class="name">{place.name ?? '–'}</span>
+                  <span class="name">{place.name ?? t('driver.unknown')}</span>
                   <span class="right">{t('slideshow.laps', { count: place.laps })}</span>
                 </li>
               {/each}
@@ -122,7 +123,7 @@
             {#if result.best_lap}
               <p class="fastest best">
                 {t('slideshow.best_lap', {
-                  name: result.best_lap.name ?? '–',
+                  name: result.best_lap.name ?? t('driver.unknown'),
                   time: formatSeconds(result.best_lap.best_lap_s),
                 })}
               </p>

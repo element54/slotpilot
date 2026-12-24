@@ -8,7 +8,7 @@
   // and speed traps measured them (and every lap's sectors to unfold), and
   // the race events with their lap.
   import HelpTip from './HelpTip.svelte';
-  import { entryName, teamDrivers } from './lib/teams';
+  import { entryName, entryOrLane, teamDrivers } from './lib/teams';
   import { apiErrorText, type Api, type EntryConsistency, type SavedResult } from './lib/api';
   import { formatLapTime, formatSpread, formatWhen } from './lib/format';
   import type { MessageKey, Params } from './lib/i18n';
@@ -49,6 +49,9 @@
     t: (key: MessageKey, params?: Params) => string;
   } = $props();
   let result = $state<SavedResult['result'] | null>(null);
+  /** Whether a data import brought the result: its unknown drivers are
+   * called so, not by their lane. */
+  let imported = $state(false);
   /** The name race control gave the run, if any. */
   let name = $state<string | null>(null);
   /** The service's consistency rating, in the order of the entries. */
@@ -60,6 +63,7 @@
   function show(saved: SavedResult) {
     result = saved.result;
     name = saved.name;
+    imported = saved.data_import != null;
     consistency = saved.consistency;
     problem = null;
     loaded = true;
@@ -84,7 +88,8 @@
   const colorOf = (lane: number) => trackLanes[lane]?.color ?? 'var(--faint)';
   const entryOf = (lane: number) => {
     const row = entries.find((row) => row.lane === lane);
-    return row ? entryName(row.entry) : null;
+    if (!row) return null;
+    return entryName(row.entry) ?? (imported ? t('driver.unknown') : null);
   };
   const nameOf = (lane: number) => entryOf(lane) ?? laneName(trackLanes, lane, t);
   const labelOf = (lane: number) => {
@@ -227,8 +232,12 @@
           <div>
             <dt>{t('analysis.most_consistent')}</dt>
             <dd>
-              {entryName(steadiest) ??
-                (steadiest.lane === null ? '–' : laneName(trackLanes, steadiest.lane - 1, t))}
+              {entryOrLane(
+                steadiest,
+                laneName(trackLanes, (steadiest.lane ?? 0) - 1, t),
+                imported,
+                t,
+              )}
               <span class="stood mono">{formatSpread(ratingOf(steadiest)?.spread_s)}</span>
             </dd>
           </div>

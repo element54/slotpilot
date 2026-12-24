@@ -6,7 +6,7 @@
   import { confirmDialog } from './lib/confirm';
   import { Latest } from './lib/latest';
   import { deleteChoice } from './lib/deleteQuestion';
-  import { entryName, lapsPerDriver, teamDrivers, winnerName } from './lib/teams';
+  import { entryLabel, entryOrLane, lapsPerDriver, teamDrivers, winnerLabel } from './lib/teams';
   import {
     ApiError,
     resultExportUrl,
@@ -31,6 +31,7 @@
   import { pageUrl, type Editor } from './lib/menu';
   import type { Column } from './lib/table';
   import DataTable from './DataTable.svelte';
+  import ImportedMark from './ImportedMark.svelte';
   import IconButton from './IconButton.svelte';
   import DeleteButton from './DeleteButton.svelte';
   import { hasTiming, speedOf, timingSummary } from './lib/timing';
@@ -158,8 +159,8 @@
     {
       id: 'winner',
       label: t('results.column.winner'),
-      sort: (row) => winnerName(row),
-      text: (row) => winnerName(row) ?? '',
+      sort: (row) => winnerLabel(row, t),
+      text: (row) => winnerLabel(row, t),
     },
     {
       id: 'entries',
@@ -176,10 +177,19 @@
   /** The lengths of an entry's pit stops, for a tooltip. */
   const pitTitle = (entry: ResultEntry) =>
     (entry.pit_stops ?? []).map((stop) => `${formatSeconds(stop.stood_s)} s`).join(', ');
-  const entryNameOf = (entry: ResultEntry | undefined) => (entry ? entryName(entry) : null);
-  const nameOf = (lane: number) =>
-    entryNameOf(open?.result.entries.find((entry) => entry.lane === lane + 1)) ??
-    laneNumber(t, lane + 1);
+  /** What stands for an entry in the captions: the lane if nobody was
+   * assigned to it, in an imported result that the driver is unknown. */
+  const captionOf = (entry: ResultEntry) =>
+    entryOrLane(
+      entry,
+      `${t('results.column.lane')} ${entry.lane ?? ''}`,
+      open?.data_import != null,
+      t,
+    );
+  const nameOf = (lane: number) => {
+    const entry = open?.result.entries.find((entry) => entry.lane === lane + 1);
+    return entry ? captionOf(entry) : laneNumber(t, lane + 1);
+  };
   const mayDelete = $derived(can(role, 'delete_results'));
   const mayName = $derived(can(role, 'name_runs'));
   const mayPenalize = $derived(can(role, 'give_penalties'));
@@ -188,9 +198,9 @@
   /** Who may get a penalty or a correction: the entries by index. */
   const entryTargets = $derived(
     (open?.result.entries ?? []).map((entry, index, entries) => {
-      const name = entryName(entry) ?? `${t('results.column.lane')} ${entry.lane ?? ''}`;
+      const name = captionOf(entry);
       // Drivers of the same name without a birth date: the place tells.
-      const shared = entries.filter((other) => entryName(other) === name).length > 1;
+      const shared = entries.filter((other) => captionOf(other) === name).length > 1;
       return { id: index, label: shared ? `${name} (${entry.position}.)` : name };
     }),
   );
@@ -511,7 +521,7 @@
     {@const knockout = result.ranking === 'knockout'}
     {@const saved = savedBracket(result, (driver) => {
       const entry = result.entries.find((e) => e.driver?.id === driver);
-      return (entry && entryName(entry)) ?? '–';
+      return entry ? entryLabel(entry, t) : '–';
     })}
     {#if open.evening}
       <p class="of-evening no-print">
@@ -585,18 +595,28 @@
           appearance.logo('display', 'light'),
         )}
       />
-      <h2>{resultTitle(result, t, open.name)}</h2>
+      <h2>
+        {resultTitle(result, t, open.name)}
+        {#if open.data_import != null}
+          <span class="no-print">
+            <ImportedMark number={open.data_import} {role} {t} />
+          </span>
+        {/if}
+      </h2>
       <dl class="facts">
         <dt>{t('results.when')}</dt>
         <dd>{formatWhen(result.started_at, language)} – {formatWhen(result.ended_at, language)}</dd>
         <dt>{t('results.track')}</dt>
         <dd>{result.track.name}</dd>
-        <dt>{t('results.race_profile')}</dt>
-        <dd>
-          {raceProfileName(result, t)}
-          {#if result.length}· {resultLength(result.length, t)}{/if}
-          {#if knockout}· {t('results.knockout')}{/if}
-        </dd>
+        <!-- An imported result has none. -->
+        {#if raceProfileName(result, t) !== '' || result.length}
+          <dt>{t('results.race_profile')}</dt>
+          <dd>
+            {raceProfileName(result, t)}
+            {#if result.length}· {resultLength(result.length, t)}{/if}
+            {#if knockout}· {t('results.knockout')}{/if}
+          </dd>
+        {/if}
         {#if open.series.length > 0}
           <dt>{t('series.assigned')}</dt>
           <dd>
@@ -721,7 +741,7 @@
                 </td>
                 {#if !overall}<td class="num">{entry.lane ?? ''}</td>{/if}
                 <td>
-                  {entryName(entry) ?? ''}
+                  {entryLabel(entry, t)}
                   {#if entry.disqualified}
                     <span class="muted">({t('penalty.badge.disqualified')})</span>
                   {:else if !knockout && !entry.finished && (result.kind === 'race' || result.kind === 'heat')}
@@ -801,7 +821,7 @@
               {#each result.standings_after ?? [] as standing (standing.position)}
                 <tr>
                   <td class="num">{standing.position}</td>
-                  <td>{entryName(standing) ?? ''}</td>
+                  <td>{entryLabel(standing, t)}</td>
                   <td class="num">{standing.heats ?? ''}</td>
                   <td class="num">{lapsWithMetreLap(standing.laps, standing.metre_lap)}</td>
                   <td class="num">
@@ -858,8 +878,7 @@
               <div class="table-frame compact fit">
                 <table>
                   <caption>
-                    {entry.position}. {entryName(entry) ??
-                      `${t('results.column.lane')} ${entry.lane}`}
+                    {entry.position}. {captionOf(entry)}
                   </caption>
                   <tbody>
                     {#each markedLapTimes(entry.lap_times_s) as lap (lap.lap)}
@@ -885,8 +904,7 @@
               <div class="table-frame compact fit">
                 <table>
                   <caption>
-                    {entry.position}. {entryName(entry) ??
-                      `${t('results.column.lane')} ${entry.lane}`}
+                    {entry.position}. {captionOf(entry)}
                     {#if timing.idealLap !== null}
                       · {t('results.ideal_lap', { time: formatSeconds(timing.idealLap) })}
                     {/if}
@@ -939,7 +957,7 @@
                     <td class="num muted">{stop.lap}</td>
                     <td>
                       {t('results.pit_stop', {
-                        name: entryName(entry) ?? `${t('results.column.lane')} ${entry.lane}`,
+                        name: captionOf(entry),
                         number: index + 1,
                         duration: formatSeconds(stop.stood_s),
                       })}
@@ -985,7 +1003,7 @@
                 {#each result.entries as entry (entry.position)}
                   {#if entry.tires}
                     <tr>
-                      <td>{entryName(entry) ?? `${t('results.column.lane')} ${entry.lane}`}</td>
+                      <td>{captionOf(entry)}</td>
                       <td
                         class="num"
                         title={(entry.tires.changes ?? [])
@@ -1063,6 +1081,9 @@
             >
               {resultTitle(result, t, result.name)}
             </a>
+            {#if result.data_import != null}
+              <ImportedMark number={result.data_import} {role} {t} />
+            {/if}
           {:else if column.id === 'when'}
             <span class="muted">{formatWhen(result.ended_at, language)}</span>
           {:else if column.id === 'track'}
@@ -1070,7 +1091,7 @@
           {:else if column.id === 'race_profile'}
             {raceProfileName(result, t)}
           {:else if column.id === 'winner'}
-            {winnerName(result) ?? ''}
+            {winnerLabel(result, t)}
           {:else if column.id === 'entries'}
             {result.entries}
           {:else if column.id === 'actions'}

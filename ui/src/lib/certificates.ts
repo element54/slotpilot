@@ -21,7 +21,7 @@ import type { Language, Translate } from './i18n';
 import { laneNumber } from './lanes';
 import { formatDate, formatNumber, formatSeconds, localDecimal } from './format';
 import { raceProfileName, resultTitle } from './results';
-import { entryName } from './teams';
+import { entryOrLane } from './teams';
 
 /** A design built into the UI, by its name as the certificate settings
  * keep it; a design of one's own is named by its id instead. */
@@ -179,11 +179,13 @@ function carOf(entry: ResultEntry): string | null {
   return entry.scale ? `${entry.car.name} · 1:${entry.scale}` : entry.car.name;
 }
 
-/** The certificates of every entry of `result`, best first. */
+/** The certificates of every entry of `result`, best first; `imported`
+ * says that a data import brought it, whose unknown drivers are called so. */
 export function certificatesOf(
   result: RaceResult,
   language: Language,
   t: Translate,
+  imported = false,
 ): Certificate[] {
   return result.entries.map((entry, index) => {
     const team = entry.team !== undefined && entry.team !== null;
@@ -191,7 +193,7 @@ export function certificatesOf(
       index,
       // A shared place of a tournament bracket as its best.
       place: entry.shared_place?.from ?? entry.position,
-      name: entryName(entry) ?? (entry.lane === null ? '' : laneNumber(t, entry.lane)),
+      name: entryOrLane(entry, laneNumber(t, entry.lane ?? 0), imported, t),
       drivers: team ? (entry.drivers ?? []).map(shownName) : [],
       team,
       car: carOf(entry),

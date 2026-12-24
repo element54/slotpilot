@@ -11,11 +11,12 @@
   import FuelBar from '../../FuelBar.svelte';
   import TireBar from '../../TireBar.svelte';
   import { formatLapTime } from '../../lib/format';
-  import { laneName } from '../../lib/lanes';
+  import { isDriven, laneName } from '../../lib/lanes';
   import { penaltyBadges } from '../../lib/penalties';
   import { pitBadge } from '../../lib/pits';
   import { changeBadge } from '../../lib/teams';
   import type { ViewProps } from '../../lib/views/props';
+  import { lapTarget } from '../../lib/views/cockpit';
   import { hasBothPictures } from '../../lib/views/layout';
   import { anyLastName, laneViewName } from '../../lib/views/names';
   import { cardGrid, type CardContent } from '../../lib/views/laneCard';
@@ -42,8 +43,8 @@
   const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
   const row = (lane: number) => rows.find((entry) => entry.lane === lane);
   const totalLaps = $derived(
-    isRace(snapshot.kind) && snapshot.mode.kind === 'laps' && !snapshot.knockout
-      ? snapshot.mode.laps
+    isRace(snapshot.kind)
+      ? lapTarget(snapshot.kind, snapshot.mode, snapshot.qualifying.length, snapshot.knockout)
       : null,
   );
   const pictured = $derived(parts.pictures && hasBothPictures(snapshot.track.lanes, lanes));
@@ -137,7 +138,7 @@
             <div class="names">
               <!-- Lines stay when empty, so that all cards line up. -->
               <div class="label">
-                {info.driver ? laneName(snapshot.track.lanes, lane, t) : ' '}
+                {isDriven(info) ? laneName(snapshot.track.lanes, lane, t) : ' '}
               </div>
               <div class="name"><DriverName name={laneViewName(snapshot, lane, t)} {hold} /></div>
               <div class="car">

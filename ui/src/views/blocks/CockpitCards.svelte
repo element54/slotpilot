@@ -9,7 +9,7 @@
   // the views' heads show it. The block `cockpit-cards`, the driver
   // cockpit's one part.
   import { formatLapTime } from '../../lib/format';
-  import { laneName } from '../../lib/lanes';
+  import { isDriven, laneName } from '../../lib/lanes';
   import type { ViewProps } from '../../lib/views/props';
   import {
     cockpitGrid,
@@ -96,7 +96,7 @@
           <div class="lane">{laneName(snapshot.track.lanes, lane, t)}</div>
           <div class="name">
             <DriverName
-              name={info?.driver ? laneViewName(snapshot, lane, t) : oneLine('')}
+              name={isDriven(info) ? laneViewName(snapshot, lane, t) : oneLine('')}
               {hold}
             />
           </div>

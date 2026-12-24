@@ -57,6 +57,13 @@ pub struct LaneDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub green_in_ms: Option<u32>,
+    /// In the replay of a result brought by a data import: whether the
+    /// driver on the lane is not known. Race views then show the team, if
+    /// one drove, else that the driver is unknown, not the lane's name.
+    /// Missing otherwise.
+    #[serde(skip_serializing_if = "is_false")]
+    #[schema(required = false)]
+    pub driver_unknown: bool,
 }
 
 /// Where the car of a lane refuels, from the track profile.

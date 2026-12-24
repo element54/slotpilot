@@ -1,4 +1,4 @@
-import { shownName } from './driverNames';
+import { shownName, shownTeam } from './driverNames';
 import type { Translate } from './i18n';
 import { limits } from './limits';
 import type { DriverRef, Lane } from './protocol';
@@ -20,10 +20,24 @@ export function laneName(lanes: Lane[], index: number, t: Translate): string {
   return lanes[index]?.name ?? laneNumber(t, index + 1);
 }
 
+/** What stands for the driver of a lane in the replay of an imported result
+ * that does not know them (`driver_unknown`): the team, if one drove, else
+ * that the driver is unknown; `null` on any other lane. */
+export function unknownDriver(lane: Lane | undefined, t: Translate): string | null {
+  if (!lane?.driver_unknown) return null;
+  return lane.team ? shownTeam(lane.team, lane.drivers) : t('driver.unknown');
+}
+
+/** Whether somebody drives on `lane`, known or not: then its name is theirs
+ * and the lane's own stands beside it. */
+export function isDriven(lane: Lane | undefined): boolean {
+  return lane !== undefined && (lane.driver !== null || lane.driver_unknown === true);
+}
+
 /** What a race view calls a lane: its driver, else the lane's name. */
 export function laneLabel(lanes: Lane[], index: number, t: Translate): string {
   const driver = lanes[index]?.driver;
-  return driver ? shownName(driver) : laneName(lanes, index, t);
+  return driver ? shownName(driver) : (unknownDriver(lanes[index], t) ?? laneName(lanes, index, t));
 }
 
 /** What announcements call a driver: the spoken name, else the first name,
@@ -35,7 +49,9 @@ export function spokenDriver(driver: Pick<DriverRef, 'first_name' | 'spoken_name
 /** How announcements say a lane: its driver, else the lane's name. */
 export function laneSpokenLabel(lanes: Lane[], index: number, t: Translate): string {
   const driver = lanes[index]?.driver;
-  return driver ? spokenDriver(driver) : laneName(lanes, index, t);
+  return driver
+    ? spokenDriver(driver)
+    : (unknownDriver(lanes[index], t) ?? laneName(lanes, index, t));
 }
 
 /** Letters and digits of `text`, uppercased ("ß" becomes "SS"). */

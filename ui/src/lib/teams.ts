@@ -6,7 +6,7 @@
 import { shownName, shownTeam } from './driverNames';
 import type { Driver, ResultDriver, ResultEntry, ResultSummary, Team } from './api';
 import { formatCountdown } from './format';
-import type { MessageKey, Params } from './i18n';
+import type { MessageKey, Params, Translate } from './i18n';
 import type { Lane, Standing } from './protocol';
 
 /** Who drives on a lane, as `assign_lane` sends it. */
@@ -128,6 +128,34 @@ export function changeBadge(
 export function entryName(entry: ResultEntry): string | null {
   if (entry.team) return shownTeam(entry.team, entry.drivers);
   return entry.driver ? shownName(entry.driver) : null;
+}
+
+/** What a result calls an entry in a table: its team, else its driver,
+ * else that the driver is unknown. */
+export function entryLabel(entry: ResultEntry, t: Translate): string {
+  return entryName(entry) ?? t('driver.unknown');
+}
+
+/** What a result calls an entry where lanes tell the entries apart: its
+ * team, else its driver, else `lane`. A result brought by a data import
+ * (`imported`) says that the driver is unknown instead: somebody drove,
+ * the lane does not stand for them. */
+export function entryOrLane(
+  entry: ResultEntry,
+  lane: string,
+  imported: boolean,
+  t: Translate,
+): string {
+  return entryName(entry) ?? (imported || entry.lane === null ? t('driver.unknown') : lane);
+}
+
+/** Who won the run of a results list as shown: also that the driver is
+ * unknown; empty for a run without entries. */
+export function winnerLabel(
+  row: Pick<ResultSummary, 'winner' | 'winner_team' | 'entries'>,
+  t: Translate,
+): string {
+  return winnerName(row) ?? (row.entries > 0 ? t('driver.unknown') : '');
 }
 
 /** Who won the run of a results list: the driver, else the team, whose

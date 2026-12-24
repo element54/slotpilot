@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { translate, type MessageKey, type Params } from './i18n';
 import {
+  isDriven,
   laneLabel,
   laneName,
   laneNumber,
@@ -104,5 +105,25 @@ describe('suggestShortName', () => {
   it('suggests nothing for names that are too short', () => {
     expect(suggestShortName('Al')).toBeNull();
     expect(suggestShortName('')).toBeNull();
+  });
+});
+
+describe('a driver a replay does not know', () => {
+  const team = { id: 4, name: 'Racers', short_name: 'RAC', spoken_name: null, melody: null };
+  const unknown: Lane[] = [
+    { ...lanes[0], driver_unknown: true },
+    { ...lanes[0], driver_unknown: true, team },
+  ];
+
+  it('is called so, or by the team, instead of the lane', () => {
+    expect(laneLabel(unknown, 0, t)).toBe('Unknown');
+    expect(laneSpokenLabel(unknown, 0, t)).toBe('Unknown');
+    expect(laneLabel(unknown, 1, t)).toBe('Racers');
+  });
+
+  it('drives all the same', () => {
+    expect(unknown.map(isDriven)).toEqual([true, true]);
+    expect(isDriven(lanes[0])).toBe(false);
+    expect(isDriven(undefined)).toBe(false);
   });
 });

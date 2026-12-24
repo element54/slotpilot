@@ -36,6 +36,7 @@ export function podiumSteps(podium: Podium): PodiumStep[] {
 export function entryName(entry: PodiumEntry, t: Translate): string {
   if (entry.team) return entry.team;
   if (entry.driver) return shownName(entry.driver);
+  if (entry.driver_unknown) return t('driver.unknown');
   return entry.lane !== null ? laneNumber(t, entry.lane + 1) : '–';
 }
 

@@ -12,7 +12,7 @@
   // chronograph; its head is `chrono-header` (ChronoHeader.svelte).
   import { isRace } from '../../lib/protocol';
   import { formatLapTime } from '../../lib/format';
-  import { laneName } from '../../lib/lanes';
+  import { isDriven, laneName } from '../../lib/lanes';
   import type { ViewProps } from '../../lib/views/props';
   import {
     DIAL_STEPS,
@@ -105,11 +105,11 @@
         {#if typeShown(tires, snapshot.weather)}
           <span class="tire"><TireType {tires} weather={tireWeather(snapshot)} {t} /></span>
         {/if}
-        {#if info?.driver}
+        {#if isDriven(info)}
           <span class="lane-name">{laneName(snapshot.track.lanes, lane, t)}</span>
         {/if}
         <span class="details">
-          {#if info?.driver}{laneName(snapshot.track.lanes, lane, t)} ·{/if}
+          {#if isDriven(info)}{laneName(snapshot.track.lanes, lane, t)} ·{/if}
           {t('chrono.last')} <b class="mono">{formatLapTime(last)}</b> ·
           {t('chrono.best_short')} <b class="mono best-time">{formatLapTime(best)}</b>
           {#if speeds}

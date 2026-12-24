@@ -76,7 +76,8 @@ export function carAhead(
 }
 
 /** The laps a driver has to drive, if there is a number: a lap race, or a
- * qualifying run over laps; never a knock-out race (`knockout`). */
+ * qualifying run over laps; never a knock-out race (`knockout`), nor the
+ * replay of a result that does not say how long the run was (0 laps). */
 export function lapTarget(
   kind: SessionKind,
   mode: Mode,
@@ -85,7 +86,7 @@ export function lapTarget(
 ): number | null {
   if (knockout !== undefined) return null;
   const target = isRace(kind) ? mode : kind === 'qualifying' ? qualifying : null;
-  return target?.kind === 'laps' ? target.laps : null;
+  return target?.kind === 'laps' && target.laps > 0 ? target.laps : null;
 }
 
 const LOW_HINTS: Record<Refuel, MessageKey> = {

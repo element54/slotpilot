@@ -9594,6 +9594,10 @@
               }
             ]
           },
+          "driver_unknown": {
+            "description": "In the replay of a result brought by a data import: whether the\ndriver on the lane is not known. Race views then show the team, if\none drove, else that the driver is unknown, not the lane's name.\nMissing otherwise.",
+            "type": "boolean"
+          },
           "drivers": {
             "description": "Every driver of the team, in the order offered; empty for a single\ndriver.",
             "items": {
@@ -13088,6 +13092,10 @@
                 "type": "null"
               }
             ]
+          },
+          "driver_unknown": {
+            "description": "In the replay of a result brought by a data import: whether the\ndriver is not known. The winner screen then shows the team, if one\ndrove, else that the driver is unknown, not the lane. Missing\notherwise.",
+            "type": "boolean"
           },
           "lane": {
             "description": "Counting from 0; `None` in the overall result of a race in heats.",

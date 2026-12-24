@@ -242,6 +242,8 @@ Printouts of a result, a race evening or a series and the guests' sign-up poster
 
 - **The list.** A `DataTable` of `api.results()` with the columns when, run (`resultTitle` with the run's name), track, race profile, winner and entries, the results of a run kept together (`groupRuns`). A click on a row opens the result (`rowOpen` of `DataTable.svelte`); each row has buttons for its certificates and, for race control, delete (`delete_results`).
 - **The buttons of a result.** **Back to the list**, **Print / PDF**, **Certificates**, the exports **JSON**, **CSV** and **Sectors as CSV** (with timing only), **Analysis** and **Event log** (not for the overall result of a race in heats), the replay ([Replays in the UI](#replays-in-the-ui)) and **Delete** (`delete_results`).
+- **Unknown drivers.** Where neither driver nor team is known, tables say **Unknown** (`entryLabel`, `winnerLabel` in `lib/teams.ts`). Where the lane otherwise stands for an entry (captions, the analysis, certificates), only a result of a [data import](data-import.md) says so (`entryOrLane`), as in one measured here nobody was assigned to the lane. The files keep it empty: `driver` is `null` in JSON and an empty cell in CSV, as in the lap log's.
+- **Imported results** have the mark **imported** (`ImportedMark.svelte`) beside their title, for administrators a link to the import.
 - **The evening.** Above the buttons, for a result an evening counts, **Part of race evening** with a link to the evening's overview (`SavedResult.evening`, see [Race evenings](#race-evenings)); not printed.
 - **The sheet**, which is what prints:
   - `PrintHeader` with the logo ([Printouts](#printouts)), the title and the facts: when, track, race profile with length and knock-out, and the series rounds the result is assigned to (unassigned there with `manage_series`);
@@ -267,6 +269,9 @@ The server's `replay.rs` builds, purely from a saved result:
   - Runs whose lanes were shared (qualifying one at a time) play one segment after another.
   - The overall result of a race in heats plays its heats in order with the heat's finish screen between (`HEAT_SCREEN_MS`, state `between_runs` with `heat_podium` and `meeting`) and the overall podium at the end (`END_SCREEN_MS`).
   - A heat alone plays as a race.
+- **Imported results** of a [data import](data-import.md):
+  - A lane or an entry on the podium without a known driver has `driver_unknown`, so the views say so instead of the lane's name.
+  - They do not say how long the run was: the mode is then a race of 0 laps, which the views show as no length at all.
 - **Weather.** The result's `rain` phases on the race clock and its `rain_warning` events (`rain_coming`/`rain_ending` cues) give the snapshot's `weather` (`PartWeather`), dry before the start and between runs.
 - **Start lights.**
   - `split` takes `countdown`, `lights_out`, `countdown_aborted` and events before the start from the event log and hangs them on the start or resume they lead to.

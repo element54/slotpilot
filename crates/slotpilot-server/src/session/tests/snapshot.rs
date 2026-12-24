@@ -97,6 +97,7 @@ fn snapshot_describes_the_chosen_profiles_and_the_choice() {
                     team: None,
                     drivers: Vec::new(),
                     green_in_ms: None,
+                    driver_unknown: false,
                 },
                 LaneDto {
                     name: None,
@@ -109,6 +110,7 @@ fn snapshot_describes_the_chosen_profiles_and_the_choice() {
                     team: None,
                     drivers: Vec::new(),
                     green_in_ms: None,
+                    driver_unknown: false,
                 },
             ],
             power_relays: true,

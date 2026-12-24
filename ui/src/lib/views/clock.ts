@@ -35,10 +35,12 @@ export function raceClock(snapshot: Snapshot): RaceClock {
       if (snapshot.knockout) return open;
       const mode = snapshot.mode;
       if (mode.kind === 'time') return countdown(elapsed, mode.duration_ms);
+      // The replay of a result that does not say how long the race was.
+      if (mode.laps === 0) return open;
       const lap = Math.max(0, ...snapshot.standings.map((standing) => standing.laps));
       return {
         ...open,
-        progress: mode.laps > 0 ? clamp(lap / mode.laps) : null,
+        progress: clamp(lap / mode.laps),
         laps: { lap, total: mode.laps },
       };
     }

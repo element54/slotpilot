@@ -78,6 +78,9 @@ pub struct Known {
     pub drivers: Vec<DriverRef>,
     pub cars: Vec<CarRef>,
     pub teams: Vec<TeamRef>,
+    /// Whether the result came with a data import: who has no driver then
+    /// is unknown. The replay sets it.
+    pub imported: bool,
 }
 
 impl Known {
@@ -120,7 +123,7 @@ impl Known {
     }
 
     fn podium(&self, ranking: PodiumRanking, result: &RaceResult) -> PodiumDto {
-        podium::podium(
+        let mut podium = podium::podium(
             ranking,
             result,
             PodiumKnown {
@@ -129,7 +132,11 @@ impl Known {
                 teams: &self.teams,
             },
             None,
-        )
+        );
+        for entry in &mut podium.entries {
+            entry.driver_unknown = self.imported && entry.driver.is_none();
+        }
+        podium
     }
 }
 
@@ -179,6 +186,10 @@ impl Replay {
     /// `None` when there is nothing to play: an overall result without its
     /// heats (imported, or its heats deleted).
     pub fn new(chosen: &SavedResult, run: &[SavedResult], known: Known) -> Option<Self> {
+        let known = Known {
+            imported: chosen.past.is_some(),
+            ..known
+        };
         let mut heats: Vec<&RaceResult> = run
             .iter()
             .map(|saved| &saved.result)
@@ -1489,6 +1500,7 @@ impl Part {
                         .find(|driver| driver.id == id)?;
                     Some(known.driver(named))
                 });
+                let driver_unknown = known.imported && entry.is_some() && driver.is_none();
                 let car = entry.and_then(|entry| known.car(entry));
                 LaneDto {
                     name: lane.name.clone(),
@@ -1510,6 +1522,7 @@ impl Part {
                     // A replay shows no countdowns to a lane's green.
                     green_in_ms: None,
                     length_cm: lane.length_cm,
+                    driver_unknown,
                 }
             })
             .collect();
@@ -2251,6 +2264,41 @@ mod tests {
     fn replay_of(result: RaceResult) -> Replay {
         let saved = saved(1, "run", result);
         Replay::new(&saved, std::slice::from_ref(&saved), Known::default()).unwrap()
+    }
+
+    /// The replay of a race whose second lane has no driver, brought by a
+    /// data import (`past`) or driven here.
+    fn replay_without_driver(past: bool) -> Replay {
+        let mut result = race();
+        result.entries[1].driver = None;
+        let mut saved = saved(1, "run", result);
+        saved.past = past.then_some(slotpilot_store::results::Past {
+            import: 1,
+            records_from_ms: None,
+        });
+        Replay::new(&saved, std::slice::from_ref(&saved), Known::default()).unwrap()
+    }
+
+    #[test]
+    fn only_an_imported_result_says_that_a_driver_is_unknown() {
+        for past in [false, true] {
+            let replay = replay_without_driver(past);
+            let at = |ms| replay.snapshot(ms);
+            let lanes: Vec<bool> = at(5_000)
+                .track
+                .lanes
+                .iter()
+                .map(|lane| lane.driver_unknown)
+                .collect();
+            assert_eq!(lanes, [false, past]);
+            let podium = at(replay.length_ms - 1).podium.unwrap();
+            let entries: Vec<bool> = podium
+                .entries
+                .iter()
+                .map(|entry| entry.driver_unknown)
+                .collect();
+            assert_eq!(entries, [false, past]);
+        }
     }
 
     fn laps(snapshot: &Snapshot) -> Vec<(usize, usize)> {

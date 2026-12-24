@@ -15,7 +15,7 @@
   import { isRace } from '../lib/protocol';
   import { formatCountdown, formatLapTime } from '../lib/format';
   import { fuelState } from '../lib/fuel';
-  import { laneLabel, laneNumber } from '../lib/lanes';
+  import { isDriven, laneLabel, laneNumber } from '../lib/lanes';
   import { penaltyBadges } from '../lib/penalties';
   import { pitOpenHint } from '../lib/pits';
   import type { MessageKey } from '../lib/i18n';
@@ -70,7 +70,7 @@
       {#if ahead}
         <div class="big mono">{gapLabel(ahead.gap, t) || '–'}</div>
         <div class="hint">
-          {[name(ahead.lane), aheadLane && info?.driver ? laneNumber(t, ahead.lane + 1) : null]
+          {[name(ahead.lane), aheadLane && isDriven(info) ? laneNumber(t, ahead.lane + 1) : null]
             .filter(Boolean)
             .join(' · ')}
         </div>

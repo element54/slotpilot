@@ -11,7 +11,7 @@
   // `sport-dials`, the second part of the sports gauges; their head is
   // `sport-header` (SportHeader.svelte).
   import { formatLapTime } from '../../lib/format';
-  import { laneName } from '../../lib/lanes';
+  import { isDriven, laneName } from '../../lib/lanes';
   import type { ViewProps } from '../../lib/views/props';
   import { lapTarget } from '../../lib/views/cockpit';
   import { arcPath, dialPoint, ticksPath } from '../../lib/views/dial';
@@ -97,7 +97,7 @@
           <div class="who">
             <span class="swatch"></span>
             <span class="name"><DriverName name={laneViewName(snapshot, lane, t)} /></span>
-            {#if info.driver}
+            {#if isDriven(info)}
               <span class="lane">{laneName(snapshot.track.lanes, lane, t)}</span>
             {/if}
           </div>

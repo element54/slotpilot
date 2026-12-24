@@ -107,6 +107,13 @@ pub struct PodiumEntryDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub metre_lap: Option<u64>,
+    /// In the replay of a result brought by a data import: whether the
+    /// driver is not known. The winner screen then shows the team, if one
+    /// drove, else that the driver is unknown, not the lane. Missing
+    /// otherwise.
+    #[serde(skip_serializing_if = "is_false")]
+    #[schema(required = false)]
+    pub driver_unknown: bool,
 }
 
 /// A track record beaten in a run: the fastest lap of the run and the

@@ -12,7 +12,7 @@
   import TireBar from '../TireBar.svelte';
   import WeatherBanner from '../WeatherBanner.svelte';
   import { formatLapTime } from '../lib/format';
-  import { laneLabel, laneNumber } from '../lib/lanes';
+  import { isDriven, laneLabel, laneNumber } from '../lib/lanes';
   import { penaltyBadges } from '../lib/penalties';
   import { pitBadge } from '../lib/pits';
   import { changeBadge } from '../lib/teams';
@@ -110,7 +110,7 @@
           <div class="detail">
             {[
               // The name is the lane's own when nobody drives on it.
-              info?.driver ? laneNumber(t, entry.lane + 1) : null,
+              isDriven(info) ? laneNumber(t, entry.lane + 1) : null,
               ranked && isRace(snapshot.kind)
                 ? entry.consistency
                   ? `${t('view.spread')} ${spreadText(entry.consistency)}`

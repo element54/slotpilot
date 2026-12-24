@@ -7,7 +7,7 @@
   // cockpit in columns; its bar of the track power is `track-power`
   // (TrackPower.svelte).
   import { formatLapTime } from '../../lib/format';
-  import { laneName } from '../../lib/lanes';
+  import { isDriven, laneName } from '../../lib/lanes';
   import type { ViewProps } from '../../lib/views/props';
   import { lapDelta, lapTarget, recentLaps } from '../../lib/views/cockpit';
   import { laneColumns } from '../../lib/views/layout';
@@ -64,7 +64,7 @@
           </div>
           <div class="name">
             <DriverName
-              name={info?.driver ? laneViewName(snapshot, lane, t) : oneLine('')}
+              name={isDriven(info) ? laneViewName(snapshot, lane, t) : oneLine('')}
               {hold}
             />
           </div>

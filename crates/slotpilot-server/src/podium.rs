@@ -82,6 +82,8 @@ pub fn podium(
             best_lap_ms: entry.best_lap_s.map(millis),
             disqualified: entry.disqualified,
             metre_lap: entry.metre_lap,
+            // A replay of an imported result sets it.
+            driver_unknown: false,
         })
         .collect();
     // A consistency race places by the spread, so no gap applies.

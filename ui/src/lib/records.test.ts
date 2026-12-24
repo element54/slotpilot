@@ -84,8 +84,8 @@ describe('recordName', () => {
     expect(recordName(lap(4, { lane: 2 }), 'lanes', t)).toBe('Lane 2');
   });
 
-  it('says nobody when the lap has no driver or car', () => {
-    expect(recordName(lap(4, { driver: null }), 'drivers', t)).toBe('–');
+  it('says that a driver is unknown, and nothing of a missing car', () => {
+    expect(recordName(lap(4, { driver: null }), 'drivers', t)).toBe('Unknown');
     expect(recordName(lap(4, { car: null }), 'cars', t)).toBe('–');
   });
 });

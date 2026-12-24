@@ -106,6 +106,11 @@ describe('raceClock', () => {
     });
   });
 
+  it('counts up a race whose length is not known, without a lap to reach', () => {
+    const clock = raceClock(snapshot({ mode: { kind: 'laps', laps: 0 }, elapsed_ms: 5_000 }));
+    expect(clock).toEqual({ counts: 'elapsed', ms: 5_000, progress: null, laps: null });
+  });
+
   it('counts down practice with a time limit, and up without', () => {
     const limited = raceClock(
       snapshot({

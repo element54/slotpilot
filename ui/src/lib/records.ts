@@ -54,11 +54,16 @@ export function recordRows(track: TrackRecords, list: RecordList): RecordRow[] {
   });
 }
 
+/** Who drove a record lap, or that the driver is unknown. */
+export function recordDriver(lap: Pick<RecordLap, 'driver'>, t: Translate): string {
+  return lap.driver ? shownName(lap.driver) : t('driver.unknown');
+}
+
 /** Who or what a row of `list` is about. */
 export function recordName(lap: RecordLap, list: RecordList, t: Translate): string {
   switch (list) {
     case 'drivers':
-      return lap.driver ? shownName(lap.driver) : '–';
+      return recordDriver(lap, t);
     case 'cars':
       return lap.car?.name ?? '–';
     case 'lanes':
@@ -69,6 +74,6 @@ export function recordName(lap: RecordLap, list: RecordList, t: Translate): stri
         sector: lap.sector ?? 0,
       });
     case 'top_speeds':
-      return lap.driver ? shownName(lap.driver) : '–';
+      return recordDriver(lap, t);
   }
 }

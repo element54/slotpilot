@@ -62,6 +62,13 @@ describe('sessionLabel', () => {
     ).toBe('Mini race · 3 min');
   });
 
+  it('names only the kind in the replay of a run whose length is not known', () => {
+    const length = { kind: 'laps', laps: 0 } as const;
+    expect(sessionLabel({ ...base, mode: length }, t)).toBe('Race');
+    const qualifying = { ...base.qualifying, length };
+    expect(sessionLabel({ ...base, kind: 'qualifying', qualifying }, t)).toBe('Qualifying');
+  });
+
   it('names practice and qualifying', () => {
     expect(sessionLabel({ ...base, kind: 'practice' }, t)).toBe('Practice · open');
     expect(sessionLabel({ ...base, kind: 'qualifying' }, t)).toBe('Qualifying · 2 min');

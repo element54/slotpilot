@@ -10,14 +10,18 @@ import {
   choose,
   crewOf,
   driverName,
+  entryLabel,
   entryName,
+  entryOrLane,
   isTeam,
   lapsPerDriver,
   removeDriver,
   startWith,
+  winnerLabel,
   withPreferredCar,
   type Assignment,
 } from './teams';
+import { translate, type MessageKey, type Params } from './i18n';
 import { driverRef } from './testDrivers';
 
 const driver = (id: number): DriverRef => driverRef(id, `Driver ${id}`);
@@ -205,5 +209,34 @@ describe('planned changes', () => {
     expect(changeBadge(standing, t as never)).toBe('race.next_change{"time":"1:01","name":"Bea"}');
     expect(changeBadge({ next_change: null } as Standing, t as never)).toBeNull();
     expect(changeBadge({} as Standing, t as never)).toBeNull();
+  });
+});
+
+describe('a driver nobody knows', () => {
+  const t = (key: MessageKey, params?: Params) => translate('en', key, params);
+  const nobody = { driver: null, lane: 2 } as ResultEntry;
+  const crew = {
+    ...nobody,
+    team: { name: 'Racers', short_name: 'RAC' },
+    drivers: [],
+  } as ResultEntry;
+
+  it('is called so in tables, unless a team drove', () => {
+    expect(entryLabel(nobody, t)).toBe('Unknown');
+    expect(entryLabel(crew, t)).toBe('Racers');
+  });
+
+  it('is called by the lane where one drove here, not in an imported result', () => {
+    expect(entryOrLane(nobody, 'Lane 2', false, t)).toBe('Lane 2');
+    expect(entryOrLane(nobody, 'Lane 2', true, t)).toBe('Unknown');
+    expect(entryOrLane({ ...nobody, lane: null }, 'Lane 2', false, t)).toBe('Unknown');
+    expect(entryOrLane(crew, 'Lane 2', true, t)).toBe('Racers');
+  });
+
+  it('is called so as the winner, but not of a run without entries', () => {
+    const row = { winner: null, entries: 3 };
+    expect(winnerLabel(row, t)).toBe('Unknown');
+    expect(winnerLabel({ ...row, winner_team: 'Racers' }, t)).toBe('Racers');
+    expect(winnerLabel({ ...row, entries: 0 }, t)).toBe('');
   });
 });

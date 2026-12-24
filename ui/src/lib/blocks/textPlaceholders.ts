@@ -14,7 +14,7 @@ import { shownName, shownTeam } from '../driverNames';
 import { CERTIFICATE_WORDS } from '../certificateDesign/vocabulary';
 import { formatClock, formatDate, formatLapTime, formatRaceClock } from '../format';
 import type { Language, MessageKey, Translate } from '../i18n';
-import { laneName } from '../lanes';
+import { laneLabel } from '../lanes';
 import { heatLabel } from '../meeting';
 import {
   fillTemplate,
@@ -124,7 +124,7 @@ const DATE_STYLES = { short: 'medium', weekday: 'weekday' } as const;
 function entrantName(lanes: Lane[], index: number, t: Translate): string {
   const lane = lanes[index];
   if (lane?.team) return shownTeam(lane.team, lane.drivers);
-  return lane?.driver ? shownName(lane.driver) : laneName(lanes, index, t);
+  return laneLabel(lanes, index, t);
 }
 
 /** Whether laps were driven in the run shown: before that it has no

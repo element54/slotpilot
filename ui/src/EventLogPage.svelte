@@ -5,7 +5,7 @@
   // It shows the run under way, fetched again as it goes on, or a saved
   // result; filtered by kind, lane and, with several, device.
   import { giverText } from './lib/commandLog';
-  import { entryName, teamDrivers } from './lib/teams';
+  import { entryOrLane, teamDrivers } from './lib/teams';
   import DataTable from './DataTable.svelte';
   import { ApiError, apiErrorText, resultEventsUrl, type Api, type RaceResult } from './lib/api';
   import {
@@ -39,6 +39,9 @@
   let { api, t, language, snapshot, resultId }: Props = $props();
 
   let result = $state<RaceResult | null>(null);
+  /** Whether a data import brought the result: its unknown drivers are
+   * called so, not by their lane. */
+  let imported = $state(false);
   /** The name race control gave the run, if any. */
   let name = $state<string | null>(null);
   /** Why there is nothing to show: nothing runs, or the request failed. */
@@ -50,7 +53,8 @@
   let device = $state<string | null>(null);
   let uncountedOnly = $state(false);
 
-  function show(next: RaceResult, named: string | null) {
+  function show(next: RaceResult, named: string | null, byImport = false) {
+    imported = byImport;
     result = next;
     name = named;
     problem = null;
@@ -69,7 +73,9 @@
   // A saved result is read once.
   $effect(() => {
     if (resultId === null) return;
-    api.result(resultId).then((saved) => show(saved.result, saved.name), fail);
+    api
+      .result(resultId)
+      .then((saved) => show(saved.result, saved.name, saved.data_import != null), fail);
   });
 
   // The run under way is read again after every lap, pause or new run,
@@ -113,11 +119,11 @@
   const trackLanes = $derived(
     snapshot && result && snapshot.track.id === result.track.id ? snapshot.track.lanes : [],
   );
-  const entryNameAt = (index: number) => {
+  const nameOf = (index: number) => {
     const entry = result?.entries.find((entry) => entry.lane === index + 1);
-    return entry ? entryName(entry) : null;
+    const lane = laneName(trackLanes, index, t);
+    return entry ? entryOrLane(entry, lane, imported, t) : lane;
   };
-  const nameOf = (index: number) => entryNameAt(index) ?? laneName(trackLanes, index, t);
   const colorOf = (index: number) => trackLanes[index]?.color ?? 'var(--faint)';
 
   type LogEvent = NonNullable<RaceResult['events']>[number];
@@ -203,7 +209,7 @@
         {:else}
           {formatWhen(result.started_at, language)} ·
         {/if}
-        {result.track.name} · {raceProfileName(result, t)}
+        {[result.track.name, raceProfileName(result, t)].filter(Boolean).join(' · ')}
       </p>
       <div class="actions">
         {#if resultId !== null}
