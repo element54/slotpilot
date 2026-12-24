@@ -293,3 +293,23 @@ export type {
   Transport,
   UsbDevice,
 } from './controllers';
+export type {
+  DataImport,
+  DataImportChoice,
+  DataImportDone,
+  DataImportKind,
+  DataImportPreview,
+  DataImportProgress,
+  DataImportReport,
+  DataImportStatus,
+  DataImportTally,
+  ImportUpload,
+  NameTarget,
+  SourceContent,
+  SourceFile,
+  SourceFormat,
+  SourceName,
+  SourceRace,
+  SourceTrack,
+  TrackTarget,
+} from './dataImports';

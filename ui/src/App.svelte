@@ -34,6 +34,7 @@
   import TrackTestPage from './TrackTestPage.svelte';
   import OsrpDevicesPage from './OsrpDevicesPage.svelte';
   import BackupPage from './BackupPage.svelte';
+  import DataImportPage from './DataImportPage.svelte';
   import ServicePage from './ServicePage.svelte';
   import ConnectorTestPage from './ConnectorTestPage.svelte';
   import BrowserSettingsPage from './BrowserSettingsPage.svelte';
@@ -877,6 +878,17 @@
         inSetup={snapshot?.state === 'setup' && !countingDown && !status?.recovery}
         onloginchange={recheckLogin}
         ontabshown={(shown) => (reportedTab = { place: 'backup', tab: shown })}
+      />
+    {:else if page === 'data_import' && me?.state === 'logged_in'}
+      <DataImportPage
+        {api}
+        {t}
+        {language}
+        {editor}
+        onopen={openEditor}
+        onclose={closeEditor}
+        inSetup={snapshot ? snapshot.state === 'setup' && !countingDown && !status?.recovery : null}
+        onloginchange={recheckLogin}
       />
     {:else if page === 'service' && me?.state === 'logged_in'}
       <ServicePage {api} {t} {language} onloginchange={recheckLogin} />

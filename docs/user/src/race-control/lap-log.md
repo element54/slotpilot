@@ -27,7 +27,7 @@ What SlotPilot does not know shows as **Unknown** or a dash; it never guesses. F
 | **No run** | [Free driving](#free-driving). |
 | **Under way** | Its run is not over yet. |
 
-Runs with the simulator are left out. After an update SlotPilot takes over the laps of the results saved before; you can race meanwhile. The laps are in every backup.
+Runs with the simulator are left out. After an update SlotPilot takes over the laps of the results saved before; you can race meanwhile. The laps are in every backup. Laps of another race program come in with a [data import](../operations/data-import.md); they have the origin **Imported**.
 
 ## Free driving
 

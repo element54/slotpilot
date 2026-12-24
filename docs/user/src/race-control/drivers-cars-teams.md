@@ -125,6 +125,8 @@ Replacing a driver from a file without a birth date, such as one of SlotPilot 0.
 
 The file also says who is a guest. A driver replaced from a file that does not say so, such as one of an earlier version, stays what they are here; a new one is a regular driver.
 
+To take drivers, cars and teams over from another race program, see [Data import](../operations/data-import.md).
+
 > **Note:** Drivers files of SlotPilot versions before 0.1.0 are refused. Import such a file into SlotPilot 0.2.0 and export it again there.
 
 ## Putting drivers on the lanes

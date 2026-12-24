@@ -19,6 +19,7 @@ import ChevronsRight from '@lucide/svelte/icons/chevrons-right';
 import ClipboardList from '@lucide/svelte/icons/clipboard-list';
 import ListOrdered from '@lucide/svelte/icons/list-ordered';
 import DatabaseBackup from '@lucide/svelte/icons/database-backup';
+import Import from '@lucide/svelte/icons/import';
 import ServerCog from '@lucide/svelte/icons/server-cog';
 import Flag from '@lucide/svelte/icons/flag';
 import Info from '@lucide/svelte/icons/info';
@@ -80,6 +81,7 @@ export const pageIcons: Record<Page, LucideIcon> = {
   track_test: Cable,
   connector_test: Plug,
   backup: DatabaseBackup,
+  data_import: Import,
   service: ServerCog,
   login_settings: KeyRound,
   browser_settings: AppWindow,

@@ -4,7 +4,7 @@
 // user and login settings endpoints in api.rs, the API token endpoints in
 // token_api.rs (administrators, logged in as a user), roster_api.rs (drivers,
 // cars, teams), preset_api.rs, `EDIT_ROLE` in profile_api.rs, result_api.rs,
-// series_api.rs, evening_api.rs, signup_api.rs, diag_api.rs, controller_api.rs, backup_api.rs, service_api.rs, browser.rs,
+// series_api.rs, evening_api.rs, signup_api.rs, diag_api.rs, controller_api.rs, backup_api.rs, data_import_api/, service_api.rs, browser.rs,
 // display_address.rs, slideshow_api.rs, speech_settings_api.rs, voice_api.rs,
 // command_log_api.rs and lap_log_api.rs.
 
@@ -57,6 +57,8 @@ export type Action =
   | 'manage_controller'
   /** Download a backup of everything and restore one. */
   | 'manage_backups'
+  /** Import the data of another race program and take imports back. */
+  | 'import_data'
   /** See how the service runs and its log, restart and stop it. */
   | 'manage_service'
   /** Change the settings of browsers, of the speech output and of how
@@ -105,6 +107,7 @@ const needs: Record<Action, Role | null> = {
   test_wiring: 'admin',
   manage_controller: 'admin',
   manage_backups: 'admin',
+  import_data: 'admin',
   manage_service: 'admin',
   manage_settings: 'admin',
   prepare_speech: 'race_control',

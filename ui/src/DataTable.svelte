@@ -181,6 +181,8 @@
     flex: 0 1 320px;
     min-width: 160px;
     display: flex;
+    /* Also on a panel, whose labels stand above their field. */
+    flex-direction: row;
     align-items: center;
   }
 

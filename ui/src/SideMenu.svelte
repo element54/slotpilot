@@ -89,6 +89,7 @@
     track_test: 'wiring.page',
     connector_test: 'connector_test.page',
     backup: 'backup.title',
+    data_import: 'data_import.title',
     service: 'service.title',
     login_settings: 'settings.login_title',
     browser_settings: 'browser_settings.title',

@@ -21,7 +21,7 @@ SlotPilot runs the races on your slot-car track, from a quick heat with friends 
 
 **Race formats**: [practice and qualifying](race-control/practice-qualifying-race.md#practice), [lap and time races](race-control/practice-qualifying-race.md#races), [mini races](race-control/practice-qualifying-race.md#mini-races), [knock-out races](race-control/race-formats.md#knock-out-races), [consistency races](race-control/race-formats.md#consistency-races), [pursuit and handicap starts](race-control/race-formats.md#pursuit-start) from the qualifying, and for more drivers than lanes [races in heats](race-control/heats.md) and [tournament brackets](race-control/brackets.md).
 
-**Nothing gets lost**: a run survives a crash of the service ([after a crash](race-control/practice-qualifying-race.md#after-a-crash)), and everything goes into one backup file, also automatically ([backup and restore](operations/backup-and-restore.md)). Spectators and drivers need no account; race control and administrators log in ([users, roles and API tokens](operations/users-and-tokens.md)). Other programs, such as a stream overlay, use the [API](reference/api.md).
+**Nothing gets lost**: a run survives a crash of the service ([after a crash](race-control/practice-qualifying-race.md#after-a-crash)), and everything goes into one backup file, also automatically ([backup and restore](operations/backup-and-restore.md)). Results and laps of an earlier race program can come along ([data import](operations/data-import.md)). Spectators and drivers need no account; race control and administrators log in ([users, roles and API tokens](operations/users-and-tokens.md)). Other programs, such as a stream overlay, use the [API](reference/api.md).
 
 ## Race views
 

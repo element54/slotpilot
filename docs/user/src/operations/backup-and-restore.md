@@ -67,6 +67,7 @@ How automatic backups behave:
 - **Names**: the files are named `slotpilot-auto-<time>.zip` (the time in UTC).
 - **Cleaning up**: beyond the number to keep, the service deletes its oldest automatic backups, and nothing else in the folder.
 - **Before an update**: when a new version of SlotPilot changes the database, it first writes a backup of the same kind into this folder, as `slotpilot-before-update-<time>.zip`; the newest 3 of these stay, whatever the number to keep. See [The backup before an update](updates.md#the-backup-before-an-update).
+- **Before a data import**: the service writes a backup before it [imports data](data-import.md) of another race program and before it undoes such an import, as `backups/before-import-<time>.zip` in the data folder. It never deletes these; delete old ones yourself. They hold no speech voices.
 - **After a failure**: it tries again 15 min later at the earliest.
 
 Race control shows a notice in two cases. Administrators find a link to the backup page in it.
@@ -98,6 +99,7 @@ To restore one of the service's own backups, find it in the list **Backups** on 
 
 - the automatic backups (kind **Automatic**);
 - the backups made before an update changed the database (kind **Before an update**), in the folder of the automatic backups;
+- the backups made before a [data import](data-import.md) or before undoing one (kind **Before a data import**);
 - the copies made before earlier restores (kind **Before a restore**).
 
 **Download** saves a copy of one.

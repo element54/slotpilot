@@ -52,6 +52,7 @@
 - [Certificate designs](operations/certificate-designs.md)
 - [Plugins](operations/plugins.md)
 - [Backup and restore](operations/backup-and-restore.md)
+- [Data import](operations/data-import.md)
 - [Updates](operations/updates.md)
 - [Logs](operations/logs.md)
 

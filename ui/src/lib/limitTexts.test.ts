@@ -106,6 +106,11 @@ describe('texts with limits', () => {
         [limits.signups_per_hour, limits.signups_per_device_per_hour],
       ],
       [t('controller_page.name_too_long', limitParams), [limits.device_name_bytes]],
+      [
+        t('data_import.source.limits', limitParams),
+        [limits.import_file_bytes / MIB, limits.import_total_bytes / MIB / 1024],
+      ],
+      [t('data_import.source.expired', limitParams), [limits.import_upload_hours]],
       [t('themes.editor.fonts_hint', limitParams), [limits.extension_font_bytes / MIB]],
       [reasonOnlyText(t, 'too_many_entries') ?? '', [limits.extension_files]],
       [reasonOnlyText(t, 'unpacked_too_large') ?? '', [limits.extension_unpacked_bytes / MIB]],

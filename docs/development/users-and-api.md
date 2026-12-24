@@ -142,7 +142,7 @@ The race control app's pages sit in a collapsible side menu (`ui/src/SideMenu.sv
    - `track_devices` (**Track & devices**): **Track profiles**, **OSRP devices**, **Test track profile**, **Test connector**;
    - `access` (**Access**): **Users**, **Login**, **API tokens**;
    - `output` (**Appearance & output**): **Extensions**, **Results & printing** (`result_settings`), **Speech output**;
-   - `system` (**System**): **Network**, **Browser settings**, **Backup**, **Service**.
+   - `system` (**System**): **Network**, **Browser settings**, **Backup**, **Data import**, **Service**.
 
 Below the sections come **Handbook** (`/docs/` in a new tab) and **About SlotPilot** (`lastEntry`, [ui.md](ui.md#about-page)). The menu's foot holds the account (name and role, a link to **Change password**) and **Log out**, or **Log in**; then the interface language and the colour scheme switch (`SideMenu.svelte`).
 

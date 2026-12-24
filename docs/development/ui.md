@@ -425,6 +425,7 @@ A driver's name is written by `DriverName.svelte` in every view, on the finish s
 - where the view has no second line (`nameLines` in `tower.ts`) or the last name would be too small to read, the first name alone, as "Max M." when another driver of the run has the same one;
 - long names shrink before they are cut (`least` says how far; the winner's card and the podium go further);
 - a team's name takes two lines, however small, before it is cut;
+- a driver nobody knows (`driver_unknown`, only in the replay of an imported result) is **Unknown** instead of the lane's name, unless a team drove (`unknownDriver` and `isDriven` in `lib/lanes.ts`);
 - the year of birth the service gives with drivers of the same name (`ViewName.year`) stands behind the last line shown and is never cut; see [drivers-cars-teams.md](drivers-cars-teams.md#birth-dates-and-drivers-of-the-same-name).
 
 ### Finish mark
@@ -1293,9 +1294,11 @@ Shared UI pieces have one look each:
 - **File picker:** every file choice is `ui/src/FilePicker.svelte`.
   - A button that opens a hidden file input, so Tab, Enter and Space and the focus ring work.
   - `compact` for an icon, `chosen` shows the file a form keeps.
+  - `folder` for a whole folder, offered only where the browser can (`canPickFolders`, `lib/files.ts`).
   - Never a bare file input or a label around one.
 - **Downloads:** `downloadText` or `downloadUrl` in `ui/src/lib/transfer.ts`.
 - **Folding sections:** a section that opens and closes is `details.fold` (`app.css`, the side menu's turning arrow), and where its head holds buttons a toggle button `button.fold-toggle` with `aria-expanded` (the sound groups).
+- **Steps:** something done in steps shows them with `ui/src/Steps.svelte`: a tick on those done, each a button if it can be opened now; on a narrow screen only the step shown is named. Used by the [data import](data-import.md#in-the-ui).
 - **Status dot:** a device's dot is `ui/src/StatusDot.svelte` (`role="img"` named by the state in words, also its tooltip).
 - **State badge:** the race's state as a pill with a dot is `ui/src/views/StateBadge.svelte` (`.state-badge` in `app.css`, green running, yellow paused, a chequered dot at the finish), in the head of the TV big screen and as the block `status` ([views.md](views.md#the-blocks-of-the-race)).
 

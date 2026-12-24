@@ -8,6 +8,8 @@ Whoever changes to SlotPilot from another race program can take their data along
 | `slotpilot_store::data_import` | Turns a choice from the model into results, laps, drivers and the rest; completes it and takes it back |
 | Server's `data_import_api/` and `app/data_import.rs` | Uploads, answers, the backup before, and nothing starting meanwhile |
 
+The page for it is [in the UI](#in-the-ui).
+
 Sections:
 
 - [How it fits together](#how-it-fits-together)
@@ -19,6 +21,7 @@ Sections:
 - [From the model into the database](#from-the-model-into-the-database)
 - [Taking an import back](#taking-an-import-back)
 - [Over HTTP](#over-http)
+- [In the UI](#in-the-ui)
 - [Safety](#safety)
 - [Looking at a source by hand](#looking-at-a-source-by-hand)
 - [Tests](#tests)
@@ -169,6 +172,25 @@ What becomes of what:
 
 Everything but reading lists needs setup (`not_in_setup`). `App::change_by_import` holds the session there (`Session::set_importing`, in one step with looking whether it is in setup): starts are refused with `import_running` rather than the import waiting, and so is a restore. It then writes a backup, `before-import-<time>.zip`; without one nothing is changed (`backup_failed`).
 
+## In the UI
+
+`DataImportPage.svelte` (`/data-import`, `import_data`) lists the imports; `/data-import/new` is the dialog in steps and `/data-import/<number>/view` one import with its report. Nothing in the UI knows a format: names, folders, files and kinds come from `GET /formats`.
+
+| File | What it does |
+|---|---|
+| `lib/dataImport.ts` | The logic without state: the draft, the steps, the files to send, races by year, mapping, the choice sent, the rows of a report |
+| `lib/dataImportWizard.svelte.ts` | `ImportWizard`: the draft with its uploads, previews and the import under way |
+| `lib/dataImportTexts.ts` | Texts put together: periods, refusals with their reason, warnings, notes |
+| `dataImport/` | A component per step, the report, the progress and the undo dialog |
+
+- **The draft** (what was chosen in all steps, and the upload's id) is in the tab's `sessionStorage`, so a reload goes on at the same step. It says only what the user changed; what is proposed comes from the service each time.
+- **Files** are filtered by the format's names before they are sent, one after the other. Journals of a database (`-journal`, `-wal`) go along, so that the service can say that the other program is still running. If the folder picked has the files in several folders, the page asks which.
+- **An upload that is gone** (`unknown_upload`) leads back to the files with the choice kept; files still at hand can be sent again with one click.
+- **Previews** are asked for again after each change, only the last answer counts (`Latest`).
+- **The import goes on without the page.** The page follows `/progress`; opened again, it does so too and compares the list of imports with the one before (`Draft::before`) to say whether it was made.
+- **Leaving** asks only while files go up.
+- **Races** are grouped by year, folded unless there are few, so that hundreds stay quick.
+
 ## Safety
 
 All files come from outside and are not trusted.
@@ -193,6 +215,6 @@ It prints counts, warnings and the time reading took. Names of people only appea
 
 - `test_support.rs` writes made-up tables as SQLite and as Paradox files. `formats/cxp/tests.rs` builds a whole club with them; `both_formats_give_the_same_whatever_their_ids` compares the models of both formats.
 - Tests change bytes all over ZIP, SQLite and Paradox files and cut them off at many places: reading must end without a panic, and no keys may be shared.
-- `slotpilot_import::fake` (feature `fake`) gives the made-up club's files to the server's tests.
+- `slotpilot_import::fake` (feature `fake`) gives the made-up club's files to the server's tests. The example `fake_club` writes them into a folder, to try the page out and for the handbook's pictures: `cargo run -p slotpilot-import --features fake --example fake_club -- <folder>`.
 - `data_import/tests.rs` in the store: both orders, repeating, taking back in any order, changes and deletions here in between, summer time.
 - **Never use real exports in tests**, not even parts of them: they hold names of people.

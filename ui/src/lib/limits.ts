@@ -17,8 +17,8 @@ const MIB = 1024 * 1024;
 /** The limits as the parameters of the texts that name them, each in the
  * notation of the text's language: `{lap_adjustment}` for a limit of the
  * file by its name, and sizes in MiB as `{…_mib}` (`{melody_mb}`, as the
- * texts call 2 MiB "2 MB"). Give them to `t` where such a text is shown,
- * so no text writes a limit out. */
+ * texts call 2 MiB "2 MB") or in GiB as `{…_gib}`. Give them to `t` where
+ * such a text is shown, so no text writes a limit out. */
 export const limitParams: Readonly<
   Record<LimitName, LocalNumber> &
     Record<
@@ -26,7 +26,9 @@ export const limitParams: Readonly<
       | 'extension_unpacked_mib'
       | 'extension_font_mib'
       | 'extension_image_mib'
-      | 'extension_text_mib',
+      | 'extension_text_mib'
+      | 'import_file_mib'
+      | 'import_total_gib',
       LocalNumber
     >
 > = {
@@ -38,4 +40,6 @@ export const limitParams: Readonly<
   extension_font_mib: localNumber(limits.extension_font_bytes / MIB),
   extension_image_mib: localNumber(limits.extension_image_bytes / MIB),
   extension_text_mib: localNumber(limits.extension_text_bytes / MIB),
+  import_file_mib: localNumber(limits.import_file_bytes / MIB),
+  import_total_gib: localNumber(limits.import_total_bytes / MIB / 1024),
 };

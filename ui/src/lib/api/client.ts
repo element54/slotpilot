@@ -47,6 +47,20 @@ import type {
   Slideshow,
   SlideshowSettings,
 } from './displays';
+import {
+  type DataImport,
+  type DataImportChoice,
+  type DataImportDone,
+  type DataImportPreview,
+  type DataImportProgress,
+  type DataImportReport,
+  DATA_IMPORTS_URL,
+  type ImportUpload,
+  type SendFile,
+  sendFile,
+  type SourceContent,
+  type SourceFormat,
+} from './dataImports';
 import { ApiError, problemCode, type ProblemDetails } from './errors';
 import type { Evening, EveningDetail, EveningTemplate, EveningTemplateInput } from './evenings';
 import {
@@ -170,11 +184,15 @@ import type { ApiToken, CommandLogPage, Me, NewApiToken, Role, User } from './us
 
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
+const uploadPath = (id: string) => `${DATA_IMPORTS_URL}/uploads/${encodeURIComponent(id)}`;
+
 export class Api {
   #fetch: Fetch;
+  #sendFile: SendFile;
 
-  constructor(fetchFn: Fetch = (url, init) => fetch(url, init)) {
+  constructor(fetchFn: Fetch = (url, init) => fetch(url, init), fileFn: SendFile = sendFile) {
     this.#fetch = fetchFn;
+    this.#sendFile = fileFn;
   }
 
   me(): Promise<Me> {
@@ -1648,6 +1666,88 @@ export class Api {
     } satisfies Schemas['TestSimAction']);
   }
 
+  /** The formats data of another race program can be imported from. */
+  importFormats(): Promise<SourceFormat[]> {
+    return this.#request('GET', `${DATA_IMPORTS_URL}/formats`);
+  }
+
+  /** The imports made. */
+  dataImports(): Promise<DataImport[]> {
+    return this.#request('GET', DATA_IMPORTS_URL);
+  }
+
+  /** Begins sending the files of an import; in setup only. */
+  createImportUpload(): Promise<ImportUpload> {
+    return this.#request('POST', `${DATA_IMPORTS_URL}/uploads`);
+  }
+
+  importUpload(id: string): Promise<ImportUpload> {
+    return this.#request('GET', uploadPath(id));
+  }
+
+  deleteImportUpload(id: string): Promise<void> {
+    return this.#request('DELETE', uploadPath(id));
+  }
+
+  /** Adds a file or a ZIP archive to an upload, `name` with its folders;
+   * `onsent` follows the bytes sent. */
+  async addImportFile(
+    id: string,
+    name: string,
+    file: Blob,
+    onsent: (bytes: number) => void,
+    signal?: AbortSignal,
+  ): Promise<ImportUpload> {
+    const url = `${uploadPath(id)}/files?name=${encodeURIComponent(name)}`;
+    let response: Response;
+    try {
+      response = await this.#sendFile(url, file, onsent, signal);
+    } catch {
+      throw new ApiError('network');
+    }
+    return this.#answer(response);
+  }
+
+  /** What an upload holds, read as `format`. */
+  importContent(id: string, format: string): Promise<SourceContent> {
+    return this.#request('GET', `${uploadPath(id)}/formats/${encodeURIComponent(format)}`);
+  }
+
+  /** What an import with `choice` would do; changes nothing. */
+  previewDataImport(
+    id: string,
+    format: string,
+    choice: DataImportChoice,
+  ): Promise<DataImportPreview> {
+    return this.#request('POST', `${uploadPath(id)}/preview`, {
+      format,
+      choice,
+    } satisfies Schemas['ImportOrder']);
+  }
+
+  /** Imports, after a backup; in setup only. */
+  runDataImport(id: string, format: string, choice: DataImportChoice): Promise<DataImportDone> {
+    return this.#request('POST', `${uploadPath(id)}/import`, {
+      format,
+      choice,
+    } satisfies Schemas['ImportOrder']);
+  }
+
+  /** How far an import, or taking one back, got. */
+  dataImportProgress(): Promise<DataImportProgress> {
+    return this.#request('GET', `${DATA_IMPORTS_URL}/progress`);
+  }
+
+  /** What taking an import back would do. */
+  previewUndoDataImport(id: number): Promise<DataImportReport> {
+    return this.#request('GET', `${DATA_IMPORTS_URL}/${id}/undo`);
+  }
+
+  /** Takes an import back; in setup only. */
+  undoDataImport(id: number): Promise<DataImportReport> {
+    return this.#request('POST', `${DATA_IMPORTS_URL}/${id}/undo`);
+  }
+
   #request<T>(method: string, url: string, body?: unknown): Promise<T> {
     return this.#send(
       method,
@@ -1667,6 +1767,10 @@ export class Api {
     } catch {
       throw new ApiError('network');
     }
+    return this.#answer(response);
+  }
+
+  async #answer<T>(response: Response): Promise<T> {
     if (response.ok) {
       // Some answers have no body: every 204, and a 202 without more to say
       // than that the service goes on with it.

@@ -73,7 +73,7 @@ describe('menuFor', () => {
           ['track_devices', ['track_profiles', 'osrp_devices', 'track_test', 'connector_test']],
           ['access', ['users', 'login_settings', 'api_tokens']],
           ['output', ['extensions', 'result_settings', 'speech_settings']],
-          ['system', ['network_settings', 'browser_settings', 'backup', 'service']],
+          ['system', ['network_settings', 'browser_settings', 'backup', 'data_import', 'service']],
         ],
       ],
     ]);

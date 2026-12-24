@@ -13,6 +13,7 @@
   import Logo from './Logo.svelte';
   import IconButton from './IconButton.svelte';
   import StatusDot from './StatusDot.svelte';
+  import Steps from './Steps.svelte';
   import Tabs from './Tabs.svelte';
   import { appearance } from './lib/appearance/state.svelte';
   import { translate, type MessageKey, type Params } from './lib/i18n';
@@ -127,6 +128,12 @@
   </div>
 
   <section class="panel wide">
+    <Steps
+      steps={tabs.map((step, index) => ({ ...step, open: index < 2 }))}
+      current="drivers"
+      label={t('preview.sample.steps')}
+      onopen={nothing}
+    />
     <Tabs {tabs} bind:selected={tab} label={t('preview.sample.tabs')} id="sample">
       <div class="table-frame">
         <table>

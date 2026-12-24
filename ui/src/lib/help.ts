@@ -51,6 +51,7 @@ export const handbookPages: Record<HelpPlace, string> = {
   track_test: 'operations/hardware.html#test-track-profile',
   connector_test: 'operations/hardware.html#test-connector',
   backup: 'operations/backup-and-restore.html',
+  data_import: 'operations/data-import.html',
   service: 'operations/service-and-tray.html#the-service-page',
   login_settings: 'operations/users-and-tokens.html#login-settings',
   browser_settings: 'operations/service-and-tray.html#opening-a-browser-after-the-start',

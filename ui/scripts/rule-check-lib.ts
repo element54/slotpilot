@@ -158,9 +158,12 @@ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export const importFormatFile = 'crates/slotpilot-import/src/formats/cxp/mod.rs';
 
 /** Where that name may stand, exactly as `CLAUDE.md` allows it: the code of
- * the format, the UI's and the handbook's pages of the data import (add them
- * here once they exist). Nowhere else, and never in a commit message. */
-export const importNamePaths: readonly string[] = [importFormatFile];
+ * the format, the handbook's page of the data import; the UI gets it from the
+ * service. Nowhere else, and never in a commit message. */
+export const importNamePaths: readonly string[] = [
+  importFormatFile,
+  'docs/user/src/operations/data-import.md',
+];
 
 const plain = (word: string) => word.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 

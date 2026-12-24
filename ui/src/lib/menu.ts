@@ -33,6 +33,7 @@ export const pages = [
   'track_test',
   'connector_test',
   'backup',
+  'data_import',
   'service',
   'login_settings',
   'browser_settings',
@@ -102,6 +103,7 @@ const pageNeeds: Record<Exclude<Page, 'account' | 'login'>, Action | null> = {
   track_test: 'test_wiring',
   connector_test: 'test_wiring',
   backup: 'manage_backups',
+  data_import: 'import_data',
   service: 'manage_service',
   login_settings: 'manage_settings',
   browser_settings: 'manage_settings',
@@ -174,6 +176,7 @@ const layout: MenuSection[] = [
           { page: 'network_settings' },
           { page: 'browser_settings' },
           { page: 'backup' },
+          { page: 'data_import' },
           { page: 'service' },
         ],
       },
@@ -315,6 +318,7 @@ const paths: Record<Page, string> = {
   track_test: '/track-test',
   connector_test: '/connector-test',
   backup: '/backup',
+  data_import: '/data-import',
   service: '/service',
   login_settings: '/login-settings',
   browser_settings: '/browser-settings',
@@ -349,6 +353,7 @@ const widePages: readonly Page[] = [
   'extensions',
   'speech_settings',
   'osrp_devices',
+  'data_import',
 ];
 
 /** Whether `page` uses the whole width of the window. */
@@ -454,6 +459,7 @@ const editorActions: Partial<Record<Page, readonly EditorAction[]>> = {
   statistics: ['driver', 'car', 'team'],
   series: ['view', 'edit', 'certificates'],
   evenings: ['view', 'edit', 'certificates'],
+  data_import: ['view'],
 };
 
 /** List pages without a form for a new entry. */

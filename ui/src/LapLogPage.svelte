@@ -148,7 +148,7 @@
 
   const names = $derived(trackNames(tracks));
   const trackOf = (id: string | null) =>
-    id === null ? t('lap_log.unknown') : (names.get(id) ?? id);
+    id === null ? t('driver.unknown') : (names.get(id) ?? id);
 
   const lapColumns = $derived<Column<LoggedLap>[]>([
     { id: 'when', label: t('lap_log.when') },
@@ -235,7 +235,7 @@
         {t('lap_log.driver')}
         <select id="{fieldId}-driver" bind:value={filter.driver}>
           <option value="">{t('lap_log.all')}</option>
-          <option value={UNKNOWN_DRIVER}>{t('lap_log.unknown')}</option>
+          <option value={UNKNOWN_DRIVER}>{t('driver.unknown')}</option>
           {#each drivers as driver (driver.id)}
             <option value={String(driver.id)}>{shownName(driver)}</option>
           {/each}
@@ -359,7 +359,7 @@
               {#if lap.driver}
                 {lap.driver.name}
               {:else}
-                <span class="muted">{t('lap_log.unknown')}</span>
+                <span class="muted">{t('driver.unknown')}</span>
               {/if}
               {#if lap.team}
                 <div class="muted">{lap.team.name}</div>

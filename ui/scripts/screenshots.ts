@@ -1667,6 +1667,8 @@ async function adminPages(camera: Camera, api: APIRequestContext, page: Page, da
     "Admin → Tools → Backup, tab Restore, with a file chosen and the list of the service's own backups",
   );
 
+  await dataImport(camera, api, page, dataDir);
+
   // After the service page and its log, which would show the device's
   // connection.
   await osrpShots(camera, api, page);
@@ -1706,6 +1708,58 @@ async function adminPages(camera: Camera, api: APIRequestContext, page: Page, da
 /** The Browser settings page with two presets, the start page and one of
  * them ticked. Afterwards the setting is as before and the presets are
  * gone. */
+/** The data import with the files of the made-up club of
+ * `slotpilot_import::fake`, whose names are all invented; undone at the end,
+ * so the later pictures do not show the club. */
+async function dataImport(camera: Camera, api: APIRequestContext, page: Page, dataDir: string) {
+  const folder = join(dataDir, 'made-up-club');
+  const written = spawnSync(
+    'cargo',
+    [
+      ...['run', '-p', 'slotpilot-import', '--features', 'fake', '--example', 'fake_club'],
+      ...['--', folder],
+    ],
+    { cwd: repoDir, stdio: 'inherit' },
+  );
+  if (written.status !== 0) fail('The files of the made-up club could not be written.');
+  const next = page.getByRole('button', { name: 'Next' });
+  await open(page, '/data-import/new');
+  await page.getByRole('radio').first().check();
+  await next.click();
+  await page.locator('input[webkitdirectory]').setInputFiles(folder);
+  await page.getByText('Uploaded:').waitFor();
+  await next.click();
+  await page.locator('table[aria-busy="false"]').first().waitFor();
+  await settle(page);
+  await camera.shot(
+    page,
+    'operations/data-import-choice.png',
+    'Admin → System → Data import, the step Choice with the kinds, the filters and the races',
+    { element: '.panel.editor' },
+  );
+  await next.click();
+  await page.getByText('Who is who?').waitFor();
+  await camera.shot(
+    page,
+    'operations/data-import-names.png',
+    'Admin → System → Data import, the step Mapping with the names and a track',
+    { element: '.panel.editor' },
+  );
+  await next.click();
+  await page.getByRole('button', { name: 'Import now' }).click();
+  await page.getByText('Import done').waitFor();
+  await page.getByRole('button', { name: 'Done' }).click();
+  await page.locator('tbody tr').first().waitFor();
+  await camera.shot(
+    page,
+    'operations/data-import.png',
+    'Admin → System → Data import, the list of the imports made',
+  );
+  for (const made of await call<{ id: number }[]>(api, 'GET', '/api/data-imports')) {
+    await call(api, 'POST', `/api/data-imports/${made.id}/undo`);
+  }
+}
+
 async function browserSettings(camera: Camera, api: APIRequestContext, page: Page) {
   const before = await call(api, 'GET', '/api/settings/browser');
   const presets = [

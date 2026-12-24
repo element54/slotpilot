@@ -12,6 +12,7 @@
     icon: Icon,
     accept,
     multiple = false,
+    folder = false,
     disabled = false,
     compact = false,
     chosen = null,
@@ -24,6 +25,9 @@
     /** The kinds of file offered, as the input's `accept`. */
     accept: string;
     multiple?: boolean;
+    /** A whole folder is chosen, with all files in it and below; only where
+     * `canPickFolders` (lib/files.ts) says the browser can. */
+    folder?: boolean;
     disabled?: boolean;
     /** Only the icon, `label` as its tooltip and accessible name. */
     compact?: boolean;
@@ -63,6 +67,7 @@
     {accept}
     {capture}
     {multiple}
+    webkitdirectory={folder}
     {disabled}
     onchange={(event) => picked(event.currentTarget)}
   />
