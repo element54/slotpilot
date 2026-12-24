@@ -1,13 +1,14 @@
 // The slide show of the race views: while race control is in setup and
 // nothing is under way, a display shows after a wait the slides race
 // control chose (records, the latest races, the table of each open
-// series, highlights of the statistics, own images) one after the other,
+// series, highlights of the statistics, a fun fact, own images) one after the other,
 // until the start lights begin. What the slides show comes from the
 // service (`GET /api/slideshow`), asked again after each round. A race
 // evening's plan keeps its place in setup, and so does the question about
 // a run to recover.
 
 import type {
+  FunFact,
   Highlight,
   RecentResult,
   SlideChoice,
@@ -27,6 +28,7 @@ export type Slide =
   | { kind: 'results'; results: RecentResult[] }
   | { kind: 'series'; series: SlideSeries }
   | { kind: 'statistics'; highlights: Highlight[] }
+  | { kind: 'fun_fact'; fact: FunFact }
   | { kind: 'image'; image: SlideImage }
   | { kind: 'signup'; signup: NonNullable<Slideshow['signup']> };
 
@@ -72,6 +74,9 @@ export function slidesOf(show: Slideshow): Slide[] {
     if (kind === 'series') slides.push(...show.series.map((series) => ({ kind, series })));
     if (kind === 'statistics' && show.highlights.length > 0) {
       slides.push({ kind, highlights: show.highlights });
+    }
+    if (kind === 'fun_facts' && show.fun_fact) {
+      slides.push({ kind: 'fun_fact', fact: show.fun_fact });
     }
     if (kind === 'signup' && show.signup) slides.push({ kind, signup: show.signup });
     if (kind === 'images') {

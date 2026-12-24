@@ -2,7 +2,7 @@
 //! is in setup and nothing is under way, under `/api/slideshow`: everyone
 //! reads what its slides show (worked out from the saved results whenever
 //! asked: the records of a track, the latest races, the tables of the open
-//! series, highlights of the statistics) with its settings and own images;
+//! series, highlights of the statistics, a fun fact) with its settings and own images;
 //! race control and administrators change the settings and add and remove
 //! the images (JPEG, PNG, WebP or SVG, stored as driver photos are).
 //! `Api` in `ui/src/lib/api/client.ts` calls it (types in
@@ -15,7 +15,10 @@ use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::middleware;
 use axum::response::Response;
+use std::time::Duration;
+
 use serde::{Deserialize, Serialize};
+use slotpilot_store::fun_facts::FunFact;
 use slotpilot_store::{
     Highlight, MAX_PHOTO_BYTES, MAX_SLIDE_IMAGES, RECENT_RESULTS, RecentResult, RecordLap,
     ResultProfile, Role, SeriesKind, SeriesTable, SlideImageId, SlideImages, SlideKind,
@@ -30,6 +33,7 @@ use crate::api::{
 };
 use crate::app::App;
 use crate::auth::Auth;
+use crate::fun_facts::FunFactsState;
 use crate::openapi::NeedsLogin;
 use crate::roster::photo_version;
 use crate::roster_api::{photo_body, photo_error, photo_response};
@@ -41,6 +45,7 @@ pub struct SlideshowState {
     pub app: App,
     /// The facts of the saved results, kept as the statistics keep them.
     pub statistics: StatisticsState,
+    pub fun_facts: FunFactsState,
 }
 
 pub fn router(state: SlideshowState) -> OpenApiRouter {
@@ -151,6 +156,11 @@ struct SlideshowDto {
     series: Vec<SeriesDto>,
     /// Who leads the statistics; empty with their slide off.
     highlights: Vec<Highlight>,
+    /// The fun fact of this round, the same for all displays: another one
+    /// each round, none again until all of the day had their turn. `null`
+    /// while none fits or with its slide off.
+    #[schema(required = true)]
+    fun_fact: Option<FunFact>,
     /// The own images in the order they were added, also with their slide
     /// off, so race control can manage them.
     images: Vec<SlideImage>,
@@ -255,15 +265,40 @@ fn slideshow_now(state: &SlideshowState, track: Option<&str>) -> Result<Slidesho
     } else {
         Vec::new()
     };
-    Ok(SlideshowDto {
+    let mut show = SlideshowDto {
         settings,
         records,
         results: recent,
         series,
         highlights,
+        fun_fact: None,
         images: images_of(&state.app)?,
         signup,
-    })
+    };
+    if show.settings.shows(SlideKind::FunFacts) {
+        show.fun_fact = state.fun_facts.turn(hold(&show))?;
+    }
+    Ok(show)
+}
+
+/// How long a fun fact stays on: a round of the slides of `show` and its
+/// own, less half a slide, as displays ask again when their round is over
+/// and none of them may come too early for the next one.
+fn hold(show: &SlideshowDto) -> Duration {
+    let images = if show.settings.shows(SlideKind::Images) {
+        show.images.len()
+    } else {
+        0
+    };
+    let slides = usize::from(show.records.is_some())
+        + usize::from(!show.results.is_empty())
+        + show.series.len()
+        + usize::from(!show.highlights.is_empty())
+        + images
+        + usize::from(show.signup.is_some())
+        + 1;
+    let half_slide = Duration::from_millis(500) * show.settings.slide_s;
+    half_slide * (2 * slides - 1) as u32
 }
 
 /// What the slide show shows
@@ -272,9 +307,14 @@ fn slideshow_now(state: &SlideshowState, track: Option<&str>) -> Result<Slidesho
 /// the best lap of each lane), the latest races with their podium and best
 /// lap, the table of every open series, highlights of the statistics (most
 /// wins and podiums this year, most laps and the most consistent driver
-/// this month, by the service's clock), the own images and, while it is
+/// this month, by the service's clock), a fun fact, the own images and, while it is
 /// open, the key and Wi-Fi of the guests' sign-up. Results imported from
-/// another installation count for no records and are no latest races. What a slide turned off would show is left out.
+/// another installation count for no records and are no latest races. What
+/// a slide turned off would show is left out.
+///
+/// The fun fact is found in the results and the lap log; its `kind` says
+/// what the other values are. Asking again gives the same one until a round
+/// of the slides is over.
 ///
 /// Role: none.
 #[utoipa::path(
@@ -467,10 +507,11 @@ mod tests {
     use axum::http::{Method, header};
     use serde_json::{Value, json};
     use slotpilot_core::LockExt;
-    use slotpilot_store::{Database, RaceResult, ResultId, SeriesId, SeriesInput};
+    use slotpilot_store::{Database, LaneLengths, RaceResult, ResultId, SeriesId, SeriesInput};
     use tempfile::TempDir;
 
     use super::*;
+    use crate::activity_api::ActivityState;
     use crate::app::tests::app_on;
     use crate::openapi::assert_matches;
     use crate::roster::tests::PNG;
@@ -489,10 +530,13 @@ mod tests {
         let (app, _events) = app_on(&folder, db.clone());
         let auth = Auth::new(Database::open_in_memory().unwrap());
         let token = auth.setup("Anna", "anna-password").unwrap().token;
+        let statistics = StatisticsState::new(db.clone());
+        let activity = ActivityState::new(statistics.clone(), Arc::new(LaneLengths::default));
         let (service, _) = router(SlideshowState {
             auth,
             app,
-            statistics: StatisticsState::new(db.clone()),
+            statistics,
+            fun_facts: FunFactsState::new(activity, Arc::new(|| None)),
         })
         .split_for_parts();
         Fixture {
@@ -697,6 +741,66 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_fun_fact_shows_unless_its_slide_is_off() {
+        let f = fixture();
+        let (_, body) = f.get("/api/slideshow").await;
+        assert_eq!(body["fun_fact"], Value::Null, "nothing driven yet");
+        // On this day two years ago.
+        let now = slotpilot_store::utc_timestamp(std::time::SystemTime::now());
+        let day = slotpilot_store::LocalTime::of_this_computer()
+            .day(unix_seconds(std::time::SystemTime::now()));
+        let (year, month, date) = day.civil();
+        // 29 February has none; its races are of four years ago.
+        let years = if (month, date) == (2, 29) { 4 } else { 2 };
+        let then = format!("{}{}", year - years, &now[4..]);
+        f.save(&then, &[(1, "Anna"), (2, "Ben")]);
+        f.db.lock_or_recover()
+            .take_over_results(1_000, |_| false)
+            .unwrap();
+        let (_, body) = f.get("/api/slideshow?track=home").await;
+        assert_matches(schema("Slideshow"), &body);
+        assert_eq!(body["fun_fact"]["kind"], "on_this_day");
+        assert_eq!(body["fun_fact"]["years"], years);
+        assert_eq!(body["fun_fact"]["laps"], 16);
+        assert_eq!(body["fun_fact"]["winner"]["name"], "Anna");
+        // Another display, meanwhile.
+        let (_, again) = f.get("/api/slideshow").await;
+        assert_eq!(again["fun_fact"], body["fun_fact"]);
+
+        let off =
+            json!({"slides": [{"kind": "fun_facts", "on": false}], "slide_s": 10, "wait_s": 0});
+        f.put_settings(true, off).await;
+        let (_, body) = f.get("/api/slideshow").await;
+        assert_eq!(body["fun_fact"], Value::Null);
+    }
+
+    #[test]
+    fn a_fun_fact_stays_for_a_round_of_the_slides() {
+        let mut show = SlideshowDto {
+            settings: SlideshowSettings::default(),
+            records: None,
+            results: Vec::new(),
+            series: Vec::new(),
+            highlights: Vec::new(),
+            fun_fact: None,
+            images: Vec::new(),
+            signup: None,
+        };
+        assert_eq!(hold(&show), Duration::from_secs(5));
+        let image = |id| SlideImage {
+            id,
+            url: String::new(),
+        };
+        show.images = vec![image(1), image(2)];
+        show.settings.slide_s = 7;
+        assert_eq!(hold(&show), Duration::from_millis(17_500));
+        for choice in &mut show.settings.slides {
+            choice.on = choice.kind == SlideKind::FunFacts;
+        }
+        assert_eq!(hold(&show), Duration::from_millis(3_500));
+    }
+
+    #[tokio::test]
     async fn the_sign_up_shows_while_it_is_open() {
         let f = fixture();
         let (_, body) = f.get("/api/slideshow").await;
@@ -733,7 +837,7 @@ mod tests {
         let (status, body) = f.put_settings(true, settings).await;
         assert_eq!(status, StatusCode::OK);
         assert_matches(schema("SlideshowSettings"), &body);
-        assert_eq!(body["slides"].as_array().unwrap().len(), 6);
+        assert_eq!(body["slides"].as_array().unwrap().len(), 7);
         assert_eq!(body["slides"][0], json!({"kind": "images", "on": true}));
         assert_eq!(body["slides"][2], json!({"kind": "records", "on": false}));
 

@@ -5153,6 +5153,20 @@
         ],
         "type": "object"
       },
+      "ComparisonPlace": {
+        "description": "Something as long as everybody knows, wherever they are.",
+        "enum": [
+          "monaco",
+          "le_mans",
+          "nordschleife",
+          "marathon",
+          "channel_tunnel",
+          "route66",
+          "earth",
+          "moon"
+        ],
+        "type": "string"
+      },
       "ConnectorTestStart": {
         "additionalProperties": false,
         "description": "The connector to test, as a page sends it: the connection as a track\nprofile's device names it, optionally which device of the track profile\nit is, and whether raw bytes are logged. The simulator plays what its\noptions say. An OSRP device's pins are set up\nat first as what each can be, then as chosen\n(`PUT /api/diagnostics/connector/pins`).",
@@ -8050,6 +8064,49 @@
         ],
         "type": "object"
       },
+      "FactComparison": {
+        "description": "How often something well known fits into a way.",
+        "properties": {
+          "place": {
+            "$ref": "#/components/schemas/ComparisonPlace"
+          },
+          "times": {
+            "description": "Rounded: to a tenth below ten, else whole.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "place",
+          "times"
+        ],
+        "type": "object"
+      },
+      "FactScaledDistance": {
+        "description": "A way at the size of the original.",
+        "properties": {
+          "comparison": {
+            "$ref": "#/components/schemas/FactComparison"
+          },
+          "metres": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "scale": {
+            "description": "The denominator of 1:n.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "scale",
+          "metres",
+          "comparison"
+        ],
+        "type": "object"
+      },
       "FeaturesDto": {
         "description": "What a controller can switch and report; see `slotpilot_cc::Features`.",
         "properties": {
@@ -8535,6 +8592,997 @@
           "race_profile"
         ],
         "type": "string"
+      },
+      "FunFact": {
+        "description": "A fun fact: its kind with its values.\n\n`track` is only given if laps were driven on more than one.",
+        "oneOf": [
+          {
+            "description": "The way driven, and what it is as far as.",
+            "properties": {
+              "approximate": {
+                "description": "The length of some laps is a mean or not known.",
+                "type": "boolean"
+              },
+              "comparison": {
+                "$ref": "#/components/schemas/FactComparison"
+              },
+              "driver": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ResultDriver",
+                    "description": "Whose; `null` for all cars together."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "kind": {
+                "enum": [
+                  "distance"
+                ],
+                "type": "string"
+              },
+              "metres": {
+                "format": "int64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "scaled": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/FactScaledDistance",
+                    "description": "The way at the size of the original, if the scale is known."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "year": {
+                "description": "Only that of this year; `null` for all ever driven.",
+                "format": "int64",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "driver",
+              "year",
+              "metres",
+              "approximate",
+              "comparison",
+              "scaled",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A round number of laps, races or wins, just reached or soon to come.",
+            "properties": {
+              "day": {
+                "description": "When it was reached; `null` if it is still to come.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "driver": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ResultDriver",
+                    "description": "Whose; `null` for those of the track."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "kind": {
+                "enum": [
+                  "milestone"
+                ],
+                "type": "string"
+              },
+              "number": {
+                "format": "int64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "of": {
+                "$ref": "#/components/schemas/MilestoneOf"
+              },
+              "remaining": {
+                "description": "How many are left to it; 0 once reached.",
+                "format": "int64",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "of",
+              "driver",
+              "number",
+              "day",
+              "remaining",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A race day this day of the year, years ago.",
+            "properties": {
+              "day": {
+                "type": "string"
+              },
+              "first": {
+                "description": "The first race day known.",
+                "type": "boolean"
+              },
+              "kind": {
+                "enum": [
+                  "on_this_day"
+                ],
+                "type": "string"
+              },
+              "laps": {
+                "format": "int64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "races": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "winner": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ResultDriver",
+                    "description": "Who alone won most races that day, and how many."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "wins": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "years": {
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "day",
+              "years",
+              "races",
+              "laps",
+              "winner",
+              "wins",
+              "first",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A driver's first race, this day of the year, years ago.",
+            "properties": {
+              "day": {
+                "type": "string"
+              },
+              "driver": {
+                "$ref": "#/components/schemas/ResultDriver"
+              },
+              "kind": {
+                "enum": [
+                  "first_race"
+                ],
+                "type": "string"
+              },
+              "races": {
+                "description": "All their races until today.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "years": {
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "driver",
+              "day",
+              "years",
+              "races",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The day with the most laps.",
+            "properties": {
+              "day": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "busiest_day"
+                ],
+                "type": "string"
+              },
+              "laps": {
+                "format": "int64",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "day",
+              "laps",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The race with the most starters.",
+            "properties": {
+              "day": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "most_starters"
+                ],
+                "type": "string"
+              },
+              "starters": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "day",
+              "starters",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The most wins of a driver in a row.",
+            "properties": {
+              "driver": {
+                "$ref": "#/components/schemas/ResultDriver"
+              },
+              "first": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "winning_streak"
+                ],
+                "type": "string"
+              },
+              "last": {
+                "type": "string"
+              },
+              "running": {
+                "description": "It has not ended.",
+                "type": "boolean"
+              },
+              "wins": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "driver",
+              "wins",
+              "first",
+              "last",
+              "running",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The most laps of a driver on a day.",
+            "properties": {
+              "day": {
+                "type": "string"
+              },
+              "driver": {
+                "$ref": "#/components/schemas/ResultDriver"
+              },
+              "kind": {
+                "enum": [
+                  "most_laps_in_a_day"
+                ],
+                "type": "string"
+              },
+              "laps": {
+                "format": "int64",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "driver",
+              "day",
+              "laps",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The race whose first two were closest.",
+            "properties": {
+              "day": {
+                "type": "string"
+              },
+              "first": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ActivityStarter",
+                    "description": "Who they were; both `null` if one of them is not known."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "gap_s": {
+                "description": "The time between them, in seconds.",
+                "format": "double",
+                "type": "number"
+              },
+              "kind": {
+                "enum": [
+                  "photo_finish"
+                ],
+                "type": "string"
+              },
+              "laps": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "second": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ActivityStarter"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "day",
+              "gap_s",
+              "laps",
+              "first",
+              "second",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Two drivers who often met, with about as many races for each. The\none with more comes first.",
+            "properties": {
+              "first": {
+                "$ref": "#/components/schemas/ResultDriver"
+              },
+              "first_ahead": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "kind": {
+                "enum": [
+                  "rivals"
+                ],
+                "type": "string"
+              },
+              "races": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "second": {
+                "$ref": "#/components/schemas/ResultDriver"
+              },
+              "second_ahead": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "since": {
+                "description": "Their first race against each other.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "first",
+              "second",
+              "races",
+              "first_ahead",
+              "second_ahead",
+              "since",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A driver most often ahead of one who wins races as well.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "nemesis"
+                ],
+                "type": "string"
+              },
+              "other": {
+                "$ref": "#/components/schemas/ResultDriver"
+              },
+              "other_wins": {
+                "description": "How many races the other has won.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "races": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "winner": {
+                "$ref": "#/components/schemas/ResultDriver"
+              },
+              "winner_ahead": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "winner",
+              "other",
+              "races",
+              "winner_ahead",
+              "other_wins",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The lane a driver drove most by far.",
+            "properties": {
+              "driver": {
+                "$ref": "#/components/schemas/ResultDriver"
+              },
+              "kind": {
+                "enum": [
+                  "favourite_lane"
+                ],
+                "type": "string"
+              },
+              "lane": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "percent": {
+                "description": "Their share of laps on it, in percent.",
+                "format": "int64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "track": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ResultProfile"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "driver",
+              "track",
+              "lane",
+              "percent",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Whose best lap on a track got better most in a month.",
+            "properties": {
+              "before_s": {
+                "format": "double",
+                "type": "number"
+              },
+              "driver": {
+                "$ref": "#/components/schemas/ResultDriver"
+              },
+              "kind": {
+                "enum": [
+                  "most_improved"
+                ],
+                "type": "string"
+              },
+              "month": {
+                "description": "`2026-12`.",
+                "type": "string"
+              },
+              "now_s": {
+                "format": "double",
+                "type": "number"
+              },
+              "track": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ResultProfile"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "driver",
+              "track",
+              "month",
+              "before_s",
+              "now_s",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A driver back after a long break.",
+            "properties": {
+              "back": {
+                "type": "string"
+              },
+              "driver": {
+                "$ref": "#/components/schemas/ResultDriver"
+              },
+              "kind": {
+                "enum": [
+                  "comeback"
+                ],
+                "type": "string"
+              },
+              "left": {
+                "description": "The last race day before it and the first after.",
+                "type": "string"
+              },
+              "race_days": {
+                "description": "The race days of the driver since, that of the return included.",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "driver",
+              "left",
+              "back",
+              "race_days",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Who was there on most race days.",
+            "properties": {
+              "driver": {
+                "$ref": "#/components/schemas/ResultDriver"
+              },
+              "kind": {
+                "enum": [
+                  "most_loyal"
+                ],
+                "type": "string"
+              },
+              "last_year": {
+                "description": "In the last 12 months; else ever.",
+                "type": "boolean"
+              },
+              "of": {
+                "description": "Of so many of the track.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "race_days": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "driver",
+              "race_days",
+              "of",
+              "last_year",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Drivers with the same best lap to the thousandth.",
+            "properties": {
+              "drivers": {
+                "description": "Two or three.",
+                "items": {
+                  "$ref": "#/components/schemas/ResultDriver"
+                },
+                "type": "array"
+              },
+              "kind": {
+                "enum": [
+                  "lap_twins"
+                ],
+                "type": "string"
+              },
+              "time_s": {
+                "format": "double",
+                "type": "number"
+              },
+              "track": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ResultProfile"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "drivers",
+              "track",
+              "time_s",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The lane with the highest share of wins.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "lucky_lane"
+                ],
+                "type": "string"
+              },
+              "lane": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "races": {
+                "description": "The races somebody started on it.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "track": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ResultProfile"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "wins": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "track",
+              "lane",
+              "wins",
+              "races",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "How long the laps took one after the other.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "driving_time"
+                ],
+                "type": "string"
+              },
+              "seconds": {
+                "format": "int64",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "seconds",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "When most goes on.",
+            "properties": {
+              "hour": {
+                "description": "The hour with the most laps on that weekday, 0 to 23; `null` if\nthe clock of too few laps is known.",
+                "format": "int64",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "kind": {
+                "enum": [
+                  "busiest_time"
+                ],
+                "type": "string"
+              },
+              "percent": {
+                "description": "Its share of all laps, in percent.",
+                "format": "int64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "weekday": {
+                "description": "1 for Monday to 7 for Sunday.",
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "weekday",
+              "percent",
+              "hour",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "How fast the cars are on average, at the size of the original.",
+            "properties": {
+              "approximate": {
+                "type": "boolean"
+              },
+              "kind": {
+                "enum": [
+                  "scaled_speed"
+                ],
+                "type": "string"
+              },
+              "metres_per_s": {
+                "description": "Of the model.",
+                "format": "double",
+                "type": "number"
+              },
+              "scale": {
+                "description": "The denominator of 1:n.",
+                "format": "int32",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "metres_per_s",
+              "scale",
+              "approximate",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "What happens on average in a minute of a race.",
+            "properties": {
+              "approximate": {
+                "type": "boolean"
+              },
+              "kind": {
+                "enum": [
+                  "sixty_seconds"
+                ],
+                "type": "string"
+              },
+              "laps": {
+                "format": "double",
+                "type": "number"
+              },
+              "metres": {
+                "description": "`null` if a length is not known.",
+                "format": "int64",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "laps",
+              "metres",
+              "approximate",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "When a lap with a round number was driven.",
+            "properties": {
+              "day": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "round_lap"
+                ],
+                "type": "string"
+              },
+              "lane": {
+                "description": "`null` if the order of the laps that day is not known.",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "number": {
+                "format": "int64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "track": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ResultProfile",
+                    "description": "Only with the lane."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "number",
+              "day",
+              "lane",
+              "track",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The minute with the most laps in a run.",
+            "properties": {
+              "at": {
+                "description": "When it began, in UTC.",
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "busiest_minute"
+                ],
+                "type": "string"
+              },
+              "lanes": {
+                "description": "How many lanes they were on.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "laps": {
+                "format": "int64",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "at",
+              "laps",
+              "lanes",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The lane most laps were driven on.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "most_driven_lane"
+                ],
+                "type": "string"
+              },
+              "lane": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "laps": {
+                "format": "int64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "percent": {
+                "format": "int64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "track": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ResultProfile"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "track",
+              "lane",
+              "laps",
+              "percent",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The longest a lane was driven on without a minute off.",
+            "properties": {
+              "day": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "longest_drive"
+                ],
+                "type": "string"
+              },
+              "lane": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "laps": {
+                "format": "int64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "minutes": {
+                "description": "About how long.",
+                "format": "int64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "track": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ResultProfile"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "day",
+              "track",
+              "lane",
+              "minutes",
+              "laps",
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "Gap": {
         "oneOf": [
@@ -12270,6 +13318,15 @@
           "heats"
         ],
         "type": "object"
+      },
+      "MilestoneOf": {
+        "description": "What is counted.",
+        "enum": [
+          "laps",
+          "races",
+          "wins"
+        ],
+        "type": "string"
       },
       "MiniLength": {
         "description": "How long a mini race lasts.",
@@ -19781,6 +20838,7 @@
           "results",
           "series",
           "statistics",
+          "fun_facts",
           "images",
           "signup"
         ],
@@ -19851,6 +20909,17 @@
       "Slideshow": {
         "description": "What the slide show shows, and how.",
         "properties": {
+          "fun_fact": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FunFact",
+                "description": "The fun fact of this round, the same for all displays: another one\neach round, none again until all of the day had their turn. `null`\nwhile none fits or with its slide off."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "highlights": {
             "description": "Who leads the statistics; empty with their slide off.",
             "items": {
@@ -19911,6 +20980,7 @@
           "results",
           "series",
           "highlights",
+          "fun_fact",
           "images",
           "signup"
         ],
@@ -51330,7 +52400,7 @@
     },
     "/api/slideshow": {
       "get": {
-        "description": "The settings, the records of the track asked for (the track record and\nthe best lap of each lane), the latest races with their podium and best\nlap, the table of every open series, highlights of the statistics (most\nwins and podiums this year, most laps and the most consistent driver\nthis month, by the service's clock), the own images and, while it is\nopen, the key and Wi-Fi of the guests' sign-up. Results imported from\nanother installation count for no records and are no latest races. What a slide turned off would show is left out.\n\nRole: none.",
+        "description": "The settings, the records of the track asked for (the track record and\nthe best lap of each lane), the latest races with their podium and best\nlap, the table of every open series, highlights of the statistics (most\nwins and podiums this year, most laps and the most consistent driver\nthis month, by the service's clock), a fun fact, the own images and, while it is\nopen, the key and Wi-Fi of the guests' sign-up. Results imported from\nanother installation count for no records and are no latest races. What\na slide turned off would show is left out.\n\nThe fun fact is found in the results and the lap log; its `kind` says\nwhat the other values are. Asking again gives the same one until a round\nof the slides is over.\n\nRole: none.",
         "operationId": "getSlideshow",
         "parameters": [
           {

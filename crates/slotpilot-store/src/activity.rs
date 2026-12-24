@@ -521,6 +521,11 @@ impl Tally {
 }
 
 impl ActivitySource {
+    /// Whether `other` was put together from the very same results.
+    pub fn same_results(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.facts, &other.facts)
+    }
+
     /// From the facts of the saved results, oldest first, and the lap log.
     pub fn new(facts: Arc<Vec<RunFacts>>, laps: LapSums, time: &LocalTime) -> Self {
         let mut of_result = HashMap::new();

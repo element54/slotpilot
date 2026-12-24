@@ -44,3 +44,6 @@ export type PodiumPlace = Schemas['PodiumPlace'];
 /** Who leads the statistics in what. */
 export type Highlight = Schemas['Highlight'];
 export type SlideSeries = Schemas['SlideSeries'];
+/** A fun fact: a kind with its values; `factText` puts it in words. */
+export type FunFact = Schemas['FunFact'];
+export type FactComparison = Schemas['FactComparison'];

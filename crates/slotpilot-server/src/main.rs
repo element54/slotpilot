@@ -61,6 +61,7 @@ mod evening;
 mod evening_api;
 mod extension_api;
 mod firmware;
+mod fun_facts;
 mod https;
 mod journal;
 mod json_errors;
@@ -151,6 +152,7 @@ use crate::diag_api::DiagState;
 use crate::display_address::DisplayAddressState;
 use crate::evening_api::EveningState;
 use crate::extension_api::ExtensionState;
+use crate::fun_facts::FunFactsState;
 use crate::lap_log_api::LapLogState;
 use crate::layout_api::LayoutState;
 use crate::logs::Logs;
@@ -703,6 +705,11 @@ async fn run(
     // The facts of the saved results, shared by the statistics and the
     // slide show's highlights.
     let statistics = StatisticsState::new(db.clone());
+    // The laps summed up, shared by the activity and the fun facts.
+    let activity = ActivityState::new(statistics.clone(), {
+        let app = app.clone();
+        Arc::new(move || app.lane_lengths())
+    });
     let controllers = controller_api::ControllerState::new(
         auth.clone(),
         app.clone(),
@@ -748,17 +755,15 @@ async fn run(
             },
         }))
         .merge(statistics_api::router(statistics.clone()))
-        .merge(activity_api::router(ActivityState::new(
-            statistics.clone(),
-            {
-                let app = app.clone();
-                Arc::new(move || app.lane_lengths())
-            },
-        )))
+        .merge(activity_api::router(activity.clone()))
         .merge(slideshow_api::router(SlideshowState {
             auth: auth.clone(),
             app: app.clone(),
             statistics: statistics.clone(),
+            fun_facts: FunFactsState::new(activity, {
+                let app = app.clone();
+                Arc::new(move || app.car_scale())
+            }),
         }))
         .merge(signup_api::router(signup_api::SignupApiState::new(
             auth.clone(),

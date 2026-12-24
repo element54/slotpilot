@@ -4528,9 +4528,14 @@ export interface paths {
      *     the best lap of each lane), the latest races with their podium and best
      *     lap, the table of every open series, highlights of the statistics (most
      *     wins and podiums this year, most laps and the most consistent driver
-     *     this month, by the service's clock), the own images and, while it is
+     *     this month, by the service's clock), a fun fact, the own images and, while it is
      *     open, the key and Wi-Fi of the guests' sign-up. Results imported from
-     *     another installation count for no records and are no latest races. What a slide turned off would show is left out.
+     *     another installation count for no records and are no latest races. What
+     *     a slide turned off would show is left out.
+     *
+     *     The fun fact is found in the results and the lap log; its `kind` says
+     *     what the other values are. Asking again gives the same one until a round
+     *     of the slides is over.
      *
      *     Role: none.
      */
@@ -7305,6 +7310,19 @@ export interface components {
       track: string;
     };
     /**
+     * @description Something as long as everybody knows, wherever they are.
+     * @enum {string}
+     */
+    ComparisonPlace:
+      | 'monaco'
+      | 'le_mans'
+      | 'nordschleife'
+      | 'marathon'
+      | 'channel_tunnel'
+      | 'route66'
+      | 'earth'
+      | 'moon';
+    /**
      * @description The connector to test, as a page sends it: the connection as a track
      *     profile's device names it, optionally which device of the track profile
      *     it is, and whether raw bytes are logged. The simulator plays what its
@@ -8823,6 +8841,26 @@ export interface components {
       /** @description The file of the package the problem is in. */
       file?: string;
     };
+    /** @description How often something well known fits into a way. */
+    FactComparison: {
+      place: components['schemas']['ComparisonPlace'];
+      /**
+       * Format: double
+       * @description Rounded: to a tenth below ten, else whole.
+       */
+      times: number;
+    };
+    /** @description A way at the size of the original. */
+    FactScaledDistance: {
+      comparison: components['schemas']['FactComparison'];
+      /** Format: int64 */
+      metres: number;
+      /**
+       * Format: int32
+       * @description The denominator of 1:n.
+       */
+      scale: number;
+    };
     /** @description What a controller can switch and report; see `slotpilot_cc::Features`. */
     FeaturesDto: {
       chaos: boolean;
@@ -9062,6 +9100,291 @@ export interface components {
      * @enum {string}
      */
     FuelSource: 'control_unit' | 'race_profile';
+    /**
+     * @description A fun fact: its kind with its values.
+     *
+     *     `track` is only given if laps were driven on more than one.
+     */
+    FunFact:
+      | {
+          /** @description The length of some laps is a mean or not known. */
+          approximate: boolean;
+          comparison: components['schemas']['FactComparison'];
+          driver: components['schemas']['ResultDriver'] | null;
+          /** @enum {string} */
+          kind: 'distance';
+          /** Format: int64 */
+          metres: number;
+          scaled: components['schemas']['FactScaledDistance'] | null;
+          /**
+           * Format: int64
+           * @description Only that of this year; `null` for all ever driven.
+           */
+          year: number | null;
+        }
+      | {
+          /** @description When it was reached; `null` if it is still to come. */
+          day: string | null;
+          driver: components['schemas']['ResultDriver'] | null;
+          /** @enum {string} */
+          kind: 'milestone';
+          /** Format: int64 */
+          number: number;
+          of: components['schemas']['MilestoneOf'];
+          /**
+           * Format: int64
+           * @description How many are left to it; 0 once reached.
+           */
+          remaining: number;
+        }
+      | {
+          day: string;
+          /** @description The first race day known. */
+          first: boolean;
+          /** @enum {string} */
+          kind: 'on_this_day';
+          /** Format: int64 */
+          laps: number;
+          races: number;
+          winner: components['schemas']['ResultDriver'] | null;
+          wins: number;
+          /** Format: int64 */
+          years: number;
+        }
+      | {
+          day: string;
+          driver: components['schemas']['ResultDriver'];
+          /** @enum {string} */
+          kind: 'first_race';
+          /** @description All their races until today. */
+          races: number;
+          /** Format: int64 */
+          years: number;
+        }
+      | {
+          day: string;
+          /** @enum {string} */
+          kind: 'busiest_day';
+          /** Format: int64 */
+          laps: number;
+        }
+      | {
+          day: string;
+          /** @enum {string} */
+          kind: 'most_starters';
+          starters: number;
+        }
+      | {
+          driver: components['schemas']['ResultDriver'];
+          first: string;
+          /** @enum {string} */
+          kind: 'winning_streak';
+          last: string;
+          /** @description It has not ended. */
+          running: boolean;
+          wins: number;
+        }
+      | {
+          day: string;
+          driver: components['schemas']['ResultDriver'];
+          /** @enum {string} */
+          kind: 'most_laps_in_a_day';
+          /** Format: int64 */
+          laps: number;
+        }
+      | {
+          day: string;
+          first: components['schemas']['ActivityStarter'] | null;
+          /**
+           * Format: double
+           * @description The time between them, in seconds.
+           */
+          gap_s: number;
+          /** @enum {string} */
+          kind: 'photo_finish';
+          laps: number;
+          second: components['schemas']['ActivityStarter'] | null;
+        }
+      | {
+          first: components['schemas']['ResultDriver'];
+          first_ahead: number;
+          /** @enum {string} */
+          kind: 'rivals';
+          races: number;
+          second: components['schemas']['ResultDriver'];
+          second_ahead: number;
+          /** @description Their first race against each other. */
+          since: string;
+        }
+      | {
+          /** @enum {string} */
+          kind: 'nemesis';
+          other: components['schemas']['ResultDriver'];
+          /** @description How many races the other has won. */
+          other_wins: number;
+          races: number;
+          winner: components['schemas']['ResultDriver'];
+          winner_ahead: number;
+        }
+      | {
+          driver: components['schemas']['ResultDriver'];
+          /** @enum {string} */
+          kind: 'favourite_lane';
+          lane: number;
+          /**
+           * Format: int64
+           * @description Their share of laps on it, in percent.
+           */
+          percent: number;
+          track: components['schemas']['ResultProfile'] | null;
+        }
+      | {
+          /** Format: double */
+          before_s: number;
+          driver: components['schemas']['ResultDriver'];
+          /** @enum {string} */
+          kind: 'most_improved';
+          /** @description `2026-12`. */
+          month: string;
+          /** Format: double */
+          now_s: number;
+          track: components['schemas']['ResultProfile'] | null;
+        }
+      | {
+          back: string;
+          driver: components['schemas']['ResultDriver'];
+          /** @enum {string} */
+          kind: 'comeback';
+          /** @description The last race day before it and the first after. */
+          left: string;
+          /** @description The race days of the driver since, that of the return included. */
+          race_days: number;
+        }
+      | {
+          driver: components['schemas']['ResultDriver'];
+          /** @enum {string} */
+          kind: 'most_loyal';
+          /** @description In the last 12 months; else ever. */
+          last_year: boolean;
+          /** @description Of so many of the track. */
+          of: number;
+          race_days: number;
+        }
+      | {
+          /** @description Two or three. */
+          drivers: components['schemas']['ResultDriver'][];
+          /** @enum {string} */
+          kind: 'lap_twins';
+          /** Format: double */
+          time_s: number;
+          track: components['schemas']['ResultProfile'] | null;
+        }
+      | {
+          /** @enum {string} */
+          kind: 'lucky_lane';
+          lane: number;
+          /** @description The races somebody started on it. */
+          races: number;
+          track: components['schemas']['ResultProfile'] | null;
+          wins: number;
+        }
+      | {
+          /** @enum {string} */
+          kind: 'driving_time';
+          /** Format: int64 */
+          seconds: number;
+        }
+      | {
+          /**
+           * Format: int64
+           * @description The hour with the most laps on that weekday, 0 to 23; `null` if
+           *     the clock of too few laps is known.
+           */
+          hour: number | null;
+          /** @enum {string} */
+          kind: 'busiest_time';
+          /**
+           * Format: int64
+           * @description Its share of all laps, in percent.
+           */
+          percent: number;
+          /**
+           * Format: int64
+           * @description 1 for Monday to 7 for Sunday.
+           */
+          weekday: number;
+        }
+      | {
+          approximate: boolean;
+          /** @enum {string} */
+          kind: 'scaled_speed';
+          /**
+           * Format: double
+           * @description Of the model.
+           */
+          metres_per_s: number;
+          /**
+           * Format: int32
+           * @description The denominator of 1:n.
+           */
+          scale: number;
+        }
+      | {
+          approximate: boolean;
+          /** @enum {string} */
+          kind: 'sixty_seconds';
+          /** Format: double */
+          laps: number;
+          /**
+           * Format: int64
+           * @description `null` if a length is not known.
+           */
+          metres: number | null;
+        }
+      | {
+          day: string;
+          /** @enum {string} */
+          kind: 'round_lap';
+          /** @description `null` if the order of the laps that day is not known. */
+          lane: number | null;
+          /** Format: int64 */
+          number: number;
+          track: components['schemas']['ResultProfile'] | null;
+        }
+      | {
+          /** @description When it began, in UTC. */
+          at: string;
+          /** @enum {string} */
+          kind: 'busiest_minute';
+          /** @description How many lanes they were on. */
+          lanes: number;
+          /** Format: int64 */
+          laps: number;
+        }
+      | {
+          /** @enum {string} */
+          kind: 'most_driven_lane';
+          lane: number;
+          /** Format: int64 */
+          laps: number;
+          /** Format: int64 */
+          percent: number;
+          track: components['schemas']['ResultProfile'] | null;
+        }
+      | {
+          day: string;
+          /** @enum {string} */
+          kind: 'longest_drive';
+          lane: number;
+          /** Format: int64 */
+          laps: number;
+          /**
+           * Format: int64
+           * @description About how long.
+           */
+          minutes: number;
+          track: components['schemas']['ResultProfile'] | null;
+        };
     Gap:
       | {
           /** @enum {string} */
@@ -10621,6 +10944,11 @@ export interface components {
        */
       time_ms: number;
     };
+    /**
+     * @description What is counted.
+     * @enum {string}
+     */
+    MilestoneOf: 'laps' | 'races' | 'wins';
     /** @description How long a mini race lasts. */
     MiniLength:
       | {
@@ -13630,7 +13958,7 @@ export interface components {
      * @description What a slide shows.
      * @enum {string}
      */
-    SlideKind: 'records' | 'results' | 'series' | 'statistics' | 'images' | 'signup';
+    SlideKind: 'records' | 'results' | 'series' | 'statistics' | 'fun_facts' | 'images' | 'signup';
     /** @description The records of one track for the slide show. */
     SlideRecords: {
       /** @description The track record. */
@@ -13653,6 +13981,7 @@ export interface components {
     };
     /** @description What the slide show shows, and how. */
     Slideshow: {
+      fun_fact: components['schemas']['FunFact'] | null;
       /** @description Who leads the statistics; empty with their slide off. */
       highlights: components['schemas']['Highlight'][];
       /**

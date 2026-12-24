@@ -156,13 +156,15 @@ describe('texts with limits', () => {
 describe('no text', () => {
   // Numbers in texts that equal a limit of the service but are something
   // else: percentages, font weights, addresses, other devices' rules, the
-  // latency allowed, points of the built-in schemes.
+  // latency allowed, points of the built-in schemes, a well-known race.
   const ALLOWED: Partial<Record<MessageKey, number[]>> = {
     'certificate.canvas.help': [10],
     'certificate_designs.editor.background_help': [300],
     'certificate_designs.editor.font_weight_help': [100, 400],
     'certificate_designs.editor.help.scale_by_digits': [50],
     'certificate_designs.editor.help.weight': [400],
+    'fun_fact.place.le_mans': [24],
+    'fun_fact.sixty_seconds.title': [60],
     'network_settings.hint': [20],
     'osc_setting.wifi_password.help': [63],
     'osrp_devices.radios_hint': [30],

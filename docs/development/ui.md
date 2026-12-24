@@ -159,7 +159,7 @@ Signal tones (Web Audio, made in `ui/src/lib/tones.ts`) are chosen per event apa
 
 ## Slide show
 
-Race views that are idle show a slide show of recent results, records, series tables, highlights, the sign-up and own images.
+Race views that are idle show a slide show of recent results, records, series tables, highlights, fun facts, the sign-up and own images.
 
 ### Settings and content
 
@@ -184,6 +184,69 @@ It also holds the pure pieces of the slides:
 
 Own images are `photos/slides/<n>.<ext>` (`SlideImages`, `Photos` keyed by `SlideImageId`, numbered after the last, at most `MAX_SLIDE_IMAGES` 50). They are stored, made safe and served as a driver's photo, so backups hold them.
 
+### Fun facts
+
+The store's `fun_facts.rs` finds the facts, the server's `fun_facts.rs` keeps them and says which is on, and the UI's `lib/views/funFacts.ts` puts them in words.
+
+**Finding them.** `fun_facts(&FactSource)` gives those that fit today, from the `ActivitySource` (the results and the lap log summed up, see [Activity](results.md#activity)), the lanes' lengths, the scale and the time:
+
+- Each kind is a function in a file of the module, `fn(&Known) -> Facts`, listed in `KINDS`. `Known` holds what they share: the activity of all time and a `Career` per driver who may be named.
+- It gives values as a variant of `FunFact` (tagged by `kind`), never sentences, each with what it is about (a driver's id, a year). Kind and subject are the fact's id, which stays while its numbers change.
+- Of a kind that fits many, at most `A_DAY` 3 a day are taken. They and the order of the day are drawn by a hash of the day, so they are the same all day and after a restart; the facts of a kind are spread evenly over the day's order.
+
+Rules for all kinds:
+
+- They count as the activity and the statistics do (`fun_facts/tests.rs` holds them to the same numbers), so results of other installations and runs on the simulator are out.
+- Whoever is not known or goes by a stand-in ("Guest 2", `slotpilot_import::is_placeholder`) has no `Career` and is never named. Drivers come as `ResultDriver` with the year of birth where namesakes need it.
+- Nobody is shown up: no facts on who is last or was punished; `nemesis` is told of the one who wins, and only if the other wins races too.
+- Laps under half the usual time of their track (`LapSums::usual_ms`, the median from 100 laps on) are the most of nothing; laps over three times of it do not count for the driving time and the speed.
+- A driver's best lap is also looked for in results that keep it without the lap times, as many imported ones (`Drove::named_best_s`), which records and statistics leave out: else a step forward could be told of somebody who was faster before.
+- What is not known is not claimed: a lane fact needs nine in ten laps on known lanes, a time of day needs a known clock, a tie has no winner.
+- The track is named only if laps were driven on several.
+
+| Kind | What | At least |
+|---|---|---|
+| `distance` | the way of all cars, ever and this year, and of the ten drivers with the most laps, compared with a well-known one | 1,000 laps and 10 km, a driver 500 and 5 km; at most one lap in ten without a length |
+| `milestone` | a round number of laps, races or wins of a driver, or of races of the track, in the last 30 days or soon | laps from 1,000, races from 25, wins from 10; soon: 2 % of the laps or 3 races left, driven in the last 60 days |
+| `on_this_day` | a race day this day of the year | a race of two starters, a year ago; a winner only if one alone won most |
+| `first_race` | a driver's first race this day of the year | 10 races since |
+| `busiest_day` | the day with the most laps | 500 laps, 20 days with laps, at most 5 % of them too short |
+| `most_starters` | the biggest field | 5 starters, 20 races |
+| `winning_streak` | the most wins in a row | 3, by one driver alone |
+| `most_laps_in_a_day` | of one driver | 200, 20 days of drivers |
+| `photo_finish` | the closest finish | under 1 s, 20 finishes known; equal times are left out, as they may be a time copied |
+| `rivals` | two about as often ahead of each other | 10 races over a year, each ahead in 40 % |
+| `nemesis` | one mostly ahead of the other | 12 races, ahead in 75 %; the other ahead twice and with 3 wins |
+| `favourite_lane` | the lane a driver drives most | 300 laps on a track of 3 lanes, 30 % and twice an even share |
+| `most_improved` | the best lap better by most this month, else last month | 100 laps before, 20 in the month, 1 to 12 % better |
+| `comeback` | back after a long break | a year and 5 race days missed, 3 race days before, 3 since or back for 60 days at most |
+| `most_loyal` | there on most race days, in 12 months and ever | 10 race days and half of them; ever 30, there on 20 |
+| `lap_twins` | two or three with the same best lap | 50 laps each |
+| `lucky_lane` | the lane that wins most often | 30 races with all lanes known, 20 starts per lane, a quarter more often than the lanes together |
+| `driving_time` | all timed laps one after the other | 10 hours |
+| `busiest_time` | the weekday with the most laps and its busiest hour | 2,000 laps on 20 days; the hour with half the clocks known |
+| `scaled_speed` | the mean speed at the size of the original | 1,000 timed laps with a length, a scale |
+| `sixty_seconds` | laps and way in a minute of a race | 100 whole minutes of races |
+| `round_lap` | when lap 10,000 and other round ones were driven, and on which lane | the lane only if the clock of all laps that day is known |
+| `busiest_minute` | the most laps in a minute of a run | 10 laps, 5,000 with a known clock |
+| `most_driven_lane` | per track | 1,000 laps, 10 % more than an even share |
+| `longest_drive` | the most minutes in a row with a lap on a lane | 15 minutes |
+
+A 29 February has its anniversary on a 29 February only. The lengths of what a way is compared with are in `ComparisonPlace::LENGTHS`, each with its source. The scale is the one all cars and race profiles have that have one (`one_scale`), else none.
+
+**Which is on.** The server's `FunFactsState` keeps the facts until the day, the results, a lane's length or the scale changes, and for `MIN_AGE` 10 minutes when only the lap log does; one request finds them, others wait. `FactRotation` then turns them, the same for all displays:
+
+- The one on stays for a round of the slides less half a slide (`hold` in `slideshow_api.rs`), so displays that ask at about the same time get the same one, and one that asks once a round gets another each time.
+- None comes again until all had their turn, and the last three kinds wait if others are left.
+- It is kept in memory only: after a restart the order of the day begins anew.
+
+**Adding a kind:**
+
+1. Add a variant with its values to `FunFact`, a function that finds it to the file that fits best, with its least amounts as constants, and a line to `KINDS`.
+2. Test it in `fun_facts/tests.rs` with numbers worked out by hand, also just below the least amount, with a tie and with somebody unknown.
+3. Make the OpenAPI specification and the types anew ([Types in the UI](users-and-api.md#types-in-the-ui)); the type check then asks for the case in `factText`. Add its texts (`fun_fact.*`) in every language and an example to `funFacts.test.ts`.
+4. Add it to the table above and to the handbook's [Slide show](../user/src/race-control/slide-show.md#fun-facts) page.
+
 ### API
 
 The server's `slideshow_api.rs` (tag `slideshow`, experimental):
@@ -192,6 +255,7 @@ The server's `slideshow_api.rs` (tag `slideshow`, experimental):
   - the settings, the records of that track, `results`;
   - the tables of the open series that have rows (`open_series_tables`, by name);
   - `highlights`, its facts through the shared `StatisticsState`;
+  - `fun_fact`: the fact of this round, `null` while none fits (see [Fun facts](#fun-facts));
   - `signup`: the key and the Wi-Fi's name while the sign-up is open and its slide `signup` is on;
   - and always the `images` with versioned addresses.
 - `PUT /api/slideshow/settings`, `POST /api/slideshow/images` and `DELETE /api/slideshow/images/{id}` (race control; `invalid_slideshow`, `too_many_slide_images`, `unknown_slide_image`, the photo codes).
@@ -203,7 +267,7 @@ The server's `slideshow_api.rs` (tag `slideshow`, experimental):
 
 - `isIdle`: setup, no start lights, no podium or heat podium, no race evening open, no run offered for recovery;
 - `hasSlideshow`: designs with lanes but the phone, so not the chaos button or the bracket;
-- `slidesOf`: the slides in the order set, one per open series and per image, those empty left out;
+- `slidesOf`: the slides in the order set, one per open series and per image, one with the fun fact, those empty left out;
 - `runSlideshow`:
   1. asks the service when idle begins;
   2. waits `wait_s`;

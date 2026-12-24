@@ -15,7 +15,7 @@ use axum::extract::rejection::QueryRejection;
 use axum::extract::{Query, State};
 use axum::middleware;
 use slotpilot_core::LockExt;
-use slotpilot_store::lap_log::{LAP_ROWS_STEP, LapSums, SumUp};
+use slotpilot_store::lap_log::{LAP_ROWS_STEP, LapPlace, LapSums, SumUp};
 use slotpilot_store::{Activity, ActivityQuery, ActivitySource, LaneLengths, LocalTime, RunFacts};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -62,8 +62,26 @@ impl ActivityState {
         }
     }
 
+    /// How long the lanes are today.
+    pub(crate) fn lengths(&self) -> LaneLengths {
+        (self.lengths)()
+    }
+
+    /// The laps that ended in the minute beginning at `at`, in turn; none
+    /// if they cannot be read.
+    pub(crate) fn laps_in_minute(&self, at: i64) -> Vec<LapPlace> {
+        let laps = self.statistics.db.lock_or_recover().laps_in_minute(at);
+        laps.inspect_err(|error| tracing::error!("{error}"))
+            .unwrap_or_default()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_min_age(&mut self, min_age: Duration) {
+        self.min_age = min_age;
+    }
+
     /// What is counted: that kept, or put together anew.
-    fn source(&self) -> Result<Arc<ActivitySource>, ApiError> {
+    pub(crate) fn source(&self) -> Result<Arc<ActivitySource>, ApiError> {
         let facts = self.statistics.facts()?;
         if let Some(source) = self.kept_for(&facts) {
             return Ok(source);
@@ -183,7 +201,7 @@ async fn activity(
             now,
         };
         let time = LocalTime::of_this_computer();
-        Ok(Json(source.activity(&query, &(state.lengths)(), &time)))
+        Ok(Json(source.activity(&query, &state.lengths(), &time)))
     })
     .await;
     result.unwrap_or_else(|error| Err(internal(error)))

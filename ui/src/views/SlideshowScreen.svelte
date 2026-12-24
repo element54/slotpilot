@@ -2,7 +2,7 @@
   // A slide of the slide show over a whole display while race control is
   // in setup and nothing is under way (`ui/src/lib/views/slideshow.ts`):
   // the records of the track, the latest races, a series' table, the
-  // highlights of the statistics, an image of race control's own or the QR
+  // highlights of the statistics, a fun fact, an image of race control's own or the QR
   // codes of the guests' sign-up while it is open (`SignupPoster.svelte`). In
   // the look of the winner screen (`ResultFrame.svelte`).
   import { shownName } from '../lib/driverNames';
@@ -14,6 +14,7 @@
   import type { Snapshot } from '../lib/protocol';
   import { recordDriver } from '../lib/records';
   import { resultTitle, withName } from '../lib/results';
+  import { factText } from '../lib/views/funFacts';
   import { highlightPeriod, SERIES_ROWS, type Slide } from '../lib/views/slideshow';
   import ResultFrame from './ResultFrame.svelte';
   import SignupPoster from '../SignupPoster.svelte';
@@ -60,6 +61,8 @@
         return slide.series.name;
       case 'statistics':
         return t('slideshow.statistics');
+      case 'fun_fact':
+        return t('slideshow.fun_fact');
       case 'signup':
         return t('slideshow.signup');
       case 'image':
@@ -83,7 +86,11 @@
   trackName={snapshot.track.name}
   {footer}
 >
-  <div class="slide" class:picture={slide.kind === 'image'}>
+  <div
+    class="slide"
+    class:picture={slide.kind === 'image'}
+    class:centered={slide.kind === 'fun_fact'}
+  >
     {#if slide.kind === 'records'}
       {@const fastest = slide.records.fastest}
       <div class="record big-record">
@@ -167,6 +174,14 @@
             </span>
           </section>
         {/each}
+      </div>
+    {:else if slide.kind === 'fun_fact'}
+      {@const fact = factText(slide.fact, t, language)}
+      <div class="fact">
+        <h2>{fact.title}</h2>
+        <p class="fact-value" class:long={fact.value.length > 14}>{fact.value}</p>
+        <p class="fact-text">{fact.text}</p>
+        {#if fact.more}<p class="fact-more">{fact.more}</p>{/if}
       </div>
     {:else if slide.kind === 'signup'}
       <div class="signup">
@@ -338,11 +353,79 @@
     font-weight: 800;
   }
 
+  .fact {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: calc(28 * var(--v));
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+
+  .fact h2,
+  .fact p {
+    margin: 0;
+    text-wrap: balance;
+  }
+
+  .fact h2 {
+    font-family: var(--font-headings);
+    font-size: calc(46 * var(--v));
+    font-weight: 800;
+    color: var(--muted);
+  }
+
+  .fact .fact-value {
+    font-size: calc(170 * var(--v));
+    line-height: 1.05;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    color: var(--gold);
+  }
+
+  .fact .fact-value.long {
+    font-size: calc(124 * var(--v));
+  }
+
+  .fact .fact-text {
+    max-width: 28em;
+    font-size: calc(52 * var(--v));
+    line-height: 1.3;
+    font-weight: 600;
+    color: var(--fg);
+  }
+
+  .fact .fact-more {
+    max-width: 38em;
+    font-size: calc(36 * var(--v));
+    line-height: 1.3;
+    color: var(--muted);
+  }
+
   /* Taller than wide (a phone, a display on its side): the parts stack. */
   @media (orientation: portrait) {
     .slide {
       flex-direction: column;
       flex: none;
+    }
+
+    .slide.centered {
+      flex: 1 0 auto;
+    }
+
+    .fact .fact-value {
+      font-size: calc(130 * var(--v));
+    }
+
+    .fact .fact-value.long {
+      font-size: calc(100 * var(--v));
+    }
+
+    .fact .fact-text {
+      font-size: calc(46 * var(--v));
     }
   }
 </style>

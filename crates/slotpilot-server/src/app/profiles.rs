@@ -2,6 +2,7 @@
 //! track profiles.
 
 use slotpilot_store::LaneLengths;
+use slotpilot_store::fun_facts::one_scale;
 
 use super::*;
 use crate::session::lane_lengths_mm;
@@ -25,6 +26,20 @@ impl App {
         tracks
             .map(|track| (track.id.clone(), lane_lengths_mm(&track)))
             .collect()
+    }
+
+    /// The scale of the cars, if every race profile and car that has one has
+    /// the same.
+    pub fn car_scale(&self) -> Option<u32> {
+        let races = self.profile_dir.load().races.into_iter();
+        let cars = self.roster().db().cars();
+        let cars = cars.inspect_err(|error| tracing::error!("{error}"));
+        let cars = cars.unwrap_or_default().into_iter();
+        one_scale(
+            races
+                .map(|race| race.scale)
+                .chain(cars.map(|car| car.scale)),
+        )
     }
 
     /// Changes profile files with `work`, which is told which profiles are

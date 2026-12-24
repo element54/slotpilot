@@ -42,6 +42,8 @@ pub enum SlideKind {
     Series,
     /// Highlights of the statistics: most wins, the most consistent driver.
     Statistics,
+    /// A fun fact, another one each round ([`crate::fun_facts`]).
+    FunFacts,
     /// The own images, one slide each.
     Images,
     /// The QR codes of the guests' sign-up (the Wi-Fi and the sign-up
@@ -51,11 +53,12 @@ pub enum SlideKind {
 
 impl SlideKind {
     /// Every kind, in the order a new installation shows them.
-    pub const ALL: [SlideKind; 6] = [
+    pub const ALL: [SlideKind; 7] = [
         SlideKind::Records,
         SlideKind::Results,
         SlideKind::Series,
         SlideKind::Statistics,
+        SlideKind::FunFacts,
         SlideKind::Images,
         SlideKind::Signup,
     ];
@@ -577,6 +580,7 @@ mod tests {
                 (SlideKind::Results, false),
                 (SlideKind::Series, false),
                 (SlideKind::Statistics, false),
+                (SlideKind::FunFacts, false),
                 (SlideKind::Signup, false),
             ]
         );
@@ -605,6 +609,22 @@ mod tests {
             db.slideshow_settings().unwrap(),
             SlideshowSettings::default()
         );
+    }
+
+    #[test]
+    fn fun_facts_are_on_after_an_update_unless_turned_off() {
+        let mut db = Database::open_in_memory().unwrap();
+        // Everything off, by a version without fun facts.
+        let before = r#"{"slides": [{"kind": "statistics", "on": false}, {"kind": "images", "on": false}], "slide_s": 10, "wait_s": 60}"#;
+        db.set_setting(SETTINGS_KEY, before).unwrap();
+        let mut settings = db.slideshow_settings().unwrap();
+        assert!(settings.shows(SlideKind::FunFacts));
+        assert!(!settings.shows(SlideKind::Statistics));
+        for choice in &mut settings.slides {
+            choice.on &= choice.kind != SlideKind::FunFacts;
+        }
+        db.set_slideshow_settings(&settings).unwrap();
+        assert!(!db.slideshow_settings().unwrap().shows(SlideKind::FunFacts));
     }
 
     #[test]

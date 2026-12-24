@@ -64,6 +64,8 @@ export type {
   SlideImage,
   SlideKind,
   SlideSeries,
+  FactComparison,
+  FunFact,
   Slideshow,
   SlideshowSettings,
 } from './displays';

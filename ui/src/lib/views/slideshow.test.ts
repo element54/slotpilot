@@ -20,6 +20,7 @@ const settings = (more: Partial<SlideshowSettings> = {}): SlideshowSettings => (
     { kind: 'results', on: true },
     { kind: 'series', on: true },
     { kind: 'statistics', on: true },
+    { kind: 'fun_facts', on: true },
     { kind: 'images', on: true },
     { kind: 'signup', on: true },
   ],
@@ -71,6 +72,7 @@ const full = (more: Partial<Slideshow> = {}): Slideshow => ({
   highlights: [
     { kind: 'most_wins', driver: { id: 1, name: 'Anna', short_name: 'ANN' }, value: 3, runs: 0 },
   ],
+  fun_fact: null,
   images: [
     { id: 1, url: '/api/slideshow/images/1?v=1' },
     { id: 4, url: '/api/slideshow/images/4?v=2' },
@@ -109,6 +111,13 @@ describe('slidesOf', () => {
       ],
     });
     expect(kinds(slidesOf(full({ settings: order })))).toEqual(['image 1', 'image 4', 'records']);
+  });
+
+  it('has a fun fact in its place, if there is one', () => {
+    const fact = { kind: 'busiest_day', day: '2026-03-01', laps: 812 } as const;
+    const slides = slidesOf(full({ fun_fact: fact }));
+    expect(kinds(slides).slice(4, 6)).toEqual(['statistics', 'fun_fact']);
+    expect(slides).toContainEqual({ kind: 'fun_fact', fact });
   });
 
   it('shows the sign-up only while it is open', () => {
@@ -299,6 +308,7 @@ describe('slideshow settings', () => {
       'records',
       'series',
       'statistics',
+      'fun_facts',
       'images',
       'signup',
     ]);
@@ -306,11 +316,12 @@ describe('slideshow settings', () => {
       'records',
       'results',
       'series',
-      'images',
+      'fun_facts',
       'statistics',
+      'images',
       'signup',
     ]);
     expect(moveChoice(slides, 0, -1)).toBe(slides);
-    expect(moveChoice(slides, 5, 1)).toBe(slides);
+    expect(moveChoice(slides, 6, 1)).toBe(slides);
   });
 });
