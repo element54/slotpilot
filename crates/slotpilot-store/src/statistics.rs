@@ -78,7 +78,7 @@ impl StatisticsFilter {
             && self
                 .runs
                 .as_ref()
-                .is_none_or(|runs| runs.contains(&run.run))
+                .is_none_or(|runs| run.runs().any(|run| runs.contains(run)))
     }
 }
 
@@ -135,6 +135,10 @@ pub struct RunFacts {
     pub result: i64,
     /// The run it belongs to.
     pub run: String,
+    /// For a race of the past: the run of the overall result of the race
+    /// day it was a heat of, which itself is left out. A series counts
+    /// that result, and so its heats.
+    pub race_day: Option<String>,
     /// Imported from another installation: it counts, but its best laps
     /// go under a track of its own ([`lap_track`]).
     pub imported: bool,
@@ -194,6 +198,13 @@ pub struct Drove {
     pub laps: usize,
     /// The best of them; `None` if the entry was disqualified.
     pub best_s: Option<f64>,
+}
+
+impl RunFacts {
+    /// The runs a series may count it by.
+    pub(crate) fn runs(&self) -> impl Iterator<Item = &String> {
+        [&self.run].into_iter().chain(&self.race_day)
+    }
 }
 
 impl EntryFacts {
@@ -256,10 +267,38 @@ pub fn run_facts(results: &[SavedResult], outlier_percent: u32) -> Vec<RunFacts>
         .filter(|saved| saved.past.is_none() || saved.result.kind != ResultKind::Meeting)
         .collect();
     in_driving_order(&mut ordered);
-    ordered
-        .into_iter()
+    let mut runs: Vec<RunFacts> = ordered
+        .iter()
         .map(|saved| facts_of(saved, outlier_percent))
-        .collect()
+        .collect();
+    let days: Vec<&SavedResult> = results
+        .iter()
+        .filter(|saved| saved.past.is_some() && saved.result.kind == ResultKind::Meeting)
+        .collect();
+    if !days.is_empty() {
+        for (run, saved) in runs.iter_mut().zip(&ordered) {
+            let day = days.iter().find(|day| is_heat_of(saved, day));
+            run.race_day = day.map(|day| day.run.clone());
+        }
+    }
+    runs
+}
+
+/// Whether `race` of the past was a heat of the race day whose overall
+/// result is `day`: it ended while that lasted, and everyone in it is in
+/// the standings of the day. Nothing saved with a result says so.
+fn is_heat_of(race: &SavedResult, day: &SavedResult) -> bool {
+    fn who(entry: &ResultEntry) -> (Option<i64>, Option<&str>) {
+        let driver = entry.driver.as_ref().map(|driver| driver.id);
+        (driver, entry.team.as_ref().map(|team| team.name.as_str()))
+    }
+    let (race_ended, day) = (&race.result.ended_at, &day.result);
+    race.past.is_some()
+        && race.result.kind == ResultKind::Race
+        && day.started_at < *race_ended
+        && *race_ended <= day.ended_at
+        && (race.result.entries.iter())
+            .all(|entry| day.entries.iter().any(|held| who(held) == who(entry)))
 }
 
 /// When each driver in `runs` last drove, by id: the start of their last
@@ -345,6 +384,7 @@ fn facts_of(saved: &SavedResult, outlier_percent: u32) -> RunFacts {
     RunFacts {
         result: saved.id.0,
         run: saved.run.clone(),
+        race_day: None,
         imported: saved.imported,
         kind: result.kind,
         mini: result.mini,
@@ -431,6 +471,7 @@ impl Database {
                 runs.push(RunFacts {
                     result: 0,
                     run: row.get::<_, Option<String>>(1)?.unwrap_or_default(),
+                    race_day: None,
                     imported: false,
                     kind: ResultKind::Practice,
                     mini: false,
@@ -2239,5 +2280,42 @@ mod tests {
         let facts = run_facts(&results, 0);
         let order: Vec<i64> = facts.iter().map(|run| run.result).collect();
         assert_eq!(order, [2, 1]);
+    }
+
+    #[test]
+    fn a_series_with_a_race_day_of_the_past_counts_its_heats() {
+        let race_until = |ended_at: &str, who: Vec<ResultDriver>| {
+            let entries = (1..).zip(who);
+            let entries = entries.map(|(place, who)| entry(place, Some(who), &[5.0]));
+            let mut race = race(ResultKind::Race, "2026-03-01T17:00:00Z", entries.collect());
+            race.ended_at = ended_at.to_owned();
+            race
+        };
+        let mut day = race_until("2026-03-01T19:00:00Z", vec![anna(), ben()]);
+        day.kind = ResultKind::Meeting;
+        let mut results = saved(vec![
+            race_until("2026-03-01T17:10:00Z", vec![anna(), ben()]),
+            race_until("2026-03-01T19:00:00Z", vec![ben()]),
+            // With somebody who is not in the standings, and later.
+            race_until("2026-03-01T18:00:00Z", vec![ben(), cleo()]),
+            race_until("2026-03-01T19:00:01Z", vec![anna(), ben()]),
+            // Driven here.
+            race_until("2026-03-01T17:10:00Z", vec![anna(), ben()]),
+            day,
+        ]);
+        for index in [0, 1, 2, 3, 5] {
+            results[index].past = Some(crate::results::Past {
+                import: 1,
+                records_from_ms: None,
+            });
+        }
+        let series = StatisticsFilter {
+            runs: Some(["run-5".to_owned()].into()),
+            ..all()
+        };
+        let facts = run_facts(&results, 0);
+        let counted = facts.iter().filter(|run| series.includes(run));
+        let counted: Vec<i64> = counted.map(|run| run.result).collect();
+        assert_eq!(counted, [1, 2]);
     }
 }

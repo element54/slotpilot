@@ -871,6 +871,17 @@ fn the_overall_result_of_a_day_counts_no_laps_of_its_own() {
     );
     assert_eq!(club.db.laps_in_all().expect("laps"), 51);
     assert_eq!(club.laps_in_statistics(), 34);
+
+    // Its series counts the heats: 10 and 9 laps of the first race.
+    let series = club.db.series_list().expect("series")[0].id;
+    let runs = club.db.series_runs(SeriesId(series)).expect("runs");
+    let filter = crate::StatisticsFilter {
+        runs: Some(runs.into_iter().collect()),
+        ..crate::StatisticsFilter::default()
+    };
+    let drivers = crate::overview(&crate::run_facts(&days, 50), &filter).drivers;
+    let laps: Vec<usize> = drivers.iter().map(|row| row.figures.laps).collect();
+    assert_eq!(laps, [10, 9]);
 }
 
 #[test]
