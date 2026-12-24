@@ -1,0 +1,21 @@
+[package]
+name = "slotpilot-import"
+description = "Reads the data of other race programs into one neutral model."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+roxmltree.workspace = true
+# Limits and a watch on running statements, for database files from outside.
+rusqlite = { workspace = true, features = ["hooks", "limits"] }
+sha2.workspace = true
+zip.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

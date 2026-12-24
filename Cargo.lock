@@ -3554,6 +3554,17 @@ name = "slotpilot-core"
 version = "0.2.0"
 
 [[package]]
+name = "slotpilot-import"
+version = "0.2.0"
+dependencies = [
+ "roxmltree",
+ "rusqlite",
+ "sha2",
+ "tempfile",
+ "zip",
+]
+
+[[package]]
 name = "slotpilot-server"
 version = "0.2.0"
 dependencies = [
