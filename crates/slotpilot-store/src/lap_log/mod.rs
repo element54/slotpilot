@@ -49,7 +49,8 @@ pub use query::{
     EarlyPasses, LAPS_CSV_COLUMNS, LapCursor, LapDriver, LapFilter, LapKind, LapProfile, LapRef,
     LapState, LapTotals, LapsRead, LoggedLap, PassesCounted, TrackLane,
 };
-pub use sums::{LAP_ROWS_STEP, LapDrives, LapRows, LapSums, SumUp};
+pub(crate) use sums::LapSum;
+pub use sums::{LAP_ROWS_STEP, LapDrives, LapPlace, LapRows, LapSums, SumUp};
 
 /// The tables of the lap log. Times are Unix milliseconds in UTC, lengths
 /// millimetres; what is not known is NULL.

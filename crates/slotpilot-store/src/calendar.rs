@@ -44,6 +44,12 @@ impl Day {
         (yoe + era * 400 + i64::from(month <= 2), month, day)
     }
 
+    /// Its day of the week, 1 for Monday to 7 for Sunday.
+    pub fn weekday(self) -> i64 {
+        // 1970-01-01 was a Thursday.
+        (self.0 + 3).rem_euclid(7) + 1
+    }
+
     /// Its month, counted from January of the year 0.
     pub(crate) fn month(self) -> i64 {
         let (year, month, _) = self.civil();
@@ -135,16 +141,23 @@ pub(crate) struct Days<'a> {
 
 impl Days<'_> {
     pub fn day(&mut self, at: i64) -> Day {
+        Day(self.local(at).div_euclid(DAY_S))
+    }
+
+    /// The hour of the day, 0 to 23.
+    pub fn hour(&mut self, at: i64) -> i64 {
+        self.local(at).rem_euclid(DAY_S) / 3_600
+    }
+
+    /// Local time as if it were UTC.
+    fn local(&mut self, at: i64) -> i64 {
         let utc_day = at.div_euclid(DAY_S);
         let offset = *self.offsets.entry(utc_day).or_insert_with(|| {
             let begins = utc_day.saturating_mul(DAY_S);
             let offset = (self.time.0)(begins);
             (offset == (self.time.0)(begins.saturating_add(DAY_S - 1))).then_some(offset)
         });
-        match offset {
-            Some(offset) => Day(at.saturating_add(offset).div_euclid(DAY_S)),
-            None => self.time.day(at),
-        }
+        at.saturating_add(offset.unwrap_or_else(|| (self.time.0)(at)))
     }
 }
 
@@ -277,6 +290,27 @@ pub(crate) mod tests {
         for hour in 0..24 * 400 {
             let at = at("2026-01-01T00:30:00Z") + hour * 3_600;
             assert_eq!(days.day(at), time.day(at));
+        }
+    }
+
+    #[test]
+    fn weekdays_and_hours_go_by_the_calendar_and_the_clocks_there() {
+        // Thursday, Christmas Eve 2026; the epoch; a Sunday before it.
+        assert_eq!(day("2026-12-24").weekday(), 4);
+        assert_eq!(day("1970-01-01").weekday(), 4);
+        assert_eq!(day("1969-12-28").weekday(), 7);
+        let time = berlin();
+        let mut days = time.days();
+        for (instant, hour) in [
+            ("2026-12-24T18:59:59Z", 19),
+            ("2026-12-24T23:00:00Z", 0),
+            // The clocks go from 2 to 3 and back from 3 to 2.
+            ("2026-03-29T00:59:59Z", 1),
+            ("2026-03-29T01:00:00Z", 3),
+            ("2026-10-25T00:30:00Z", 2),
+            ("2026-10-25T01:30:00Z", 2),
+        ] {
+            assert_eq!(days.hour(at(instant)), hour, "{instant}");
         }
     }
 

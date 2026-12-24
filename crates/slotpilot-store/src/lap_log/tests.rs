@@ -693,6 +693,66 @@ fn pauses_move_the_time_a_lap_ended_and_are_noted() {
 }
 
 #[test]
+fn laps_are_told_apart_by_what_they_usually_take_on_their_track() {
+    let db = database();
+    let time = crate::calendar::tests::berlin();
+    // 99 laps say nothing yet.
+    db.save_result("few", &run(ResultKind::Race, &[vec![4_000; 99]], false))
+        .unwrap();
+    db.take_over_results(1_000, |_| false).unwrap();
+    let sums = db.lap_sums(&time).unwrap();
+    assert!(sums.usual_ms.is_empty());
+    assert!(sums.laps.iter().all(|sum| sum.short + sum.timed == 0));
+
+    // One just too short, one just long enough, one of a car that stood
+    // and one of 4 s that went on through a pause of 60 s, which its time
+    // holds.
+    let odd = vec![1_999, 2_000, 12_001, 64_000];
+    let mut result = run(ResultKind::Race, &[odd], false);
+    let mut pause = event(ResultEventKind::Chaos, 17_500);
+    pause.duration_s = Some(60.0);
+    result.events.push(pause);
+    result.events.push(event(ResultEventKind::Resume, 17_500));
+    result.events.sort_by(|a, b| a.at_s.total_cmp(&b.at_s));
+    db.save_result("odd", &result).unwrap();
+    db.take_over_results(1_000, |_| false).unwrap();
+    let sums = db.lap_sums(&time).unwrap();
+    assert_eq!(sums.usual_ms.values().collect::<Vec<_>>(), [&4_000]);
+    let total = |of: fn(&crate::lap_log::LapSum) -> u64| sums.laps.iter().map(of).sum::<u64>();
+    assert_eq!(total(|sum| sum.laps), 103);
+    assert_eq!(total(|sum| sum.short), 1);
+    assert_eq!(total(|sum| sum.timed), 101);
+    assert_eq!(total(|sum| sum.time_ms), 99 * 4_000 + 2_000 + 4_000);
+}
+
+#[test]
+fn the_laps_of_a_minute_come_in_turn() {
+    let db = database();
+    let result = run(ResultKind::Race, &[vec![4_000; 20], vec![4_100; 20]], false);
+    db.save_result("run", &result).unwrap();
+    db.take_over_results(1_000, |_| false).unwrap();
+    let sums = db.lap_sums(&crate::calendar::tests::berlin()).unwrap();
+    let mut minutes: BTreeMap<i64, usize> = BTreeMap::new();
+    for sum in &sums.laps {
+        *minutes.entry(sum.at).or_default() += sum.laps as usize;
+    }
+    assert!(minutes.len() > 1);
+    for (at, laps) in minutes {
+        let places = db.laps_in_minute(at).unwrap();
+        assert_eq!(places.len(), laps);
+        assert!(
+            places
+                .iter()
+                .all(|(_, track)| track.as_deref() == Some("home"))
+        );
+    }
+    let begun = utc_millis(STARTED).unwrap().div_euclid(60_000) * 60;
+    let lanes: Vec<_> = db.laps_in_minute(begun).unwrap();
+    let lanes: Vec<_> = lanes.into_iter().map(|(lane, _)| lane).collect();
+    assert_eq!(lanes[..4], [Some(1), Some(2), Some(1), Some(2)]);
+}
+
+#[test]
 fn passes_that_made_no_lap_are_kept_apart_with_their_reason() {
     let db = database();
     let mut result = run(ResultKind::Race, &[vec![4_000]], false);

@@ -51,5 +51,5 @@ pub use formats::{DataKind, FORMATS, Fit, Format, NeededFile, detect, format, re
 pub use key::Key;
 pub use model::*;
 pub use source::{Limits, Source};
-pub use suggest::{Hint, Role, Suggestion};
+pub use suggest::{Hint, Role, Suggestion, is_placeholder};
 pub use time::{LocalDate, LocalDateTime};

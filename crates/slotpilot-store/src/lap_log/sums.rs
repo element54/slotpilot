@@ -2,7 +2,7 @@
 //! track's activity is counted from. It is read in steps, for the caller to
 //! let go of the database in between.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use super::query::LapKind;
 use crate::calendar::{Day, LocalTime};
@@ -12,6 +12,9 @@ use crate::db::{Database, DbError};
 pub const LAP_ROWS_STEP: usize = 10_000;
 
 const MINUTE_MS: i64 = 60_000;
+
+/// The lane of a lap, counting from 1, and the id of its track.
+pub type LapPlace = (Option<usize>, Option<String>);
 
 /// Laps of a drive on a lane that ended in the same minute.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,6 +30,17 @@ pub(crate) struct LapSum {
     /// How long it was then.
     pub length_mm: Option<u32>,
     pub laps: u64,
+    /// Whether the clock when they ended is known; if not, `at` is when
+    /// their drive began.
+    pub clock_known: bool,
+    /// Those of them that took too short a time to be real laps: less than
+    /// half the usual one ([`LapSums::usual_ms`]).
+    pub short: u64,
+    /// Those of them that took a credible time, and how long together,
+    /// without pauses: neither too short nor longer than three usual ones,
+    /// as a car that stood.
+    pub timed: u64,
+    pub time_ms: u64,
 }
 
 /// What is known of a drive.
@@ -56,7 +70,13 @@ pub(crate) struct DeletedSum {
     /// The way driven in those whose lane length was known.
     pub distance_mm: u64,
     pub without_length: u64,
+    /// How long they took together, as far as known.
+    pub time_ms: u64,
 }
+
+/// From how many laps with a time on it on the usual time of a track is
+/// known.
+const USUAL_FROM: usize = 100;
 
 /// Every lap of the log, by drive, lane and minute, whatever became of it.
 #[derive(Debug, Clone, Default)]
@@ -68,6 +88,9 @@ pub struct LapSums {
     /// saved here: runs on the simulator, and the overall results of races
     /// in heats.
     pub(crate) left_out: BTreeSet<i64>,
+    /// What a lap usually takes on each track, by its id: the median of
+    /// all with a time, from 100 of them on.
+    pub(crate) usual_ms: BTreeMap<String, u32>,
 }
 
 /// Rows of the log as read.
@@ -80,6 +103,9 @@ struct LapRow {
     lane: Option<usize>,
     length_mm: Option<u32>,
     laps: u64,
+    clock_known: bool,
+    /// Without pauses.
+    time_ms: Option<u32>,
 }
 
 /// What the log knows beside the laps.
@@ -91,15 +117,22 @@ pub struct LapDrives {
     left_out: BTreeSet<i64>,
 }
 
-/// Drive, minute, lane and its length.
-type Key = (i64, i64, Option<usize>, Option<u32>);
+/// Drive, minute, lane and its length, and whether the clock is known.
+type Key = (i64, i64, Option<usize>, Option<u32>, bool);
+
+/// The laps of a key.
+#[derive(Default)]
+struct Held {
+    laps: u64,
+    times_ms: Vec<u32>,
+}
 
 /// Sums up the log as it is read: hand it [`Database::lap_rows`] until
 /// there are no more, then finish with [`Database::lap_drives`].
 #[derive(Default)]
 pub struct SumUp {
     last: i64,
-    laps: HashMap<Key, u64>,
+    laps: HashMap<Key, Held>,
 }
 
 impl SumUp {
@@ -112,10 +145,10 @@ impl SumUp {
     pub fn add(&mut self, LapRows(rows): LapRows) -> bool {
         for row in &rows {
             let minute = row.ended_ms.div_euclid(MINUTE_MS);
-            *self
-                .laps
-                .entry((row.drive, minute, row.lane, row.length_mm))
-                .or_default() += row.laps;
+            let key = (row.drive, minute, row.lane, row.length_mm, row.clock_known);
+            let held = self.laps.entry(key).or_default();
+            held.laps += row.laps;
+            held.times_ms.extend(row.time_ms);
         }
         if let Some(last) = rows.last() {
             self.last = last.id;
@@ -133,18 +166,36 @@ impl SumUp {
             index.insert(id, drives.len());
             drives.push(drive);
         }
+        let usual_ms = usual(&self.laps, &index, &drives);
         let mut days = time.days();
         let laps = self.laps.into_iter();
-        let laps = laps.filter_map(|((drive, minute, lane, length_mm), laps)| {
+        let laps = laps.filter_map(|((drive, minute, lane, length_mm, clock_known), held)| {
             let at = minute * (MINUTE_MS / 1_000);
+            // Gone since its laps were read.
+            let drive = *index.get(&drive)?;
+            let track = drives[drive].track.as_ref();
+            let (mut short, mut timed, mut time_ms) = (0, 0, 0);
+            if let Some(&usual) = track.and_then(|track| usual_ms.get(track)) {
+                for time in held.times_ms {
+                    if time < usual / 2 {
+                        short += 1;
+                    } else if time <= usual.saturating_mul(3) {
+                        timed += 1;
+                        time_ms += u64::from(time);
+                    }
+                }
+            }
             Some(LapSum {
-                // Gone since its laps were read.
-                drive: *index.get(&drive)?,
+                drive,
                 at,
                 day: days.day(at),
                 lane,
                 length_mm,
-                laps,
+                laps: held.laps,
+                clock_known,
+                short,
+                timed,
+                time_ms,
             })
         });
         let deleted = known.deleted.into_iter();
@@ -154,11 +205,34 @@ impl SumUp {
         });
         LapSums {
             laps: laps.collect(),
-            drives,
             deleted: deleted.collect(),
             left_out: known.left_out,
+            drives,
+            usual_ms,
         }
     }
+}
+
+/// What a lap usually takes on each track.
+fn usual(
+    laps: &HashMap<Key, Held>,
+    index: &HashMap<i64, usize>,
+    drives: &[SummedDrive],
+) -> BTreeMap<String, u32> {
+    let mut times: BTreeMap<&str, Vec<u32>> = BTreeMap::new();
+    for ((drive, ..), held) in laps {
+        let drive = index.get(drive).map(|&drive| &drives[drive]);
+        if let Some(track) = drive.and_then(|drive| drive.track.as_deref()) {
+            times.entry(track).or_default().extend(&held.times_ms);
+        }
+    }
+    let known = times.into_iter().filter(|(_, t)| t.len() >= USUAL_FROM);
+    known
+        .map(|(track, mut times)| {
+            let middle = times.len() / 2;
+            (track.to_owned(), *times.select_nth_unstable(middle).1)
+        })
+        .collect()
 }
 
 impl Database {
@@ -166,7 +240,9 @@ impl Database {
     /// `after`.
     pub fn lap_rows(&self, after: i64, limit: usize) -> Result<LapRows, DbError> {
         let mut statement = self.conn().prepare_cached(
-            "SELECT id, drive, ended_at, lane, length_mm, laps FROM laps
+            "SELECT id, drive, ended_at, lane, length_mm, laps, time_known,
+                 CASE WHEN laps = 1 THEN time_ms - coalesce(paused_ms, 0) END
+             FROM laps
              WHERE id > ?1 ORDER BY id LIMIT ?2",
         )?;
         let rows = statement.query_map([after, limit as i64], |row| {
@@ -177,6 +253,10 @@ impl Database {
                 lane: row.get(3)?,
                 length_mm: row.get(4)?,
                 laps: row.get(5)?,
+                clock_known: row.get(6)?,
+                time_ms: (row.get::<_, Option<i64>>(7)?)
+                    .and_then(|ms| u32::try_from(ms).ok())
+                    .filter(|&ms| ms > 0),
             })
         })?;
         Ok(LapRows(rows.collect::<Result<_, _>>()?))
@@ -207,7 +287,7 @@ impl Database {
             .conn()
             .prepare_cached(
                 "SELECT day, kind, nullif(track, ''), nullif(lane, 0), drive, laps,
-                     distance_mm, without_length
+                     distance_mm, without_length, time_ms
                  FROM lap_day_totals",
             )?
             .query_map([], |row| {
@@ -221,6 +301,7 @@ impl Database {
                     laps: row.get(5)?,
                     distance_mm: row.get(6)?,
                     without_length: row.get(7)?,
+                    time_ms: row.get(8)?,
                 };
                 Ok((sum, row.get(4)?))
             })?
@@ -235,6 +316,23 @@ impl Database {
             deleted,
             left_out,
         })
+    }
+
+    /// The laps that ended in the minute beginning at `at` (Unix seconds),
+    /// in turn: the lane and the track of each.
+    pub fn laps_in_minute(&self, at: i64) -> Result<Vec<LapPlace>, DbError> {
+        let from = at.saturating_mul(1_000);
+        self.conn()
+            .prepare_cached(
+                "SELECT lane, track FROM laps JOIN lap_drives ON lap_drives.id = laps.drive
+                 WHERE laps.ended_at >= ?1 AND laps.ended_at < ?2
+                 ORDER BY laps.ended_at, laps.id",
+            )?
+            .query_map([from, from.saturating_add(MINUTE_MS)], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })?
+            .collect::<Result<_, _>>()
+            .map_err(DbError::from)
     }
 
     /// All of it in one go, holding the database meanwhile.

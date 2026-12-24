@@ -33,7 +33,8 @@
 //! - guests signing themselves up by QR code, waiting for race control
 //!   ([`signups`]);
 //! - the slide show of idle race views: its settings, the latest races and
-//!   highlights of the statistics it shows ([`slideshow`]);
+//!   highlights of the statistics it shows ([`slideshow`]), and the fun
+//!   facts for it ([`fun_facts`]);
 //! - the log of race control's commands, apart from the results
 //!   ([`LoggedCommand`]);
 //! - the journal of the run under way, to rebuild it after a crash
@@ -72,6 +73,7 @@ pub mod evening_overview;
 pub mod extension_state;
 pub mod extensions;
 pub mod form;
+pub mod fun_facts;
 pub mod journal;
 pub mod lanes;
 pub mod lap_log;

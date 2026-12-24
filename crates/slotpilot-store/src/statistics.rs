@@ -207,6 +207,10 @@ pub struct Drove {
     pub laps: usize,
     /// The best of them; `None` if the entry was disqualified.
     pub best_s: Option<f64>,
+    /// The best lap the result names of an entry one driver drove without
+    /// keeping the times of all laps, as many imported ones do: no
+    /// statistics count it, but whoever tells of a best lap has to know it.
+    pub named_best_s: Option<f64>,
 }
 
 impl RunFacts {
@@ -436,6 +440,15 @@ fn drove(entry: &ResultEntry) -> Vec<Drove> {
         let index = last.unwrap_or_else(|| part_of(&mut drove, entry.driver.as_ref()));
         drove[index].laps += more;
     }
+    if let [alone] = &mut drove[..]
+        && more > 0
+        && !entry.disqualified
+        && entry.drivers.len() <= 1
+    {
+        alone.named_best_s = entry
+            .best_lap_s
+            .filter(|time| time.is_finite() && *time > 0.0);
+    }
     drove
 }
 
@@ -450,6 +463,7 @@ fn part_of(drove: &mut Vec<Drove>, driver: Option<&ResultDriver>) -> usize {
             driver: driver.cloned(),
             laps: 0,
             best_s: None,
+            named_best_s: None,
         });
         drove.len() - 1
     })
@@ -545,6 +559,7 @@ impl Database {
                     driver,
                     laps,
                     best_s: None,
+                    named_best_s: None,
                 }],
                 spread_s: None,
                 reaction_s: None,

@@ -17,7 +17,7 @@
 //! it changes; [`ActivitySource::activity`] counts it for a filter.
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
@@ -55,7 +55,7 @@ impl LaneLengths {
     /// How long `lane` (counting from 1) of `track` is, by `then`, the
     /// lengths of the lanes as the laps were driven, else today; if neither
     /// has it, the mean of the lanes known, and that it is only that.
-    fn of(
+    pub(crate) fn of(
         &self,
         track: Option<&str>,
         lane: Option<usize>,
@@ -433,16 +433,16 @@ pub struct ActivitySource {
 }
 
 /// A run driven on this track.
-struct OwnRun {
+pub(crate) struct OwnRun {
     /// Its place in the facts.
     fact: usize,
     /// The local day it began.
-    day: Day,
+    pub day: Day,
     /// Its place in the drives of the log.
     drive: Option<usize>,
     /// The day is one of races: a race or a heat; not the overall result
     /// of heats, which have days of their own.
-    race_day: bool,
+    pub race_day: bool,
 }
 
 /// Laps of the track that a filter lets through.
@@ -580,8 +580,19 @@ impl ActivitySource {
         }
     }
 
+    /// The laps of the log.
+    pub(crate) fn laps(&self) -> &LapSums {
+        &self.laps
+    }
+
+    /// Everyone in the results as the newest names them, with the year of
+    /// birth only where two share a name.
+    pub(crate) fn names(&self) -> &BTreeMap<i64, ResultDriver> {
+        &self.names
+    }
+
     /// The runs `filter` lets through, oldest first.
-    fn runs<'a>(
+    pub(crate) fn runs<'a>(
         &'a self,
         filter: &'a StatisticsFilter,
     ) -> impl Iterator<Item = (&'a OwnRun, &'a RunFacts)> {
@@ -1017,7 +1028,7 @@ fn starter_of(entry: &EntryFacts) -> Starter {
 /// The first two of a race and the milliseconds between them, if it tells:
 /// it goes by laps and time, both have as many laps and total times, and
 /// the times are in the order of the places.
-fn finish(run: &RunFacts) -> Option<(i64, &EntryFacts, &EntryFacts)> {
+pub(crate) fn finish(run: &RunFacts) -> Option<(i64, &EntryFacts, &EntryFacts)> {
     if !run.race || !run.by_distance {
         return None;
     }

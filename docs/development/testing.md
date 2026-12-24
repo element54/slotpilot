@@ -205,6 +205,7 @@ A few tests need something CI does not have. They are marked `#[ignore]` and run
 | `measure_a_hundred_thousand_laps` | `slotpilot-store` (`lap_log/tests.rs`) | time; it prints what it measured |
 | `measure_reading_and_deleting_two_hundred_thousand_laps` | `slotpilot-store` (`lap_log/tests.rs`) | the same |
 | `measure_the_activity_of_many_laps` | `slotpilot-store` (`activity/tests.rs`) | the same |
+| `measure_the_facts_of_many_laps` | `slotpilot-store` (`fun_facts/tests.rs`) | the same |
 | `piper_speaks_a_wav_file` | `slotpilot-server` (`speech.rs`) | Piper and a voices folder with a German voice in `SLOTPILOT_TEST_PIPER_VOICES` |
 
 How to run each:
@@ -216,7 +217,7 @@ How to run each:
   ```
 
 - `finds_a_device_announced_on_this_machine`: the command above runs it too; `cargo test -p slotpilot-cc-osrp finds_a_device -- --ignored` runs it alone, without the simulator.
-- `measure_a_hundred_thousand_laps`, `measure_reading_and_deleting_two_hundred_thousand_laps` and `measure_the_activity_of_many_laps`, with a release build:
+- `measure_a_hundred_thousand_laps`, `measure_reading_and_deleting_two_hundred_thousand_laps`, `measure_the_activity_of_many_laps` and `measure_the_facts_of_many_laps`, with a release build:
 
   ```sh
   cargo test -p slotpilot-store --release measure_ -- --ignored --nocapture

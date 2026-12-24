@@ -10,14 +10,14 @@ use crate::results::{RaceResult, ResultEntry, ResultHeat, ResultId, ResultRound,
 use crate::statistics::{overview, run_facts};
 
 /// An evening in winter, 19:00 at the track.
-const EVENING: &str = "2026-12-06T18:00:00Z";
+pub(crate) const EVENING: &str = "2026-12-06T18:00:00Z";
 
 const NAMES: [&str; 12] = [
     "Anna", "Ben", "Cleo", "Dora", "Emil", "Finn", "Gina", "Hugo", "Ida", "Jan", "Kim", "Leo",
 ];
 
 /// Driver 1 is Anna, 2 Ben and so on.
-fn driver(id: i64) -> ResultDriver {
+pub(crate) fn driver(id: i64) -> ResultDriver {
     let name = NAMES[id as usize - 1];
     ResultDriver {
         id,
@@ -29,7 +29,7 @@ fn driver(id: i64) -> ResultDriver {
 
 /// `who` on the lane of the place `place` with laps of 6 s, as many as
 /// `laps`.
-fn entry(place: usize, who: i64, laps: usize) -> ResultEntry {
+pub(crate) fn entry(place: usize, who: i64, laps: usize) -> ResultEntry {
     ResultEntry {
         position: place,
         lane: Some(place),
@@ -43,12 +43,12 @@ fn entry(place: usize, who: i64, laps: usize) -> ResultEntry {
 }
 
 /// A race won by the first of `who`, with ten laps each.
-fn race(started_at: &str, who: &[i64]) -> RaceResult {
+pub(crate) fn race(started_at: &str, who: &[i64]) -> RaceResult {
     let entries = (1..).zip(who).map(|(place, &who)| entry(place, who, 10));
     run(ResultKind::Race, started_at, entries.collect())
 }
 
-fn run(kind: ResultKind, started_at: &str, entries: Vec<ResultEntry>) -> RaceResult {
+pub(crate) fn run(kind: ResultKind, started_at: &str, entries: Vec<ResultEntry>) -> RaceResult {
     RaceResult {
         kind,
         started_at: started_at.to_owned(),
@@ -61,7 +61,7 @@ fn run(kind: ResultKind, started_at: &str, entries: Vec<ResultEntry>) -> RaceRes
 
 /// A race in heats: the first heat an hour before the second, and the
 /// overall result.
-fn meeting(starts: &[&str], who: &[i64]) -> Vec<RaceResult> {
+pub(crate) fn meeting(starts: &[&str], who: &[i64]) -> Vec<RaceResult> {
     let heat = |(index, started_at): (usize, &&str)| RaceResult {
         kind: ResultKind::Heat,
         heat: Some(ResultHeat {
@@ -115,30 +115,30 @@ fn notes(result: &RaceResult, lengths: &[Option<u32>]) -> LapNotes {
     }
 }
 
-struct Track {
-    db: Database,
-    lengths: LaneLengths,
+pub(crate) struct Track {
+    pub db: Database,
+    pub lengths: LaneLengths,
 }
 
-const LANES: [Option<u32>; 4] = [Some(10_000), Some(12_000), Some(14_000), None];
+pub(crate) const LANES: [Option<u32>; 4] = [Some(10_000), Some(12_000), Some(14_000), None];
 
 impl Track {
     /// With lanes of 10, 12 and 14 m, and one never measured.
-    fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             db: Database::open_in_memory().unwrap(),
             lengths: [("home".to_owned(), LANES.to_vec())].into_iter().collect(),
         }
     }
 
-    fn save_on(&self, run: &str, result: &RaceResult, lengths: &[Option<u32>]) -> ResultId {
+    pub fn save_on(&self, run: &str, result: &RaceResult, lengths: &[Option<u32>]) -> ResultId {
         let noted = notes(result, lengths);
         let saved = self.db.save_run_result(run, result, Some(&noted)).unwrap();
         saved.laps.unwrap();
         saved.id
     }
 
-    fn save(&self, run: &str, result: &RaceResult) -> ResultId {
+    pub fn save(&self, run: &str, result: &RaceResult) -> ResultId {
         self.save_on(run, result, &LANES)
     }
 
@@ -151,7 +151,7 @@ impl Track {
     }
 
     /// Laps on lane 1, ended at each of `ends`.
-    fn free(&self, ends: &[&str]) {
+    pub fn free(&self, ends: &[&str]) {
         for end in ends {
             let lap = FreeLap {
                 lane: 1,
@@ -169,7 +169,7 @@ impl Track {
         }
     }
 
-    fn source(&self) -> ActivitySource {
+    pub fn source(&self) -> ActivitySource {
         let facts = run_facts(&self.db.results().unwrap(), 50);
         let laps = self.db.lap_sums(&berlin()).unwrap();
         ActivitySource::new(Arc::new(facts), laps, &berlin())

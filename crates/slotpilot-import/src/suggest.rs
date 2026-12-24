@@ -87,6 +87,16 @@ const TEAM_WORDS: [&str; 17] = [
     "ev",
 ];
 
+/// Whether `name` only stands in for whoever is on a lane, like "Guest 2"
+/// or "Unknown".
+pub fn is_placeholder(name: &str) -> bool {
+    only_placeholders(&words(name).0)
+}
+
+fn only_placeholders(words: &[String]) -> bool {
+    !words.is_empty() && words.iter().all(|w| PLACEHOLDERS.contains(&w.as_str()))
+}
+
 pub(crate) fn suggest(model: &mut Model) {
     let words: Vec<(Vec<String>, Option<u32>)> =
         model.names.iter().map(|name| words(&name.name)).collect();
@@ -99,9 +109,8 @@ pub(crate) fn suggest(model: &mut Model) {
     let mut found: Vec<Suggestion> = Vec::new();
     for (words, number) in &words {
         let any = |list: &[&str]| words.iter().any(|word| list.contains(&word.as_str()));
-        let only = !words.is_empty() && words.iter().all(|w| PLACEHOLDERS.contains(&w.as_str()));
         let mut suggestion = Suggestion::default();
-        if only {
+        if only_placeholders(words) {
             suggestion.role = Role::LeaveOut;
             suggestion.hints.push(Hint::Placeholder);
         } else {
@@ -191,6 +200,16 @@ mod tests {
         suggest(model);
         let suggestions = model.names.iter().map(|name| name.suggestion.clone());
         suggestions.map(|s| (s.role, s.hints)).collect()
+    }
+
+    #[test]
+    fn a_placeholder_is_nobodys_name() {
+        for name in ["Guest 2", "Gast", "Unknown", "Fahrer 1", "TEST-DRIVER"] {
+            assert!(is_placeholder(name), "{name}");
+        }
+        for name in ["", "7", "Zoë Ötting", "Zoë 7", "Team Zorb"] {
+            assert!(!is_placeholder(name), "{name}");
+        }
     }
 
     #[test]
