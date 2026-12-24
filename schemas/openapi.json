@@ -17519,6 +17519,11 @@
             "minimum": 0,
             "type": "integer"
           },
+          "named_best_lap_s": {
+            "description": "In a result taken over from another race program: the best lap it named that is none of lap_times_s, while a penalty or a correction made best_lap_s another one. Missing: best_lap_s stands as it is.",
+            "exclusiveMinimum": 0,
+            "type": "number"
+          },
           "penalty_s": {
             "$ref": "#/components/schemas/RaceResultSeconds",
             "description": "Penalty time included in time_s, e.g. for laps on an empty tank."

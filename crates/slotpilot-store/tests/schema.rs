@@ -1574,6 +1574,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 scale: None,
                 pit_stops: Vec::new(),
                 disqualified: false,
+                named_best_lap_s: None,
                 untimed_laps: 0,
                 laps_deducted: 0,
                 team: None,
@@ -1605,6 +1606,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 scale: None,
                 pit_stops: Vec::new(),
                 disqualified: false,
+                named_best_lap_s: None,
                 untimed_laps: 0,
                 laps_deducted: 0,
                 team: None,
@@ -2069,6 +2071,30 @@ fn results_with_penalties_match_the_schema() {
             .is_some_and(|all| all.len() == 4)
     );
     assert!(validator.is_valid(&value), "{value:#}");
+}
+
+/// An imported qualifying whose named best lap a penalty struck.
+#[test]
+fn a_struck_best_lap_without_lap_times_matches_the_schema() {
+    use slotpilot_store::{PenaltyTarget, ResultKind, ResultPenaltyKind};
+    let mut result = result_sample();
+    result.kind = ResultKind::Qualifying;
+    let entry = &mut result.entries[0];
+    entry.lap_times_s = Vec::new();
+    (entry.laps, entry.untimed_laps) = (5, 5);
+    entry.best_lap_s = Some(4.0);
+    let target = PenaltyTarget {
+        lane: entry.lane,
+        driver: entry.driver.as_ref().map(|driver| driver.id),
+    };
+    let strike = ResultPenaltyKind::Laps { laps: 1 };
+    result.give_penalty(target, strike, None).unwrap();
+    let value: Value = serde_json::from_str(&result.to_json()).unwrap();
+    let entries = value["entries"].as_array().unwrap();
+    assert!(entries.iter().any(|entry| {
+        entry["named_best_lap_s"] == json!(4.0) && entry["best_lap_s"] == Value::Null
+    }));
+    assert!(validator(RESULT_SCHEMA).is_valid(&value), "{value:#}");
 }
 
 /// The sample with a correction of every kind, the first taken back.

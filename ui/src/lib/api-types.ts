@@ -12606,6 +12606,8 @@ export interface components {
       };
       /** @description In a race ending with the metre lap, how far the entry got on its last lap, in marks along the track, as race control entered it when the time had run out; in the overall result of a race in heats those of its heats added up. On the same laps more marks come first. Missing in any other run, if race control ended the run without entering them, and in results saved before. */
       metre_lap?: number;
+      /** @description In a result taken over from another race program: the best lap it named that is none of lap_times_s, while a penalty or a correction made best_lap_s another one. Missing: best_lap_s stands as it is. */
+      named_best_lap_s?: number;
       /** @description Penalty time included in time_s, e.g. for laps on an empty tank. */
       penalty_s: components['schemas']['RaceResultSeconds'];
       /** @description The pit stops, in order: stops at the lane's refuel point long enough to count. Missing when none and in the overall result of a race in heats. */

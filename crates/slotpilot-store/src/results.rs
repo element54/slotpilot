@@ -199,6 +199,11 @@ pub struct ResultEntry {
     /// it counts fewer than there are times.
     #[serde(default, skip_serializing_if = "is_none_untimed")]
     pub untimed_laps: i64,
+    /// The best lap another race program named that is none of the laps with
+    /// a time, kept only while a penalty or a correction made `best_lap_s`
+    /// another one, to have it again once that is taken back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub named_best_lap_s: Option<f64>,
     /// Laps taken off by penalties; `laps` is without them. In
     /// qualifying, the best laps struck: `best_lap_s` is the best of the
     /// rest.
@@ -383,6 +388,30 @@ pub struct ResultRain {
 }
 
 impl ResultEntry {
+    /// The best lap that is none of the laps with a time, in seconds, as
+    /// only results taken over from another race program name one: the best
+    /// lap of a run measured here is always one of its laps. To be asked
+    /// before a penalty or a correction changes the entry.
+    pub(crate) fn best_beyond_laps(&self) -> Option<f64> {
+        let timed = self.timed_laps.iter().map(|lap| lap.time_s);
+        let mut laps = self.lap_times_s.iter().copied().chain(timed);
+        self.named_best_lap_s
+            .or_else(|| self.best_lap_s.filter(|&best| laps.all(|lap| best < lap)))
+    }
+
+    /// Makes the best lap that of the laps with a time and of `named`
+    /// ([`Self::best_beyond_laps`]) once the `struck` best of them are
+    /// struck. `named` is kept beside it unless the best lap says it.
+    pub(crate) fn set_best_lap(&mut self, named: Option<f64>, struck: usize) {
+        let mut laps: Vec<f64> = self.lap_times_s.iter().copied().chain(named).collect();
+        laps.sort_by(f64::total_cmp);
+        self.best_lap_s = laps.get(struck).copied();
+        self.named_best_lap_s = None;
+        if self.best_beyond_laps() != named {
+            self.named_best_lap_s = named;
+        }
+    }
+
     /// The driver who completed lap `index` (from 0) of `lap_times_s`.
     pub fn lap_driver(&self, index: usize) -> Option<&ResultDriver> {
         match self.lap_drivers.get(index) {
@@ -1748,6 +1777,7 @@ pub(crate) mod tests {
                     scale: None,
                     pit_stops: Vec::new(),
                     disqualified: false,
+                    named_best_lap_s: None,
                     untimed_laps: 0,
                     laps_deducted: 0,
                     team: None,
@@ -1779,6 +1809,7 @@ pub(crate) mod tests {
                     scale: None,
                     pit_stops: Vec::new(),
                     disqualified: false,
+                    named_best_lap_s: None,
                     untimed_laps: 0,
                     laps_deducted: 0,
                     team: None,

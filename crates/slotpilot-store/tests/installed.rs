@@ -28,8 +28,9 @@ use slotpilot_core::TimeEnd;
 use slotpilot_store::certificates::CertificateChoice;
 use slotpilot_store::{
     Appearance, ButtonKind, CertificateDesign, CommandAction, Database, DeviceId, ExtensionKind,
-    FalseStart, Level, LightType, ProfileDir, RaceProfile, RaceResult, Role, StartLight, StartMode,
-    TrackButton, TrackProfile, pending_migrations, write_update_backup,
+    FalseStart, Level, LightType, ProfileDir, RaceProfile, RaceResult, RecordLap, Role, StartLight,
+    StartMode, StatisticsFilter, TrackButton, TrackProfile, car_statistics, driver_statistics,
+    pending_migrations, run_facts, track_record, track_records, write_update_backup,
 };
 
 const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/v0.1.0");
@@ -370,6 +371,49 @@ fn the_laps_of_version_0_1_0_are_taken_over() {
     // Only once, also after the next start.
     let db = Database::open(&path).unwrap();
     assert!(!db.results_to_take_over().unwrap());
+}
+
+/// The best laps in the statistics and the records are those of the single
+/// laps the results of 0.1.0 keep: 4.1 and 4.0 s of Anna on lane 2, 4.5 s
+/// of nobody on lane 1, in the race and in the qualifying.
+#[test]
+fn the_results_of_version_0_1_0_give_the_same_best_laps() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("slotpilot.db");
+    fs::copy(Path::new(DATA).join("slotpilot.db"), &path).unwrap();
+    let db = Database::open(&path).unwrap();
+    let results = db.results().unwrap();
+
+    let all = StatisticsFilter::default();
+    let runs = run_facts(&results, 50);
+    let anna = driver_statistics(&runs, &all, 7, None).unwrap();
+    let best: Vec<_> = anna
+        .best_laps
+        .iter()
+        .map(|lap| (lap.track.id.as_str(), lap.time_s, lap.result))
+        .collect();
+    assert_eq!(best, [("home", 4.0, 1)]);
+    let points: Vec<_> = anna
+        .laps
+        .iter()
+        .map(|lap| (lap.result, lap.time_s))
+        .collect();
+    assert_eq!(points, [(1, 4.0), (2, 4.0)]);
+    let car = car_statistics(&runs, &all, 3, None).unwrap();
+    assert_eq!(car.best_laps[0].time_s, 4.0);
+
+    let records = track_records(&results);
+    assert_eq!(records.len(), 1);
+    let home = &records[0];
+    assert_eq!((home.fastest.time_s, home.fastest.result), (4.0, 1));
+    let times = |laps: &[RecordLap]| -> Vec<_> {
+        let laps = laps.iter();
+        laps.map(|lap| (lap.lane, lap.time_s, lap.result)).collect()
+    };
+    assert_eq!(times(&home.drivers), [(Some(2), 4.0, 1)]);
+    assert_eq!(times(&home.cars), [(Some(2), 4.0, 1)]);
+    assert_eq!(times(&home.lanes), [(Some(2), 4.0, 1), (Some(1), 4.5, 1)]);
+    assert_eq!(track_record(&results, "home"), Some(4.0));
 }
 
 /// Before the new version brings the database of 0.1.0 up to

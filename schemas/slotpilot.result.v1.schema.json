@@ -376,6 +376,11 @@
           "description": "In a result taken over from another race program: how many laps it counts beyond lap_times_s, whose times are not known; negative if it counts fewer than there are times. Missing: none.",
           "type": "integer"
         },
+        "named_best_lap_s": {
+          "description": "In a result taken over from another race program: the best lap it named that is none of lap_times_s, while a penalty or a correction made best_lap_s another one. Missing: best_lap_s stands as it is.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
         "laps_deducted": {
           "description": "Laps taken off by penalties; laps is without them. In qualifying, the best laps struck: best_lap_s is the best of the rest. Missing: none.",
           "type": "integer",

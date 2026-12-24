@@ -279,9 +279,7 @@ impl RaceResult {
         entry.laps_deducted = laps;
         entry.disqualified = disqualified;
         if kind == ResultKind::Qualifying {
-            let mut lap_times = entry.lap_times_s.clone();
-            lap_times.sort_by(f64::total_cmp);
-            entry.best_lap_s = lap_times.get(laps).copied();
+            entry.set_best_lap(entry.best_beyond_laps(), laps);
         } else if kind != ResultKind::Meeting {
             entry.laps = gross.saturating_sub(laps);
         }

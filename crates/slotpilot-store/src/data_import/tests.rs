@@ -522,6 +522,43 @@ fn a_corrected_result_is_not_overwritten() {
 }
 
 #[test]
+fn a_penalty_taken_back_keeps_a_named_best_lap_and_the_result_changed() {
+    let club = Club::new();
+    let first = club.import(&plain());
+    let again = club.import(&plain());
+    assert_eq!(again.races[key("first").as_str()], Status::There);
+    let saved = club.race_of("first");
+    let mut result = saved.result.clone();
+    let entry = &result.entries[0];
+    let target = PenaltyTarget {
+        driver: entry.driver.as_ref().map(|driver| driver.id),
+        lane: entry.lane,
+    };
+    let out = crate::ResultPenaltyKind::Disqualified {};
+    let id = result.give_penalty(target, out, None).expect("given");
+    result.revoke_penalty(id).expect("taken back");
+    assert_eq!(result.entries, saved.result.entries);
+    club.db.update_result(saved.id, &result).expect("saved");
+    // The penalty is still told of, so the result is not what was brought.
+    let applied = club.import(&detailed());
+    assert_eq!(applied.races[key("first").as_str()], Status::Changed);
+    assert_eq!(club.race_of("first").result, result);
+    for import in [applied.import, again.import, first.import] {
+        club.undo(import);
+    }
+    assert!(club.db.results().expect("results").is_empty());
+    // Brought again, it is as it was at first.
+    let applied = club.import(&plain());
+    assert_eq!(applied.races[key("first").as_str()], Status::New);
+    assert_eq!(
+        club.race_of("first").result.entries[0].best_lap_s,
+        Some(10.0)
+    );
+    let applied = club.import(&plain());
+    assert_eq!(applied.races[key("first").as_str()], Status::There);
+}
+
+#[test]
 fn taking_back_tells_of_corrections_that_go() {
     let club = Club::new();
     let first = club.import(&plain());

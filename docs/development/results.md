@@ -76,6 +76,10 @@ A [data import](data-import.md) brings results this track saw before SlotPilot. 
   - for the driver if the entry has only one, else for the team and its car alone; not at all if nobody knows who drove, or for the disqualified;
   - not of an overall result, whose heats have it;
   - its lap number is not known (`lap` is `null`), and it has no sector times.
+- **Penalties and corrections** of such an entry keep the best lap it names (`ResultEntry::best_beyond_laps`, `set_best_lap`): it counts as one more lap beside those with a time.
+  - Laps struck in a qualifying take the named one first, as it is the best for certain. Then the best lap is the best of the laps with a time that are left; without any, there is none, as nobody knows it.
+  - Every other penalty and laps added or taken off by number leave it. Splitting a lap or changing its time only replaces it if that makes a faster one.
+  - While `best_lap_s` is another one, `named_best_lap_s` keeps the named one, so taking the penalty or correction back brings it back. Results measured here never have it.
 - **No filter for wrong times:** statistics count every best lap above 0 s, measured or taken over, so one a sensor made is there too. Only the records have a shortest credible time, and the [fun facts](ui.md#fun-facts) leave out who has a best lap under half the usual time.
 - **The slide show's** latest races leave them out.
 - **Laps without times:** `untimed_laps` of an entry says how many laps it counts beyond `lap_times_s`, so a penalty or a correction later starts from the right number. Entries with neither lane nor driver cannot be told apart if there are several: penalties and corrections refuse them (`RaceResult::entry_of`).

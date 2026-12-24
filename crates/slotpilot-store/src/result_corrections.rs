@@ -214,7 +214,8 @@ impl RaceResult {
         let entry = &mut self.entries[index];
         // Without any lap times, only the number of laps can change.
         let untimed = entry.untimed_laps != 0 && entry.timed_laps.is_empty();
-        let known = untimed.then_some((entry.time_s, entry.best_lap_s));
+        let known = untimed.then_some(entry.time_s);
+        let named = entry.best_beyond_laps();
         entry.lap_times_s = laps.iter().map(|lap| seconds(lap.time)).collect();
         if !entry.lap_drivers.is_empty() {
             entry.lap_drivers = laps
@@ -225,7 +226,7 @@ impl RaceResult {
                 })
                 .collect();
         }
-        entry.best_lap_s = entry.lap_times_s.iter().copied().reduce(f64::min);
+        entry.set_best_lap(named, 0);
         match kind {
             ResultKind::Qualifying => {
                 let count = (laps.len() as i64)
@@ -240,8 +241,8 @@ impl RaceResult {
                 });
             }
         }
-        if let Some((time_s, best_lap_s)) = known {
-            (entry.time_s, entry.best_lap_s) = (time_s, best_lap_s);
+        if let Some(time_s) = known {
+            entry.time_s = time_s;
         }
     }
 }
@@ -568,6 +569,135 @@ mod tests {
         result.revoke_penalty(result.penalties.len() - 1).unwrap();
         result.revoke_correction(id).unwrap();
         assert_eq!(entry(&result, 2).laps, 30);
+    }
+
+    /// The sample's winner as an imported entry: `timed` laps have their
+    /// times, `untimed` more do not, the best of all was `best`.
+    fn named(kind: ResultKind, timed: &[f64], untimed: i64, best: f64) -> RaceResult {
+        let mut result = sample();
+        result.kind = kind;
+        let entry = &mut result.entries[0];
+        entry.lap_times_s = timed.to_vec();
+        entry.timed_laps = Vec::new();
+        entry.untimed_laps = untimed;
+        entry.laps = usize::try_from(timed.len() as i64 + untimed).unwrap();
+        entry.best_lap_s = Some(best);
+        result
+    }
+
+    fn best(result: &RaceResult) -> Option<f64> {
+        entry(result, 2).best_lap_s
+    }
+
+    #[test]
+    fn a_penalty_taken_back_leaves_a_named_best_lap_as_it_was() {
+        for kind in [ResultKind::Race, ResultKind::Qualifying] {
+            // No times, some, and as many as laps counted, but not the best.
+            for (timed, untimed) in [(&[][..], 5), (&[4.4, 4.2], 1), (&[4.4, 4.2], 0)] {
+                for penalty in [
+                    crate::ResultPenaltyKind::Laps { laps: 1 },
+                    crate::ResultPenaltyKind::Laps { laps: 9 },
+                    crate::ResultPenaltyKind::Disqualified {},
+                ] {
+                    let mut result = named(kind, timed, untimed, 4.0);
+                    let before = result.entries.clone();
+                    let first = result.give_penalty(WINNER, penalty, None).unwrap();
+                    let struck = kind == ResultKind::Qualifying
+                        && penalty != crate::ResultPenaltyKind::Disqualified {};
+                    if !struck {
+                        assert_eq!(best(&result), Some(4.0), "{kind:?} {penalty:?}");
+                    }
+                    let second = result.give_penalty(WINNER, penalty, None).unwrap();
+                    result.revoke_penalty(first).unwrap();
+                    result.revoke_penalty(second).unwrap();
+                    assert_eq!(result.entries, before, "{kind:?} {penalty:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_struck_named_best_lap_leaves_the_best_known_of_the_rest() {
+        let strike = |timed: &[f64], untimed, laps| {
+            let mut result = named(ResultKind::Qualifying, timed, untimed, 4.0);
+            let penalty = crate::ResultPenaltyKind::Laps { laps };
+            result.give_penalty(WINNER, penalty, None).unwrap();
+            best(&result)
+        };
+        // The best lap is surely struck, and nobody knows the others.
+        assert_eq!(strike(&[], 5, 1), None);
+        assert_eq!(strike(&[4.4, 4.2], 1, 1), Some(4.2));
+        assert_eq!(strike(&[4.4, 4.2], 1, 2), Some(4.4));
+        assert_eq!(strike(&[4.4, 4.2], 1, 3), None);
+        // The named one is a single lap: struck once, not twice.
+        assert_eq!(strike(&[4.4, 4.0], 1, 1), Some(4.4));
+    }
+
+    #[test]
+    fn a_correction_keeps_a_named_best_lap() {
+        for kind in [ResultKind::Race, ResultKind::Qualifying] {
+            for (correction, expected) in [
+                (ResultCorrectionKind::AdjustLaps { laps: 2 }, 4.0),
+                (ResultCorrectionKind::AdjustLaps { laps: -2 }, 4.0),
+                (ResultCorrectionKind::RemoveLap { lap: 1 }, 4.0),
+                // As fast as the named one, then faster.
+                (
+                    ResultCorrectionKind::SetLapTime {
+                        lap: 1,
+                        time_ms: 4_000,
+                    },
+                    4.0,
+                ),
+                (ResultCorrectionKind::SplitLap { lap: 2 }, 2.1),
+            ] {
+                let mut result = named(kind, &[4.4, 4.2], 1, 4.0);
+                let id = result.correct(WINNER, correction).unwrap();
+                assert_eq!(best(&result), Some(expected), "{kind:?} {correction:?}");
+                let penalty = crate::ResultPenaltyKind::Disqualified {};
+                let given = result.give_penalty(WINNER, penalty, None).unwrap();
+                result.revoke_penalty(given).unwrap();
+                assert_eq!(best(&result), Some(expected), "{kind:?} {correction:?}");
+                result.revoke_correction(id).unwrap();
+                assert_eq!(best(&result), Some(4.0), "{kind:?} {correction:?}");
+                assert_eq!(entry(&result, 2).named_best_lap_s, None);
+            }
+            let mut result = named(kind, &[], 5, 4.0);
+            for laps in [2, -3] {
+                let correction = ResultCorrectionKind::AdjustLaps { laps };
+                result.correct(WINNER, correction).unwrap();
+                assert_eq!(best(&result), Some(4.0));
+            }
+        }
+    }
+
+    #[test]
+    fn a_named_best_lap_that_is_a_single_lap_goes_with_it() {
+        let mut result = named(ResultKind::Race, &[4.0, 4.4, 4.2], 2, 4.0);
+        let id = result
+            .correct(WINNER, ResultCorrectionKind::RemoveLap { lap: 1 })
+            .unwrap();
+        assert_eq!(best(&result), Some(4.2));
+        result.revoke_correction(id).unwrap();
+        assert_eq!(best(&result), Some(4.0));
+    }
+
+    #[test]
+    fn a_result_measured_here_keeps_no_named_best_lap() {
+        let mut result = sample();
+        result.kind = ResultKind::Qualifying;
+        result
+            .correct(WINNER, ResultCorrectionKind::SplitLap { lap: 2 })
+            .unwrap();
+        assert_eq!(best(&result), Some(2.0));
+        let penalty = crate::ResultPenaltyKind::Laps { laps: 1 };
+        let id = result.give_penalty(WINNER, penalty, None).unwrap();
+        assert_eq!(best(&result), Some(2.0));
+        assert_eq!(entry(&result, 2).named_best_lap_s, None);
+        result.revoke_penalty(id).unwrap();
+        result.revoke_correction(0).unwrap();
+        assert_eq!(best(&result), Some(4.0));
+        assert_eq!(entry(&result, 2).named_best_lap_s, None);
+        assert!(!result.to_json().contains("named_best_lap_s"));
     }
 
     #[test]

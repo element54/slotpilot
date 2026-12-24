@@ -2135,6 +2135,7 @@ mod tests {
             heats: None,
             lap_times_s: timed.iter().map(|lap| lap.time_s).collect(),
             timed_laps: timed,
+            named_best_lap_s: None,
             untimed_laps: 0,
             laps_deducted: 0,
             disqualified: false,

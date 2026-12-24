@@ -1559,6 +1559,7 @@ mod tests {
                 scale: None,
                 pit_stops: Vec::new(),
                 disqualified: false,
+                named_best_lap_s: None,
                 untimed_laps: 0,
                 laps_deducted: 0,
                 team: None,

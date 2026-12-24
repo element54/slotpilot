@@ -340,6 +340,7 @@ impl EntryRecord {
             penalty_s: 0.0,
             finished: true,
             heats: self.heats,
+            named_best_lap_s: None,
             untimed_laps: if kind == ResultKind::Meeting {
                 0
             } else {
