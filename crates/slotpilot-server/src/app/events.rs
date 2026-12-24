@@ -47,8 +47,10 @@ impl App {
             return;
         }
         let received = Instant::now();
+        let tested = self.is_track_tested();
         let pass = {
             let mut session = self.session();
+            session.testing_wiring(tested);
             let event = session.devices().race_event(device, event);
             // The controller clock of its latest answer, which brought it.
             let now = session.devices().now();

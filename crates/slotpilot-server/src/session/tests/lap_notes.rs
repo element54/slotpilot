@@ -23,7 +23,7 @@ impl Dice {
 }
 
 /// `track_profile("a", lanes)` with a main device that is no simulator.
-fn real_track(lanes: usize) -> TrackProfile {
+pub(super) fn real_track(lanes: usize) -> TrackProfile {
     let mut track = track_profile("a", lanes);
     track.devices[0].connection = ControllerChoice::LegacyDue {
         port: "/dev/none".into(),

@@ -74,6 +74,7 @@ mod control_unit;
 mod devices;
 mod dto;
 mod events;
+mod free_driving;
 mod heats;
 mod lap_notes;
 mod metre_laps;
@@ -89,6 +90,7 @@ mod snapshot;
 mod start;
 
 use self::dto::*;
+use self::free_driving::FreeDriving;
 use self::heats::*;
 pub use self::lap_notes::UnsavedLaps;
 pub(crate) use self::lap_notes::heat_index;
@@ -330,6 +332,8 @@ pub struct Session {
     timing: LapTiming,
     /// The laps of the run under way as the lap log needs them.
     lap_notes: LapNoter,
+    /// What is driven while nothing is measured.
+    free: FreeDriving,
     /// Pit stops of the run under way.
     pits: PitStops,
     /// Reaction times of the starts of the run under way.
@@ -720,6 +724,7 @@ impl Session {
             log: RunLog::default(),
             timing: LapTiming::default(),
             lap_notes: LapNoter::default(),
+            free: FreeDriving::default(),
             pits: PitStops::default(),
             reactions: ReactionTimes::default(),
             bounces: HashMap::new(),

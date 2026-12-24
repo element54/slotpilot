@@ -3571,6 +3571,32 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/settings/lap-log': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read what goes into the lap log
+     * @description Role: administrator.
+     */
+    get: operations['getLapLogSettings'];
+    /**
+     * Change what goes into the lap log
+     * @description Applies to laps driven from now on; those in the log stay.
+     *
+     *     Role: administrator.
+     */
+    put: operations['setLapLogSettings'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/settings/print': {
     parameters: {
       query?: never;
@@ -8713,6 +8739,14 @@ export interface components {
        *     kept through a pause).
        */
       splits_ms: (number | null)[];
+    };
+    /** @description What goes into the lap log. */
+    LapLogSettings: {
+      /**
+       * @description Whether laps driven while nothing is measured are counted: in setup,
+       *     between runs or heats and after the end. They have no driver.
+       */
+      count_free_driving: boolean;
     };
     /** @description When a driver last drove. */
     LastDriven: {
@@ -25633,6 +25667,116 @@ export interface operations {
             type?:
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_display_address';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+    };
+  };
+  getLapLogSettings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The settings */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['LapLogSettings'];
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+    };
+  };
+  setLapLogSettings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['LapLogSettings'];
+      };
+    };
+    responses: {
+      /** @description The settings as saved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['LapLogSettings'];
+        };
+      };
+      /** @description Not the expected JSON (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
           };
         };
       };

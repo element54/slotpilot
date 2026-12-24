@@ -165,6 +165,7 @@ impl Database {
     /// Deletes the car and its image, and takes it off any lane. If the
     /// image cannot be deleted, the car is kept.
     pub fn delete_car(&self, id: CarId, photos: &CarPhotos) -> Result<(), RecordError> {
+        crate::lap_log::laps_touched();
         if self.car(id)?.is_none() {
             return Err(RecordError::NotFound);
         }

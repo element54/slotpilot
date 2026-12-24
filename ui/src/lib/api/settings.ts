@@ -21,6 +21,9 @@ export type BrowserSettings = Schemas['BrowserSettings'];
 export type BrowserTarget = Schemas['BrowserTarget'];
 /** How saved results are worked out when shown. */
 export type ResultSettings = Schemas['ResultSettings'];
+
+/** What goes into the lap log. */
+export type LapLogSettings = Schemas['LapLogSettings'];
 /** Where the logos of printouts are served, each with a version, or
  * `null`: the logo for printouts (`logo`) and that of the chosen track
  * profile (`track_logo`, as the snapshot's `track.logo`). */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PrintSettings, ResultSettings } from './api';
+import type { LapLogSettings, PrintSettings, ResultSettings } from './api';
 import { EditorForm } from './editorForm.svelte';
 import { keepImage, type ImageChange } from './imageChange';
 import {
@@ -32,7 +32,7 @@ describe('the form of the result settings', () => {
    * the logo it was filled with. */
   function changed(saved: string | null, change: ImageChange): boolean {
     let logo: ImageChange = keepImage;
-    const form = new EditorForm(() => resultSettingsForm(50, saved, logo));
+    const form = new EditorForm(() => resultSettingsForm(50, true, saved, logo));
     logo = change;
     return form.dirty;
   }
@@ -51,7 +51,7 @@ describe('the form of the result settings', () => {
 
   it('counts the threshold changed', () => {
     let percent = 50;
-    const form = new EditorForm(() => resultSettingsForm(percent, savedLogo, keepImage));
+    const form = new EditorForm(() => resultSettingsForm(percent, true, savedLogo, keepImage));
     percent = 60;
     expect(form.dirty).toBe(true);
   });
@@ -69,6 +69,10 @@ describe('saving the result settings', () => {
           calls.push(`settings ${settings.outlier_percent}`);
           return settings;
         },
+        setLapLogSettings: async (settings: LapLogSettings) => {
+          calls.push(`free ${settings.count_free_driving}`);
+          return settings;
+        },
         putPrintLogo: async (image: Blob) => {
           calls.push(`put ${image.size}`);
           return print('/api/print-logo?v=2');
@@ -83,23 +87,27 @@ describe('saving the result settings', () => {
 
   it('saves the threshold first, then the new logo', async () => {
     const { api, calls } = fakeApi();
-    const saved = await saveResultSettings(api, 60, null, chosen('blob:new'));
-    expect(calls).toEqual(['settings 60', 'put 1']);
-    expect(saved).toEqual({ outlierPercent: 60, print: print('/api/print-logo?v=2') });
+    const saved = await saveResultSettings(api, 60, false, null, chosen('blob:new'));
+    expect(calls).toEqual(['settings 60', 'free false', 'put 1']);
+    expect(saved).toEqual({
+      outlierPercent: 60,
+      freeDriving: false,
+      print: print('/api/print-logo?v=2'),
+    });
   });
 
   it('saves the threshold first, then deletes the logo removed', async () => {
     const { api, calls } = fakeApi();
-    const saved = await saveResultSettings(api, 50, savedLogo, { kind: 'remove' });
-    expect(calls).toEqual(['settings 50', 'delete']);
+    const saved = await saveResultSettings(api, 50, false, savedLogo, { kind: 'remove' });
+    expect(calls).toEqual(['settings 50', 'free false', 'delete']);
     expect(saved.print).toEqual(print(null));
   });
 
   it('leaves a logo kept, and deletes none that was not there', async () => {
     const { api, calls } = fakeApi();
-    expect((await saveResultSettings(api, 50, savedLogo, keepImage)).print).toBeNull();
-    expect((await saveResultSettings(api, 50, null, { kind: 'remove' })).print).toBeNull();
-    expect(calls).toEqual(['settings 50', 'settings 50']);
+    expect((await saveResultSettings(api, 50, false, savedLogo, keepImage)).print).toBeNull();
+    expect((await saveResultSettings(api, 50, false, null, { kind: 'remove' })).print).toBeNull();
+    expect(calls).toEqual(['settings 50', 'free false', 'settings 50', 'free false']);
   });
 
   it('sends no logo when the threshold is refused', async () => {
@@ -107,7 +115,9 @@ describe('saving the result settings', () => {
     api.setResultSettings = async () => {
       throw new Error('refused');
     };
-    await expect(saveResultSettings(api, 50, null, chosen('blob:new'))).rejects.toThrow('refused');
+    await expect(saveResultSettings(api, 50, false, null, chosen('blob:new'))).rejects.toThrow(
+      'refused',
+    );
     expect(calls).toEqual([]);
   });
 });

@@ -99,7 +99,11 @@ async fn admin<T: Send + 'static>(
     responses((status = OK, description = "The track test", body = Diagnostics), NeedsLogin)
 )]
 async fn track(State(state): State<DiagState>, headers: HeaderMap) -> ApiResult<Json<Diagnostics>> {
-    admin(&state, &headers, |state| Ok(Json(state.app.diagnostics()))).await
+    admin(&state, &headers, |state| {
+        state.app.track_is_tested();
+        Ok(Json(state.app.diagnostics()))
+    })
+    .await
 }
 
 #[derive(Debug, Deserialize, IntoParams)]

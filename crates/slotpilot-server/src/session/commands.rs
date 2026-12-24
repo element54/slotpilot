@@ -436,6 +436,7 @@ impl Session {
         // keeps the command at its green, so a replay times them alike.
         let reacting = command == Command::Start && self.start_mode(command).is_some();
         self.apply_command(command, now)?;
+        self.cut_free_laps();
         let utc = self.utc();
         self.lap_notes.anchor(now, &utc);
         if reacting {

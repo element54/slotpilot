@@ -187,6 +187,7 @@ impl App {
             events,
             results,
             laps,
+            free,
             journal,
             commands,
             choices,
@@ -207,6 +208,7 @@ impl App {
                 session.take_announcements(),
                 session.take_result_changes(),
                 session.take_lap_batches(),
+                session.take_free_laps(),
                 session.take_journal_changes(),
                 session.take_commands(),
                 session.setup_choices(),
@@ -231,7 +233,7 @@ impl App {
         self.store_journal(journal, clock);
         let series_choice = choices.series;
         self.store_choices(choices);
-        self.keep_laps(&results, laps);
+        self.keep_laps(&results, laps, free);
         let results = self.missing_results(results);
         let followed = self.follow_evening(run.as_deref(), snapshot.kind, &results);
         let mut next_choice = self.store_results(results, series_choice, &followed.runs);

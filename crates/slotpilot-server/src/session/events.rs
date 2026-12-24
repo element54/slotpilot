@@ -101,10 +101,14 @@ impl Session {
         };
         let at = event.at();
         self.advance(at);
+        let free = self.drives_free();
         if let TrackEvent::Pass { lane, at } = event {
             self.false_start(lane, at);
         }
         self.check_power(at, false);
+        if free {
+            self.free_event(event, device);
+        }
         if self.heat.is_some() {
             let device = Some(device);
             self.journal(match event {

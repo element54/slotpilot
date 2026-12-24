@@ -4,7 +4,7 @@
 //!
 //! Laps hang on a *drive* (`lap_drives`): a practice, a qualifying, a race
 //! or one heat of a race in heats, one attempt each (a heat driven again is
-//! another drive), later also free driving and laps of an import. The drive
+//! another drive), or free driving; later also laps of an import. The drive
 //! says what became of its laps ([`DriveState`]) and where they come from
 //! ([`LapOrigin`]).
 //!
@@ -18,18 +18,21 @@
 //! as due (`results.lap_log`), and [`Database::take_over_results`] makes up
 //! for it, as it does for the results of versions without a lap log.
 
+mod free;
 mod notes;
 mod project;
 #[cfg(test)]
 mod tests;
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use rusqlite::{ErrorCode, OptionalExtension, params};
 
 use crate::db::{Database, DbError};
 use crate::results::{RaceResult, ResultId, ResultKind, ResultRound, results_touched};
 
+pub use free::{FreeLap, FreeLaps};
 pub use notes::{DrivenLap, LapNotes, LapStint, PassReason, UncountedPass};
 use project::{LapRow, PassRow, Rows, project};
 
@@ -194,6 +197,8 @@ pub enum DriveState {
     Restarted,
     /// Its result was deleted.
     Deleted,
+    /// Driven while nothing was measured.
+    Free,
 }
 
 impl DriveState {
@@ -204,6 +209,7 @@ impl DriveState {
             Self::Discarded => "discarded",
             Self::Restarted => "restarted",
             Self::Deleted => "deleted",
+            Self::Free => "free",
         }
     }
 }
@@ -277,6 +283,15 @@ pub struct LapBatch {
     pub notes: LapNotes,
 }
 
+/// Counts every change to the lap log of any database opened by this
+/// process, and every database opened (a restore opens another).
+static LAPS_STAMP: AtomicU64 = AtomicU64::new(0);
+
+/// Notes that the lap log may have changed.
+pub(crate) fn laps_touched() {
+    LAPS_STAMP.fetch_add(1, Ordering::Relaxed);
+}
+
 /// Whether laps could be written to the lap log, where the results are kept
 /// (or deleted) all the same.
 pub type LapsKept = Result<(), DbError>;
@@ -316,6 +331,15 @@ pub struct TakenOver {
 const TAKE_OVER_RESULTS: usize = 100;
 
 impl Database {
+    /// A number that changes whenever the lap log may have changed (written
+    /// or deleted through this process, a driver, car or team of it
+    /// deleted, or another database opened), so what is worked out from it
+    /// can be kept until it does. While cars drive that is every few
+    /// seconds.
+    pub fn laps_stamp(&self) -> u64 {
+        LAPS_STAMP.load(Ordering::Relaxed)
+    }
+
     /// Writes laps of a run under way.
     pub fn log_laps(&self, batch: &LapBatch) -> Result<(), DbError> {
         self.atomically(|db| {
@@ -427,6 +451,7 @@ impl Database {
             if let Some((result, notes)) = under_way {
                 db.log_unsaved(run, result, notes)?;
             }
+            laps_touched();
             db.conn().execute(
                 "UPDATE lap_drives SET state = ?2
                  WHERE run = ?1 AND state IN ('under_way', 'counted')",
@@ -467,6 +492,7 @@ impl Database {
     /// which may go on: at the start of the service, for runs a crash
     /// ended that cannot be continued.
     pub fn discard_unfinished_laps(&self, run: Option<&str>) -> Result<usize, DbError> {
+        laps_touched();
         // Deleted while the log could not be written.
         self.conn().execute(
             "UPDATE lap_drives SET state = 'deleted'
@@ -589,6 +615,7 @@ impl Database {
             {
                 db.log_result(id, &saved.run, &saved.result, None)?;
             }
+            laps_touched();
             db.conn().execute(
                 "UPDATE lap_drives SET state = 'deleted' WHERE result = ?1",
                 [id.0],
@@ -801,6 +828,7 @@ impl Database {
     }
 
     fn set_drive_state(&self, drive: i64, state: DriveState) -> Result<(), DbError> {
+        laps_touched();
         self.conn().execute(
             "UPDATE lap_drives SET state = ?2 WHERE id = ?1",
             params![drive, state.name()],
@@ -819,6 +847,7 @@ impl Database {
     }
 
     fn clear_drive(&self, drive: i64) -> Result<(), DbError> {
+        laps_touched();
         for sql in [
             "DELETE FROM laps WHERE drive = ?1",
             "DELETE FROM lap_passes WHERE drive = ?1",
@@ -829,6 +858,7 @@ impl Database {
     }
 
     fn insert_rows(&self, drive: i64, rows: &Rows) -> Result<(), DbError> {
+        laps_touched();
         // Drivers, teams and cars deleted meanwhile are left empty.
         let mut lap = self.conn().prepare_cached(
             "INSERT INTO laps (drive, entry, lane, number, driven, laps, counted, ended_at,

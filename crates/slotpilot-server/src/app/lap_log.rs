@@ -3,7 +3,7 @@
 //! results saved before there was a lap log are taken over while nothing
 //! runs.
 
-use slotpilot_store::lap_log::DriveState;
+use slotpilot_store::lap_log::{DriveState, FreeLaps};
 use slotpilot_store::{Database, DbError, RaceResult};
 
 use super::*;
@@ -18,13 +18,20 @@ const TAKE_OVER_PAUSE: Duration = Duration::from_millis(5);
 impl App {
     /// Keeps new laps of the run under way (`laps`) until they are written
     /// ([`tend_lap_log`](Self::tend_lap_log)). Those of what `results`
-    /// save or throw away go: the results bring them again.
-    pub(super) fn keep_laps(&self, results: &[ResultChange], laps: Vec<LapBatch>) {
+    /// save or throw away go: the results bring them again. `free` was
+    /// driven while nothing was measured.
+    pub(super) fn keep_laps(
+        &self,
+        results: &[ResultChange],
+        laps: Vec<LapBatch>,
+        free: Option<FreeLaps>,
+    ) {
         let mut waiting = self.laps_waiting.lock_or_recover();
         waiting.retain(
             |waiting| !matches!(waiting, LapsWaiting::Batch(batch) if is_replaced(batch, results)),
         );
         waiting.extend(laps.into_iter().map(LapsWaiting::Batch));
+        waiting.extend(free.map(LapsWaiting::Free));
     }
 
     /// Keeps `laps`, which could not be written with the result they are
@@ -137,10 +144,51 @@ impl App {
     }
 }
 
+/// How long the track counts as being tested after the page for testing it
+/// asked for its levels, which it does several times a second.
+const TESTED_FOR: Duration = Duration::from_secs(3);
+
+impl App {
+    /// Whether free driving goes into the lap log.
+    pub fn free_driving_counts(&self) -> Result<bool, DbError> {
+        self.roster.db().free_driving_counts()
+    }
+
+    pub fn set_free_driving_counts(&self, count: bool) -> Result<(), DbError> {
+        self.roster.db().set_free_driving_counts(count)?;
+        self.session().count_free_driving(count);
+        Ok(())
+    }
+
+    /// Reads from the database whether free driving goes into the lap log.
+    pub(super) fn load_free_driving(&self) {
+        let count = self.free_driving_counts().unwrap_or_else(|error| {
+            tracing::error!("cannot read whether free driving counts: {error}");
+            true
+        });
+        self.session().count_free_driving(count);
+    }
+
+    /// Someone tests the track's sensors or relays now, so what passes the
+    /// sensors is no free driving.
+    pub fn track_is_tested(&self) {
+        *self.track_tested.lock_or_recover() = Some(Instant::now());
+        self.session().testing_wiring(true);
+    }
+
+    /// Whether the track was tested a moment ago.
+    pub(super) fn is_track_tested(&self) -> bool {
+        let tested = *self.track_tested.lock_or_recover();
+        tested.is_some_and(|at| at.elapsed() < TESTED_FOR)
+    }
+}
+
 /// Laps on their way into the lap log.
 pub(super) enum LapsWaiting {
     /// Of a run under way.
     Batch(LapBatch),
+    /// Driven while nothing was measured.
+    Free(FreeLaps),
     /// Of a run thrown away, when the log could not be written.
     Run {
         run: String,
@@ -156,6 +204,7 @@ impl LapsWaiting {
     fn write(&self, db: &Database) -> Result<(), DbError> {
         match self {
             Self::Batch(batch) => db.log_laps(batch),
+            Self::Free(laps) => db.log_free_laps(laps),
             Self::Run {
                 run,
                 state,

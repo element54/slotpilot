@@ -812,6 +812,54 @@ fn utc_texts_are_read_as_milliseconds() {
 /// How long the laps take, to look at by hand:
 /// `cargo test --release -p slotpilot-store -- --ignored --nocapture measure`.
 #[test]
+fn free_driving_goes_on_in_one_drive_until_nobody_drives_for_long() {
+    let db = database();
+    let minute = 60_000;
+    let free = |track: &str, ended_ms: i64| FreeLaps {
+        track: (track.into(), "Home".into()),
+        lane_lengths_mm: vec![Some(12_000), None],
+        laps: vec![FreeLap {
+            lane: 1,
+            ended_ms,
+            time_ms: 5_000,
+            device: Some("main".into()),
+        }],
+        passes: vec![UncountedPass {
+            entry: None,
+            lane: Some(2),
+            at_ms: Some(ended_ms + 10),
+            clock_ms: None,
+            reason: PassReason::TooSoon,
+            device: None,
+            gap_ms: Some(200),
+        }],
+    };
+    let begun = 1_800_000_000_000;
+    let stamp = db.laps_stamp();
+    db.log_free_laps(&free("home", begun)).unwrap();
+    assert_ne!(db.laps_stamp(), stamp);
+    db.log_free_laps(&free("home", begun + 29 * minute))
+        .unwrap();
+    assert_eq!(number(&db, "SELECT count(*) FROM lap_drives"), 1);
+    db.log_free_laps(&free("home", begun + 60 * minute))
+        .unwrap();
+    assert_eq!(number(&db, "SELECT count(*) FROM lap_drives"), 2);
+    db.log_free_laps(&free("other", begun + 61 * minute))
+        .unwrap();
+    assert_eq!(number(&db, "SELECT count(*) FROM lap_drives"), 3);
+    db.log_free_laps(&FreeLaps::default()).unwrap();
+    assert_eq!(number(&db, "SELECT count(*) FROM lap_drives"), 3);
+    let nobody = "SELECT count(*) FROM lap_log WHERE kind = 'free' AND state = 'free'
+        AND driver IS NULL AND team IS NULL AND car IS NULL AND run IS NULL
+        AND result IS NULL AND length_mm = 12000";
+    assert_eq!(number(&db, nobody), 4);
+    assert_eq!(
+        number(&db, "SELECT count(*) FROM lap_passes WHERE entry IS NULL"),
+        4
+    );
+}
+
+#[test]
 #[ignore = "measures, checks nothing"]
 fn measure_a_hundred_thousand_laps() {
     let folder = tempfile::tempdir().unwrap();

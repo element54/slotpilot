@@ -367,6 +367,7 @@ impl App {
     /// of them, so they all say so. The race takes the power back when it
     /// leaves setup.
     pub fn set_lane_power(&self, lane: usize, on: bool) -> Result<(), PowerTestError> {
+        self.track_is_tested();
         {
             let session = self.session();
             let relay = session.track().lanes.get(lane).map(|lane| lane.power);

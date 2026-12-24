@@ -122,6 +122,7 @@ import type {
   DisplayAddressInput,
   DisplayAddressSettings,
   PrintSettings,
+  LapLogSettings,
   ResultSettings,
   Settings,
 } from './settings';
@@ -1314,6 +1315,20 @@ export class Api {
   /** Changes the service settings (administrators only). */
   setSettings(settings: Settings): Promise<Settings> {
     return this.#request('PUT', '/api/settings', settings);
+  }
+
+  /** What goes into the lap log. Administrators only. */
+  lapLogSettings(): Promise<LapLogSettings> {
+    return this.#request('GET', '/api/settings/lap-log');
+  }
+
+  /** Changes what goes into the lap log. Administrators only. */
+  setLapLogSettings(settings: LapLogSettings): Promise<LapLogSettings> {
+    return this.#request(
+      'PUT',
+      '/api/settings/lap-log',
+      settings satisfies Schemas['LapLogSettings'],
+    );
   }
 
   /** How saved results are worked out (administrators only). */

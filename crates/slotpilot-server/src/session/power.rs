@@ -124,6 +124,7 @@ impl Session {
     /// cannot rebuild, so it is journaled).
     pub(super) fn check_power(&mut self, at: Timestamp, lights: bool) {
         let on = self.snapshot_at(at).track_power;
+        self.free_power(on);
         match self.log.power() {
             Some(was) if was == on => {}
             Some(_) if self.run.is_some() || lights => {

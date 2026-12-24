@@ -340,6 +340,7 @@ impl Database {
         let mut db = Self { conn };
         db.migrate()?;
         crate::results::results_touched();
+        crate::lap_log::laps_touched();
         Ok(db)
     }
 

@@ -170,6 +170,7 @@ impl Database {
 
     /// Deletes the team and takes it off any lane; its drivers stay.
     pub fn delete_team(&self, id: TeamId) -> Result<(), RecordError> {
+        crate::lap_log::laps_touched();
         if self
             .conn()
             .execute("DELETE FROM teams WHERE id = ?1", [id.0])?

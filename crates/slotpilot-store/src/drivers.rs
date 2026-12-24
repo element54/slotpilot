@@ -282,6 +282,7 @@ impl Database {
     /// Deletes the driver and their photo, and takes them off any lane.
     /// If the photo cannot be deleted, the driver is kept.
     pub fn delete_driver(&self, id: DriverId, photos: &Photos) -> Result<(), RecordError> {
+        crate::lap_log::laps_touched();
         self.atomically(|db| {
             if db
                 .conn()

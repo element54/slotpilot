@@ -1,4 +1,5 @@
-// Logic of the result settings page: how saved results are worked out, and
+// Logic of the result settings page: how saved results are worked out,
+// whether free driving goes into the lap log, and
 // the logo for printouts.
 
 import { type Api, MAX_OUTLIER_PERCENT, MIN_OUTLIER_PERCENT, type PrintSettings } from './api';
@@ -23,42 +24,54 @@ export function slowestCounted(medianMs: number, percent: number): number {
 }
 
 /** What the page's form holds, compared for unsaved changes
- * (`EditorForm`): the threshold and the logo for printouts as the form
+ * (`EditorForm`): the threshold, whether free driving counts and the logo for printouts as the form
  * shows it (`savedLogo`, its address as saved, changed by `logo`). */
 export function resultSettingsForm(
   percent: number | null,
+  freeDriving: boolean,
   savedLogo: string | null,
   logo: ImageChange,
-): { percent: number | null; logo: string | null } {
-  return { percent, logo: shownImage(savedLogo, logo) };
+): { percent: number | null; freeDriving: boolean; logo: string | null } {
+  return { percent, freeDriving, logo: shownImage(savedLogo, logo) };
 }
 
-export type ResultSettingsApi = Pick<Api, 'setResultSettings' | 'putPrintLogo' | 'deletePrintLogo'>;
+export type ResultSettingsApi = Pick<
+  Api,
+  'setResultSettings' | 'setLapLogSettings' | 'putPrintLogo' | 'deletePrintLogo'
+>;
 
 export interface SavedResultSettings {
   /** The threshold as saved. */
   outlierPercent: number;
+  /** Whether free driving counts, as saved. */
+  freeDriving: boolean;
   /** What the service answered about the logo for printouts once it was
    * replaced or deleted; `null` when it was left as it is. */
   print: PrintSettings | null;
 }
 
-/** Saves the threshold `percent` and then the logo for printouts as
+/** Saves the threshold `percent`, whether free driving counts and then the logo for printouts as
  * `logo` changes it (`savedLogo`: the address of the one saved, if any). A
  * threshold refused sends no logo. */
 export async function saveResultSettings(
   api: ResultSettingsApi,
   percent: number,
+  freeDriving: boolean,
   savedLogo: string | null,
   logo: ImageChange,
 ): Promise<SavedResultSettings> {
   const settings = await api.setResultSettings({ outlier_percent: percent });
+  const lapLog = await api.setLapLogSettings({ count_free_driving: freeDriving });
   let print: PrintSettings | null = null;
   await applyImageChange(logo, savedLogo !== null, {
     upload: async (image) => (print = await api.putPrintLogo(image)),
     remove: async () => (print = await api.deletePrintLogo()),
   });
-  return { outlierPercent: settings.outlier_percent, print };
+  return {
+    outlierPercent: settings.outlier_percent,
+    freeDriving: lapLog.count_free_driving,
+    print,
+  };
 }
 
 /** The logo printouts show: the logo for printouts, else the logo of the

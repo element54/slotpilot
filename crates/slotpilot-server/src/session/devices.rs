@@ -36,12 +36,14 @@ impl Session {
     /// Device `id` is no longer connected for now; see
     /// [`DeviceGroup::detach`].
     pub fn detach_device(&mut self, id: &DeviceId) {
+        self.cut_free_laps_of(*id);
         self.devices.detach(id);
     }
 
     /// The chosen track profile is `track` from now on; the devices go by
     /// its ids.
     pub(super) fn set_track(&mut self, track: TrackProfile) {
+        self.cut_free_laps_for(&track);
         let kept = self.devices.set_track(&track);
         // A switch that is on goes by its device's new id too, or its
         // release would not be known; one of a device gone is gone.
@@ -69,6 +71,7 @@ impl Session {
             tracing::debug!("device \"{id}\" is not one of the chosen track's; not attached");
             return false;
         }
+        self.cut_free_laps_of(id);
         let session_at = self.now();
         let controller_at = controller.now();
         if self.devices.attach(id, controller) {
@@ -108,6 +111,7 @@ impl Session {
     /// is announced; another is only logged during a run. Its chaos
     /// switches that are on stay on until it connects again.
     pub fn device_lost(&mut self, device: &DeviceId, at: Timestamp) {
+        self.cut_free_laps_of(*device);
         if self.pauses_on_failure(*device) {
             self.connection_lost_at(at, *device);
         } else if self.run.is_some() {
@@ -125,6 +129,7 @@ impl Session {
     /// (`interrupted`), or was in time: only logged during a run, which
     /// goes on.
     pub fn device_interrupted(&mut self, device: &DeviceId, interrupted: bool) {
+        self.cut_free_laps_of(*device);
         if self.run.is_some() {
             let kind = if interrupted {
                 ResultEventKind::ConnectionInterrupted

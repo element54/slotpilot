@@ -63,6 +63,7 @@ mod https;
 mod journal;
 mod json_errors;
 mod keep_awake;
+mod lap_log_api;
 mod lap_timing;
 mod latency;
 mod layout_api;
@@ -146,6 +147,7 @@ use crate::diag_api::DiagState;
 use crate::display_address::DisplayAddressState;
 use crate::evening_api::EveningState;
 use crate::extension_api::ExtensionState;
+use crate::lap_log_api::LapLogState;
 use crate::layout_api::LayoutState;
 use crate::logs::Logs;
 use crate::plugin_api::PluginState;
@@ -753,6 +755,10 @@ async fn run(
         .merge(command_log_api::router(CommandLogState {
             auth: auth.clone(),
             db: db.clone(),
+        }))
+        .merge(lap_log_api::router(LapLogState {
+            auth: auth.clone(),
+            app: app.clone(),
         }))
         .merge(roster_api::router(RosterState {
             auth: auth.clone(),

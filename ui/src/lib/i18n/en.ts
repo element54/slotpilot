@@ -1784,6 +1784,9 @@ const en: Record<keyof typeof de, Message> = {
     "The consistency rating (standard deviation of the lap times) leaves out laps more than this much slower than the driver's middle lap (median). Applies to every result, also those saved before, and is worked out when shown. The consistency race itself leaves no outliers out.",
   'result_settings.outlier_example':
     'Example: with a median of {median} s, laps up to {slowest} s count.',
+  'result_settings.free_driving': 'Count free driving',
+  'result_settings.free_driving_hint':
+    'Laps driven while no run is under way go into the lap log without a driver. They count for the track alone, never for records or drivers. Laps on the simulator never count.',
   'result_settings.print_logo': 'Logo for printouts',
   'result_settings.print_logo_none': 'No logo of its own',
   'result_settings.print_logo_choose': 'Choose logo',

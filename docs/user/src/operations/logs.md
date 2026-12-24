@@ -136,9 +136,20 @@ The entries are greyed out while a service runs that the tray did not start.
 
 What the service writes to its console – warnings, errors and why it crashed – is always kept in `service-errors.txt` in the same folder. When the service starts and that file is larger than 1 MiB, it begins anew.
 
-## Laps driven
+## Lap log
 
 SlotPilot keeps every lap driven on the track in its database, also those of runs you discard or restart, and passes that did not count. Runs with the simulator are left out. After an update it takes over the laps of the results saved before; you can race meanwhile. The laps are in every backup.
+
+### Free driving
+
+Laps driven while no run is under way are kept too: in setup, between runs or heats and after the end. They always have an unknown driver, team and car, as SlotPilot cannot know who drives, and they count for the track alone, never for records or a driver.
+
+- A lap counts when a car passes the line twice, no sooner than the lane's minimum lap time and no later than three times its usual lap time. After longer the car stood, and the next lap begins.
+- Pauses, the entry of metre laps and the pages that test the track or a connection leave no laps.
+
+Administrators switch this off with **Count free driving** on [The Results & printing page](../race-control/results-and-analysis.md#the-results--printing-page).
+
+### If the laps cannot be written
 
 If they cannot be written, e.g. because the disk is full, race control sees "The laps driven cannot be written to the lap log right now." The run and its result go on without them. SlotPilot keeps trying, and the message goes away once it works again.
 

@@ -1,7 +1,8 @@
 <script lang="ts">
   // How saved results are worked out when shown: the threshold above which
   // the consistency rating leaves a lap out as an outlier. It applies to
-  // every result, also those saved before. And the logo for printouts,
+  // every result, also those saved before. Whether laps driven without a
+  // run go into the lap log. And the logo for printouts,
   // printed at the top of results, evenings, series and the sign-up notice
   // and on certificates; without it the track profile's logo is printed,
   // else the display theme's, else SlotPilot's (lib/printLogo.ts).
@@ -34,6 +35,8 @@
 
   /** The threshold in percent; `null` until read or while emptied. */
   let percent = $state<number | null>(null);
+  /** Whether laps driven without a run go into the lap log. */
+  let freeDriving = $state(true);
   /** The logo for printouts as saved and the chosen track profile's logo
    * (addresses, `null`: none), and what the form changes about the first. */
   let savedLogo = $state<string | null>(null);
@@ -42,7 +45,7 @@
   /** Whether a logo chosen is being prepared, so saving waits for it. */
   let preparingLogo = $state(false);
   let logoError = $state<string | null>(null);
-  const form = new EditorForm(() => resultSettingsForm(percent, savedLogo, logo));
+  const form = new EditorForm(() => resultSettingsForm(percent, freeDriving, savedLogo, logo));
 
   const failed = (problem: unknown) => failureText(problem, t, onloginchange);
   const valid = $derived(outlierPercentValid(percent));
@@ -59,8 +62,13 @@
   $effect(() => () => changeLogo(keepImage));
 
   async function load() {
-    const [results, print] = await Promise.all([api.resultSettings(), api.printSettings()]);
+    const [results, lapLog, print] = await Promise.all([
+      api.resultSettings(),
+      api.lapLogSettings(),
+      api.printSettings(),
+    ]);
     percent = results.outlier_percent;
+    freeDriving = lapLog.count_free_driving;
     savedLogo = print.logo;
     trackLogo = print.track_logo;
     changeLogo(keepImage);
@@ -68,8 +76,9 @@
 
   async function save() {
     if (!outlierPercentValid(percent) || preparingLogo) return null;
-    const saved = await saveResultSettings(api, percent, savedLogo, logo);
+    const saved = await saveResultSettings(api, percent, freeDriving, savedLogo, logo);
     percent = saved.outlierPercent;
+    freeDriving = saved.freeDriving;
     if (saved.print !== null) {
       savedLogo = saved.print.logo;
       trackLogo = saved.print.track_logo;
@@ -107,6 +116,11 @@
       })}
     {/if}
   </p>
+  <label class="check">
+    <input type="checkbox" bind:checked={freeDriving} />
+    {t('result_settings.free_driving')}
+  </label>
+  <p class="hint">{t('result_settings.free_driving_hint')}</p>
   <fieldset class="plain">
     <legend>{t('result_settings.print_logo')}</legend>
     <ImageUpload

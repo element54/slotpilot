@@ -233,6 +233,7 @@ export type {
   DisplayAddressInput,
   DisplayAddressSettings,
   PrintSettings,
+  LapLogSettings,
   ResultSettings,
   Settings,
 } from './settings';

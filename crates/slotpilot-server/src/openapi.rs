@@ -508,6 +508,7 @@ pub fn specification() -> serde_json::Value {
         crate::evening_api::routes().into_openapi(),
         crate::run_api::routes().into_openapi(),
         crate::command_log_api::routes().into_openapi(),
+        crate::lap_log_api::routes().into_openapi(),
         crate::command_api::routes().into_openapi(),
         crate::roster_api::routes().into_openapi(),
         crate::profile_api::routes().into_openapi(),

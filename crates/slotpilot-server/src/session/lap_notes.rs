@@ -16,13 +16,36 @@ use super::*;
 /// second only.
 const DRIFT_MS: i64 = 2_000;
 
+/// Tells the computer's clock from the race clock: a time on the race clock
+/// and what the computer's clock showed then.
+#[derive(Default)]
+pub(super) struct WallTime(Option<(Timestamp, i64)>);
+
+impl WallTime {
+    /// The race clock shows `at` as the computer's clock shows `utc`.
+    pub fn anchor(&mut self, at: Timestamp, utc: &str) {
+        let Some(utc) = utc_millis(utc) else { return };
+        if self
+            .utc_at(at)
+            .is_none_or(|expected| (expected - utc).abs() >= DRIFT_MS)
+        {
+            self.0 = Some((at, utc));
+        }
+    }
+
+    /// What the computer's clock showed at `at`, in Unix milliseconds.
+    pub fn utc_at(&self, at: Timestamp) -> Option<i64> {
+        let (since, utc) = self.0?;
+        Some(utc + at.as_millis() as i64 - since.as_millis() as i64)
+    }
+}
+
 /// The laps and passes of the run under way.
 #[derive(Default)]
 pub(super) struct LapNoter {
     /// By heat, in a race in heats.
     heats: HashMap<Option<usize>, Noted>,
-    /// A time on the race clock and what the computer's clock showed.
-    anchor: Option<(Timestamp, i64)>,
+    clock: WallTime,
     /// The last pass of each track lane.
     last_pass: HashMap<usize, Timestamp>,
 }
@@ -59,18 +82,7 @@ pub(super) struct Passed<'a> {
 impl LapNoter {
     /// The race clock shows `at` as the computer's clock shows `utc`.
     pub fn anchor(&mut self, at: Timestamp, utc: &str) {
-        let Some(utc) = utc_millis(utc) else { return };
-        if self
-            .utc_at(at)
-            .is_none_or(|expected| (expected - utc).abs() >= DRIFT_MS)
-        {
-            self.anchor = Some((at, utc));
-        }
-    }
-
-    fn utc_at(&self, at: Timestamp) -> Option<i64> {
-        let (since, utc) = self.anchor?;
-        Some(utc + at.as_millis() as i64 - since.as_millis() as i64)
+        self.clock.anchor(at, utc);
     }
 
     /// Everything noted of heat `heat`, or of the run, driven on lanes of
@@ -100,7 +112,7 @@ impl LapNoter {
             .last_pass
             .insert(lane, moment.at)
             .and_then(|before| moment.at.since(before));
-        let ended_ms = self.utc_at(moment.at);
+        let ended_ms = self.clock.utc_at(moment.at);
         let device = device.map(|device| device.id.to_string());
         let clock_ms = Some(moment.elapsed_ms);
         let noted = self.heats.entry(moment.heat).or_default();
@@ -184,6 +196,9 @@ impl Session {
     pub(super) fn note_pass(&mut self, passed: &Passed, on: Option<OnLane>) {
         if !self.run.as_ref().is_some_and(|run| run.logs_laps) {
             return;
+        }
+        if let Some(time) = passed.time {
+            self.usual_lap(passed.lane, time);
         }
         let heat = passed.moment.heat;
         let entry = on.as_ref().map(|on| on.entry);

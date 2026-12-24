@@ -25,6 +25,7 @@ const CORS_ORIGINS_KEY: &str = "cors_origins";
 const CERTIFICATE_DESIGN_KEY: &str = "certificate_design";
 const COMMAND_LOG_DAYS_KEY: &str = "command_log_days";
 const FIRMWARE_UPDATE_KEY: &str = "firmware_update";
+const FREE_DRIVING_KEY: &str = "count_free_driving";
 const OUTLIER_PERCENT_KEY: &str = "consistency_outlier_percent";
 const APPEARANCE_KEY: &str = "appearance";
 
@@ -412,6 +413,16 @@ impl Database {
     /// one of [`OUTLIER_PERCENTS`].
     pub fn set_consistency_outlier_percent(&mut self, percent: u32) -> Result<(), DbError> {
         self.set_setting(OUTLIER_PERCENT_KEY, &percent.to_string())
+    }
+
+    /// Whether laps driven while nothing is measured go into the lap log;
+    /// they do unless set otherwise.
+    pub fn free_driving_counts(&self) -> Result<bool, DbError> {
+        Ok(self.setting(FREE_DRIVING_KEY)?.as_deref() != Some("off"))
+    }
+
+    pub fn set_free_driving_counts(&mut self, count: bool) -> Result<(), DbError> {
+        self.set_setting(FREE_DRIVING_KEY, if count { "on" } else { "off" })
     }
 
     /// The firmware update last begun, as the service keeps it (JSON), so

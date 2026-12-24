@@ -108,6 +108,8 @@ pub struct App {
     laps_waiting: Arc<Mutex<Vec<LapsWaiting>>>,
     /// The lap log could not be written, as the status tells race control.
     lap_log_failing: Arc<AtomicBool>,
+    /// When the page for testing the track was last in use.
+    track_tested: Arc<Mutex<Option<Instant>>>,
     /// The setup choices last written to the database.
     choices_written: Arc<Mutex<Option<SetupChoices>>>,
     /// The track power last switched, per lane.
@@ -241,6 +243,7 @@ impl App {
             journal_backlog: Arc::default(),
             laps_waiting: Arc::default(),
             lap_log_failing: Arc::default(),
+            track_tested: Arc::default(),
             choices_written: Arc::default(),
             power_switched: Arc::default(),
             drive_switched: Arc::default(),
@@ -276,6 +279,7 @@ impl App {
         };
         app.read_track_logos(&mut app.session());
         app.load_speech_settings();
+        app.load_free_driving();
         app.load_appearance();
         app.restore_choices();
         app.refresh_lanes();

@@ -459,6 +459,7 @@ impl Session {
     fn recover_run(&mut self) -> Result<(), SessionError> {
         self.ensure_setup()?;
         let recovery = self.recovery.take().ok_or(SessionError::NotAllowed)?;
+        self.cut_free_laps();
         self.log = RunLog::default();
         self.pending_journal.clear();
         let last = match self.replay(&recovery.entries, recovery.clock_ms) {

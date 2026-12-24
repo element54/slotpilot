@@ -253,3 +253,46 @@ fn laps_of_what_is_thrown_away_while_the_lap_log_fails_are_not_lost() {
     assert_eq!(status(&app)["lap_log_failing"], false);
     assert_eq!(laps(&db), state(DriveState::Discarded, 7));
 }
+
+#[test]
+fn free_driving_is_logged_unless_it_is_switched_off_or_the_track_tested() {
+    let folder = tempfile::tempdir().unwrap();
+    let (app, db, tables) = logging_app(&folder);
+    let mut at = 0;
+    let free = |laps| state(DriveState::Free, laps);
+    drive(&app, 3, &mut at);
+    assert!(laps(&db).is_empty(), "not in the way of anything");
+    app.tend_lap_log();
+    assert_eq!(laps(&db), free(2));
+    // While someone tests the sensors.
+    app.track_is_tested();
+    drive(&app, 3, &mut at);
+    app.tend_lap_log();
+    assert_eq!(laps(&db), free(2));
+    *app.track_tested.lock().unwrap() = None;
+    drive(&app, 3, &mut at);
+    app.tend_lap_log();
+    assert_eq!(laps(&db), free(4));
+    app.set_free_driving_counts(false).unwrap();
+    drive(&app, 3, &mut at);
+    drop(app);
+    // Kept through a restart.
+    let (app, _events) = app_on(&folder, db.clone());
+    assert!(!app.free_driving_counts().unwrap());
+    drive(&app, 3, &mut at);
+    app.tend_lap_log();
+    assert_eq!(laps(&db), free(4));
+    let drives: i64 = tables
+        .query_row("SELECT count(*) FROM lap_drives", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(drives, 1);
+    let known: i64 = tables
+        .query_row(
+            "SELECT count(*) FROM laps WHERE driver IS NOT NULL OR team IS NOT NULL
+                 OR car IS NOT NULL",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(known, 0);
+}

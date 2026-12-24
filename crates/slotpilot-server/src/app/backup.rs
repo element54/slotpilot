@@ -150,6 +150,7 @@ impl App {
             safety
         };
         self.load_speech_settings();
+        self.load_free_driving();
         self.load_appearance();
         self.restore_choices();
         self.load_evening();

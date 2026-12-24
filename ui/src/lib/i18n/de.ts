@@ -1810,6 +1810,9 @@ const de = {
     'Die Wertung der Gleichmäßigkeit (Standardabweichung der Rundenzeiten) lässt Runden aus, die um mehr als diesen Anteil langsamer sind als die mittlere Runde (Median) des Fahrers. Gilt für alle Ergebnisse, auch die schon gespeicherten, und wird beim Anzeigen berechnet. Das Gleichmäßigkeitsrennen selbst lässt keine Ausreißer aus.',
   'result_settings.outlier_example':
     'Beispiel: Bei einem Median von {median} s zählen Runden bis {slowest} s.',
+  'result_settings.free_driving': 'Freies Fahren mitzählen',
+  'result_settings.free_driving_hint':
+    'Runden, die ohne laufenden Lauf gefahren werden, kommen ohne Fahrer ins Rundenprotokoll. Sie zählen nur für die Bahn, nie für Rekorde oder Fahrer. Runden mit dem Simulator zählen nie.',
   'result_settings.print_logo': 'Logo für Ausdrucke',
   'result_settings.print_logo_none': 'Kein eigenes Logo',
   'result_settings.print_logo_choose': 'Logo wählen',
