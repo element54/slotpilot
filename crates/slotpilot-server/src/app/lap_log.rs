@@ -3,7 +3,7 @@
 //! results saved before there was a lap log are taken over while nothing
 //! runs.
 
-use slotpilot_store::lap_log::{DriveState, FreeLaps};
+use slotpilot_store::lap_log::{DriveState, FreeLaps, LapsDeleted};
 use slotpilot_store::{Database, DbError, RaceResult};
 
 use super::*;
@@ -11,6 +11,9 @@ use super::*;
 /// About how many laps one step of taking over results writes, so the
 /// database is never held for long.
 const TAKE_OVER_LAPS: usize = 500;
+
+/// About how many laps and passes one step of deleting takes.
+const DELETE_ROWS: usize = 2_000;
 
 /// How long taking over lets the database go between two steps.
 const TAKE_OVER_PAUSE: Duration = Duration::from_millis(5);
@@ -65,7 +68,7 @@ impl App {
     pub fn tend_lap_log(&self) {
         let outcome = self
             .try_write_laps()
-            .and_then(|()| self.take_over_results());
+            .and_then(|()| self.take_over_results(false));
         match outcome {
             Ok(true) => {
                 self.set_lap_log_failing(false);
@@ -76,8 +79,9 @@ impl App {
         self.publish_status();
     }
 
-    /// Whether the lap log now has the laps of every result.
-    fn take_over_results(&self) -> Result<bool, DbError> {
+    /// Whether the lap log now has the laps of every result: it waits while
+    /// a run is under way, unless this is `urgent`.
+    fn take_over_results(&self, urgent: bool) -> Result<bool, DbError> {
         if !self.roster.db().results_to_take_over()? {
             return Ok(true);
         }
@@ -94,7 +98,7 @@ impl App {
         let begun = Instant::now();
         let (mut results, mut laps) = (0, 0);
         loop {
-            if self.is_live() {
+            if !urgent && self.is_live() {
                 return Ok(false);
             }
             let done = self
@@ -113,6 +117,30 @@ impl App {
             begun.elapsed().as_millis()
         );
         Ok(true)
+    }
+
+    /// Deletes the laps from `from` to before `to` (Unix milliseconds) for
+    /// good, in small steps. What still waits to be written or taken over
+    /// goes into the log first, or it would come back later.
+    pub fn delete_laps(&self, from: i64, to: i64) -> Result<LapsDeleted, DbError> {
+        self.try_write_laps()?;
+        self.take_over_results(true)?;
+        let mut deleted = LapsDeleted::default();
+        loop {
+            let step = self.roster.db().delete_laps(from, to, DELETE_ROWS)?;
+            let Some(step) = step else {
+                break;
+            };
+            deleted += step;
+            std::thread::sleep(TAKE_OVER_PAUSE);
+        }
+        tracing::info!(
+            "deleted {} laps of {} runs and of free driving, and {} passes from the lap log",
+            deleted.laps,
+            deleted.runs,
+            deleted.passes
+        );
+        Ok(deleted)
     }
 
     /// The laps of runs that ended with a crash (or with the backup

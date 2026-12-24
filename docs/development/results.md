@@ -69,10 +69,10 @@ Every lap driven on the track is kept in tables of its own, also of runs that le
 
 | Table | What a row is |
 |---|---|
-| `lap_drives` | A run, or a heat of one: its kind, start, track, race profile, `state`, `origin` and, once saved, its `result`. An import later adds its number in `import`. |
+| `lap_drives` | A run, or a heat of one: its kind, start, track, race profile, `state`, `origin` and, once saved, its `result`. An import later adds its number in `import`. `laps_deleted` marks one whose laps were deleted for good. |
 | `laps` | A lap: driver, team, car, track lane and its length then, number, time, the race clock, when it ended (UTC, ms), place, device, whether it counted. Laps known only as a number, such as laps added by hand, are one row with their number in `laps`: always use `sum(laps)`, never `count(*)`. |
 | `lap_passes` | A pass that did not count, with its `reason` (too soon, in a pause, after the finish, …) and the time since the pass before; `removed` for a lap race control struck. |
-| `lap_day_totals` | What stays of laps deleted later: laps and their length by day, track and lane. |
+| `lap_day_totals` | What stays of laps deleted for good: how many, how many of them counted, their time and length, by day, track, lane and kind. |
 
 - **The view `lap_log`** joins laps and drives with the state of each lap: `under_way`, `counted`, `deducted` (driven, but taken off by a penalty or a correction), `discarded`, `restarted`, `deleted` (its result was deleted). `free` is for laps driven without a run. Read the log through it.
 - **What is unknown is empty**, never guessed: the lap time of a lap known as a number, the lane length of a result taken over.
@@ -104,7 +104,30 @@ Every lap driven on the track is kept in tables of its own, also of runs that le
 - results imported from another installation: nobody drove them on this track;
 - runs on the simulator, as far as today's track profile tells.
 
-`measure_a_hundred_thousand_laps` ([testing.md](testing.md#tests-that-only-run-by-hand)) measures the takeover, the size and the time a save takes.
+**Reading.** `lap_log/query.rs` reads the laps by a `LapFilter`, newest first by `(ended_at, id)`, from where the page before ended (`LapCursor`), so a page late in the log is as quick as the first. The log grows without limit, so every call looks at 10,000 laps at most and says where to go on; the caller lets go of the database in between. `lap_log_api.rs` (tag `laps`, experimental) serves:
+
+| Route | What it does | Role |
+|---|---|---|
+| `GET /api/laps` | a page of laps by filters: period, track, lane, driver (an id, or `unknown`), car, kind, state, origin | race control |
+| `GET /api/laps/totals` | laps, counted ones, time, distance and laps without a known lane length; those deleted apart (`deleted`) | race control |
+| `GET /api/laps/export.csv` | the same laps, streamed 1,000 at a time | race control |
+| `GET /api/laps/passes` | the passes that did not count by track lane and reason, with hints | race control |
+| `GET /api/laps/tracks` | the tracks in the log, for the filter | race control |
+| `GET /api/laps/deletion`, `DELETE /api/laps` | what deleting a period takes, and deleting it | administrators |
+| `GET`/`PUT /api/settings/lap-log` | whether free driving counts | administrators |
+
+- **Not public:** who drove when is for race control; only what is worked out from it may be public.
+- **Hints** (`hints`): a bouncing sensor from 5 passes less than 0.5 s after the one before and one per 50 laps; a minimum lap time that is too long from 5 passes of runs that came after at least half of what the track profile has now. Free driving is left out of the second, as cars are placed by hand then.
+- **`Database::laps_stamp`** changes with everything that changes the log, for whoever keeps what is worked out from it, as `results_stamp` does for the results. While cars drive that is every 2 s.
+
+**Deleting** (`lap_log/delete.rs`, `App::delete_laps`) takes a period for good. A run or heat goes as a whole if it began in it, a lap of free driving if it ended in it; the run under way stays. Each step deletes about 2,000 laps and adds them to `lap_day_totals` in one transaction, so the totals of the track, which are always the laps kept **and** those of the day totals, are right at any time.
+
+- **Laps deleted never come back.** The drive of a run stays, marked with `laps_deleted`; correcting its result, saving it again or taking it over writes no laps for it, and the day totals stay as they are. So for such a run the log no longer follows its result.
+- Before deleting, the laps waiting are written and all results due are taken over, also during a run, or they would come later.
+- Passes that did not count leave no totals. The day is that of the service's time zone.
+- Only restoring a backup made before brings the laps back, with the day totals of then.
+
+`measure_reading_and_deleting_two_hundred_thousand_laps` measures both. `measure_a_hundred_thousand_laps` ([testing.md](testing.md#tests-that-only-run-by-hand)) measures the takeover, the size and the time a save takes.
 
 ### Names of runs
 

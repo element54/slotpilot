@@ -18,9 +18,13 @@
 //! as due (`results.lap_log`), and [`Database::take_over_results`] makes up
 //! for it, as it does for the results of versions without a lap log.
 
+mod delete;
 mod free;
 mod notes;
 mod project;
+mod query;
+#[cfg(test)]
+mod query_tests;
 #[cfg(test)]
 mod tests;
 
@@ -28,13 +32,20 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use rusqlite::{ErrorCode, OptionalExtension, params};
+use serde::{Deserialize, Serialize};
 
 use crate::db::{Database, DbError};
 use crate::results::{RaceResult, ResultId, ResultKind, ResultRound, results_touched};
 
+pub(crate) use delete::LAPS_DELETED;
+pub use delete::LapsDeleted;
 pub use free::{FreeLap, FreeLaps};
 pub use notes::{DrivenLap, LapNotes, LapStint, PassReason, UncountedPass};
 use project::{LapRow, PassRow, Rows, project};
+pub use query::{
+    EarlyPasses, LAPS_CSV_COLUMNS, LapCursor, LapDriver, LapFilter, LapKind, LapProfile, LapRef,
+    LapState, LapTotals, LapsRead, LoggedLap, PassesCounted, TrackLane,
+};
 
 /// The tables of the lap log. Times are Unix milliseconds in UTC, lengths
 /// millimetres; what is not known is NULL.
@@ -215,12 +226,16 @@ impl DriveState {
 }
 
 /// Where the laps of a drive come from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
 pub enum LapOrigin {
     /// Measured here as they were driven.
     Measured,
     /// Taken over from a result saved before there was a lap log.
     TakenOver,
+    /// Brought by an import.
+    Imported,
 }
 
 impl LapOrigin {
@@ -228,6 +243,7 @@ impl LapOrigin {
         match self {
             Self::Measured => "measured",
             Self::TakenOver => "taken_over",
+            Self::Imported => "imported",
         }
     }
 }
@@ -407,7 +423,9 @@ impl Database {
             let mut due = Vec::new();
             let mut under_way = under_way;
             for saved in db.run_results(run)? {
-                let is_due = db.logged(saved.id)? == Logged::Due;
+                let drive = db.drive_of(saved.id, run, &saved.result)?;
+                let gone = drive.map_or(Ok(false), |drive| db.laps_are_deleted(drive))?;
+                let is_due = !gone && db.logged(saved.id)? == Logged::Due;
                 let same = under_way.is_some_and(|(result, _)| {
                     saved.result.kind == result.kind && saved.result.heat == result.heat
                 });
@@ -646,7 +664,8 @@ impl Database {
 
     /// Writes the laps of result `id` in place of those the log has of it,
     /// and answers how many rows. Without `notes`, what it holds of them
-    /// already is kept, and the rest worked out from the result.
+    /// already is kept, and the rest worked out from the result. Laps
+    /// deleted for good stay so: then it writes none.
     fn log_result(
         &self,
         id: ResultId,
@@ -685,7 +704,11 @@ impl Database {
             Some(drive) => drive,
             None => self.insert_drive(Some(run), &head, DriveState::Counted, origin)?,
         };
-        let rows = project(result, notes);
+        let rows = if self.laps_are_deleted(drive)? {
+            Rows::default()
+        } else {
+            project(result, notes)
+        };
         self.clear_drive(drive)?;
         self.set_lane_lengths(drive, &notes.lane_lengths_mm)?;
         self.insert_rows(drive, &rows)?;

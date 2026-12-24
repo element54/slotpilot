@@ -262,6 +262,7 @@ const MIGRATIONS: &[&str] = &[
     BIRTH_DATES,
     GUESTS,
     crate::lap_log::LAP_LOG,
+    crate::lap_log::LAPS_DELETED,
 ];
 
 /// What the service keeps of an extension package beside its files: on or
@@ -737,7 +738,7 @@ mod tests {
     fn a_new_database_gets_every_migration() {
         let db = Database::open_in_memory().unwrap();
         assert_eq!(db.schema_version().unwrap(), LATEST_VERSION as i64);
-        assert_eq!(LATEST_VERSION, 15);
+        assert_eq!(LATEST_VERSION, 16);
     }
 
     #[test]

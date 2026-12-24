@@ -296,3 +296,27 @@ fn free_driving_is_logged_unless_it_is_switched_off_or_the_track_tested() {
         .unwrap();
     assert_eq!(known, 0);
 }
+
+#[test]
+fn laps_not_written_yet_are_deleted_too_but_not_those_of_the_run_under_way() {
+    let folder = tempfile::tempdir().unwrap();
+    let (app, db, tables) = logging_app(&folder);
+    let mut at = 0;
+    start(&app);
+    drive(&app, 4, &mut at);
+    end(&app);
+    // As if an update had just brought the log.
+    tables
+        .execute_batch("DELETE FROM lap_drives; UPDATE results SET lap_log = 0")
+        .unwrap();
+    app.handle(r#"{"type":"back_to_setup"}"#, STAFF).ok();
+    drive(&app, 3, &mut at);
+    start(&app);
+    drive(&app, 5, &mut at);
+    let deleted = app.delete_laps(0, i64::MAX).unwrap();
+    assert_eq!((deleted.laps, deleted.runs), (4 + 2, 1));
+    assert_eq!(laps(&db), state(DriveState::UnderWay, 5));
+    end(&app);
+    app.tend_lap_log();
+    assert_eq!(laps(&db), state(DriveState::Counted, 5));
+}

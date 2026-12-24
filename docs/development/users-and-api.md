@@ -220,7 +220,7 @@ The UI's types of the HTTP API are generated from the specification, never writt
 
 Checked by `the_specification_is_valid`:
 
-- One tag per area (`about`, `auth`, `users`, `tokens`, `results`, `records`, `statistics`, `series`, `evenings`, `slideshow`, `signups`, `run`, `race`, `drivers`, `cars`, `teams`, `profiles`, `presets`, `preview`, `speech`, `diagnostics`, `controller`, `backup`, `extensions`, `themes`, `layouts`, `views`, `plugins`, `certificates`, `service`, `settings`), each listed with a description in `ApiDoc`.
+- One tag per area (`about`, `auth`, `users`, `tokens`, `results`, `records`, `laps`, `statistics`, `series`, `evenings`, `slideshow`, `signups`, `run`, `race`, `drivers`, `cars`, `teams`, `profiles`, `presets`, `preview`, `speech`, `diagnostics`, `controller`, `backup`, `extensions`, `themes`, `layouts`, `views`, `plugins`, `certificates`, `service`, `settings`), each listed with a description in `ApiDoc`.
 - An `operation_id` in camelCase that reads well in generated clients (`listDrivers`, `getResult`).
 - A doc comment whose first line is the summary and whose description ends with the role needed (`Role: none.`, `Role: any login.`, `Role: race control.`, `Role: administrator.`).
 - Every status code that can occur, with its error codes in the description (`NeedsLogin` and `OtherSite` in `openapi.rs` are the shared 401/403 sets).

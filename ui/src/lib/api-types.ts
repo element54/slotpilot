@@ -1893,6 +1893,157 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/laps': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read the lap log
+     * @description Every lap driven on the track, newest first, in pages: laps of results,
+     *     of runs thrown away and laps driven without a run; not those of the
+     *     simulator. What is not known of a lap is `null`: a lap driven without a
+     *     run never has a driver.
+     *
+     *     Role: race control.
+     */
+    get: operations['listLaps'];
+    put?: never;
+    post?: never;
+    /**
+     * Delete the laps of a period
+     * @description For good, with the passes that did not count. A run goes as a whole if
+     *     it began in the period, a lap driven without a run if it ended in it;
+     *     the run under way stays. Results, records and statistics stay as they
+     *     are, and so do the totals of the deleted laps by day, track and lane.
+     *     Nothing brings the laps back, not even correcting a result of a run
+     *     they were of, but restoring a backup made before.
+     *
+     *     Role: administrator.
+     */
+    delete: operations['deleteLaps'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/laps/deletion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Count what deleting a period would take
+     * @description What `DELETE /api/laps` with the same period would delete now.
+     *
+     *     Role: administrator.
+     */
+    get: operations['previewLapDeletion'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/laps/export.csv': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Download the lap log as CSV
+     * @description One row per lap, newest first, with everything `GET /api/laps` tells of
+     *     it; what is not known is empty. Laps known only by their number are one
+     *     row with it in `laps`.
+     *
+     *     Role: race control.
+     */
+    get: operations['exportLapsCsv'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/laps/passes': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read the passes that did not count
+     * @description How many passes at start/finish made no lap, by track lane and reason,
+     *     with hints which lanes may have a sensor that reports cars twice or too
+     *     long a minimum lap time. Only the period, track, lane, kind and origin
+     *     of the filter matter.
+     *
+     *     Role: race control.
+     */
+    get: operations['listUncountedPasses'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/laps/totals': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read the totals of the lap log
+     * @description How many laps fit the filter, how long they took and how far they went.
+     *
+     *     Role: race control.
+     */
+    get: operations['getLapTotals'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/laps/tracks': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List the tracks of the lap log
+     * @description The track profiles laps were driven on, also those deleted since.
+     *
+     *     Role: race control.
+     */
+    get: operations['listLapTracks'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/layouts': {
     parameters: {
       query?: never;
@@ -8697,6 +8848,35 @@ export interface components {
       scale: number | null;
       team: components['schemas']['TeamRef'] | null;
     };
+    /**
+     * @description What may be wrong with a lane.
+     * @enum {string}
+     */
+    LaneHint: 'bouncing_sensor' | 'long_min_lap_time';
+    /** @description The passes on a track lane that did not count. */
+    LanePasses: {
+      hints: components['schemas']['LaneHint'][];
+      /**
+       * Format: int64
+       * @description The track lane, counting from 1.
+       */
+      lane: number | null;
+      /**
+       * Format: int64
+       * @description The laps driven on it, to compare.
+       */
+      laps: number;
+      /**
+       * Format: int64
+       * @description The lane's minimum lap time as the track profile has it now; `null`
+       *     if there is none any more.
+       */
+      min_lap_ms: number | null;
+      /** @description Most first. */
+      reasons: components['schemas']['PassesOfReason'][];
+      /** @description The id of the track profile. */
+      track: string | null;
+    };
     /** @description A lane's relay to switch. */
     LanePower: {
       /** @description Counting from 0. */
@@ -8740,6 +8920,11 @@ export interface components {
        */
       splits_ms: (number | null)[];
     };
+    /**
+     * @description What a lap was driven in.
+     * @enum {string}
+     */
+    LapKind: 'practice' | 'qualifying' | 'race' | 'mini' | 'free';
     /** @description What goes into the lap log. */
     LapLogSettings: {
       /**
@@ -8747,6 +8932,79 @@ export interface components {
        *     between runs or heats and after the end. They have no driver.
        */
       count_free_driving: boolean;
+    };
+    /**
+     * @description Where the laps of a drive come from.
+     * @enum {string}
+     */
+    LapOrigin: 'measured' | 'taken_over' | 'imported';
+    /** @description A track or race profile of a lap, by the name it had then. */
+    LapProfile: {
+      id: string;
+      name: string;
+    };
+    /** @description A driver, team or car of a lap. */
+    LapRef: {
+      /** Format: int64 */
+      id: number;
+      name: string;
+    };
+    /**
+     * @description What became of a lap.
+     * @enum {string}
+     */
+    LapState: 'under_way' | 'counted' | 'deducted' | 'discarded' | 'restarted' | 'deleted' | 'free';
+    /** @description Laps counted together. */
+    LapTotals: {
+      /**
+       * Format: int64
+       * @description Those of them in the results.
+       */
+      counted: number;
+      /**
+       * Format: int64
+       * @description The way driven in them, as far as the lane lengths are known.
+       */
+      distance_mm: number;
+      /** Format: int64 */
+      laps: number;
+      /**
+       * Format: int64
+       * @description Their lap times together.
+       */
+      time_ms: number;
+      /**
+       * Format: int64
+       * @description Those of them whose lane length is not known.
+       */
+      without_length: number;
+    };
+    /** @description What deleting a period takes from the lap log, or took. */
+    LapsDeleted: {
+      /** Format: int64 */
+      laps: number;
+      /**
+       * Format: int64
+       * @description Passes that did not count.
+       */
+      passes: number;
+      /**
+       * Format: int64
+       * @description Runs and heats whose laps go; free driving is none.
+       */
+      runs: number;
+    };
+    /** @description A page of the lap log. */
+    LapsPage: {
+      /** @description Newest first. */
+      laps: components['schemas']['LoggedLap'][];
+      /** @description `before` of the next page; `null` if this is the last. */
+      older: string | null;
+    };
+    /** @description The totals of laps. */
+    LapsSummary: {
+      deleted: components['schemas']['LapTotals'] | null;
+      totals: components['schemas']['LapTotals'];
     };
     /** @description When a driver last drove. */
     LastDriven: {
@@ -9172,6 +9430,112 @@ export interface components {
       /** @description The name of the team it was about, if a team drove. */
       team: string | null;
     };
+    /** @description A lap of the lap log. What is not known is `null`. */
+    LoggedLap: {
+      car: components['schemas']['LapRef'] | null;
+      /**
+       * @description The run seems to begin before the one before it ended: the
+       *     computer's clock was wrong.
+       */
+      clock_behind: boolean;
+      /** @description The id of the device in the track profile that reported it. */
+      device: string | null;
+      disqualified: boolean;
+      driver: components['schemas']['LapRef'] | null;
+      /**
+       * @description When it ended, in UTC (RFC 3339, with milliseconds); if that is not
+       *     known (`time_known`), when its run began.
+       */
+      ended_at: string;
+      /**
+       * Format: double
+       * @description The fuel left as it ended, in percent.
+       */
+      fuel: number | null;
+      /**
+       * Format: int64
+       * @description The heat of a race in heats, counting from 1.
+       */
+      heat: number | null;
+      /** Format: int64 */
+      id: number;
+      kind: components['schemas']['LapKind'];
+      /**
+       * Format: int64
+       * @description The track lane, counting from 1.
+       */
+      lane: number | null;
+      /**
+       * Format: int64
+       * @description More than one for laps known only by their number, without times.
+       */
+      laps: number;
+      /** @description The last lap of its driver in the run. */
+      last: boolean;
+      /**
+       * Format: int64
+       * @description How long the lane was then, in millimetres.
+       */
+      length_mm: number | null;
+      /**
+       * Format: int64
+       * @description Which lap it is in the result, counting from 1.
+       */
+      number: number | null;
+      origin: components['schemas']['LapOrigin'];
+      /**
+       * Format: double
+       * @description By driving style, the factor on the fuel a lap uses normally.
+       */
+      pace: number | null;
+      /**
+       * Format: int64
+       * @description How long the run was paused during the lap.
+       */
+      paused_ms: number | null;
+      /** @description Counted with a penalty: with an empty tank, worn or wrong tires. */
+      penalised: boolean | null;
+      pit_stop: boolean | null;
+      /**
+       * Format: int64
+       * @description On which place it ended.
+       */
+      place: number | null;
+      race_profile: components['schemas']['LapProfile'] | null;
+      rain: boolean | null;
+      /**
+       * Format: int64
+       * @description The saved result it is of.
+       */
+      result: number | null;
+      /** @description The name race control gave the run. */
+      run_name: string | null;
+      /**
+       * Format: int64
+       * @description The car's scale then, 1 to this.
+       */
+      scale: number | null;
+      /** @description The sector times; `null` for a sector not timed. */
+      sectors_ms: (number | null)[] | null;
+      /**
+       * Format: int64
+       * @description The top speed at the lane's speed trap, in millimetres a second.
+       */
+      speed_mm_s: number | null;
+      state: components['schemas']['LapState'];
+      team: components['schemas']['LapRef'] | null;
+      time_known: boolean;
+      /** Format: int64 */
+      time_ms: number | null;
+      /** @description `slick` or `rain`. */
+      tire_type: string | null;
+      /**
+       * Format: double
+       * @description The tires left as it ended, in percent.
+       */
+      tires: number | null;
+      track: components['schemas']['LapProfile'] | null;
+    };
     /** @description Service settings for administrators: `GET` and `PUT /api/settings`. */
     LoginSettings: {
       /**
@@ -9555,6 +9919,16 @@ export interface components {
        *     it.
        */
       name?: string;
+    };
+    /** @description Passes of one reason. */
+    PassesOfReason: {
+      /** Format: int64 */
+      passes: number;
+      /**
+       * @description Why they did not count, as the race events of a result name it, or
+       *     `removed` for laps race control struck.
+       */
+      reason: string;
     };
     /** @description One's own password, changed. */
     PasswordChange: {
@@ -20189,6 +20563,523 @@ export interface operations {
             type?:
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_extension'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_found';
+          };
+        };
+      };
+    };
+  };
+  listLaps: {
+    parameters: {
+      query?: {
+        /**
+         * @description Only laps ended at or after this instant, in UTC (RFC 3339 with
+         *     `Z`, e.g. `2026-01-01T00:00:00Z`).
+         */
+        from?: string;
+        /** @description Only laps ended before this instant, in UTC. */
+        to?: string;
+        /** @description Only laps on the track profile of this id. */
+        track?: string;
+        /** @description Only laps on this track lane, counting from 1. */
+        lane?: number;
+        /**
+         * @description Only laps of the driver of this id, or `unknown`: laps nobody is
+         *     known to have driven.
+         */
+        driver?: string;
+        /** @description Only laps with the car of this id. */
+        car?: number;
+        /** @description Only laps driven in this. */
+        kind?: components['schemas']['LapKind'];
+        /** @description Only laps this became of. */
+        state?: components['schemas']['LapState'];
+        /** @description Only laps that come from there. */
+        origin?: components['schemas']['LapOrigin'];
+        /** @description Only laps before this place: `older` of the page before. */
+        before?: string;
+        /** @description How many laps at most, 100 unless given, no more than 500. */
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The laps */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['LapsPage'];
+        };
+      };
+      /** @description A filter or place that is none (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+    };
+  };
+  deleteLaps: {
+    parameters: {
+      query: {
+        /** @description From this instant on, in UTC (RFC 3339 with `Z`). */
+        from: string;
+        /** @description To before this instant, in UTC. */
+        to: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description What was deleted */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['LapsDeleted'];
+        };
+      };
+      /** @description Not a period (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+    };
+  };
+  previewLapDeletion: {
+    parameters: {
+      query: {
+        /** @description From this instant on, in UTC (RFC 3339 with `Z`). */
+        from: string;
+        /** @description To before this instant, in UTC. */
+        to: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description What would go */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['LapsDeleted'];
+        };
+      };
+      /** @description Not a period (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+    };
+  };
+  exportLapsCsv: {
+    parameters: {
+      query?: {
+        /**
+         * @description Only laps ended at or after this instant, in UTC (RFC 3339 with
+         *     `Z`, e.g. `2026-01-01T00:00:00Z`).
+         */
+        from?: string;
+        /** @description Only laps ended before this instant, in UTC. */
+        to?: string;
+        /** @description Only laps on the track profile of this id. */
+        track?: string;
+        /** @description Only laps on this track lane, counting from 1. */
+        lane?: number;
+        /**
+         * @description Only laps of the driver of this id, or `unknown`: laps nobody is
+         *     known to have driven.
+         */
+        driver?: string;
+        /** @description Only laps with the car of this id. */
+        car?: number;
+        /** @description Only laps driven in this. */
+        kind?: components['schemas']['LapKind'];
+        /** @description Only laps this became of. */
+        state?: components['schemas']['LapState'];
+        /** @description Only laps that come from there. */
+        origin?: components['schemas']['LapOrigin'];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The file, to download */
+      200: {
+        headers: {
+          /** @description The file name */
+          'Content-Disposition'?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          'text/csv': string;
+        };
+      };
+      /** @description A filter that is none (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+    };
+  };
+  listUncountedPasses: {
+    parameters: {
+      query?: {
+        /**
+         * @description Only laps ended at or after this instant, in UTC (RFC 3339 with
+         *     `Z`, e.g. `2026-01-01T00:00:00Z`).
+         */
+        from?: string;
+        /** @description Only laps ended before this instant, in UTC. */
+        to?: string;
+        /** @description Only laps on the track profile of this id. */
+        track?: string;
+        /** @description Only laps on this track lane, counting from 1. */
+        lane?: number;
+        /**
+         * @description Only laps of the driver of this id, or `unknown`: laps nobody is
+         *     known to have driven.
+         */
+        driver?: string;
+        /** @description Only laps with the car of this id. */
+        car?: number;
+        /** @description Only laps driven in this. */
+        kind?: components['schemas']['LapKind'];
+        /** @description Only laps this became of. */
+        state?: components['schemas']['LapState'];
+        /** @description Only laps that come from there. */
+        origin?: components['schemas']['LapOrigin'];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The passes by track lane */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['LanePasses'][];
+        };
+      };
+      /** @description A filter that is none (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+    };
+  };
+  getLapTotals: {
+    parameters: {
+      query?: {
+        /**
+         * @description Only laps ended at or after this instant, in UTC (RFC 3339 with
+         *     `Z`, e.g. `2026-01-01T00:00:00Z`).
+         */
+        from?: string;
+        /** @description Only laps ended before this instant, in UTC. */
+        to?: string;
+        /** @description Only laps on the track profile of this id. */
+        track?: string;
+        /** @description Only laps on this track lane, counting from 1. */
+        lane?: number;
+        /**
+         * @description Only laps of the driver of this id, or `unknown`: laps nobody is
+         *     known to have driven.
+         */
+        driver?: string;
+        /** @description Only laps with the car of this id. */
+        car?: number;
+        /** @description Only laps driven in this. */
+        kind?: components['schemas']['LapKind'];
+        /** @description Only laps this became of. */
+        state?: components['schemas']['LapState'];
+        /** @description Only laps that come from there. */
+        origin?: components['schemas']['LapOrigin'];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The totals */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['LapsSummary'];
+        };
+      };
+      /** @description A filter that is none (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+    };
+  };
+  listLapTracks: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The tracks */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['LapProfile'][];
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
           };
         };
       };

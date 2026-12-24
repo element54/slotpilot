@@ -759,6 +759,7 @@ async fn run(
         .merge(lap_log_api::router(LapLogState {
             auth: auth.clone(),
             app: app.clone(),
+            db: db.clone(),
         }))
         .merge(roster_api::router(RosterState {
             auth: auth.clone(),

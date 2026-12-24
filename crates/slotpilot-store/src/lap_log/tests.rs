@@ -3,6 +3,7 @@ use crate::cars::CarInput;
 use crate::photos::Photos;
 use crate::result_corrections::ResultCorrectionKind;
 use crate::results::tests::sample;
+use crate::results::utc_timestamp;
 use crate::results::{
     PassStatus, PenaltyTarget, ResultDriver, ResultDriverChange, ResultEntry, ResultEvent,
     ResultEventKind, ResultHeat, ResultLapLevel, ResultLevel, ResultLevels, ResultPenaltyKind,
@@ -10,10 +11,10 @@ use crate::results::{
 };
 
 /// Numbers that look random and are the same at every run.
-struct Dice(u64);
+pub(super) struct Dice(pub(super) u64);
 
 impl Dice {
-    fn below(&mut self, below: usize) -> usize {
+    pub(super) fn below(&mut self, below: usize) -> usize {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
@@ -51,7 +52,7 @@ fn event(kind: ResultEventKind, at_ms: u64) -> ResultEvent {
 /// A run of `kind` with an entry per element of `laps`, its lap times in
 /// ms: with its passes among the race events, the first 500 ms after the
 /// start, and teams changing drivers if `teams`.
-fn run(kind: ResultKind, laps: &[Vec<u64>], teams: bool) -> RaceResult {
+pub(super) fn run(kind: ResultKind, laps: &[Vec<u64>], teams: bool) -> RaceResult {
     let mut result = sample();
     result.kind = kind;
     result.heat = (kind == ResultKind::Heat).then_some(ResultHeat {
@@ -140,7 +141,7 @@ fn run(kind: ResultKind, laps: &[Vec<u64>], teams: bool) -> RaceResult {
 }
 
 /// What the session would note of `result` as it was driven.
-fn notes(result: &RaceResult) -> LapNotes {
+pub(super) fn notes(result: &RaceResult) -> LapNotes {
     let mut notes = LapNotes::of_result(result);
     notes.lane_lengths_mm = vec![Some(12_350), None, Some(13_000), Some(13_500)];
     for (index, stint) in notes.stints.iter_mut().enumerate() {
@@ -153,7 +154,7 @@ fn notes(result: &RaceResult) -> LapNotes {
 }
 
 /// A database with the drivers `run` names, and one car.
-fn database() -> Database {
+pub(super) fn database() -> Database {
     let db = Database::open_in_memory().unwrap();
     let mut insert = db
         .conn()
@@ -177,7 +178,7 @@ type Counted = (Option<u64>, usize, Option<i64>);
 /// Checks the rule: the counted laps in the log are those of the results
 /// saved, one by one with their times and drivers, and nothing else counts.
 #[track_caller]
-fn check(db: &Database) {
+pub(super) fn check(db: &Database) {
     let mut expected: Vec<(i64, usize, Vec<Counted>)> = Vec::new();
     for saved in db.results().unwrap() {
         if saved.result.kind == ResultKind::Meeting || db.logged(saved.id).unwrap() != Logged::Yes {
@@ -231,7 +232,7 @@ fn check(db: &Database) {
     assert_eq!(logged, expected);
 }
 
-fn number(db: &Database, sql: &str) -> i64 {
+pub(super) fn number(db: &Database, sql: &str) -> i64 {
     db.conn().query_row(sql, [], |row| row.get(0)).unwrap()
 }
 
@@ -913,4 +914,104 @@ fn measure_a_hundred_thousand_laps() {
         db.log_laps(&batch(&result, lap..lap + 1)).unwrap();
     }
     println!("a batch of a run under way: {:?}", begun.elapsed() / 20);
+}
+
+/// As the pages and the export of the service use it, with other runs than
+/// [`measure_a_hundred_thousand_laps`]: 1 000 of 200 laps, one an hour.
+#[test]
+#[ignore = "measures, checks nothing"]
+fn measure_reading_and_deleting_two_hundred_thousand_laps() {
+    query::STEP.set(10_000);
+    let folder = tempfile::tempdir().unwrap();
+    let db = Database::open(&folder.path().join("slotpilot.db")).unwrap();
+    let laps: Vec<Vec<u64>> = (0..4)
+        .map(|lane| (0..50).map(|lap| 4_000 + 7 * lane + lap).collect())
+        .collect();
+    let mut result = run(ResultKind::Race, &laps, true);
+    let begun = utc_millis("2026-01-01T00:00:00Z").unwrap();
+    let hour = |hours: i64| begun + hours * 3_600_000;
+    let text = |ms: i64| {
+        let seconds = u64::try_from(ms / 1_000).unwrap();
+        utc_timestamp(std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds))
+    };
+    db.atomically(|db| {
+        for index in 0..1_000 {
+            result.started_at = text(hour(index));
+            result.ended_at = text(hour(index) + 300_000);
+            db.save_run_result(&format!("run-{index}"), &result, Some(&notes(&result)))?
+                .laps?;
+        }
+        Ok::<_, DbError>(())
+    })
+    .unwrap();
+    println!("{} laps", number(&db, "SELECT sum(laps) FROM laps"));
+    let by_state = LapFilter {
+        state: Some(LapState::Restarted),
+        ..LapFilter::default()
+    };
+    let by_lane = LapFilter {
+        lane: Some(3),
+        kind: Some(LapKind::Race),
+        ..LapFilter::default()
+    };
+    let read = |what: &str, filter: &LapFilter, limit: usize, pages: usize| {
+        let (begun, mut longest) = (std::time::Instant::now(), std::time::Duration::ZERO);
+        let (mut before, mut found) = (None, 0);
+        for _ in 0..pages {
+            let step = std::time::Instant::now();
+            let read = db.read_laps(filter, before, limit).unwrap();
+            longest = longest.max(step.elapsed());
+            found += read.laps.len();
+            before = read.older;
+            if before.is_none() {
+                break;
+            }
+        }
+        println!(
+            "{what}: {found} laps in {:?}, the longest step {longest:?}",
+            begun.elapsed()
+        );
+    };
+    read("a page", &LapFilter::default(), 100, 1);
+    read("a page of one lane", &by_lane, 100, 1);
+    read("a filter nothing fits", &by_state, 100, usize::MAX);
+    read(
+        "all for the export",
+        &LapFilter::default(),
+        1_000,
+        usize::MAX,
+    );
+    let (begun, mut longest) = (std::time::Instant::now(), std::time::Duration::ZERO);
+    let (mut lanes, mut before) = (BTreeMap::new(), None);
+    loop {
+        let step = std::time::Instant::now();
+        before = db
+            .add_lap_totals(&LapFilter::default(), before, &mut lanes)
+            .unwrap();
+        longest = longest.max(step.elapsed());
+        if before.is_none() {
+            break;
+        }
+    }
+    println!(
+        "totals: {:?}, the longest step {longest:?}",
+        begun.elapsed()
+    );
+    let begun = std::time::Instant::now();
+    db.laps_to_delete(hour(0), hour(1_000)).unwrap();
+    println!("counting what to delete: {:?}", begun.elapsed());
+    let (begun, mut longest, mut steps) = (std::time::Instant::now(), std::time::Duration::ZERO, 0);
+    loop {
+        let step = std::time::Instant::now();
+        let deleted = db.delete_laps(hour(0), hour(1_000), 2_000).unwrap();
+        longest = longest.max(step.elapsed());
+        steps += 1;
+        if deleted.is_none() {
+            break;
+        }
+    }
+    println!(
+        "deleting all: {:?}, {steps} steps, the longest {longest:?}",
+        begun.elapsed()
+    );
 }

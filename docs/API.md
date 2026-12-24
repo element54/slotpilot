@@ -245,6 +245,13 @@ curl -o my-theme.zip -H "Authorization: Bearer $SLOTPILOT_TOKEN" \
 - **Exports:** the file name gets it after the id, made of lowercase letters, digits and hyphens (`slotpilot-result-12-club-race-december.csv`); each CSV begins with a title row of the name alone (only for a run with a name); the JSON file has it as `name`, which the import into a series takes (a file without it reads as before).
 - **Deleting** a run, or the last result of a run that is not under way, deletes its name.
 
+**The lap log.** `GET /api/laps` (experimental, race control) lists every lap driven on the track, newest first, also those of runs thrown away and those driven without a run (`kind` `free`, never with a driver).
+
+- **Pages:** at most 500 laps each (`limit`); `older` of one page is `before` of the next, `null` on the last.
+- **Filters** of the list, `GET /api/laps/totals` and `GET /api/laps/export.csv`: `from` and `to` (UTC, by when a lap ended), `track`, `lane`, `driver` (an id, or `unknown`), `car`, `kind`, `state` and `origin`. `GET /api/laps/passes` sums the passes that did not count by lane and reason.
+- **Unknown is `null`**, never a guess. A lap with `laps` over 1 stands for laps known only by their number, so add up `laps` instead of counting entries.
+- **Deleting:** `DELETE /api/laps?from=…&to=…` (administrators) deletes a period for good; `GET /api/laps/deletion` with the same period says before what would go. The totals carry what was deleted in `deleted`.
+
 **Names of penalties.** A penalty's `name` (the catalog entry it came from, or what it is for) has at most 60 characters, trimmed, in `give_penalty` over the WebSocket or `POST /api/commands` (refused with `invalid`) and in `POST /api/results/{id}/penalties` (`bad_request`); so has a name in a race profile's `penalties.catalog` that `POST /api/races`, `PUT /api/races/{id}` or the import saves (`invalid_profile`). Race profiles written before the limit are still read with longer names: such a name stays when its profile is changed or replaced by an import, and a penalty may be given with it while it is in the catalog of the race profile (the chosen one, or the result's).
 
 **A result's race evening.** `GET /api/results/{id}` gives `evening`, the race evening whose section counts the result's run, as `{"id": 3, "name": "Club night", "section": 2}` (the section counted from 0), or `null`. Every result of that run has it, the heats of a race in heats as well as its overall result; a run that a repeated section replaced, or of a deleted evening, has none. `GET /api/evenings/{id}` gives that evening.

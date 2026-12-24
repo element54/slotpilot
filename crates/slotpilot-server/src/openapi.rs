@@ -132,6 +132,8 @@ pub const DOCS_PATH: &str = "/api/docs";
         (name = "results", description = "Saved results of finished runs, their exports, \
                                           penalties and lap corrections after the run"),
         (name = "records", description = "Lap records worked out from the saved results"),
+        (name = "laps", description = "The lap log: every lap driven on the track, also those of \
+                                       runs thrown away and those driven without a run"),
         (name = "statistics", description = "Statistics of drivers, cars and saved teams worked \
                                              out from the saved results"),
         (name = "series", description = "Race series: rounds, points schemes, the tables \
