@@ -572,6 +572,7 @@ async function tour(browser: Browser, base: string, camera: Camera, dataDir: str
     watch.close();
   }
   await adminPages(camera, api, page, dataDir);
+  await funFact(camera, browser, base, api);
   await context.close();
 }
 
@@ -2916,6 +2917,52 @@ async function lapLog(camera: Camera, page: Page) {
     { height: 980 },
   );
   for (const [url] of answers) await page.unroute(url);
+}
+
+/** A display showing the slide show's fun fact: an invented one, as the
+ * few races driven here are not enough for any. */
+async function funFact(camera: Camera, browser: Browser, base: string, api: APIRequestContext) {
+  const show = await call<components['schemas']['Slideshow']>(api, 'GET', '/api/slideshow');
+  const fact: components['schemas']['FunFact'] = {
+    kind: 'distance',
+    driver: null,
+    year: null,
+    metres: 1_265_850,
+    approximate: false,
+    comparison: { place: 'marathon', times: 30 },
+    scaled: { scale: 32, metres: 40_507_200, comparison: { place: 'earth', times: 1 } },
+  };
+  const context = await browser.newContext({
+    baseURL: base,
+    viewport: designSize,
+    locale: 'en-US',
+    colorScheme: 'dark',
+    timezoneId: 'Europe/Berlin',
+  });
+  const page = await context.newPage();
+  await page.route('**/api/slideshow?*', (route) =>
+    route.fulfill({
+      json: {
+        ...show,
+        settings: { ...show.settings, slide_s: 300, wait_s: 0 },
+        fun_fact: fact,
+        records: null,
+        results: [],
+        series: [],
+        highlights: [],
+        images: [],
+        signup: null,
+      },
+    }),
+  );
+  await open(page, viewPath('tv'));
+  await page.locator('.fact').waitFor();
+  await camera.shot(
+    page,
+    'race-control/race-views-fun-fact.png',
+    'Slide show on the TV big screen with a fun fact',
+  );
+  await context.close();
 }
 
 /** Race control's slide show page with two own images. */
