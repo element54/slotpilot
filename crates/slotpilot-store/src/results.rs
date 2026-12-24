@@ -1106,7 +1106,8 @@ impl Database {
 
     /// Saves `result` as part of `run`, replacing the result of `run` of
     /// the same kind (and heat) if there is one, e.g. when a penalty
-    /// changes a run that was over.
+    /// changes a run that was over. Its laps come into the lap log later,
+    /// unlike with [`save_run_result`](Self::save_run_result).
     pub fn save_or_replace_result(
         &self,
         run: &str,
@@ -1125,9 +1126,24 @@ impl Database {
         }
     }
 
-    /// Replaces the document of result `id`, e.g. after a penalty;
-    /// `false` if there is no such result.
+    /// Replaces the document of result `id`, e.g. after a penalty, and its
+    /// laps in the lap log; `false` if there is no such result.
     pub fn update_result(&self, id: ResultId, result: &RaceResult) -> Result<bool, DbError> {
+        self.atomically(|db| {
+            let changed = db.replace_document(id, result)?;
+            if changed {
+                db.relog_result(id, result)?;
+            }
+            Ok(changed)
+        })
+    }
+
+    /// Replaces the document of result `id` alone.
+    pub(crate) fn replace_document(
+        &self,
+        id: ResultId,
+        result: &RaceResult,
+    ) -> Result<bool, DbError> {
         let document = serde_json::to_string(result).expect("a result serializes");
         let changed = self.conn().execute(
             "UPDATE results SET document = ?2 WHERE id = ?1",
@@ -1138,35 +1154,24 @@ impl Database {
     }
 
     /// Deletes one result; `false` if there is no such result.
-    /// The name of its run goes with the last result of the run.
+    /// The name of its run goes with the last result of the run; its laps
+    /// stay in the lap log as deleted.
     pub fn delete_result(&self, id: ResultId) -> Result<bool, DbError> {
-        let run: Option<String> = self
-            .conn()
-            .query_row("SELECT run FROM results WHERE id = ?1", [id.0], |row| {
-                row.get(0)
-            })
-            .optional()?;
-        let deleted = self
-            .conn()
-            .execute("DELETE FROM results WHERE id = ?1", [id.0])?
-            > 0;
-        if let Some(run) = run {
-            self.forget_unused_run_name(&run)?;
-        }
-        results_touched();
-        Ok(deleted)
-    }
-
-    /// Deletes every result of `run`, e.g. when race control throws the
-    /// run away, and its name.
-    pub fn delete_run(&self, run: &str) -> Result<usize, DbError> {
-        let deleted = self
-            .conn()
-            .execute("DELETE FROM results WHERE run = ?1", [run])?;
-        self.conn()
-            .execute("DELETE FROM run_names WHERE run = ?1", [run])?;
-        results_touched();
-        Ok(deleted)
+        self.atomically(|db| {
+            let run: Option<String> = db
+                .conn()
+                .query_row("SELECT run FROM results WHERE id = ?1", [id.0], |row| {
+                    row.get(0)
+                })
+                .optional()?;
+            let Some(run) = run else { return Ok(false) };
+            db.keep_laps_of_deleted(id)?;
+            db.conn()
+                .execute("DELETE FROM results WHERE id = ?1", [id.0])?;
+            db.forget_unused_run_name(&run)?;
+            results_touched();
+            Ok(true)
+        })
     }
 }
 
@@ -1568,6 +1573,7 @@ pub(crate) mod tests {
     use std::time::Duration;
 
     use super::*;
+    use crate::lap_log::DriveState;
 
     pub(crate) fn sample() -> RaceResult {
         RaceResult {
@@ -1782,7 +1788,9 @@ pub(crate) mod tests {
         db.delete_result(id).unwrap();
         changed(db.results_stamp());
         db.save_result("run-b", &sample()).unwrap();
-        db.delete_run("run-b").unwrap();
+        db.forget_run("run-b", DriveState::Discarded, None)
+            .unwrap()
+            .unwrap();
         changed(db.results_stamp());
         // Another database, as after a restore.
         let other = Database::open_in_memory().unwrap();
@@ -1847,7 +1855,10 @@ pub(crate) mod tests {
         let other = db.save_result("race", &sample()).unwrap();
         assert!(db.delete_result(heat).unwrap());
         assert!(!db.delete_result(heat).unwrap());
-        assert_eq!(db.delete_run("meeting").unwrap(), 1);
+        db.forget_run("meeting", DriveState::Discarded, None)
+            .unwrap()
+            .unwrap();
+        assert!(db.run_results("meeting").unwrap().is_empty());
         let left: Vec<_> = db.results().unwrap().iter().map(|r| r.id).collect();
         assert_eq!(left, [other]);
     }

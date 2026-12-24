@@ -286,6 +286,7 @@ impl Session {
                 let penalty = |moment: &Moment| moment.penalties.get(lane).copied();
                 let before = self.heat.is_some().then(|| self.moment(at));
                 let driving = self.driving(lane);
+                let on_lane = self.on_lane(lane);
                 let outcome = match &mut self.heat {
                     None => return,
                     Some(Heat::Practice { practice, .. }) => race_pass(practice.record(lane, at)),
@@ -329,6 +330,14 @@ impl Session {
                         status = PassStatus::Penalty;
                     }
                     self.log.passed(lane, status, lap, device.clone(), &moment);
+                    let passed = Passed {
+                        lane,
+                        status,
+                        time: lap,
+                        device: device.as_ref(),
+                        moment: &moment,
+                    };
+                    self.note_pass(&passed, on_lane);
                     if status == PassStatus::TooSoon {
                         self.watch_bounce(lane, driving, &moment);
                     }

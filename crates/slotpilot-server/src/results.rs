@@ -808,7 +808,7 @@ fn standing_rows(
         .collect()
 }
 
-fn round(round: Round) -> ResultRound {
+pub fn round(round: Round) -> ResultRound {
     match round {
         Round::Heats => ResultRound::Heats,
         Round::Final => ResultRound::Final,

@@ -3,7 +3,7 @@
 How finished runs are saved and replayed, and how records, statistics, race series and race evenings are worked out from them.
 
 - [Overview](#overview)
-- [Saved results](#saved-results): saving, storage, names of runs, CSV exports, certificates, printouts, the results page.
+- [Saved results](#saved-results): saving, storage, the lap log, names of runs, CSV exports, certificates, printouts, the results page.
 - [Replays](#replays): what a replay shows, playing it on every display or on one, the sample race, the UI.
 - [Records](#records): working them out, ghost laps, the records page, the track record during a run.
 - [Statistics](#statistics): facts and figures, rules, API, caching.
@@ -40,6 +40,7 @@ The session gives each run a random id and, at each publish, hands over `ResultC
 
 - `Save` once per finished run or heat;
 - `Forget` when race control discards a run (or restarts one not yet over);
+- `ForgetHeat` when race control discards a heat to be driven again, only for the [lap log](#the-lap-log);
 - `SaveIfMissing` from a replay of the journal (see [crash recovery](architecture.md#crash-recovery));
 - `Name` when a run begins that has a name: the name of the next run, or its start command's own (see [Names of runs](#names-of-runs)).
 
@@ -62,6 +63,40 @@ The server's `results.rs` builds results from the core types, with what the sess
 - list, detail, `export.json`, `export.csv` for everyone;
 - delete for race control and administrators.
 
+### The lap log
+
+Every lap driven on the track is kept in tables of its own, also of runs that leave no result, with the passes that did not count. The results stay what places, wins and records are worked out from; the log is where laps are counted. `slotpilot-store/src/lap_log/` holds it:
+
+| Table | What a row is |
+|---|---|
+| `lap_drives` | A run, or a heat of one: its kind, start, track, race profile, `state`, `origin` and, once saved, its `result`. An import later adds its number in `import`. |
+| `laps` | A lap: driver, team, car, track lane and its length then, number, time, the race clock, when it ended (UTC, ms), place, device, whether it counted. Laps known only as a number, such as laps added by hand, are one row with their number in `laps`: always use `sum(laps)`, never `count(*)`. |
+| `lap_passes` | A pass that did not count, with its `reason` (too soon, in a pause, after the finish, …) and the time since the pass before; `removed` for a lap race control struck. |
+| `lap_day_totals` | What stays of laps deleted later: laps and their length by day, track and lane. |
+
+- **The view `lap_log`** joins laps and drives with the state of each lap: `under_way`, `counted`, `deducted` (driven, but taken off by a penalty or a correction), `discarded`, `restarted`, `deleted` (its result was deleted). `free` is for laps driven without a run. Read the log through it.
+- **What is unknown is empty**, never guessed: the lap time of a lap known as a number, the lane length of a result taken over.
+- **References** to a driver, car or team are emptied when it is deleted; the lap stays.
+
+**The rule:** the counted laps of a run in the log are exactly the laps of its saved result. Only `project.rs` decides which laps count, from the result and the `LapNotes` (what a result does not hold: when a lap ended, on which place, by which device). Whatever changes a saved result (`save_run_result`, `update_result`, `delete_result`, `forget_run`) writes the laps of its run anew in the same transaction. Tests drive random runs of every kind with corrections, penalties, driver changes, crashes and deletions and compare the two after each step: `lap_log/tests.rs` in the store, `session/tests/lap_notes.rs` in the server.
+
+**Recording.** The session notes each pass at start/finish as it applies it (`session/lap_notes.rs`):
+
+- The notes go along with each `Save`, `Forget` and `ForgetHeat`, so a result and its laps are written together.
+- In between, `take_lap_batches` gives what is new; `App::tend_lap_log` writes it every 2 s (`LAP_LOG_INTERVAL`) on a thread for blocking work, never in the way of timing. Laps still waiting are also written before a backup and when the service stops.
+- After a crash the replay of the journal notes everything again; the first batch of the run replaces its rows, so no lap is lost or there twice. What is left of a run that cannot go on counts as discarded (`discard_unfinished_laps`).
+- A run whose main device is the simulator is not logged (`Session::logs_laps`), nor is a replay or a wiring test, which are no runs of the session. Passes after the end of a run or between two heats are not noted.
+
+**Failures.** A lap log that cannot be written never stops a run or a result: the error is logged once, `lap_log_failing` in the status tells race control, and it is tried again. A result saved without its laps is taken over later, from the result alone.
+
+**Taking over results.** The column `results.lap_log` says whether the laps of a result are in the log (0 due, 1 there, 2 left out). Results from before the log, and those of an older backup, are due: `tend_lap_log` takes them over in small steps while nothing runs, letting go of the database in between, so an interruption costs nothing. Their laps have the origin `taken_over`. Left out are
+
+- the overall result of a race in heats, whose heats have the laps;
+- results imported from another installation: nobody drove them on this track;
+- runs on the simulator, as far as today's track profile tells.
+
+`measure_a_hundred_thousand_laps` ([testing.md](testing.md#tests-that-only-run-by-hand)) measures the takeover, the size and the time a save takes.
+
 ### Names of runs
 
 Race control may name a run; all results of the run (`results.run`) share the name.
@@ -69,7 +104,7 @@ Race control may name a run; all results of the run (`results.run`) share the na
 - **Storage:** a table of its own, `run_names (run TEXT PRIMARY KEY, name TEXT NOT NULL)`, not the result document (`RaceResult` refuses unknown fields, and a name changes without touching the results).
 - **Rules:** `slotpilot-store/src/run_names.rs`: `checked_run_name` (trimmed, empty is none, at most `MAX_RUN_NAME_CHARS` = 60 characters, as a preset's name); `Database::run_name`, `set_run_name` (none deletes; it changes the results stamp), `run_has_results`.
 - **Reads:** every read of saved results joins the table, so `SavedResult::name` reaches whatever is worked out from them: the records' laps (`RecordLap::name`), the statistics' best laps (`RunFacts::name`, `BestLap::name`), the slide show's latest races (`RecentResult::name`), the results of a series, the sections of an evening's overview (filled in by `Database::evening_overview`) and the runs of the log of commands (`CommandRun::name`, filled in when the log is read, never kept with the command).
-- **Deleting:** `delete_run` deletes the name; `delete_result` deletes it with the run's last result, except that `DELETE /api/results/{id}` keeps it for the run under way.
+- **Deleting:** `forget_run` deletes the name; `delete_result` deletes it with the run's last result, except that `DELETE /api/results/{id}` keeps it for the run under way.
 
 The name travels as follows:
 

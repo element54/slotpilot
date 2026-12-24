@@ -13,7 +13,7 @@ impl Session {
 
     /// Who drives on track lane `lane` in the run or heat under way, as it
     /// began (the starting driver of a team).
-    fn team_entry(&self, lane: usize) -> Option<LaneEntry> {
+    pub(super) fn team_entry(&self, lane: usize) -> Option<LaneEntry> {
         match &self.heat {
             Some(Heat::Meeting {
                 meeting, entrants, ..

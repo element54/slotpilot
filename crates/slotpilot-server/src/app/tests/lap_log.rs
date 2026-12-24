@@ -1,0 +1,215 @@
+//! Tests of the lap log beside the run: written in the background, through
+//! crashes, failures, backups and updates.
+
+use super::*;
+use slotpilot_store::lap_log::DriveState;
+
+/// An app on the legacy controller's track, whose laps are logged, with
+/// its database in a file, and a second connection to look into it.
+fn logging_app(folder: &TempDir) -> (App, Arc<Mutex<Database>>, rusqlite::Connection) {
+    let (app, db) = app_with_db_file(folder);
+    choose_legacy_due_track(&app, folder);
+    let tables = rusqlite::Connection::open(folder.path().join(db::FILE_NAME)).unwrap();
+    (app, db, tables)
+}
+
+/// Starts a run without the controller, which is not there.
+fn start(app: &App) {
+    app.change(|session| session.command(Command::Start))
+        .unwrap();
+}
+
+/// Drives `laps` laps on lane 1, each a second after the last.
+fn drive(app: &App, laps: u64, at: &mut u64) {
+    for _ in 0..laps {
+        *at += 1_000;
+        app.main_event(TrackEvent::Pass {
+            lane: 0,
+            at: slotpilot_core::Timestamp::from_millis(*at),
+        });
+    }
+}
+
+fn end(app: &App) {
+    app.handle(r#"{"type":"pause"}"#, STAFF).unwrap();
+    app.handle(r#"{"type":"end"}"#, STAFF).unwrap();
+}
+
+/// The laps in the log by state.
+fn laps(db: &Mutex<Database>) -> Vec<(String, u64)> {
+    let counts = db.lock().unwrap().lap_counts().unwrap();
+    counts.into_iter().collect()
+}
+
+fn state(name: DriveState, laps: u64) -> Vec<(String, u64)> {
+    vec![(name.name().to_owned(), laps)]
+}
+
+#[test]
+fn laps_are_written_in_the_background_and_then_with_the_result() {
+    let folder = tempfile::tempdir().unwrap();
+    let (app, db, _tables) = logging_app(&folder);
+    let mut at = 0;
+    start(&app);
+    drive(&app, 2, &mut at);
+    assert!(laps(&db).is_empty(), "not in the way of the race");
+    app.tend_lap_log();
+    assert_eq!(laps(&db), state(DriveState::UnderWay, 2));
+    drive(&app, 1, &mut at);
+    end(&app);
+    assert_eq!(laps(&db), state(DriveState::Counted, 3));
+    app.tend_lap_log();
+    assert_eq!(laps(&db), state(DriveState::Counted, 3));
+}
+
+#[test]
+fn a_crash_neither_loses_laps_nor_doubles_them() {
+    for goes_on in [true, false] {
+        let folder = tempfile::tempdir().unwrap();
+        let (app, db, tables) = logging_app(&folder);
+        let mut at = 0;
+        start(&app);
+        drive(&app, 2, &mut at);
+        app.tend_lap_log();
+        // Not written yet as the service stops.
+        drive(&app, 2, &mut at);
+        drop(app);
+        let (app, _events) = app_on(&folder, db.clone());
+        assert_eq!(laps(&db), state(DriveState::UnderWay, 2));
+        if goes_on {
+            app.handle(r#"{"type":"recover_run"}"#, STAFF).unwrap();
+            app.tend_lap_log();
+            assert_eq!(laps(&db), state(DriveState::UnderWay, 4));
+            app.handle(r#"{"type":"end"}"#, STAFF).unwrap();
+            assert_eq!(laps(&db), state(DriveState::Counted, 4));
+        } else {
+            app.handle(r#"{"type":"discard_recovery"}"#, STAFF).unwrap();
+            assert_eq!(laps(&db), state(DriveState::Discarded, 4));
+        }
+        let drives: i64 = tables
+            .query_row("SELECT count(*) FROM lap_drives", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(drives, 1);
+    }
+}
+
+#[test]
+fn laps_of_a_run_that_cannot_be_continued_are_discarded_at_the_start() {
+    let folder = tempfile::tempdir().unwrap();
+    let (app, db, tables) = logging_app(&folder);
+    let mut at = 0;
+    start(&app);
+    drive(&app, 2, &mut at);
+    app.tend_lap_log();
+    drop(app);
+    tables
+        .execute("UPDATE journal SET entry = 'broken'", [])
+        .unwrap();
+    let (_app, _events) = app_on(&folder, db.clone());
+    assert_eq!(laps(&db), state(DriveState::Discarded, 2));
+}
+
+#[test]
+fn a_race_goes_on_while_the_lap_log_fails_and_race_control_is_told() {
+    let folder = tempfile::tempdir().unwrap();
+    let (app, db, tables) = logging_app(&folder);
+    let mut at = 0;
+    start(&app);
+    drive(&app, 2, &mut at);
+    assert_eq!(status(&app)["lap_log_failing"], false);
+    tables
+        .execute_batch("ALTER TABLE laps RENAME TO away")
+        .unwrap();
+    let mut updates = app.subscribe();
+    app.tend_lap_log();
+    assert_eq!(status(&app)["lap_log_failing"], true);
+    assert!(updates.try_recv().is_ok(), "the browsers are told");
+    app.tend_lap_log();
+    assert!(updates.try_recv().is_err(), "once");
+    drive(&app, 1, &mut at);
+    end(&app);
+    assert_eq!(db.lock().unwrap().results().unwrap().len(), 1);
+    // Written after all once it works again.
+    tables
+        .execute_batch("ALTER TABLE away RENAME TO laps")
+        .unwrap();
+    app.tend_lap_log();
+    assert_eq!(laps(&db), state(DriveState::Counted, 3));
+    assert_eq!(status(&app)["lap_log_failing"], false);
+}
+
+#[test]
+fn a_backup_made_during_a_run_has_its_laps() {
+    let folder = tempfile::tempdir().unwrap();
+    let (app, db, tables) = logging_app(&folder);
+    drop(tables);
+    let mut at = 0;
+    start(&app);
+    drive(&app, 2, &mut at);
+    let zip = backup(&app);
+    let other = tempfile::tempdir().unwrap();
+    stage(&folder, zip).apply(other.path()).unwrap();
+    let copy = Database::open(&other.path().join(db::FILE_NAME)).unwrap();
+    assert_eq!(copy.lap_counts().unwrap()["under_way"], 2);
+    // Restored, that run is not under way any more.
+    let zip = backup(&app);
+    app.handle(r#"{"type":"discard"}"#, STAFF).unwrap();
+    app.restore(stage(&folder, zip), SystemTime::now()).unwrap();
+    assert_eq!(laps(&db), state(DriveState::Discarded, 2));
+}
+
+#[test]
+fn restoring_a_backup_of_before_the_lap_log_takes_its_results_over() {
+    let folder = tempfile::tempdir().unwrap();
+    let (app, db, tables) = logging_app(&folder);
+    let mut at = 0;
+    start(&app);
+    drive(&app, 3, &mut at);
+    end(&app);
+    app.handle(r#"{"type":"back_to_setup"}"#, STAFF).unwrap();
+    // As the database was before there was a lap log.
+    let before = "DROP VIEW lap_log; DROP TABLE laps; DROP TABLE lap_passes;
+         DROP TABLE lap_drives; DROP TABLE lap_day_totals; DROP INDEX results_lap_log_due;
+         ALTER TABLE results DROP COLUMN lap_log; PRAGMA user_version = 14;";
+    tables.execute_batch(before).unwrap();
+    let old = backup(&app);
+    drop(tables);
+    app.restore(stage(&folder, old), SystemTime::now()).unwrap();
+    assert!(laps(&db).is_empty());
+    app.tend_lap_log();
+    assert_eq!(laps(&db), state(DriveState::Counted, 3));
+    // One of today brings its laps along, and nothing is taken over twice.
+    let new = backup(&app);
+    app.restore(stage(&folder, new), SystemTime::now()).unwrap();
+    app.tend_lap_log();
+    assert_eq!(laps(&db), state(DriveState::Counted, 3));
+}
+
+#[test]
+fn results_are_taken_over_only_while_nothing_runs_and_not_of_the_simulator() {
+    let folder = tempfile::tempdir().unwrap();
+    let (app, db, tables) = logging_app(&folder);
+    let mut at = 0;
+    start(&app);
+    drive(&app, 3, &mut at);
+    end(&app);
+    app.handle(r#"{"type":"back_to_setup"}"#, STAFF).unwrap();
+    // The same race as one on the simulator, and both as before the update.
+    tables
+        .execute_batch(
+            "DELETE FROM lap_drives;
+             INSERT INTO results (run, document)
+                 SELECT 'simulated', replace(replace(document, '\"id\":\"club\"',
+                     '\"id\":\"standard\"'), '\"id\":\"due\"', '\"id\":\"simulator\"')
+                 FROM results;
+             UPDATE results SET lap_log = 0;",
+        )
+        .unwrap();
+    start(&app);
+    app.tend_lap_log();
+    assert!(laps(&db).is_empty());
+    app.handle(r#"{"type":"discard"}"#, STAFF).unwrap();
+    app.tend_lap_log();
+    assert_eq!(laps(&db), state(DriveState::Counted, 3));
+    assert!(!db.lock().unwrap().results_to_take_over().unwrap());
+}

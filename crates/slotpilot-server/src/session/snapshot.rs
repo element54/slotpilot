@@ -256,6 +256,7 @@ impl Session {
         let profile = self.profile();
         Status {
             backup: None,
+            lap_log_failing: false,
             signups: Default::default(),
             appearance: Default::default(),
             views_revision: 0,

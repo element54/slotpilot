@@ -31,6 +31,7 @@ mod event_log;
 mod events;
 mod heats;
 mod knockout;
+mod lap_notes;
 mod lengths;
 mod metre_laps;
 mod penalties;
@@ -338,8 +339,10 @@ fn results(setup: &mut Setup) -> (Vec<RaceResult>, Vec<String>) {
     for change in setup.session.take_result_changes() {
         match change {
             ResultChange::Save { result, .. } => saved.push(*result),
-            ResultChange::Forget { run } => forgotten.push(run),
-            ResultChange::SaveIfMissing { .. } | ResultChange::Name { .. } => {}
+            ResultChange::Forget { run, .. } => forgotten.push(run),
+            ResultChange::SaveIfMissing { .. }
+            | ResultChange::ForgetHeat { .. }
+            | ResultChange::Name { .. } => {}
         }
     }
     (saved, forgotten)

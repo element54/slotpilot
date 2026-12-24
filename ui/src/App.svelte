@@ -726,6 +726,9 @@
           <a href={pageUrl('signups')}>{t('signup.notice_open')}</a>
         </p>
       {/if}
+      {#if status?.lap_log_failing}
+        <p class="notice" role="status">{t('lap_log.notice.failing')}</p>
+      {/if}
       {#if status?.backup}
         <p class="notice" role="status">
           {t(backupNoticeKey(status.backup))}

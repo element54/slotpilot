@@ -3810,6 +3810,8 @@ const de = {
   'backup.relogin':
     'Dein Login gehört nicht zu den wiederhergestellten Daten. Bitte logge dich neu ein.',
   'backup.login': 'Einloggen',
+  'lap_log.notice.failing':
+    'Die gefahrenen Runden können gerade nicht im Rundenprotokoll gespeichert werden. Der Lauf und die Ergebnisse gehen weiter, SlotPilot versucht es weiter. Ist der Datenträger voll?',
   'backup.notice.failed': 'Die letzte automatische Sicherung ist fehlgeschlagen.',
   'backup.notice.outdated': 'Die letzte Sicherung ist älter als 7 Tage.',
   'backup.notice.open': 'Zur Datensicherung',

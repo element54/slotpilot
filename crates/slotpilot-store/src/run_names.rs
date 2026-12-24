@@ -177,7 +177,9 @@ mod tests {
         let db = Database::open_in_memory().unwrap();
         db.save_result("r1", &sample()).unwrap();
         db.set_run_name("r1", Some("Club race")).unwrap();
-        db.delete_run("r1").unwrap();
+        db.forget_run("r1", crate::lap_log::DriveState::Discarded, None)
+            .unwrap()
+            .unwrap();
         assert_eq!(db.run_name("r1").unwrap(), None);
     }
 

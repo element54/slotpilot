@@ -45,6 +45,7 @@ impl App {
     /// A consistent copy of the database for a backup; the database is
     /// held only while it is copied.
     pub fn copy_database(&self) -> Result<DatabaseCopy, BackupError> {
+        self.write_laps();
         let db = self.roster.db();
         DatabaseCopy::take(self.data_dir(), &db)
     }
@@ -91,6 +92,7 @@ impl App {
     /// goes on with the restored data: profiles, drivers and cars, lanes,
     /// setup choices, users and their logins.
     pub fn restore(&self, staged: StagedRestore, now: SystemTime) -> Result<PathBuf, RestoreError> {
+        self.write_laps();
         let data_dir = self.data_dir().to_path_buf();
         let safety = {
             let mut session = self.session();
@@ -151,6 +153,8 @@ impl App {
         self.load_appearance();
         self.restore_choices();
         self.load_evening();
+        // The backup may be of the middle of a run.
+        self.discard_unfinished_laps();
         // The packages and whether each is on came with the backup.
         self.views_revision.fetch_add(1, Ordering::SeqCst);
         // So are the presets.

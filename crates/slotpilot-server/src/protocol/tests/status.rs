@@ -102,6 +102,7 @@ fn writes_the_status() {
                 name: "10 laps".into(),
             }],
         },
+        lap_log_failing: false,
         signups: SignupNotice {
             open: true,
             pending: 2,
@@ -124,6 +125,7 @@ fn writes_the_status() {
         json!({
             "type": "status",
             "backup": "failed",
+            "lap_log_failing": false,
             "devices": [
                 {
                     "id": "due",

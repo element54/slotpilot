@@ -1,0 +1,346 @@
+//! What the lap log needs of the run under way beside its results: when
+//! each lap ended, on which place, by which device, and the passes that did
+//! not count. Noted as it happens, and again when the run is rebuilt from
+//! its journal.
+
+use slotpilot_store::lap_log::{
+    DriveHead, DriveState, DrivenLap, LapBatch, LapNotes, LapStint, PassReason, UncountedPass,
+    utc_millis,
+};
+use slotpilot_store::{ResultHeat, ResultRound};
+
+use super::*;
+
+/// How far the computer's clock and the race clock may drift apart before
+/// the times of laps follow the computer's: commands know the time to the
+/// second only.
+const DRIFT_MS: i64 = 2_000;
+
+/// The laps and passes of the run under way.
+#[derive(Default)]
+pub(super) struct LapNoter {
+    /// By heat, in a race in heats.
+    heats: HashMap<Option<usize>, Noted>,
+    /// A time on the race clock and what the computer's clock showed.
+    anchor: Option<(Timestamp, i64)>,
+    /// The last pass of each track lane.
+    last_pass: HashMap<usize, Timestamp>,
+}
+
+/// The laps and passes of a run, or of a heat of it.
+#[derive(Default)]
+struct Noted {
+    all: LapNotes,
+    /// Those not handed over yet to be written while the run goes on.
+    fresh: LapNotes,
+    /// Some were handed over before.
+    begun: bool,
+}
+
+/// Who drives on a lane, as a pass there finds it.
+pub(super) struct OnLane {
+    /// The number of their entry in the lap log.
+    entry: usize,
+    on: LaneEntry,
+    /// Laps driven before the pass.
+    laps: usize,
+}
+
+/// A pass at start/finish and what became of it.
+pub(super) struct Passed<'a> {
+    pub lane: usize,
+    pub status: PassStatus,
+    /// The lap time, if it counted.
+    pub time: Option<Duration>,
+    pub device: Option<&'a ResultDevice>,
+    pub moment: &'a Moment,
+}
+
+impl LapNoter {
+    /// The race clock shows `at` as the computer's clock shows `utc`.
+    pub fn anchor(&mut self, at: Timestamp, utc: &str) {
+        let Some(utc) = utc_millis(utc) else { return };
+        if self
+            .utc_at(at)
+            .is_none_or(|expected| (expected - utc).abs() >= DRIFT_MS)
+        {
+            self.anchor = Some((at, utc));
+        }
+    }
+
+    fn utc_at(&self, at: Timestamp) -> Option<i64> {
+        let (since, utc) = self.anchor?;
+        Some(utc + at.as_millis() as i64 - since.as_millis() as i64)
+    }
+
+    /// Everything noted of heat `heat`, or of the run, driven on lanes of
+    /// `lengths_mm`.
+    pub fn of(&self, heat: Option<usize>, lengths_mm: &[Option<u32>]) -> LapNotes {
+        let noted = self.heats.get(&heat).map(|noted| noted.all.clone());
+        LapNotes {
+            lane_lengths_mm: lengths_mm.to_vec(),
+            ..noted.unwrap_or_default()
+        }
+    }
+
+    /// Forgets heat `heat`, which is driven again.
+    pub fn drop_heat(&mut self, heat: usize) {
+        self.heats.remove(&Some(heat));
+    }
+
+    fn pass(&mut self, passed: &Passed, on: Option<OnLane>, place: Option<usize>) {
+        let Passed {
+            lane,
+            status,
+            time,
+            device,
+            moment,
+        } = *passed;
+        let gap = self
+            .last_pass
+            .insert(lane, moment.at)
+            .and_then(|before| moment.at.since(before));
+        let ended_ms = self.utc_at(moment.at);
+        let device = device.map(|device| device.id.to_string());
+        let clock_ms = Some(moment.elapsed_ms);
+        let noted = self.heats.entry(moment.heat).or_default();
+        if let (Some(time), Some(on)) = (time, on.as_ref()) {
+            let lap = DrivenLap {
+                number: on.laps + 1,
+                time_ms: Some(saturating_millis(time)),
+                clock_ms,
+                ended_ms,
+                place,
+                device,
+                penalised: status == PassStatus::Penalty,
+                driver: None,
+            };
+            for notes in [&mut noted.all, &mut noted.fresh] {
+                stint(notes, lane, on).laps.push(lap.clone());
+            }
+        } else if let Some(reason) = PassReason::of(status) {
+            let pass = UncountedPass {
+                entry: on.map(|on| on.entry),
+                lane: Some(lane + 1),
+                at_ms: ended_ms,
+                clock_ms,
+                reason,
+                device,
+                gap_ms: gap.map(saturating_millis),
+            };
+            noted.fresh.passes.push(pass.clone());
+            noted.all.passes.push(pass);
+        }
+    }
+
+    /// Notes who was at the controller for the lap noted last of `entry`.
+    fn at_the_wheel(&mut self, heat: Option<usize>, entry: usize, driver: Option<i64>) {
+        let Some(noted) = self.heats.get_mut(&heat) else {
+            return;
+        };
+        for notes in [&mut noted.all, &mut noted.fresh] {
+            let stint = notes.stints.iter_mut().find(|stint| stint.entry == entry);
+            if let Some(lap) = stint.and_then(|stint| stint.laps.last_mut()) {
+                lap.driver = driver;
+            }
+        }
+    }
+}
+
+/// The stint of `on` on track lane `lane` in `notes`.
+fn stint<'a>(notes: &'a mut LapNotes, lane: usize, on: &OnLane) -> &'a mut LapStint {
+    let driver = on.on.driver.as_ref().map(|driver| driver.id);
+    let stint = notes.stint(on.entry, Some(lane + 1), driver);
+    stint.team = on.on.team.as_ref().and_then(|team| team.id);
+    stint.car = on.on.car.as_ref().map(|car| car.id);
+    stint.scale = on.on.car.as_ref().and_then(|car| car.scale);
+    stint
+}
+
+impl Session {
+    /// Whether the laps of a run begun now go into the lap log: not on the
+    /// simulator, whose laps nobody drove.
+    pub(super) fn logs_laps(&self) -> bool {
+        self.track.main_device().connection.is_hardware()
+    }
+
+    /// Who drives on track lane `lane`, before a pass there is applied.
+    pub(super) fn on_lane(&self, lane: usize) -> Option<OnLane> {
+        let run = self.run.as_ref().filter(|run| run.logs_laps)?;
+        let ((_, row), laps) = self.driving(lane)?;
+        let on = match &self.heat {
+            Some(Heat::Meeting { .. }) => self.team_entry(lane),
+            _ => run.lanes.get(row).cloned(),
+        };
+        Some(OnLane {
+            entry: row + 1,
+            on: on.unwrap_or_default(),
+            laps,
+        })
+    }
+
+    /// Notes a pass at start/finish for the lap log; `on` is who drove
+    /// there.
+    pub(super) fn note_pass(&mut self, passed: &Passed, on: Option<OnLane>) {
+        if !self.run.as_ref().is_some_and(|run| run.logs_laps) {
+            return;
+        }
+        let heat = passed.moment.heat;
+        let entry = on.as_ref().map(|on| on.entry);
+        let counted = passed.time.is_some() && on.is_some();
+        let place = entry
+            .filter(|_| counted)
+            .and_then(|entry| self.place_of(passed.lane, entry, heat));
+        // Drivers do not change in qualifying.
+        let driver = on
+            .as_ref()
+            .filter(|_| counted && !matches!(self.heat, Some(Heat::Qualifying { .. })))
+            .map(|on| {
+                let starting = on.on.driver.as_ref().map(|driver| driver.id);
+                self.crews.current(passed.lane, starting)
+            });
+        self.lap_notes.pass(passed, on, place);
+        if let (Some(driver), Some(entry)) = (driver, entry) {
+            self.lap_notes.at_the_wheel(heat, entry, driver);
+        }
+    }
+
+    /// The place of entry `entry` on track lane `lane` right now, counting
+    /// from 1.
+    fn place_of(&self, lane: usize, entry: usize, heat: Option<usize>) -> Option<usize> {
+        let at = match self.heat.as_ref()? {
+            Heat::Practice { practice, .. } => {
+                practice.standings().iter().position(|s| s.lane == lane)
+            }
+            Heat::Qualifying { qualifying, .. } => qualifying
+                .standings()
+                .iter()
+                .position(|s| s.participant.0 as usize + 1 == entry),
+            Heat::Race { race, .. } => race.standings().iter().position(|s| s.lane == lane),
+            Heat::Meeting { meeting, .. } => {
+                let heat = heat?;
+                let seats = &meeting.heats().get(heat)?.seats;
+                let seat = seats.iter().position(|seat| seat.lane == lane)?;
+                let race = meeting.heat_race_of(heat)?;
+                race.standings().iter().position(|s| s.lane == seat)
+            }
+        };
+        at.map(|at| at + 1)
+    }
+
+    /// What the lap log needs of heat `heat` of the run (of the run, if it
+    /// has none); `None` if its laps do not go there.
+    pub(super) fn laps_noted(&self, heat: Option<usize>) -> Option<Box<LapNotes>> {
+        self.run.as_ref().filter(|run| run.logs_laps)?;
+        let lengths = lane_lengths_mm(&self.track);
+        Some(Box::new(self.lap_notes.of(heat, &lengths)))
+    }
+
+    /// The run (or heat) under way with its laps, for a run that will not
+    /// be saved.
+    pub(super) fn unsaved_laps(&self) -> Option<UnsavedLaps> {
+        self.run.as_ref().filter(|run| run.logs_laps)?;
+        let (_, result) = self.run_result()?;
+        let laps = self.laps_noted(result.heat.map(|heat| heat.number - 1))?;
+        Some(UnsavedLaps {
+            result: Box::new(result),
+            laps,
+        })
+    }
+
+    /// The laps and passes since the last call, to write while the run goes
+    /// on; not of what is over, whose result has them. Call it after
+    /// [`take_result_changes`](Self::take_result_changes).
+    pub fn take_lap_batches(&mut self) -> Vec<LapBatch> {
+        let lengths = lane_lengths_mm(&self.track);
+        let Some(run) = self.run.as_ref().filter(|run| run.logs_laps) else {
+            return Vec::new();
+        };
+        let mut batches = Vec::new();
+        for (&heat, noted) in &mut self.lap_notes.heats {
+            if noted.fresh == LapNotes::default() {
+                continue;
+            }
+            let mut notes = std::mem::take(&mut noted.fresh);
+            let saved = match heat {
+                Some(heat) => run.heats_saved.contains(&heat),
+                None => run.saved,
+            };
+            if saved {
+                continue;
+            }
+            notes.lane_lengths_mm.clone_from(&lengths);
+            let info = heat.map_or_else(|| run.info.clone(), |heat| run.heat_info(heat));
+            let round = match &self.heat {
+                Some(Heat::Meeting { meeting, .. }) => heat
+                    .and_then(|heat| meeting.heats().get(heat))
+                    .map(|heat| results::round(heat.round)),
+                _ => None,
+            };
+            batches.push(LapBatch {
+                run: run.id.clone(),
+                head: DriveHead {
+                    heat: heat.map(|heat| (heat + 1, round.unwrap_or(ResultRound::Heats))),
+                    kind: match self.kind {
+                        SessionKind::Practice => "practice",
+                        SessionKind::Qualifying => "qualifying",
+                        SessionKind::Race => "race",
+                        SessionKind::Mini => "mini",
+                    },
+                    started_ms: utc_millis(&info.started_at),
+                    track: (info.track.id, info.track.name),
+                    race_profile: (info.race_profile.id, info.race_profile.name),
+                },
+                first: !std::mem::replace(&mut noted.begun, true),
+                notes,
+            });
+        }
+        batches
+    }
+
+    /// The id of the run a crash interrupted, while race control has not
+    /// decided what becomes of it.
+    pub fn interrupted_run(&self) -> Option<&str> {
+        self.recovery.as_ref()?.run.as_deref()
+    }
+
+    /// The track profiles whose main device is the simulator, with its id.
+    pub fn simulated_tracks(&self) -> HashMap<String, DeviceId> {
+        self.tracks
+            .iter()
+            .filter(|track| !track.main_device().connection.is_hardware())
+            .map(|track| (track.id.clone(), track.main_device().id))
+            .collect()
+    }
+}
+
+/// The length of each lane of `track`, in millimetres.
+pub(super) fn lane_lengths_mm(track: &TrackProfile) -> Vec<Option<u32>> {
+    track
+        .lanes
+        .iter()
+        .map(|lane| lane.length_cm.and_then(|length| length.checked_mul(10)))
+        .collect()
+}
+
+/// What was driven of a run (or heat) that is not saved, for the lap log.
+#[derive(Debug, Clone, PartialEq)]
+pub struct UnsavedLaps {
+    /// The result so far.
+    pub result: Box<RaceResult>,
+    pub laps: Box<LapNotes>,
+}
+
+/// What becomes of the laps of a run thrown away.
+pub(super) fn thrown_away(discarded: bool) -> DriveState {
+    if discarded {
+        DriveState::Discarded
+    } else {
+        DriveState::Restarted
+    }
+}
+
+/// The heat (counting from 0) `heat` names.
+pub(crate) fn heat_index(heat: Option<ResultHeat>) -> Option<usize> {
+    heat.map(|heat| heat.number - 1)
+}

@@ -21,6 +21,7 @@ mod devices;
 mod diagnostics;
 mod entrants;
 mod journal;
+mod lap_log;
 mod lights;
 mod power;
 mod profiles;

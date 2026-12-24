@@ -341,14 +341,14 @@ The interface is documented for third-party connectors in `crates/slotpilot-cc` 
 
 Every client (browsers and other programs alike) sees the race through two WebSocket messages, and the service keeps each client's feed alive and in order.
 
-`session/` holds the race and is tested without a network. Its `mod.rs` has the types; the methods of `Session` are in one submodule per topic (`setup.rs`, `run.rs`, `heats.rs`, `start.rs`, `changes.rs`, `pits.rs`, `power.rs`, `devices.rs`, `events.rs`, `penalties.rs`, `announce.rs`, `commands.rs`, `ready.rs`, `result.rs`, `recovery.rs`, `snapshot.rs`, with the conversions to DTOs in `dto.rs`), and its tests are in `session/tests/`, also by topic. `app/` parses client messages (`commands.rs`) and broadcasts over one `broadcast` channel to every client (`publish.rs`). Its `mod.rs` has `App`; the other methods are in one submodule per topic (`settings.rs`, `journal.rs`, `profiles.rs`, `backup.rs`, `entrants.rs`, `publish.rs`, `devices.rs`, `diagnostics.rs`, `results.rs`, `replay.rs`, `events.rs`, `commands.rs`), and its tests are in `app/tests/`, also by topic.
+`session/` holds the race and is tested without a network. Its `mod.rs` has the types; the methods of `Session` are in one submodule per topic (`setup.rs`, `run.rs`, `heats.rs`, `start.rs`, `changes.rs`, `pits.rs`, `power.rs`, `devices.rs`, `events.rs`, `penalties.rs`, `announce.rs`, `commands.rs`, `ready.rs`, `result.rs`, `lap_notes.rs`, `recovery.rs`, `snapshot.rs`, with the conversions to DTOs in `dto.rs`), and its tests are in `session/tests/`, also by topic. `app/` parses client messages (`commands.rs`) and broadcasts over one `broadcast` channel to every client (`publish.rs`). Its `mod.rs` has `App`; the other methods are in one submodule per topic (`settings.rs`, `journal.rs`, `profiles.rs`, `backup.rs`, `entrants.rs`, `publish.rs`, `devices.rs`, `diagnostics.rs`, `results.rs`, `lap_log.rs`, `replay.rs`, `events.rs`, `commands.rs`), and its tests are in `app/tests/`, also by topic.
 
 ### Snapshot and status
 
 - **`snapshot`**: only the race (kind, state, race profile, mode, fuel, clock, track with lanes, drivers, cars and teams, standings, practice, qualifying, meeting, start lights, track power, power cut, chaos switches, penalties, corrections, podium) and the setup choices every browser of race control shares (such as the series choice and the name of the next run). It is sent complete after each change and 10 times a second while a race is live or the start lights count down.
 - **`status`**: what changes rarely, sent before the snapshot and only when it changed (`App::publish_status` compares it with the status last sent).
 
-`Status` holds `speech`, `devices`, `recovery`, `mini`, `penalty_rules`, the profile lists `profiles`, `backup`, `signups` and `appearance` (the theme chosen per area and its revision, [extensions.md](extensions.md#choosing-the-status-and-the-revision)). `Session::status` gives it with the links' states and the speech settings.
+`Status` holds `speech`, `devices`, `recovery`, `mini`, `penalty_rules`, the profile lists `profiles`, `backup`, `lap_log_failing` ([the lap log](results.md#the-lap-log)), `signups` and `appearance` (the theme chosen per area and its revision, [extensions.md](extensions.md#choosing-the-status-and-the-revision)). `Session::status` gives it with the links' states and the speech settings.
 
 The device list is made by `devices::device_list`: every device of the chosen track profile as a `DeviceDto` with
 
@@ -476,6 +476,8 @@ So the journal, the results and the messages to the browsers follow the session'
 3. `recover_run` replays it for real (no announcements), pauses it at the last known time and shifts the new controller clock onto the old race clock (`ClockShift`), since the controller clock may start again from zero. A race whose time ran out for the metre lap by then is not paused: the pause advances it first, so it waits for the metre laps again.
 
 The results the replay rebuilds are handed over as `ResultChange::SaveIfMissing`, last of each kind and heat. `App::missing_results` saves those whose run has none of that kind and heat, and replaces those whose saved one has other penalties or corrections (by id and whether each still counts: the only changes that save a result again), since the service may have stopped after writing the journal and before saving them, or saving them again after a penalty. The journal is written first, so the rebuilt result is never older. Nothing else is compared, since a replay may time events a millisecond apart from the run.
+
+The replay also notes the laps for [the lap log](results.md#the-lap-log) again, whose rows of the run they replace.
 
 The `Begin` entry holds the race profile with the lengths race control set in setup ([The length in setup](racing.md#the-length-in-setup)), so a run continues with the length it began with, whatever setup holds by then. Back in setup, `choose_stored_race` takes the stored profile again, with the lengths of setup.
 

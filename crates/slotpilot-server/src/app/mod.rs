@@ -17,6 +17,7 @@ use slotpilot_cc::{Controller, Drive, Lights, TrackEvent};
 use slotpilot_cc_adalight::Lamp;
 use slotpilot_cc_sim::{SIMULATOR_LANES, SimError, Simulator};
 use slotpilot_core::LockExt;
+use slotpilot_store::lap_log::LapBatch;
 use slotpilot_store::{
     Appearance, AtomicFile, BACKUPS_FOLDER, BackupError, BackupNotice, CarId, CommandAction,
     CommandButton, CommandGiver, Content, Database, DatabaseCopy, DevicePin, DriverId, Extensions,
@@ -44,7 +45,9 @@ use crate::protocol::{
 use crate::replay::{Known, KnownLane, Replay, ReplayChange, ReplayPlayer, people_of};
 use crate::roster::{EntrantError, Roster};
 use crate::sample;
-use crate::session::{ButtonPress, Command, ResultChange, Session, SessionError, SetupChoices};
+use crate::session::{
+    ButtonPress, Command, ResultChange, Session, SessionError, SetupChoices, heat_index,
+};
 
 mod backup;
 mod commands;
@@ -53,6 +56,7 @@ mod diagnostics;
 mod entrants;
 mod events;
 mod journal;
+mod lap_log;
 mod profiles;
 mod publish;
 mod replay;
@@ -64,6 +68,8 @@ pub use self::diagnostics::{
     DeviceDiagnosticsDto, Diagnostics, IoDto, KnownPinsDto, LampTestError, PinNameDto,
     PowerTestError,
 };
+#[cfg(test)]
+pub(crate) use self::lap_log::forget_replaced;
 pub use self::profiles::{Chosen, report_problems};
 pub(crate) use self::publish::to_json;
 pub use self::publish::{Feed, error_json, heartbeat_json};
@@ -96,6 +102,10 @@ pub struct App {
     /// The journal changes a failed write left, written first the next
     /// time.
     journal_backlog: Arc<Mutex<JournalBacklog>>,
+    /// Laps of the run under way not written to the lap log yet.
+    laps_waiting: Arc<Mutex<Vec<LapBatch>>>,
+    /// The lap log could not be written, as the status tells race control.
+    lap_log_failing: Arc<AtomicBool>,
     /// The setup choices last written to the database.
     choices_written: Arc<Mutex<Option<SetupChoices>>>,
     /// The track power last switched, per lane.
@@ -227,6 +237,8 @@ impl App {
             firmware_updating: Arc::default(),
             clock_written: Arc::default(),
             journal_backlog: Arc::default(),
+            laps_waiting: Arc::default(),
+            lap_log_failing: Arc::default(),
             choices_written: Arc::default(),
             power_switched: Arc::default(),
             drive_switched: Arc::default(),
@@ -266,6 +278,7 @@ impl App {
         app.restore_choices();
         app.refresh_lanes();
         app.find_interrupted_run();
+        app.discard_unfinished_laps();
         app.load_evening();
         app
     }

@@ -428,10 +428,16 @@ impl Session {
             Some(Heat::Meeting { meeting, .. }) => meeting.current_heat(),
             _ => None,
         };
+        // Before the heat is gone.
+        let unsaved = (command == Command::DiscardHeat)
+            .then(|| self.unsaved_laps())
+            .flatten();
         // Only a start through a start mode times reactions; the journal
         // keeps the command at its green, so a replay times them alike.
         let reacting = command == Command::Start && self.start_mode(command).is_some();
         self.apply_command(command, now)?;
+        let utc = self.utc();
+        self.lap_notes.anchor(now, &utc);
         if reacting {
             self.begin_reactions(now);
         }
@@ -478,6 +484,13 @@ impl Session {
                     self.log.drop_heat(heat);
                     self.timing.drop_heat(heat);
                     self.pits.drop_heat(heat);
+                    self.lap_notes.drop_heat(heat);
+                    if let (Some(run), Some(unsaved)) = (&self.run, unsaved) {
+                        self.result_changes.push(ResultChange::ForgetHeat {
+                            run: run.id.clone(),
+                            unsaved,
+                        });
+                    }
                     self.reactions.drop_heat(heat);
                     // Driven again, it begins with its starters and keeps
                     // only the changes of that attempt.

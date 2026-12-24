@@ -12,6 +12,9 @@ pub struct Status {
     /// last one failed, or the last that worked is over a week old.
     #[schema(required = true)]
     pub backup: Option<slotpilot_store::BackupNotice>,
+    /// The last laps could not be written to the lap log; tried again until
+    /// it works. The run and its results go on without it.
+    pub lap_log_failing: bool,
     /// What the displays speak, as administrators set it.
     pub speech: SpeechDto,
     /// The devices of the chosen track profile, in its order, and how the

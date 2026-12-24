@@ -139,7 +139,11 @@ fn a_result_lost_after_the_journal_was_written_is_saved_on_the_next_start() {
         .unwrap()
         .remove(0)
         .result;
-    db.lock().unwrap().delete_run(&run).unwrap();
+    db.lock()
+        .unwrap()
+        .forget_run(&run, slotpilot_store::lap_log::DriveState::Deleted, None)
+        .unwrap()
+        .unwrap();
     drop(app);
 
     let (app, _events) = app_on(&folder, db.clone());

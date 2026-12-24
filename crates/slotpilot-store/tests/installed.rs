@@ -346,6 +346,32 @@ fn the_database_of_version_0_1_0_migrates_and_reads() {
     assert_eq!(db.drivers().unwrap().len(), 2);
 }
 
+/// The laps of the results 0.1.0 saved come into the lap log: those its
+/// results count, with the drivers still there.
+#[test]
+fn the_laps_of_version_0_1_0_are_taken_over() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("slotpilot.db");
+    fs::copy(Path::new(DATA).join("slotpilot.db"), &path).unwrap();
+    let db = Database::open(&path).unwrap();
+    assert!(db.results_to_take_over().unwrap());
+    let taken = db.take_over_results(1_000, |_| false).unwrap();
+    assert_eq!((taken.results, taken.more), (2, false));
+    let counted: usize = db
+        .results()
+        .unwrap()
+        .iter()
+        .flat_map(|saved| &saved.result.entries)
+        .map(|entry| entry.laps)
+        .sum();
+    assert!(counted > 0);
+    assert_eq!(db.lap_counts().unwrap()["counted"], counted as u64);
+    drop(db);
+    // Only once, also after the next start.
+    let db = Database::open(&path).unwrap();
+    assert!(!db.results_to_take_over().unwrap());
+}
+
 /// Before the new version brings the database of 0.1.0 up to
 /// date, it backs it up as it is.
 #[test]
@@ -441,7 +467,7 @@ fn the_database_of_version_0_2_0_gets_the_schema_of_a_new_one() {
     .unwrap();
     drop(conn);
     let pending = pending_migrations(&path).unwrap().unwrap();
-    assert_eq!((pending.from, pending.to), (12, 14));
+    assert_eq!((pending.from, pending.to), (12, 15));
     let db = Database::open(&path).unwrap();
     assert!(db.presets().unwrap()[0].in_menu);
     let jonas = db.drivers().unwrap().remove(0);

@@ -20,6 +20,8 @@
 //!   ([`RaceResult`]), the names race control gives runs ([`run_names`]),
 //!   with the records and the statistics of drivers, cars
 //!   and teams worked out from them ([`statistics`]);
+//! - the lap log: every lap driven with who drove it, and the passes that
+//!   did not count ([`lap_log`]);
 //! - race series with their rounds and points schemes, their tables worked
 //!   out from the results assigned ([`series`]);
 //! - race evenings: templates of their sections and the evenings with
@@ -66,6 +68,7 @@ pub mod extensions;
 pub mod form;
 pub mod journal;
 pub mod lanes;
+pub mod lap_log;
 pub mod layout_file;
 pub mod melodies;
 pub mod namesakes;

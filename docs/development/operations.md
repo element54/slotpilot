@@ -67,7 +67,8 @@ It also clears the journal and the firmware update kept (`forget_firmware_update
 1. writes a safety backup to `<data dir>/backups/`;
 2. swaps the open `Database` in the shared mutex for an in-memory one while the files move;
 3. opens the restored database (`apply_then`); if it does not open, the data before the restore is put back and opened again, and the restore is refused. Should that fail too, the service ends with an error (`fail`) rather than go on with the empty database in memory, which would keep no results and let anyone create the first administrator; the safety backup holds the data from before;
-4. clears the speech cache and reloads profiles, setup choices, the speech settings, the theme chosen per area (a new revision, so every page shows the restored look) and lanes.
+4. clears the speech cache and reloads profiles, setup choices, the speech settings, the theme chosen per area (a new revision, so every page shows the restored look) and lanes;
+5. counts laps of a run under way when the backup was made as discarded. The results of a backup from before [the lap log](results.md#the-lap-log) are taken over within seconds, as after an update.
 
 Logins are those of the restored database, so the UI (`BackupPage.svelte`) asks to log in again if needed.
 

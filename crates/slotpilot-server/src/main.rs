@@ -180,6 +180,10 @@ const LIGHTS_INTERVAL: Duration = Duration::from_millis(10);
 /// samples, also in setup, so they are matched before the start.
 const SYNC_INTERVAL: Duration = Duration::from_millis(250);
 
+/// How often laps of the run under way are written to the lap log: a crash
+/// costs at most these there, and none once the run goes on.
+const LAP_LOG_INTERVAL: Duration = Duration::from_secs(2);
+
 /// How often to look whether the sign-up closed by itself.
 const SIGNUP_INTERVAL: Duration = Duration::from_secs(15);
 
@@ -628,6 +632,17 @@ async fn run(
         }
     });
 
+    let laps_app = app.clone();
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(LAP_LOG_INTERVAL);
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            interval.tick().await;
+            let app = laps_app.clone();
+            let _ = tokio::task::spawn_blocking(move || app.tend_lap_log()).await;
+        }
+    });
+
     let signup_app = app.clone();
     tokio::spawn(async move {
         // The desk closes by itself; the status follows within this time.
@@ -967,6 +982,7 @@ async fn run(
     while !finished() && std::time::Instant::now() < until {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
+    app.write_laps();
     if finished() {
         for thread in controller_threads.lock_or_recover().drain(..) {
             let _ = thread.join();

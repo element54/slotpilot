@@ -112,14 +112,14 @@ impl App {
         }
         for change in changes {
             match change {
-                ResultChange::Save { run, result } if result.kind != ResultKind::Heat => {
+                ResultChange::Save { run, result, .. } if result.kind != ResultKind::Heat => {
                     if evening.run_saved(run).is_some() {
                         changed = true;
                         done = true;
                     }
                 }
-                ResultChange::Save { .. } => {}
-                ResultChange::Forget { run } => changed |= evening.run_forgotten(run),
+                ResultChange::Save { .. } | ResultChange::ForgetHeat { .. } => {}
+                ResultChange::Forget { run, .. } => changed |= evening.run_forgotten(run),
                 // Resolved before by `App::missing_results`.
                 ResultChange::SaveIfMissing { .. } | ResultChange::Name { .. } => {}
             }

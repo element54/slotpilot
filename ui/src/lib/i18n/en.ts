@@ -3755,6 +3755,8 @@ const en: Record<keyof typeof de, Message> = {
     'Restored the backup of {created_at} (SlotPilot {version}). The previous state is kept as {path} in the data folder.',
   'backup.relogin': 'Your login is not part of the restored data. Please log in again.',
   'backup.login': 'Log in',
+  'lap_log.notice.failing':
+    'The laps driven cannot be written to the lap log right now. The run and the results go on, and SlotPilot keeps trying. Is the disk full?',
   'backup.notice.failed': 'The last automatic backup failed.',
   'backup.notice.outdated': 'The last backup is more than 7 days old.',
   'backup.notice.open': 'Open the backup page',

@@ -10,7 +10,7 @@ fn rebuilt(setup: &mut Setup) -> Vec<(String, RaceResult)> {
         .take_result_changes()
         .into_iter()
         .filter_map(|change| match change {
-            ResultChange::SaveIfMissing { run, result } => Some((run, *result)),
+            ResultChange::SaveIfMissing { run, result, .. } => Some((run, *result)),
             _ => None,
         })
         .collect()
@@ -155,7 +155,10 @@ fn an_interrupted_race_in_heats_keeps_its_run_and_saved_heats() {
     after.pass(1, 1_000);
     let mut saved = Vec::new();
     for change in after.session.take_result_changes() {
-        if let ResultChange::Save { run: id, result } = change {
+        if let ResultChange::Save {
+            run: id, result, ..
+        } = change
+        {
             assert_eq!(id, run);
             saved.push(result.heat.unwrap().number);
         }

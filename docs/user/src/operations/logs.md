@@ -136,6 +136,12 @@ The entries are greyed out while a service runs that the tray did not start.
 
 What the service writes to its console – warnings, errors and why it crashed – is always kept in `service-errors.txt` in the same folder. When the service starts and that file is larger than 1 MiB, it begins anew.
 
+## Laps driven
+
+SlotPilot keeps every lap driven on the track in its database, also those of runs you discard or restart, and passes that did not count. Runs with the simulator are left out. After an update it takes over the laps of the results saved before; you can race meanwhile. The laps are in every backup.
+
+If they cannot be written, e.g. because the disk is full, race control sees "The laps driven cannot be written to the lap log right now." The run and its result go on without them. SlotPilot keeps trying, and the message goes away once it works again.
+
 ## Race control log
 
 The race control log records who did what, and when:

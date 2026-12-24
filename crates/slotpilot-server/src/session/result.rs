@@ -93,6 +93,9 @@ impl Session {
             reactions: &self.reactions,
             start_gaps: &self.start_gaps,
         };
+        let lap_notes = &self.lap_notes;
+        let lengths = lap_notes::lane_lengths_mm(&self.track);
+        let logs_laps = run.logs_laps;
         let mut save = |mut result: RaceResult, heat: Option<usize>| {
             result.events = log.events(heat);
             result.penalties = result_penalties(&result, &penalties, heat, &run.lanes);
@@ -100,6 +103,7 @@ impl Session {
             self.result_changes.push(ResultChange::Save {
                 run: run.id.clone(),
                 result: Box::new(result),
+                laps: logs_laps.then(|| Box::new(lap_notes.of(heat, &lengths))),
             });
         };
         match heat {
@@ -153,6 +157,7 @@ impl Session {
                     self.result_changes.push(ResultChange::Save {
                         run: run.id.clone(),
                         result: Box::new(result),
+                        laps: None,
                     });
                     run.saved = true;
                 }
@@ -282,12 +287,16 @@ impl Session {
     /// Asks to delete what was saved of the run under way, unless it is
     /// over; `always` also when it is over (race control discards it).
     pub(super) fn forget_run(&mut self, always: bool) {
-        let over = self.is_over();
+        let forgotten = always || !self.is_over();
+        let unsaved = forgotten.then(|| self.unsaved_laps()).flatten();
         if let Some(run) = self.run.take()
-            && (always || !over)
+            && forgotten
         {
-            self.result_changes
-                .push(ResultChange::Forget { run: run.id });
+            self.result_changes.push(ResultChange::Forget {
+                run: run.id,
+                state: thrown_away(always),
+                unsaved,
+            });
         }
     }
 
@@ -387,20 +396,23 @@ fn result_driver(
 /// missing: the last of each run, kind and heat (a penalty or correction
 /// saves one again), in the order they came. Deletions were done before.
 pub(super) fn rebuilt_results(changes: Vec<ResultChange>) -> Vec<ResultChange> {
-    let mut rebuilt: Vec<(String, Box<RaceResult>)> = Vec::new();
+    let mut rebuilt: Vec<ResultChange> = Vec::new();
     for change in changes {
-        let (ResultChange::Save { run, result } | ResultChange::SaveIfMissing { run, result }) =
-            change
-        else {
-            continue;
+        let (run, result, laps) = match change {
+            ResultChange::Save { run, result, laps }
+            | ResultChange::SaveIfMissing { run, result, laps } => (run, result, laps),
+            // Written once however often it is asked for.
+            ResultChange::ForgetHeat { .. } => {
+                rebuilt.push(change);
+                continue;
+            }
+            ResultChange::Forget { .. } | ResultChange::Name { .. } => continue,
         };
-        rebuilt.retain(|(earlier, saved)| {
-            !(*earlier == run && saved.kind == result.kind && saved.heat == result.heat)
+        rebuilt.retain(|earlier| {
+            !matches!(earlier, ResultChange::SaveIfMissing { run: of, result: saved, .. }
+                if *of == run && saved.kind == result.kind && saved.heat == result.heat)
         });
-        rebuilt.push((run, result));
+        rebuilt.push(ResultChange::SaveIfMissing { run, result, laps });
     }
     rebuilt
-        .into_iter()
-        .map(|(run, result)| ResultChange::SaveIfMissing { run, result })
-        .collect()
 }

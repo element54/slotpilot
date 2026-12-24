@@ -104,6 +104,7 @@ impl App {
         };
         let mut status = self.session().status(&links, speech);
         status.backup = *self.backup_notice.lock_or_recover();
+        status.lap_log_failing = self.lap_log_failing.load(Ordering::SeqCst);
         status.signups = *self.signup_notice.lock_or_recover();
         status.appearance = self.appearance();
         status.views_revision = self.views_revision();
@@ -185,6 +186,7 @@ impl App {
             mut snapshot,
             events,
             results,
+            laps,
             journal,
             commands,
             choices,
@@ -204,6 +206,7 @@ impl App {
                 session.snapshot(),
                 session.take_announcements(),
                 session.take_result_changes(),
+                session.take_lap_batches(),
                 session.take_journal_changes(),
                 session.take_commands(),
                 session.setup_choices(),
@@ -228,6 +231,7 @@ impl App {
         self.store_journal(journal, clock);
         let series_choice = choices.series;
         self.store_choices(choices);
+        self.keep_laps(&results, laps);
         let results = self.missing_results(results);
         let followed = self.follow_evening(run.as_deref(), snapshot.kind, &results);
         let mut next_choice = self.store_results(results, series_choice, &followed.runs);

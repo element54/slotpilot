@@ -34,7 +34,7 @@ impl App {
         changes
             .into_iter()
             .filter_map(|change| {
-                let ResultChange::SaveIfMissing { run, result } = change else {
+                let ResultChange::SaveIfMissing { run, result, laps } = change else {
                     return Some(change);
                 };
                 match db.run_results(&run) {
@@ -54,7 +54,7 @@ impl App {
                             }
                             Some(_) => return None,
                         }
-                        Some(ResultChange::Save { run, result })
+                        Some(ResultChange::Save { run, result, laps })
                     }
                     Err(error) => {
                         tracing::error!("cannot read the results of run {run}: {error}");
@@ -81,13 +81,18 @@ impl App {
         let before = series;
         let db = self.roster.db();
         let mut failed = Vec::new();
+        // Whether the lap log got the laps of them all.
+        let mut logged = Ok(());
         for change in changes {
             let outcome = match &change {
-                ResultChange::Save { run, result } => {
+                ResultChange::Save { run, result, laps } => {
                     if matches!(result.kind, ResultKind::Race | ResultKind::Meeting) {
                         self.race_ended.store(true, Ordering::SeqCst);
                     }
-                    db.save_or_replace_result(run, result).map(|id| {
+                    let saved = db.save_run_result(run, result, laps.as_deref());
+                    saved.map(|saved| {
+                        logged = saved.laps.and(std::mem::replace(&mut logged, Ok(())));
+                        let id = saved.id;
                         // A run of an evening goes to a series only as its
                         // final race or the qualifying before it.
                         if let Some(choice) = series
@@ -97,7 +102,21 @@ impl App {
                         }
                     })
                 }
-                ResultChange::Forget { run } => db.delete_run(run).map(drop),
+                ResultChange::Forget {
+                    run,
+                    state,
+                    unsaved,
+                } => {
+                    let unsaved = unsaved.as_ref().map(|u| (&*u.result, &*u.laps));
+                    db.forget_run(run, *state, unsaved).map(|laps| {
+                        logged = laps.and(std::mem::replace(&mut logged, Ok(())));
+                    })
+                }
+                ResultChange::ForgetHeat { run, unsaved } => {
+                    let laps = db.discard_heat_laps(run, &unsaved.result, &unsaved.laps);
+                    logged = laps.and(std::mem::replace(&mut logged, Ok(())));
+                    Ok(())
+                }
                 ResultChange::Name { run, name } => match db.set_run_name(run, Some(name)) {
                     Ok(_) => Ok(()),
                     Err(error) => {
@@ -110,13 +129,15 @@ impl App {
             };
             if let Err(error) = outcome {
                 tracing::error!("cannot save a result: {error}");
-                if let ResultChange::Save { run, result } = change {
-                    let heat = result.heat.as_ref().map(|heat| heat.number - 1);
-                    failed.push((run, heat));
+                if let ResultChange::Save { run, result, .. } = change {
+                    failed.push((run, heat_index(result.heat)));
                 }
             }
         }
         drop(db);
+        if let Err(error) = logged {
+            self.lap_log_fails(&error);
+        }
         if !failed.is_empty() {
             // Tried again at the next publish while the run is here.
             let mut session = self.session();

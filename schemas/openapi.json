@@ -18940,6 +18940,10 @@
             },
             "type": "array"
           },
+          "lap_log_failing": {
+            "description": "The last laps could not be written to the lap log; tried again until\nit works. The run and its results go on without it.",
+            "type": "boolean"
+          },
           "mini": {
             "$ref": "#/components/schemas/MiniRace",
             "description": "How a mini race is set up, kept while other kinds are chosen."
@@ -19003,6 +19007,7 @@
         },
         "required": [
           "backup",
+          "lap_log_failing",
           "speech",
           "devices",
           "recovery",

@@ -42,6 +42,7 @@ impl Session {
         }
         self.log = std::mem::take(&mut self.log).next_run();
         self.timing = LapTiming::new(&self.track);
+        self.lap_notes = LapNoter::default();
         self.pits = PitStops::default();
         self.reactions.reset();
         self.greens_given.clear();
@@ -91,6 +92,7 @@ impl Session {
             heats_saved: Vec::new(),
             heat_started: Vec::new(),
             record: None,
+            logs_laps: self.logs_laps(),
         }
     }
 

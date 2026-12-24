@@ -28,6 +28,7 @@ use slotpilot_core::{
     RaceRules, RaceState, RainRules, Ranking, Rejection, Round, Seat, Standing, StartMode,
     StopAndGoDue, Thirst, Timestamp, TireGauge, TireRules, TireType,
 };
+use slotpilot_store::lap_log::{DriveState, LapNotes};
 use slotpilot_store::{
     ButtonKind, ChangePlan, ChangeProcedure, CommandAction, CommandButton, CommandGiver,
     CommandPenalty, CommandRun, DriverChangeSettings, FalseStart, LaneRefuel, LengthOf, Lengths,
@@ -74,6 +75,7 @@ mod devices;
 mod dto;
 mod events;
 mod heats;
+mod lap_notes;
 mod metre_laps;
 mod penalties;
 mod pits;
@@ -88,6 +90,9 @@ mod start;
 
 use self::dto::*;
 use self::heats::*;
+pub use self::lap_notes::UnsavedLaps;
+pub(crate) use self::lap_notes::heat_index;
+use self::lap_notes::{LapNoter, Passed, thrown_away};
 use self::result::*;
 
 /// A race control command.
@@ -124,9 +129,24 @@ pub enum ResultChange {
     Save {
         run: String,
         result: Box<RaceResult>,
+        /// What the lap log needs of its laps beside the result; `None` if
+        /// they do not go there: the overall result of a race in heats and
+        /// a run on the simulator.
+        laps: Option<Box<LapNotes>>,
     },
-    /// Race control threw the run away: delete everything saved of it.
-    Forget { run: String },
+    /// Race control threw the run away or restarted it: delete everything
+    /// saved of it.
+    Forget {
+        run: String,
+        /// What becomes of its laps.
+        state: DriveState,
+        /// What was driven and is not saved, if its laps go into the lap
+        /// log.
+        unsaved: Option<UnsavedLaps>,
+    },
+    /// Race control threw a heat of `run` away, to be driven again: only
+    /// its laps are kept, in the lap log.
+    ForgetHeat { run: String, unsaved: UnsavedLaps },
     /// Race control named `run` as it started it: keep the name.
     Name { run: String, name: String },
     /// A replay of the journal rebuilt this result of `run`: save it only
@@ -136,6 +156,7 @@ pub enum ResultChange {
     SaveIfMissing {
         run: String,
         result: Box<RaceResult>,
+        laps: Option<Box<LapNotes>>,
     },
 }
 
@@ -154,6 +175,8 @@ struct RunRecord {
     heat_started: Vec<(usize, String)>,
     /// The track record, if a lap of the run beat it.
     record: Option<RecordBeatenDto>,
+    /// Its laps go into the lap log.
+    logs_laps: bool,
 }
 
 impl RunRecord {
@@ -305,6 +328,8 @@ pub struct Session {
     log: RunLog,
     /// Sector times and top speeds of the run under way.
     timing: LapTiming,
+    /// The laps of the run under way as the lap log needs them.
+    lap_notes: LapNoter,
     /// Pit stops of the run under way.
     pits: PitStops,
     /// Reaction times of the starts of the run under way.
@@ -649,6 +674,9 @@ struct Recovery {
     info: RecoveryDto,
     /// As the log of commands names the run.
     command_run: CommandRun,
+    /// What was driven and not saved, for the lap log if race control
+    /// throws the run away.
+    unsaved: Option<UnsavedLaps>,
 }
 
 impl Session {
@@ -691,6 +719,7 @@ impl Session {
             announcements: Vec::new(),
             log: RunLog::default(),
             timing: LapTiming::default(),
+            lap_notes: LapNoter::default(),
             pits: PitStops::default(),
             reactions: ReactionTimes::default(),
             bounces: HashMap::new(),

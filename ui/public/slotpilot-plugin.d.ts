@@ -2238,6 +2238,11 @@ export type Status = {
    *     connection to each stands.
    */
   devices: DeviceDto[];
+  /**
+   * @description The last laps could not be written to the lap log; tried again until
+   *     it works. The run and its results go on without it.
+   */
+  lap_log_failing: boolean;
   /** @description How a mini race is set up, kept while other kinds are chosen. */
   mini: MiniRace;
   /**

@@ -170,7 +170,21 @@ impl CorrectionBook {
 
     /// `lane`'s laps as timed (`raw`), corrected.
     pub fn apply(&self, lane: usize, raw: &[TimedLap]) -> Vec<TimedLap> {
-        let mut laps = raw.to_vec();
+        self.trace(lane, raw)
+            .into_iter()
+            .map(|(lap, _)| lap)
+            .collect()
+    }
+
+    /// `lane`'s laps as timed (`raw`), corrected, each with the index in
+    /// `raw` of the lap whose pass ended it; `None` for the first half of
+    /// a split lap, whose pass the sensor missed.
+    pub fn trace(&self, lane: usize, raw: &[TimedLap]) -> Vec<(TimedLap, Option<usize>)> {
+        let mut laps = raw
+            .iter()
+            .enumerate()
+            .map(|(index, &lap)| (lap, Some(index)))
+            .collect();
         for correction in self.in_force(lane) {
             apply(&mut laps, correction);
         }
@@ -189,38 +203,41 @@ impl CorrectionBook {
     }
 }
 
-fn apply(laps: &mut Vec<TimedLap>, correction: Correction) {
+fn apply(laps: &mut Vec<(TimedLap, Option<usize>)>, correction: Correction) {
     let index = |lap: usize| lap.checked_sub(1).filter(|&index| index < laps.len());
     match correction {
         Correction::SplitLap { lap } => {
             let Some(index) = index(lap) else { return };
-            let whole = laps[index];
+            let (whole, _) = laps[index];
             // Whole milliseconds, as lap times are shown.
             let half_ms = whole.time.as_millis() / 2;
             let first = Duration::from_millis(u64::try_from(half_ms).unwrap_or(u64::MAX));
             let second = whole.time - first;
-            laps[index].time = second;
+            laps[index].0.time = second;
             laps.insert(
                 index,
-                TimedLap {
-                    time: first,
-                    end: shifted_back(whole.end, second),
-                },
+                (
+                    TimedLap {
+                        time: first,
+                        end: shifted_back(whole.end, second),
+                    },
+                    None,
+                ),
             );
         }
         Correction::RemoveLap { lap } => {
             let Some(index) = index(lap) else { return };
-            let removed = laps.remove(index);
-            if let Some(next) = laps.get_mut(index) {
+            let (removed, _) = laps.remove(index);
+            if let Some((next, _)) = laps.get_mut(index) {
                 next.time += removed.time;
             }
         }
         Correction::SetLapTime { lap, time } => {
             let Some(index) = index(lap) else { return };
-            let old = laps[index];
+            let (old, _) = laps[index];
             let end = shifted_back(old.end, old.time) + time;
-            laps[index] = TimedLap { time, end };
-            if let Some(next) = laps.get_mut(index + 1) {
+            laps[index].0 = TimedLap { time, end };
+            if let Some((next, _)) = laps.get_mut(index + 1) {
                 next.time = next.end.since(end).unwrap_or_default();
             }
         }
@@ -326,6 +343,22 @@ mod tests {
             ],
         );
         assert_eq!(times(&laps), [3_000, 3_000, 3_000]);
+    }
+
+    #[test]
+    fn corrected_laps_know_the_pass_that_ended_them() {
+        let mut book = CorrectionBook::new();
+        book.give(0, Correction::SplitLap { lap: 2 });
+        book.give(0, Correction::RemoveLap { lap: 4 });
+        let set = Correction::SetLapTime {
+            lap: 1,
+            time: ms(2_900),
+        };
+        book.give(0, set);
+        let raw = timed(&[3_000, 6_000, 500, 2_500]);
+        let laps = book.trace(0, &raw);
+        let passes: Vec<_> = laps.iter().map(|(_, pass)| *pass).collect();
+        assert_eq!(passes, [Some(0), None, Some(1), Some(3)]);
     }
 
     #[test]

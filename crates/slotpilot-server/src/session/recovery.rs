@@ -404,6 +404,7 @@ impl Session {
             });
             let snapshot = scratch.snapshot();
             let command_run = scratch.command_run(CommandAction::RecoverRun);
+            let unsaved = scratch.unsaved_laps();
             let run = scratch.run.as_ref()?;
             Some(Recovery {
                 info: RecoveryDto {
@@ -417,6 +418,7 @@ impl Session {
                 entries,
                 clock_ms,
                 command_run,
+                unsaved,
             })
         });
         match interrupted {
@@ -491,7 +493,11 @@ impl Session {
     pub fn discard_recovery(&mut self) -> Result<(), SessionError> {
         let recovery = self.recovery.take().ok_or(SessionError::NotAllowed)?;
         if let Some(run) = recovery.run {
-            self.result_changes.push(ResultChange::Forget { run });
+            self.result_changes.push(ResultChange::Forget {
+                run,
+                state: thrown_away(true),
+                unsaved: recovery.unsaved,
+            });
         }
         self.journal_changes.push(JournalChange::Clear);
         Ok(())
