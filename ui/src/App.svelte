@@ -24,6 +24,7 @@
   import ReplayBar from './ReplayBar.svelte';
   import { replayMayStart, replayTitle } from './lib/replay';
   import CommandLogPage from './CommandLogPage.svelte';
+  import LapLogPage from './LapLogPage.svelte';
   import EventLogPage from './EventLogPage.svelte';
   import { analysisUrl } from './lib/analysis';
   import { resultFromSearch, logUrl } from './lib/eventLog';
@@ -813,6 +814,8 @@
       <SignupsPage {api} {t} {language} {role} onloginchange={recheckLogin} />
     {:else if page === 'slideshow' && role !== null}
       <SlideshowSettingsPage {api} {t} onloginchange={recheckLogin} />
+    {:else if page === 'lap_log' && role !== null}
+      <LapLogPage {api} {t} {language} {role} onloginchange={recheckLogin} />
     {:else if page === 'command_log' && role !== null}
       <CommandLogPage {api} {t} {language} {role} onloginchange={recheckLogin} />
     {:else if page === 'login_settings' && me?.state === 'logged_in'}

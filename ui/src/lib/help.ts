@@ -41,6 +41,7 @@ export const handbookPages: Record<HelpPlace, string> = {
   signups: 'race-control/guest-sign-up.html',
   race_profiles: 'race-control/race-profiles.html',
   slideshow: 'race-control/slide-show.html',
+  lap_log: 'race-control/lap-log.html',
   command_log: 'operations/logs.html#race-control-log',
   track_profiles: 'race-control/track-profiles.html',
   osrp_devices: 'operations/hardware/osrp-devices-page.html',

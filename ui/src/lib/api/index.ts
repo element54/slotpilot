@@ -96,6 +96,22 @@ export type {
   SavedResult,
   TrackRecords,
 } from './results';
+export { lapQuery, lapsExportUrl } from './laps';
+export type {
+  LanePasses,
+  LapKind,
+  LapOrigin,
+  LapPeriod,
+  LapProfile,
+  LapRange,
+  LapState,
+  LapTotals,
+  LaneHint,
+  LapsDeleted,
+  LapsPage,
+  LapsSummary,
+  LoggedLap,
+} from './laps';
 export type {
   CarStatistics,
   DriverStatistics,

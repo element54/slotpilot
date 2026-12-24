@@ -11,6 +11,7 @@ describe('can', () => {
     expect(can(null, 'manage_service')).toBe(false);
     expect(can(null, 'manage_settings')).toBe(false);
     expect(can(null, 'view_command_log')).toBe(false);
+    expect(can(null, 'view_lap_log')).toBe(false);
     expect(can(null, 'manage_roster')).toBe(false);
     expect(can(null, 'edit_race_profiles')).toBe(false);
     expect(can(null, 'edit_track_profiles')).toBe(false);
@@ -31,6 +32,8 @@ describe('can', () => {
     expect(can('race_control', 'manage_service')).toBe(false);
     expect(can('race_control', 'manage_settings')).toBe(false);
     expect(can('race_control', 'view_command_log')).toBe(true);
+    expect(can('race_control', 'view_lap_log')).toBe(true);
+    expect(can('race_control', 'delete_laps')).toBe(false);
     expect(can('race_control', 'manage_slideshow')).toBe(true);
     expect(can('race_control', 'manage_roster')).toBe(true);
     expect(can('race_control', 'edit_race_profiles')).toBe(true);
@@ -50,6 +53,7 @@ describe('can', () => {
     expect(can('admin', 'manage_backups')).toBe(true);
     expect(can('admin', 'manage_service')).toBe(true);
     expect(can('admin', 'manage_settings')).toBe(true);
+    expect(can('admin', 'delete_laps')).toBe(true);
     expect(can('admin', 'edit_race_profiles')).toBe(true);
     expect(can('admin', 'edit_track_profiles')).toBe(true);
     expect(can('admin', 'manage_controller')).toBe(true);

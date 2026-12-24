@@ -68,6 +68,7 @@ import {
   waitForServer,
 } from './service.ts';
 import { cars, drive, drivers, fourLanes, RaceWatch, type DriveOptions } from './race.ts';
+import type { components } from '../src/lib/api-types.ts';
 import { builtinViewId, type BuiltinViewName } from '../src/lib/views/viewIds.ts';
 import {
   exampleImages,
@@ -1603,6 +1604,7 @@ async function adminPages(camera: Camera, api: APIRequestContext, page: Page, da
   );
   await ledLight(camera, api, page);
   await slideShow(camera, api, page);
+  await lapLog(camera, page);
 
   await open(page, '/users');
   await camera.shot(
@@ -2742,6 +2744,102 @@ async function setPrintLogo(api: APIRequestContext, on: boolean) {
       })
     : await api.delete('/api/print-logo');
   if (!response.ok()) fail(`${on ? 'PUT' : 'DELETE'} /api/print-logo: ${response.status()}`);
+}
+
+type Schemas = components['schemas'];
+
+/** The lap log with invented laps in place of the service's answers: it
+ * keeps none of the simulator's, which drives the runs of this script. */
+async function lapLog(camera: Camera, page: Page) {
+  const track = { id: 'club-track', name: 'Club track' };
+  const names = drivers.map((driver) => `${driver.first_name} ${driver.last_name}`);
+  const lap = (
+    secondsAgo: number,
+    lane: number,
+    ms: number,
+    own: Partial<Schemas['LoggedLap']>,
+  ) => ({
+    id: secondsAgo * 10 + lane,
+    // A fixed evening, so the picture is the same each time.
+    ended_at: new Date(Date.UTC(2026, 11, 18, 20, 30) - secondsAgo * 1000).toISOString(),
+    time_known: true,
+    clock_behind: false,
+    kind: 'race' as const,
+    state: 'counted' as const,
+    origin: 'measured' as const,
+    result: null,
+    run_name: null,
+    heat: null,
+    track,
+    race_profile: null,
+    lane,
+    number: null,
+    laps: 1,
+    time_ms: ms,
+    sectors_ms: [],
+    paused_ms: 0,
+    speed_mm_s: null,
+    driver: null,
+    team: null,
+    car: null,
+    scale: null,
+    length_mm: 14_000 + lane * 150,
+    device: 'track',
+    place: null,
+    fuel: null,
+    tires: null,
+    tire_type: null,
+    pace: null,
+    rain: false,
+    pit_stop: false,
+    penalised: false,
+    last: false,
+    disqualified: false,
+    ...own,
+  });
+  const seat = (i: number, number: number) => ({
+    number,
+    driver: { id: i + 1, name: names[i] ?? '' },
+    car: { id: i + 1, name: cars[i]?.name ?? '' },
+  });
+  const page1 = {
+    laps: [
+      lap(5, 2, 6_842, { kind: 'free', state: 'free' }),
+      lap(12, 2, 6_917, { kind: 'free', state: 'free' }),
+      lap(310, 1, 6_204, { ...seat(0, 10), result: 1, run_name: raceName }),
+      lap(311, 2, 6_377, { ...seat(1, 10), result: 1, run_name: raceName }),
+      lap(316, 1, 6_188, { ...seat(0, 9), result: 1, run_name: raceName }),
+      lap(317, 2, 6_402, { ...seat(1, 9), result: 1, run_name: raceName, state: 'deducted' }),
+      lap(900, 3, 6_530, { ...seat(2, 4), kind: 'practice', state: 'discarded' }),
+    ],
+    older: null,
+  } satisfies Schemas['LapsPage'];
+  const none = { laps: 0, counted: 0, time_ms: 0, distance_mm: 0, without_length: 0 };
+  const summary = {
+    totals: {
+      laps: 1_284,
+      counted: 1_102,
+      time_ms: 8_243_000,
+      distance_mm: 18_361_000,
+      without_length: 0,
+    },
+    deleted: none,
+  } satisfies Schemas['LapsSummary'];
+  const answers: [string, unknown][] = [
+    ['**/api/laps', page1],
+    ['**/api/laps/totals', summary],
+    ['**/api/laps/tracks', [track]],
+  ];
+  for (const [url, json] of answers) await page.route(url, (route) => route.fulfill({ json }));
+  await open(page, '/lap-log');
+  await page.getByText('Free driving').nth(1).waitFor();
+  await camera.shot(
+    page,
+    'race-control/lap-log.png',
+    'Lap log page with the filters, the totals and laps of a race, a discarded run and free driving',
+    { height: 980 },
+  );
+  for (const [url] of answers) await page.unroute(url);
 }
 
 /** Race control's slide show page with two own images. */

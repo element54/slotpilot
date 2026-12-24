@@ -124,7 +124,7 @@ Administrators set the outlier threshold, whether free driving counts and the lo
 | Setting | What it does | Default |
 |---|---|---|
 | **Outliers in the consistency rating from (% slower than the median)** | Laps more than this much slower than the driver's median are left out of the consistency rating, 1 to 1000. The page shows an example. | 50 |
-| **Count free driving** | Whether laps driven while no run is under way go into the lap log, without a driver (see [Lap log](../operations/logs.md#lap-log)). | on |
+| **Count free driving** | Whether laps driven while no run is under way go into the lap log, without a driver (see [Free driving](lap-log.md#free-driving)). | on |
 | **Logo for printouts** | The logo at the top of printed results, race evenings, series and the guests' sign-up notice, and on the certificates. | none |
 
 Click **Save** to keep them. The threshold applies to every result at once, also to results saved before. The consistency race itself leaves no outliers out.

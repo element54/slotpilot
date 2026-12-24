@@ -84,6 +84,7 @@ The same pictures make GitHub's social preview, `social-preview.png` (1280×640,
 For the handbook it also takes pictures without a marker, shrunk with `optipng -o2 -strip all` before committing:
 
 - a gallery of the race views: every design in the light and the dark colour scheme, taken at one moment of a race on four lanes (`race-control/design-<design>-light.png` and `-dark.png`, 1280×720; the phone view and the chaos button in a phone's window; the tournament bracket during the first duel of a bracket);
+- the lap log (`race-control/lap-log.png`) with invented laps in place of the service's answers, as the log keeps no laps of the simulator;
 - the TV big screen during the start countdown (`race-control/start-lights.png`);
 - the club's example layout (`ui/scripts/screenshotLayouts.ts`, made over the API before the race and deleted after it) as a race view in both colour schemes (`race-control/own-layout-light.png` and `-dark.png`, 1280×720) for the page of own race views.
 

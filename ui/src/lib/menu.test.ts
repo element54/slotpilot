@@ -49,7 +49,7 @@ const publicSection = [
 /** The race control section, flat, as race control and administrators see it. */
 const raceControlSection = [
   'race_control',
-  ['drivers', 'teams', 'cars', 'signups', 'race_profiles', 'slideshow', 'command_log'],
+  ['drivers', 'teams', 'cars', 'signups', 'race_profiles', 'slideshow', 'lap_log', 'command_log'],
 ];
 
 describe('menuFor', () => {
@@ -236,6 +236,8 @@ describe('pageAllowed', () => {
     expect(pageAllowed('users', 'race_control')).toBe(false);
     expect(pageAllowed('track_profiles', 'admin')).toBe(true);
     expect(pageAllowed('users', 'admin')).toBe(true);
+    expect(pageAllowed('lap_log', null)).toBe(false);
+    expect(pageAllowed('lap_log', 'race_control')).toBe(true);
     expect(pageAllowed('command_log', null)).toBe(false);
     expect(pageAllowed('command_log', 'race_control')).toBe(true);
     expect(pageAllowed('slideshow', null)).toBe(false);
@@ -706,6 +708,7 @@ describe('isWidePage', () => {
     for (const page of [
       'results',
       'log',
+      'lap_log',
       'command_log',
       'drivers',
       'teams',

@@ -17,6 +17,7 @@ import ChartColumn from '@lucide/svelte/icons/chart-column';
 import ChartLine from '@lucide/svelte/icons/chart-line';
 import ChevronsRight from '@lucide/svelte/icons/chevrons-right';
 import ClipboardList from '@lucide/svelte/icons/clipboard-list';
+import ListOrdered from '@lucide/svelte/icons/list-ordered';
 import DatabaseBackup from '@lucide/svelte/icons/database-backup';
 import ServerCog from '@lucide/svelte/icons/server-cog';
 import Flag from '@lucide/svelte/icons/flag';
@@ -69,6 +70,7 @@ export const pageIcons: Record<Page, LucideIcon> = {
   signups: QrCode,
   race_profiles: SlidersHorizontal,
   slideshow: Presentation,
+  lap_log: ListOrdered,
   command_log: ClipboardList,
   track_profiles: Route,
   osrp_devices: CircuitBoard,

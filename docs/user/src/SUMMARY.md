@@ -23,6 +23,7 @@
 - [Penalties and corrections](race-control/penalties-and-corrections.md)
 - [Fuel and pit stops](race-control/fuel-and-pit-stops.md)
 - [Results and analysis](race-control/results-and-analysis.md)
+- [Lap log](race-control/lap-log.md)
 - [Records, statistics and certificates](race-control/records-statistics-certificates.md)
 - [Race views and presets](race-control/race-views.md)
   - [Own race views](race-control/own-layouts.md)

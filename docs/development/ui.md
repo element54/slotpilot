@@ -669,7 +669,7 @@ List pages, forms, editors, settings pages, notices and dialogs each have one co
 
 ### Tables
 
-List pages (results, records, statistics, series, race evenings, the event log, the analysis, drivers, teams, cars, race and track profiles, the race control log, users, API tokens, the extensions page, OSRP devices, and the events and voices of the speech output) use the whole width (`isWidePage` in `menu.ts`; other pages keep `main`'s readable width) and one table component, `ui/src/DataTable.svelte`:
+List pages (results, records, statistics, series, race evenings, the event log, the analysis, drivers, teams, cars, race and track profiles, the lap log, the race control log, users, API tokens, the extensions page, OSRP devices, and the events and voices of the speech output) use the whole width (`isWidePage` in `menu.ts`; other pages keep `main`'s readable width) and one table component, `ui/src/DataTable.svelte`:
 
 - columns as `Column`s (sort value, search text, numeric);
 - a search over all columns and headings that sort, with the logic in `ui/src/lib/table.ts`;

@@ -79,6 +79,7 @@
     race_profiles: 'profiles.races',
     slideshow: 'slideshow_settings.title',
     signups: 'signup.desk.page',
+    lap_log: 'lap_log.title',
     command_log: 'command_log.title',
     track_profiles: 'profiles.tracks',
     osrp_devices: 'osrp_devices.title',

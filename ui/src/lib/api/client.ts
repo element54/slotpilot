@@ -2,6 +2,16 @@
 // makes. The types and helpers of each area are in the area's module.
 
 import { licenseEntries, type LicenseEntry } from '../about';
+import {
+  lapQuery,
+  type LanePasses,
+  type LapPeriod,
+  type LapProfile,
+  type LapRange,
+  type LapsDeleted,
+  type LapsPage,
+  type LapsSummary,
+} from './laps';
 import type { Profile, RaceFile, TrackFile } from '../profiles';
 import type { RosterKind } from '../transfer';
 import type { PinsQuery } from '../wiring';
@@ -222,6 +232,39 @@ export class Api {
 
   revokeToken(id: number): Promise<void> {
     return this.#request('DELETE', `/api/tokens/${id}`);
+  }
+
+  /** The laps of `range`, newest first: the latest, or those before
+   * `before`, `older` of the page before. Race control and administrators,
+   * as all of the lap log. */
+  laps(range: LapRange, before?: string): Promise<LapsPage> {
+    return this.#request('GET', `/api/laps${lapQuery({ ...range, before })}`);
+  }
+
+  /** The totals of the laps of `range`. */
+  lapTotals(range: LapRange): Promise<LapsSummary> {
+    return this.#request('GET', `/api/laps/totals${lapQuery(range)}`);
+  }
+
+  /** The tracks of the lap log. */
+  lapTracks(): Promise<LapProfile[]> {
+    return this.#request('GET', '/api/laps/tracks');
+  }
+
+  /** The passes that did not count, by track lane; of `range` only the
+   * period, track, lane, kind and origin matter. */
+  uncountedPasses(range: LapRange): Promise<LanePasses[]> {
+    return this.#request('GET', `/api/laps/passes${lapQuery(range)}`);
+  }
+
+  /** What deleting `period` would take. Administrators only. */
+  lapDeletion(period: LapPeriod): Promise<LapsDeleted> {
+    return this.#request('GET', `/api/laps/deletion${lapQuery(period)}`);
+  }
+
+  /** Deletes the laps of `period` for good. Administrators only. */
+  deleteLaps(period: LapPeriod): Promise<LapsDeleted> {
+    return this.#request('DELETE', `/api/laps${lapQuery(period)}`);
   }
 
   /** Race control's commands, newest first: the latest, or those before

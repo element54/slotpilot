@@ -120,6 +120,8 @@ Every lap driven on the track is kept in tables of its own, also of runs that le
 - **Hints** (`hints`): a bouncing sensor from 5 passes less than 0.5 s after the one before and one per 50 laps; a minimum lap time that is too long from 5 passes of runs that came after at least half of what the track profile has now. Free driving is left out of the second, as cars are placed by hand then.
 - **`Database::laps_stamp`** changes with everything that changes the log, for whoever keeps what is worked out from it, as `results_stamp` does for the results. While cars drive that is every 2 s.
 
+The page is `ui/src/LapLogPage.svelte` (`/lap-log`, `view_lap_log`), with `LapLogDelete.svelte` for administrators (`delete_laps`) and the filter, the period to delete and the words in `ui/src/lib/lapLog.ts`. Its table does not sort or search: only the pages loaded are there to sort.
+
 **Deleting** (`lap_log/delete.rs`, `App::delete_laps`) takes a period for good. A run or heat goes as a whole if it began in it, a lap of free driving if it ended in it; the run under way stays. Each step deletes about 2,000 laps and adds them to `lap_day_totals` in one transaction, so the totals of the track, which are always the laps kept **and** those of the day totals, are right at any time.
 
 - **Laps deleted never come back.** The drive of a run stays, marked with `laps_deleted`; correcting its result, saving it again or taking it over writes no laps for it, and the day totals stay as they are. So for such a run the log no longer follows its result.
