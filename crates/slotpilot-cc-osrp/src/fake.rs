@@ -153,6 +153,9 @@ pub struct FakeState {
     dropped: u32,
     /// Connection attempts still refused.
     pub refuse_connections: usize,
+    /// Once it restarted with an applied image, the device refuses every
+    /// connection until `refuse_connections` is 0 again.
+    pub away_after_apply: bool,
     /// Valid `HELLO`s answered.
     pub hellos: usize,
     /// Restarts so far.
@@ -787,6 +790,9 @@ impl FakeState {
         self.restart();
         if std::mem::take(&mut self.pending_trial) {
             self.trial = true;
+            if self.away_after_apply {
+                self.refuse_connections = usize::MAX;
+            }
         }
     }
 
@@ -910,6 +916,7 @@ impl FakeDevice {
             buffer: 64,
             dropped: 0,
             refuse_connections: 0,
+            away_after_apply: false,
             hellos: 0,
             restarts: 0,
             connections: 0,

@@ -24,7 +24,7 @@ const ATTEMPTS: usize = 3;
 #[cfg(not(test))]
 const RECONNECT_WAIT: Duration = Duration::from_secs(90);
 #[cfg(test)]
-const RECONNECT_WAIT: Duration = Duration::from_secs(5);
+const RECONNECT_WAIT: Duration = Duration::from_secs(60);
 /// When the device keeps a firmware on trial: at the first valid line 60 s
 /// after its `HELLO` (section 8); the connection sends one every second.
 #[cfg(not(test))]
@@ -36,7 +36,7 @@ const KEEP_AFTER: Duration = Duration::from_millis(500);
 #[cfg(not(test))]
 const TRIAL_LIMIT: Duration = Duration::from_secs(75);
 #[cfg(test)]
-const TRIAL_LIMIT: Duration = Duration::from_millis(2_500);
+const TRIAL_LIMIT: Duration = Duration::from_secs(60);
 /// How often the job looks at the connection.
 const POLL: Duration = Duration::from_millis(50);
 
@@ -392,6 +392,9 @@ pub struct FirmwareUpdates {
     status: Arc<Mutex<Followed>>,
     /// Set while one runs, for the race, which starts nothing meanwhile.
     running: Arc<AtomicBool>,
+    /// Set by a test to have [`TRIAL_LIMIT`] pass at once.
+    #[cfg(test)]
+    pub trial_over: Arc<AtomicBool>,
 }
 
 /// The last update, with what its status is worked out from.
@@ -432,6 +435,8 @@ impl FirmwareUpdates {
         FirmwareUpdates {
             status: Arc::default(),
             running,
+            #[cfg(test)]
+            trial_over: Arc::default(),
         }
     }
 
@@ -657,6 +662,12 @@ impl FirmwareUpdates {
                 return self.fail("not_connected", None);
             }
             let waited = since.elapsed();
+            #[cfg(test)]
+            let waited = if self.trial_over.load(Ordering::SeqCst) {
+                TRIAL_LIMIT
+            } else {
+                waited
+            };
             if waited >= TRIAL_LIMIT {
                 tracing::warn!(
                     "OSRP device {uid}: still runs the new firmware on trial after {} s; it \

@@ -111,6 +111,9 @@ pub struct State {
     /// The start lights, 0 to 9.
     pub start: u8,
     step_since: Instant,
+    /// The countdown stands at this light until this is `None`, then goes
+    /// on a step later.
+    pub hold_at: Option<u8>,
     pub mask: u8,
     /// The mode bits: 1 fuel on, 2 real, 4 pit lane adapter, 8 lap
     /// counter.
@@ -145,6 +148,7 @@ impl State {
             handed_once: false,
             start: 0,
             step_since: now,
+            hold_at: None,
             mask: 0,
             mode: 0,
             fuel: [15, 15, 15, 15, 15, 15, 0, 0],
@@ -190,6 +194,10 @@ impl State {
         }
         let step = self.settings.step;
         while matches!(self.start, 2..=8) && now.duration_since(self.step_since) >= step {
+            if self.hold_at == Some(self.start) {
+                self.step_since = now;
+                break;
+            }
             let next = match self.start {
                 7 => 0,
                 8 => 9,
@@ -373,6 +381,12 @@ impl FakeCu {
     /// The start lights now.
     pub fn start(&self) -> u8 {
         self.state().start
+    }
+
+    /// The countdown stands at `light` (2 to 7) each time it gets there,
+    /// or with `None` goes on.
+    pub fn hold_at(&self, light: Option<u8>) {
+        self.state().hold_at = light;
     }
 
     /// Sets the mode bits (fuel switch, pit lane adapter).

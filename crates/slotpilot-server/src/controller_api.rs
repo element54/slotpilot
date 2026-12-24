@@ -1654,6 +1654,7 @@ mod tests {
         reach: Arc<crate::osrp_devices::tests::FakeReach>,
         service: Router,
         found: FoundDevices,
+        updates: FirmwareUpdates,
         app: App,
         admin: String,
         race_control: String,
@@ -1675,6 +1676,7 @@ mod tests {
         Fixture {
             reach,
             found: state.found_devices.clone(),
+            updates: state.firmware.clone(),
             service: router(state).split_for_parts().0,
             app,
             admin,
@@ -2784,7 +2786,9 @@ mod tests {
         }
     }
 
-    /// Waits until the update stands as `state`.
+    /// Waits until the update stands as `state`, which the fake device has
+    /// to hold until then: `away_after_apply` for `restarting`,
+    /// `never_keeping` for `confirming`.
     async fn update_in(f: &Fixture, state: &str) -> Value {
         let deadline = std::time::Instant::now() + Duration::from_secs(20);
         loop {
@@ -2796,7 +2800,9 @@ mod tests {
                     None,
                 )
                 .await;
-            if status["state"] == state {
+            // How long the trial takes is told a moment after the state.
+            let told = state != "confirming" || status["keep_in_s"].is_u64();
+            if status["state"] == state && told {
                 return status;
             }
             assert!(
@@ -2807,7 +2813,8 @@ mod tests {
         }
     }
 
-    /// Waits until the connection to the main device stands as `state`.
+    /// Waits until the connection to the main device stands as `state`,
+    /// which has to last until then.
     async fn link_in(f: &Fixture, state: DeviceState) {
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
         while f.app.link().status().state != state {
@@ -2915,16 +2922,8 @@ mod tests {
         let (_osrp, fake) = f.connect_with(|fake| {
             updatable(fake);
             fake.image_firmware = Some("0.2.0".into());
-        });
-        // Away for a while once it took the image.
-        let guarded = fake.clone();
-        let away = std::thread::spawn(move || {
-            let deadline = std::time::Instant::now() + Duration::from_secs(10);
-            while guarded.lock().unwrap().applied == 0 {
-                assert!(std::time::Instant::now() < deadline, "never applied");
-                std::thread::sleep(Duration::from_micros(200));
-            }
-            guarded.lock().unwrap().refuse_connections = 2;
+            // Away until the test has seen it so.
+            fake.away_after_apply = true;
         });
         f.send_bytes("/api/controller/firmware", versioned_image())
             .await;
@@ -2932,15 +2931,15 @@ mod tests {
         assert_eq!(status["sent"], status["total"]);
         assert_eq!(status["firmware_after"], Value::Null);
         assert_eq!(status["sending_left_s"], Value::Null);
+        fake.lock().unwrap().refuse_connections = 0;
         assert_eq!(update_ended(&f).await["state"], "done");
-        away.join().unwrap();
     }
 
     #[tokio::test]
     async fn the_firmware_is_checked_updated_and_kept() {
         let f = fixture();
         let (_osrp, fake) = f.connect_with(|fake| {
-            updatable(fake);
+            never_keeping(fake);
             fake.image_firmware = Some("0.2.0".into());
         });
         let image = test_image();
@@ -2959,6 +2958,8 @@ mod tests {
         // The race's connection lets go of the device, with BYE, while the
         // update has a connection of its own, and says why.
         link_in(&f, DeviceState::Updating).await;
+        update_in(&f, "confirming").await;
+        fake.lock().unwrap().keep();
         let status = update_ended(&f).await;
         assert_eq!(status["state"], "done", "{status}");
         assert_eq!(status["firmware_before"], "0.1.0");
@@ -3078,6 +3079,7 @@ mod tests {
             .await;
         let confirming = update_in(&f, "confirming").await;
         assert!(confirming["keep_in_s"].is_u64(), "{confirming}");
+        f.updates.trial_over.store(true, Ordering::SeqCst);
         let status = update_ended(&f).await;
         assert_eq!(status["state"], "failed", "{status}");
         assert_eq!(status["error"], "not_kept");

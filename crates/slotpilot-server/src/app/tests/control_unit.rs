@@ -9,10 +9,12 @@ use super::*;
 
 /// Two lanes on a Control Unit on its cable at `COM9`, with `buttons`;
 /// lane 1 has a check lane's timing point.
+/// A track on a Control Unit. Its first pass starts the timing and is never
+/// a lap, however long after the green lights the test sends it.
 fn control_unit_track(buttons: Value) -> String {
     json!({
         "format": "slotpilot.track", "version": 2, "name": "Digital",
-        "grid": "past_line",
+        "grid": "before_line",
         "devices": [{"id": "cu", "name": "Control Unit", "main": true,
                      "connection": {"kind": "carrera_cu_serial", "port": "COM9"}}],
         "lanes": [
@@ -138,6 +140,7 @@ fn a_race_counts_down_on_the_control_units_own_start_lights() {
     // Unit's count down all the same.
     let running = on_control_unit(json!([]));
     let app = &running.app;
+    running.fake.hold_at(Some(6));
     app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
     let counting = snapshot(app);
     assert_eq!(counting["state"], "setup");
@@ -146,6 +149,7 @@ fn a_race_counts_down_on_the_control_units_own_start_lights() {
     // Pressed twice: all reds, then the countdown.
     let lights = wait_for_snapshot(app, |s| s["start_lights"]["red"].as_u64() >= Some(3));
     assert_eq!(lights["start_lights"]["counting"], true);
+    running.fake.hold_at(None);
     // Lights out at 7: the race runs.
     wait_for_snapshot(app, |s| s["state"] == "running");
     wait_for_lights(&running.fake, 0);
@@ -161,6 +165,7 @@ fn a_false_start_counts_down_again_without_a_penalty() {
     let running = on_control_unit(json!([]));
     let app = &running.app;
     let mut updates = app.subscribe();
+    running.fake.hold_at(Some(3));
     app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
     wait_for_lights(&running.fake, 3);
     running.fake.false_start();
@@ -168,6 +173,7 @@ fn a_false_start_counts_down_again_without_a_penalty() {
     // Still counting: the Control Unit is pressed back to all reds and on
     // to a new countdown, which starts the race.
     assert_eq!(snapshot(app)["start_lights"]["counting"], true);
+    running.fake.hold_at(None);
     let started = wait_for_snapshot(app, |s| s["state"] == "running");
     assert!(
         started["standings"]
@@ -188,10 +194,12 @@ fn a_pause_halts_every_car_and_a_resume_counts_down_on_the_control_unit() {
     app.handle(r#"{"type":"pause"}"#, STAFF).unwrap();
     // The Control Unit's start key: every car stops, all reds on.
     wait_for_lights(&running.fake, 1);
+    running.fake.hold_at(Some(2));
     app.handle(r#"{"type":"resume"}"#, STAFF).unwrap();
     let resuming = snapshot(app);
     assert_eq!(resuming["state"], "paused");
     assert_eq!(resuming["start_lights"]["counting"], true);
+    running.fake.hold_at(None);
     wait_for_snapshot(app, |s| s["state"] == "running");
     wait_for_lights(&running.fake, 0);
     running.stop();
@@ -220,8 +228,10 @@ fn the_start_key_is_chaos_unless_the_track_profile_says_start() {
     wait_for_snapshot(app, |s| s["state"] == "paused");
     // Pressed again in the pause, the Control Unit counts down: the race
     // resumes when its lights go out.
+    running.fake.hold_at(Some(2));
     running.fake.press_start_key();
     wait_for_snapshot(app, |s| s["start_lights"]["counting"] == true);
+    running.fake.hold_at(None);
     wait_for_snapshot(app, |s| s["state"] == "running");
     running.stop();
 
@@ -248,6 +258,7 @@ fn the_start_key_is_chaos_unless_the_track_profile_says_start() {
 fn the_start_key_during_a_countdown_calls_it_off() {
     let running = on_control_unit(json!([]));
     let app = &running.app;
+    running.fake.hold_at(Some(3));
     app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
     wait_for_lights(&running.fake, 3);
     running.fake.press_start_key();
@@ -258,6 +269,7 @@ fn the_start_key_during_a_countdown_calls_it_off() {
     // The Control Unit stays at all reds until race control starts again.
     std::thread::sleep(Duration::from_millis(100));
     assert_eq!(running.fake.start(), 1);
+    running.fake.hold_at(None);
     app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
     wait_for_snapshot(app, |s| s["state"] == "running");
     running.stop();
@@ -408,8 +420,20 @@ fn a_check_lane_times_sectors() {
     let app = &running.app;
     app.handle(r#"{"type":"select_kind","kind":"practice"}"#, STAFF)
         .unwrap();
+    // Practice begins without a countdown, and the timer is reset only
+    // then: a pass from before the reset would not count.
+    let resets = || {
+        let fake = running.fake.state();
+        let frames = fake.received.iter();
+        frames.filter(|frame| frame.starts_with(b"=")).count()
+    };
+    let before = resets();
     app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
-    wait_for_snapshot(app, |s| s["state"] == "running");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while resets() == before {
+        assert!(Instant::now() < deadline, "the timer is not reset");
+        std::thread::sleep(Duration::from_millis(2));
+    }
     for _ in 0..3 {
         running.fake.pass(1);
         std::thread::sleep(Duration::from_millis(60));
@@ -417,11 +441,10 @@ fn a_check_lane_times_sectors() {
         std::thread::sleep(Duration::from_millis(60));
     }
     // The lap under way is split at the check lane's timing point.
-    let snapshot = wait_for_snapshot(app, |s| {
-        s["standings"][0]["lap_clock"]["splits_ms"]
-            .as_array()
-            .is_some_and(|splits| splits.len() == 1)
+    wait_for_snapshot(app, |s| {
+        let standing = &s["standings"][0];
+        let splits = standing["lap_clock"]["splits_ms"].as_array();
+        standing["laps"] == 2 && splits.is_some_and(|splits| splits.len() == 1)
     });
-    assert_eq!(snapshot["standings"][0]["laps"], 2);
     running.stop();
 }
