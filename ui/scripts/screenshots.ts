@@ -68,6 +68,7 @@ import {
   waitForServer,
 } from './service.ts';
 import { cars, drive, drivers, fourLanes, RaceWatch, type DriveOptions } from './race.ts';
+import { activityEvening, activityYear } from './screenshotActivity.ts';
 import type { components } from '../src/lib/api-types.ts';
 import { builtinViewId, type BuiltinViewName } from '../src/lib/views/viewIds.ts';
 import {
@@ -861,6 +862,7 @@ async function racing(browser: Browser, base: string, camera: Camera, seeded: Se
     'race-control/statistics.png',
     'Public → Statistics, Drivers tab with the filter above and the teams below',
   );
+  await activity(camera, page);
 
   // A replay at twice the speed on every display; race control's own
   // display shows the replay bar while the mouse moves.
@@ -2801,6 +2803,26 @@ async function setPrintLogo(api: APIRequestContext, on: boolean) {
 }
 
 type Schemas = components['schemas'];
+
+/** The statistics' tab Activity with the invented year of a club in place
+ * of the service's answer: laps on the simulator do not count there. In a
+ * page of its own, whose clock stands. */
+async function activity(camera: Camera, from: Page) {
+  const page = await from.context().newPage();
+  await page.clock.setFixedTime(activityEvening);
+  await page.route('**/api/statistics/activity*', (route) => route.fulfill({ json: activityYear }));
+  await open(page, '/statistics');
+  await page.getByLabel('Period').selectOption('this_year');
+  await page.getByRole('tab', { name: 'Activity' }).click();
+  await page.getByText('Most race days').waitFor();
+  await camera.shot(
+    page,
+    'race-control/statistics-activity.png',
+    'Public → Statistics, Activity tab with the totals, the laps per month and the lists',
+    { height: 1310 },
+  );
+  await page.close();
+}
 
 /** The lap log with invented laps in place of the service's answers: it
  * keeps none of the simulator's, which drives the runs of this script. */

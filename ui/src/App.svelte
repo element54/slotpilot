@@ -912,6 +912,7 @@
         {api}
         {t}
         {language}
+        {role}
         {editor}
         onopen={openEditor}
         onclose={closeEditor}

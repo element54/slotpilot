@@ -113,6 +113,13 @@ export type {
   LoggedLap,
 } from './laps';
 export type {
+  Activity,
+  ActivityDays,
+  ActivityDistance,
+  ActivityPoint,
+  ActivityRace,
+  ActivityStarter,
+  ActivityTotals,
   CarStatistics,
   DriverStatistics,
   Duel,
@@ -127,6 +134,7 @@ export type {
   StatisticsSpreadPoint,
   StatisticsTeamRow,
   TeamStatistics,
+  WinningStreak,
 } from './statistics';
 export { eveningExportUrl } from './evenings';
 export type {

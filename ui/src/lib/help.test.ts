@@ -211,6 +211,7 @@ describe('handbook links', () => {
       '/docs/race-control/records-statistics-certificates.html#drivers-cars-and-teams',
       '/docs/race-control/records-statistics-certificates.html#drivers-cars-and-teams',
       '/docs/race-control/records-statistics-certificates.html#comparing-two-drivers',
+      '/docs/race-control/records-statistics-certificates.html#activity',
     ]);
   });
 

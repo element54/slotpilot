@@ -99,10 +99,26 @@ export function formatDate(
   return new Date(when).toLocaleDateString(language, dateOptions[style]);
 }
 
-/** A month and its year in the UI language (`März 2026`, `March 2026`): a
- * calendar month (`YYYY-MM`) or the local month of a `Date`. */
-export function formatMonth(month: string | Date, language: string): string {
-  const options: Intl.DateTimeFormatOptions = { month: 'long', year: 'numeric' };
+/** The calendar days `first` to `last` (`YYYY-MM-DD`) in the UI language,
+ * without repeating what they share: `01.–24.12.2026`, `Dec 1 – 24, 2026`;
+ * a single day as `formatDate` writes it. */
+export function formatDays(first: string, last: string, language: string): string {
+  const at = (day: string) => new Date(`${day}T00:00:00Z`);
+  return new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' }).formatRange(
+    at(first),
+    at(last),
+  );
+}
+
+/** A month and its year in the UI language (`März 2026`, `March 2026`;
+ * `short`: `Dez. 2026`, `Dec 2026`): a calendar month (`YYYY-MM`) or the
+ * local month of a `Date`. */
+export function formatMonth(
+  month: string | Date,
+  language: string,
+  length: 'long' | 'short' = 'long',
+): string {
+  const options: Intl.DateTimeFormatOptions = { month: length, year: 'numeric' };
   if (typeof month === 'string' && MONTH.test(month)) {
     return new Date(`${month}-01T00:00:00Z`).toLocaleDateString(language, {
       ...options,

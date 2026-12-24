@@ -20,6 +20,16 @@ export type CarStatistics = Schemas['CarStatistics'];
 export type TeamStatistics = Schemas['TeamStatistics'];
 export type Duel = Schemas['Duel'];
 
+/** How much went on at the track, from `GET /api/statistics/activity`. */
+export type Activity = Schemas['Activity'];
+export type ActivityDays = Schemas['ActivityDays'];
+export type ActivityDistance = Schemas['ActivityDistance'];
+export type ActivityPoint = Schemas['ActivityPoint'];
+export type ActivityRace = Schemas['ActivityRace'];
+export type ActivityStarter = Schemas['ActivityStarter'];
+export type ActivityTotals = Schemas['ActivityTotals'];
+export type WinningStreak = Schemas['WinningStreak'];
+
 /** A period the service knows by name, by the calendar of its time zone. */
 export type StatisticsPeriod = NonNullable<
   NonNullable<operations['getStatistics']['parameters']['query']>['period']

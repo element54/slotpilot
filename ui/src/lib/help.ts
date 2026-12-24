@@ -113,6 +113,7 @@ export const tabHandbookPages: { [P in keyof PlaceTabs]: Record<PlaceTabs[P], st
     drivers: 'race-control/records-statistics-certificates.html#drivers-cars-and-teams',
     cars: 'race-control/records-statistics-certificates.html#drivers-cars-and-teams',
     compare: 'race-control/records-statistics-certificates.html#comparing-two-drivers',
+    activity: 'race-control/records-statistics-certificates.html#activity',
   },
 };
 

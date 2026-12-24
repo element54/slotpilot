@@ -480,7 +480,7 @@ The server keeps the source (`ActivityState`) until the facts change; when only 
 
 ### Statistics page
 
-- `ui/src/StatisticsPage.svelte` (`/statistics`, in the public section): tabs drivers with the saved teams below, cars, compare.
+- `ui/src/StatisticsPage.svelte` (`/statistics`, in the public section): tabs drivers with the saved teams below, cars, compare, [activity](#the-activity-tab).
   - The filter sits above everything, turned into the query by `statisticsRange`:
     - period (`periods`: all, those the API knows by name, sent as `period`, or from–to as local days, the last day whole). The lap log offers the same periods, but its API takes only instants, so `periodInstants` works them out in the browser;
     - track (an imported result's track marked as another installation's, `trackName`);
@@ -494,6 +494,17 @@ The server keeps the source (`ActivityState`) until the facts change; when only 
   - on `StatisticsChart.svelte` (built as the analysis chart, values over local days, `niceScale` from `lapTimeChart.ts` with finer steps).
 - Logic in `ui/src/lib/statistics.ts`.
 - The drivers, cars and teams pages link each row to its statistics ([drivers-cars-teams.md](drivers-cars-teams.md#pages-export-and-import)).
+
+### The Activity tab
+
+`ui/src/StatisticsActivity.svelte` shows the answer of `GET /api/statistics/activity`, logic in `ui/src/lib/activity.ts`. It asks when the tab opens and when the filter changes, as the other tabs do, and does not poll.
+
+- **Totals** are tiles (`dl.figures`, as the key figures of a driver) with the period before below: an icon and words, no colour, since more is not better. Ways are compared only where both periods have one, and without a difference if one lacks laps (`laps_without`).
+- **Ways** are written as in the lap log (`distanceText`); approximate ones with "about" and fewer decimals (`driven`).
+- **No lengths:** if laps were driven but `mm` is `null`, those who may edit track profiles get a hint with a link to them; everyone sees a dash.
+- **The chart**, `ui/src/ActivityChart.svelte`, stacks races, practice and free driving in a bar per month or year, each kind always in its colour (`lapKindColors`, chosen to stay apart for the colour-blind in both colour schemes), with the numbers as a bar's tooltip and in a table below. `barLabels` leaves out labels that would touch.
+- `ui/src/ChartFrame.svelte` is the frame it shares with `StatisticsChart.svelte`: axes, lines across and legend.
+- **A streak** is called running only if the period reaches today (`streakRuns`), as the service does not count what came after it.
 
 ## Race series
 

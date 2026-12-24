@@ -1,17 +1,20 @@
 <script lang="ts">
   // The statistics, for everyone: tabs with every driver (and saved team)
-  // and every car with their key figures, and a comparison of two drivers;
+  // and every car with their key figures, a comparison of two drivers, and
+  // how much went on at the track;
   // each driver, car and team with a page of its own. A filter of period
   // and track profile applies to all of it. The service works the
   // statistics out from the saved results.
   import { shownName } from './lib/driverNames';
   import DataTable from './DataTable.svelte';
+  import StatisticsActivity from './StatisticsActivity.svelte';
   import StatisticsCompare from './StatisticsCompare.svelte';
   import StatisticsDetail from './StatisticsDetail.svelte';
   import Tabs from './Tabs.svelte';
   import {
     apiErrorText,
     type Api,
+    type Role,
     type Series,
     type StatisticsCarRow,
     type StatisticsDriverRow,
@@ -40,6 +43,7 @@
     api: Api;
     t: (key: MessageKey, params?: Params) => string;
     language: string;
+    role: Role | null;
     /** A driver's, car's or team's page; `null` for the tabs. */
     editor: Editor | null;
     onopen: (editor: Editor) => void;
@@ -48,7 +52,7 @@
     ontabshown?: (tab: StatisticsTab | null) => void;
   }
 
-  let { api, t, language, editor, onopen, onclose, ontabshown }: Props = $props();
+  let { api, t, language, role, editor, onopen, onclose, ontabshown }: Props = $props();
 
   const fieldId = $props.id();
   let tab = $state<StatisticsTab>('drivers');
@@ -334,6 +338,16 @@
             {/if}
           {/snippet}
         </DataTable>
+      {:else if tab === 'activity'}
+        <StatisticsActivity
+          {api}
+          {range}
+          allTracks={!oneTrack}
+          {t}
+          {language}
+          {role}
+          onfollow={follow}
+        />
       {:else}
         <StatisticsCompare
           {api}

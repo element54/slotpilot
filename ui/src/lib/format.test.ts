@@ -14,6 +14,7 @@ import {
   formatWhen,
   localDecimal,
   pad,
+  formatDays,
 } from './format';
 
 describe('pad', () => {
@@ -195,5 +196,21 @@ describe('numbers', () => {
     expect(formatSize(999_499, 'en')).toBe('999 kB');
     expect(formatSize(999_500, 'en')).toBe('1.0 MB');
     expect(formatSize(1_000_000, 'en')).toBe('1.0 MB');
+  });
+});
+
+describe('formatDays', () => {
+  // Without regard to which kind of space the browser's data has.
+  const days = (first: string, last: string, language: string) =>
+    formatDays(first, last, language).replace(/\s/g, ' ');
+
+  it('writes what two days share only once', () => {
+    expect(days('2026-12-01', '2026-12-24', 'de')).toBe('01.–24.12.2026');
+    expect(days('2026-12-01', '2026-12-24', 'en')).toBe('Dec 1 – 24, 2026');
+    expect(days('2025-12-25', '2026-12-24', 'de')).toBe('25.12.2025 – 24.12.2026');
+  });
+
+  it('writes a single day as such', () => {
+    expect(days('2026-12-01', '2026-12-01', 'de')).toBe('01.12.2026');
   });
 });

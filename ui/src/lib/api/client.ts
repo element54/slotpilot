@@ -162,6 +162,7 @@ import type {
   VoiceDownload,
 } from './speech';
 import {
+  type Activity,
   type CarStatistics,
   type DriverStatistics,
   type Duel,
@@ -810,6 +811,11 @@ export class Api {
    * needs no login. */
   statistics(range: StatisticsRange): Promise<StatisticsOverview> {
     return this.#request('GET', `/api/statistics${rangeQuery(range)}`);
+  }
+
+  /** How much went on at the track in `range`; needs no login. */
+  activity(range: StatisticsRange): Promise<Activity> {
+    return this.#request('GET', `/api/statistics/activity${rangeQuery(range)}`);
   }
 
   /** A driver's statistics in `range`; needs no login. */

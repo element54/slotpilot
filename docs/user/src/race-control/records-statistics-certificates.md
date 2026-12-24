@@ -3,7 +3,7 @@
 This page helps you look up the lap records of your track, follow how drivers, cars and teams do over time, and print certificates for a result.
 
 - [Records](#records): the track record, the best laps and ghost laps
-- [Statistics](#statistics): figures per driver, car and team, and two drivers compared
+- [Statistics](#statistics): figures per driver, car and team, two drivers compared, and how much went on at the track
 - [Certificates](#certificates): one page per driver or team to print
 
 Records and statistics come from the saved results (see [Results and analysis](results-and-analysis.md)). There is nothing to keep up by hand: a new result, a penalty given afterwards, a lap correction or a result deleted counts at once.
@@ -58,13 +58,13 @@ Other programs get the same laps from `GET /api/records/ghosts?track=<id>`: the 
 
 ## Statistics
 
-Open **Public** → **Evaluation** → **Statistics**. It counts what drivers, cars and saved teams achieved in the saved results.
+Open **Public** → **Evaluation** → **Statistics**. It counts what drivers, cars and saved teams achieved in the saved results, and how much went on at the track.
 
 ![The Statistics page on the Drivers tab, with the period and track filters at the top and a table of the teams below the drivers.](../images/race-control/statistics.png)
 
 ### Filter
 
-The filter above the tabs applies to everything on the page:
+The filter above the tabs applies to everything on the page, also to [Activity](#activity):
 
 - **Period**: **All**, **This month**, **Last month**, **This year**, **Last year**, **Last 12 months**, or **From – to** with two days (both days count whole).
 - **Track**: **All tracks** or one track profile. Tracks of results imported from another SlotPilot show as "(another installation)".
@@ -72,7 +72,7 @@ The filter above the tabs applies to everything on the page:
 
 ### Drivers, cars and teams
 
-The tabs **Drivers** (with the saved teams below, under **Teams**), **Cars** and **Compare** list everyone with results:
+The tabs **Drivers** (with the saved teams below, under **Teams**) and **Cars** list everyone with results:
 
 | Column | What it counts |
 |---|---|
@@ -108,6 +108,37 @@ On the **Compare** tab, choose **Driver 1** and **Driver 2**:
 - **Duel record**: who placed ahead how often, from the races both drove, on their own or in a team, but not in the same team. A disqualified driver comes after anyone placed; two disqualified drivers or equal places decide nothing.
 - Their figures side by side, also the best lap on each track.
 - Both developments of the best lap in one chart.
+
+### Activity
+
+The **Activity** tab shows how much went on at the track:
+
+![The Activity tab with the totals of the year beside those of the year before, the chart of the laps per month and the lists of the drivers.](../images/race-control/statistics-activity.png)
+
+- **Totals:** laps, races, race days, active drivers and the distance driven. With a period chosen, each also says how much more or less that is than in the period before. The line above the totals names the days compared: a month or year still running is compared with as many days of the one before.
+- **Laps per month**, or per year for more than three years: how many laps were driven in races, in practice and qualifying, and in free driving. Point at a bar for its numbers, or open **As a table**.
+- **Most laps**, **Most race days** and **Longest winning streak:** the first ten each. A click on a name opens the driver's statistics.
+- **Highlights of the track:** the day with the most laps, the race with the most starters and the closest finish. The races link to their results.
+
+What counts:
+
+| Figure | What it counts |
+|---|---|
+| **Laps** of the track | Every lap in the [lap log](lap-log.md), also of runs discarded or restarted and from [free driving](lap-log.md#free-driving). With a **Series** chosen, only the laps of its runs. |
+| **Laps** of a driver | Only laps that counted in a result, practice and qualifying included, as on the **Drivers** tab. |
+| **Race days** | Days with at least one race. Practice alone makes no race day. |
+| **Active drivers** | Drivers with a race or a lap that counted. |
+| **Distance** | The laps times the length of their lane, as it was when they were driven, else as it is today. |
+| **Winning streak** | Wins in a row in the races the driver took part in, from two on. Races driven alone do not count; wins in a team do and are named ("in a team: …"). **still running** marks a streak that has not ended yet. |
+| **Closest finish** | The least time between places 1 and 2 after as many laps. |
+
+Laps on the simulator and results imported from another SlotPilot do not count here; laps and results from a [data import](../operations/data-import.md) do. While cars drive, new laps may take half a minute to show.
+
+The distance needs the **Lap length (cm)** of the lanes in the [track profile](track-profiles.md#lanes):
+
+- Without any, there is no distance, and administrators see a hint. Enter the lengths, and the laps driven before count too.
+- "about" stands before a distance if the lane of some laps or its length is not known. They count with the mean of the track's lanes.
+- Laps on a track without any length are left out, and the page says how many.
 
 ## Certificates
 

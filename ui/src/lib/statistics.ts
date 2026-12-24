@@ -19,8 +19,8 @@ import { pageUrl } from './menu';
 import { isForeignTrack } from './series';
 
 /** The tabs of the statistics page: every driver (and saved team), every
- * car, and a comparison of two drivers. */
-export const statisticsTabs = ['drivers', 'cars', 'compare'] as const;
+ * car, a comparison of two drivers, and how much went on at the track. */
+export const statisticsTabs = ['drivers', 'cars', 'compare', 'activity'] as const;
 export type StatisticsTab = (typeof statisticsTabs)[number];
 
 /** The periods offered: every result, those the service knows by name, or

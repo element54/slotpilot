@@ -84,6 +84,7 @@ The same pictures make GitHub's social preview, `social-preview.png` (1280×640,
 For the handbook it also takes pictures without a marker, shrunk with `optipng -o2 -strip all` before committing:
 
 - a gallery of the race views: every design in the light and the dark colour scheme, taken at one moment of a race on four lanes (`race-control/design-<design>-light.png` and `-dark.png`, 1280×720; the phone view and the chaos button in a phone's window; the tournament bracket during the first duel of a bracket);
+- the statistics' tab Activity (`race-control/statistics-activity.png`) with the invented year of a club (`ui/scripts/screenshotActivity.ts`) in place of the service's answer, as laps on the simulator do not count there;
 - the lap log (`race-control/lap-log.png`) with invented laps in place of the service's answers, as the log keeps no laps of the simulator;
 - the data import (`operations/data-import*.png`) with the files of a made-up club, which the example `fake_club` of `slotpilot-import` writes ([data-import.md](data-import.md#tests)); the import is undone afterwards;
 - the TV big screen during the start countdown (`race-control/start-lights.png`);
